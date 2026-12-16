@@ -668,11 +668,10 @@ export function visibleConflicts(mod, selectedIds) {
   return mod.conflicts.filter(id => isDiscoverable(PATCH_BY_ID[id]) || selectedIds.has(id));
 }
 
-export const RECOMMENDED_PATCH_IDS = Object.freeze([
+export const RECOMMENDED_PATCH_IDS = Object.freeze([...expandInternalDependencies([
   "voltmeter",
   "bandupdown",
   "quickdial_fine",
-  "key-bus",
   "menu-favorites",
   "idle-multi",
   "dual-tx-meter",
@@ -682,14 +681,13 @@ export const RECOMMENDED_PATCH_IDS = Object.freeze([
   "data-wide-default",
   "quick-tune",
   "mode-select",
-]);
+])]);
 
-export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([
+export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([...expandInternalDependencies([
   "voltmeter",
   "bandupdown",
   "quickdial_fine",
   "modekeys",
-  "key-bus",
   "menu-favorites",
   "idle-multi",
   "dual-tx-meter",
@@ -698,7 +696,7 @@ export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([
   "data-wide-default",
   "quick-tune",
   "mode-select",
-]);
+])]);
 
 // Internal shared plumbing patches (like key-bus) keep their build-code bitIndex
 // and automatic dependency resolution, but stay out of operator feature lists.
@@ -751,8 +749,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     shortLabel: "Bundled mods",
     badge: "Bundled patches",
     description: "These patch files come bundled with the site.",
-    patchIds: [
-      "key-bus",
+    patchIds: [...expandInternalDependencies([
       "menu-favorites",
       "softkey-pages",
       "idle-multi",
@@ -762,7 +759,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
       "dual-tx-meter",
       "band-filters",
       "data-wide-default",
-    ],
+    ])],
   },
 ]);
 
@@ -1047,49 +1044,67 @@ export function searchFeatures(query = "", { tier = "all", taskGroup = "all" } =
   });
 }
 
-/**
- * Toggle a patch in a selection Set while enforcing dependencies (`requires`)
- * and mutually exclusive pairs (`conflicts`).
- * Returns { nextIds: Set<string>, notes: string[] }.
- */
+function expandInternalDependencies(ids) {
+  const visited = new Set();
+  const expanded = new Set();
+  function visit(id) {
+    if (visited.has(id)) return;
+    visited.add(id);
+    for (const req of PATCH_BY_ID[id].requires) {
+      if (isPlumbingPatch(PATCH_BY_ID[req])) visit(req);
+    }
+    expanded.add(id);
+  }
+  for (const id of ids) {
+    if (!isPlumbingPatch(PATCH_BY_ID[id])) visit(id);
+  }
+  return expanded;
+}
+
+function toggleCatalogChoice(choices, item, enable, notes) {
+  if (enable) {
+    choices.add(item.id);
+    for (const req of item.requires) {
+      if (!isPlumbingPatch(PATCH_BY_ID[req]) && !choices.has(req)) {
+        choices.add(req);
+        notes.push(`Also enabled required ${PATCH_BY_ID[req].shortName}`);
+      }
+    }
+    for (const id of choices) {
+      const other = PATCH_BY_ID[id];
+      if (item.conflicts.includes(id) || other.conflicts.includes(item.id)) {
+        choices.delete(id);
+        notes.push(`Swapped out ${other.shortName}`);
+      }
+    }
+  } else {
+    choices.delete(item.id);
+    for (const id of choices) {
+      const other = PATCH_BY_ID[id];
+      if (other.requires.includes(item.id)) {
+        choices.delete(id);
+        notes.push(`Also disabled ${other.shortName} (requires ${item.shortName})`);
+      }
+    }
+  }
+}
+
+/** Toggle an independent choice, then derive the installed patch stack. */
 export function togglePatchSelection(
   currentIds,
   toggleId,
   enable,
   { includeNonSimulatable = false } = {}
 ) {
-  const next = new Set(currentIds);
-  const notes = [];
   const item = PATCH_BY_ID[toggleId];
-  if (!item || (!includeNonSimulatable && !item.simulatable)) {
-    return { nextIds: next, notes };
+  if (!Object.hasOwn(PATCH_BY_ID, toggleId) || isPlumbingPatch(item) ||
+      (!includeNonSimulatable && !item.simulatable)) {
+    return { nextIds: new Set(currentIds), notes: [] };
   }
-
-  if (enable) {
-    next.add(toggleId);
-    for (const req of item.requires) {
-      if (!next.has(req)) {
-        next.add(req);
-        notes.push(`Also enabled required ${PATCH_BY_ID[req]?.shortName || req}`);
-      }
-    }
-    for (const conf of item.conflicts) {
-      if (next.has(conf)) {
-        next.delete(conf);
-        notes.push(`Swapped out ${PATCH_BY_ID[conf]?.shortName || conf}`);
-      }
-    }
-  } else {
-    next.delete(toggleId);
-    for (const other of PATCH_CATALOG) {
-      if (next.has(other.id) && other.requires.includes(toggleId)) {
-        next.delete(other.id);
-        notes.push(`Also disabled ${other.shortName} (requires ${item.shortName})`);
-      }
-    }
-  }
-
-  return { nextIds: next, notes };
+  const choices = new Set(catalogChoiceIds(currentIds));
+  const notes = [];
+  toggleCatalogChoice(choices, item, enable, notes);
+  return { nextIds: expandInternalDependencies(choices), notes };
 }
 
 /**
@@ -1106,31 +1121,90 @@ export function canonicalOrderPatchIds(
   ).map((p) => p.id);
 }
 
-// Mods and Flash must agree on a complete selection. The simulator has a
-// separate fallback preset and may intentionally omit unsupported mods.
+export function catalogChoiceIds(ids) {
+  return canonicalOrderPatchIds(ids, { includeNonSimulatable: true })
+    .filter(id => !isPlumbingPatch(PATCH_BY_ID[id]));
+}
+
+// Compare an exact historical stack to today's requirements without fixing it up.
+export function selectionRebuildError(ids) {
+  const selected = new Set(ids);
+  const retired = retiredBuildMods(selected);
+  if (retired.length) return `No longer available: ${retired.map(mod => mod.shortName).join(", ")}.`;
+  for (const id of selected) {
+    if (!Object.hasOwn(PATCH_BY_ID, id)) return `Unknown mod: ${id}.`;
+  }
+  const conflict = selectionConflict(selected);
+  if (conflict) return conflict;
+  const expanded = expandInternalDependencies(selected);
+  for (const id of selected) {
+    const mod = PATCH_BY_ID[id];
+    if (!expanded.has(id)) return `${mod.shortName} is an internal dependency, not a standalone choice.`;
+    const missing = mod.requires.find(req => !selected.has(req));
+    if (missing) return `${mod.shortName} requires ${PATCH_BY_ID[missing].shortName}, which is absent from this recipe.`;
+  }
+  return "";
+}
+
+// An explicitly requested simulator preview may omit unsupported choices, not
+// carry over their dependencies. The caller must label any omissions.
+export function simulatorSelection(ids) {
+  const supported = catalogChoiceIds(ids).filter(id => PATCH_BY_ID[id].simulatable);
+  return expandInternalDependencies(supported);
+}
+
+function invalidSelection(message) {
+  return { patchIds: new Set(), error: `${message} Choose mods or a preset to continue.` };
+}
+
 export function parseCatalogSelection(search) {
-  const byId = PATCH_BY_ID;
   const params = new URLSearchParams(search);
   const mods = params.getAll("mods");
   const presets = params.getAll("preset");
   if (!mods.length && !presets.length) return null;
-  if (mods.length === 1 && !presets.length) {
-    const retired = retiredBuildMods(mods[0].split(",").map(id => id.trim()));
-    if (retired.length) {
-      return { patchIds: new Set(), error: `No longer available: ${retired.map(mod => mod.shortName).join(", ")}. Choose mods or a preset to continue.` };
+  const ambiguous = "This link has an unknown or ambiguous selection.";
+  if (mods.length + presets.length !== 1) return invalidSelection(ambiguous);
+  if (presets.length) {
+    const id = presets[0].trim().toLowerCase();
+    if (id === "stock" || id === "none") {
+      return { patchIds: new Set(), note: "Selected Stock Only from link.", hasExplicitSelection: true };
     }
+    const preset = DISTRIBUTION_PRESETS.find(p => p.id === id);
+    if (!preset) return invalidSelection(ambiguous);
+    const error = selectionRebuildError(preset.patchIds);
+    if (error) return invalidSelection(error);
+    return { patchIds: new Set(preset.patchIds), note: `Selected ${preset.name} from link.`, hasExplicitSelection: true };
   }
-  const invalid = mods.length + presets.length !== 1 ||
-    (mods.length && mods[0].split(",").some((id) => !Object.hasOwn(byId, id.trim())));
-  const resolved = !invalid && resolveSelectionFromQuery(search, { includeNonSimulatable: true });
-  if (!resolved || !resolved.hasExplicitSelection) {
-    return { patchIds: new Set(), error: "This link has an unknown or ambiguous selection. Choose mods or a preset to continue." };
+
+  const requested = mods[0].split(",").map(id => id.trim());
+  const retired = retiredBuildMods(requested);
+  if (retired.length) return invalidSelection(`No longer available: ${retired.map(mod => mod.shortName).join(", ")}.`);
+  if (requested.some(id => !Object.hasOwn(PATCH_BY_ID, id))) return invalidSelection(ambiguous);
+
+  // Keep the existing last-choice-wins behavior for named links. Only after
+  // all swaps can we tell whether an explicitly named provider is redundant.
+  const choices = new Set();
+  const notes = [];
+  for (const id of requested) {
+    const item = PATCH_BY_ID[id];
+    if (!isPlumbingPatch(item)) toggleCatalogChoice(choices, item, true, notes);
   }
-  return { ...resolved, note: mods.length ? resolved.changes : resolved.note };
+  const patchIds = expandInternalDependencies(choices);
+  const orphan = requested.find(id => isPlumbingPatch(PATCH_BY_ID[id]) && !patchIds.has(id));
+  if (orphan) return invalidSelection(`${PATCH_BY_ID[orphan].shortName} is an internal dependency and is not required by this selection.`);
+  const error = selectionRebuildError(patchIds);
+  if (error) return invalidSelection(error);
+  return { patchIds, note: notes.join(" · "), hasExplicitSelection: true };
 }
 
 export function catalogSelectionQuery(ids) {
-  const ordered = canonicalOrderPatchIds(ids, { includeNonSimulatable: true });
+  const selected = new Set(ids);
+  const expanded = expandInternalDependencies(catalogChoiceIds(selected));
+  const invalid = [...selected].find(id => !expanded.has(id));
+  if (invalid !== undefined) throw new Error(`Cannot share invalid choice: ${invalid}.`);
+  const error = selectionRebuildError(expanded);
+  if (error) throw new Error(error);
+  const ordered = catalogChoiceIds(expanded);
   const params = new URLSearchParams(ordered.length ? { mods: ordered.join(",") } : { preset: "stock" });
   return params.toString();
 }
@@ -1154,11 +1228,7 @@ const VALID_DEMOS = new Set([
  * Parse simulator URL query parameters (`?preset=...`, `?mods=...`, `?view=...`, `?theme=...`, `?demo=...`)
  * into an initial patch selection, display preferences, and optional auto-cued demo.
  */
-export function resolveSelectionFromQuery(
-  search = "",
-  { includeNonSimulatable = false } = {}
-) {
-  const byId = PATCH_BY_ID;
+export function resolveSelectionFromQuery(search = "") {
   const params = new URLSearchParams(search || "");
   const viewParam = (params.get("view") || "").trim().toLowerCase();
   const themeParam = (params.get("theme") || "").trim().toLowerCase();
@@ -1167,76 +1237,24 @@ export function resolveSelectionFromQuery(
   const theme = VALID_THEMES.has(themeParam) ? themeParam : null;
   const demo = VALID_DEMOS.has(demoParam) ? demoParam : null;
 
-  const modsParam = (params.get("mods") || "").trim();
-  if (modsParam) {
-    const requested = modsParam
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    let nextIds = new Set();
-    const retired = retiredBuildMods(requested);
-    const notes = retired.length ? [`Skipped ${retired.map(mod => mod.shortName).join(", ")}.`] : [];
-    let matchedCount = 0;
-    for (const rawId of requested) {
-      const entry = byId[rawId];
-      if (!Object.hasOwn(byId, rawId) || (!includeNonSimulatable && !entry.simulatable)) continue;
-      matchedCount += 1;
-      const res = togglePatchSelection(nextIds, rawId, true, {
-        includeNonSimulatable,
-      });
-      nextIds = res.nextIds;
-      notes.push(...res.notes);
-    }
-    if (matchedCount > 0 || retired.length > 0) {
-      const names = canonicalOrderPatchIds(nextIds, {
-        includeNonSimulatable,
-      }).map((id) => byId[id]?.shortName || id);
-      const summary = names.length ? `Selected ${names.join(" + ")} from link.` : "No available mods selected.";
-      return {
-        patchIds: nextIds,
-        view,
-        theme,
-        demo,
-        changes: notes.join(" · "),
-        note: notes.length > 0 ? `${summary} (${notes.join(" · ")})` : summary,
-        hasExplicitSelection: true,
-      };
-    }
+  const display = { view, theme, demo };
+  if (params.has("code")) {
+    return { ...display, ...invalidSelection("Build-code links are not supported in the simulator.") };
   }
-
-  const presetParam = (params.get("preset") || "").trim().toLowerCase();
-  if (presetParam === "stock" || presetParam === "none") {
-    return {
-      patchIds: new Set(),
-      view,
-      theme,
-      demo,
-      note: "Selected Stock Only from link.",
-      hasExplicitSelection: true,
-    };
+  const resolved = parseCatalogSelection(params);
+  if (!resolved) {
+    return { ...display, patchIds: new Set(ACTIVE_PRESETS[0].patchIds), note: "", hasExplicitSelection: false };
   }
-  if (presetParam) {
-    const preset = DISTRIBUTION_PRESETS.find((p) => p.id.toLowerCase() === presetParam);
-    if (preset) {
-      return {
-        patchIds: new Set(preset.patchIds),
-        view,
-        theme,
-        demo,
-        note: `Selected ${preset.name} from link.`,
-        hasExplicitSelection: true,
-      };
-    }
+  if (resolved.error) return { ...display, ...resolved };
+  const unsupported = [...resolved.patchIds].filter(id => !PATCH_BY_ID[id].simulatable);
+  if (unsupported.length) {
+    return { ...display, ...invalidSelection(`Not supported in the simulator: ${unsupported.map(id => PATCH_BY_ID[id].shortName).join(", ")}.`) };
   }
-
-  return {
-    patchIds: new Set(ACTIVE_PRESETS[0].patchIds),
-    view,
-    theme,
-    demo,
-    note: "",
-    hasExplicitSelection: false,
-  };
+  const names = catalogChoiceIds(resolved.patchIds).map(id => PATCH_BY_ID[id].shortName);
+  const note = params.has("mods")
+    ? [`Selected ${names.join(" + ")} from link.`, resolved.note].filter(Boolean).join(" · ")
+    : resolved.note;
+  return { ...display, ...resolved, note };
 }
 
 export const MOD_CATEGORY_ORDER = Object.freeze([

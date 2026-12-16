@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { computeWhatsNew, encodeBuildCode } from "../site/web/build_id.js";
+import { buildArtifactManifest, buildShareUrl, computeWhatsNew, decodeBuildCode, encodeBuildCode } from "../site/web/build_id.js";
 import { RECOMMENDED_PATCH_IDS } from "../site/web/catalog.js";
 import { compareRecommended, groupUpdates, noteText } from "../site/web/decoder_changes.js";
 import { parseFlashPageQuery } from "../site/web/flash_ui.js";
@@ -73,6 +73,36 @@ assert.throws(() => manifestReport({ ...manifest, bundleKind: "backup-only" }));
 assert.throws(() => manifestReport({ ...manifest, mods: [] }));
 assert.deepEqual(recipeLinks(manifestReport({ ...manifest, buildCode: "0CB-400000" })), {});
 assert.equal(flash(manifestReport({ schemaVersion: 1, mods: [], buildCode: "V01-10" })).mode, "stock");
+
+// V1 identities and receipts are exact even when today's picker can't rebuild them.
+for (const [code, ids] of [
+  ["0CB-000040", ["key-bus"]],
+  ["0CB-000080", ["menu-favorites"]],
+  ["0CB-000041", ["voltmeter", "key-bus"]],
+  ["0CB-0000C0", ["key-bus", "menu-favorites"]],
+]) {
+  assert.deepEqual(decodeBuildCode(code).modIds, ids);
+  const receipt = buildArtifactManifest({ code, modIds: ids });
+  assert.deepEqual(receipt.mods.map(mod => mod.id), ids);
+  const report = manifestReport(receipt);
+  assert.deepEqual(report.selection, ids);
+  if (code === "0CB-0000C0") {
+    assert.equal(recipeLinks(report).simulator, "./simulator.html?mods=menu-favorites");
+    assert.equal(recipeLinks(report).flash, `./flash.html?code=${code}`);
+    assert.deepEqual([...flash(report).selectedIds], ids);
+    assert.equal(new URL(buildShareUrl("https://example.org/flash.html", { modIds: ids })).search, "?mods=menu-favorites");
+  } else {
+    const rebuild = parseFlashPageQuery(`?code=${code}`);
+    assert.match(rebuild.queryError, /cannot be rebuilt/);
+    assert.deepEqual(rebuild.decodedFromUrl.modIds, ids);
+    assert.deepEqual(recipeLinks(report), {});
+  }
+}
+assert.deepEqual(recipeLinks(parseVersionInput("?mods=key-bus,menu-favorites")), recipeLinks(parseVersionInput("?mods=menu-favorites")));
+for (const input of ["?mods=key-bus", "?mods=voltmeter,key-bus", "?code=0CB-000001&mods=menu-favorites"]) {
+  assert.throws(() => parseVersionInput(input));
+  assert.ok(parseFlashPageQuery(input).queryError);
+}
 
 // Compare the actual mod set with today's preset across code formats. A
 // historical "recommended" preset name by itself does not imply a match.

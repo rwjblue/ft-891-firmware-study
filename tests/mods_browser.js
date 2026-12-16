@@ -6,11 +6,6 @@
     "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages",
     "profiles", "data-wide-default", "quick-tune", "mode-select",
   ];
-  const recommendedFull = [
-    "voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
-    "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages",
-    "profiles", "data-wide-default", "quick-tune", "mode-select",
-  ];
   const check = (ok, label) => { if (!ok) throw new Error(label); };
   const frame = document.createElement("iframe");
   const load = async (href, ready = "#features-grid .feature-card, #catalog-grid input") => {
@@ -24,15 +19,15 @@
     check($(ready), `Not ready: ${href}`);
   };
   const $ = selector => frame.contentDocument.querySelector(selector);
-  const selection = (visibleIds, fullIds = visibleIds) => {
+  const selection = visibleIds => {
     const checked = [...frame.contentDocument.querySelectorAll("input[data-mod-id]:checked")];
     check(checked.length === visibleIds.length && checked.every(el => visibleIds.includes(el.dataset.modId)), "checkboxes");
     const tags = [...frame.contentDocument.querySelectorAll("[data-cheat-mod-id]")];
     const guide = new Set(tags.map(tag => tag.dataset.cheatModId));
     check(guide.size === visibleIds.length && visibleIds.every(id => guide.has(id)), "selected guide");
     check($("#filter-selected").textContent === `Selected (${visibleIds.length})`, "selected count");
-    const isRec = fullIds.length === recommendedFull.length && recommendedFull.every(id => fullIds.includes(id));
-    const expected = isRec ? "" : (fullIds.length ? `?mods=${encodeURIComponent(fullIds.join(","))}` : "?preset=stock");
+    const isRec = visibleIds.length === recommendedVisible.length && recommendedVisible.every(id => visibleIds.includes(id));
+    const expected = isRec ? "" : (visibleIds.length ? `?mods=${encodeURIComponent(visibleIds.join(","))}` : "?preset=stock");
     check($("#pack-dock-sim").search === expected && $("#pack-dock-flash").search === expected, "handoffs");
   };
   try {
@@ -70,16 +65,16 @@
     const button = $("#btn-mods-recommended");
     check(button.offsetHeight && !button.closest('details, [role="tablist"]'), "visible Reset to Recommended action");
     button.click();
-    selection(recommendedVisible, recommendedFull);
+    selection(recommendedVisible);
     check($("#pref-softkey-pages").getAttribute("aria-pressed") === "true", "2-page preference restored");
     check($("[data-filter=all]").getAttribute("aria-selected") === "true", "still browsing customize");
     check($("#pack-dock-count").textContent === "Recommended firmware", "Recommended dock title");
     check(!$("#pref-addon-sweep").checked, "Sweep is opt-in");
     $("#pref-addon-sweep").click();
-    selection([...recommendedVisible, "swr-sweep"], [...recommendedFull, "swr-sweep"]);
+    selection([...recommendedVisible, "swr-sweep"]);
     check($("#pack-dock-boards").textContent.includes("transmits automatically"), "Sweep warning");
     button.click();
-    selection(recommendedVisible, recommendedFull);
+    selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
     for (const id of ["quickdial_fine", "menu-favorites", "idle-multi", "softkey-pages", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold"]) {
@@ -90,20 +85,20 @@
       if (id === "quickdial_fine") check(badges.includes("Simulator tested") && $("#modal-mod-preview").textContent.includes("500 kHz"), "Quick Dial simulator evidence and menu");
       if (id === "menu-favorites") {
         check(badges.includes("Simulator tested") && $("#modal-mod-guide").textContent.includes("FK01C,00;") &&
-          $("#link-modal-sim").search === "?mods=key-bus%2Cmenu-favorites&demo=shift-preview", "Favorites CAT setup and Shift preview launch");
+          $("#link-modal-sim").search === "?mods=menu-favorites&demo=shift-preview", "Favorites CAT setup and Shift preview launch");
       }
       if (id === "softkey-pages") {
         const guide = $("#modal-mod-guide").textContent;
         check(badges.includes("Simulator tested") && guide.includes("BIND MODS: A B C") &&
           guide.includes("PAGES") && guide.includes("QTUNE can transmit immediately") &&
-          $("#link-modal-sim").search === "?mods=key-bus%2Csoftkey-pages&demo=softkey-flip", "page bindings, TX warning and standalone demo");
+          $("#link-modal-sim").search === "?mods=softkey-pages&demo=softkey-flip", "page bindings, TX warning and standalone demo");
       }
       if (id === "quick-tune") check($("#modal-mod-guide").textContent.includes("Do not press to preview"), "Quick Tune shortcut warning");
       if (id === "mode-select") {
         const grid = $("#modal-mod-preview .is-patched svg").getAttribute("aria-label");
         check(grid.includes("LSB, AUTO (selected), USB") && badges.includes("Simulator tested"), "sideband picker and evidence");
         check($("#modal-mod-guide").textContent.includes("click MULTI twice") &&
-          $("#link-modal-sim").search === "?mods=key-bus%2Cmode-select", "picker controls and launch without Favorites");
+          $("#link-modal-sim").search === "?mods=mode-select", "picker controls and launch without Favorites");
       }
       if (id.endsWith("-hold")) {
         const pair = id === "swr-hold" ? "SWR over 1.5" : "S9 over +10";
@@ -119,7 +114,7 @@
         check($("#modal-mod-guide").textContent.includes("until SWEEP is highlighted") &&
           $("#modal-mod-guide").textContent.includes("transmits automatically") &&
           $("#modal-mod-guide").textContent.includes("repeat until stopped") &&
-          $("#link-modal-sim").search === "?mods=key-bus%2Cswr-sweep", "SWR controls and launch");
+          $("#link-modal-sim").search === "?mods=swr-sweep", "SWR controls and launch");
       }
       if (id === "idle-multi") {
         check(!badges.includes("Known issue"), "unconfirmed idle-multi issue warning removed");
@@ -131,8 +126,9 @@
     await load("./mods.html?mod=swr-plot&feature=manual-swr-plot", "#features-grid .feature-card");
     check(!$("#mod-swr-plot, #feature-manual-swr-plot") && !$("#link-modal-sim").search.includes("swr-plot"), "retired details link does not open a feature or mod");
     await load("./mods.html?mods=swr-plot,swr-sweep", "#catalog-grid input");
-    selection([], []);
-    check($("#mods-selection-note").textContent.includes("retired"), "stale selection is not accepted as a current recipe");
+    check(!$("input[data-mod-id]:checked") && !$("#pack-dock-flash").hasAttribute("href") &&
+      !$("#pack-dock-sim").hasAttribute("href") && $("#mods-selection-note").textContent.includes("retired"),
+      "stale selection is not accepted as stock or as a partial recipe");
     $("#btn-mods-recommended").click();
 
     // 3. Operator's Manual view toggle + First 5 Minutes card + URL sync + Print cover metadata
@@ -165,6 +161,25 @@
     check($("#mods-main").classList.contains("is-manual-view"), "build code manual deep link");
     check($(".manual-cover-meta").textContent.includes("0CC-000QW3"), "build code preserved on cover");
     check(new URL($("#link-open-pdf").href).search === "?code=0CC-000QW3&view=pdf", "build code pdf href");
+    await load("./mods.html?code=0CB-800003&view=manual", ".manual-print-cover");
+    check($("#pack-dock-flash").search === "?code=0CB-800003" &&
+      $("#pack-dock-sim").search === "?mods=voltmeter%2Cbandupdown" && $("#pack-dock-sim").textContent.includes("only"),
+      "manual handoff preserves the custom flag and labels the simulator subset");
+    await load("./mods.html?code=0CB-800000&scope=all", "#catalog-grid input");
+    let copiedUrl;
+    Object.defineProperty(frame.contentWindow.navigator, "clipboard", {
+      value: { writeText: async url => { copiedUrl = new URL(url); } },
+    });
+    $("#btn-pack-copy").click();
+    check(copiedUrl?.search === "?code=0CB-800000&view=customize", "dock copy keeps the custom-only pack with all-mods scope");
+    $("#btn-view-manual").click();
+    $("#btn-pack-copy").click();
+    check(copiedUrl?.search === "?code=0CB-800000&view=manual&scope=all", "manual dock copy keeps pack code and scope");
+    $("#btn-copy-manual-link").click();
+    check(copiedUrl?.search === "?preset=stock&view=manual&scope=all", "standalone all-mods manual link does not carry custom build code");
+    $("#cheat-scope-selected").click();
+    $("#btn-copy-manual-link").click();
+    check(copiedUrl?.search === "?code=0CB-800000&view=manual", "standalone current-build manual link keeps build code");
     await load("./mods.html?code=0CB-000003&view=manual", ".manual-print-cover");
     for (let i = 0; i < 60 && !$(".manual-version-notice"); i++) {
       await new Promise(resolve => setTimeout(resolve, 50));
@@ -205,24 +220,30 @@
     await load($("#link-open-sim").href, "#patch-checklist input:checked");
     await load($("#link-sim-to-flasher").href, ".flash-mod-checkbox:checked");
     await load($("#link-browse-mods").href, "#catalog-grid input");
-    selection(recommendedVisible, recommendedFull);
+    selection(recommendedVisible);
 
     // 6. Stock clear and identical SWR Sweep handoffs
     $("#btn-mods-clear").click();
     selection([]);
     $('input[data-mod-id="swr-sweep"]').click();
-    selection(["swr-sweep"], ["key-bus", "swr-sweep"]);
+    selection(["swr-sweep"]);
     check($("#pack-dock-boards").textContent.includes("transmits automatically"), "automatic TX warning");
     $('input[data-mod-id="profiles"]').click();
-    selection(["profiles", "swr-sweep"], ["key-bus", "profiles", "swr-sweep"]);
+    selection(["profiles", "swr-sweep"]);
     await load(frame.contentWindow.location.href, "#catalog-grid input");
     check($('input[data-mod-id="swr-sweep"]').checked && $("#filter-selected").textContent === "Selected (2)",
       "shared SWR selection shows 2 visible items (Profiles + SWR Sweep) with Key Bus automatic");
     await load($("#pack-dock-sim").href, "#patch-checklist input:checked");
-    for (const id of ["swr-sweep", "key-bus", "profiles"]) {
+    for (const id of ["swr-sweep", "profiles"]) {
       check($(`#patch-checklist input[data-mod-id="${id}"]`).checked, "simulator selection: " + id);
     }
-    check($("#link-sim-to-flasher").search === "?mods=key-bus%2Cprofiles%2Cswr-sweep", "simulator shares complete selection");
+    check(!$('#patch-checklist [data-mod-id="key-bus"]'), "internal dependency is not selectable");
+    check($("#link-sim-to-flasher").search === "?mods=profiles%2Cswr-sweep", "simulator shares only independent choices");
+    const shown = id => !$(`#sim-cheat-drawer [data-requires-mod="${id}"]`).classList.contains("hidden");
+    check(shown("swr-sweep"), "implicit provider supports the Sweep guide");
+    await load("./simulator.html?mods=softkey-pages", '#patch-checklist [data-mod-id="softkey-pages"]:checked');
+    $('#patch-checklist [data-mod-id="modekeys"]').click();
+    check($("#link-sim-to-flasher").search === "?mods=modekeys" && !shown("softkey-pages"), "conflict swap removes orphan provider");
     return "Features search, Customize preferences, First 5 Minutes manual, Recommended cross-tool handoff, and Clear passed";
   } finally {
     frame.remove();

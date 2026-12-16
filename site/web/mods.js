@@ -21,7 +21,8 @@ import {
   resolveFeatureId,
   retiredBuildMods,
   searchFeatures,
-  selectionConflict,
+  selectionRebuildError,
+  simulatorSelection,
   visibleConflicts,
   catalogSelectionQuery,
   parseCatalogSelection,
@@ -57,18 +58,6 @@ function todayIsoLocal() {
 
 // Canonical Recommended firmware shared across Overview, Features, Simulator, and Install.
 export const MODS_RECOMMENDED_IDS = RECOMMENDED_PATCH_IDS;
-
-function pruneOrphanPlumbing(ids) {
-  const next = new Set(ids);
-  for (const mod of PATCH_CATALOG) {
-    if (!isPlumbingPatch(mod) || !next.has(mod.id)) continue;
-    const stillNeeded = PATCH_CATALOG.some(
-      (other) => other.id !== mod.id && next.has(other.id) && other.requires?.includes(mod.id)
-    );
-    if (!stillNeeded) next.delete(mod.id);
-  }
-  return next;
-}
 
 function normalizeCodeParam(raw) {
   return String(raw || "").trim().replace(/ ([a-f\d]{4})$/i, "+$1");
@@ -209,9 +198,9 @@ export function parseModsPageQuery(search = "", hash = "") {
           note: error,
         };
       }
-      const conflict = selectionConflict(decoded.modIds);
-      if (conflict) {
-        const error = `Build code ${decoded.canonicalCode} combines incompatible patches: ${conflict} Adjust your selection to continue.`;
+      const rebuildError = selectionRebuildError(decoded.modIds);
+      if (rebuildError) {
+        const error = `Build code ${decoded.canonicalCode} cannot be rebuilt: ${rebuildError} View the original recipe in My Firmware or choose available features.`;
         return {
           featureId,
           modalModId,
@@ -352,6 +341,7 @@ function initModsPage() {
   const state = {
     selectedIds: initial.selectedIds,
     fromCode: initial.fromCode,
+    selectionError: initial.error,
     buildChanges: null,
     activeFilter: "all",
     activeTaskFilter: "all",
@@ -367,6 +357,16 @@ function initModsPage() {
     openModId: "",
     lastFocusEl: null,
     lastFocusTarget: null,
+  };
+
+  const navRecipes = [...document.querySelectorAll(".site-nav a, .site-footer a")]
+    .filter(link => /\/(flash|simulator)\.html$/.test(link.pathname))
+    .map(link => [link, link.pathname.endsWith("/flash.html")]);
+  const setRecipeHref = (link, href) => {
+    if (href) link.setAttribute("href", href);
+    else link.removeAttribute("href");
+    if (href) link.removeAttribute("aria-disabled");
+    else link.setAttribute("aria-disabled", "true");
   };
 
   let changelogPromise = null;
@@ -404,7 +404,7 @@ function initModsPage() {
     const code = state.cheatScope !== "all" ? currentCodeString() : "";
     const url = new URL(
       buildModsUrl(globalThis.location.href, {
-        selectedIds: code ? null : state.selectedIds,
+        selectedIds: code || state.selectionError ? null : state.selectedIds,
         code,
         view: "pdf",
         scope: state.cheatScope,
@@ -415,8 +415,9 @@ function initModsPage() {
 
   function updatePdfLinks() {
     const pdfHref = currentPdfHref();
-    $("link-top-view-pdf").href = pdfHref;
-    $("link-open-pdf").href = pdfHref;
+    const blocked = state.selectionError && !state.fromCode && state.cheatScope !== "all";
+    for (const id of ["link-top-view-pdf", "link-open-pdf"]) setRecipeHref($(id), blocked ? "" : pdfHref);
+    for (const id of ["btn-copy-manual-link", "btn-download-pdf", "btn-print-cheat"]) $(id).disabled = Boolean(blocked);
   }
 
   function showSelectionNote(text) {
@@ -447,13 +448,13 @@ function initModsPage() {
   }
 
   function syncUrl({ replace = true } = {}) {
-    if (!globalThis.history?.replaceState || !globalThis.location) return;
+    if (state.selectionError || !globalThis.history?.replaceState || !globalThis.location) return;
     const code = currentCodeString();
     const nextUrl = new URL(
       buildModsUrl(globalThis.location.href, {
         featureId: state.activeView === "features" ? state.highlightedFeatureId : "",
         modId: state.openModId,
-        selectedIds: code ? null : state.selectedIds,
+        selectedIds: code || state.selectionError ? null : state.selectedIds,
         code,
         view: state.activeView,
         scope: state.cheatScope,
@@ -470,63 +471,59 @@ function initModsPage() {
 
   function updateSelectionLinksAndDock() {
     const ordered = canonicalOrderPatchIds(state.selectedIds, explorer);
-    const simOrdered = canonicalOrderPatchIds(ordered);
-    const isRec = isRecommendedSelection(ordered);
-    const flashHref = isRec ? "./flash.html" : `./flash.html?${catalogSelectionQuery(ordered)}`;
-    const simHref = isRec
-      ? "./simulator.html"
-      : `./simulator.html?${catalogSelectionQuery(simOrdered)}`;
+    const blocked = Boolean(state.selectionError);
+    const hasCustom = Boolean(state.fromCode?.custom);
+    const isRec = !blocked && !hasCustom && isRecommendedSelection(ordered);
+    const query = blocked ? "" : hasCustom ? new URLSearchParams({ code: currentCodeString() }) : catalogSelectionQuery(ordered);
+    const flashHref = blocked ? "" : isRec ? "./flash.html" : `./flash.html?${query}`;
+    const simIds = simulatorSelection(ordered);
+    const omitted = simIds.size < ordered.length;
+    const partial = omitted || hasCustom;
+    const simHref = blocked || (partial && !simIds.size)
+      ? "" : isRec ? "./simulator.html" : `./simulator.html?${catalogSelectionQuery(simIds)}`;
     const notices = $("mods-supersessions");
     notices.replaceChildren();
-    for (const id of ordered) appendSupersession(notices, PATCH_BY_ID[id], ordered, openModModal);
-    const visibleSelected = ordered.filter((id) => !isPlumbingPatch(PATCH_BY_ID[id]));
-    const count = visibleSelected.length;
+    for (const id of ordered) appendSupersession(notices, PATCH_BY_ID[id], blocked || hasCustom ? null : ordered, openModModal);
+    const count = ordered.filter(id => !isPlumbingPatch(PATCH_BY_ID[id])).length;
     const label = `${count} ${count === 1 ? "feature" : "features"}`;
-    for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
-      if (link.pathname.endsWith("/flash.html")) link.href = flashHref;
-      if (link.pathname.endsWith("/simulator.html")) link.href = simHref;
+    // Navigation carries the complete recipe. Only the labeled action opts
+    // in to simulating less than the complete selection.
+    for (const [link, isFlash] of navRecipes) {
+      setRecipeHref(link, isFlash ? flashHref : partial && !blocked ? `./simulator.html?${query}` : simHref);
     }
     const featInstall = $("features-cta-install");
     const featSim = $("features-cta-sim");
-    if (featInstall) {
-      featInstall.href = flashHref;
-      featInstall.textContent = isRec ? "Install Recommended →" : "Install Custom Build →";
-    }
-    if (featSim) {
-      featSim.href = simHref;
-    }
-
     const flash = $("pack-dock-flash");
-    flash.href = flashHref;
-    flash.textContent = isRec
-      ? "Install Recommended →"
-      : count
-        ? `Install Custom (${count}) →`
-        : "Restore Stock Firmware →";
     const sim = $("pack-dock-sim");
-    const omitted = ordered.filter(id => !PATCH_BY_ID[id].simulatable);
-    if (count && !simOrdered.length) {
-      sim.removeAttribute("href");
-      sim.setAttribute("aria-disabled", "true");
-      sim.textContent = "Panadapter unavailable in simulator";
-    } else {
-      sim.href = simHref;
-      sim.removeAttribute("aria-disabled");
-      sim.textContent = !count ? "Try Stock in Simulator" : omitted.length ? "Try without Panadapter" : "Try in Simulator";
+    setRecipeHref(featInstall, flashHref);
+    setRecipeHref(flash, flashHref);
+    featInstall.textContent = isRec ? "Install Recommended →" : "Install Custom Build →";
+    flash.textContent = isRec ? "Install Recommended →" : blocked ? "Install unavailable" :
+      hasCustom ? "Review custom build →" : count ? `Install Custom (${count}) →` : "Restore Stock Firmware →";
+    const simLabel = blocked ? "Simulator selection unavailable" : hasCustom
+      ? simIds.size ? "Simulate supported catalog mods only" : "No simulatable catalog mods"
+      : omitted
+      ? simIds.size ? "Try without Panadapter" : "Panadapter unavailable in simulator"
+      : count ? "Try in Simulator" : "Try Stock in Simulator";
+    for (const link of [featSim, sim]) {
+      setRecipeHref(link, simHref);
+      link.textContent = simLabel;
     }
-    $("btn-mods-clear").hidden = !ordered.length;
-    $("btn-pack-copy").hidden = !ordered.length;
+    $("btn-mods-clear").hidden = !ordered.length && !hasCustom;
+    $("btn-pack-copy").hidden = blocked || (!ordered.length && !hasCustom);
     $("filter-selected").textContent = `Selected (${count})`;
     $("cheat-scope-selected").textContent = isRec ? "Recommended Firmware" : `Current Build (${count})`;
     $("btn-view-manual").textContent = "Operator’s Manual";
     $("btn-dock-manual").textContent = "Operator’s Manual";
-    $("pack-dock-count").textContent = isRec
+    $("pack-dock-count").textContent = blocked ? "Invalid selection" : isRec
       ? "Recommended firmware"
-      : count
+      : hasCustom ? `Custom build · ${label} + custom patches` : count
         ? `Custom build · ${label}`
         : "Stock Yaesu firmware";
     const boards = summarizeSelectedBoards(ordered).join(" + ");
-    $("pack-dock-boards").textContent = state.selectedIds.has("swr-sweep")
+    $("pack-dock-boards").textContent = blocked ? state.selectionError : hasCustom
+      ? "Original custom patch files required for a rebuild."
+      : state.selectedIds.has("swr-sweep")
       ? `${boards} · SWR Sweep transmits automatically when started. Bench only.`
       : ordered.length ? `Updates ${boards}` : "Original unmodified firmware";
     updatePdfLinks();
@@ -534,7 +531,8 @@ function initModsPage() {
 
   function toggleMod(modId, enable) {
     const res = togglePatchSelection(state.selectedIds, modId, enable, explorer);
-    state.selectedIds = enable ? res.nextIds : pruneOrphanPlumbing(res.nextIds);
+    state.selectedIds = res.nextIds;
+    state.selectionError = "";
     state.fromCode = null;
     state.buildChanges = null;
     buildChangesSeq++;
@@ -644,11 +642,10 @@ function initModsPage() {
       optBtn.addEventListener("click", () => toggleMod(feat.modId, !enabled));
       actions.appendChild(optBtn);
     } else if (mod?.simulatable) {
-      const simIds = canonicalOrderPatchIds(togglePatchSelection(new Set(), feat.modId, true, explorer).nextIds, explorer);
       const demoQ = mod.demoId ? `&demo=${encodeURIComponent(mod.demoId)}` : "";
       const simLink = document.createElement("a");
       simLink.className = "btn btn-ghost btn-sm";
-      simLink.href = `./simulator.html?mods=${encodeURIComponent(simIds.join(","))}${demoQ}`;
+      simLink.href = `./simulator.html?${catalogSelectionQuery([feat.modId])}${demoQ}`;
       simLink.textContent = "Try in Simulator →";
       actions.appendChild(simLink);
     }
@@ -998,7 +995,7 @@ function initModsPage() {
       }
     }
     const shareUrl = buildModsUrl(globalThis.location.href, {
-      selectedIds: usingCode ? null : ordered,
+      selectedIds: usingCode || state.selectionError ? null : state.selectedIds,
       code: usingCode ? currentCodeString() : "",
       view: "manual",
       scope: state.cheatScope,
@@ -1073,6 +1070,12 @@ function initModsPage() {
       const active = state.cheatScope === sc;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(active));
+    }
+
+    if (state.selectionError && !state.fromCode && state.cheatScope !== "all") {
+      $("cheat-sheet-heading").textContent = "Operator’s Manual unavailable";
+      $("cheat-sheet-sub").textContent = state.selectionError;
+      return;
     }
 
     const sheet = buildOperatorCheatSheet(scopeIds);
@@ -1494,7 +1497,7 @@ function initModsPage() {
 
     const previewHost = $("modal-mod-preview");
     previewHost.replaceChildren();
-    appendSupersession(previewHost, p, state.selectedIds, openModModal);
+    appendSupersession(previewHost, p, state.selectionError || state.fromCode?.custom ? null : state.selectedIds, openModModal);
     if (p.hardwareWarning) {
       const warn = document.createElement("div");
       warn.className = "mod-hw-warn small";
@@ -1530,13 +1533,11 @@ function initModsPage() {
     else toggleBtn.textContent = p.supersededBy ? "Select legacy mod" : "Select mod";
     toggleBtn.className = inPack ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm";
 
-    const singleWithDeps = canonicalOrderPatchIds(
-      togglePatchSelection(new Set(), p.id, true, explorer).nextIds, explorer
-    );
+    toggleBtn.hidden = isPlumbingPatch(p);
     const simLink = $("link-modal-sim");
-    if (p.simulatable) {
+    if (p.simulatable && !isPlumbingPatch(p)) {
       const demoQ = p.demoId ? `&demo=${encodeURIComponent(p.demoId)}` : "";
-      simLink.href = `./simulator.html?mods=${encodeURIComponent(singleWithDeps.join(","))}${demoQ}`;
+      simLink.href = `./simulator.html?${catalogSelectionQuery([p.id])}${demoQ}`;
       simLink.classList.remove("hidden");
     } else {
       simLink.classList.add("hidden");
@@ -1643,6 +1644,7 @@ function initModsPage() {
   recommended.textContent = `Reset to Recommended (${visibleRecCount} features)`;
   recommended.addEventListener("click", () => {
     state.selectedIds = new Set(MODS_RECOMMENDED_IDS);
+    state.selectionError = "";
     state.fromCode = null;
     state.buildChanges = null;
     buildChangesSeq++;
@@ -1654,6 +1656,7 @@ function initModsPage() {
 
   $("btn-mods-clear").addEventListener("click", () => {
     state.selectedIds = new Set();
+    state.selectionError = "";
     state.fromCode = null;
     state.buildChanges = null;
     buildChangesSeq++;
@@ -1796,7 +1799,7 @@ function initModsPage() {
   $("btn-copy-manual-link").addEventListener("click", async () => {
     const code = state.cheatScope !== "all" ? currentCodeString() : "";
     const shareUrl = buildModsUrl(globalThis.location.href, {
-      selectedIds: code ? null : state.selectedIds,
+      selectedIds: code || state.selectionError ? null : state.selectedIds,
       code,
       view: "manual",
       scope: state.cheatScope,
@@ -1831,9 +1834,9 @@ function initModsPage() {
   });
 
   $("btn-pack-copy").addEventListener("click", async () => {
-    const code = state.cheatScope !== "all" ? currentCodeString() : "";
+    const code = currentCodeString();
     const shareUrl = buildModsUrl(globalThis.location.href, {
-      selectedIds: code ? null : state.selectedIds,
+      selectedIds: code || state.selectionError ? null : state.selectedIds,
       code,
       view: state.activeView,
       scope: state.cheatScope,
@@ -1905,6 +1908,7 @@ function initModsPage() {
       return;
     }
     state.selectedIds = parsed.selectedIds;
+    state.selectionError = parsed.error;
     state.fromCode = parsed.fromCode;
     state.highlightedFeatureId = parsed.featureId;
     state.buildChanges = null;
