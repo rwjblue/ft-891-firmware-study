@@ -48,8 +48,9 @@
 
   <div class="flash-inline-controls">
     <label class="flash-field-inline">
-      <span class="small muted">CAT Baud (Menu <code>05-06</code>):</span>
-      <select id="fram-baud" class="flash-select">
+      <span id="cat-baud-label" class="small muted">CAT Baud (Menu <code>05-06</code>):</span>
+      <strong id="cat-verified" class="flash-ok-text hidden">✓ FT-891 verified at</strong>
+      <select id="fram-baud" class="flash-select" aria-label="CAT Baud (Menu 05-06)">
         <option value="38400" selected>38400 bps</option>
         <option value="19200">19200 bps</option>
         <option value="9600">9600 bps</option>
@@ -57,9 +58,9 @@
       </select>
     </label>
     <button type="button" id="btn-fram-verify" class="btn btn-secondary btn-sm">Connect &amp; Verify</button>
-    <button type="button" id="btn-fram-change-port" class="btn btn-ghost btn-sm">Change Port…</button>
+    <button type="button" id="btn-fram-change-port" class="btn btn-ghost btn-sm hidden">Change Port…</button>
   </div>
-  <p id="cat-verification" class="small muted" role="status">Not connected yet — select your Enhanced CAT port to verify.</p>
+  <p id="cat-verification" class="small muted" role="status">Select your Enhanced USB port to verify the radio.</p>
   <div class="flash-inline-controls">
     <button type="button" id="btn-fram-capture" class="btn btn-primary btn-sm" disabled>
       Capture Verified 2-Pass Backup

@@ -2788,8 +2788,12 @@ function initFlashUi() {
     $("btn-diagnostics").disabled = Boolean(state.activeOp) || !state.lastDiagnostics;
     $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("fram-baud").disabled = locked || state.serialBusy;
-    $("btn-fram-verify").disabled = !hasWebSerial || locked || state.serialBusy;
-    $("btn-fram-capture").disabled = !hasWebSerial || locked || state.serialBusy || !catVerified();
+    $("cat-baud-label").classList.toggle("hidden", verified);
+    $("cat-verified").classList.toggle("hidden", !verified);
+    $("btn-fram-verify").classList.toggle("hidden", verified);
+    $("btn-fram-verify").disabled = !hasWebSerial || locked || state.serialBusy || verified;
+    $("btn-fram-capture").disabled = !hasWebSerial || locked || state.serialBusy || !verified;
+    $("btn-fram-change-port").classList.toggle("hidden", !hasPort);
     $("btn-fram-change-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("btn-clear-log").disabled = locked;
     $("btn-dismiss-uncertain").disabled = locked;
@@ -3056,30 +3060,30 @@ function initFlashUi() {
   }
 
   async function verifyBackupPort() {
-    if (!hasWebSerial || state.activeOp || state.serialBusy) return;
-    await releaseHeldSession("cat-verify");
+    if (!hasWebSerial || state.activeOp || state.serialBusy || catVerified()) return;
+    const port = state.port || await pickNewPort();
+    if (!port || port !== state.port) return;
     state.serialBusy = true;
     const baud = Number($("fram-baud").value);
-    resetCat("Select the Enhanced USB CAT port…");
     try {
-      const port = state.port || await navigator.serial.requestPort();
-      setSelectedPort(port);
-      $("cat-verification").textContent = `Checking normal-mode CAT at ${baud} bps…`;
+      await releaseHeldSession("cat-verify");
+      if (port !== state.port) return;
+      resetCat(`Checking normal-mode CAT at ${baud} bps…`);
+      $("btn-fram-verify").textContent = "Verifying…";
       const transport = new WebSerialCatTransport(port);
       const verified = await verifyCatConnection(transport, baud);
       if (state.port !== port || port.connected === false || Number($("fram-baud").value) !== baud) return;
       if (!verified) {
-        $("cat-verification").textContent = "No FT-891 reply. Check Menu 05-06 CAT RATE. Retry uses the same port. To switch from Standard to Enhanced, choose Change Port, then Connect & Verify.";
+        $("cat-verification").textContent = "No FT-891 reply. Check Menu 05-06 CAT RATE. Retry checks the same port. Use Change Port to select Enhanced instead of Standard.";
         $("btn-fram-verify").textContent = "Retry";
         return;
       }
       state.verifiedCat = { port, baud };
-      $("cat-verification").textContent = "FT-891 connected on Enhanced CAT. Keep the radio idle during backup.";
+      $("cat-verification").textContent = "Ready to back up. Keep the radio idle during capture.";
       renderJourneyRoadmap();
-    } catch (err) {
-      $("cat-verification").textContent = err.name === "NotFoundError"
-        ? "No port selected. Choose the Enhanced USB port."
-        : "Couldn’t check CAT. Close other CAT programs, check Menu 05-06 CAT RATE and select Enhanced instead of Standard.";
+    } catch {
+      if (port !== state.port) return;
+      $("cat-verification").textContent = "Couldn’t check CAT. Close other CAT programs, check Menu 05-06 CAT RATE and select Enhanced instead of Standard.";
       $("btn-fram-verify").textContent = "Retry";
     } finally {
       state.serialBusy = false;
@@ -3115,7 +3119,10 @@ function initFlashUi() {
       const nextPort = await navigator.serial.requestPort();
       setSelectedPort(nextPort);
       return nextPort;
-    } catch {
+    } catch (err) {
+      if (err.name !== "NotFoundError") {
+        $("cat-verification").textContent = "Couldn’t open the port picker. Check this site’s serial port permissions.";
+      }
       return null;
     } finally {
       state.serialBusy = false;
@@ -4013,7 +4020,9 @@ function initFlashUi() {
   });
 
   $("btn-select-port").addEventListener("click", pickNewPort);
-  $("btn-fram-change-port").addEventListener("click", pickNewPort);
+  $("btn-fram-change-port").addEventListener("click", async () => {
+    if (await pickNewPort()) await verifyBackupPort();
+  });
 
   $("chk-dry-run").addEventListener("change", () => {
     if (state.activeOp) return;

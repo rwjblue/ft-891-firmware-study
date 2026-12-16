@@ -18,26 +18,67 @@
     frame.src = "./flash.html?preset=stock&target=main";
     await new Promise(resolve => { frame.onload = resolve; document.body.append(frame); });
     const win = frame.contentWindow, $ = id => win.document.getElementById(id);
-    let opens = 0;
+    let opens = 0, picks = 0;
     const fakePort = () => ({
+      reply: "ID0650;",
       getInfo: () => ({ usbVendorId: 0x10c4, usbProductId: 0xea70 }),
-      open() {
+      open({ baudRate }) {
+        check(verify.disabled && verify.textContent === "Verifying…" && capture.disabled, "missing verification progress");
+        check(baudRate === Number(baud.value), "checked the wrong CAT rate");
         opens++;
         this.readable = new win.ReadableStream({ start: input => { this.input = input; } });
         this.writable = new win.WritableStream({ write: bytes => {
           check(new TextDecoder().decode(bytes) === "ID;", "unexpected command");
-          this.input.enqueue(new win.TextEncoder().encode("ID0650;"));
+          this.input.enqueue(new win.TextEncoder().encode(this.reply));
         } });
       },
       close() {},
     });
     let selected = fakePort();
-    const stub = () => Object.defineProperty(win.navigator, "serial", {
-      value: { requestPort: async () => selected },
-    });
+    const stub = () => {
+      win.navigator.serial.requestPort = async () => {
+        picks++;
+        if (!selected) throw new win.DOMException("Cancelled", "NotFoundError");
+        return selected;
+      };
+    };
     stub();
-    $("btn-fram-verify").click();
-    await until(() => !$("btn-fram-capture").disabled, "CAT verification failed");
+    const verify = $("btn-fram-verify"), change = $("btn-fram-change-port");
+    const capture = $("btn-fram-capture"), baud = $("fram-baud");
+    const visible = el => el.getClientRects().length > 0;
+    const verified = () => !capture.disabled && !visible(verify) && visible(change) && visible($("cat-verified"));
+    check(visible(verify) && !visible(change) && capture.disabled, "initial verification controls");
+    verify.click();
+    await until(verified, "CAT verification failed");
+    verify.click(); // Even a stale click must not recheck a verified port.
+    selected = null;
+    change.click();
+    await until(() => !change.disabled, "cancelled picker stuck");
+    check(verified() && opens === 1 && picks === 2, "cancellation lost verification or repeated CAT");
+
+    selected = fakePort();
+    selected.reply = "ID0000;";
+    change.click();
+    await until(() => !verify.disabled && verify.textContent === "Retry", "replacement port not checked");
+    check(visible(verify) && visible(change) && capture.disabled && !visible($("cat-verified")), "stale verification");
+    selected.reply = "ID0650;";
+    verify.click();
+    await until(verified, "same-port retry failed");
+    check(opens === 3 && picks === 3, "retry prompted for a port");
+    baud.value = "9600";
+    baud.dispatchEvent(new win.Event("change"));
+    check(capture.disabled && visible(verify) && !visible($("cat-verified")), "baud change retained verification");
+    selected = fakePort();
+    change.click();
+    await until(verified, "new port required a second click");
+    const disconnect = new win.Event("disconnect");
+    Object.defineProperty(disconnect, "target", { value: selected });
+    win.navigator.serial.dispatchEvent(disconnect);
+    check(capture.disabled && visible(verify) && !visible(change), "disconnect retained verification");
+    selected = fakePort();
+    verify.click();
+    await until(verified, "reconnect failed");
+    const catOpens = opens;
     await new Promise(resolve => { frame.onload = resolve; win.location.reload(); });
     selected = fakePort(); // different handle, identical USB IDs
     stub();
@@ -85,14 +126,14 @@
     run.click();
     await until(() => !dry.disabled, "attempt stuck");
     check(/reset vector/.test($("flash-log").textContent), "image check did not stop the attempt");
-    check(opens === 1 && dry.checked && !skip.checked && !erase.checked, "extra open or stale choices");
+    check(opens === catOpens && dry.checked && !skip.checked && !erase.checked, "extra open or stale choices");
     const stop = $("uncertain-write-banner");
     check(!stop.classList.contains("hidden") && run.disabled, "missing recovery stop");
     $("btn-dismiss-uncertain").click();
     await until(() => stop.classList.contains("hidden"), "test stop not dismissed");
     dry.click();
     check(run.disabled && !skip.checked && !skip.disabled, "retry armed or unavailable");
-    return "CAT, reload, identical ports, explicit skip, independent image check and retry passed";
+    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, explicit skip and image check passed";
   } finally {
     frame.remove();
   }
