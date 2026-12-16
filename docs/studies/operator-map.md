@@ -23,7 +23,7 @@ Page numbers below are **printed pages** in the [English Operating Manual](../so
 
 ## Reconstruct the menu and function tables locally
 
-With your own [decoded MAIN `01-10` image](../sources.md#decoding-local-main-panel-and-dsp-images) kept outside this repo:
+After [setup](../../CONTRIBUTING.md#setup), these commands run offline in Node without Python. Use your own [decoded MAIN `01-10` image](../sources.md#decoding-local-main-panel-and-dsp-images) kept outside this repo:
 
 ```sh
 MAIN=/path/to/AH065_M_V0110.bin
@@ -31,11 +31,11 @@ mise run study menus "$MAIN" --id 07-11
 mise run study functions "$MAIN" --id 10
 ```
 
-Omit `--id` to print the complete table. The hex offsets printed by these commands are **file offsets inside decoded MAIN `01-10`** (which locate the text **labels**, not the code routines that handle those settings, and not MCU RAM addresses). The reader verifies the whole-image SHA-256 before reading any bytes.
+Omit `--id` to print the complete table. The hex offsets printed by these commands are **file offsets inside decoded MAIN `01-10`** (which locate the text **labels**, not the code routines that handle those settings, and not MCU RAM addresses). The reader checks the exact image size and whole-image SHA-256 before interpreting any table rows.
 
 - **Numbered menu index (159 settings):** 18 section counts and 18 cumulative row bases. Each record stores a 5-character menu number, 10-character group name, and 20-character title. The reader cross-checks section counts, cumulative bases, and the printed ID inside every record. A menu number like `07-11` is a label ID, not a key number or code address.
 - **Front-panel function table (44 entries):** 6-byte records whose first byte gives the label length. IDs `41` and `42` store single LCD glyph codes instead of ASCII text; the reader preserves them as glyph identifiers instead of guessing what they depict. A function ID is independent of the numbered menu.
-- Exact table locations and validation logic live in [`ft891study/panel_ui.py`](../../ft891study/panel_ui.py) and are recorded in the [firmware address map](../firmware-map.md).
+- Exact table locations and validation logic live in [`tools/panel-ui.ts`](../../tools/panel-ui.ts) and are recorded in the [firmware address map](../firmware-map.md). The independent [`ft891study/panel_ui.py`](../../ft891study/panel_ui.py) reader remains available.
 
 ### Cross-check against your Operating Manual PDF
 
@@ -46,7 +46,7 @@ pdftotext -layout "/path/to/FT-891 Operating Manual.pdf" "/tmp/ft891-manual.txt"
 mise run study menus "$MAIN" --manual-text /tmp/ft891-manual.txt --id 18-03
 ```
 
-This checks **all 159 menu IDs on printed pages 51–55** even when filtering output with `--id`. It compares per-page ID sets (since some items are printed out of numeric order) and does not assert that titles or default values match word-for-word.
+This accepts UTF-8 text with form-feed page breaks and checks **all 159 menu IDs on printed pages 51–55** even when filtering output with `--id`. It compares per-page ID sets (since some items are printed out of numeric order) and reports success on stderr. It does not assert that titles or default values match word-for-word.
 
 ## Next reading
 
