@@ -40,7 +40,7 @@ function fixture(t: TestContext) {
   return { cwd, executable, nodeDependencies, study, record, forwards };
 }
 
-test("study routes inventory, map, panel tables and all progress modes to Node with argv intact and no Python", t => {
+test("study routes inventory, map, panel tables, CAT and all progress modes to Node with argv intact and no Python", t => {
   const { nodeDependencies, record, forwards } = fixture(t);
   nodeDependencies();
   record("node");
@@ -56,6 +56,7 @@ test("study routes inventory, map, panel tables and all progress modes to Node w
     ["progress", "--up", ""], ["progress", "--update-from=-dash=equals"],
     ["menus", "--manual-text", "two words", "--id", "", "--", "-main"],
     ["functions", "--id=-4", "main path"], ["menus", "--help"], ["functions", "--he"],
+    ["cat", "--code", "", "--", "-main path"], ["cat", "--he"],
   ]) {
     const panelTable = command === "menus" || command === "functions";
     const prefix = command === "progress" ? ["--allow-update"] : panelTable ? [command] : [];
@@ -76,7 +77,7 @@ test("study routes top-level help and unmigrated commands to Python without Node
   const { cwd, record, forwards } = fixture(t);
   record("python");
   const cases = [[], ["unknown"], ["--help"]];
-  for (const command of ["cat", "cw-width", "dsp"]) {
+  for (const command of ["cw-width", "dsp"]) {
     cases.push([command, "two words", "--board", "", "--", "--update-from"]);
   }
   for (const args of cases) forwards(args, ["-m", "ft891study", ...args]);
@@ -88,7 +89,7 @@ test("study Node commands never install, retry on Python, or mask the Node exit 
   for (const name of ["python", "python3", "npm"]) {
     executable(name, `echo ${name} >> unexpected\nexit 1`);
   }
-  for (const command of ["inventory", "map", "progress", "menus", "functions"]) {
+  for (const command of ["inventory", "map", "progress", "menus", "functions", "cat"]) {
     const missing = study([command]);
     assert.equal(missing.status, 1);
     assert.equal(missing.stdout.length, 0);
@@ -100,14 +101,14 @@ test("study Node commands never install, retry on Python, or mask the Node exit 
   assert.equal(framWithoutNode.stdout.length, 0);
   assert.equal(framWithoutNode.stderr.toString().replace(/: line \d+: /, ": "), `${task}: exec: node: not found\n`);
   nodeDependencies();
-  for (const command of ["inventory", "map", "progress", "menus", "functions"]) {
+  for (const command of ["inventory", "map", "progress", "menus", "functions", "cat"]) {
     const noNode = study([command]);
     assert.equal(noNode.status, 127);
     assert.equal(noNode.stdout.length, 0);
     assert.equal(noNode.stderr.toString().replace(/: line \d+: /, ": "), `${task}: exec: node: not found\n`);
   }
   executable("node", 'printf "%s\\n" "$1" >> calls\nexit 43');
-  for (const command of ["inventory", "map", "progress", "fram-verify", "menus", "functions"]) {
+  for (const command of ["inventory", "map", "progress", "fram-verify", "menus", "functions", "cat"]) {
     const failed = study([command]);
     assert.equal(failed.status, 43);
     assert.equal(failed.stdout.length, 0);
@@ -115,5 +116,5 @@ test("study Node commands never install, retry on Python, or mask the Node exit 
   }
   assert.deepEqual(readdirSync(cwd).sort(), ["calls", "node_modules"]);
   assert.equal(readFileSync(join(cwd, "calls"), "utf8"),
-    "tools/study-inventory.ts\ntools/study-map.ts\ntools/study-progress.ts\ntools/study-fram-verify.ts\ntools/study-panel-ui.ts\ntools/study-panel-ui.ts\n");
+    "tools/study-inventory.ts\ntools/study-map.ts\ntools/study-progress.ts\ntools/study-fram-verify.ts\ntools/study-panel-ui.ts\ntools/study-panel-ui.ts\ntools/study-cat.ts\n");
 });
