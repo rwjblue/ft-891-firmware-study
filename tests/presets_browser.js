@@ -57,8 +57,127 @@
   };
   const favorite = { type: "menu", id: "16-03" };
   const cw = { protocolVersion: 1, radio: "FT-891", name: "Quick access to CW power", configuration: { favorites: { B: favorite } } };
+  const connected = async width => {
+    await open(width);
+    if (!("serial" in win().navigator)) {
+      check($("radio-connect").disabled && $("radio-status").textContent.includes("Web Serial"), "offline fallback");
+      return;
+    }
+    const until = async (test, label) => {
+      for (let n = 0; n < 300; n++) {
+        if (test()) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error(`${label}: ${$("radio-status").textContent} ${$("radio-error").textContent}`);
+    };
+    const commands = [];
+    const keys = { A: "FUNC:10", B: "MENU:1601", C: "FUNC:36" };
+    const writes = () => commands.filter(cmd => cmd.startsWith("FK01W"));
+    let closed = false, requests = 0, supported = true, uncertain = false;
+    const requestPort = async () => {
+      requests++;
+      let input;
+      return Object.assign(new EventTarget(), {
+        async open(options) { check(options.baudRate === 4800 && options.stopBits === 2, "CAT settings"); },
+        readable: new ReadableStream({ start(c) { input = c; } }),
+        writable: new WritableStream({ write(bytes) {
+          const cmd = new TextDecoder().decode(bytes);
+          commands.push(cmd);
+          const [op, , slot, value] = cmd.slice(0, -1).split(",");
+          let reply = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;",
+            "FK01C,00;": supported ? "FK01C,00,FAV,007,01;" : "?;", "FK01C,01;": "FK01C,01,END;" }[cmd];
+          if (op === "FK01Q") reply = cmd.slice(0, -1) + ",Y;";
+          if (op === "FK01W") keys[slot] = value;
+          if (op === "FK01R" || op === "FK01W") reply = `FK01V,FAV,${slot},${keys[slot]};`;
+          if (uncertain && op === "FK01W") reply = "FK02V,INVALID;";
+          check(reply, `unexpected command: ${cmd}`);
+          input.enqueue(new TextEncoder().encode(reply));
+        } }),
+        async close() { closed = true; },
+      });
+    };
+    Object.defineProperty(win().navigator, "serial", { configurable: true, value: { requestPort } });
+    await upload(JSON.stringify(cw));
+    check(!requests, "offline until explicit connect");
+    set("radio-baud", "4800");
+    click("radio-connect");
+    await until(() => !$("radio-connected").hidden, "connect");
+    check(!writes().length && requests === 1 && $("radio-apply").disabled, "read-only discovery");
+    const lock = "ft891-flash-uncertain-write";
+    await navigator.locks.request(lock, { ifAvailable: true }, held => check(!held, "lock held through preview"));
+    click("radio-copy");
+    check(JSON.stringify(await exported()) === JSON.stringify(cw), "protect unsaved import from radio copy");
+    click("radio-preview");
+    await until(() => !$("radio-apply").disabled, "preview");
+    const diff = $("radio-keys").innerText;
+    check(["F+A · Leave alone", "F+B · Change", "Radio: Menu 16-01", "Preset: Menu 16-03", "F+C · Leave alone"]
+      .every(label => diff.includes(label)), `CW preview: ${diff}`);
+    layout(width);
+    click("radio-apply");
+    check(!writes().length && $("radio-status").textContent.includes("Cancelled"), "decline confirmation");
+    set("preset-name", "My CW preset");
+    check($("radio-apply").disabled, "editing invalidates preview");
+    click("radio-preview");
+    await until(() => !$("radio-apply").disabled, "second preview");
+    win().confirm = text => text.includes("F+B: MENU:1601 → MENU:1603");
+    click("radio-apply");
+    await until(() => $("radio-status").textContent.includes("Verified: F+B"), "verify");
+    check(commands.at(-1) === "FK01R,FAV,B;", "fresh read-back");
+    click("radio-preview");
+    await until(() => $("radio-status").textContent.includes("already match"), "no-op");
+    check($("radio-apply").disabled && writes().join() === "FK01W,FAV,B,MENU:1603;", "one write only");
+    win().confirm = () => true;
+    click("radio-copy");
+    set("preset-name", "Radio snapshot");
+    click("preset-save");
+    const snapshot = await exported();
+    check(snapshot.name === "Radio snapshot" && snapshot.configuration.favorites.A.id === "WIDTH" &&
+      snapshot.configuration.favorites.B.id === "16-03" && snapshot.configuration.favorites.C.id === "TONEDCS" &&
+      localStorage.getItem(prefix + snapshot.name), "named portable snapshot");
+    localStorage.removeItem(prefix + snapshot.name);
+    await upload(JSON.stringify({ ...cw, configuration: { ...cw.configuration, plain: { A: favorite } } }));
+    click("radio-preview");
+    await until(() => $("radio-error").textContent.includes("other banks"), "unsupported bank");
+    check($("radio-apply").disabled && writes().length === 1, "mixed file blocked");
+    click("preset-new");
+    const count = commands.length;
+    click("radio-preview");
+    await until(() => $("radio-error").textContent === "Enter a name of 1–80 characters.", "unnamed draft");
+    set("preset-name", "New draft");
+    click("radio-preview");
+    await until(() => $("radio-error").textContent === "Choose at least one shortcut.", "empty draft");
+    check(commands.length === count && $("radio-apply").disabled, "invalid drafts stay local");
+    set("favorite-action", "menu:04-01");
+    click("radio-preview");
+    await until(() => !$("radio-apply").disabled, "completed draft");
+    check(requests === 1 && !closed && writes().length === 1, "preview without reconnecting or writing");
+    click("radio-disconnect");
+    await until(() => closed && !$("radio-connect").disabled, "disconnect");
+    await navigator.locks.request(lock, { ifAvailable: true }, held => check(held, "lock released"));
+    supported = false;
+    closed = false;
+    click("radio-connect");
+    await until(() => closed && $("radio-error").textContent.includes("Stock"), "unsupported firmware");
+    check($("radio-connected").hidden && !$("radio-connect").disabled, "reconnect discards discovery");
+    supported = true;
+    closed = false;
+    click("preset-example");
+    click("radio-connect");
+    await until(() => !$("radio-connected").hidden, "reconnect");
+    keys.B = "TOOL:NEW";
+    click("radio-read");
+    await until(() => !$("radio-warning").hidden, "unfamiliar current binding");
+    check($("radio-copy").disabled && $("radio-keys").innerText.includes("TOOL:NEW"), "no lossy snapshot");
+    click("radio-preview");
+    await until(() => !$("radio-apply").disabled, "preview replacement");
+    uncertain = true;
+    click("radio-apply");
+    await until(() => closed && $("radio-error").textContent.includes("Unconfirmed: F+B"), "interrupted write");
+    check($("radio-connected").hidden && $("radio-apply").disabled && writes().length === 2, "no retry after uncertainty");
+  };
   try {
     for (const width of [1280, 390, 320]) {
+      await connected(width);
       await open(width);
       check(JSON.stringify(await exported()) === JSON.stringify(cw), "F+B only");
       check($("favorite-steps").textContent.includes("Hold B alone"), "Menu binding steps");
@@ -135,9 +254,9 @@
     check($("preset-error").textContent.includes("blocked"), "storage unavailable");
     check(JSON.stringify(await exported()) === JSON.stringify({ ...hybrid,
       configuration: { ...hybrid.configuration, favorites: { B: favorite } } }), "lossless export with blocked storage");
-    return "Presets: wide and narrow layouts, F+B, editing, reload, invalid files, overwrite and blocked storage passed";
+    return "Presets: connection checks, wide and narrow layouts, F+B, editing, reload, invalid files, overwrite and blocked storage passed";
   } finally {
     frame.remove();
-    for (const name of [cw.name, "Workshop 📻"]) localStorage.removeItem(prefix + name);
+    for (const name of [cw.name, "Workshop 📻", "Radio snapshot"]) localStorage.removeItem(prefix + name);
   }
 })();
