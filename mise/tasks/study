@@ -5,23 +5,15 @@ set -euo pipefail
 
 case "${1-}" in
   map|progress)
-    if [[ $1 == progress ]]; then
-      # While updates live in Python, that parser also owns the full task help.
-      # Match argparse's abbreviated long options and --option=value forms.
-      for arg in "$@"; do
-        [[ $arg == -- ]] && break
-        flag=${arg%%=*}
-        if [[ $flag == -h* || ( $flag == --?* && ( --help == "$flag"* || --update-from == "$flag"* ) ) ]]; then
-          exec python -m ft891study "$@"
-        fi
-      done
-    fi
     if [[ ! -f node_modules/@ltd/j-toml/package.json ]]; then
       echo 'Missing Node dependencies. Run mise run setup first.' >&2
       exit 1
     fi
     subcommand=$1
     shift
+    if [[ $subcommand == progress ]]; then
+      exec node tools/study-progress.ts --allow-update "$@"
+    fi
     exec node "tools/study-$subcommand.ts" "$@"
     ;;
   *) exec python -m ft891study "$@" ;;

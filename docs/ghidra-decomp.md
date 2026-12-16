@@ -220,4 +220,4 @@ mise run study progress
 mise run check
 ```
 
-This reads only aggregate integer counts, tool versions, and SHA-256 digests from `$OUT/decomp/<BOARD>-<VERSION>/MANIFEST.toml`, `functions.tsv`, and `data-refs.tsv` (`--update-from` accepts `$OUT`, `$OUT/decomp`, or a single board directory `$OUT/decomp/<BOARD>-<VERSION>`) — zero C code, disassembly, strings, or symbol names enter the public repo. Update snapshots at milestones rather than every small map PR to avoid unnecessary merge conflicts across concurrent branches.
+The Node updater accepts `$OUT`, `$OUT/decomp`, or a single board directory `$OUT/decomp/<BOARD>-<VERSION>`. Add `--board MAIN`, `--board DSP`, or `--board PANEL` to refresh only one board. It reads `MANIFEST.toml`, `functions.tsv`, and `data-refs.tsv` without changing the export. It validates every selected snapshot against the stock profile before writing any of them and publishes only aggregate counts, tool versions, and digests — never C, disassembly, strings, or symbol names. Update snapshots at milestones rather than every small map PR to avoid unnecessary merge conflicts across concurrent branches.

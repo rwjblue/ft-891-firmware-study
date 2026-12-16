@@ -15,7 +15,7 @@ from ft891study import progress, stock
 
 
 class ProgressTests(unittest.TestCase):
-    def test_study_python_help_and_update_errors_without_node(self):
+    def test_study_top_level_python_help_without_node(self):
         commands = {
             "fram-verify": "check one or compare two private 32 KiB FRAM dumps offline",
             "inventory": "check the stock update ZIP and its three images",
@@ -47,21 +47,6 @@ class ProgressTests(unittest.TestCase):
             )
             + options
         )
-        usage = (
-            "usage: python -m ft891study progress [-h] [--board {MAIN,DSP,PANEL}]\n"
-            "                                     [--update-from UPDATE_FROM]\n"
-        )
-        help_text = (
-            usage
-            + options
-            + (
-                "  --board {MAIN,DSP,PANEL}\n"
-                "                        show or update one board\n"
-                "  --update-from UPDATE_FROM\n"
-                "                        refresh data/progress/*.toml from a private decomp-\n"
-                "                        export directory\n"
-            )
-        )
         with tempfile.TemporaryDirectory(prefix="ft891-study-cli-") as tmp:
             cwd = Path(tmp)
             (cwd / "python").symlink_to(sys.executable)
@@ -73,36 +58,16 @@ class ProgressTests(unittest.TestCase):
                 "COLUMNS": "80",
                 "NO_COLOR": "1",
             }
-            for args, status, stdout, stderr in (
-                (["--help"], 0, top, ""),
-                (["progress", "--help"], 0, help_text, ""),
-                (["progress", "--he"], 0, help_text, ""),
-                (["progress", "-h"], 0, help_text, ""),
-                (
-                    ["progress", "--u"],
-                    2,
-                    "",
-                    usage
-                    + "python -m ft891study progress: error: argument --update-from: expected one argument\n",
-                ),
-                (
-                    ["progress", "--update-f", "missing export"],
-                    1,
-                    "",
-                    "study: no matching board MANIFEST.toml found under missing export\n",
-                ),
-            ):
-                with self.subTest(args=args):
-                    result = subprocess.run(
-                        ["/bin/bash", progress.ROOT / "mise/tasks/study", *args],
-                        cwd=cwd,
-                        env=env,
-                        capture_output=True,
-                        check=False,
-                    )
-                    self.assertEqual(result.returncode, status, result.stderr)
-                    self.assertEqual(result.stdout, stdout.encode())
-                    self.assertEqual(result.stderr, stderr.encode())
+            result = subprocess.run(
+                ["/bin/bash", progress.ROOT / "mise/tasks/study", "--help"],
+                cwd=cwd,
+                env=env,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, top.encode())
+            self.assertEqual(result.stderr, b"")
             self.assertEqual(list(cwd.iterdir()), [cwd / "python"])
 
     def test_checked_in_snapshots_validate_against_stock_profile(self):

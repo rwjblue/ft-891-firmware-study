@@ -40,7 +40,7 @@ function fixture(t: TestContext) {
   return { cwd, executable, nodeDependencies, study, record, forwards };
 }
 
-test("study routes map and progress reads to the Node entry points with argv intact", t => {
+test("study routes map and all progress modes to Node with argv intact and no Python", t => {
   const { nodeDependencies, record, forwards } = fixture(t);
   nodeDependencies();
   record("node");
@@ -48,18 +48,21 @@ test("study routes map and progress reads to the Node entry points with argv int
     ["map", "--help"], ["map", "--board", "PANEL", "--evidence", "cpu"], ["map", "--coverage"],
     ["map", "--board", "MAIN DSP"], ["progress"], ["progress", "--board", "DSP", "--b=PANEL"],
     ["progress", "--board", "MAIN DSP"], ["progress", "--", "--help"], ["progress", "--", "--update-from", "a path"],
+    ["progress", "--help"], ["progress", "--he"], ["progress", "-h"],
+    ["progress", "--board", "MAIN", "--update-from", "a path"],
+    ["progress", "--update-from=another path", "--board=DSP"], ["progress", "--update-from"],
+    ["progress", "--u=path"], ["progress", "--update-f", "path"], ["progress", "--update-from", "--help"],
+    ["progress", "--up", ""], ["progress", "--update-from=-dash=equals"],
   ]) {
-    forwards([command, ...args], [`tools/study-${command}.ts`, ...args]);
+    const prefix = command === "progress" ? ["--allow-update"] : [];
+    forwards([command, ...args], [`tools/study-${command}.ts`, ...prefix, ...args]);
   }
 });
 
-test("study routes full help, update spellings and unmigrated commands to Python without Node dependencies", t => {
+test("study routes top-level help and unmigrated commands to Python without Node dependencies", t => {
   const { cwd, record, forwards } = fixture(t);
   record("python");
-  const cases = [[], ["unknown"], ["--help"], ["progress", "--help"], ["progress", "--he"], ["progress", "-h"],
-    ["progress", "--board", "MAIN", "--update-from", "a path"],
-    ["progress", "--update-from=another path", "--board=DSP"], ["progress", "--update-from"],
-    ["progress", "--u=path"], ["progress", "--update-f", "path"], ["progress", "--update-from", "--help"]];
+  const cases = [[], ["unknown"], ["--help"]];
   for (const command of ["inventory", "menus", "functions", "cat", "cw-width", "dsp", "fram-verify"]) {
     cases.push([command, "two words", "--board", "", "--", "--update-from"]);
   }
@@ -67,7 +70,7 @@ test("study routes full help, update spellings and unmigrated commands to Python
   assert.deepEqual(readdirSync(cwd), []);
 });
 
-test("study reads never install, retry on Python, or mask the Node exit code", t => {
+test("study Node commands never install, retry on Python, or mask the Node exit code", t => {
   const { cwd, executable, nodeDependencies, study } = fixture(t);
   for (const name of ["python", "python3", "npm"]) {
     executable(name, `echo ${name} >> unexpected\nexit 1`);

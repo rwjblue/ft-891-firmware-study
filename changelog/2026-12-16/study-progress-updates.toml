@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Run study progress help and snapshot updates in Node, validating all selected exports against the stock profile before writing public aggregate snapshots."

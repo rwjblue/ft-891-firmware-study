@@ -4,11 +4,11 @@ import { parse } from "@ltd/j-toml";
 import { decodeUtf8 } from "./firmware-map.ts";
 import { quoted } from "./map-source.ts";
 
-const requiredCounts = [
+export const requiredCounts = [
   "calls", "data_refs", "failed", "functions", "map_named", "noreturn", "ok", "strings", "timeout",
   "top_called_min_callers", "top_called_named", "top_called_total", "undefined_ranges", "warnings",
 ] as const;
-const optionalCounts = ["truncated", "inline_call_sites", "inline_handler_entries", "inline_switch_sites"] as const;
+export const optionalCounts = ["truncated", "inline_call_sites", "inline_handler_entries", "inline_switch_sites"] as const;
 const requiredBytes = [
   "defined_data", "free", "functions", "map_named_functions", "other_code", "total", "undefined", "used",
 ] as const;
@@ -26,7 +26,21 @@ export interface Component {
   decoded_bytes?: number;
 }
 
-function table(value: unknown): value is Record<string, unknown> {
+function component(value: unknown): value is Component {
+  return typeof value === "object" && value !== null
+    && "board" in value && typeof value.board === "string" && "version" in value && typeof value.version === "string"
+    && (!("name" in value) || typeof value.name === "string") && (!("bytes" in value) || typeof value.bytes === "number")
+    && (!("decoded_sha256" in value) || typeof value.decoded_sha256 === "string")
+    && (!("decoded_bytes" in value) || typeof value.decoded_bytes === "number");
+}
+
+export function progressComponents(profile: Record<string, unknown>): Component[] {
+  const { component: components } = profile;
+  if (!Array.isArray(components) || !components.every(component)) throw new Error("invalid stock components");
+  return components;
+}
+
+export function table(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Date);
 }
 
@@ -60,6 +74,10 @@ function loadSnapshot(path: string, components: readonly Component[]) {
   // Keep integers distinct from floats (including 1.0) and sum them exactly.
   const data = decodeUtf8(readFileSync(path));
   const raw = parse[1.0]({ path, data }, { joiner: "\n", bigint: true, x: { order: true } });
+  return validateSnapshot(path, raw, components);
+}
+
+export function validateSnapshot(path: string, raw: Record<string, unknown>, components: readonly Component[]) {
   // Unlike Python's equality check, do not accept true or 1.0 as the schema version.
   if (raw.format_version !== 1n) throw new Error(`${path}: expected format_version = 1`);
   function field(key: string): string {
@@ -128,7 +146,7 @@ function loadSnapshot(path: string, components: readonly Component[]) {
   };
 }
 
-export type ProgressSnapshot = ReturnType<typeof loadSnapshot>;
+export type ProgressSnapshot = ReturnType<typeof validateSnapshot>;
 
 function snapshotString(value: string): string {
   // Python's json.dumps escapes non-BMP characters as surrogate pairs, invalid in TOML.

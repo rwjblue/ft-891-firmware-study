@@ -17,16 +17,16 @@ mise run study progress
 
 ## Compare the Node reader
 
-`mise run study map` and read-only `mise run study progress` use Node. Both validate every board before filtering. Progress compares the [raw table digest](#export-digest-map_sha256) with each snapshot and requires `format_version` to be the integer `1`, not `true` or `1.0`. A missing install or failed read stops the command. It never installs dependencies or retries with Python.
+`mise run study map` and `mise run study progress` use Node after [setup](../CONTRIBUTING.md#setup). Read-only reports validate every board before filtering. Progress compares the [raw table digest](#export-digest-map_sha256) with each snapshot and requires `format_version` to be the integer `1`, not `true` or `1.0`. The same command handles `progress --help` and [snapshot updates](ghidra-decomp.md#refreshing-public-progress-snapshots); it never installs dependencies or retries with Python.
 
-The full `study progress --help`, `study progress --update-from`, top-level help and all other study commands still use Python. To compare a report with the Python reader, run:
+Top-level help and other study commands still use Python. To compare a report with the Python reader, run:
 
 ```sh
 mise run study progress --board PANEL
 mise exec -- python -m ft891study progress --board PANEL
 ```
 
-[The Node test suite](../tools/README.md) checks reports, diagnostics and exit status against public inputs and synthetic fixtures without launching Python. The direct `node tools/study-progress.ts` entry point only supports reads.
+[The Node test suite](../tools/README.md) checks reports, diagnostics and snapshot updates against public inputs and synthetic fixtures without launching Python. The direct `node tools/study-progress.ts` entry point is read-only unless explicitly given the leading `--allow-update` switch that the `mise` task supplies.
 
 ## Schema
 

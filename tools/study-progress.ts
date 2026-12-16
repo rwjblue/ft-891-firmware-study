@@ -2,50 +2,82 @@ import { statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { coverage, evidence, loadMaps, loadStockProfile } from "./firmware-map.ts";
 import { quoted } from "./map-source.ts";
-import { loadSnapshots, type Component, type ProgressSnapshot } from "./study-progress-snapshot.ts";
+import { loadSnapshots, progressComponents, type ProgressSnapshot } from "./study-progress-snapshot.ts";
+import { updateProgressFromExport } from "./study-progress-update.ts";
 
 const boards = ["MAIN", "DSP", "PANEL"];
 const program = "python -m ft891study";
 const boardFlag = `--board {${boards.join(",")}}`;
+const updateFlag = "--update-from UPDATE_FROM";
 const commands = "{fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...";
+const width = (Number(process.env.COLUMNS) || process.stdout.columns || 80) - 2;
 
 class UsageError extends Error {}
 
-function usage(command: string, flags: string[]): string {
-  const width = (Number(process.env.COLUMNS) || process.stdout.columns || 80) - 2;
+function usage(command: string, flags: string[], positional?: string): string {
   const prefix = `usage: ${command}`;
-  let line = `${prefix} [-h]`;
+  const options = ["[-h]", ...flags];
+  const parts = positional ? [...options, positional] : options;
+  const full = `${prefix} ${parts.join(" ")}`;
+  if (full.length <= width) return full;
   const lines: string[] = [];
-  for (const flag of flags) {
-    if (line.length + 1 + flag.length > width) {
+  const long = prefix.length > 0.75 * width;
+  const indent = " ".repeat(long ? 7 : prefix.length + 1);
+  let line = prefix;
+  if (long) {
+    lines.push(prefix);
+    line = indent;
+  }
+  for (const part of parts) {
+    const space = line.endsWith(" ") ? "" : " ";
+    if (line !== indent && (line.length + space.length + part.length > width || (!long && part === positional))) {
       lines.push(line);
-      line = " ".repeat(prefix.length);
+      line = indent;
     }
-    line += ` ${flag}`;
+    line += (line === indent ? "" : space) + part;
   }
   return [...lines, line].join("\n");
 }
 
-function help(): string {
-  return `${usage("node tools/study-progress.ts", [`[${boardFlag}]`])}
-
-Summarize public map coverage and static milestones (read-only).
-
-options:
-  -h, --help            show this help message and exit
-  ${boardFlag}
-                        show one board
-`;
+function help(allowUpdate: boolean): string {
+  const synopsis = allowUpdate ? usage(`${program} progress`, [`[${boardFlag}]`, `[${updateFlag}]`])
+    : usage("node tools/study-progress.ts", [`[${boardFlag}]`]);
+  const description = allowUpdate ? "" : "Summarize public map coverage and static milestones (read-only).\n\n";
+  const options = [["-h, --help", "show this help message and exit"],
+    [boardFlag, allowUpdate ? "show or update one board" : "show one board"]];
+  if (allowUpdate) options.push([updateFlag, "refresh data/progress/*.toml from a private decomp-export directory"]);
+  const position = Math.min(24, Math.max(width - 20, 4));
+  const available = Math.max(width - position, 11);
+  const indent = " ".repeat(position);
+  const lines = options.map(([flag, text]) => {
+    const wrapped: string[] = [];
+    while (text.length > available) {
+      const head = text.slice(0, available + 1);
+      const end = Math.max(head.lastIndexOf(" "), head.slice(0, available).lastIndexOf("-") + 1) || available;
+      wrapped.push(text.slice(0, end));
+      text = text.slice(end).trimStart();
+    }
+    wrapped.push(text);
+    const label = `  ${flag}`;
+    return (label.length <= position - 2 ? label.padEnd(position) : `${label}\n${indent}`) + wrapped.join(`\n${indent}`);
+  });
+  return `${synopsis}\n\n${description}options:\n${lines.join("\n")}\n`;
 }
 
-function parseOptions(args: string[]): { board?: string } | undefined {
+function parseOptions(args: string[], allowUpdate: boolean): { board?: string; updateFrom?: string } | undefined {
   const flags = ["--help", "--board", "--update-from"];
   const unknown: string[] = [];
   let board: string | undefined;
+  let updateFrom: string | undefined;
   // Match the existing study command's argparse errors and option abbreviations.
   function invalid(message: string): never {
     const command = `${program} progress`;
-    throw new UsageError(`${usage(command, [`[${boardFlag}]`, "[--update-from UPDATE_FROM]"])}\n${command}: error: ${message}`);
+    throw new UsageError(`${usage(command, [`[${boardFlag}]`, `[${updateFlag}]`])}\n${command}: error: ${message}`);
+  }
+  function isOption(value: string): boolean {
+    const [key] = value.split("=", 1);
+    return value === "--" || key.startsWith("-h") || (key.startsWith("--") && flags.some(flag => flag.startsWith(key)))
+      || (/^-./s.test(value) && !/^-\.?\d/.test(value) && !value.includes(" "));
   }
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -58,29 +90,29 @@ function parseOptions(args: string[]): { board?: string } | undefined {
     if (matches.length > 1) invalid(`ambiguous option: ${arg} could match ${matches.join(", ")}`);
     const flag = key.startsWith("-h") ? "--help" : matches[0];
     if (flag === "--help") {
-      if (value !== undefined) invalid(`argument -h/--help: ignored explicit argument ${quoted(value)}`);
+      const explicit = key === "-h" || key.startsWith("--") ? value : arg[2] === "-" ? arg.slice(2) : undefined;
+      if (explicit !== undefined) invalid(`argument -h/--help: ignored explicit argument ${quoted(explicit)}`);
       return;
     }
-    if (flag === "--update-from") {
+    if (flag === "--update-from" && !allowUpdate) {
       throw new UsageError("study progress: read-only; use mise run study progress --update-from PATH to refresh snapshots");
     }
-    if (flag !== "--board") {
+    if (flag !== "--board" && flag !== "--update-from") {
       unknown.push(arg);
       continue;
     }
-    board = value ?? args[++i];
-    if (board === undefined || (value === undefined && /^-./.test(board)
-        && !/^-(?:\d+|\d*\.\d+)$/.test(board) && !board.includes(" "))) {
-      invalid("argument --board: expected one argument");
+    const argument = value ?? args[++i];
+    if (argument === undefined || (value === undefined && isOption(argument))) {
+      invalid(`argument ${flag}: expected one argument`);
     }
-    if (!boards.includes(board)) {
-      invalid(`argument --board: invalid choice: ${quoted(board)} (choose from ${boards.map(quoted).join(", ")})`);
-    }
+    if (flag === "--update-from") updateFrom = argument;
+    else if (boards.includes(argument)) board = argument;
+    else invalid(`argument --board: invalid choice: ${quoted(argument)} (choose from ${boards.map(quoted).join(", ")})`);
   }
   if (unknown.length) {
-    throw new UsageError(`${usage(program, [commands])}\n${program}: error: unrecognized arguments: ${unknown.join(" ")}`);
+    throw new UsageError(`${usage(program, [], commands)}\n${program}: error: unrecognized arguments: ${unknown.join(" ")}`);
   }
-  return { board };
+  return { board, updateFrom };
 }
 
 const grouped = new Intl.NumberFormat("en-US").format;
@@ -128,18 +160,9 @@ function snapshotLines(snapshot: ProgressSnapshot, mapSha256: string): string[] 
   return lines;
 }
 
-function component(value: unknown): value is Component {
-  return typeof value === "object" && value !== null
-    && "board" in value && typeof value.board === "string" && "version" in value && typeof value.version === "string"
-    && (!("name" in value) || typeof value.name === "string") && (!("bytes" in value) || typeof value.bytes === "number")
-    && (!("decoded_sha256" in value) || typeof value.decoded_sha256 === "string")
-    && (!("decoded_bytes" in value) || typeof value.decoded_bytes === "number");
-}
-
 export function formatProgress(root: string, board?: string): string {
   const profile = loadStockProfile(root);
-  const components = profile.component;
-  if (!Array.isArray(components) || !components.every(component)) throw new Error("invalid stock components");
+  const components = progressComponents(profile);
   // Validate all maps and snapshots before filtering or emitting any output.
   const tables = statSync(join(root, "data/map"), { throwIfNoEntry: false })?.isDirectory() ? loadMaps(root, profile) : [];
   const snapshots = loadSnapshots(root, components);
@@ -176,8 +199,15 @@ function diagnostic(error: unknown): string {
 
 if (import.meta.main) {
   try {
-    const options = parseOptions(process.argv.slice(2));
-    process.stdout.write(options ? formatProgress(resolve(import.meta.dirname, ".."), options.board) + "\n" : help());
+    const args = process.argv.slice(2);
+    const allowUpdate = args[0] === "--allow-update";
+    if (allowUpdate) args.shift();
+    const options = parseOptions(args, allowUpdate);
+    const root = resolve(import.meta.dirname, "..");
+    if (!options) process.stdout.write(help(allowUpdate));
+    else if (options.updateFrom === undefined) process.stdout.write(formatProgress(root, options.board) + "\n");
+    else process.stdout.write(updateProgressFromExport(root, options.updateFrom, options.board)
+      .map(path => `Updated ${path}\n`).join(""));
   } catch (error) {
     if (error instanceof UsageError) {
       console.error(error.message);

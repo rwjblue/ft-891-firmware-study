@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
+  copyFileSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -106,7 +106,8 @@ function fixture(t: TestContext) {
   const tools = join(cwd, "tools");
   mkdirSync(tools, { recursive: true });
   copyFileSync(join(root, "package.json"), join(cwd, "package.json"));
-  for (const file of ["study-progress.ts", "study-progress-snapshot.ts", "firmware-map.ts", "map-source.ts", "toml.ts"]) {
+  for (const file of ["study-progress.ts", "study-progress-rows.ts", "study-progress-snapshot.ts", "study-progress-update.ts",
+    "firmware-map.ts", "map-source.ts", "toml.ts"]) {
     copyFileSync(join(root, "tools", file), join(tools, file));
   }
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "dir");
@@ -513,4 +514,397 @@ test("malformed maps fail first; broken TOML and incomplete inline counts never 
     assert.throws(() => formatProgress(cwd), { message: reason });
     fails(cwd, [], 1, `study: ${reason}`);
   }
+});
+
+const mainExportManifest = `format_version = 2
+board = "MAIN"
+version = "test"
+image_sha256 = "${"a".repeat(64)}"
+study_commit = "0123456789abcde"
+map_sha256 = "${mapSha256}"
+ghidra_version = "example"
+processor_module = 'synthetic café'
+processor_module_version = "1"
+ghidra_build = "ignored synthetic build"
+
+[settings]
+unused = "not public"
+
+[counts]
+functions = 4
+ok = 2
+truncated = 1
+failed = 1
+timeout = 0
+map_named = 2
+inline_call_sites = 1
+inline_switch_sites = 1
+inline_handler_entries = 2
+calls = 9007199254740993
+data_refs = 9
+noreturn = 0
+strings = 0
+undefined_ranges = 1
+warnings = 9007199254740994
+ignored_export_counter = 2
+
+[bytes]
+total = 16
+used = 14
+free = 2
+functions = 8
+other_code = 1
+defined_data = 1
+undefined = 4
+
+[references]
+data_total = 9
+data_named = 5
+data_named_share = 0.5556
+function_total = 9007199254740993
+function_named = 9007199254740992
+function_named_share = 1.0
+
+[warnings]
+second = 9007199254740993
+first = 1
+`;
+
+// Independent expected bytes: manifest counters and per-row aggregates, not a
+// re-rendering of the parser's output. Names, settings and shares are excluded.
+const mainUpdated = String.raw`# Aggregate, public-safe static-analysis milestone snapshot for MAIN test.
+# Generated from a private decomp-export board directory with:
+#   mise run study progress --update-from "$DECOMP/decomp"
+# Contains integer counts, tool versions and digests only — no code or strings.
+
+format_version = 1
+board = "MAIN"
+version = "test"
+image_sha256 = "${"a".repeat(64)}"
+study_commit = "0123456789abcde"
+map_sha256 = "${mapSha256}"
+ghidra_version = "example"
+processor_module = "synthetic caf\u00e9"
+processor_module_version = "1"
+
+[counts]
+calls = 9007199254740993
+data_refs = 9
+failed = 1
+functions = 4
+inline_call_sites = 1
+inline_handler_entries = 2
+inline_switch_sites = 1
+map_named = 2
+noreturn = 0
+ok = 2
+strings = 0
+timeout = 0
+top_called_min_callers = 10
+top_called_named = 1
+top_called_total = 2
+truncated = 1
+undefined_ranges = 1
+warnings = 9007199254740994
+
+[bytes]
+defined_data = 1
+free = 2
+functions = 8
+map_named_functions = 5
+other_code = 1
+total = 16
+undefined = 4
+used = 14
+
+[references]
+data_named = 5
+data_total = 9
+flash_named = 2
+flash_total = 2
+function_named = 9007199254740992
+function_total = 9007199254740993
+io_named = 1
+io_total = 2
+ram_named = 1
+ram_total = 2
+
+[warnings]
+first = 1
+second = 9007199254740993
+`;
+
+const dspExportManifest = `format_version = 2
+board = "DSP"
+version = "test"
+image_sha256 = "${"b".repeat(64)}"
+study_commit = "0123456789abcde"
+map_sha256 = "${mapSha256}"
+ghidra_version = "example"
+processor_module = "example"
+processor_module_version = "1"
+
+[counts]
+calls = 0
+data_refs = 1
+failed = 0
+functions = 1
+map_named = 1
+noreturn = 0
+ok = 1
+strings = 0
+timeout = 0
+undefined_ranges = 0
+warnings = 0
+
+[bytes]
+defined_data = 0
+free = 8
+functions = 4
+other_code = 0
+total = 12
+undefined = 0
+used = 4
+
+[references]
+data_named = 1
+data_total = 1
+function_named = 0
+function_total = 0
+`;
+
+const dspUpdated = `# Aggregate, public-safe static-analysis milestone snapshot for DSP test.
+# Generated from a private decomp-export board directory with:
+#   mise run study progress --update-from "$DECOMP/decomp"
+# Contains integer counts, tool versions and digests only — no code or strings.
+
+format_version = 1
+board = "DSP"
+version = "test"
+image_sha256 = "${"b".repeat(64)}"
+study_commit = "0123456789abcde"
+map_sha256 = "${mapSha256}"
+ghidra_version = "example"
+processor_module = "example"
+processor_module_version = "1"
+
+[counts]
+calls = 0
+data_refs = 1
+failed = 0
+functions = 1
+map_named = 1
+noreturn = 0
+ok = 1
+strings = 0
+timeout = 0
+top_called_min_callers = 10
+top_called_named = 0
+top_called_total = 0
+undefined_ranges = 0
+warnings = 0
+
+[bytes]
+defined_data = 0
+free = 8
+functions = 4
+map_named_functions = 4
+other_code = 0
+total = 12
+undefined = 0
+used = 4
+
+[references]
+data_named = 1
+data_total = 1
+flash_named = 0
+flash_total = 0
+function_named = 0
+function_total = 0
+io_named = 1
+io_total = 1
+ram_named = 0
+ram_total = 0
+
+[warnings]
+`;
+
+function progressTask(cwd: string) {
+  const bin = join(cwd, "bin");
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, "node"));
+  const task = join(root, "mise/tasks/study");
+  return (args: string[], stdout: string, status = 0, stderr = "", width = 80) => {
+    const env = { ...process.env, PATH: bin, COLUMNS: String(width), NO_COLOR: "1" };
+    const result = spawnSync("/bin/bash", [task, "progress", ...args], { cwd, env });
+    assert.ifError(result.error);
+    const context = `study progress ${args.join(" ")}`;
+    assert.equal(result.status, status, `${context}: ${result.stderr}`);
+    assert.deepEqual(result.stderr, Buffer.from(stderr), context);
+    assert.deepEqual(result.stdout, Buffer.from(stdout), context);
+  };
+}
+
+function exportFixture(t: TestContext) {
+  const checkout = fixture(t);
+  const source = realpathSync(mkdtempSync(join(tmpdir(), "study progress=export-")));
+  t.after(() => rmSync(source, { recursive: true, force: true }));
+  const decomp = join(source, "decomp");
+  const main = join(decomp, "MAIN-test");
+  const dsp = join(decomp, "DSP-test");
+  mkdirSync(main, { recursive: true });
+  mkdirSync(dsp);
+  const functionHeader = "address\tsize\tname\tname_source\tcallers\tstatus\tfile\n";
+  const refHeader = "function\tsite\taddress\taccess\tregion\tname\tname_source\n";
+  const files = new Map([
+    [join(main, "MANIFEST.toml"), mainExportManifest],
+    [join(dsp, "MANIFEST.toml"), dspExportManifest],
+    [join(main, "functions.tsv"), (functionHeader
+      + "0x0\t4\tsynthetic_private_symbol\tmap\t9\tok\t0x0.c\n"
+      + "0x4\t1\tmore_private_text\tmap\t10\tok\t0x4.c\n"
+      + "0x5\t2\tunused\tghidra\t9007199254740993\ttruncated\t0x5.c\n"
+      + "0x7\t1\tunused\tghidra\t0\tfailed\t0x7.c\n").replaceAll("\n", "\r\n")],
+    [join(dsp, "functions.tsv"), functionHeader + "0x0\t4\tother\tmap\t9\tok\t0x0.c\n"],
+    [join(main, "data-refs.tsv"), refHeader + [
+      ["0xA", "io", "unnamed"], ["0xA", "io", "map"], ["0xa", "io", "unnamed"],
+      ["0xA", "ram", "map"], ["0xB", "ram", "unnamed"],
+      ["0xA", "flash", "map"], ["0x0A", "flash", "map"], ["0xA", "flash", "unnamed"],
+      ["0xA", "ignored", "map"],
+    ].map(([address, region, nameSource], index) => `0x0\t${index}\t${address}\tread\t${region}\tunused\t${nameSource}\n`).join("").trimEnd()],
+    [join(dsp, "data-refs.tsv"), refHeader + "0x0\t0x0\t0xA\tread\tio\tdsp_only\tmap\n"],
+    [join(main, "unused.c"), "unread synthetic text"],
+  ]);
+  for (const [file, text] of files) writeFileSync(file, text);
+  return { ...checkout, source, decomp, main, dsp, files, run: progressTask(checkout.cwd) };
+}
+
+const progressUsage = `usage: python -m ft891study progress [-h] [--board {MAIN,DSP,PANEL}]
+                                     [--update-from UPDATE_FROM]
+`;
+
+test("study progress task owns full help, update argument diagnostics and read routing without Python", t => {
+  const { cwd, path } = fixture(t);
+  const run = progressTask(cwd);
+  const help = progressUsage + `
+options:
+  -h, --help            show this help message and exit
+  --board {MAIN,DSP,PANEL}
+                        show or update one board
+  --update-from UPDATE_FROM
+                        refresh data/progress/*.toml from a private decomp-
+                        export directory
+`;
+  for (const arg of ["--help", "--he", "-h", "-help"]) run([arg], help);
+  run(["--u=missing", "--help"], help);
+  run(["--help"], help.replace("\n                                     [--update-from", " [--update-from")
+    .replace("decomp-\n                        export", "decomp-export"), 0, "", 120);
+  run(["--b=MAIN"], mainMap + mainMilestone);
+  const invalid = (args: string[], reason: string) =>
+    run(args, "", 2, `${progressUsage}python -m ft891study progress: error: ${reason}\n`);
+  for (const arg of ["--u", "--update-from"]) invalid([arg], "argument --update-from: expected one argument");
+  invalid(["--update-f", "--help"], "argument --update-from: expected one argument");
+  invalid(["--update-from", "--", "source"], "argument --update-from: expected one argument");
+  invalid(["--help=", "--update-from=missing"], "argument -h/--help: ignored explicit argument ''");
+  invalid(["--u=missing", "--b=dsp"], "argument --board: invalid choice: 'dsp' (choose from 'MAIN', 'DSP', 'PANEL')");
+  run(["--", "--u=missing"], "", 2, "usage: python -m ft891study [-h]\n"
+    + "                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n"
+    + "python -m ft891study: error: unrecognized arguments: -- --u=missing\n");
+  run(["--update-f", "missing export"], "", 1, "study: no matching board MANIFEST.toml found under missing export\n");
+  run(["--update-from=--help"], "", 1, "study: no matching board MANIFEST.toml found under --help\n");
+  run(["--update-from="], "", 1, "study: no matching board MANIFEST.toml found under .\n");
+  assert.equal(readFileSync(path, "utf8"), snapshot);
+});
+
+test("study progress updates synthetic root, decomp and single-board inputs in stock order with exact TOML", t => {
+  const { run, files, source, decomp, main, progress, path } = exportFixture(t);
+  const dsp = join(progress, "DSP-test.toml");
+  const wroteMain = "Updated data/progress/MAIN-test.toml\n";
+  const wroteDSP = "Updated data/progress/DSP-test.toml\n";
+  run(["--board=DSP", "--u=missing", `--update-from=${source}`], wroteDSP);
+  assert.equal(readFileSync(path, "utf8"), snapshot);
+  assert.deepEqual(readFileSync(dsp), Buffer.from(dspUpdated));
+  for (const args of [["--update-from", source], ["--update-f", decomp]]) {
+    run(args, wroteMain + wroteDSP);
+    assert.deepEqual(readFileSync(path), Buffer.from(mainUpdated));
+    assert.deepEqual(readFileSync(dsp), Buffer.from(dspUpdated));
+  }
+  rmSync(progress, { recursive: true });
+  run(["--b=DSP", "--board", "MAIN", "--u", main], wroteMain);
+  assert.deepEqual(readdirSync(progress), ["MAIN-test.toml"]);
+  assert.deepEqual(readFileSync(path), Buffer.from(mainUpdated));
+  for (const [file, text] of files) assert.deepEqual(readFileSync(file), Buffer.from(text), file);
+});
+
+test("study progress validates all selected exports before changing any snapshot", t => {
+  const { run, source, main, dsp, progress, path } = exportFixture(t);
+  const manifest = join(dsp, "MANIFEST.toml");
+  const output = join(progress, "DSP-test.toml");
+  const args = ["--update-from", source];
+  const fail = (reason: string) => {
+    run(args, "", 1, `study: ${reason}\n`);
+    assert.equal(readFileSync(path, "utf8"), snapshot);
+    assert.deepEqual(readdirSync(progress), ["MAIN-test.toml"]);
+  };
+  for (const [bad, reason] of [
+    [dspExportManifest.replace('board = "DSP"', 'board = "MAIN"'), `${manifest}: board and version do not match DSP-test`],
+    [dspExportManifest.replace('version = "test"', 'version = "../test"'), `${manifest}: board and version do not match DSP-test`],
+    [dspExportManifest.replace("b".repeat(64), "a".repeat(64)), `${output}: image_sha256 does not match stock release profile`],
+    [dspExportManifest.replace("total = 12", "total = 13"), `${output}: bytes.total does not match decoded_bytes`],
+    [dspExportManifest.replace("ok = 1", "ok = 1.0"), "[counts].ok must be a non-negative integer"],
+    [dspExportManifest.replace("function_total = 0", "function_total = 1"), `${output}: references.function_total must equal counts.calls`],
+    [dspExportManifest.replace("warnings = 0", "warnings = 1"), `${output}: sum of [warnings] must equal counts.warnings`],
+    [dspExportManifest.replace("strings = 0", "inline_call_sites = 1\nstrings = 0"), "[counts] inline_call_sites requires inline_switch_sites and inline_handler_entries"],
+    [`${dspExportManifest}\n[warnings]\n"two words" = 0`, "[warnings] requires bare TOML keys"],
+    [`${dspExportManifest}\ninvalid = synthetic_private_literal`, `${manifest}: invalid export manifest TOML`],
+  ]) {
+    writeFileSync(manifest, bad);
+    fail(reason);
+  }
+  run(["--u", main, "--board", "DSP"], "", 1, `study: export directory ${main} is for MAIN, not ['DSP']\n`);
+  writeFileSync(manifest, dspExportManifest);
+  const missing = join(dsp, "data-refs.tsv");
+  rmSync(missing);
+  fail(`[Errno 2] No such file or directory: '${missing}'`);
+  const functions = join(dsp, "functions.tsv");
+  writeFileSync(functions, "size\tcallers\tname_source\nsynthetic_private_literal\t10\tmap\n");
+  fail(`${functions}: size and callers must be non-negative decimal integers`);
+  run(["--u", source, "--board", "PANEL"], "", 1,
+    `study: no matching board MANIFEST.toml found under ${join(source, "decomp")}\n`);
+  // An unselected broken export is ignored, unlike a broken selected one.
+  run(["--u", source, "--board", "MAIN"], "Updated data/progress/MAIN-test.toml\n");
+  assert.equal(readFileSync(path, "utf8"), mainUpdated);
+});
+
+test("study progress cannot escape data/progress or mutate a linked export input", t => {
+  const { run, cwd, source, main, progress, path } = exportFixture(t);
+  const args = ["--u", source];
+  const target = join(progress, "DSP-test.toml");
+  const input = join(main, "functions.tsv");
+  const original = readFileSync(input);
+  symlinkSync(input, target);
+  run(args, "", 1, `study: ${target}: expected a regular file, not a symlink or other entry\n`);
+  assert.equal(readFileSync(path, "utf8"), snapshot);
+  assert.deepEqual(readFileSync(input), original);
+  rmSync(target);
+  renameSync(progress, join(cwd, "outside"));
+  symlinkSync(join(cwd, "outside"), progress, "dir");
+  run(args, "", 1, `study: ${progress}: expected a regular directory, not a symlink or other entry\n`);
+  assert.deepEqual(readdirSync(join(cwd, "outside")), ["MAIN-test.toml"]);
+  rmSync(progress);
+  renameSync(join(cwd, "outside"), progress);
+
+  const functions = join(main, "functions.tsv");
+  const inProgress = join(progress, "functions.tsv");
+  renameSync(functions, inProgress);
+  symlinkSync(inProgress, functions);
+  run(args, "", 1, `study: ${functions}: export overlaps data/progress\n`);
+  assert.equal(readFileSync(path, "utf8"), snapshot);
+  rmSync(functions);
+  renameSync(inProgress, functions);
+
+  rmSync(path);
+  linkSync(functions, path);
+  run(["--u", main], "Updated data/progress/MAIN-test.toml\n");
+  assert.deepEqual(readFileSync(functions), original);
+  assert.deepEqual(readFileSync(path), Buffer.from(mainUpdated));
 });
