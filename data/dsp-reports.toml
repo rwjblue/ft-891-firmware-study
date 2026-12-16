@@ -530,3 +530,17 @@ route = "check"
 # Two stack frames × 20 binary64 inputs × two B controls × 179 bytes.
 bytes = 14320
 counts = { calls = 80 }
+
+[expf]
+group = "tx"
+route = "check"
+# 84 window bytes, 148 fixed trial records, and 140 ordered access sequences.
+bytes = 32368
+counts = { syntheticCalls = 0, stockCalls = 148 }
+
+[pow10f]
+group = "tx"
+route = "check"
+# 84 window bytes, 148 fixed trial records, and 140 ordered access sequences.
+bytes = 32368
+counts = { syntheticCalls = 0, stockCalls = 148 }

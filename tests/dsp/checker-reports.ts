@@ -59,6 +59,7 @@ import { voiceTrials } from "../../tools/dsp/voice.ts";
 import { bits, words } from "../../tools/dsp/words.ts";
 import { syntheticAbortHaltReport } from "./abort-halt-fixtures.ts";
 import { syntheticAudioPipelineInitReport } from "./audio-pipeline-init-fixtures.ts";
+import { syntheticExpfReport, syntheticPow10fReport } from "./exponential-fixtures.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 import { syntheticDivuReport } from "./rts-divu-fixtures.ts";
 import { syntheticRtsIsnanDReport } from "./rts-isnan-d-fixtures.ts";
@@ -130,6 +131,10 @@ export const reports: readonly CheckerReport[] = [
   { source: "rts-isnan-d", bytes: 14320, counts: { calls: 80 }, data: syntheticRtsIsnanDReport(), fullTx: true },
   { source: "rts-ldexp-d", bytes: 2800, counts: { calls: 28 }, data: syntheticRtsLdexpDReport(), fullTx: true },
   { source: "rts-modf-d", bytes: 5650, counts: { calls: 50 }, data: syntheticRtsModfDReport(), fullTx: true },
+  { source: "expf", bytes: 3196, counts: { syntheticCalls: 16, stockCalls: 0 },
+    data: syntheticExpfReport(), fullTx: true },
+  { source: "pow10f", bytes: 3196, counts: { syntheticCalls: 16, stockCalls: 0 },
+    data: syntheticPow10fReport(), fullTx: true },
   { source: "rts-rounding", bytes: 57720, counts: {}, data: Buffer.concat([...roundingTrials()]) },
   { source: "uart-startup", bytes: 1354, counts: {}, data: Buffer.concat(Array.from(uartStartupTrials(), ([, record]) => record)) },
   { source: "startup-interrupts", bytes: 15352, counts: {}, data: Buffer.concat(Array.from(startupInterruptTrials(), ([, record]) => record)) },

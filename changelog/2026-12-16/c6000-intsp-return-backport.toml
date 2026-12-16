@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Fixed"
+summary = "The study’s cpkt.5 build retains the C6000 v1.3.0 backport for sampled-disabled signed INTSP on an ordinary direct return. A separate local change permits SUBSP issued in the landing packet only when pre-commit E1 facts prove it disabled. Linux and macOS Check jobs run the synthetic regressions. Roll back with the pre-backport cpkt.3 toolchain and matching installer."
+links = ["https://github.com/geepot/ghidra-c6000/commit/7598072a59978f9bdb82bab737d87f5d14fce504"]

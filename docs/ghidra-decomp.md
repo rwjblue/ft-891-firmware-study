@@ -10,9 +10,10 @@ The [default mise toolchain](../mise.toml) pins:
 - [Ghidra-Rare H8 v1.1.0](https://github.com/aleph-void/Ghidra-Rare/releases/tag/v1.1.0) (`http:ft891-h8`) for **MAIN** and **PANEL** (Renesas H8SX/1653)
 - [ghidra-c6000 v1.3.0](https://github.com/geepot/ghidra-c6000/releases/tag/v1.3.0) for **DSP** (TI TMS320C674x / C6000)
 
-The study's `cpkt.3` build recompiles the little-endian C6000 decoder in
-its own mise installation. A compact packet header could otherwise match
-an ordinary software-loop instruction and stop a delay window at
+The study's `cpkt.5` build retains the `cpkt.3` decoder corrections and
+recompiles the little-endian C6000 decoder in its own mise installation.
+A compact packet header could otherwise match an ordinary software-loop
+instruction and stop a delay window at
 `0x1180c2fa` on DSP 02-05. The [installer](../mise/install-ghidra-c6000.py)
 checks the upstream source digest before excluding headers from `SPLOOP`,
 `SPLOOPD` and `SPLOOPW`.
@@ -24,10 +25,24 @@ existing predicated form handle both contexts, preserving the skipped
 return's fallthrough and keeping unconditional terminal returns separate.
 See [the RX queue check](dsp.md#executing-uart0-receive-pops).
 
+The `cpkt.5` installer also rebuilds the packet compiler in the copied C6000
+module from the checked [stable v1.3.0 source](https://github.com/geepot/ghidra-c6000/commit/aadef295d203f4e6eca894431b5ea0416880cd4d).
+It retains the `cpkt.4` adaptation of [upstream fix `7598072`](https://github.com/geepot/ghidra-c6000/commit/7598072a59978f9bdb82bab737d87f5d14fce504):
+at an ordinary direct return, a pending signed `INTSP` no longer blocks
+landing if its already-sampled E1 enable is proved false.
+
+A separate local study addition in `cpkt.5` accepts `SUBSP` issued in the
+landing packet only when that packet's pre-commit E1 facts prove it disabled.
+Older `SUBSP` flights and other pending effects still block the return; the
+compiler does not reread aged predicates or add cycles. The installer preserves
+the upstream Apache-2.0 license and notices and marks the modified source.
+
 These are local corrections, not an upstream release. Run
 `mise install --locked` and create a fresh project or export; existing
-analysis is not rewritten. Private manifests distinguish the study build
-(`ghidra_build`) from the upstream module version.
+analysis is not rewritten. For rollback, use the pre-backport study revision's
+`cpkt.3` pin, lock, and matching installer rather than editing an installed
+copy. Private manifests distinguish the study build (`ghidra_build`) from the
+upstream module version.
 
 On macOS and Linux ARM64, `mise install` builds the native Ghidra decompiler from the pinned release using `make` and a host C++ compiler (Xcode Command Line Tools on macOS). No H8 cross-compiler is needed.
 
@@ -36,9 +51,10 @@ mise exec -- ghidraRun    # launch the Ghidra GUI
 mise run test-ghidra      # run headless smoke tests (no firmware needed)
 ```
 
-`mise run test-ghidra` runs synthetic headless smoke checks (zero Yaesu firmware):
+`mise run test-ghidra` runs synthetic headless smoke checks (zero Yaesu firmware),
+including in the Linux and macOS Check jobs:
 
-- [`C674xPacketSmoke.java`](../tests/ghidra/C674xPacketSmoke.java) — compact-header collisions, ordinary software loops and both predicate polarities of a register return.
+- [`C674xPacketSmoke.java`](../tests/ghidra/C674xPacketSmoke.java) — compact-header collisions, ordinary software loops, both predicate polarities of a register return, and the direct-return `INTSP` and fresh `SUBSP` boundaries (disabled return tails, enabled E4 writeback on fallthrough, and refusal cases).
 
 - [`C674xFirSmoke.java`](../tests/ghidra/C674xFirSmoke.java) — TI C674x floating-point emulation of a two-tap FIR filter.
 - [`H8sxSmoke.java`](../tests/ghidra/H8sxSmoke.java) — H8SX vector setup, disassembly, two emulated branches, and decompilation.

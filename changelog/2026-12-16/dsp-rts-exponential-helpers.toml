@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check the stock DSP expf and pow10f tiny and reduced returns on 74 bounded inputs per helper under two seeds in the pinned processor model; upper-limit numerical returns are not covered."

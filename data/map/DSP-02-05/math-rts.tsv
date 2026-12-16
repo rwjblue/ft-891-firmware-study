@@ -15,8 +15,8 @@ address	size	kind	name	evidence	source	note
 0x118148b0		code	dsp_nco_cos_step	cpu	tools/check_dsp_execution.py	Calls dsp_math_cosf on the updated phase at A4. Tested negative normal B4 steps and the first float above one turn return +0 without accessing phase.
 0x11814c10		code	dsp_fir_step_mod	cpu	tools/check_dsp_execution.py	Stores one sample, calls c6xabi_remi for the next index and accumulates all 3, 5 or 91 products from oldest to newest. The APF step tests use three taps.
 0x11814cc0		code	c6xabi_sqrtf	cpu	tools/check_dsp_execution.py	Shared TX processor and RX gain square root. Positive normal trials run both exponent helpers; negative normals return +0 and write 1 to errno.
-0x118151ac		code	c6xabi_pow10f	stock-binary	docs/dsp.md	Single-precision 10^x (16/log10(2) scaling) dB-to-linear helper called by AGC and TX speech processor.
-0x11815360		code	c6xabi_expf	stock-binary	docs/dsp.md	Single-precision expf() (16/ln(2) scaling) called by dsp_agc_update.
+0x118151ac		code	c6xabi_pow10f	cpu	tools/dsp/pow10f.ts	Single-precision 10^x (16/log10(2) scaling) helper called by AGC and TX speech processor. Direct-entry trials check tiny and reduced returns for 74 bounded inputs under two seeds; the upper-limit numerical return is untested.
+0x11815360		code	c6xabi_expf	cpu	tools/dsp/expf.ts	Single-precision expf() (16/ln(2) scaling) called by dsp_agc_update. Direct-entry trials check tiny and reduced returns for 74 bounded inputs under two seeds; the upper-limit numerical return is untested.
 0x118154a0		code	c6xabi_log10f	stock-binary	docs/dsp.md	Single-precision log10f() (log10(e) scaling) called by AGC, TX COMP meter, and scope gain.
 0x118158c0		code	c6xabi_ldexp_d	cpu	tools/dsp/rts-ldexp-d.ts	TI C6000 RTS double-precision exponent scaler called by c6xabi_math_log_d. Direct stock calls checked exact normal binary64 scaling by signed B4, preserved registers, and no data accesses on 14 ordered cases under two scratch seeds.
 0x11815dc0		code	dsp_math_cosf	cpu	tools/check_dsp_execution.py	Fast cosine for dsp_nco_cos_step. Adds binary32 pi/2 to the magnitude before nearest-even pi reduction. Both signs give the same sample on the tested angles.
