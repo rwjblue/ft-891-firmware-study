@@ -136,6 +136,21 @@ test("core result rejects truncation across sections and trailing bytes or recor
   }
 });
 
+test("core result rejects missing or extra bytes within each section, with later sections intact", () => {
+  for (const [boundary, extra, missingError, extraError] of [
+    [edgesStart, report.subarray(ringsStart, ringsStart + 81), /UART0 ring state/, /CW edge state/],
+    [modesStart, Buffer.alloc(1), /CW edge state/, /RX cache/],
+    [receiveStart, Buffer.alloc(24), /RX cache/, /UART0 pop/],
+    [repliesStart, Buffer.alloc(10), /empty UART0 pop/, /UART0 reply/],
+  ] as const) {
+    const suffix = report.subarray(boundary);
+    const missing = Buffer.concat([report.subarray(0, boundary - extra.length), suffix]);
+    const inserted = Buffer.concat([report.subarray(0, boundary), extra, suffix]);
+    assert.throws(() => checkCoreResultReport(missing), missingError, `-${extra.length} at ${boundary}`);
+    assert.throws(() => checkCoreResultReport(inserted), extraError, `+${extra.length} at ${boundary}`);
+  }
+});
+
 test("checkCoreResultReport checks the complete report and separates model and synthetic counts", () => {
   const modelReport = Buffer.concat([modelMask, ...trials]);
   // Full-report SHA-256 checked against the public Python controls with the C mask.

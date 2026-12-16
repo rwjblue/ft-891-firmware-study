@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Use restricted TypeScript alone to replay the stock DSP core result and UART command records. Keep the compiled C write-mask comparison and prefix the validated result mask to the unchanged command bytes."

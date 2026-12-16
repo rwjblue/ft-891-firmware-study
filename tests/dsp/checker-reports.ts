@@ -101,6 +101,15 @@ function syntheticTxInputReport(): Buffer {
   return Buffer.concat([words(...curve.map(bits)), ...txInputs(curve), ...txInputs(curve)]);
 }
 
+function uartMaskReports(mask: Uint8Array, counts: Record<string, number>): CheckerReport[] {
+  return [
+    { source: "result", bytes: 43234, counts,
+      data: Buffer.concat([mask, ...Array.from(coreResultTrials(), ([, record]) => record)]) },
+    { source: "commands", bytes: 455396, counts,
+      data: Buffer.concat([mask, ...commandTrial(mask, false), ...commandTrial(mask, true)]) },
+  ];
+}
+
 const processorGainTable = syntheticTxProcessorGainTable();
 const eqGainTable = syntheticTxEqGainTable();
 const syntheticWriteMask = Buffer.alloc(128).map((_, i) => i % 2);
@@ -125,10 +134,7 @@ export const reports: readonly CheckerReport[] = [
   { source: "uart-startup", bytes: 1354, counts: {}, data: Buffer.concat(Array.from(uartStartupTrials(), ([, record]) => record)) },
   { source: "startup-interrupts", bytes: 15352, counts: {}, data: Buffer.concat(Array.from(startupInterruptTrials(), ([, record]) => record)) },
   { source: "ramps", bytes: 40956, counts: { syntheticBlocks: 312, stockBlocks: 0 }, data: syntheticRampsReport() },
-  { source: "result", bytes: 43234, counts: { syntheticEnabled: 64, stockEnabled: 0 },
-    data: Buffer.concat([syntheticWriteMask, ...Array.from(coreResultTrials(), ([, record]) => record)]) },
-  { source: "commands", bytes: 455396, counts: { syntheticEnabled: 64, stockEnabled: 0 },
-    data: Buffer.concat([syntheticWriteMask, ...commandTrial(syntheticWriteMask, false), ...commandTrial(syntheticWriteMask, true)]) },
+  ...uartMaskReports(syntheticWriteMask, { syntheticEnabled: 64, stockEnabled: 0 }),
   { source: "interrupts", bytes: 49238, counts: { records: 532 },
     data: Buffer.concat([...uartInterruptTrial(false), ...uartInterruptTrial(true)]) },
   { source: "abort-halt", bytes: 3644, counts: { abortEntries: 2, haltEntries: 2, haltRecurrences: 4 },
@@ -220,8 +226,12 @@ function syntheticContourCoeffReport(): Buffer {
   return Buffer.concat([table, ...rxContourCoeffTrials(table)]);
 }
 
-// Export synthetic inputs only when the host transport tests request them.
+// Export public test inputs only when the host transport tests request them.
 if (import.meta.main) {
-  const selected = process.argv[2] === "--full-tx" ? reports.filter(report => report.fullTx === true) : reports;
+  let selected = reports;
+  if (process.argv[2] === "--full-tx") selected = reports.filter(report => report.fullTx === true);
+  if (process.argv[2] === "--uart-c-mask") {
+    selected = uartMaskReports(Buffer.from(process.argv[3], "hex"), { syntheticEnabled: 0, stockEnabled: 53 });
+  }
   process.stdout.write(JSON.stringify(selected.map(({ source, bytes, counts, data }) => ({ source, bytes, counts, data: data.toString("base64") }))));
 }
