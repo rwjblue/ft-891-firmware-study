@@ -2956,10 +2956,9 @@ order, without running the switch caller or the remaining TX targets.
 (`0x51`) and passband (`0x55`). The probe supplies no other command words.
 Across modes 0–9, selectors 0–6 choose their own filter. The higher words
 tested (7, 8, 255, 256, 32767, 32768 and 65535) all choose filter 3.
-These include synthetic inputs, not additional menu settings. The
-[access model](../tools/dsp_filter_model.py) checks 140 calls for each of two
-register seeds, using the initialized pointer and count
-tables from the private image.
+These include synthetic inputs, not additional menu settings. The probe
+executes 140 setup calls for each of two register seeds, using the
+initialized pointer and count tables from the private image.
 
 | Address | Setup effect |
 | --- | --- |
@@ -2991,8 +2990,10 @@ loop at the restore entry never executes. These checks cover setup and
 reset writes, not filter response, a continuous ISR or radio timing.
 
 The `io` shard requires the [cataloged](../data/dsp-reports.toml) `filters`
-report (285,646 bytes, 282 records). The Python model and the [restricted
-TypeScript checker](../tools/dsp/passband.ts) validate the same bounded read.
+report (285,646 bytes, 282 records) to pass the [restricted TypeScript
+checker](../tools/dsp/passband.ts) after one bounded read. The [offline
+tests](../tests/dsp/passband.test.ts) pin both seeds' setup and reset
+records and preserve the retired Python checker's rejection cases.
 
 ### Executing boot AF and RX cut initialization
 
@@ -3585,19 +3586,21 @@ command word is compared as signed. Forcing selector 999 on a mode change
 can reuse the outgoing filter for one call. These are probe controls,
 not claims about what MAIN sends.
 
-For each of two register seeds the [model](../tools/dsp_filter_model.py)
-checks ten setup calls and 410 runner calls. Each starting mode visits
-and returns from every mode, then exercises selector changes. Of the 410
-calls, 369 reach the apply helper. The probe checks its section count,
-both coefficient pointers, history address and matching input/output
-pointers, plus the caller's ordered memory accesses and return. The
-mode table describes this routine when called, not whether the full TX
-chain calls it for every block or how the radio sounds.
+For each of two register seeds the probe executes ten setup calls and
+410 runner calls. Each starting mode visits and returns from every mode,
+then exercises selector changes. Of the 410 calls, 369 reach the apply
+helper. The probe checks its section count, both coefficient pointers,
+history address and matching input/output pointers, plus the caller's
+ordered memory accesses and return. The mode table describes this routine
+when called, not whether the full TX chain calls it for every block or
+how the radio sounds.
 
 The `io` shard separately requires the [cataloged](../data/dsp-reports.toml)
-`runs` report (441,758 bytes, 840 records). The Python model and the
-[restricted TypeScript checker](../tools/dsp/passband.ts) validate the same
-bounded read, including the setup records.
+`runs` report (441,758 bytes, 840 records). The [restricted TypeScript
+checker](../tools/dsp/passband.ts) validates setup and dispatch records
+from one bounded read. The [offline tests](../tests/dsp/passband.test.ts)
+pin the report bytes and boundaries and preserve the retired Python
+checker's rejection cases.
 
 ### Executing the four-sample TX passband cascade
 

@@ -47,10 +47,12 @@ test("filterTrial matches both public Python setup/reset trials, including the r
     "20cab9c455e0d0cb1bacda18096ecfa059dcdf8ab25e86a9041042e3deb80722",
     "defafb93e960d5c80b0278416b075e812c65a22e5edf23623111c82d1dbe62a8",
   ];
+  const selectors = [0, 1, 2, 3, 4, 5, 6, 7, 8, 255, 256, 32767, 32768, 65535];
+  const setups = Array.from({ length: 10 }, (_, mode) => selectors.map(selector => [mode, selector])).flat();
   for (const [i, trial] of filterTrials.entries()) {
     const records = trial.map(([, record]) => record);
     assert.equal(trial.length, 141);
-    assert.deepEqual(trial.slice(132, 135).map(([label]) => label), [[9, 6], "AF resets", [9, 7]]);
+    assert.deepEqual(trial.map(([label]) => label), [...setups.slice(0, 133), "AF resets", ...setups.slice(133)]);
     assert.deepEqual(records.map(record => record.length), Array<number>(141).fill(966).with(133, 7583));
     assert.equal(Buffer.concat(records).length, 142823);
     assert.equal(framedRecordSha256(records), framed[i]);
