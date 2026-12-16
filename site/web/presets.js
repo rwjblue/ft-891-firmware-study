@@ -2,7 +2,7 @@ import { example } from "./preset_data.js";
 import { bindingFor, copyConfiguration, labelFor, PresetRadio } from "./preset_radio.js";
 import { VersionError } from "./preset_json.js";
 import {
-  actions, assigned, describe, destinations, keyOf, layoutConflict, offered, panelStep, readPreset, serializePreset, setBinding,
+  actions, assigned, describe, destinations, inPicker, keyOf, layoutConflict, offered, panelStep, readPreset, serializePreset, setBinding,
 } from "./preset_model.js";
 
 const $ = id => document.getElementById(id);
@@ -43,14 +43,44 @@ const groups = Map.groupBy(destinations, key => key.group);
 for (const title of groups.keys()) group.add(new Option(title, title));
 const help = {
   favorites: "Hold F + tap a key with Menu Favorites. MOX, TX Watch and both manual ATAS directions need a release and can’t be Favorites.",
-  plain: "One set of A/B/C keys across all modes. Choose F-LIST functions only.",
+  plain: "One set of A/B/C keys across all modes. Stock choices are F-LIST functions.",
   pages: "With Soft-key pages, each page can have different Menu or F-LIST shortcuts. F + CLAR switches pages.",
   modes: "Separate F-LIST keys for SSB, CW, DATA (including RTTY) and FM (including AM). These replace page 1, not page 2.",
   multi: "With Idle MULTI, Normal turns only when the knob is idle. Shift means hold F and turn. Choose adjustable functions or editable menus. Turning can immediately change a setting.",
 };
 const bindingAt = ({ bank, slot }) => draft.configuration[bank]?.[slot];
-const outsidePicker = key => bindingAt(key) && !offered(key.bank, describe(bindingAt(key)));
-let current;
+const outsidePicker = key => bindingAt(key) && !inPicker(key, describe(bindingAt(key)), radio);
+const browse = $("mods-browse");
+let current, radio;
+let busy = false;
+
+function showMods() {
+  const target = selected;
+  const binding = bindingAt(target);
+  const rows = radio?.choicesFor(target);
+  const list = $("mods-actions");
+  list.replaceChildren();
+  $("layout-mods").hidden = !current?.[target.id] || radio?.disconnected;
+  browse.textContent = `Browse MODS · ${target.label}`;
+  browse.hidden = Boolean(rows);
+  browse.disabled = busy || picker.disabled || browse.hidden || $("layout-mods").hidden;
+  $("mods-status").textContent = !rows ? "" : rows.length
+    ? `MODS for ${target.label} · Choosing a shortcut only edits the draft.`
+    : `No MODS shortcuts offered over USB for ${target.label}. The panel may still have tools.`;
+  for (const { value, action, assignable } of rows ?? []) {
+    const reason = !action ? "Unknown to this editor" : !assignable ? "Not assignable here" : "";
+    const button = element("button", [action ? actionText(action) : value, reason].filter(Boolean).join(" · "));
+    button.value = value;
+    button.disabled = Boolean(reason) || busy || picker.disabled;
+    button.setAttribute("aria-pressed", String(Boolean(action && binding && keyOf(action) === keyOf(binding))));
+    button.addEventListener("click", () => {
+      if (button.disabled || !button.isConnected || target !== selected || radio?.choicesFor(target) !== rows) return;
+      assign(keyOf(action));
+      list.querySelector('[aria-pressed="true"]').focus();
+    });
+    list.append(button);
+  }
+}
 
 function updatePicker() {
   filter.placeholder = ["plain", "modes"].includes(selected.bank) ? "WDH, speed, notch…" : "16-03, power, WDH…";
@@ -96,6 +126,7 @@ function syncSelection() {
     outsidePicker(selected) && "Kept in your preset, but outside this picker. Preview checks whether the radio accepts it.",
   ].filter(Boolean).join(" ");
   warning.hidden = !warning.textContent;
+  showMods();
 }
 
 function draftTitle() {
@@ -180,12 +211,8 @@ function load(preset, state, message, focus) {
   focus?.focus();
 }
 
-for (const action of actions.filter(action => action.buildSpecific)) {
-  $("preset-examples").append(element("li", actionText(action)));
-}
-
 function assign(key) {
-  draft = setBinding(draft, selected, key);
+  draft = setBinding(draft, selected, key, radio);
   invalidatePreview();
   draftState = "Unsaved";
   render();
@@ -339,8 +366,7 @@ function setupRadio() {
     return () => {};
   }
 
-  let radio, plan;
-  let busy = false;
+  let plan;
   const label = (id, value) => {
     const binding = bindingFor(id, value);
     return binding ? actionText(binding) : value;
@@ -371,13 +397,14 @@ function setupRadio() {
     }
   }
 
-  async function run(progress, action) {
+  async function run(progress, action, browseTarget) {
     if (busy) return;
     busy = true;
     plan = null;
     message.textContent = progress;
     error.textContent = "";
     refresh();
+    showMods();
     try {
       message.textContent = await action();
     } catch (problem) {
@@ -394,7 +421,10 @@ function setupRadio() {
       refresh();
       render();
       // On narrow screens the diff and errors can be above the triggering button.
-      if (document.activeElement === document.body || $("preset-radio").contains(document.activeElement)) message.focus();
+      if (document.activeElement === document.body || $("preset-radio").contains(document.activeElement)) {
+        if (selected === browseTarget && radio?.choicesFor(selected)) $("mods-status").focus();
+        else message.focus();
+      }
     }
   }
 
@@ -414,6 +444,13 @@ function setupRadio() {
       current = await radio.connect(Number(baud.value));
       return "Connected · Layout read. Your draft is unchanged.";
     });
+  });
+  browse.addEventListener("click", () => {
+    const target = selected;
+    run(`Checking MODS for ${target.label}…`, async () => {
+      await radio.browse(target);
+      return "MODS checked. No writes sent. Preview before applying.";
+    }, target);
   });
   disconnect.addEventListener("click", () => stop());
   window.addEventListener("pagehide", () => stop());

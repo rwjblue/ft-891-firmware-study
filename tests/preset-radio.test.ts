@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { test, type TestContext } from "node:test";
 
 const { PresetRadio, bindingFor, copyConfiguration } = await import(new URL("../site/.check/preset_radio.js", import.meta.url).href);
+const { destinations, setBinding } = await import(new URL("../site/.check/preset_model.js", import.meta.url).href);
+const destination = (id: string) => destinations.find((key: { id: string }) => key.id === id);
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`../data/configuration/v1/${name}`, import.meta.url), "utf8"));
 const { exchange, bindings, badLists, blocked, reject } = fixture("vectors.json");
 const sample = fixture(exchange.preset);
@@ -37,6 +39,7 @@ function peer(t: TestContext, timeout = 1200) {
       const [op, resource, slot, value] = command.slice(0, -1).split(",");
       const id = `${resource},${slot}`;
       if (op === "FK01C") reply = state.resources[Number(resource)] ?? "";
+      if (op === "FK01A") reply = command.slice(0, -1) + ",END;";
       if (op === "FK01Q") reply = command.slice(0, -1) + ",Y;";
       if (op === "FK01W" || op === "FK01R") {
         assert(id in keys, `Unexpected destination ${id}`);
@@ -382,4 +385,121 @@ test("mixed requests: late denial, mismatches, stale draft, panel changes and in
       assert(radio.disconnected);
     });
   }
+});
+
+test("walk only requested, advertised keys; picker is session-local and never substitutes for Q", async t => {
+  const { radio, state, commands, writes, keys } = peer(t);
+  state.resources = resources("PAGES,011");
+  const first = destination("PAGES,P1A"), second = destination("PAGES,P2B");
+  keys[first.id] = "FUNC:00";
+  keys[second.id] = "TOOL:PLOT";
+  const draft = { ...sample, configuration: {} };
+  const bind = (target: object, key: string) => setBinding(draft, target, key, radio);
+  await radio.connect(4800);
+  assert.throws(() => bind(first, "page:MODS"));
+  await assert.rejects(radio.browse(destination("PAGES,P2A")), /Unavailable/);
+  assert(!commands.some(cmd => cmd.startsWith("FK01A")));
+  const list = ["PAGE:MODS,Y,001", "TOOL:NEW,Y,002", "TOOL:PROFL,N,003", "TOOL:PLOT,N,004", "END"];
+  state.reply = (cmd, normal) => cmd.startsWith("FK01A,PAGES,P1A,")
+    ? `${cmd.slice(0, -1)},${list[Number(cmd.slice(-4, -1))]};`
+    : cmd === "FK01A,PAGES,P2B,000;" ? "FK01A,PAGES,P2B,000,TOOL:PROFL,Y,001;" : normal;
+  const start = commands.length;
+  await radio.browse(first);
+  assert.deepEqual(commands.slice(start), ["AI;", "TX;", ...list.map((_, i) => `FK01A,PAGES,P1A,00${i};`)]);
+  assert.equal(radio.choicesFor(first).length, 4);
+  assert.equal(radio.choicesFor(second), undefined);
+  for (const id of ["NEW", "PROFL", "PLOT"]) assert.throws(() => bind(first, `tool:${id}`));
+  await radio.browse(second);
+  assert.throws(() => bind(second, "page:MODS"));
+  const preset = setBinding(bind(first, "page:MODS"), second, "tool:PROFL", radio);
+  assert.deepEqual(writes(), []);
+  const probes = ["FK01Q,PAGES,P1A,PAGE:MODS;", "FK01Q,PAGES,P2B,TOOL:PROFL;"];
+  const plan = await radio.preview(preset);
+  assert.deepEqual(commands.filter(cmd => cmd.startsWith("FK01Q")), probes);
+  assert.deepEqual(writes(), []);
+  await radio.apply(plan);
+  assert.deepEqual(writes(), probes.map(cmd => cmd.replace("FK01Q", "FK01W")));
+  assert.deepEqual(writes().map(cmd => commands[commands.indexOf(cmd) + 1]), ["FK01R,PAGES,P1A;", "FK01R,PAGES,P2B;"]);
+  assert.deepEqual((await radio.preview(preset)).changed, []);
+  assert.deepEqual(commands.filter(cmd => cmd.startsWith("FK01Q")), [...probes, ...probes]);
+  await radio.close();
+  assert.equal(radio.choicesFor(first), undefined);
+  assert.throws(() => bind(first, "page:MODS"));
+});
+
+test("empty list and matching N leave the session usable, including on a FAV-only build", async t => {
+  const { radio, state, writes, locked } = peer(t);
+  const target = destination("FAV,B");
+  await radio.connect(4800);
+  const oldPlan = await radio.preview(sample);
+  await radio.browse(target);
+  await assert.rejects(radio.apply(oldPlan), /Preview/);
+  assert.deepEqual(radio.choicesFor(target), []);
+  state.reply = (cmd, normal) => cmd.includes("TOOL:QTUNE") ? normal.replace(",Y;", ",N;") : normal;
+  await assert.rejects(radio.preview({ ...sample, configuration: { favorites: { B: { type: "tool", id: "QTUNE" } } } }), /can’t accept/);
+  assert(locked() && !radio.disconnected);
+  await radio.preview(sample);
+  assert.deepEqual(writes(), []);
+});
+
+test("the shared grid-only denial agrees with the live list", async t => {
+  const { state, keys, radio, writes } = peer(t);
+  state.resources = resources("PAGES,003");
+  keys["PAGES,P1A"] = keys["PAGES,P1B"] = "FUNC:10";
+  await radio.connect(4800);
+  const replies = [...blocked.slots.P1A, ...blocked.slots.P1B, ...blocked.probes];
+  state.reply = (cmd, normal) => /^FK01[AQ]/.test(cmd) ? replies.shift() : normal;
+  for (const slot of ["P1A", "P1B"]) await radio.browse(destination(`PAGES,${slot}`));
+  await assert.rejects(radio.preview({ ...sample, configuration: blocked.configuration }), /can’t accept/);
+  assert(!radio.disconnected && !radio.plan);
+  assert.deepEqual(writes(), []);
+  assert.deepEqual(replies, []);
+});
+
+test("listing/probe disagreement in either order invalidates discovery, including omitted tools", async t => {
+  for (const [row, probe] of [["END", "Y"], ["PAGE:MODS,Y,001", "Y"], ["TOOL:PROFL,N,001", "Y"], ["TOOL:PROFL,Y,001", "N"]]) {
+    for (const first of ["browse", "preview"]) await t.test(`${first} ${row} vs ${probe}`, async t => {
+      const { state, radio, writes, locked } = peer(t);
+      const target = destination("FAV,B");
+      await radio.connect(4800);
+      state.reply = (cmd, normal) => cmd === "FK01A,FAV,B,000;" ? `FK01A,FAV,B,000,${row};`
+        : cmd.startsWith("FK01Q") ? normal.replace(",Y;", `,${probe};`) : normal;
+      const preview = () => radio.preview({ ...sample, configuration: { favorites: { B: { type: "tool", id: "PROFL" } } } });
+      if (first === "browse") {
+        await radio.browse(target);
+        await assert.rejects(preview(), /disagree/);
+      } else {
+        if (probe === "N") await assert.rejects(preview(), /can’t accept/);
+        else await preview();
+        await assert.rejects(radio.browse(target), /disagree/);
+      }
+      assert(!radio.plan && radio.disconnected && !locked());
+      assert.equal(radio.choicesFor(target), undefined);
+      assert.deepEqual(writes(), []);
+    });
+  }
+});
+
+test("malformed, incomplete and interrupted MODS lists never publish partial choices", async t => {
+  const first = "FK01A,FAV,A,000,TOOL:X,Y,001;";
+  for (const replies of [
+    ...badLists.filter(([op]: string[]) => op === "A,FAV,A").map(([, rows]: [string, string[]]) => rows),
+    ...["KEYS,A,000,END", "FAV,A,001,END", "FAV,A,000,MENU:1603,Y,001", "FAV,A,000,TOOL:1,Y,001",
+      "FAV,A,000,PAGE:MODS,Y,002", "FAV,A,000,TOOL:PLOT,X,001", "FAV,A,000,TOOL:PLOT,Y,01"].map(row => [`FK01A,${row};`]),
+    ...["FK01A,FAV,A,001,TOOL:X,N,002;", "FK01A,FAV,B,001,END;", "FK01E,BUSY;", "FK02", "?;", "unplug", "timeout"].map(end => [first, end]),
+  ]) await t.test(replies.join(""), async t => {
+    const { radio, state, port, writes, locked } = peer(t, 250);
+    const target = destination("FAV,A");
+    await radio.connect(4800);
+    state.reply = (cmd, normal) => {
+      if (!cmd.startsWith("FK01A")) return normal;
+      const reply = replies[Number(cmd.slice(-4, -1))];
+      if (reply === "unplug") port.dispatchEvent(new Event("disconnect"));
+      return reply === "timeout" || reply === "unplug" ? null : reply;
+    };
+    await assert.rejects(radio.browse(target));
+    assert(radio.disconnected && !locked());
+    assert.equal(radio.choicesFor(target), undefined);
+    assert.deepEqual(writes(), []);
+  });
 });
