@@ -25,6 +25,10 @@ jobs:
       - run: mise run check
         env:
           MISE_AUTO_INSTALL: "false"
+      - name: Run synthetic Ghidra smoke tests
+        run: mise run test-ghidra
+        env:
+          MISE_AUTO_INSTALL: "false"
 
   site:
     name: Compare static sites (ubuntu-latest)

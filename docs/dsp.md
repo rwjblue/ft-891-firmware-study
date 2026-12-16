@@ -3490,6 +3490,32 @@ These direct trials do not test nonfinite inputs, processor exceptions,
 [division or compression](#executing-four-sample-tx-compression), or a live
 gain or audio path.
 
+### Executing the binary32 exponential helpers
+
+The `tx` shard runs `c6xabi_expf` (`0x11815360`) and `c6xabi_pow10f`
+(`0x118151ac`) directly on DSP `02-05` [stock](../data/stock-2022-12.toml)
+with the pinned `cpkt.5` processor model (`cpu`). Each helper takes its own
+74 bounded binary32 inputs in A4 under two register and stack seeds,
+including signed zeros, tiny nonzero inputs and neighbors of reduction
+half-bin boundaries. Both zeros return exactly one. Other checked results
+are within two binary32 steps of independently rounded references for
+`exp(x)` and `10^x`, respectively.
+
+The tiny paths make no data accesses. Each reduced path reads three
+coefficient words and two lookup doublewords in the order predicted by
+its independently pinned reduction bin, then retires A4 in the final
+return-delay cycle. The checks also pin the return link, saved registers,
+floating-point controls and seeded sticky status, and require no memory
+writes or changes to stack and `errno` guards.
+
+The [TypeScript checkers](../tools/dsp/expf.ts) for `expf` and
+[`pow10f`](../tools/dsp/pow10f.ts) authenticate each report's coefficient
+and lookup windows before inspecting its trials. Each separate 32,368-byte
+report must satisfy the [stock catalog](../data/dsp-reports.toml) with
+148 stock calls and zero synthetic calls. Only the tiny and reduced
+returns are checked: this is not evidence for the upper-limit numerical
+return, the full input domain, live callers or radio hardware.
+
 ### Executing the three-band TX equalizer
 
 **All three bands update before any section runs.** In the

@@ -374,7 +374,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     (11, 976743, 677),
                     (6, 866926, 448),
                     (1, 1009410, 87),
-                    (5, 826962, 355),
+                    (7, 891698, 515),
                 ],
                 TX_DVS_BATCH,
             ),
@@ -384,7 +384,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     (11, 923634, 636),
                     (7, 1003491, 538),
                     (1, 1009410, 87),
-                    (5, 826962, 355),
+                    (7, 891698, 515),
                 ],
                 [b"tx-fm-subtone", *TX_DVS_BATCH],
             ),
@@ -413,7 +413,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         [b"voice"],
                         [
                             *TX_AUDIO_BATCH,
-                            *(report.source.encode() for report in expected[-3:]),
+                            *(report.source.encode() for report in expected[-5:]),
                         ],
                     ],
                 )
@@ -452,7 +452,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         (2, 727404, 145),
                         (2, 1034092, 146),
                         (5, 700762, 333),
-                        (5, 826962, 355),
+                        (7, 891698, 515),
                     ],
                 )
                 self.assertEqual(
@@ -464,7 +464,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         INT5_IO_BATCH,
                         [
                             *TX_AUDIO_BATCH,
-                            *(report.source.encode() for report in expected[-3:]),
+                            *(report.source.encode() for report in expected[-5:]),
                         ],
                     ],
                 )
@@ -624,8 +624,8 @@ class DspReportCatalogTests(unittest.TestCase):
                 )
             )
         }
-        cls.full_tx_fixture_data = {
-            row["source"]: row["data"]
+        cls.full_tx_fixtures = {
+            row["source"]: row
             for row in json.loads(
                 subprocess.check_output(["node", fixture, "--full-tx"], timeout=10)
             )
@@ -2727,13 +2727,32 @@ class DspReportCatalogTests(unittest.TestCase):
             "tx-fm-subtone": TX_FM_SUBTONE_SYNTHETIC_REPORT,
             "tx-ssb": TX_SSB_SYNTHETIC_REPORT,
         }
-        # Match the real catalog order and sizes, but accept only public fixtures.
-        rows = [
-            row._replace(
-                expected=synthetic_reports.get(row.expected.source, row.expected)
-            )
-            for row in stock_rows
-        ]
+        # Keep stock-shaped rows and explicit overrides. Other public fixtures
+        # can substitute their declared size and ordered counts only when the
+        # same count pair explicitly distinguishes synthetic from stock records.
+        rows = []
+        for row in stock_rows:
+            expected = row.expected
+            source = expected.source
+            if source in synthetic_reports:
+                expected = synthetic_reports[source]
+            elif fixture := self.full_tx_fixtures.get(source):
+                counts = fixture["counts"]
+                if len(counts) == 2 and tuple(counts) == tuple(expected.counts):
+                    synthetic_key, stock_key = counts
+                    if (
+                        synthetic_key.startswith("synthetic")
+                        and stock_key
+                        == "stock" + synthetic_key.removeprefix("synthetic")
+                        and counts[synthetic_key] > 0
+                        and counts[stock_key] == 0
+                        and expected.counts[synthetic_key] == 0
+                        and expected.counts[stock_key] > 0
+                    ):
+                        expected = expected._replace(
+                            size=fixture["bytes"], counts=counts
+                        )
+            rows.append(row._replace(expected=expected))
         self.epwm_reports = self.epwm_fixtures.copy()
         self.compression = self.compression_fixture
         self.nco = self.nco_fixture
@@ -2764,9 +2783,9 @@ class DspReportCatalogTests(unittest.TestCase):
             self.ts.assert_not_called()
             sources = (row.expected.source for row in rows if row.route == "check")
             for source in sources:
-                if source in self.full_tx_fixture_data:
+                if source in self.full_tx_fixtures:
                     data = base64.b64decode(
-                        self.full_tx_fixture_data[source], validate=True
+                        self.full_tx_fixtures[source]["data"], validate=True
                     )
                     self.extra[source] = lambda path, data=data: write_fixture(
                         path, data
@@ -2789,7 +2808,7 @@ class DspReportCatalogTests(unittest.TestCase):
 
             final_batch = [
                 *TX_AUDIO_BATCH,
-                *(row.expected.source.encode() for row in rows[-3:]),
+                *(row.expected.source.encode() for row in rows[-5:]),
             ]
             for shadow, second_batch in (
                 (False, TX_DVS_BATCH),

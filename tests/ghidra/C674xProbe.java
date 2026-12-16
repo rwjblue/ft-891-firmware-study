@@ -420,6 +420,8 @@ public class C674xProbe extends GhidraScript {
             writeRtsModfD(Path.of(args[38]));
             Files.write(Path.of(args[38]).resolveSibling("rts-isnan-d"), rtsIsnanD(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            writeExpf(Path.of(args[38]));
+            writePow10f(Path.of(args[38]));
         }
     }
 
@@ -6423,6 +6425,146 @@ public class C674xProbe extends GhidraScript {
     }
 
     private static void writeRtsModfDWords(ByteArrayOutputStream out, int... words) {
+        for (int word : words) for (int i = 0; i < 4; i++) out.write(word >>> (8 * i));
+    }
+
+    private static final int EXPF = 0x11815360, POW10F = 0x118151ac;
+
+    private void writeExpf(Path output) throws Exception {
+        // after() covers the trailing physical compact header, but does not execute it.
+        var run = compileRoutine(EXPF, 0x11815480, false);
+        int[] inputs = {
+            0x00000000, 0x80000000, 0x38000000, 0xb8000000, 0x3a800000, 0xba800000,
+            0x3e000000, 0xbe000000, 0x3f000000, 0xbf000000, 0x3f800000, 0xbf800000,
+            0x3d317218, 0xbd317218, 0x3db17218, 0xbdb17218, 0x3e051592, 0xbe051592,
+            0x3e317218, 0xbe317218, 0x3e5dce9e, 0xbe5dce9e, 0x3e851592, 0xbe851592,
+            0x3e9b43d5, 0xbe9b43d5, 0x3eb17218, 0xbeb17218, 0x3ec7a05b, 0xbec7a05b,
+            0x3eddce9e, 0xbeddce9e, 0x3ef3fce1, 0xbef3fce1, 0x3f051592, 0xbf051592,
+            0x3f102cb3, 0xbf102cb3, 0x3f1b43d5, 0xbf1b43d5, 0x3f265af6, 0xbf265af6,
+            0x3f317218, 0xbf317218,
+            0xbf36fdac, 0xbf36fdaa, 0xbf36fda9, 0xbf36fda8, 0xbf36fda6,
+            0xbe47a05e, 0xbe47a05c, 0xbe47a05b, 0xbe47a05a, 0xbe47a058,
+            0xbcb1721b, 0xbcb17219, 0xbcb17218, 0xbcb17217, 0xbcb17215,
+            0x3cb17215, 0x3cb17217, 0x3cb17218, 0x3cb17219, 0x3cb1721b,
+            0x3e1b43d2, 0x3e1b43d4, 0x3e1b43d5, 0x3e1b43d6, 0x3e1b43d8,
+            0x3f2be684, 0x3f2be686, 0x3f2be687, 0x3f2be688, 0x3f2be68a,
+        };
+        writeExponential(output.resolveSibling("expf"), run, EXPF, 0x118153a8, 0x1181ebc0, 0x118172c0, inputs);
+    }
+
+    private void writePow10f(Path output) throws Exception {
+        // Initial B plus its delay packets, and the separate landing through return.
+        var body = new AddressSet(toAddr(POW10F), toAddr(0x118151db));
+        body.add(toAddr(0x11815204), toAddr(0x118152fb));
+        var run = compileRoutine(POW10F, body);
+        int[] inputs = {
+            0x00000000, 0x80000000, 0x38000000, 0xb8000000, 0x3a800000, 0xba800000,
+            0x3e000000, 0xbe000000, 0x3f000000, 0xbf000000, 0x3f800000, 0xbf800000,
+            0x3c9a209b, 0xbc9a209b, 0x3d1a209b, 0xbd1a209b, 0x3d6730e8, 0xbd6730e8,
+            0x3d9a209b, 0xbd9a209b, 0x3dc0a8c1, 0xbdc0a8c1, 0x3de730e8, 0xbde730e8,
+            0x3e06dc87, 0xbe06dc87, 0x3e1a209b, 0xbe1a209b, 0x3e2d64ae, 0xbe2d64ae,
+            0x3e40a8c1, 0xbe40a8c1, 0x3e53ecd4, 0xbe53ecd4, 0x3e6730e8, 0xbe6730e8,
+            0x3e7a74fb, 0xbe7a74fb, 0x3e86dc87, 0xbe86dc87, 0x3e907e91, 0xbe907e91,
+            0x3e9a209b, 0xbe9a209b,
+            0xbe9ef1a2, 0xbe9ef1a0, 0xbe9ef19f, 0xbe9ef19e, 0xbe9ef19c,
+            0xbdad64b1, 0xbdad64af, 0xbdad64ae, 0xbdad64ad, 0xbdad64ab,
+            0xbc1a209e, 0xbc1a209c, 0xbc1a209b, 0xbc1a209a, 0xbc1a2098,
+            0x3c1a2098, 0x3c1a209a, 0x3c1a209b, 0x3c1a209c, 0x3c1a209e,
+            0x3d86dc84, 0x3d86dc86, 0x3d86dc87, 0x3d86dc88, 0x3d86dc8a,
+            0x3e954f93, 0x3e954f95, 0x3e954f96, 0x3e954f97, 0x3e954f99,
+        };
+        writeExponential(output.resolveSibling("pow10f"), run, POW10F, 0x11815224, 0x1181ebb0, 0x1181eb60, inputs);
+    }
+
+    private byte[] exponentialWindow(ByteArrayOutputStream result, int address, int length) throws Exception {
+        byte[] data = new byte[length];
+        if (currentProgram.getMemory().getBytes(toAddr(address), data) != length) {
+            throw new IllegalStateException("Incomplete exponential table window");
+        }
+        writeExponentialWords(result, address, length);
+        result.writeBytes(data);
+        return data;
+    }
+
+    private void writeExponential(Path output, C6000PipelineCompiler.Result run, int entry, int tinyReturn,
+            int coefficients, int lookup, int[] inputs) throws Exception {
+        var result = new ByteArrayOutputStream();
+        byte[] coefficientBytes = exponentialWindow(result, coefficients, 12);
+        byte[] lookupBytes = exponentialWindow(result, lookup, 56);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int i = 0; i < inputs.length; i++) {
+                var writes = new AddressSet();
+                var state = initialState(seed, writes);
+                state.setVar(toAddr(coefficients), coefficientBytes.length, false, coefficientBytes);
+                state.setVar(toAddr(lookup), lookupBytes.length, false, lookupBytes);
+                exponentialCall(run, state, writes, entry, tinyReturn, seed, i, inputs[i], result);
+            }
+        }
+        Files.write(output, result.toByteArray(), java.nio.file.StandardOpenOption.CREATE_NEW);
+    }
+
+    private void exponentialCall(C6000PipelineCompiler.Result run, BytesPcodeExecutorState state, AddressSet writes,
+            int entry, int tinyReturn, int seed, int index, int input, ByteArrayOutputStream result) throws Exception {
+        initAudioFloat(state);
+        var pc = currentProgram.getLanguage().getProgramCounter().getAddress();
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        var link = currentProgram.getRegister("B3").getAddress();
+        var stack = currentProgram.getRegister("B15").getAddress();
+        var fadcr = currentProgram.getRegister("FADCR").getAddress();
+        int sp = seed == 0 ? SP : SP - 256;
+        state.setInt(pc, entry);
+        state.setInt(a4, input);
+        state.setInt(stack, sp);
+        if (seed != 0) state.setInt(fadcr, 0x00800000); // Pre-existing side-2 INEX, not a rounding control.
+        var saved = List.of("A10", "A11", "A12", "A13", "A14", "A15", "B10", "B11", "B12", "B13", "B14")
+            .stream().map(name -> currentProgram.getRegister(name).getAddress()).toList();
+        for (int i = 0; i < 10; i++) state.setInt(saved.get(i), seed ^ (i + 1));
+        int[][] guards = {{sp - 32, sp + 8}, {ERRNO - 4, ERRNO + 8}};
+        for (var window : guards) {
+            for (int a = window[0]; a < window[1]; a += 4) state.setInt(toAddr(a), seed ^ a);
+        }
+        writes.clear();
+        writeExponentialWords(result, state.inspectInt(pc), seed, index, state.inspectInt(a4));
+
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var code = run.code();
+        var frame = cpu.begin(Arrays.asList(code), library.getSymbols(cpu.getLanguage()));
+        // Keep only the issue-cycle PC five delays back and the final cycle's evidence.
+        int[] tail = new int[6];
+        int cycles = 0, a4Writes = 0;
+        for (int step = 0; !frame.isFinished() && step < 50000; step++) {
+            var at = run.cycleStarts().get(frame.index());
+            if (at != null) {
+                if (entry == POW10F && cycles == 6 && at != 0x11815204L) {
+                    throw new IllegalStateException("Unexpected pow10f entry-branch landing cycle");
+                }
+                tail[cycles++ % tail.length] = at.intValue();
+                a4Writes = 0;
+            }
+            var dest = code[frame.index()].getOutput();
+            if (dest != null && dest.getAddress().equals(a4) && dest.getSize() == 4) a4Writes++;
+            cpu.step(frame, library);
+        }
+        if (cycles < tail.length || !frame.isBranch() || state.inspectInt(pc) != RETURN ||
+                state.inspectInt(link) != RETURN || state.inspectInt(stack) != sp) {
+            throw new IllegalStateException("Incomplete exponential return");
+        }
+        int returnPacket = tail[cycles % tail.length];
+        writeExponentialWords(result, state.inspectInt(pc), state.inspectInt(link), state.inspectInt(stack),
+            state.inspectInt(a4), returnPacket, tail[(cycles - 1) % tail.length],
+            returnPacket == tinyReturn ? 0 : a4Writes, (int)writes.getNumAddresses(), cpu.events.size());
+        for (String name : List.of("FADCR", "FAUCR", "FMCR", "CSR", "AMR")) {
+            writeExponentialWords(result, state.inspectInt(currentProgram.getRegister(name).getAddress()));
+        }
+        for (var reg : saved) writeExponentialWords(result, state.inspectInt(reg));
+        for (var window : guards) {
+            result.writeBytes(state.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
+        }
+        cpu.events.writeTo(result);
+    }
+
+    private static void writeExponentialWords(ByteArrayOutputStream out, int... words) {
         for (int word : words) for (int i = 0; i < 4; i++) out.write(word >>> (8 * i));
     }
 

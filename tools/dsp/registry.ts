@@ -12,6 +12,7 @@ import { checkDma } from "./dma.ts";
 import { checkEpwmCompare } from "./epwm-compare.ts";
 import { checkEpwmOutput } from "./epwm-output.ts";
 import { checkEpwmTimebase } from "./epwm-timebase.ts";
+import { checkExpf } from "./expf.ts";
 import { checkRxFm } from "./fm-phase.ts";
 import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
@@ -23,6 +24,7 @@ import { checkModResets } from "./mod-reset.ts";
 import { checkNbSamples } from "./nb-samples.ts";
 import { checkNcoMath } from "./nco-math.ts";
 import { checkFilters, checkRuns } from "./passband.ts";
+import { checkPow10f } from "./pow10f.ts";
 import { checkRtsCosineFolds } from "./rts-cosine.ts";
 import { checkRtsDivu } from "./rts-divu.ts";
 import { checkRtsIsnanD } from "./rts-isnan-d.ts";
@@ -81,6 +83,7 @@ export const registrations: CheckerRegistrations = [
   ["commands", checkUartCommandsReport],
   ["dma", checkDma],
   ["erases", checkErase],
+  ["expf", checkExpf],
   ["filters", checkFilters],
   ["gain-math", checkGainMath],
   ["interrupts", checkUartInterrupts],
@@ -93,6 +96,7 @@ export const registrations: CheckerRegistrations = [
   ["nb-samples", checkNbSamples],
   ["nco-math", checkNcoMath],
   ["playback", checkPlayback],
+  ["pow10f", checkPow10f],
   ["ramps", checkCwWavesReport],
   ["recordings", checkRecordings],
   ["result", checkCoreResultReport],

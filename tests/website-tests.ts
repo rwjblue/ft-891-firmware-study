@@ -36,6 +36,7 @@ const rootOnly = [
   "dsp/istp-vectors.test.ts", "dsp/nb-controls.test.ts", "dsp/nb-samples.test.ts", "dsp/nco-math.test.ts", "dsp/rts-rounding.test.ts",
   "dsp/rts-cosine.test.ts", "dsp/rts-cosine-folds.test.ts", "dsp/rts-divu.test.ts",
   "dsp/rts-ldexp-d.test.ts", "dsp/rts-modf-d.test.ts", "dsp/rts-isnan-d.test.ts",
+  "dsp/expf.test.ts", "dsp/pow10f.test.ts",
   "dsp/abort-halt.test.ts",
   "dsp/rx-if-width.test.ts", "dsp/rx-if-stages.test.ts",
   "dsp/rx-if-cw-data.test.ts", "dsp/rx-if-cascade.test.ts", "dsp/rx-if-apply.test.ts", "dsp/rx-if-am-fm-apply.test.ts",
