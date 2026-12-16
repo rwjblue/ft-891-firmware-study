@@ -87,6 +87,23 @@ class WasmWebTests(unittest.TestCase):
         ):
             validate_public_bundle({"profiles": {"requires": ["function-pages"]}})
 
+    def test_idle_multi_evidence_limits_issue_70_to_the_original_trial(self) -> None:
+        from tools.sync_web_patches import render_local_evidence_block
+
+        doc = json.loads((WEB_DIR / "patches/idle-multi.patch.json").read_text())
+
+        def evidence(version: str) -> str:
+            return render_local_evidence_block(
+                {"idle-multi": {**doc, "version": version}}
+            )
+
+        for version in ("0.2.0", "0.3.0"):
+            self.assertIn('status: "cpu"', evidence(version))
+        for version in ("0.1.0", "0.4.0"):
+            self.assertIn("#70", evidence(version))
+        doc["testing"]["note"] = "New finding"
+        self.assertIn("New finding", evidence("0.3.0"))
+
     def test_sync_web_patches_validator_rejects_expect_and_collision(self) -> None:
         from tools.sync_web_patches import validate_public_bundle
 

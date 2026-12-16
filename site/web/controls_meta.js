@@ -69,6 +69,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasProfiles = hasPatch(selectedPatchIds, "profiles");
   const hasQuickTune = hasPatch(selectedPatchIds, "quick-tune");
   const hasSweep = hasPatch(selectedPatchIds, "swr-sweep");
+  const canBindMods = hasSoftPages && (hasProfiles || hasQuickTune || hasSweep);
   const hasAtasTune = hasPatch(selectedPatchIds, "atas-tune");
   const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
   const hasPicker = hasPatch(selectedPatchIds, "mode-select");
@@ -135,6 +136,11 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         parts.push("On RX, release F and check the value. Turn MULTI to adjust and save.");
       }
       if (hasSoftPages) parts.push(`Switch pages with [F]+[CLAR]. In Menu browse, tap [${letter}], check the page, wait at least 0.25 s for the prompt, then tap [${letter}] again to save. Hold in F-LIST to replace.`);
+      if (canBindMods) {
+        const tools = [hasQuickTune && "QTUNE", hasSweep && "SWEEP"].filter(Boolean);
+        parts.push(`On MODS, tap [CLAR] then hold [${letter}] to bind the grid.`);
+        if (tools.length) parts.push(`Hold [${letter}] on ${tools.join(" or ")} to bind the tool instead. A fresh press on RX can transmit.`);
+      }
       if (hasModeKeys) parts.push("Per-Mode Soft Keys keeps separate sets for SSB, CW, DATA, and FM/AM.");
       return {
         id: controlId,
@@ -160,7 +166,8 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: hasSoftPages ? "PAGE" : "",
         stock: "Toggles Clarifier (RIT) shown in the 4th soft-key box above.",
         patched: hasSoftPages
-          ? "Plain tap still toggles Clarifier. P1/P2 on the left shows the current page. Hold [F] to preview the other page (PG2/PG1) above [CLAR]."
+          ? "On RX, tap to toggle Clarifier. P1/P2 on the left shows the current page. Hold [F] to preview the other page (PG2/PG1) above [CLAR]." +
+            (canBindMods ? " On MODS, tap for BIND MODS: A B C. Tap again to cancel." : "")
           : "Same as Stock (enable 2-Page Soft Keys for [F]+[CLAR] page flipping).",
         gesture: "Click CLAR (or the 4th LCD slot), or press R." + (hasSoftPages ? " Use Hold [F] + CLAR to flip pages." : ""),
         modEnhanced: hasSoftPages,

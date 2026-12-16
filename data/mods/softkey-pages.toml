@@ -52,11 +52,11 @@ text = "Flips between Page 1 (P1) and Page 2 (P2). P1/P2 shows the active page o
 
 [[guide.use]]
 keys = "Tap [A] / [B] / [C]"
-text = "Triggers the active page’s assigned F-LIST function or Menu shortcut. Page 2 starts with WDH / DNR / MON."
+text = "Check the label first. With grid tools installed, MODS opens the grid. QTUNE can transmit immediately. SWEEP requests one automatic pass. Page 2 starts with WDH / DNR / MON."
 
 [[guide.use]]
 keys = "Tap [CLAR] alone"
-text = "Keeps stock Clarifier (RIT/XIT) behavior."
+text = "On the operating screen, keeps stock Clarifier (RIT/XIT) behavior."
 
 [[guide.setup]]
 keys = "Menu browse → tap, wait, confirm"
@@ -64,4 +64,12 @@ text = "Switch to the page (P1 or P2) you want to edit, open Menu, highlight a r
 
 [[guide.setup]]
 keys = "F-LIST → hold [A]/[B]/[C] (~1 s)"
-text = "Replaces that key on the active page with an F-LIST function (stock method)."
+text = "Replaces the shortcut with a function. Replace N/A (missing tool) and clear tool shortcuts before downgrading: old builds may expose the underlying key and leave the shortcut saved."
+
+[[guide.setup]]
+keys = "MODS → hold [A]/[B]/[C]"
+text = "With a grid tool installed, highlight it without pushing MULTI. Only QTUNE and SWEEP allow direct shortcuts. To bind the grid instead, tap CLAR for BIND MODS: A B C. Hold a letter alone about 1 s. Check the page and SAVED. PROFL is grid-only. Hold F to exit."
+
+[[guide.setup]]
+keys = "CAT FK v1 · simulator only"
+text = "With Menu Favorites 1.7, PAGES can change either page without switching. Check installed choices for each key. Binding a tool does not run it."

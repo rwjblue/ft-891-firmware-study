@@ -1,6 +1,6 @@
 # Quick Tune · highlighting the tool is not a transmit request.
 [preview]
-caption = "QTUNE is highlighted here, next to optional PROFL. The radio stays in receive until you press MULTI. One press starts tuning immediately, with no confirmation."
+caption = "QTUNE is highlighted here, next to optional PROFL. Highlighting alone does not transmit. One press starts tuning immediately, with no confirmation."
 patchedLabel = "MODS · before transmission"
 
 [preview.stock]
@@ -20,7 +20,7 @@ softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]
 mode = "controls"
-modeBadge = "5 W request limit · 10 s · v2.2"
+modeBadge = "5 W request limit · 10 s · v2.3"
 group = "Controls & Shortcuts"
 tips = [
   "Check the transmit frequency first, especially in split. Use a matched antenna or rated 50 Ω dummy load.",
@@ -46,3 +46,7 @@ text = "Stop early with a fresh press or turn the VFO dial. Releasing the first 
 [[guide.use]]
 keys = "Stop message"
 text = "TIMEOUT means time ran out, CANCEL means a control stopped the request, INTERRUPT means another transmit source took priority, and STOPPED covers other stops. Warnings take priority. These messages do not confirm the radio is receiving."
+
+[[guide.use]]
+keys = "With Two-Page Soft Keys"
+text = "Hold A, B or C on QTUNE to assign it. Hold F to exit. A fresh press of that key on idle receive can transmit immediately. Do not press to preview."

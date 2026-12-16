@@ -1,12 +1,13 @@
 # FT-891 button assignments over CAT, version 1
 
 Suppose **F+B** opens Menu 16-01. You'd rather have it open 16-03.
-Here's the exchange in the simulator with Menu Favorites 1.2:
+Here's the exchange in the simulator with Menu Favorites 1.7 and global keys:
 
 | | Client sends | Radio replies |
 | --- | --- | --- |
 | Find the three favorites | `FK01C,00;` | `FK01C,00,FAV,007,01;` |
-| Finish discovery | `FK01C,01;` | `FK01C,01,END;` |
+| Find plain A/B/C | `FK01C,01;` | `FK01C,01,KEYS,007,02;` |
+| Finish discovery | `FK01C,02;` | `FK01C,02,END;` |
 | Can I bind 16-03 to F+B? | `FK01Q,FAV,B,MENU:1603;` | `FK01Q,FAV,B,MENU:1603,Y;` |
 | Read | `FK01R,FAV,B;` | `FK01V,FAV,B,MENU:1601;` |
 | Assign after confirmation | `FK01W,FAV,B,MENU:1603;` | `FK01V,FAV,B,MENU:1603;` |
@@ -16,10 +17,24 @@ Only the shortcut changes. Both power settings keep their values.
 [The preset](configuration-presets.md) names one button and one action.
 
 **Simulator tested only (`cpu`).** Stock MAIN 01-10 answers `FK` with `?;`.
-Build from stock with [Menu Favorites 1.2](https://github.com/rwjblue/ft-891-patches/blob/4ca313a847c87a76a2f01be24d16f2b98f241c8b/patches/menu-favorites/README.md#changing-a-favorite-over-cat),
-Key Bus and Display Bus. Only `FAV` (F+A, F+B and F+C) is available. A build
-code identifies a selection, not its version. Use discovery, not the code.
+Build from stock with [Menu Favorites 1.7](https://github.com/rwjblue/ft-891-patches/blob/9f0788111abeadba1584112f818408e8675f2347/patches/menu-favorites/README.md#changing-a-favorite-over-cat),
+Key Bus and Display Bus. Without Menu Favorites, the other mods below
+still work from the panel but don't provide `FK`. A build code identifies
+a selection, not its version. Discover the resources on each connection.
 The [reference validators](../tools/configuration.py) run offline.
+
+| Selection with Menu Favorites | Resource and mask | What you can change |
+| --- | --- | --- |
+| Any layout | `FAV,007` | Shift+A/B/C: numbered Menus or 39 non-momentary functions |
+| Neither layout mod | `KEYS,007` | Plain A/B/C: all 43 F-LIST functions |
+| Two-Page Soft Keys 1.3 | `PAGES,03F` | Either page: functions, numbered Menus and eligible MODS shortcuts |
+| Per-Mode Soft Keys (community `modekeys` 1.0) | `MODEKEYS,FFF` | Functions for SSB, CW, DATA/RTTY or FM/AM, without switching modes |
+| Idle MULTI 0.3 on any layout | `MULTI,003` | NORMAL and SHIFT: 17 adjustable functions or editable Menu items through 16-23 |
+
+Expect `FAV` first, at most one plain layout, then optional `MULTI` before
+`END`. Don't combine pages and per-mode keys. An older build may offer just
+`FAV`; an unrecognized layout may omit the plain keys. Never fall back to
+writing global keys if a layout is missing.
 
 ## Start a session
 
@@ -114,9 +129,9 @@ This means no dynamic CAT choices, not an empty panel grid. `R` can still
 report an existing `PAGE` or `TOOL` binding. For those values `Q` returns
 `N` and `W` returns `FK01E,VALUE;`.
 
-Menu Favorites 1.2 has no dynamic actions: `FK01A,FAV,B,000;` returns
-`FK01A,FAV,B,000,END;`. The following `PAGES` example illustrates the
-format for dynamic assignment over CAT, not an installed provider.
+In the [web bundle](../data/patches-web.toml), only `PAGES` offers dynamic
+choices. Add at least one grid tool to get Function Pages 0.5. With Profiles
+alone on the grid, for example, you can bind the grid but not Profiles:
 
 ~~~text
 client                     radio
@@ -124,6 +139,13 @@ FK01A,PAGES,P1B,000;       FK01A,PAGES,P1B,000,PAGE:MODS,Y,001;
 FK01A,PAGES,P1B,001;       FK01A,PAGES,P1B,001,TOOL:PROFL,N,002;
 FK01A,PAGES,P1B,002;       FK01A,PAGES,P1B,002,END;
 ~~~
+
+Quick Tune and SWR Sweep add `TOOL:QTUNE` and `TOOL:SWEEP` when installed.
+**A fresh press of an assigned tool can transmit.** Binding doesn't run it
+or switch pages. A saved ID can still be read after removing its provider;
+`N/A` stays inert. Check `Q` even for a previously saved shortcut. Replace
+tool shortcuts before downgrading: older versions may expose the underlying
+function without erasing the shortcut.
 
 Start each list at zero. Each item advances its cursor by exactly one.
 Request the next cursor until `END`. Empty lists end at zero. Reserve 99 and
@@ -192,9 +214,9 @@ of the handler:
   TX Watch with `?;` before the handler can report `BUSY`. The 60-byte
   staging slot is not an RX length guarantee.
 
-[Bundled](../data/patches-web.toml) Menu Favorites 1.2 replaces the FK
+[Bundled](../data/patches-web.toml) Menu Favorites 1.7 replaces the FK
 pointer, not the opcode or stub. [VS](build-version-spec.md) uses `0x19570`;
 [ZS](https://github.com/rwjblue/891flash/tree/977e5398ef8e97736430d80d1122eb4036328c5a/patch-src/scope)
 intercepts parsing at `0x192da`. [RadioSim coverage](https://github.com/rwjblue/ft-891-patches/pull/152)
 includes `ID`, `EX`, `VS` and the MAIN `ZS` parser, not scope DSP. Serial
-timing and persistence across real power cycles remain [open bench checks](https://github.com/rwjblue/ft-891-patches/blob/4ca313a847c87a76a2f01be24d16f2b98f241c8b/patches/menu-favorites/bench-card.md).
+timing and persistence across real power cycles remain [open bench checks](https://github.com/rwjblue/ft-891-patches/blob/9f0788111abeadba1584112f818408e8675f2347/patches/menu-favorites/bench-card.md).

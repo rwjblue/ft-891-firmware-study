@@ -322,14 +322,40 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
   }
 }
 
-function verifyMenuFavorites(w) {
+function verifyMenuFavorites(w, layout) {
   const { exchange, transport } = JSON.parse(fs.readFileSync(
     path.join(REPO_ROOT, "data/configuration/v1/vectors.json"), "utf8"));
   const check = (cmd, reply) => assert.equal(catQuery(w, 1, cmd), reply, cmd);
   const step = ms => assert.equal(w.wasm_step_ms(1, ms), 0);
   check("AI;", "AI0;");
   check("FK01C,00;", exchange.resources[0]);
-  check("FK01C,01;", exchange.resources[1]);
+  // The shared vector illustrates an older FAV-only build. Walk the actual
+  // layout through END before using its unchanged Shift binding exchange.
+  if (layout === "PAGES") {
+    check("FK01C,01;", "FK01C,01,PAGES,03F,02;");
+    check("FK01C,02;", "FK01C,02,MULTI,003,03;");
+    check("FK01C,03;", "FK01C,03,END;");
+    check("FK01R,KEYS,B;", "FK01E,RESOURCE;");
+    check("FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,FUNC:10;");
+    check("FK01W,MULTI,SHIFT,FUNC:03;", "FK01V,MULTI,SHIFT,FUNC:03;");
+    check("FK01A,PAGES,P2B,000;", "FK01A,PAGES,P2B,000,PAGE:MODS,Y,001;");
+    check("FK01A,PAGES,P2B,001;", "FK01A,PAGES,P2B,001,TOOL:QTUNE,Y,002;");
+    check("FK01A,PAGES,P2B,002;", "FK01A,PAGES,P2B,002,TOOL:SWEEP,Y,003;");
+    check("FK01A,PAGES,P2B,003;", "FK01A,PAGES,P2B,003,TOOL:PROFL,N,004;");
+    check("FK01A,PAGES,P2B,004;", "FK01A,PAGES,P2B,004,END;");
+    check("FK01W,PAGES,P2B,TOOL:PROFL;", "FK01E,VALUE;");
+    check("FK01Q,PAGES,P2B,TOOL:QTUNE;", "FK01Q,PAGES,P2B,TOOL:QTUNE,Y;");
+    check("FK01W,PAGES,P2B,TOOL:QTUNE;", "FK01V,PAGES,P2B,TOOL:QTUNE;");
+    assert.equal(w.wasm_read_main_ram(1, 0xff9034), 0, "binding must not start Quick Tune");
+  } else {
+    check("FK01C,01;", "FK01C,01,KEYS,007,02;");
+    check("FK01C,02;", "FK01C,02,END;");
+    check("FK01R,PAGES,P2B;", "FK01E,RESOURCE;");
+    check("FK01R,MULTI,SHIFT;", "FK01E,RESOURCE;");
+    check("FK01Q,KEYS,B,MENU:1603;", "FK01Q,KEYS,B,MENU:1603,N;");
+    check("FK01W,KEYS,B,FUNC:00;", "FK01V,KEYS,B,FUNC:00;");
+  }
+  check("FK01R,MODEKEYS,CWB;", "FK01E,RESOURCE;");
   check("FK01A,FAV,B,000;", "FK01A,FAV,B,000,END;");
   for (const pair of transport) check(...pair);
   check("FK01Q,FAV,B,FUNC:18;", "FK01Q,FAV,B,FUNC:18,N;");
@@ -355,7 +381,14 @@ function verifyMenuFavorites(w) {
   w.wasm_power_cycle(1);
   step(4500);
   check(...exchange.verify);
-  console.log("PASS WASM Menu Favorites: FK v1, Shift preview, busy rejection and restart");
+  if (layout === "PAGES") {
+    check("FK01R,PAGES,P2B;", "FK01V,PAGES,P2B,TOOL:QTUNE;");
+    check("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,FUNC:03;");
+    assert.equal(w.wasm_read_main_ram(1, 0xff9034), 0, "restart must not start Quick Tune");
+  } else {
+    check("FK01R,KEYS,B;", "FK01V,KEYS,B,FUNC:00;");
+  }
+  console.log(`PASS WASM Menu Favorites: FK v1 ${layout}, Shift preview, busy rejection and restart`);
 }
 
 async function verifyHolds(w, mem, { mainBytes, panelBytes }, read) {
@@ -425,12 +458,21 @@ async function main() {
     patched.panelBytes
   );
   assert.equal(catQuery(w, 0, "FK01C,00;"), "?;");
-  verifyMenuFavorites(w);
+  verifyMenuFavorites(w, "PAGES");
   const favorites = await loadSimulatorStack(["key-bus", "menu-favorites"], read);
   const image = await applyPatchJsonStack(extracted.mainBytes, extracted.panelBytes, favorites);
   assert.deepEqual(image.panelBytes, extracted.panelBytes);
   bootAndVerifySlot(w, mem, 1, "Menu Favorites", image.mainBytes, image.panelBytes);
-  verifyMenuFavorites(w);
+  verifyMenuFavorites(w, "KEYS");
+  const pages = await loadSimulatorStack(["key-bus", "menu-favorites", "softkey-pages"], read);
+  const noGrid = await applyPatchJsonStack(extracted.mainBytes, extracted.panelBytes, pages);
+  assert.deepEqual(noGrid.panelBytes, extracted.panelBytes);
+  bootAndVerifySlot(w, mem, 1, "Pages without tools", noGrid.mainBytes, noGrid.panelBytes);
+  assert.equal(catQuery(w, 1, "FK01C,01;"), "FK01C,01,PAGES,03F,02;");
+  assert.equal(catQuery(w, 1, "FK01C,02;"), "FK01C,02,END;");
+  assert.equal(catQuery(w, 1, "FK01A,PAGES,P1A,000;"), "FK01A,PAGES,P1A,000,END;");
+  assert.equal(catQuery(w, 1, "FK01Q,PAGES,P1A,PAGE:MODS;"), "FK01Q,PAGES,P1A,PAGE:MODS,N;");
+  assert.equal(catQuery(w, 1, "FK01W,PAGES,P1A,TOOL:QTUNE;"), "FK01E,VALUE;");
   await verifyMods(w, mem, extracted, read);
   await verifyHolds(w, mem, extracted, read);
 }

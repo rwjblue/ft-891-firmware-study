@@ -52,3 +52,7 @@ text = "Matched MAIN + PANEL only. Use either simplex VFO in SSB, CW, AM, FM, RT
 [[guide.setup]]
 keys = "After tuning"
 text = "SWEEP lets the radio finish saving the starting frequency before the first pass. Split and clarifier must be off."
+
+[[guide.use]]
+keys = "With Two-Page Soft Keys"
+text = "Hold A, B or C on SWEEP to assign it. Hold F to exit. A fresh tap on receive requests one automatic transmit pass. A long hold cancels, never repeats."

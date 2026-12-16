@@ -82,7 +82,7 @@
     selection(recommendedVisible, recommendedFull);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["quickdial_fine", "menu-favorites", "idle-multi", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold"]) {
+    for (const id of ["quickdial_fine", "menu-favorites", "idle-multi", "softkey-pages", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
@@ -92,6 +92,13 @@
         check(badges.includes("Simulator tested") && $("#modal-mod-guide").textContent.includes("FK01C,00;") &&
           $("#link-modal-sim").search === "?mods=key-bus%2Cmenu-favorites&demo=shift-preview", "Favorites CAT setup and Shift preview launch");
       }
+      if (id === "softkey-pages") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(badges.includes("Simulator tested") && guide.includes("BIND MODS: A B C") &&
+          guide.includes("PAGES") && guide.includes("QTUNE can transmit immediately") &&
+          $("#link-modal-sim").search === "?mods=key-bus%2Csoftkey-pages&demo=softkey-flip", "page bindings, TX warning and standalone demo");
+      }
+      if (id === "quick-tune") check($("#modal-mod-guide").textContent.includes("Do not press to preview"), "Quick Tune shortcut warning");
       if (id === "mode-select") {
         const grid = $("#modal-mod-preview .is-patched svg").getAttribute("aria-label");
         check(grid.includes("LSB, AUTO (selected), USB") && badges.includes("Simulator tested"), "sideband picker and evidence");

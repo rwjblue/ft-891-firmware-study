@@ -1077,6 +1077,12 @@ function testSimHelpersMissionsAndSignals() {
   assert.equal(demoAvailable("profiles", setup.selectedPatchIds), true);
   assert.doesNotMatch(getControlInfo("hold-f", recipe.selectedPatchIds).patched, /ATAS|MULTI|CLAR/);
   const pages = new Set(["key-bus", "softkey-pages"]);
+  assert.doesNotMatch(getControlInfo("clar", pages).patched, /BIND MODS/);
+  assert.doesNotMatch(getControlInfo("a", ["quick-tune"]).patched, /bind the tool/);
+  assert.match(getControlInfo("clar", [...pages, "profiles"]).patched, /On RX.*On MODS.*BIND MODS/);
+  assert.doesNotMatch(getControlInfo("a", [...pages, "profiles"]).patched, /bind the tool/);
+  assert.match(getControlInfo("a", [...pages, "quick-tune"]).patched, /on QTUNE to bind the tool.*transmit/);
+  assert.match(getControlInfo("c", [...pages, "swr-sweep"]).patched, /on SWEEP to bind the tool.*transmit/);
   const peek = getActiveMissions(pages).find(m => m.id === "peek-shift");
   assert.match(peek.instruction, /PG2/);
   assert.doesNotMatch(peek.instruction, /MLT|favorite/);
@@ -1979,7 +1985,12 @@ async function testFlashUiGateAndHelpers() {
   const untestedGroup = evidenceGroups.find((g) => g.id === "untested");
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
-  assert.ok(cpuGroup.items.some((m) => m.id === "menu-favorites" && m.version === "1.2.0"));
+  for (const [id, version] of Object.entries({
+    "menu-favorites": "1.7.0", "softkey-pages": "1.3.0", "idle-multi": "0.3.0",
+    "swr-sweep": "0.4.0", profiles: "0.3.1",
+  })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
+  assert.equal(patchEvidence("softkey-pages", "1.0").status, "bench");
+  assert.equal(patchEvidence("menu-favorites", "1.2").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.1").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.0").status, "bench");
   assert.equal(patchEvidence("swr-sweep", "0.1").status, "cpu");
@@ -2007,7 +2018,8 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence(voltmeter.id, voltmeter.version).status, "bench");
 
   const quickTune = cpuGroup.items.find((m) => m.id === "quick-tune");
-  assert.equal(quickTune.version, "2.2.0");
+  assert.equal(quickTune.version, "2.3.0");
+  assert.equal(patchEvidence("quick-tune", "2.2").status, "cpu");
   assert.equal(patchEvidence("quick-tune", "2.1").status, "cpu");
   assert.equal(patchEvidence("quick-tune", "2.0").status, "cpu");
   assert.equal(quickTune.statusLabel, "Simulator tested");
@@ -2055,6 +2067,13 @@ async function testFlashUiGateAndHelpers() {
   assert.match(sheet, /P1\/P2.*PG2\/PG1/);
   assert.match(sheet, /MLT:.*16-01 HF SSB PWR/);
   assert.match(sheet, /CW SPEED/);
+  assert.match(sheet, /MULTI offers NORMAL and SHIFT/);
+  assert.match(sheet, /BIND MODS: A B C.*PROFL is grid-only/);
+  assert.match(sheet, /QTUNE can transmit immediately.*SWEEP requests one automatic pass/);
+  assert.match(formatCheatSheetText(["modekeys"]), /MODEKEYS/);
+  const pagesPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(["softkey-pages"]));
+  assert.match(pagesPdf, /BIND MODS: A B C/);
+  assert.match(pagesPdf, /PAGES can change/);
   assert.ok(cpuGroup && !cpuGroup.items.some((m) => m.id === "scope"));
   assert.ok(untestedGroup && untestedGroup.items.some((m) => m.id === "scope"));
 

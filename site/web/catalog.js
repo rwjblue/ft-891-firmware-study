@@ -15,7 +15,7 @@ export const FLASH_891_REF = "977e5398ef8e97736430d80d1122eb4036328c5a";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/4ca313a847c87a76a2f01be24d16f2b98f241c8b";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/9f0788111abeadba1584112f818408e8675f2347";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -151,7 +151,7 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · 4 mode sets saved across power-off",
     summary: "Switches the three soft keys automatically when you change modes.",
     stock: "The same [A], [B] and [C] assignments apply to every mode.",
-    solution: "SSB, CW, DATA/RTTY and FM/AM each get their own set of assignments.",
+    solution: "SSB, CW, DATA/RTTY and FM/AM each get their own set of assignments. With Menu Favorites, CAT FK v1 can change functions without switching modes (simulator tested only).",
     gesture: "Change modes (SSB ↔ CW ↔ DATA) and assign [A]/[B]/[C] normally for each mode.",
     source: {
       type: "remote",
@@ -251,7 +251,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "menu-favorites",
     bitIndex: 8,
-    version: "1.2.0",
+    version: "1.7.0",
     addedDate: "2026-12-10",
     name: "3 Programmable Menu Favorites",
     shortName: "Menu Favorites",
@@ -267,19 +267,19 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves 3 custom slots across power-off",
     summary: "Choose a Menu item or supported F-LIST action for each of [F]+[A], [F]+[B] and [F]+[C].",
     stock: "Changing power, keyer type, or BFO means diving into the numbered menu.",
-    solution: "Instant overlay editing for Keyer Type (04-01), SSB BFO (11-07), and all six TX power settings (16-01 to 16-06). Other menu items jump straight to the highlighted row. In the simulator, use CAT FK v1 on idle receive to read or replace one shortcut without running it.",
+    solution: "Instant overlay editing for Keyer Type (04-01), SSB BFO (11-07), and all six TX power settings (16-01 to 16-06). Other menu items jump straight to the highlighted row. On idle receive, CAT FK v1 can change a Shift favorite, plain key or installed MULTI dial without running it. Simulator tested only.",
     gesture: "Hold [F] + tap [A]/[B]/[C] to use; hold [A]/[B]/[C] in Menu browse or [F]+[A]/[B]/[C] in F-LIST to rebind.",
     demoId: "shift-preview",
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "887fbab5d5003647efb34b67d94d28aa5815f308c8f559a5dd1b41aabfb3d265",
+      sha256: "a1d586b80e340ef01b122d0487d4cecea89bcd2848e5c856cdbb31eccb3ede45",
     },
   },
   {
     id: "idle-multi",
     bitIndex: 9,
-    version: "0.2.0",
+    version: "0.3.0",
     addedDate: "2026-12-10",
     name: "Programmable MULTI knob",
     shortName: "Idle MULTI",
@@ -295,13 +295,13 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves both dials across power-off",
     summary: "Assign CW speed, WIDTH, TX power, or any setting to idle MULTI and [F] + MULTI.",
     stock: "When MULTI has no active function focused, turning it does nothing.",
-    solution: "Idle MULTI defaults to WIDTH; [F] + turn MULTI defaults to HF SSB Power (16-01). Both can be rebound to any adjustable F-LIST function or editable Menu row.",
+    solution: "Idle MULTI defaults to WIDTH; [F] + turn MULTI defaults to HF SSB Power (16-01). Choose an adjustable F-LIST function or editable Menu row. With Menu Favorites, CAT FK v1 can rebind either dial without turning it (simulator tested only).",
     gesture: "Turn MULTI when idle, or hold [F] + turn MULTI. Rebind by holding MULTI (~1 s) or pressing [F] + push MULTI on an item.",
     demoId: "multi-power",
     source: {
       type: "local",
       url: "./patches/idle-multi.patch.json",
-      sha256: "943d40fd24adff128a70e331859945760784760dff5dbf195572c29a03c69efd",
+      sha256: "f4f21c4275d0e810f13ee0efbbe2966809b68c74c4639764b6a49673e7cfd365",
     },
   },
   {
@@ -362,7 +362,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "softkey-pages",
     bitIndex: 12,
-    version: "1.0.0",
+    version: "1.3.0",
     addedDate: "2026-12-10",
     name: "Two-Page [A]/[B]/[C] Soft Keys",
     shortName: "2-Page Soft Keys",
@@ -379,19 +379,19 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves both pages across power-off",
     summary: "Two independent pages of [A]/[B]/[C] soft keys — switch anytime with [F] + [CLAR].",
     stock: "Only three soft keys ([A], [B], [C]) are available across the whole radio.",
-    solution: "Doubles soft keys to six across P1 and P2, and lets you bind numbered Menu rows to plain [A]/[B]/[C] too. Plain [CLAR] stays RIT/XIT.",
+    solution: "Bind a function, numbered Menu row, MODS grid or eligible tool to each key. With Menu Favorites, CAT FK v1 can change either page without switching. On RX a tool key can transmit.",
     gesture: "Hold [F] + tap [CLAR] to flip P1 ↔ P2. In Menu browse tap [A]/[B]/[C], wait at least 0.25 s for the prompt, then tap the same key again.",
     demoId: "softkey-flip",
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "5c594971d0bfbc481301a7276f6eb24fdab521ffd6914013427fdcfa326344e0",
+      sha256: "35cbf5a3ff332410871b354501b570618ead790793b303a3fb880769dff2aee3",
     },
   },
   {
     id: "profiles",
     bitIndex: 13,
-    version: "0.3.0",
+    version: "0.3.1",
     addedDate: "2026-12-11",
     name: "Operating Profiles",
     shortName: "Operating Profiles",
@@ -413,7 +413,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/profiles.patch.json",
-      sha256: "96c0ab377055c4094943df70961f8d86a9873bedd0dfa8ae2ab9bb224a94cd73",
+      sha256: "274f5632aa7543665dddec6cc5983e9c151627d168fdec6ea24d4a0a21f0ae1a",
     },
   },
   {
@@ -446,7 +446,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "quick-tune",
     bitIndex: 15,
-    version: "2.2.0",
+    version: "2.3.0",
     addedDate: "2026-12-11",
     name: "Quick Tune · 5 W CW carrier",
     shortName: "5 W Quick Tune",
@@ -460,15 +460,15 @@ export const PATCH_CATALOG = Object.freeze([
     requires: ["key-bus"],
     conflicts: [],
     footprint: "Main · up to 5 W requested · 10 s cutoff · simulator tested only",
-    summary: "Press MULTI on QTUNE to start a CW carrier immediately. Watch SWR and the countdown.",
+    summary: "Press MULTI on QTUNE or a bound QTUNE key on receive to start a CW carrier immediately.",
     stock: "Tuning a manual tuner normally takes several mode and power changes.",
     solution: "Requests the lower of 5 W and your power setting for up to 10 seconds. A brief message explains why the request stopped when the screen is clear.",
-    gesture: "Check the transmit frequency first. Tap F to MODS, turn to QTUNE and press MULTI once. No confirmation. Press again to stop.",
+    gesture: "Check the transmit frequency first. Tap F to MODS, turn to QTUNE and press MULTI once. An assigned QTUNE key also starts immediately. No confirmation. Press again to stop.",
     demoId: "quick-tune",
     source: {
       type: "local",
       url: "./patches/quick-tune.patch.json",
-      sha256: "c05124ce8f27e226d27fb6cc80056b929c71efeb75b74fc55e4c3eff07aef051",
+      sha256: "380e9c9fb17a27c6038a95ded0470bf9308382fc8bd23a395fdc654cabc923df",
     },
   },
   {
@@ -586,7 +586,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "swr-sweep",
     bitIndex: 18,
-    version: "0.3.0",
+    version: "0.4.0",
     addedDate: "2026-12-15",
     name: "SWR Sweep",
     shortName: "SWR Sweep",
@@ -604,11 +604,11 @@ export const PATCH_CATALOG = Object.freeze([
     summary: "Automatically transmits on 41 frequencies across 200 kHz. Bench evaluation only, not for on-air use.",
     stock: "The stock meter shows SWR at the current transmit frequency.",
     solution: "Watch the graph fill from left to right. SWEEP returns to the starting frequency and marks the lowest valid reading.",
-    gesture: "F → MODS → SWEEP. Press MULTI for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect. Tap F to exit.",
+    gesture: "F → MODS → SWEEP. Press MULTI for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect. Tap F to exit. An assigned SWEEP key requests one pass only.",
     source: {
       type: "local",
       url: "./patches/swr-sweep.patch.json",
-      sha256: "97ae991dcd1a75dfb60138c0f13038e1d7b4dee87ef88403b4ca15f81d4dd3fa",
+      sha256: "22df978795aedd3598446066b54be2ff7b90804db2fdd2c843b3b53bf8acf635",
     },
   },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
@@ -803,12 +803,12 @@ export const FEATURE_CATALOG = Object.freeze([
     extraModIds: ["idle-multi"],
     gesture: "Hold [F] + [A]/[B]/[C] · defaults: Keyer, TX Power, USB/LSB",
     summary: "Assign Menu items or supported F-LIST actions. The defaults are [F]+[A] Keyer Type (04-01), [F]+[B] HF SSB Power (16-01) and [F]+[C] SSB BFO (11-07, USB/LSB/AUTO).",
-    howTo: "To edit a default, hold [F], tap [A], [B] or [C], then release [F] and turn MULTI. Rebind by holding [A]/[B]/[C] in Menu browse or pressing [F]+[A/B/C] in F-LIST. In the simulator, CAT FK v1 can also read or replace a shortcut on idle receive.",
+    howTo: "To edit a default, hold [F], tap [A], [B] or [C], then release [F] and turn MULTI. Rebind by holding [A]/[B]/[C] in Menu browse or pressing [F]+[A/B/C] in F-LIST. In the simulator, start with FK01C,00; on idle receive and follow the cursors to discover available shortcuts.",
     keywords: [
       "usb", "lsb", "sideband", "bfo", "11-07", "ssb", "voice", "flip", "toggle", "phone", "jacco",
       "power", "watts", "qrp", "tx power", "16-01", "16-03", "rf power", "pota",
       "cw", "keyer", "straight key", "iambic", "paddle", "bug", "04-01", "morse",
-      "favorites", "rebind", "shortcuts", "f-shift", "menu", "customize", "key bindings", "f-list",
+      "favorites", "rebind", "shortcuts", "f-shift", "menu", "customize", "key bindings", "f-list", "CAT", "FK", "presets",
     ],
   },
   {
@@ -818,8 +818,8 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "recommended",
     modId: "softkey-pages",
     gesture: "Plain [A]/[B]/[C] on P1 & P2 · [F]+[CLAR] flips pages",
-    summary: "Double plain [A]/[B]/[C] from three shortcuts to six across two saved pages — bind any F-LIST action or numbered Menu item directly without holding [F].",
-    howTo: "Tap [A], [B], or [C] normally and hold [F] + tap [CLAR] to flip between Page 1 and Page 2 (plain [CLAR] still controls RIT/XIT). Hold [A]/[B]/[C] on any F-LIST action or numbered Menu item to rebind.",
+    summary: "Keep six shortcuts across two saved pages. Choose F-LIST functions, numbered Menu items, the MODS grid or eligible tools. A tool key can transmit.",
+    howTo: "Flip with [F]+[CLAR]. Hold a letter on an F-LIST function or on QTUNE or SWEEP in MODS. Tap CLAR first on MODS to assign the grid instead. In Menu browse, tap a letter, wait at least 0.25 s for the prompt, then tap it again.",
     keywords: ["soft keys", "softkeys", "a b c", "pages", "p1", "p2", "clar", "shortcuts", "buttons", "programmable", "menu", "f-list"],
   },
   {
@@ -830,7 +830,7 @@ export const FEATURE_CATALOG = Object.freeze([
     modId: "idle-multi",
     gesture: "Turn MULTI when idle · [F] + turn MULTI",
     summary: "Put the idle MULTI knob to work: adjust filter WIDTH by turning MULTI directly, or hold [F] + turn MULTI for TX power (both rebindable).",
-    howTo: "Turn MULTI when no other control is focused to adjust WIDTH (or rebind it to CW speed, DNR, RF gain, etc. by holding MULTI ~1 s on any item).",
+    howTo: "Enable WIDTH first, then turn MULTI when it has no other job. To rebind, hold MULTI about 1 s on an adjustable F-LIST function or editable Menu row.",
     keywords: ["multi", "knob", "width", "wdh", "cw speed", "wpm", "rf gain", "dnr", "dial", "idle", "power", "watts"],
   },
   {
@@ -1322,12 +1322,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "tx-bus",
-    version: "0.3.0",
+    version: "0.4.0",
     shortName: "TX Bus",
     source: {
       type: "local",
       url: "./patches/tx-bus.patch.json",
-      sha256: "df84a2fc7e07bf058f62c115da8ea75ef948421954b50ce4acb29edc7ba633de",
+      sha256: "2398400c9cdaa75eea12ac1042cb4f6e8fcf728c5bea492e86b6c4760dc0fc02",
     },
   },
   {
@@ -1352,12 +1352,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "function-pages",
-    version: "0.4.0",
+    version: "0.5.0",
     shortName: "function-pages",
     source: {
       type: "local",
       url: "./patches/function-pages.patch.json",
-      sha256: "8ebac788c053045dd8bfe7104b41292518feeb685e7936b759dcfa6302812790",
+      sha256: "5b31fb536d2b7c6782f1020bfaf3adf0196f6e955763c5da278a066aef84a654",
     },
   },
 ];
