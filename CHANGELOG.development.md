@@ -2,10 +2,41 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-16
+
+### Added
+
+- Check two drained no-argv direct entries to DSP 02-05 dsp_args_main with the cpkt.8 model. The check follows the original delay packets, suppressed guarded load and final B4 write to the redirect, without executing its target.
+- Check the stock DSP expf and pow10f tiny and reduced returns on 74 bounded inputs per helper under two seeds in the pinned processor model; upper-limit numerical returns are not covered.
+
+### Changed
+
+- Replay stock DSP CW ramp reports only in restricted TypeScript. Keep the exact decoded cosine curve check and the independent Python curve lookup for TX input.
+- Use restricted TypeScript alone for the stock DSP audio DMA, INT5 input and TX/RX switching, and modulator reset and dispatch reports, keeping the shared Python helpers used by other checks.
+- Use restricted TypeScript alone for the stock DSP UART0 INT6 and meter poll reports, while keeping the independent C write-mask check for UART commands.
+- Replay stock DSP AGC, RX Contour control, RX reset, and demodulator setup reports only in restricted TypeScript. Keep live comparisons with the Python models on public fixtures.
+- Replay stock DSP RX SSB reports only in restricted TypeScript. Keep decoded coefficient checks and compare the public TypeScript frames with the Python model offline.
+- Replay stock DSP TX input and audio output reports only in restricted TypeScript. Check the exact TX curve bytes against the decoded image and keep live Python–TypeScript comparisons on public fixtures.
+- Use restricted TypeScript alone to replay the DSP TX processor and equalizer reports, while retaining the decoded gain table checks and exact stock counts.
+- Use restricted TypeScript alone to replay the stock DSP core result and UART command records. Keep the compiled C write-mask comparison and prefix the validated result mask to the unchanged command bytes.
+- Run the full Node test suite with Node and Zig, without Python. Check study reports against public inputs and synthetic fixtures; keep Python-backed CLI behavior in the offline Python suite.
+- Run study cat offline in Node, preserving the decoded MAIN size and SHA-256 gate, CAT table validation, and opcode filtering.
+- Run study cw-width offline in Node, retaining the decoded MAIN fingerprint gate, width-table cross-check and optional terminal disassembly.
+- Run study fram-verify offline in Node without Python or npm setup, preserving the local capture checks, diagnostics and aggregate report.
+- Run study inventory offline in Node, reporting archive and member fingerprints independently and checking selected ZIP members without extracting them.
+- Run study menus and functions offline in Node with a shared decoded MAIN size and SHA-256 gate, preserving table validation and the optional per-page manual ID check.
+- Run study progress help and snapshot updates in Node, validating all selected exports against the stock profile before writing public aggregate snapshots.
+
+### Fixed
+
+- The study’s cpkt.5 build retains the C6000 v1.3.0 backport for sampled-disabled signed INTSP on an ordinary direct return. A separate local change permits SUBSP issued in the landing packet only when pre-commit E1 facts prove it disabled. Linux and macOS Check jobs run the synthetic regressions. Roll back with the pre-backport cpkt.3 toolchain and matching installer. <https://github.com/geepot/ghidra-c6000/commit/7598072a59978f9bdb82bab737d87f5d14fce504>
+- Correct the DSP 02-05 map at 0x11814420 to unsigned high-half multiply. The cpkt.7 probe checks 14 direct-entry pairs with at least one operand below 2^63 under two seeds, including 22 early and six direct-late returns and their ordered stack accesses.
+
 ## 2026-12-15
 
 ### Added
 
+- Validate v1 button presets with the published JSON Schema and check proposed FK requests and replies offline. No firmware change. [#551](https://github.com/rwjblue/ft-891-firmware-study/issues/551)
 - Verify the DSP 02-05 AM/FM AF manual notch caller and prepared 48-sample runs, including bypass, both banks' histories and the hold-to-blend transition.
 - Check the stock DSP audio initializer’s ABI save and linked 40-byte clear through two resumed caller cycles, before the FFT call.
 - Require restricted TypeScript checks alongside Python for DSP 02-05 CW ramps, TX processor and TX EQ reports; bind each check to the exact decoded .cinit table and reject synthetic fixtures as stock evidence.
@@ -25,7 +56,9 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 - Check the stock DSP RX IF dispatcher's mode-change decisions and switch targets without running the selected filter arms.
 - Check stock DSP 02-05 scope gain command transitions and output arithmetic with supplied section samples and log results, without running INT5 or the scope filter sections.
 - Check the DSP core result, UART commands and interrupts in both Python and restricted TypeScript. Use TypeScript alone for DVS recording, playback and TX hook reports.
-- Use restricted TypeScript alone for stock DSP Timer2 and DVS commands, and alongside Python for TX passband setup and dispatch. Add a synthetic RX SSB check and report SHA-256 fingerprints of its four verified stock tables after RX checks pass.
+- Use restricted TypeScript alone for stock DSP Timer2, DVS commands, and TX passband setup, AF resets and dispatch. Add a synthetic RX SSB check and report SHA-256 fingerprints of its four verified stock tables after RX checks pass.
+- Trace QMB recall and dial writes in RadioSim. Stock MAIN rewrites the two QMB bytes on each tested dial step but defers saving the VFO frequency.
+- Map the stock operating LCD, including all ten status badges and the regions reused by overlays and mods.
 - Exercise the stock SWR calculation in RadioSim. Weak forward input, overflow in the simulated correction and zero reflection can all produce the same meter reading.
 
 ### Changed
@@ -45,6 +78,8 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 
 ### Fixed
 
+- Correct the stock DSP abort entry to NOP fallthrough and check it alongside four finite recurrences of the independently entered halt packet in the pinned processor model.
+- Correct the stock DSP binary64 NaN predicate’s old zero-test attribution and check 80 direct calls for the result, delayed return, modeled status and ordered stack accesses.
 - Correct the stock DSP double splitter’s old exponent-split attribution and check 50 direct calls for exact fractional results and guarded integral-part stores.
 
 ## 2026-12-14
