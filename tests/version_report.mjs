@@ -7,7 +7,7 @@ import { compareRecommended, groupUpdates, noteText } from "../site/web/decoder_
 import { flashBuildPreview, parseFlashPageQuery } from "../site/web/flash_ui.js";
 import { parseModsPageQuery, summarizeManualBuildChanges } from "../site/web/mods.js";
 import {
-  catReport, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, parseVersionVsReply, recipeLinks,
+  catReport, compareRecipeChangelog, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, parseVersionVsReply, recipeLinks,
 } from "../site/web/version_report.js";
 
 const example = "./decoder.html?code=0CC-000QW3";
@@ -293,3 +293,64 @@ assert.equal(summarizeManualBuildChanges({ decoded: v2recipe.decoded, changelogI
 const v1Updates = computeWhatsNew({ decoded: decodeBuildCode("0CC-0000C0"), changelogIndex: v2Index });
 assert.deepEqual(v1Updates.updatesAfterDate, [dateOnly]);
 assert.deepEqual(v1Updates.sameDayUpdates, [included, later, laterGeneral]);
+
+const pageClick = { ...note("A short F press plays the key click when leaving MODS.", "function-pages"), date: "2026-12-16" };
+const providerIndex = { entries: [pageClick] };
+const v1With = (modIds, date = "2026-12-15") => decodeBuildCode(encodeBuildCode({ date, modIds }).code);
+const providerUpdates = (decoded, index = providerIndex) => compareRecipeChangelog({ decoded, changelogIndex: index });
+const providerGroups = (updates, entries = updates.updatesAfterDate) =>
+  groupUpdates(updates.installedMods, entries, updates.providerConsumers).groups;
+const currentConsumers = [
+  ["profiles", "Operating Profiles"], ["quick-tune", "5 W Quick Tune"], ["swr-sweep", "SWR Sweep"],
+];
+for (const [id, title] of currentConsumers) {
+  const updates = providerUpdates(v1With(["key-bus", id]));
+  assert.deepEqual(updates.updatesAfterDate, [pageClick]);
+  assert.deepEqual(providerGroups(updates), [{ title, entries: [pageClick] }]);
+}
+const retiredPlot = providerUpdates(decodeBuildCode("0CF-004040"));
+assert.deepEqual(providerGroups(retiredPlot), [{ title: "Manual SWR Plot (retired)", entries: [pageClick] }]);
+for (const ids of [[], ["key-bus", "menu-favorites"]]) {
+  assert.deepEqual(providerUpdates(v1With(ids)).updatesAfterDate, []);
+}
+assert.throws(() => v1With(["function-pages"]), /Unknown catalog mod ID/);
+assert.ok(resolveSelectionFromQuery("?mods=function-pages").error);
+
+const withConsumers = v1With(["key-bus", ...currentConsumers.map(([id]) => id)], pageClick.date);
+const mixedTags = { ...pageClick, mods: ["function-pages", "profiles", "lifecycle-bus"] };
+const mixedIndex = { entries: [mixedTags] };
+const sameDayProvider = providerUpdates(withConsumers, mixedIndex);
+const sharedTitle = "Operating Profiles + 5 W Quick Tune + SWR Sweep";
+assert.deepEqual(sameDayProvider.sameDayUpdates, [mixedTags]);
+assert.deepEqual(providerGroups(sameDayProvider, sameDayProvider.sameDayUpdates), [{ title: sharedTitle, entries: [mixedTags] }]);
+assert.deepEqual(summarizeManualBuildChanges({ decoded: withConsumers, changelogIndex: mixedIndex }).sameDay,
+  [{ date: pageClick.date, modTitle: sharedTitle, summary: pageClick.summary, source: "Patches" }]);
+
+// S-Meter Hold only declares Badge Bus; the Display Bus note reaches it transitively.
+const display = { ...pageClick, mods: ["display-bus"] };
+assert.deepEqual(providerGroups(providerUpdates(v1With(["s-meter-hold"]), { entries: [display] })),
+  [{ title: "S-Meter Hold", entries: [display] }]);
+
+const taggedPageClick = { ...pageClick, distributionRevision: 2 };
+const publishedProvider = v2Note("Function Pages already included", 1, "function-pages");
+const providerV2Index = { entries: [pageClick, taggedPageClick, publishedProvider] };
+const profiles = decodeBuildCode(encodeBuildCodeV2(first, ["profiles"]), { lookupDistribution: () => first });
+assert.deepEqual(providerUpdates(profiles).updatesAfterRevision, []); // No revision on the upstream note.
+assert.deepEqual(providerUpdates(profiles, providerV2Index).updatesAfterRevision, [taggedPageClick]);
+const stockV2 = decodeBuildCode(encodeBuildCodeV2(first, []), { lookupDistribution: () => first });
+assert.deepEqual(providerUpdates(stockV2, providerV2Index).updatesAfterRevision, []);
+
+// Synthetic old dependency graph: Quick Tune installs the provider, Profiles does not.
+// Both mods are present so a current-map or recipe-wide provider check would misgroup it.
+const beforeProfilesUsedPages = { ...first, firmware: { ...first.firmware, patches: { ...first.firmware.patches,
+  profiles: { ...first.firmware.patches.profiles, requires: [] },
+} } };
+const historical = ids => decodeBuildCode(encodeBuildCodeV2(beforeProfilesUsedPages, ids),
+  { lookupDistribution: () => beforeProfilesUsedPages });
+assert.deepEqual(providerUpdates(historical(["profiles"]), providerV2Index).updatesAfterRevision, []);
+const historicalMixed = historical(["profiles", "quick-tune"]);
+assert.ok(historicalMixed.patchIds.includes("function-pages"));
+const historicalUpdates = providerUpdates(historicalMixed, providerV2Index);
+assert.deepEqual(historicalUpdates.updatesAfterRevision, [taggedPageClick]);
+assert.deepEqual(providerGroups(historicalUpdates, historicalUpdates.updatesAfterRevision),
+  [{ title: "5 W Quick Tune", entries: [taggedPageClick] }]);

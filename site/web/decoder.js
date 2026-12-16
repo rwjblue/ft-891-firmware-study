@@ -1,12 +1,11 @@
 import { appendSupersession } from "./supersession.js";
-import { computeWhatsNew } from "./build_id.js";
 import { canonicalModId } from "./catalog.js";
 import { compareRecommended, groupUpdates, noteText } from "./decoder_changes.js";
 import { WebSerialCatTransport, queryRadioVersionsOverCat } from "./fram_backup.js";
 import { patchEvidence } from "./patch_evidence.js";
 import { withRadioLock } from "./radio_lock.js";
 import {
-  catReport, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, recipeLinks, recipeTransferError, versionCode,
+  catReport, compareRecipeChangelog, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, recipeLinks, recipeTransferError, versionCode,
 } from "./version_report.js";
 
 const $ = id => document.getElementById(id);
@@ -100,7 +99,8 @@ function showUpdates(root, status, recipe, index) {
     status.textContent = "Changelog unavailable. Reload to try again.";
     return;
   }
-  const { installedMods, updatesAfterDate, sameDayUpdates, updatesAfterRevision } = computeWhatsNew({ decoded: recipe, changelogIndex: index });
+  const { installedMods, providerConsumers, updatesAfterDate, sameDayUpdates, updatesAfterRevision } =
+    compareRecipeChangelog({ decoded: recipe, changelogIndex: index });
   const byRevision = recipe.version === 2;
   const laterUpdates = byRevision ? updatesAfterRevision : updatesAfterDate;
   const later = laterUpdates.length;
@@ -132,7 +132,7 @@ function showUpdates(root, status, recipe, index) {
   let generalCount = 0;
   for (const [entries, sameDay] of [[laterUpdates, false], [sameDayUpdates, true]]) {
     const title = byRevision ? `After distribution ${recipe.revision}` : sameDay ? `On the build date · ${recipe.date}` : `After ${recipe.date}`;
-    const { groups, general: universal } = groupUpdates(installedMods, entries);
+    const { groups, general: universal } = groupUpdates(installedMods, entries, providerConsumers);
     if (groups.length) {
       const section = period(title, sameDay);
       for (const group of groups) {
@@ -252,7 +252,7 @@ function showReport(report, source, restoring = false) {
   }
 
   const recipe = decoded || { modIds: selection, date: report.date, custom: report.custom };
-  const comparison = computeWhatsNew({ decoded: recipe });
+  const comparison = compareRecipeChangelog({ decoded: recipe });
   const { installedMods } = comparison;
   const count = installedMods.length;
   const heading = element("div", "", "flash-section-head");

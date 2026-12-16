@@ -1,6 +1,6 @@
 // Public version fields are the only state shared by decoder links. In
 // particular, a recipe is not a verified radio or a set of exact patch files.
-import { decodeBuildCode, parseVsReply, validateBuildDate } from "./build_id.js";
+import { computeWhatsNew, decodeBuildCode, parseVsReply, validateBuildDate } from "./build_id.js";
 import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "./firmware_distribution.js";
 import { canonicalModId, catalogSelectionQuery, parseCatalogSelection, selectionRebuildError, simulatorSelection } from "./catalog.js";
 
@@ -22,6 +22,11 @@ export function decodeVersionCode(code, { lookupDistribution = lookupFirmwareDis
 
 export function parseVersionVsReply(reply, { lookupDistribution = lookupFirmwareDistribution } = {}) {
   return parseVsReply(reply, { lookupDistribution });
+}
+
+export function compareRecipeChangelog({ decoded, changelogIndex }) {
+  const legacyFirmware = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision).firmware;
+  return computeWhatsNew({ decoded, changelogIndex, legacyFirmware });
 }
 
 export function decoderHref({ decoded, versions, manifestMods, code = versionCode(decoded) } = {}, options) {

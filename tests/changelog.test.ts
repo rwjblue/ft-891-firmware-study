@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { loadCatalogModIds, readFragments, render } from "../tools/changelog.ts";
+import { loadCatalogModIds, loadChangelogTagIds, readFragments, render } from "../tools/changelog.ts";
 
 const modIds = new Set(["softkey-pages", "menu-favorites"]);
 const example = `audience = "operator"
@@ -133,7 +133,7 @@ test("readFragments enforces calendar dates, lowercase slugs and regular paths a
   }
 });
 
-test("historical notes accept aliases and retired IDs without executing catalog source", t => {
+test("changelog tags include aliases, retired mods and shared providers without exposing them to guides", t => {
   const { root } = fixture(t);
   const catalog = join(root, "catalog.js");
   writeFileSync(catalog, 'export const PATCH_BY_ID = {};\nexport const PATCH_CATALOG = [];');
@@ -149,14 +149,19 @@ export const RETIRED_BUILD_MODS = Object.freeze([
       id: "retired-mod",
     }),
 ]);
+export const GRID_PROVIDERS = [
+  {
+    id: "shared-provider",
+  },
+];
     id: "recommended",
 `;
   writeFileSync(catalog, source);
   assert.deepEqual(loadCatalogModIds(catalog), new Set(["mod_1"]));
-  const history = () => loadCatalogModIds(catalog, { includeRetired: true });
-  assert.deepEqual(history(), new Set(["mod_1", "retired-mod", "softkey-pages", "older-name"]));
+  const history = () => loadChangelogTagIds(catalog);
+  assert.deepEqual(history(), new Set(["mod_1", "retired-mod", "shared-provider", "softkey-pages", "older-name"]));
   assert.deepEqual(readFragments(root, history())[0]?.mods, ["softkey-pages"]);
-  for (const invalid of ["mod_1", "retired-mod", "softkey-pages", "*"]) {
+  for (const invalid of ["mod_1", "retired-mod", "shared-provider", "softkey-pages", "*"]) {
     writeFileSync(catalog, source.replace("older-name", invalid));
     assert.throws(history, /duplicate mod alias/);
   }

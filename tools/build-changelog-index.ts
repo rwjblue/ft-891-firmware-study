@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { loadCatalogModIds, readFragments, readText, render, sections } from "./changelog.ts";
+import { loadChangelogTagIds, readFragments, readText, render, sections } from "./changelog.ts";
 import { parseToml } from "./toml.ts";
 
 const repoRoot = join(import.meta.dirname, "..");
@@ -97,13 +97,13 @@ function bundledPatches(webDir: string) {
 }
 
 export function buildChangelogIndex(sources: readonly (readonly [string, string])[], catalogJs = defaultCatalog) {
-  const modIds = loadCatalogModIds(catalogJs, { includeRetired: true });
+  const tagIds = loadChangelogTagIds(catalogJs);
   const entries: Entry[] = [];
   const repoVersions = new Map<string, { commit: string; short: string }>();
   for (const [source, root] of sources) {
     const commit = gitHeadCommit(root);
     if (commit) repoVersions.set(source, { commit, short: commit.slice(0, 8) });
-    for (const { links, audience, ...note } of readFragments(root, modIds)) {
+    for (const { links, audience, ...note } of readFragments(root, tagIds)) {
       if (audience === "operator" && note.mods?.length) entries.push({ source, ...note, mods: note.mods });
     }
   }
@@ -171,7 +171,7 @@ Index operator updates from dated TOML notes.
   const study = values["study-changelog"] === undefined ? repoRoot : notesRoot(values["study-changelog"]);
   const catalog = values["catalog-js"] ?? defaultCatalog;
   if (values.render) {
-    const notes = readFragments(study, loadCatalogModIds(catalog, { includeRetired: true }));
+    const notes = readFragments(study, loadChangelogTagIds(catalog));
     if (values.write) {
       writeFileSync(join(study, "CHANGELOG.md"), render(notes));
       writeFileSync(join(study, "CHANGELOG.development.md"), render(notes, "developer"));

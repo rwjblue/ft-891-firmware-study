@@ -625,6 +625,8 @@ export const RETIRED_BUILD_MODS = Object.freeze([
     addedDate: "2026-12-15",
     shortName: "Manual SWR Plot (retired)",
     boards: Object.freeze(["Main", "Panel"]),
+    // Last bundled swr-plot.patch.json, before removal in e389e9ec.
+    patchRequires: Object.freeze(["key-bus", "function-pages", "lifecycle-bus", "scratch-bus", "swr-meter", "swr-replay"]),
   }),
 ]);
 

@@ -36,29 +36,36 @@ function lines(text: string): string[] {
   return result;
 }
 
-export function loadCatalogModIds(catalogJs: string, { includeRetired = false } = {}): Set<string> {
-  const text = readText(catalogJs);
+function catalogIds(text: string) {
+  return Array.from(text.matchAll(/^\s*id:\s*"([a-z0-9_-]+)"\s*,/gm), match => match[1]);
+}
+
+function catalogSource(text: string, catalogJs: string) {
   const start = text.indexOf("export const PATCH_CATALOG");
   const end = text.indexOf("export const PATCH_BY_ID");
   if (start < 0 || end <= start) throw new Error(`could not locate PATCH_CATALOG in ${catalogJs}`);
-  // Guides use canonical IDs only. Historical notes keep their original tags.
-  const catalog = text.slice(start, end);
-  const retired = includeRetired
-    ? text.match(/^export const RETIRED_BUILD_MODS = Object\.freeze\(\[([\s\S]*?)^\]\);/m)?.[1] ?? ""
-    : "";
-  const ids = (catalog + retired).matchAll(/^\s*id:\s*"([a-z0-9_-]+)"\s*,/gm);
-  const result = new Set(Array.from(ids, match => match[1]));
-  if (includeRetired) {
-    // sync_web_patches writes a single JSON array, never evaluate catalog JS.
-    for (const [, raw] of catalog.matchAll(/^\s*aliases:\s*(.*),$/gm)) {
-      const aliases: unknown = JSON.parse(raw!);
-      if (!strings(aliases)) throw new Error(`Expected an array of mod aliases in ${catalogJs}`);
-      for (const alias of aliases) {
-        if (!/^[a-z][a-z0-9_-]{1,39}$/.test(alias) || result.has(alias)) {
-          throw new Error(`Invalid or duplicate mod alias ${alias} in ${catalogJs}`);
-        }
-        result.add(alias);
+  return text.slice(start, end);
+}
+
+export function loadCatalogModIds(catalogJs: string): Set<string> {
+  return new Set(catalogIds(catalogSource(readText(catalogJs), catalogJs)));
+}
+
+export function loadChangelogTagIds(catalogJs: string): Set<string> {
+  const text = readText(catalogJs);
+  const catalog = catalogSource(text, catalogJs);
+  const retired = text.match(/^export const RETIRED_BUILD_MODS = Object\.freeze\(\[([\s\S]*?)^\]\);/m)?.[1] ?? "";
+  const providers = text.match(/^export const GRID_PROVIDERS = \[([\s\S]*?)^\];/m)?.[1] ?? "";
+  const result = new Set([...catalogIds(catalog), ...catalogIds(retired), ...catalogIds(providers)]);
+  // sync_web_patches writes a single JSON array, never evaluate catalog JS.
+  for (const [, raw] of catalog.matchAll(/^\s*aliases:\s*(.*),$/gm)) {
+    const aliases: unknown = JSON.parse(raw!);
+    if (!strings(aliases)) throw new Error(`Expected an array of mod aliases in ${catalogJs}`);
+    for (const alias of aliases) {
+      if (!/^[a-z][a-z0-9_-]{1,39}$/.test(alias) || result.has(alias)) {
+        throw new Error(`Invalid or duplicate mod alias ${alias} in ${catalogJs}`);
       }
+      result.add(alias);
     }
   }
   return result;
@@ -72,7 +79,7 @@ function httpsLink(url: string): boolean {
   return /^https:\/\/[^/<>]+\/[^<>]+$/.test(url) && !/[\p{White_Space}\x1c-\x1f]/u.test(url);
 }
 
-function readNote(path: string, date: string, modIds: ReadonlySet<string>,
+function readNote(path: string, date: string, tagIds: ReadonlySet<string>,
   hasDistribution: (revision: number) => boolean): Fragment {
   if (!lstatSync(path).isFile() || !/^[a-z0-9]+(?:-[a-z0-9]+)*\.toml$/.test(basename(path))) {
     throw new Error(`${path}: expected a lowercase descriptive-slug.toml file`);
@@ -80,7 +87,7 @@ function readNote(path: string, date: string, modIds: ReadonlySet<string>,
   const text = readText(path);
   try {
     const note = parseToml(text);
-    validateNote(note, modIds);
+    validateNote(note, tagIds);
     if (note.distributionRevision !== undefined && !hasDistribution(note.distributionRevision)) {
       throw new Error(`unknown firmware distribution revision ${note.distributionRevision}`);
     }
@@ -92,7 +99,7 @@ function readNote(path: string, date: string, modIds: ReadonlySet<string>,
 }
 
 function validateNote(
-  note: Record<string, unknown>, modIds: ReadonlySet<string>,
+  note: Record<string, unknown>, tagIds: ReadonlySet<string>,
 ): asserts note is Omit<Fragment, "date"> {
   const extra = Object.keys(note).filter(key =>
     !["section", "audience", "summary", "mods", "links", "distributionRevision"].includes(key));
@@ -111,7 +118,7 @@ function validateNote(
   if (new Set(mods).size !== mods.length || (mods.includes("*") && mods.length !== 1)) {
     throw new Error('mods must be distinct and "*" must stand alone');
   }
-  const unknown = mods.filter(id => id !== "*" && !modIds.has(id));
+  const unknown = mods.filter(id => id !== "*" && !tagIds.has(id));
   if (unknown.length) throw new Error(`unknown mod IDs: ['${unknown.sort().join("', '")}']`);
   if (distributionRevision !== undefined) {
     if (audience !== "operator" || mods.length === 0) {
@@ -126,7 +133,7 @@ function validateNote(
   }
 }
 
-export function readFragments(root: string, modIds: ReadonlySet<string>): Fragment[] {
+export function readFragments(root: string, tagIds: ReadonlySet<string>): Fragment[] {
   const directory = join(root, "changelog");
   const stat = lstatSync(directory, { throwIfNoEntry: false });
   if (!stat?.isDirectory()) throw new Error(`${directory}: expected a real directory`);
@@ -147,7 +154,7 @@ export function readFragments(root: string, modIds: ReadonlySet<string>): Fragme
       throw new Error(`${day}: invalid calendar date`);
     }
     for (const filename of readdirSync(day).sort()) {
-      notes.push(readNote(join(day, filename), date, modIds, hasDistribution));
+      notes.push(readNote(join(day, filename), date, tagIds, hasDistribution));
     }
   }
   return notes;

@@ -42,6 +42,39 @@ test("TOML is the only input, with stable source, filename and key order", t => 
   assert.deepEqual(buildChangelogIndex(sources), index);
 });
 
+test("the MODS key click provider note renders and indexes once without selecting consumers", t => {
+  const root = fixture(t);
+  const dir = join(root, "changelog/2026-12-16");
+  const newer = join(root, "changelog/2026-12-17");
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(newer);
+  const file = join(dir, "mods-page-beep.toml");
+  // Isolate the operator note from ft-891-patches #162, not newer patch notes.
+  const summary = "A short F press now plays the usual key click when leaving MODS. Simulator verified.";
+  const upstream = `audience = "operator"\nsection = "Fixed"\nsummary = "${summary}"\nmods = ["function-pages"]\n`;
+  writeFileSync(file, upstream + 'links = ["https://github.com/rwjblue/ft-891-patches/issues/161"]\n');
+  writeFileSync(join(newer, "dev.toml"), upstream.replace('"operator"', '"developer"'));
+  writeFileSync(join(newer, "advice.toml"), upstream.replace('["function-pages"]', '[]'));
+  const sources = [["ft-891-patches", root]] as const;
+  const index = buildChangelogIndex(sources);
+  assert.equal(index.latestDate, "2026-12-16");
+  assert.deepEqual(index.entries, [{ source: "ft-891-patches", date: "2026-12-16", section: "Fixed",
+    summary, mods: ["function-pages"] }]);
+  const all = execFileSync(process.execPath, [cli, "--render", "--all", "--study-changelog", join(root, "changelog")],
+    { encoding: "utf8" });
+  assert.ok(all.includes(`**operator:** ${summary} [ft-891-patches#161]`));
+  assert.ok(all.includes(`**developer:** ${summary}`));
+
+  for (const [tags, error] of [
+    ['["function-pages", "function-page"]', /unknown mod IDs: \['function-page'\]/],
+    ['["*", "function-pages"]', /"\*" must stand alone/],
+    ['["function-pages", "function-pages"]', /mods must be distinct/],
+  ] as const) {
+    writeFileSync(file, upstream.replace('["function-pages"]', tags));
+    assert.throws(() => buildChangelogIndex(sources), error);
+  }
+});
+
 test("render writes both views deterministically without feeding them back to the index", t => {
   const root = fixture(t);
   const [[, study]] = orderedSources(root);

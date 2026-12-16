@@ -19,7 +19,7 @@ export function compareRecommended(decoded) {
 // computeWhatsNew has already selected these entries for one date or revision range.
 // Seed single-mod groups in recipe order, then append shared groups. The
 // audience determines the heading, never whether to drop a second note.
-export function groupUpdates(installedMods, entries) {
+export function groupUpdates(installedMods, entries, providerConsumers) {
   const groups = new Map(installedMods.map(mod => [mod.id, { title: mod.shortName, entries: [] }]));
   const general = [];
   for (const entry of entries) {
@@ -28,7 +28,8 @@ export function groupUpdates(installedMods, entries) {
       continue;
     }
     const audience = entry.mods.map(canonicalModId);
-    const matches = installedMods.filter(mod => audience.includes(canonicalModId(mod.id)));
+    const matches = installedMods.filter(mod =>
+      audience.includes(canonicalModId(mod.id)) || entry.mods.some(tag => providerConsumers?.get(tag)?.has(mod.id)));
     const key = matches.map(mod => mod.id).join(",");
     if (!groups.has(key)) {
       groups.set(key, { title: matches.map(mod => mod.shortName).join(" + "), entries: [] });
