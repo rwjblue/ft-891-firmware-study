@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Fixed"
+summary = "Correct the stock DSP abort entry to NOP fallthrough and check it alongside four finite recurrences of the independently entered halt packet in the pinned processor model."

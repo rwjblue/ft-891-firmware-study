@@ -401,8 +401,8 @@ class StockDspReportCatalogTests(unittest.TestCase):
             if row.group in {"core", "io", "tx"}
         ]
         for shadow, first_batch in (
-            (False, (9, 718384, 608)),
-            (True, (10, 801840, 657)),
+            (False, (10, 722028, 709)),
+            (True, (11, 805484, 758)),
         ):
             with self.subTest(shadow=shadow):
                 expected = [
@@ -1286,6 +1286,17 @@ class DspReportCatalogTests(unittest.TestCase):
             "ramps": CINIT_SYNTHETIC_COUNTS["ramps"],
             "rts-cosine-folds": {"syntheticCalls": 48, "stockCalls": 0},
         }
+        self.timers_report = self.timers_fixture
+        self.dual_check_reports["meters"] = self.dual_check_fixtures["meters"]
+        fixture_sources = {
+            *self.cinit_reports,
+            *self.dual_check_reports,
+            *self.extra,
+            *self.startup_reports,
+            MEMORY_HELPERS_REPORT.source,
+            RTS_ROUNDING_REPORT.source,
+            TIMERS_REPORT.source,
+        }
         with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
             rows = [
                 row._replace(
@@ -1296,10 +1307,9 @@ class DspReportCatalogTests(unittest.TestCase):
                     )
                 )
                 for row in probe.load_report_catalog()
-                if row.group == "core"
+                if row.group == "core" and row.expected.source in fixture_sources
             ]
-        self.timers_report = self.timers_fixture
-        self.dual_check_reports["meters"] = self.dual_check_fixtures["meters"]
+        self.assertEqual({row.expected.source for row in rows}, fixture_sources)
         with (
             patch.object(probe, "load_report_catalog", return_value=rows),
             patch.object(

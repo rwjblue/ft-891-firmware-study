@@ -78,6 +78,12 @@ route = "check"
 bytes = 49238
 counts = { records = 532 }
 
+[abort-halt]
+group = "core"
+route = "check"
+bytes = 3644
+counts = { abortEntries = 2, haltEntries = 2, haltRecurrences = 4 }
+
 [codec]
 group = "io"
 route = "check"

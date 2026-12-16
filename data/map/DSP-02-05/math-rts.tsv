@@ -38,5 +38,5 @@ address	size	kind	name	evidence	source	note
 0x11817180		code	dsp_copy_float_block	cpu	tools/check_dsp_execution.py	Data path only, with return delayed two cycles. Copies whole aligned words from B4 to A4, preserving raw bits and leaving residual bytes untouched. Tested A6 byte counts: 16–20, 24, 28, 32, 35 and 128.
 0x118171c0		code	c6xabi_log10_d	stock-binary	docs/dsp.md	Double-precision base-10 log scaling (ln(10)) helper called by dsp_scope_gain_update.
 0x118173c0		code	c6xabi_truncf	cpu	tools/check_dsp_execution.py	Calls c6xabi_modff and returns its stored integral float in A4. Tested finite inputs truncate toward zero, including +0 for either sign below unit magnitude.
-0x118173e0		code	c6xabi_abort	stock-binary	docs/dsp.md	TI C6000 C runtime abort() thunk branching to c6xabi_halt (called by dsp_exit).
-0x118173e4		code	c6xabi_halt	stock-binary	docs/dsp.md	TI C6000 C runtime C$$EXIT infinite halt loop at end of .text.
+0x118173e0		code	c6xabi_abort	cpu	tools/dsp/abort-halt.ts	Standalone NOP falls through to the next halt packet. Two drained direct-entry trials check both issues and seeded state.
+0x118173e4		code	c6xabi_halt	cpu	tools/dsp/abort-halt.ts	Standalone delayed self-branch. Two drained direct-entry trials each check two complete six-advance recurrences to the same compiled issue state.

@@ -55,6 +55,27 @@ then supplies B3 only for the caller's return substitute. This is not a
 reset-to-loop run, a clock or delay measurement, or evidence of peripheral
 behavior, interrupt delivery or audio on hardware.
 
+### Executing the standalone abort and halt entries
+
+On DSP `02-05` [stock](../data/stock-2022-12.toml), `c6xabi_abort`
+(`0x118173e0`) issues a standalone NOP and falls through to `c6xabi_halt`
+(`0x118173e4`); it does not branch to it. The halt packet is a standalone
+unconditional delayed self-branch.
+
+The `core` probe starts each entry directly from a drained pipeline with
+two distinct seeds per entry. The two abort trials step both the NOP and
+the next halt issue. Each separate halt trial steps issues at advances 0,
+6 and 12, completing two recurrences to the same compiled issue state.
+Each recurrence has five idle advances; a repeated address alone is not
+evidence of another issue. The probe checks exact compile ranges and
+preservation of seeded data, link, control and stack-guard state.
+
+The [TypeScript checker](../tools/dsp/abort-halt.ts) validates the complete
+3,644-byte report: two abort entries, two halt entries and four halt
+recurrences (`cpu`). This is finite, direct-entry evidence in the pinned
+`cpkt.3` model. It does not verify unbounded execution, hardware halt,
+caller behavior or `dsp_exit`.
+
 ### Executing the audio initializer clear prefix
 
 The `io` shard runs DSP `02-05` [stock](../data/stock-2022-12.toml)

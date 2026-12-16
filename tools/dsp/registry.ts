@@ -1,3 +1,4 @@
+import { checkAbortHalt } from "./abort-halt.ts";
 import { checkAgc } from "./agc.ts";
 import { checkInput } from "./audio-input.ts";
 import { checkAudioOut } from "./audio-output.ts";
@@ -71,6 +72,7 @@ import { checkRecordings } from "./voice-recording.ts";
 import { checkVoice } from "./voice.ts";
 
 export const registrations: CheckerRegistrations = [
+  ["abort-halt", checkAbortHalt],
   ["agc", checkAgc],
   ["audio-out", checkAudioOut],
   ["audio-pipeline-init", checkAudioPipelineInit],
