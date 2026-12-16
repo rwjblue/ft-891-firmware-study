@@ -20,7 +20,6 @@ from typing import NamedTuple
 
 from ft891study import ghidraproject, localfiles, stock
 from tools.dsp_af_cut_init_model import check_af_cut_init
-from tools.dsp_agc_model import check_agc
 from tools.dsp_apf_model import check_apf, check_apf_linked
 from tools.dsp_apf_sample_model import check_apf_sample
 from tools.dsp_baseband_model import check_baseband
@@ -35,14 +34,11 @@ from tools.dsp_notch_model import check_notches
 from tools.dsp_rts_cosine_model import check_rts_cosine
 from tools.dsp_rts_tangent_model import check_rts_tangent
 from tools.dsp_rx_am_model import check_rx_am
-from tools.dsp_rx_contour_model import check_rx_contour
-from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_fm_af_model import check_rx_fm_af
 from tools.dsp_rx_if_cw_data_model import check_rx_if_cw_data
 from tools.dsp_rx_if_stages_model import check_rx_if_stages
 from tools.dsp_rx_if_width_model import check_rx_if_width
 from tools.dsp_rx_low_cut_model import check_rx_low_cut
-from tools.dsp_rx_reset_model import check_rx_resets
 from tools.dsp_rx_ssb_model import check_rx_ssb
 from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
@@ -718,14 +714,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 raise RuntimeError("UART0 write-enable mask unavailable")
             raw = reports["commands"]
             reports["commands"] = write_mask + raw
-        for source, validate in (
-            ("agc", check_agc),
-            ("rx-contour", check_rx_contour),
-            ("rx-resets", check_rx_resets),
-            ("rx-demod-setup", check_rx_demod_setup),
-        ):
-            if source in reports:
-                validate(reports[source])
         if "tx-ssb" in reports:
             check_tx_ssb_coefficients(reports["tx-ssb"], tables)
         if "tx-fm-subtone" in reports:

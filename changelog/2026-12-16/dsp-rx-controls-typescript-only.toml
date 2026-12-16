@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Replay stock DSP AGC, RX Contour control, RX reset, and demodulator setup reports only in restricted TypeScript. Keep live comparisons with the Python models on public fixtures."
