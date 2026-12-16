@@ -1,0 +1,97 @@
+{
+  "exchange": {
+    "preset": "cw-power.json",
+    "resources": ["FK01C,00,FAV,007,01;", "FK01C,01,END;"],
+    "probe": ["FK01Q,FAV,B,MENU:1603;", "FK01Q,FAV,B,MENU:1603,Y;"],
+    "before": ["FK01R,FAV,B;", "FK01V,FAV,B,MENU:1601;"],
+    "change": ["FK01W,FAV,B,MENU:1603;", "FK01V,FAV,B,MENU:1603;"],
+    "verify": ["FK01R,FAV,B;", "FK01V,FAV,B,MENU:1603;"]
+  },
+  "bindings": [
+    ["favorites", "B", "menu", "16-03", "FK01W,FAV,B,MENU:1603;", "FK01V,FAV,B,MENU:1603;"],
+    ["favorites", "A", "function", "WIDTH", "FK01W,FAV,A,FUNC:10;", "FK01V,FAV,A,FUNC:10;"],
+    ["favorites", "C", "function", "TONEDCS", "FK01W,FAV,C,FUNC:36;", "FK01V,FAV,C,FUNC:36;"],
+    ["pages", "P2A", "page", "MODS", "FK01W,PAGES,P2A,PAGE:MODS;", "FK01V,PAGES,P2A,PAGE:MODS;"],
+    ["pages", "P2B", "tool", "QTUNE", "FK01W,PAGES,P2B,TOOL:QTUNE;", "FK01V,PAGES,P2B,TOOL:QTUNE;"],
+    ["pages", "P2C", "tool", "SWEEP", "FK01W,PAGES,P2C,TOOL:SWEEP;", "FK01V,PAGES,P2C,TOOL:SWEEP;"],
+    ["plain", "B", "function", "TUNER", "FK01W,KEYS,B,FUNC:00;", "FK01V,KEYS,B,FUNC:00;"],
+    ["modes", "CWA", "function", "SHIFT", "FK01W,MODEKEYS,CWA,FUNC:09;", "FK01V,MODEKEYS,CWA,FUNC:09;"],
+    ["multi", "SHIFT", "menu", "16-01", "FK01W,MULTI,SHIFT,MENU:1601;", "FK01V,MULTI,SHIFT,MENU:1601;"]
+  ],
+  "presets": [
+    ["OK", "{\"$schema\":\"https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json\",\"configuration\":{\"plain\":{\"A\":{\"id\":\"SHIFT\",\"type\":\"function\"}}},\"name\":\"sorted: \\\"A\\\"\",\"protocolVersion\":1.0,\"radio\":\"FT-891\"}"],
+    ["OK", "{\"radio\":\"FT-891\",\"name\":\"hybrid\",\"configuration\":{\"modes\":{\"CWA\":{\"type\":\"function\",\"id\":\"WIDTH\"}},\"pages\":{\"P2C\":{\"type\":\"tool\",\"id\":\"QTUNE\"}}},\"protocolVersion\":1e0}"],
+    ["VERSION", "{\"configuration\":null,\"$schema\":false,\"protocolVersion\":2}"],
+    ["VERSION", "{\"protocolVersion\":true}"],
+    ["VERSION", "{\"protocolVersion\":\"1\"}"],
+    ["FORMAT", "{\"protocolVersion\":2,\"x\":\"\\uD800\"}"],
+    ["FORMAT", "{\"protocolVersion\":2,\"\\uD800\":1}"],
+    ["FORMAT", "{\"protocolVersion\":2,\"nested\":[{\"\\uDC00\":1}]}"],
+    ["FORMAT", "{\"protocolVersion\":2,\"nested\":[\"\\uDC00\"]}"],
+    ["VERSION", "{\"protocolVersion\":2,\"\\uD83D\\uDE00\":[\"\\uD83D\\uDE00\"]}"],
+    ["VERSION", "{}"],
+    ["VERSION", "[]"],
+    ["FORMAT", "{\"protocolVersion\":2,!!"],
+    ["FORMAT", "{\"protocolVersion\":1,\"protocolVersion\":1,\"radio\":\"FT-891\",\"name\":\"dup\",\"configuration\":{\"plain\":{\"A\":{\"type\":\"function\",\"id\":\"WIDTH\"}}}}"],
+    ["FORMAT", "{\"protocolVersion\":1,\"radio\":\"FT-891\",\"name\":\"dup\",\"configuration\":{\"plain\":{\"A\":{\"type\":\"function\",\"id\":\"SHIFT\",\"\\u0069d\":\"WIDTH\"}}}}"],
+    ["FORMAT", "{\"protocolVersion\":1,\"radio\":\"FT-891\",\"name\":\"dup\",\"configuration\":{\"plain\":{\"A\":{},\"A\":{\"type\":\"function\",\"id\":\"WIDTH\"}}}}"],
+    ["FORMAT", "{\"protocolVersion\":1,\"radio\":\"FT-891\",\"name\":\"bad\",\"configuration\":{\"modes\":{\"CWA\":{\"type\":\"function\",\"id\":\"WIDTH\"}},\"pages\":{\"P1C\":{\"type\":\"tool\",\"id\":\"QTUNE\"}}}}"]
+  ],
+  "limits": {
+    "write": "FK01W,ABCDEFGH,ABCDEF,TOOL:ABCDEFGHIJKLMNOPQR;",
+    "request": "FK01A,ABCDEFGH,ABCDEF,998;",
+    "reply": "FK01A,ABCDEFGH,ABCDEF,998,TOOL:ABCDEFGHIJKLMNOPQR,Y,999;"
+  },
+  "transport": [
+    ["FK02W,INVALID;", "FK01E,VERSION;"],
+    ["fk01r,fav,b;", "FK01V,FAV,B,MENU:1601;"],
+    ["FK01W,ABCDEFGH,ABCDEF,TOOL:ABCDEFGHIJKLMNOPQRSTUVWXYZ;", "FK01E,FORMAT;"],
+    ["FK02W,ABCDEFGH,ABCDEF,TOOL:ABCDEFGHIJKLMNOPQRSTUVWXYZ0;", "?;"]
+  ],
+  "reject": [
+    ["request", "FK02W,INVALID;", "VERSION"],
+    ["reply", "FK02V,INVALID;", "VERSION"],
+    ["reply", "FK02E,?;", "VERSION"],
+    ["request", "FKW,FAV,A,FUNC:10;", "VERSION"],
+    ["request", "FK00C,00;", "VERSION"],
+    ["reply", "FK0XC,00,END;", "VERSION"],
+    ["reply", "?;", "STOCK"],
+    ["reply", "ID0650;", "FORMAT"],
+    ["reply", "", "FORMAT"],
+    ["request", "fk01r,fav,b;", "FORMAT"],
+    ["request", "FK01W,FAV,A,FUNC:10", "FORMAT"],
+    ["request", "FK01W,FAV,A,MENU:16-03;", "FORMAT"],
+    ["request", "FK01W,ABCDEFGH,ABCDEF,TOOL:ABCDEFGHIJKLMNOPQRS;", "FORMAT"],
+    ["request", "FK01R,FAV,A;FK01R,FAV,B;", "FORMAT"],
+    ["request", "FK01V,FAV,A,FUNC:10;", "FORMAT"],
+    ["reply", "FK01W,FAV,A,FUNC:10;", "FORMAT"],
+    ["reply", "FK01A,ABCDEFGH,ABCDEF,998,TOOL:ABCDEFGHIJKLMNOPQRS,Y,999;", "FORMAT"],
+    ["reply", "FK01A,FAV,A,000,FUNC:10,Y,001;", "FORMAT"],
+    ["reply", "FK01A,FAV,A,000,MENU:1603,Y,001;", "FORMAT"],
+    ["reply", "FK01E,UNKNOWN;", "FORMAT"]
+  ],
+  "badLists": [
+    ["C", []],
+    ["C", ["FK01C,00,FAV,007,01;"]],
+    ["C", ["FK01C,00,FAV,007,00;", "FK01C,00,END;"]],
+    ["C", ["FK01C,00,FAV,007,02;", "FK01C,02,END;"]],
+    ["C", ["FK01C,00,FAV,000,01;", "FK01C,01,END;"]],
+    ["C", ["FK01C,00,FAV,007,01;", "FK01C,01,FAV,007,02;", "FK01C,02,END;"]],
+    ["C", ["FK01C,00,END;", "FK01C,00,END;"]],
+    ["C", ["FK01C,00,FAV,007,01;", "?;"]],
+    ["A,FAV,A", ["FK01A,FAV,B,000,END;"]],
+    ["A,FAV,A", ["FK01A,FAV,A,000,TOOL:PROFL,N,000;", "FK01A,FAV,A,000,END;"]]
+  ],
+  "blocked": {
+    "configuration": {"pages": {"P1A": {"type":"page","id":"MODS"}, "P1B": {"type":"tool","id":"PROFL"}}},
+    "resources": ["FK01C,00,PAGES,03F,01;", "FK01C,01,END;"],
+    "slots": {
+      "P1A": ["FK01A,PAGES,P1A,000,PAGE:MODS,Y,001;", "FK01A,PAGES,P1A,001,END;"],
+      "P1B": ["FK01A,PAGES,P1B,000,TOOL:PROFL,N,001;", "FK01A,PAGES,P1B,001,END;"]
+    },
+    "probes": ["FK01Q,PAGES,P1A,PAGE:MODS,Y;", "FK01Q,PAGES,P1B,TOOL:PROFL,N;"],
+    "reads": ["FK01V,PAGES,P1A,FUNC:10;", "FK01V,PAGES,P1B,FUNC:10;"],
+    "request": "FK01W,PAGES,P1B,TOOL:PROFL;",
+    "error": "FK01E,VALUE;"
+  }
+}

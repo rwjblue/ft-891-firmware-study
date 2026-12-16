@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Validate v1 button presets with the published JSON Schema and check proposed FK requests and replies offline. No firmware change."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/551"]
