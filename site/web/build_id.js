@@ -11,6 +11,7 @@ import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, ca
 import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
 import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
+import { BuildCodeV2Error, decodeBuildCodeV2 } from "./build_code_v2.js";
 
 export const CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const BUILD_DATE_EPOCH_YEAR = 2026;
@@ -208,28 +209,37 @@ export function encodeBuildCode({
   };
 }
 
-/**
- * Decode a Menu 18-01 MAIN code (DDD-MMMMMM) or 0x71 code (DDD-MMMMMM+SSSS).
- */
-export function decodeBuildCode(rawCode, { catalog = PATCH_CATALOG } = {}) {
+/** Decode a v1 or v2 Menu 18-01 MAIN code, with an optional 0x71 commit suffix. */
+export function decodeBuildCode(rawCode, { catalog = PATCH_CATALOG, lookupDistribution = () => undefined } = {}) {
   if (typeof rawCode !== "string" || !rawCode.trim()) {
     throw new Error("Enter a 10-character build code (e.g. 0CB-0K7M2P)");
   }
-  const trimmed = rawCode.trim().toUpperCase();
+  const trimmed = rawCode.trim();
   let mainPart = trimmed;
   let commitSuffix = "";
   const plusIdx = trimmed.indexOf("+");
   if (plusIdx >= 0) {
     mainPart = trimmed.slice(0, plusIdx);
     commitSuffix = trimmed.slice(plusIdx + 1);
-    if (!/^[0-9A-F]{4}$/.test(commitSuffix)) {
+    if (!/^[0-9A-F]{4}$/i.test(commitSuffix) || commitSuffix.length !== 4) {
       throw new Error(`Invalid +SSSS commit suffix in "${rawCode}" (expected 4 hex chars)`);
     }
+    commitSuffix = commitSuffix.toUpperCase();
   }
 
-  const m = /^([0-9A-Z]{3})-?([0-9A-Z]{6})$/.exec(mainPart);
-  if (!m) {
-    throw new Error(`Invalid build code "${rawCode}" (expected DDD-MMMMMM)`);
+  if (mainPart.length === 10 && !mainPart.includes("-")) {
+    let snapshot;
+    const recipe = decodeBuildCodeV2(mainPart, revision => (snapshot = lookupDistribution(revision)));
+    return {
+      version: 2, revision: recipe.revision, choiceIds: recipe.choiceIds, modIds: recipe.catalogIds,
+      patchIds: recipe.patchIds, targets: recipe.targets, distributionChoices: snapshot.firmware.choices,
+      unknownBits: [], custom: recipe.custom, commitSuffix, canonicalCode: recipe.word,
+    };
+  }
+
+  const m = /^([0-9A-Z]{3})-?([0-9A-Z]{6})$/i.exec(mainPart);
+  if (!m || m[0] !== mainPart) {
+    throw new Error(`Invalid build code "${rawCode}" (expected a v1 or v2 code)`);
   }
 
   const date = decodeBuildDate(m[1]);
@@ -302,44 +312,60 @@ export function formatVsReply({
   return `${body}${tailSuffix}`;
 }
 
+// A v2 code carries no date and imposes no v1 epoch on separately recorded dates.
+export function validateBuildDate(date) {
+  if (typeof date !== "string" || date.length !== 10 || !ISO_DATE_RE.test(date) ||
+      date.startsWith("0000") || !Number.isFinite(Date.parse(date)) ||
+      new Date(date).toISOString().slice(0, 10) !== date) {
+    throw new Error("Invalid build date (expected a calendar date in YYYY-MM-DD format)");
+  }
+}
+
 /**
- * Parse a CAT VS; reply (or an unsupported command on stock or older builds).
- * If the human-readable mod suffix was truncated with `...` to fit the 127-byte
- * ROM slot, losslessly recovers the complete mod list from the `DDD-MMMMMM` code.
+ * Parse one framed CAT VS; reply (or an unsupported command on stock/older builds).
+ * A truncated `...` list is recovered from the code, not today's catalog.
  */
-export function parseVsReply(rawLine) {
+export function parseVsReply(rawLine, options) {
   const line = String(rawLine || "").trim();
   if (line === "?;") {
     return { supported: false, isStockOrUnpatched: true };
   }
-  if (!line.startsWith("VS") || !line.endsWith(";")) {
-    throw new Error(`Unexpected VS; reply: ${JSON.stringify(line)}`);
-  }
-  const body = line.slice(2, -1);
-  const parts = body.split(",");
-  if (parts.length < 3) {
-    throw new Error(`Malformed VS; reply: ${JSON.stringify(line)}`);
-  }
-  const [date, commit, code, ...rest] = parts;
-  encodeBuildDate(date);
-  const decoded = decodeBuildCode(code);
-  const rawMods = rest.map((s) => s.trim()).filter(Boolean);
+  const frame = /^VS([^;\r\n]+);$/.exec(line);
+  if (!frame) throw new Error("Unexpected VS; reply framing");
+  const [date, commit, code, ...rest] = frame[1].split(",");
+  if (code === undefined) throw new Error("Malformed VS; reply");
+  const decoded = decodeBuildCode(code, options);
+  const rawMods = rest.map(s => s.trim()).filter(Boolean);
   const truncated = rawMods.includes("...");
   let custom = rawMods.includes("custom");
-  let modIds = rawMods.filter((s) => s !== "custom" && s !== "...");
-  if (truncated) {
+  let modIds = rawMods.filter(s => s !== "custom" && s !== "...");
+  if (decoded.version === 2) {
+    try {
+      validateBuildDate(date);
+    } catch (cause) {
+      throw new BuildCodeV2Error("invalid-word", "Invalid build date in v2 VS; reply", { cause });
+    }
+    if (decoded.commitSuffix || code.length !== 10 || !/^[0-9a-f]{1,7}$/i.test(commit) || !rest.length) {
+      throw new BuildCodeV2Error("invalid-word", "Malformed v2 VS; reply fields");
+    }
+    const expectedSuffix = [...(truncated ? ["..."] : []), ...(decoded.custom ? ["custom"] : [])];
+    const expectedList = [...modIds, ...expectedSuffix];
+    const empty = !expectedList.length && rest.length === 1 && rest[0] === "";
+    if ((!empty && (rest.length !== expectedList.length || rest.some((field, i) => field !== expectedList[i]))) ||
+        new Set(modIds).size !== modIds.length || modIds.some(id => !decoded.modIds.includes(id)) ||
+        (truncated ? modIds.length >= decoded.modIds.length : modIds.length !== decoded.modIds.length)) {
+      throw new BuildCodeV2Error("invalid-word", "The VS; mod list doesn’t match its build code.");
+    }
+    custom = decoded.custom;
     modIds = decoded.modIds;
-    custom = custom || Boolean(decoded.custom);
+  } else {
+    encodeBuildDate(date);
+    if (truncated) {
+      modIds = decoded.modIds;
+      custom ||= decoded.custom;
+    }
   }
-  return {
-    supported: true,
-    isStockOrUnpatched: false,
-    date,
-    commit,
-    code,
-    modIds,
-    custom,
-  };
+  return { supported: true, isStockOrUnpatched: false, date, commit, code: decoded.canonicalCode, modIds, custom, decoded };
 }
 
 /**
@@ -353,6 +379,7 @@ export function computeWhatsNew({
 }) {
   const installedSet = new Set(decoded.modIds || []);
   const buildDate = decoded.date || "";
+  const historicalChoices = decoded.version === 2 ? new Set(decoded.distributionChoices) : null;
   const entries = Array.isArray(changelogIndex?.entries) ? changelogIndex.entries : [];
 
   const installedMods = (decoded.modIds || [])
@@ -361,12 +388,17 @@ export function computeWhatsNew({
 
   const updatesAfterDate = [];
   const sameDayUpdates = [];
+  const updatesAfterRevision = [];
   for (const entry of entries) {
     const entryMods = Array.isArray(entry.mods) ? entry.mods : [];
     const relevant =
       entryMods.includes("*") || entryMods.some((m) => installedSet.has(m));
     if (!relevant) continue;
-    if (buildDate && entry.date > buildDate) {
+    if (historicalChoices) {
+      if (Number.isSafeInteger(entry.distributionRevision) && entry.distributionRevision > decoded.revision) {
+        updatesAfterRevision.push(entry);
+      }
+    } else if (buildDate && entry.date > buildDate) {
       updatesAfterDate.push(entry);
     } else if (buildDate && entry.date === buildDate) {
       sameDayUpdates.push(entry);
@@ -376,7 +408,7 @@ export function computeWhatsNew({
   const newMods = [];
   for (const item of catalog) {
     if (!isDiscoverable(item) || installedSet.has(item.id)) continue;
-    if (!buildDate || (item.addedDate && item.addedDate >= buildDate)) {
+    if (historicalChoices ? !historicalChoices.has(item.id) : !buildDate || (item.addedDate && item.addedDate >= buildDate)) {
       const conflictsWith = (item.conflicts || []).filter((c) => installedSet.has(c));
       newMods.push({
         ...item,
@@ -390,6 +422,7 @@ export function computeWhatsNew({
     installedMods,
     updatesAfterDate,
     sameDayUpdates,
+    updatesAfterRevision: updatesAfterRevision.sort((a, b) => b.distributionRevision - a.distributionRevision),
     newMods,
   };
 }

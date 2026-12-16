@@ -48,8 +48,8 @@ const ogImages: Readonly<Record<string, string>> = {
 };
 export const assets = new Set([
   "style.css", "favicon.svg", "swr-sweep.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
-  "demo-walkthrough-poster.jpg", "ft891sim.wasm", "build_id.js", "catalog.js", "controls_meta.js",
-  "decoder_changes.js", "firmware_distribution.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
+  "demo-walkthrough-poster.jpg", "ft891sim.wasm", "build_code_v2.js", "build_id.js", "catalog.js", "controls_meta.js",
+  "decoder_changes.js", "distribution_recipe.js", "firmware_distribution.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
   "supersession.js", "version_report.js", "walkthrough.js", "preset_json.js", "schemas/ft-891-preset-v1.json",
   "presets.css", "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_radio.js", "preset_model.js",

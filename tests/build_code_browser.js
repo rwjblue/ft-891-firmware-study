@@ -144,6 +144,12 @@
     toggle("band-filters");
     recovered();
 
+    for (const [code, reason] of [["0R2GG0000F", "Missing firmware distribution 49"], ["000GG0008W", "checksum"]]) {
+      await open(`?code=${code}&target=panel`);
+      blocked();
+      check(!selection().length && $("target-panel").getAttribute("aria-pressed") === "true" &&
+        $("stack-error-banner").innerText.includes(reason), "invalid v2 transfer fell back to another recipe or target");
+    }
     await open("?code=0CBGH0000");
     blocked();
     check($("stack-error-banner").innerText.includes("Unsupported build-code format"), "experimental shorthand");

@@ -243,6 +243,62 @@
     } finally {
       localStorage.removeItem("ft891-last-flashed");
     }
-    return "Decoder browser checks passed";
+    // Snapshot 1 reader fixtures only: no radio or prepared image uses these codes.
+    const v2 = "000GG0008V";
+    const v2custom = "008GG001GV";
+    await fixture(async () => index(
+      { ...note("Included revision.", "menu-favorites"), distributionRevision: 1 },
+      { ...note("Later revision.", "menu-favorites"), distributionRevision: 2 },
+      note("No inclusion revision.", "menu-favorites")), v2);
+    await until(() => updates().textContent.includes("Distribution 2"), "v2 revision-tagged changelog");
+    check(updates().textContent.includes("After distribution 1") && updates().textContent.includes("Later revision.") &&
+      !/Included revision\.|No inclusion revision\.|On the build date/.test(updates().textContent), "v2 changelog treated revision as a date");
+    await fresh(`?code=${v2}%2BF3CA`);
+    const summary = () => $("decode-summary").textContent;
+    const decoderActions = () => $("decode-actions");
+    check(summary().includes("Distribution 1 · Commit +F3CA") && summary().includes("Menu Favorites") &&
+      !summary().includes("Built "), "v2 code invents a date or loses a choice");
+    const registryUrl = win().performance.getEntriesByType("resource").find(r => /\/firmware_distribution\.js\?v=[a-f\d]{16}$/.test(r.name));
+    check(registryUrl, "decoder did not load the keyed distribution registry");
+    const { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } = await import(registryUrl.name);
+    const realV2Date = "2026-12-16";
+    await read(ver, `VS${realV2Date},f3ca8bd,${v2},key-bus,menu-favorites;`);
+    check(summary().includes(`Built ${realV2Date}`) && query().includes(`code=${v2}%2BF3CA`) && !query().includes(realV2Date), "v2 CAT/share dates");
+    manual(`VS${realV2Date},0000000,${v2custom},key-bus,...,custom;`);
+    check(summary().includes("Panadapter") && summary().includes("Includes custom patches"), "v2 truncated CAT selection");
+    if (FIRMWARE_DISTRIBUTION.revision === 1) {
+      const action = decoderActions().querySelector('a[href^="./simulator.html"]');
+      check(action.search === "?mods=menu-favorites" && action.textContent.includes("only"), "v2 simulator subset");
+      const handoff = decoderActions().querySelector('a[href^="./flash.html"]').href;
+      await open(handoff);
+      check($("build-code-display").textContent.includes("(v1)") && $("stack-error-banner").textContent.includes("custom") &&
+        $("btn-download-bin").disabled, "v2 handoff changes the writer or custom upload guard");
+      await open(`./mods.html?code=${v2}%2BF3CA&view=manual`);
+      check($("pack-dock-flash").search === `?code=${v2}%2BF3CA` && $("pack-dock-sim").search === "?mods=menu-favorites",
+        "v2 Features loses the recipe or its simulator handoff");
+    } else {
+      check(!decoderActions().querySelector("a") && decoderActions().textContent.includes("readable, but automatic transfer is unavailable"), "old v2 still transfers");
+    }
+    await open("./decoder.html");
+    const distribution = { revision: 1, snapshotSha256: lookupFirmwareDistribution(1).snapshotSha256 };
+    const receipt = { schemaVersion: 1, buildCode: v2, buildDate: realV2Date, distribution,
+      customPatchesIncluded: false, mods: ["key-bus", "menu-favorites"] };
+    const load = manifest => {
+      const { DataTransfer, Event, File } = win();
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([JSON.stringify(manifest)], "synthetic-manifest.json"));
+      $("decode-manifest-input").files = transfer.files;
+      $("decode-manifest-input").dispatchEvent(new Event("change"));
+    };
+    load(receipt);
+    await until(() => summary().includes(`Distribution 1 · Built ${realV2Date}`), "v2 manifest");
+    check(!query(), "v2 manifest was shared");
+    load({ ...receipt, distribution: { ...distribution, snapshotSha256: "a".repeat(64) } });
+    await until(() => visible("decode-error") && $("decode-error").textContent.includes("digest"), "v2 manifest digest");
+    manual("0R2GG0000F");
+    check(visible("decode-error") && $("decode-error").textContent.includes("Missing firmware distribution 49") && !query(), "missing history");
+    manual("000GG0008W");
+    check(visible("decode-error") && $("decode-error").textContent.includes("checksum") && !query(), "corrupt word");
+    return "Decoder v1 and v2 browser checks passed";
   } finally { frame.remove(); }
 })();

@@ -27,13 +27,14 @@
   // permission prompts should be necessary to open these routes and share URLs.
   const catalog = ["catalog.js", "patch_evidence.js", "sha256.js"];
   const picker = [...catalog, "mod_guides_data.js", "mod_previews.js", "supersession.js"];
-  const build = [...picker, "build_id.js", "manual_pdf.js"];
+  const build = [...picker, "build_code_v2.js", "build_id.js", "distribution_recipe.js", "manual_pdf.js"];
   const files = [...build, "fram_backup.js", "fw_cache.js", "patcher.js", "sfl_zip.js"];
-  const report = ["version_report.js", "radio_lock.js", "changelog_index.json"];
+  const recipe = ["firmware_distribution.js", "version_report.js"];
+  const report = [...recipe, "radio_lock.js", "changelog_index.json"];
   const media = ["demo-walkthrough.mp4", "demo-walkthrough.webm", "demo-walkthrough-poster.jpg"];
   const routes = {
     "index.html": ["home.js", "walkthrough.js", "swr-sweep.svg", ...catalog],
-    "mods.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build],
+    "mods.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build, ...recipe],
     "simulator.html": ["app.js", "sim_helpers.js", "controls_meta.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "vendor/891flash/meta.json", ...files, ...report],
     "presets.html": ["presets.css", "presets.js", "preset_backup.js", "fram_backup.js", "sha256.js", "preset_json.js", "preset_model.js", "preset_data.js", "preset_cat.js", "preset_radio.js", "radio_lock.js"],
@@ -114,7 +115,8 @@
   };
   const checkSimulator = async () => {
     for (const query of ["mods=swr-plot,swr-sweep", "mods=scope,voltmeter", "mods=key-bus",
-      "mods=voltmeter,key-bus", "mods=key-bus,softkey-pages,modekeys", "mods=voltmeter,missing", "mods=voltmeter&preset=stock"]) {
+      "mods=voltmeter,key-bus", "mods=key-bus,softkey-pages,modekeys", "mods=voltmeter,missing", "mods=voltmeter&preset=stock",
+      "code=000GG0008V", "code=000GG0008V&mods=menu-favorites", "code=000GG0008V&preset=stock"]) {
       await open(`simulator.html?${query}&demo=dual-tx`);
       check($("#onboarding-cue").textContent.includes("Choose mods or a preset") &&
         !$("#onboarding-cue").textContent.includes("Auto-demo") && $("#btn-boot").disabled &&

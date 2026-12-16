@@ -7,9 +7,9 @@ has the same ten characters regardless of build date. Changes published on
 the same day can have different revisions. Keep actual build dates in the
 [manifest and CAT reply](build-version-spec.md), not the code.
 
-**Rollout:** the Web Flasher still emits v1 and rejects the removed
-experimental format. Keep v1 readable indefinitely. The examples below
-are conformance vectors, not issued distributions.
+**Rollout:** the site reads v1 and v2; the Web Flasher still emits v1 and
+rejects the removed experimental format. Keep v1 readable indefinitely.
+The examples below are conformance vectors, not issued distributions.
 
 ## Wire format
 
@@ -55,9 +55,12 @@ value is at least 32. Processing all ten digits must give zero.
    impossible ranks, conflicts and noncanonical selections. Expand the
    historical dependencies, not the current ones. A custom flag cannot
    recover the names or contents of uploaded files.
-4. Compare that selection with today's catalog separately. Do not silently
-   substitute, omit or enable a mod when transferring an old recipe. A
-   readable code doesn't guarantee the same firmware is still buildable.
+4. Compare that selection with today's catalog separately. Automatic transfer
+   requires the current distribution and an exact, compatible selection.
+   An older distribution remains readable even when its recipe cannot be
+   transferred. Only the explicitly labeled simulator action may preview a
+   subset of a transferable recipe. The simulator accepts named selections,
+   not build codes directly.
 
 ## Transcription guarantees
 
@@ -247,11 +250,16 @@ standalone and ZIP firmware manifests record it as `distribution.revision` and
 `distribution.snapshotSha256` alongside `buildDate`, source pins and artifact
 hashes. The digest identifies the published inputs, not the uploaded custom
 patches or the prepared board bytes. Stock and backup-only exports omit it;
-older manifests without it remain readable.
+older v1 manifests without it remain readable. A v2 receipt must include a
+matching registry revision and snapshot digest and record an actual build
+date. A shared v2 URL contains the code and optional board labels, not the
+manifest digest or the CAT or manifest build date.
 
 ## Conformance checks and rollout
 
-From a set-up checkout, run `mise run build-mod-guides`, then
+Served builds and offline site checks generate a content-keyed registry
+module from validated snapshots. For standalone web reader fixtures, run
+`mise run firmware-distribution --emit-module` from a set-up checkout, then
 `mise exec -- node --test tests/build-code-v2.test.ts`. The
 [reference tests](../tests/build-code-v2.test.ts) check the capacity
 boundaries, example words, substitutions, swaps and legacy parsing. Run

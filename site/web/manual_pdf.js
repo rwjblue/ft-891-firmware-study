@@ -631,16 +631,17 @@ export function buildOperatorManualPdf(
     doc.y -= boxH + 16;
   }
 
-  // Build-date notice on cover when loaded from an older dated build code
+  // Notice when the code predates changes covered by the current manual.
   const laterChanges = Array.isArray(buildChanges?.later) ? buildChanges.later : [];
   const sameDayChanges = Array.isArray(buildChanges?.sameDay) ? buildChanges.sameDay : [];
   if (laterChanges.length > 0 || sameDayChanges.length > 0) {
     const noticeLines = [];
     const codeLabel = buildChanges?.buildCode || buildCode || "this build";
     const dateLabel = buildChanges?.buildDate || buildDate || "";
+    const buildPoint = buildChanges?.revision ? `distribution ${buildChanges.revision}` : dateLabel;
     const intro =
       laterChanges.length > 0
-        ? `This manual reflects current firmware. Build ${codeLabel}${dateLabel ? ` (${dateLabel})` : ""} predates ${laterChanges.length} later ${laterChanges.length === 1 ? "update" : "updates"} to these mods` +
+        ? `This manual reflects current firmware. Build ${codeLabel}${buildPoint ? ` (${buildPoint})` : ""} predates ${laterChanges.length} later ${laterChanges.length === 1 ? "update" : "updates"} to these mods` +
           (sameDayChanges.length > 0 ? ` (+ ${sameDayChanges.length} on ${dateLabel}).` : ".")
         : `This manual reflects current firmware. ${sameDayChanges.length} ${sameDayChanges.length === 1 ? "update" : "updates"} to these mods landed on your build date (${dateLabel}); build code ${codeLabel} cannot confirm whether they were included.`;
     noticeLines.push(...wrapText(intro, CONTENT_W - 28, 8.6, "F2"));

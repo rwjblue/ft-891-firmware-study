@@ -65,12 +65,12 @@ export function referenceGuides() {
 const common = ["catalog", "patch_evidence", "sha256"];
 export const apps = [
   ["index", "home", ["walkthrough"]],
-  ["mods", "mods", ["build_id", "decoder_changes", "manual_pdf", "mod_guides_data", "mod_previews", "supersession"]],
-  ["simulator", "app", ["build_id", "controls_meta", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher",
+  ["mods", "mods", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "manual_pdf", "mod_guides_data", "mod_previews", "supersession", "version_report"]],
+  ["simulator", "app", ["build_code_v2", "build_id", "controls_meta", "distribution_recipe", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher",
     "sfl_zip", "sim_helpers", "supersession", "walkthrough"]],
-  ["flash", "flash_ui", ["build_id", "firmware_distribution", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher", "radio_lock",
+  ["flash", "flash_ui", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher", "radio_lock",
     "sfl_zip", "supersession", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
-  ["decoder", "decoder", ["build_id", "decoder_changes", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "radio_lock",
+  ["decoder", "decoder", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "radio_lock",
     "supersession", "version_report"]],
   ["presets", "presets", ["fram_backup", "sha256", "preset_backup", "preset_cat", "preset_data", "preset_radio", "preset_json", "preset_model", "radio_lock"]],
 ] as const;
