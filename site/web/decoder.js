@@ -1,6 +1,6 @@
 import { appendSupersession } from "./supersession.js";
 import { computeWhatsNew } from "./build_id.js";
-import { groupUpdates, noteText } from "./decoder_changes.js";
+import { compareRecommended, groupUpdates, noteText } from "./decoder_changes.js";
 import { WebSerialCatTransport, queryRadioVersionsOverCat } from "./fram_backup.js";
 import { patchEvidence } from "./patch_evidence.js";
 import { withRadioLock } from "./radio_lock.js";
@@ -142,6 +142,27 @@ function showUpdates(root, status, recipe, index) {
   }
 }
 
+function showRecommended(summary, decoded) {
+  const diff = compareRecommended(decoded);
+  if (!diff) return;
+  const box = element("div", "", "flash-wn-group");
+  box.id = "decode-recommended";
+  if (!diff.added.length && !diff.omitted.length) {
+    box.append(element("strong", "Same operator-facing catalog mods as today’s Recommended."));
+  } else {
+    box.append(element("strong", "This recipe vs. today’s Recommended"));
+    for (const [label, names] of [["Adds", diff.added], ["Omits", diff.omitted]]) {
+      if (!names.length) continue;
+      const line = element("p", "", "flash-sub-tight");
+      line.append(element("strong", `${label}: `), names.join(", "));
+      box.append(line);
+    }
+    box.append(element("p", "Operator-facing catalog mods only.", "small muted flash-sub-tight"));
+  }
+  if (decoded.custom) box.append(element("p", "Custom patches aren’t compared.", "small muted flash-sub-tight"));
+  summary.append(box);
+}
+
 function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
   const root = $("decode-whats-new");
   const observations = [];
@@ -231,7 +252,8 @@ function showReport(report, source, restoring = false) {
   for (const mod of installedMods) chips.append(element("span", mod.shortName || mod.id, "fw-pill"));
   summary.append(chips, element("p", "A recipe doesn’t verify firmware bytes or hardware results. Compare your manifest hashes before rebuilding.", "small muted"));
   if (recipe.custom) summary.append(element("p", "Includes custom patches. Links don’t include those files; supply them separately in Web Flasher."));
-  if (recipe.unknownBits?.length) summary.append(element("p", `Unrecognized catalog bits: ${recipe.unknownBits.join(", ")}. This list is incomplete.`));
+  if (recipe.unknownBits?.length) summary.append(element("p", `Unrecognized catalog bits: ${recipe.unknownBits.join(", ")}. This list is incomplete. Comparison with today’s Recommended is unavailable.`));
+  showRecommended(summary, decoded);
   const links = recipeLinks(report);
   for (const mod of installedMods) {
     appendSupersession(summary, mod, links.flash && !recipe.custom ? recipe.modIds : null);

@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Enter a build code in the Version Decoder to see which mods the recipe adds or omits compared with today’s Recommended. The comparison excludes custom patches and internal dependencies."
+mods = ["*"]
+links = ["https://ft891.n1rwj.com/decoder.html"]
