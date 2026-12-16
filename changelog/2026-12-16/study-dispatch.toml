@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Dispatch all nine mise run study commands, root help and errors in Node without a Python fallback; keep the direct Python CLI available."

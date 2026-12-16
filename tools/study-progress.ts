@@ -4,20 +4,17 @@ import { coverage, evidence, loadMaps, loadStockProfile } from "./firmware-map.t
 import { quoted } from "./map-source.ts";
 import { loadSnapshots, progressComponents, type ProgressSnapshot } from "./study-progress-snapshot.ts";
 import { updateProgressFromExport } from "./study-progress-update.ts";
+import { checkStudyExtras, reportStudyError, StudyUsageError, studyProgram } from "./study.ts";
 
 const boards = ["MAIN", "DSP", "PANEL"];
-const program = "python -m ft891study";
+const command = `${studyProgram} progress`;
 const boardFlag = `--board {${boards.join(",")}}`;
 const updateFlag = "--update-from UPDATE_FROM";
-const commands = "{fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...";
 const width = (Number(process.env.COLUMNS) || process.stdout.columns || 80) - 2;
 
-class UsageError extends Error {}
-
-function usage(command: string, flags: string[], positional?: string): string {
+function usage(command: string, flags: string[]): string {
   const prefix = `usage: ${command}`;
-  const options = ["[-h]", ...flags];
-  const parts = positional ? [...options, positional] : options;
+  const parts = ["[-h]", ...flags];
   const full = `${prefix} ${parts.join(" ")}`;
   if (full.length <= width) return full;
   const lines: string[] = [];
@@ -30,7 +27,7 @@ function usage(command: string, flags: string[], positional?: string): string {
   }
   for (const part of parts) {
     const space = line.endsWith(" ") ? "" : " ";
-    if (line !== indent && (line.length + space.length + part.length > width || (!long && part === positional))) {
+    if (line !== indent && line.length + space.length + part.length > width) {
       lines.push(line);
       line = indent;
     }
@@ -40,7 +37,7 @@ function usage(command: string, flags: string[], positional?: string): string {
 }
 
 function help(allowUpdate: boolean): string {
-  const synopsis = allowUpdate ? usage(`${program} progress`, [`[${boardFlag}]`, `[${updateFlag}]`])
+  const synopsis = allowUpdate ? usage(command, [`[${boardFlag}]`, `[${updateFlag}]`])
     : usage("node tools/study-progress.ts", [`[${boardFlag}]`]);
   const description = allowUpdate ? "" : "Summarize public map coverage and static milestones (read-only).\n\n";
   const options = [["-h, --help", "show this help message and exit"],
@@ -64,15 +61,14 @@ function help(allowUpdate: boolean): string {
   return `${synopsis}\n\n${description}options:\n${lines.join("\n")}\n`;
 }
 
-function parseOptions(args: string[], allowUpdate: boolean): { board?: string; updateFrom?: string } | undefined {
+function parseOptions(args: string[], allowUpdate: boolean, rootExtras: readonly string[]): { board?: string; updateFrom?: string } | undefined {
   const flags = ["--help", "--board", "--update-from"];
   const unknown: string[] = [];
   let board: string | undefined;
   let updateFrom: string | undefined;
   // Match the existing study command's argparse errors and option abbreviations.
   function invalid(message: string): never {
-    const command = `${program} progress`;
-    throw new UsageError(`${usage(command, [`[${boardFlag}]`, `[${updateFlag}]`])}\n${command}: error: ${message}`);
+    throw new StudyUsageError(`${usage(command, [`[${boardFlag}]`, `[${updateFlag}]`])}\n${command}: error: ${message}`);
   }
   function isOption(value: string): boolean {
     const [key] = value.split("=", 1);
@@ -95,7 +91,7 @@ function parseOptions(args: string[], allowUpdate: boolean): { board?: string; u
       return;
     }
     if (flag === "--update-from" && !allowUpdate) {
-      throw new UsageError("study progress: read-only; use mise run study progress --update-from PATH to refresh snapshots");
+      throw new StudyUsageError("study progress: read-only; use mise run study progress --update-from PATH to refresh snapshots");
     }
     if (flag !== "--board" && flag !== "--update-from") {
       unknown.push(arg);
@@ -109,9 +105,7 @@ function parseOptions(args: string[], allowUpdate: boolean): { board?: string; u
     else if (boards.includes(argument)) board = argument;
     else invalid(`argument --board: invalid choice: ${quoted(argument)} (choose from ${boards.map(quoted).join(", ")})`);
   }
-  if (unknown.length) {
-    throw new UsageError(`${usage(program, [], commands)}\n${program}: error: unrecognized arguments: ${unknown.join(" ")}`);
-  }
+  checkStudyExtras(rootExtras, unknown);
   return { board, updateFrom };
 }
 
@@ -197,24 +191,21 @@ function diagnostic(error: unknown): string {
   return error.message;
 }
 
-if (import.meta.main) {
+export function runStudyProgress(args: string[], allowUpdate: boolean, rootExtras: readonly string[] = []): void {
   try {
-    const args = process.argv.slice(2);
-    const allowUpdate = args[0] === "--allow-update";
-    if (allowUpdate) args.shift();
-    const options = parseOptions(args, allowUpdate);
+    const options = parseOptions(args, allowUpdate, rootExtras);
     const root = resolve(import.meta.dirname, "..");
     if (!options) process.stdout.write(help(allowUpdate));
     else if (options.updateFrom === undefined) process.stdout.write(formatProgress(root, options.board) + "\n");
     else process.stdout.write(updateProgressFromExport(root, options.updateFrom, options.board)
       .map(path => `Updated ${path}\n`).join(""));
   } catch (error) {
-    if (error instanceof UsageError) {
-      console.error(error.message);
-      process.exitCode = 2;
-    } else {
-      console.error(`study: ${diagnostic(error)}`);
-      process.exitCode = 1;
-    }
+    reportStudyError(error, diagnostic);
   }
+}
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const allowUpdate = args[0] === "--allow-update";
+  runStudyProgress(allowUpdate ? args.slice(1) : args, allowUpdate);
 }

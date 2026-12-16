@@ -106,7 +106,7 @@ function fixture(t: TestContext) {
   const tools = join(cwd, "tools");
   mkdirSync(tools, { recursive: true });
   copyFileSync(join(root, "package.json"), join(cwd, "package.json"));
-  for (const file of ["study-progress.ts", "study-progress-rows.ts", "study-progress-snapshot.ts", "study-progress-update.ts",
+  for (const file of ["study.ts", "study-progress.ts", "study-progress-rows.ts", "study-progress-snapshot.ts", "study-progress-update.ts",
     "firmware-map.ts", "map-source.ts", "toml.ts"]) {
     copyFileSync(join(root, "tools", file), join(tools, file));
   }

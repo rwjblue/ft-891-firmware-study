@@ -11,10 +11,15 @@ MISE_AUTO_INSTALL=false mise run test-node
 
 The [root package](../package.json) owns the tools and the `site` workspace. `setup` (also available as `setup-node`) runs `npm ci` with lifecycle scripts disabled. It needs network access on a cold cache. Repeat it after a [lockfile](../package-lock.json) change. There is no separate site install.
 
-`test-node` first runs `test-site` to type-check the site, test staging and emit `site/.check` with WASM. It then type-checks and runs `tests/**/*.test.ts` directly on Node 24. Study command tests check public inputs and synthetic fixtures, and record argv for routes that still use Python. The [site input checks](../tests/site-input-reference.ts) use separate parsers from the build. The complete `test-node` task needs no Python interpreter. The full [offline check](../CONTRIBUTING.md#setup) still runs the separate Python suite. None of these tests installs packages.
+`test-node` first runs `test-site` to type-check the site, test staging and emit `site/.check` with WASM. It then type-checks and runs `tests/**/*.test.ts` directly on Node 24. Study command tests check public inputs and synthetic fixtures, including help, routing and errors without Python on `PATH`. The [site input checks](../tests/site-input-reference.ts) use separate parsers from the build. The complete `test-node` task needs no Python interpreter. The full [offline check](../CONTRIBUTING.md#setup) still runs the separate Python suite. None of these tests installs packages.
 
-All [`mise run study dsp`](study-dsp.ts) actions run offline in Node after `setup`,
-with no Python fallback. The [boot-table reader](study-dsp-image.ts) checks the raw
+[`mise run study`](study.ts) uses Node for all nine commands, root help and errors.
+No command installs dependencies or falls back to Python. Root help and `fram-verify`
+need only Node; run `mise run setup` separately for the other commands. Help and
+usage diagnostics retain the plain `python -m ft891study` spelling for compatibility.
+The direct Python entry point remains available independently.
+
+The [`study dsp` boot-table reader](study-dsp-image.ts) checks the raw
 `.dat` fingerprint and reports metadata. Only `--decode` writes the flat 256 KiB
 L2 image to a new `0600` path outside Git/jj. The [`.cinit` audit](study-dsp-cinit.ts)
 also checks the decoded L2 fingerprint and exact initialized RAM extents.

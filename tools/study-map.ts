@@ -1,9 +1,9 @@
 import { resolve } from "node:path";
 import { columns, coverage, evidence, loadMaps } from "./firmware-map.ts";
 import { quoted } from "./map-source.ts";
+import { checkStudyExtras, reportStudyError, StudyUsageError, studyProgram } from "./study.ts";
 
 const boards = ["MAIN", "PANEL", "DSP"];
-const program = "python -m ft891study";
 const boardFlag = `--board {${boards.join(",")}}`;
 const evidenceFlag = `--evidence {${evidence.join(",")}}`;
 
@@ -25,7 +25,7 @@ function wrap(prefix: string, parts: string[]): string {
 }
 
 function usage(): string {
-  return wrap(`usage: ${program} map`, ["[-h]", `[${boardFlag}]`, `[${evidenceFlag} |`, "--coverage]"]);
+  return wrap(`usage: ${studyProgram} map`, ["[-h]", `[${boardFlag}]`, `[${evidenceFlag} |`, "--coverage]"]);
 }
 
 function help(): string {
@@ -41,15 +41,13 @@ ${wrap("  --coverage           ", "summarize evidence counts and non-erased flas
 `;
 }
 
-class UsageError extends Error {}
-
 interface Options {
   board?: string;
   evidence?: string;
   coverage: boolean;
 }
 
-function parseOptions(args: string[]): Options | undefined {
+function parseOptions(args: string[], rootExtras: readonly string[]): Options | undefined {
   const options: Options = { coverage: false };
   const unknown: string[] = [];
   const flags = ["--help", "--board", "--evidence", "--coverage"];
@@ -62,7 +60,7 @@ function parseOptions(args: string[]): Options | undefined {
     const [key, value] = arg.split(/=(.*)/s);
     const matches = key.startsWith("--") ? flags.filter(name => name.startsWith(key)) : [];
     if (matches.length > 1) {
-      throw new UsageError(`${usage()}\n${program} map: error: ambiguous option: ${arg} could match ${matches.join(", ")}`);
+      throw new StudyUsageError(`${usage()}\n${studyProgram} map: error: ambiguous option: ${arg} could match ${matches.join(", ")}`);
     }
     const flag = key.startsWith("-h") ? "--help" : matches[0];
     if (!flag) {
@@ -71,7 +69,7 @@ function parseOptions(args: string[]): Options | undefined {
     }
     const name = flag === "--help" ? "-h/--help" : flag;
     function invalid(message: string): never {
-      throw new UsageError(`${usage()}\n${program} map: error: argument ${name}: ${message}`);
+      throw new StudyUsageError(`${usage()}\n${studyProgram} map: error: argument ${name}: ${message}`);
     }
     if (flag === "--help" || flag === "--coverage") {
       if (value !== undefined) invalid(`ignored explicit argument ${quoted(value)}`);
@@ -93,11 +91,7 @@ function parseOptions(args: string[]): Options | undefined {
       options.evidence = choice;
     }
   }
-  if (unknown.length) {
-    const commands = "{fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...";
-    const top = wrap(`usage: ${program}`, ["[-h]", commands]);
-    throw new UsageError(`${top}\n${program}: error: unrecognized arguments: ${unknown.join(" ")}`);
-  }
+  checkStudyExtras(rootExtras, unknown);
   return options;
 }
 
@@ -132,17 +126,13 @@ function report(options: Options): string {
   return lines.length ? lines.join("\n") + "\n" : "";
 }
 
-if (import.meta.main) {
+export function runStudyMap(args: string[], rootExtras: readonly string[] = []): void {
   try {
-    const options = parseOptions(process.argv.slice(2));
+    const options = parseOptions(args, rootExtras);
     process.stdout.write(options ? report(options) : help());
   } catch (error) {
-    if (error instanceof UsageError) {
-      console.error(error.message);
-      process.exitCode = 2;
-    } else {
-      console.error(`study: ${error instanceof Error ? error.message : error}`);
-      process.exitCode = 1;
-    }
+    reportStudyError(error);
   }
 }
+
+if (import.meta.main) runStudyMap(process.argv.slice(2));

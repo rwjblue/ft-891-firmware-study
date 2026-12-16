@@ -80,6 +80,7 @@ describe("classifySimScope", () => {
     for (const path of [
       "data/map/DSP-02-05/rx.tsv",
       "data/stock-2022-12.toml",
+      "tools/study.ts",
       "tools/study-dsp.ts",
       "tools/study-dsp-image.ts",
       "tools/private-output.ts",

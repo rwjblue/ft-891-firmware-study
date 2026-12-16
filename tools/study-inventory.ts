@@ -3,14 +3,11 @@ import { getSystemErrorMessage } from "node:util";
 import { loadStockProfile } from "./firmware-map.ts";
 import { quoted } from "./map-source.ts";
 import { readStockInventory } from "./stock-zip.ts";
+import { checkStudyExtras, reportStudyError, StudyUsageError, studyProgram } from "./study.ts";
 
-const program = "python -m ft891study";
-const command = `${program} inventory`;
-const commands = "{fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...";
+const command = `${studyProgram} inventory`;
 const columns = Number(process.env.COLUMNS);
 const width = (Number.isInteger(columns) && columns > 0 ? columns : process.stdout.columns || 80) - 2;
-
-class UsageError extends Error {}
 
 function usage(prog: string, positional: string): string {
   const prefix = `usage: ${prog}`;
@@ -41,7 +38,7 @@ function help(): string {
   return `${usage(command, "zip")}\n\npositional arguments:\n  zip\n\noptions:\n${detail.join("\n")}\n`;
 }
 
-function parse(args: string[]): string | undefined {
+function parse(args: string[], rootExtras: readonly string[]): string | undefined {
   let zip: string | undefined;
   let literal = false;
   let pathIndex = -1;
@@ -61,7 +58,7 @@ function parse(args: string[]): string | undefined {
           ? tail.startsWith("=") ? tail.slice(1) : tail.startsWith("-") ? tail : undefined
           : value;
         if (explicit !== undefined) {
-          throw new UsageError(`${usage(command, "zip")}\n${command}: error: argument -h/--help: ignored explicit argument ${quoted(explicit)}`);
+          throw new StudyUsageError(`${usage(command, "zip")}\n${command}: error: argument -h/--help: ignored explicit argument ${quoted(explicit)}`);
         }
         return;
       }
@@ -75,8 +72,8 @@ function parse(args: string[]): string | undefined {
       pathIndex = i;
     } else unknown.push(arg);
   }
-  if (zip === undefined) throw new UsageError(`${usage(command, "zip")}\n${command}: error: the following arguments are required: zip`);
-  if (unknown.length) throw new UsageError(`${usage(program, commands)}\n${program}: error: unrecognized arguments: ${unknown.join(" ")}`);
+  if (zip === undefined) throw new StudyUsageError(`${usage(command, "zip")}\n${command}: error: the following arguments are required: zip`);
+  checkStudyExtras(rootExtras, unknown);
   // Match pathlib without collapsing '..' across symlinks.
   const root = zip.startsWith("//") && !zip.startsWith("///") ? "//" : zip.startsWith("/") ? "/" : "";
   return (root + zip.split("/").filter(part => part && part !== ".").join("/")) || ".";
@@ -93,9 +90,9 @@ function diagnostic(error: unknown): string {
   return error.message;
 }
 
-if (import.meta.main) {
+export async function runStudyInventory(args: string[], rootExtras: readonly string[] = []): Promise<void> {
   try {
-    const zip = parse(process.argv.slice(2));
+    const zip = parse(args, rootExtras);
     if (zip === undefined) process.stdout.write(help());
     else {
       const rows = await readStockInventory(zip, loadStockProfile(resolve(import.meta.dirname, "..")));
@@ -103,12 +100,8 @@ if (import.meta.main) {
       if (!rows.every(row => row.matches)) process.exitCode = 1;
     }
   } catch (error) {
-    if (error instanceof UsageError) {
-      console.error(error.message);
-      process.exitCode = 2;
-    } else {
-      console.error(`study: ${diagnostic(error)}`);
-      process.exitCode = 1;
-    }
+    reportStudyError(error, diagnostic);
   }
 }
+
+if (import.meta.main) await runStudyInventory(process.argv.slice(2));

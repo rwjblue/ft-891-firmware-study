@@ -5,6 +5,7 @@ import { delimiter } from "node:path";
 import { getSystemErrorMessage } from "node:util";
 import { quoted } from "./map-source.ts";
 import { readStockMain } from "./stock-main.ts";
+import { checkStudyExtras, reportStudyError, StudyUsageError, studyProgram } from "./study.ts";
 
 const widthCount = 17;
 const cwWords = 0x1f59e;
@@ -29,13 +30,9 @@ export function widthReadings(image: Buffer): { bias: number; widths: number[]; 
   return { bias, widths, normal, narrow };
 }
 
-const program = "python -m ft891study";
-const command = `${program} cw-width`;
-const commands = "{fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...";
+const command = `${studyProgram} cw-width`;
 const columns = Number(process.env.COLUMNS);
 const width = (Number.isInteger(columns) && columns > 0 ? columns : process.stdout.columns || 80) - 2;
-
-class UsageError extends Error {}
 
 function usage(prog: string, options: string[], positional: string): string {
   const prefix = `usage: ${prog}`;
@@ -82,14 +79,14 @@ function help(): string {
     `${entry("--assembly", "also show the selector and index helper using h8300-elf-objdump")}\n`;
 }
 
-function parse(args: string[]): { main: string; assembly: boolean } | undefined {
+function parse(args: string[], rootExtras: readonly string[]): { main: string; assembly: boolean } | undefined {
   const extra: string[] = [];
   let main: string | undefined;
   let mainIndex = -1;
   let assembly = false;
   let literal = false;
   const invalid = (message: string): never => {
-    throw new UsageError(`${syntax()}\n${command}: error: ${message}`);
+    throw new StudyUsageError(`${syntax()}\n${command}: error: ${message}`);
   };
 
   for (const [i, arg] of args.entries()) {
@@ -125,9 +122,7 @@ function parse(args: string[]): { main: string; assembly: boolean } | undefined 
   }
 
   if (main === undefined) return invalid("the following arguments are required: main");
-  if (extra.length) {
-    throw new UsageError(`${usage(program, ["[-h]"], commands)}\n${program}: error: unrecognized arguments: ${extra.join(" ")}`);
-  }
+  checkStudyExtras(rootExtras, extra);
   // Match pathlib's lexical spelling without normalizing '..' across symlinks.
   const root = main.startsWith("//") && !main.startsWith("///") ? "//" : main.startsWith("/") ? "/" : "";
   main = (root + main.split("/").filter(part => part && part !== ".").join("/")) || ".";
@@ -181,8 +176,8 @@ function showAssembly(main: string): void {
   }
 }
 
-async function run(args: string[]): Promise<void> {
-  const options = parse(args);
+async function run(args: string[], rootExtras: readonly string[]): Promise<void> {
+  const options = parse(args, rootExtras);
   if (!options) {
     process.stdout.write(help());
     return;
@@ -206,16 +201,12 @@ async function run(args: string[]): Promise<void> {
   if (options.assembly) showAssembly(options.main);
 }
 
-if (import.meta.main) {
+export async function runStudyCwWidth(args: string[], rootExtras: readonly string[] = []): Promise<void> {
   try {
-    await run(process.argv.slice(2));
+    await run(args, rootExtras);
   } catch (error) {
-    if (error instanceof UsageError) {
-      console.error(error.message);
-      process.exitCode = 2;
-    } else {
-      console.error(`study: ${diagnostic(error)}`);
-      process.exitCode = 1;
-    }
+    reportStudyError(error, diagnostic);
   }
 }
+
+if (import.meta.main) await runStudyCwWidth(process.argv.slice(2));

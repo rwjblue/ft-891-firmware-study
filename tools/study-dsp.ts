@@ -1,14 +1,11 @@
 import { getSystemErrorMessage } from "node:util";
 import { quoted } from "./map-source.ts";
 import { summarizeStockDsp } from "./study-dsp-image.ts";
+import { checkStudyExtras, reportStudyError, StudyUsageError, studyProgram } from "./study.ts";
 
-const program = "python -m ft891study";
-const command = `${program} dsp`;
-const commands = "{fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...";
+const command = `${studyProgram} dsp`;
 const columns = Number(process.env.COLUMNS);
 const width = (Number.isInteger(columns) && columns > 0 ? columns : process.stdout.columns || 80) - 2;
-
-class UsageError extends Error {}
 
 function usage(prog: string, options: string[], positional: string): string {
   const prefix = `usage: ${prog}`;
@@ -71,14 +68,14 @@ function inputPath(value: string): string {
 
 type Selection = { flag: "--audit-cinit" } | { flag: Exclude<Action, "--audit-cinit">; path: string };
 
-function parse(args: string[]): { dat: string; selection?: Selection } | undefined {
+function parse(args: string[], rootExtras: readonly string[]): { dat: string; selection?: Selection } | undefined {
   const extra: string[] = [];
   let dat: string | undefined;
   let datIndex = -1;
   let selection: Selection | undefined;
   let literal = false;
   const invalid = (message: string): never => {
-    throw new UsageError(`${syntax()}\n${command}: error: ${message}`);
+    throw new StudyUsageError(`${syntax()}\n${command}: error: ${message}`);
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -119,9 +116,7 @@ function parse(args: string[]): { dat: string; selection?: Selection } | undefin
   }
 
   if (dat === undefined) return invalid("the following arguments are required: dat");
-  if (extra.length) {
-    throw new UsageError(`${usage(program, ["[-h]"], commands)}\n${program}: error: unrecognized arguments: ${extra.join(" ")}`);
-  }
+  checkStudyExtras(rootExtras, extra);
   return { dat, selection };
 }
 
@@ -138,8 +133,8 @@ function diagnostic(error: unknown, filename?: string): string {
   return error.message;
 }
 
-async function run(args: string[]): Promise<void> {
-  const options = parse(args);
+async function run(args: string[], rootExtras: readonly string[]): Promise<void> {
+  const options = parse(args, rootExtras);
   if (!options) {
     process.stdout.write(help());
     return;
@@ -165,16 +160,12 @@ async function run(args: string[]): Promise<void> {
   }
 }
 
-if (import.meta.main) {
+export async function runStudyDsp(args: string[], rootExtras: readonly string[] = []): Promise<void> {
   try {
-    await run(process.argv.slice(2));
+    await run(args, rootExtras);
   } catch (error) {
-    if (error instanceof UsageError) {
-      console.error(error.message);
-      process.exitCode = 2;
-    } else {
-      console.error(`study: ${diagnostic(error)}`);
-      process.exitCode = 1;
-    }
+    reportStudyError(error, diagnostic);
   }
 }
+
+if (import.meta.main) await runStudyDsp(process.argv.slice(2));

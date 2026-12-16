@@ -30,8 +30,9 @@ const DSP_EXEMPT_PATTERNS: readonly RegExp[] = [
   /^data\/mods\//,
   /^data\/(?:891flash|patches)-web\.toml$/,
   /^tsconfig\.json$/,
-  // DSP shards run study dsp --decode. Its eager imports and npm setup are shared with Native & WASM.
-  /^tools\/(?!(?:ci-sim-scope|study-dsp(?:-image)?|private-output|firmware-map|map-source|toml)\.ts$)[^/]+\.ts$/,
+  // DSP shards run study dsp --decode. The dispatcher and boot decoder are shared with Native & WASM;
+  // other commands and the audit/model modules are loaded only when selected.
+  /^tools\/(?!(?:ci-sim-scope|study(?:-dsp(?:-image)?)?|private-output|firmware-map|map-source|toml)\.ts$)[^/]+\.ts$/,
 ];
 
 const NATIVE_EXEMPT_PATTERNS: readonly RegExp[] = [

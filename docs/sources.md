@@ -66,6 +66,10 @@ MAIN and PANEL have the same length. Use the decoded SHA-256 values in [the prof
 
 ### Which commands accept which inputs
 
+`mise run study --help` lists the offline Node commands. Help and `fram-verify`
+need no npm setup; run `mise run setup` once before using the other actions.
+The task does not invoke Python, even on errors.
+
 | Command | Input required | Notes |
 | --- | --- | --- |
 | `mise run check`, `test`, `test-c`, `test-ghidra`, `test-patch`, `test-panel-splash`, `study map`, `study progress` | **None** | Fully offline using checked-in tables and synthetic fixtures. |

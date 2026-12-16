@@ -2,18 +2,16 @@ import { hash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readSync, statSync, type BigIntStats } from "node:fs";
 import { getSystemErrorMessage } from "node:util";
 import { quoted } from "./map-source.ts";
+import { checkStudyExtras, reportStudyError, StudyUsageError, studyProgram } from "./study.ts";
 
 const { FRAM_SIZE, verifyFramDump }: {
   FRAM_SIZE: number;
   verifyFramDump(bytes: Uint8Array): Promise<{ size: number; sha256: string; arenaUsedBytes: number; arenaSize: number }>;
 } = await import(new URL("../site/web/fram_backup.js", import.meta.url).href);
 
-const program = "python -m ft891study";
-const command = `${program} fram-verify`;
+const command = `${studyProgram} fram-verify`;
 const columns = Number(process.env.COLUMNS);
 const width = (Number.isInteger(columns) && columns > 0 ? columns : process.stdout.columns || 80) - 2;
-
-class UsageError extends Error {}
 
 function wrap(parts: string[], indent: string, limit: number): string[] {
   const lines: string[] = [];
@@ -59,7 +57,7 @@ function capturePath(arg: string): string {
 
 type CapturePaths = [first: string, second?: string];
 
-function parseArgs(args: string[]): CapturePaths | undefined {
+function parseArgs(args: string[], rootExtras: readonly string[]): CapturePaths | undefined {
   const files: string[] = [];
   const unknown: string[] = [];
   let literal = false;
@@ -80,7 +78,7 @@ function parseArgs(args: string[]): CapturePaths | undefined {
           explicit = tail.startsWith("=") ? tail.slice(1) : tail.startsWith("-") ? tail : undefined;
         }
         if (explicit !== undefined) {
-          throw new UsageError(`${framUsage()}\n${command}: error: argument -h/--help: ignored explicit argument ${quoted(explicit)}`);
+          throw new StudyUsageError(`${framUsage()}\n${command}: error: argument -h/--help: ignored explicit argument ${quoted(explicit)}`);
         }
         return;
       }
@@ -97,12 +95,9 @@ function parseArgs(args: string[]): CapturePaths | undefined {
     }
   }
   if (!files.length) {
-    throw new UsageError(`${framUsage()}\n${command}: error: the following arguments are required: first`);
+    throw new StudyUsageError(`${framUsage()}\n${command}: error: the following arguments are required: first`);
   }
-  if (unknown.length) {
-    const top = usage(program, ["{fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ..."]);
-    throw new UsageError(`${top}\n${program}: error: unrecognized arguments: ${unknown.join(" ")}`);
-  }
+  checkStudyExtras(rootExtras, unknown);
   return [files[0], files[1]];
 }
 
@@ -175,17 +170,13 @@ function diagnostic(error: unknown): string {
   return error.message;
 }
 
-if (import.meta.main) {
+export async function runStudyFramVerify(args: string[], rootExtras: readonly string[] = []): Promise<void> {
   try {
-    const files = parseArgs(process.argv.slice(2));
+    const files = parseArgs(args, rootExtras);
     process.stdout.write(files ? await report(files) : help());
   } catch (error) {
-    if (error instanceof UsageError) {
-      console.error(error.message);
-      process.exitCode = 2;
-    } else {
-      console.error(`study: ${diagnostic(error)}`);
-      process.exitCode = 1;
-    }
+    reportStudyError(error, diagnostic);
   }
 }
+
+if (import.meta.main) await runStudyFramVerify(process.argv.slice(2));
