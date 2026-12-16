@@ -36,12 +36,12 @@ assert.equal(parseModsPageQuery("", "#mod-" + old).modalModId, old);
 for (const [code, expected] of [
   ["0CC-000010", [old]], // bit 5
   ["0CC-000200", [current]], // bit 11
-  ["0CC-HG0000", ["voltmeter", "bandupdown", "modekeys", old]], // frozen 3
-  ["0CC-JG0000", named], // frozen 5
+  ["0CC-00001K", ["voltmeter", "bandupdown", "modekeys", old]],
+  ["0CC-00001H", named],
 ]) {
   const decoded = decodeBuildCode(code);
   assert.deepEqual(decoded.modIds, expected);
-  assert.equal(encodeBuildCode({ date: decoded.date, modIds: expected, forceVersion: decoded.version }).code, code);
+  assert.equal(encodeBuildCode({ date: decoded.date, modIds: expected }).code, code);
   const query = catalogSelectionQuery(expected);
   assert.deepEqual([...parseModsPageQuery(query).selectedIds], expected);
   assert.equal(search(buildShareUrl("https://example.org/flash.html", { modIds: expected })), "?" + query);

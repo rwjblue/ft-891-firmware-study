@@ -713,7 +713,6 @@ export function isRecommendedSelection(ids) {
 export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "recommended",
-    presetCode: 8,
     name: "FT-891 Open Firmware (Recommended)",
     shortLabel: "Recommended",
     badge: "Recommended",
@@ -722,7 +721,6 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "recommended-modekeys",
-    presetCode: 9,
     name: "Recommended (Per-Mode Soft Keys)",
     shortLabel: "Recommended · Per-Mode",
     badge: "Alternative",
@@ -731,7 +729,6 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "franco-proven",
-    presetCode: 5,
     name: "Individually radio-tested mods",
     shortLabel: "Radio-tested mods",
     badge: "Tested individually",
@@ -744,7 +741,6 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "rwjblue-suite",
-    presetCode: 4,
     name: "Bundled simulator mods",
     shortLabel: "Bundled mods",
     badge: "Bundled patches",

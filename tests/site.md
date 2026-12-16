@@ -67,6 +67,7 @@ init=$(mktemp)
 printf '%s\n' 'Object.defineProperty(navigator, "serial", {configurable:true, value:Object.assign(new EventTarget(), {requestPort(){throw Error("Unexpected port request")}})});' > "$init"
 ab --init-script "$init" open "$base/flash.html"
 ab eval --stdin < tests/site_browser.js
+ab eval --stdin < tests/build_code_browser.js
 ab open "$base/mods.html"
 ab eval --stdin < tests/mods_browser.js
 ab open "$base/mods.html"

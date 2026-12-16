@@ -12,164 +12,10 @@ import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js
 import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
 
-/**
- * Immutable append-only registry of historical v2 preset snapshots (codes 1..15).
- * NEVER mutate an assigned presetCode's patchIds — previously flashed v2 build
- * codes decode against these exact historical snapshots. When a UI preset
- * changes in catalog.js, append a new presetCode (10..15) here instead.
- */
-export const FROZEN_V2_PRESETS = Object.freeze([
-  Object.freeze({
-    id: "recommended",
-    presetCode: 1,
-    patchIds: Object.freeze([
-      "voltmeter",
-      "bandupdown",
-      "quickdial_fine",
-      "key-bus",
-      "menu-favorites",
-      "softkey-pages",
-      "idle-multi",
-      "profiles",
-      "quick-tune",
-      "atas-tune",
-      "dual-tx-meter",
-      "band-filters",
-      "data-wide-default",
-    ]),
-  }),
-  Object.freeze({
-    id: "recommended-modekeys",
-    presetCode: 2,
-    patchIds: Object.freeze([
-      "voltmeter",
-      "bandupdown",
-      "quickdial_fine",
-      "modekeys",
-      "key-bus",
-      "menu-favorites",
-      "idle-multi",
-      "profiles",
-      "quick-tune",
-      "atas-tune",
-      "dual-tx-meter",
-      "band-filters",
-      "data-wide-default",
-    ]),
-  }),
-  Object.freeze({
-    id: "franco-proven",
-    presetCode: 3,
-    patchIds: Object.freeze([
-      "voltmeter",
-      "bandupdown",
-      "modekeys",
-      "ifshift_preserve",
-    ]),
-  }),
-  Object.freeze({
-    id: "rwjblue-suite",
-    presetCode: 4,
-    patchIds: Object.freeze([
-      "key-bus",
-      "menu-favorites",
-      "softkey-pages",
-      "idle-multi",
-      "profiles",
-      "quick-tune",
-      "atas-tune",
-      "dual-tx-meter",
-      "band-filters",
-      "data-wide-default",
-    ]),
-  }),
-  Object.freeze({
-    id: "franco-proven",
-    presetCode: 5,
-    patchIds: Object.freeze(["voltmeter", "modekeys", "ifshift_preserve"]),
-  }),
-  Object.freeze({
-    id: "recommended",
-    presetCode: 6,
-    patchIds: Object.freeze([
-      "voltmeter",
-      "bandupdown",
-      "quickdial_fine",
-      "key-bus",
-      "menu-favorites",
-      "idle-multi",
-      "dual-tx-meter",
-      "band-filters",
-      "softkey-pages",
-      "profiles",
-      "data-wide-default",
-      "quick-tune",
-    ]),
-  }),
-  Object.freeze({
-    id: "recommended-modekeys",
-    presetCode: 7,
-    patchIds: Object.freeze([
-      "voltmeter",
-      "bandupdown",
-      "quickdial_fine",
-      "modekeys",
-      "key-bus",
-      "menu-favorites",
-      "idle-multi",
-      "dual-tx-meter",
-      "band-filters",
-      "profiles",
-      "data-wide-default",
-      "quick-tune",
-    ]),
-  }),
-  Object.freeze({
-    id: "recommended",
-    presetCode: 8,
-    patchIds: Object.freeze([
-      "voltmeter",
-      "bandupdown",
-      "quickdial_fine",
-      "key-bus",
-      "menu-favorites",
-      "idle-multi",
-      "dual-tx-meter",
-      "band-filters",
-      "softkey-pages",
-      "profiles",
-      "data-wide-default",
-      "quick-tune",
-      "mode-select",
-    ]),
-  }),
-  Object.freeze({
-    id: "recommended-modekeys",
-    presetCode: 9,
-    patchIds: Object.freeze([
-      "voltmeter",
-      "bandupdown",
-      "quickdial_fine",
-      "modekeys",
-      "key-bus",
-      "menu-favorites",
-      "idle-multi",
-      "dual-tx-meter",
-      "band-filters",
-      "profiles",
-      "data-wide-default",
-      "quick-tune",
-      "mode-select",
-    ]),
-  }),
-]);
-
 export const CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const BUILD_DATE_EPOCH_YEAR = 2026;
 export const BUILD_DATE_MAX_YEAR = 2089;
 export const V1_MAX_BIT_INDEX = 27; // 28 flat catalog mod slots (0..27)
-export const V2_MAX_BIT_INDEX = 62; // 63 catalog mod slots (0..62; encoded 1..63)
-export const V2_MAX_DELTAS = 4;
 
 const CROCKFORD_DECODE = (() => {
   const map = new Map();
@@ -284,7 +130,7 @@ function catalogIndexMaps(catalog = PATCH_CATALOG) {
   const byBit = new Map();
   for (const item of [...catalog, ...RETIRED_BUILD_MODS]) {
     if (byId.has(item.id)) throw new Error(`Duplicate catalog mod ID "${item.id}"`);
-    if (!Number.isInteger(item.bitIndex) || item.bitIndex < 0 || item.bitIndex > V2_MAX_BIT_INDEX) {
+    if (!Number.isSafeInteger(item.bitIndex) || item.bitIndex < 0) {
       throw new Error(`Catalog entry "${item.id}" has invalid bitIndex ${item.bitIndex}`);
     }
     if (byBit.has(item.bitIndex)) {
@@ -298,32 +144,16 @@ function catalogIndexMaps(catalog = PATCH_CATALOG) {
   return { byId, byBit };
 }
 
-function presetCodeMaps(presets = FROZEN_V2_PRESETS) {
-  const byCode = new Map([[0, { id: "stock", presetCode: 0, patchIds: [] }]]);
-  for (const preset of presets) {
-    if (Number.isInteger(preset.presetCode) && preset.presetCode >= 1 && preset.presetCode <= 15) {
-      byCode.set(preset.presetCode, preset);
-    }
-  }
-  return byCode;
-}
-
 /**
- * Encode a build into the 10-character Menu 18-01 MAIN code (DDD-MMMMMM)
- * and optional 15-character 0x71 Version Info code (DDD-MMMMMM+SSSS).
- *
- * Automatically selects v1 (flat 28-mod bitmask) when all selected catalog
- * mods fit bitIndex 0..27, or v2 (Preset + up to 4 XOR deltas across 63 mods)
- * when any mod uses bitIndex 28..62 (or when forceVersion === 2).
+ * Encode the v1 Menu 18-01 MAIN code (DDD-MMMMMM) and optional 0x71
+ * Version Info code (DDD-MMMMMM+SSSS). Do not omit unrepresentable mods.
  */
 export function encodeBuildCode({
   date,
   modIds = [],
   custom = false,
   commit = "",
-  forceVersion = null,
   catalog = PATCH_CATALOG,
-  presets = FROZEN_V2_PRESETS,
 }) {
   const dateCode = encodeBuildDate(date);
   const { byId } = catalogIndexMaps(catalog);
@@ -342,74 +172,19 @@ export function encodeBuildCode({
   }
   uniqueIds.sort((a, b) => byId.get(a).bitIndex - byId.get(b).bitIndex);
 
-  const maxBit = uniqueIds.reduce((mx, id) => Math.max(mx, byId.get(id).bitIndex), -1);
-  const useV2 =
-    forceVersion === 2 || (forceVersion === null && maxBit > V1_MAX_BIT_INDEX);
-
-  let payload = 0;
-  let version = 1;
-  let presetId = null;
-
-  if (!useV2) {
-    if (maxBit > V1_MAX_BIT_INDEX) {
-      throw new Error(
-        `Mod bitIndex ${maxBit} exceeds v1 capacity (0..${V1_MAX_BIT_INDEX}); use v2`
-      );
-    }
-    for (const id of uniqueIds) {
-      payload |= 1 << byId.get(id).bitIndex;
-    }
-    if (custom) {
-      payload |= 1 << 28;
-    }
-    // Bit 29 stays 0 for v1.
-  } else {
-    if (custom) {
-      throw new Error("v2 Preset+Delta build codes do not carry custom non-catalog patches");
-    }
-    const presetMap = presetCodeMaps(presets);
-    const wantedSet = new Set(uniqueIds);
-    let best = null;
-    for (const [pCode, preset] of presetMap.entries()) {
-      const baseSet = new Set((preset.patchIds || []).filter((id) => byId.has(id)));
-      const deltaBits = [];
-      for (const id of wantedSet) {
-        if (!baseSet.has(id)) deltaBits.push(byId.get(id).bitIndex + 1);
-      }
-      for (const id of baseSet) {
-        if (!wantedSet.has(id)) deltaBits.push(byId.get(id).bitIndex + 1);
-      }
-      if (deltaBits.length <= V2_MAX_DELTAS) {
-        deltaBits.sort((a, b) => a - b);
-        if (!best || deltaBits.length < best.deltaBits.length) {
-          best = { pCode, presetId: preset.id, deltaBits };
-        }
-      }
-    }
-    if (!best) {
-      throw new Error(
-        `Mod stack cannot be represented within v2 Preset ± ${V2_MAX_DELTAS} deltas; use CAT VS; or manifest JSON`
-      );
-    }
-    version = 2;
-    presetId = best.presetId;
-    // Bit 29 = 1 (v2+), bit 28 = 0 (Preset+Delta), bits 27..24 = presetCode, bits 23..0 = 4 x 6-bit slots.
-    const slots = [0, 0, 0, 0];
-    for (let i = 0; i < best.deltaBits.length; i++) {
-      slots[i] = best.deltaBits[i];
-    }
-    payload =
-      (1 << 29) |
-      ((best.pCode & 0x0f) << 24) |
-      ((slots[0] & 0x3f) << 18) |
-      ((slots[1] & 0x3f) << 12) |
-      ((slots[2] & 0x3f) << 6) |
-      (slots[3] & 0x3f);
+  const unsupported = uniqueIds.map(id => byId.get(id)).filter(mod => mod.bitIndex > V1_MAX_BIT_INDEX);
+  if (unsupported.length) {
+    const features = unsupported.map(mod => mod.shortName || mod.name || mod.id);
+    throw new Error(
+      `The short build code can’t represent these features: ${features.join(", ")}. ` +
+      "Open “Customize what’s included” and turn them off to prepare firmware."
+    );
   }
 
-  // Convert signed 32-bit JS bitwise result to unsigned integer before encoding.
-  const unsignedPayload = payload >>> 0;
-  const modCode = encodeCrockford(unsignedPayload, 6);
+  // Bit 29 must stay zero; bit 28 records the presence of custom patches.
+  let payload = custom ? 1 << 28 : 0;
+  for (const id of uniqueIds) payload |= 1 << byId.get(id).bitIndex;
+  const modCode = encodeCrockford(payload, 6);
   const code = `${dateCode}-${modCode}`;
 
   let commitSuffix = "";
@@ -425,11 +200,10 @@ export function encodeBuildCode({
   return {
     code,
     extendedCode,
-    version,
+    version: 1,
     date,
     modIds: uniqueIds,
     custom: Boolean(custom),
-    presetId,
     commitSuffix,
   };
 }
@@ -437,10 +211,7 @@ export function encodeBuildCode({
 /**
  * Decode a Menu 18-01 MAIN code (DDD-MMMMMM) or 0x71 code (DDD-MMMMMM+SSSS).
  */
-export function decodeBuildCode(
-  rawCode,
-  { catalog = PATCH_CATALOG, presets = FROZEN_V2_PRESETS } = {}
-) {
+export function decodeBuildCode(rawCode, { catalog = PATCH_CATALOG } = {}) {
   if (typeof rawCode !== "string" || !rawCode.trim()) {
     throw new Error("Enter a 10-character build code (e.g. 0CB-0K7M2P)");
   }
@@ -462,89 +233,24 @@ export function decodeBuildCode(
   }
 
   const date = decodeBuildDate(m[1]);
-  const payload = decodeCrockford(m[2]) >>> 0;
+  const payload = decodeCrockford(m[2]);
   const canonicalCode = `${encodeCrockford(decodeCrockford(m[1]), 3)}-${encodeCrockford(payload, 6)}`;
-
-  const { byId, byBit } = catalogIndexMaps(catalog);
-  const fmtBit = (payload >>> 29) & 1;
-
-  if (fmtBit === 0) {
-    const custom = ((payload >>> 28) & 1) === 1;
-    const modIds = [];
-    const unknownBits = [];
-    for (let bit = 0; bit <= V1_MAX_BIT_INDEX; bit++) {
-      if (((payload >>> bit) & 1) === 1) {
-        const entry = byBit.get(bit);
-        if (entry) modIds.push(entry.id);
-        else unknownBits.push(bit);
-      }
-    }
-    return {
-      version: 1,
-      date,
-      modIds,
-      unknownBits,
-      custom,
-      presetId: null,
-      commitSuffix,
-      canonicalCode,
-    };
+  if (payload >= 2 ** 29) {
+    throw new Error(`Unsupported build-code format in "${canonicalCode}"`);
   }
 
-  const subfmtBit = (payload >>> 28) & 1;
-  if (subfmtBit === 1) {
-    throw new Error(
-      `Newer build-code format (v3+) in "${canonicalCode}" — refresh the site to decode`
-    );
-  }
-
-  // v2 Preset + Delta
-  const pCode = (payload >>> 24) & 0x0f;
-  const presetMap = presetCodeMaps(presets);
-  const preset = presetMap.get(pCode);
-  if (!preset) {
-    throw new Error(
-      `Unknown v2 preset code ${pCode} in "${canonicalCode}" — refresh the site to decode`
-    );
-  }
-
-  const activeBits = new Set();
-  for (const id of preset.patchIds || []) {
-    if (byId.has(id)) activeBits.add(byId.get(id).bitIndex);
-  }
-
-  const slots = [
-    (payload >>> 18) & 0x3f,
-    (payload >>> 12) & 0x3f,
-    (payload >>> 6) & 0x3f,
-    payload & 0x3f,
-  ];
-  for (const slot of slots) {
-    if (slot === 0) continue;
-    const bit = slot - 1;
-    if (activeBits.has(bit)) activeBits.delete(bit);
-    else activeBits.add(bit);
-  }
-
-  const sortedBits = Array.from(activeBits).sort((a, b) => a - b);
+  const { byBit } = catalogIndexMaps(catalog);
+  const custom = ((payload >>> 28) & 1) === 1;
   const modIds = [];
   const unknownBits = [];
-  for (const bit of sortedBits) {
-    const entry = byBit.get(bit);
-    if (entry) modIds.push(entry.id);
-    else unknownBits.push(bit);
+  for (let bit = 0; bit <= V1_MAX_BIT_INDEX; bit++) {
+    if (((payload >>> bit) & 1) === 1) {
+      const entry = byBit.get(bit);
+      if (entry) modIds.push(entry.id);
+      else unknownBits.push(bit);
+    }
   }
-
-  return {
-    version: 2,
-    date,
-    modIds,
-    unknownBits,
-    custom: false,
-    presetId: preset.id,
-    commitSuffix,
-    canonicalCode,
-  };
+  return { version: 1, date, modIds, unknownBits, custom, commitSuffix, canonicalCode };
 }
 
 /**
@@ -616,12 +322,12 @@ export function parseVsReply(rawLine) {
   }
   const [date, commit, code, ...rest] = parts;
   encodeBuildDate(date);
+  const decoded = decodeBuildCode(code);
   const rawMods = rest.map((s) => s.trim()).filter(Boolean);
   const truncated = rawMods.includes("...");
   let custom = rawMods.includes("custom");
   let modIds = rawMods.filter((s) => s !== "custom" && s !== "...");
   if (truncated) {
-    const decoded = decodeBuildCode(code);
     modIds = decoded.modIds;
     custom = custom || Boolean(decoded.custom);
   }

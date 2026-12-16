@@ -24,9 +24,11 @@ assert.equal(parseVersionQuery("?port=foo"), null);
 for (const invalid of ["?code=invalid", "?code=", "?main=V01-10", "?panel=01-00;", "?code=0CB-000003&code=0CC-000QW3", "?main=01-10&main=01-11", "?dsp=01234567"]) {
   assert.throws(() => parseVersionQuery(invalid));
 }
-for (const invalid of ["", "?;", "?mods=unknown", "?preset=default", "?target=main", "https://example.org", "VS2026-12-11,abcdefg,bad,voltmeter;", "0CB-000003+xxxx"]) {
+for (const invalid of ["", "?;", "?mods=unknown", "?preset=default", "?target=main", "https://example.org", "VS2026-12-11,abcdefg,bad,voltmeter;", "VS2026-12-11,0000000,0CBGH0000,voltmeter;", "0CB-000003+xxxx", "0CBGH0000"]) {
   assert.throws(() => parseVersionInput(invalid));
 }
+
+assert.equal(decoderHref(parseVersionInput("VS1000003")), "./decoder.html?code=VS1-000003");
 
 const versions = { main: "01-10", panel: "01-01", dsp: "02-05" };
 const ver = { ...versions, raw: "private" };
@@ -104,18 +106,15 @@ for (const input of ["?mods=key-bus", "?mods=voltmeter,key-bus", "?code=0CB-0000
   assert.ok(parseFlashPageQuery(input).queryError);
 }
 
-// Compare the actual mod set with today's preset across code formats. A
-// historical "recommended" preset name by itself does not imply a match.
+// Compare the actual mod set with today's preset, not its historical name.
 const compare = input => compareRecommended(parseVersionInput(input).decoded);
 const match = { added: [], omitted: [] };
-for (const forceVersion of [1, 2]) {
-  const { code } = encodeBuildCode({ date: "2026-12-16", modIds: RECOMMENDED_PATCH_IDS, forceVersion });
-  assert.deepEqual(compare(code), match);
-}
-assert.deepEqual(compare("0CG-M20000"), match); // Recommended without internal key-bus
+const { code: recommendedCode } = encodeBuildCode({ date: "2026-12-16", modIds: RECOMMENDED_PATCH_IDS });
+assert.deepEqual(compare(recommendedCode), match);
+assert.deepEqual(compare("0CG-00HZR7"), match); // Recommended without internal key-bus
 assert.deepEqual(compare("0CG-80HZW7"), match); // custom files aren't catalog mods
-assert.deepEqual(compare("0CG-MG0000"), { added: ["Per-Mode Soft Keys"], omitted: ["2-Page Soft Keys"] });
-assert.deepEqual(compare("0CB-GH0000+F3CA"), {
+assert.deepEqual(compare("0CG-00HVWQ"), { added: ["Per-Mode Soft Keys"], omitted: ["2-Page Soft Keys"] });
+assert.deepEqual(compare("0CB-003ZWF+F3CA"), {
   added: ["WAIT Defer (opt-in)", "Smart ATAS Tune"], omitted: ["Mode & Sideband Select"],
 });
 const empty = compare("0CG-000000");

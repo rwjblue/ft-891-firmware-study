@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Fixed"
+summary = "If the current build code can’t represent a selected feature, Web Flasher tells you which feature to turn off before preparing firmware. Custom patch files stay visible and removable, even when there’s a selection error. A code with unknown mods no longer offers a recipe for just the recognized mods."
+mods = []

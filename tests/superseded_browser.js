@@ -67,7 +67,7 @@
     await load("./flash.html?code=0CC-000210", ".flash-mod-checkbox");
     check(!selection() && $("#stack-error-banner").textContent.includes("conflicts") &&
       !$("#build-code-display").textContent.includes("Stock"), "conflicting code is neither usable nor stock");
-    await load("./decoder.html?code=0CC-HG0000", "#decode-actions a");
+    await load("./decoder.html?code=0CC-00001K", "#decode-actions a");
     check($(".flash-decode-chips").textContent.includes("IF-SHIFT Preserve"), "installed chip");
     notice();
     const [flash, simulator] = [...doc().querySelectorAll("#decode-actions a")].map(a => a.href);
