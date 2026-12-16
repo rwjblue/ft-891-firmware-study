@@ -112,11 +112,13 @@ Run the fixture in both light and dark modes for each API state.
 
 The [route fixture](site_browser.js) checks layout at 1280, 390 and 320 px, compares requests to the document’s entry and import map, and tests local catalog reads against the index and served patches. MIME probes use HEAD, separately from the page’s own requests. Check the explicit nine- and ten-mod links independently from the Recommended button and the historical Simulator preset. `0CC-000QW3` includes Live Power MULTI, not Fine Quick Dial.
 
-The decoder and flasher fixtures also exercise synthetic v2 words against the
-published registry, full and truncated CAT replies, and a local manifest.
-Check that the decoder doesn't invent or share a build date and that the
-flasher still previews and emits only v1. The simulator fixture rejects
-raw code links even if they also specify a named selection.
+The decoder and flasher fixtures exercise v1 compatibility, current and
+historical v2 codes, full and truncated CAT replies, and local manifests.
+The Flash fixture prepares synthetic MAIN in memory and captures the binary,
+manifest and ZIP without saving any downloads. Check that the writer uses the
+current v2 distribution, stops before preparing on stale inputs, and keeps
+the actual date only in the export and CAT reply, not the shared URL. The
+simulator fixture rejects raw code links even with a named selection.
 
 For a warm-cache comparison, use **one** disposable origin for both generations. Serve two verified roots in turn (never overwrite the real inputs). Cache JS for ten minutes, navigate to fresh Flash markup without clearing the cache, and check the actual `catalog.js` query and bundled `?sha256=` requests. Exercise the loaded catalog’s `fetchCatalogPatchEntry` on a changed local patch, no stock files. Only matching responses should pass. In a test server, return the previous bytes to a new document, the new bytes to a stale document, then a corrupt response. Each must stop with a digest error and idle-reload guidance. Never clear backups.
 

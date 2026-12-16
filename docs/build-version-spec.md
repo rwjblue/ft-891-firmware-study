@@ -19,9 +19,9 @@ don’t establish stock firmware. Opening a report never connects to a radio.
 Load a manifest locally to compare exact patch evidence; the link doesn’t
 include it. Review the recipe in Web Flasher to choose files separately.
 
-**Format status:** The flasher currently emits v1, which identifies a build
-date and catalog selection. Readers also accept [v2](build-code-v2.md), which
-identifies a published distribution and selection instead. The unused
+**Format status:** The flasher emits [v2](build-code-v2.md), which
+identifies a published distribution and exact selection. Readers still accept
+v1, which identifies a build date and catalog selection. The unused
 four-toggle experiment is rejected. Neither code identifies uploaded file
 contents, installed bytes or PANEL capabilities. Rebuilding a link uses
 today's files and date; a v2 recipe from an older distribution can be read
@@ -90,8 +90,8 @@ inclusion revision greater than the code's revision count as later firmware
 changes. Date-only notes are not comparable, even if CAT or a local manifest
 provides the actual build date. V1 reports continue to compare note dates.
 
-Retain v1 decoding after switching writers. Until then, fail before preparing
-an unrepresentable v1 recipe rather than emitting an experimental code.
+Keep v1 decoding indefinitely. If a new recipe cannot be represented in v2,
+stop before preparing images; do not change the selection or fall back to v1.
 
 ## 2. Extended `0x71` Version Info code
 
@@ -116,8 +116,8 @@ Stock:    ?;
 Use the ten-character menu code without a suffix. The date is always the
 actual build date, not the publication date of a v2 distribution.
 The formatter accepts up to seven commit characters and uses `0000000`
-when none is supplied. The [web builder](../site/web/flash_ui.js) currently
-emits v1 without a commit; don't require a `+SSSS` suffix
+when none is supplied. The [web builder](../site/web/flash_ui.js) emits v2
+without a commit; don't require a `+SSSS` suffix
 or mistake zeros for a revision. See [the formatter and slot writer](../site/web/build_id.js).
 
 If non-catalog patches were included, `,custom` is appended to the mod list.
@@ -178,7 +178,9 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 The retired registry keeps old codes legible in the decoder. A recipe containing
 any retired mod cannot be rebuilt from its code.
 
-While emitting v1, stop before assigning bit 28. For a new v1 mod:
+Keep this legacy registry append-only. Bits 28 and 29 of every v1 word stay
+reserved; new selections outside the v1 mask are represented by v2 only.
+When adding a new catalog mod:
 1. Assign `bitIndex` one greater than the highest reserved or active index and set today's `addedDate` in `site/web/catalog.js`.
 2. Add the row to the registry table above and to the golden immutability map in `site/web/test_wasm.mjs`.
 3. Add a [dated note](../CONTRIBUTING.md#changelog) with the exact ID in `mods`.

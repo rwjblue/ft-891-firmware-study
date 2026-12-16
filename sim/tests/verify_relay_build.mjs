@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { decodeBuildCode, encodeBuildCode, parseVsReply, spliceBuildVersionSlots } from "../../site/web/build_id.js";
+import { decodeBuildCode, encodeFirmwareBuildCode, parseVsReply, spliceBuildVersionSlots } from "../../site/web/build_id.js";
 import { GRID_PROVIDERS, PATCH_BY_ID, sharedProvidersFor } from "../../site/web/catalog.js";
+import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "../../site/web/firmware_distribution.js";
 import { computeFlashingPlan } from "../../site/web/flash_ui.js";
 import { applyPatchJsonStack, prepareFlashingImages, sha256Hex } from "../../site/web/patcher.js";
 import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
@@ -16,19 +17,20 @@ const web = new URL("../../site/web/", import.meta.url);
 const asset = name => fs.readFileSync(new URL(name, web));
 
 async function compare(stock, ids, community, custom = false) {
+  const distributionSnapshot = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
+  // A local upload of the same MAIN-only patch has no catalog selection.
+  const info = encodeFirmwareBuildCode({ date, modIds: custom ? [] : ids, custom, distributionSnapshot });
+  const { modIds } = info;
   const docs = [];
-  for (const id of ids) {
+  for (const id of custom ? ids : modIds) {
     const { source } = PATCH_BY_ID[id];
     const bytes = source.type === "local" ? asset(source.url) : fs.readFileSync(path.join(community, path.basename(source.url)));
     assert.equal(await sha256Hex(bytes), source.sha256, id);
     docs.push({ id, ...JSON.parse(bytes) });
   }
-  // Also exercise a local upload of the same MAIN-only patch, not a catalog selection.
-  const modIds = custom ? [] : ids;
-  const info = encodeBuildCode({ date, modIds, custom });
   const templateBytes = asset("patches/build-version.patch.json");
   const relayBytes = asset("patches/panel-relay.patch.json");
-  const buildVersion = { ...info, modIds, custom, templateBytes };
+  const buildVersion = { ...info, templateBytes };
   // The browser fetches internal providers by pinned relative URL. Keep this
   // offline comparison local and reject any unexpected request.
   const originalFetch = globalThis.fetch;
@@ -39,7 +41,7 @@ async function compare(stock, ids, community, custom = false) {
       assert.ok(provider, `Unexpected request: ${url}`);
       return new Response(asset(provider.source.url));
     };
-    prepared = await prepareFlashingImages(stock, docs, { buildVersion, relayBytes });
+    prepared = await prepareFlashingImages(stock, docs, { buildVersion, distributionSnapshot, relayBytes });
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -54,8 +56,8 @@ async function compare(stock, ids, community, custom = false) {
   assert.equal(await sha256Hex(main.bytes.slice(0x48000, 0x48102)),
     "13f34efba6dc084b6b441ca01e0666b63662700f66990f7f5ea3716f92c86af6");
 
-  // Reproduce the previous builder with the low-level applier. There is no
-  // production switch to omit the relay. Identity must match byte for byte.
+  // Use the low-level applier to omit only the relay; there is no production
+  // switch for this. Both sides embed the same current identity byte for byte.
   const providers = await sharedProvidersFor(custom ? [] : docs, id => JSON.parse(asset(`patches/${id}.patch.json`)));
   const before = await applyPatchJsonStack(stock.stockMain, stock.stockPanel,
     [...providers, ...docs, JSON.parse(templateBytes)]);
@@ -68,7 +70,13 @@ async function compare(stock, ids, community, custom = false) {
   assert.ok(Buffer.from(main.bytes).equals(expected), "unexpected MAIN delta");
   assert.ok(Buffer.from(panel.bytes).equals(before.panelBytes), "PANEL changed");
   assert.ok(Buffer.from(dsp.bytes).equals(stock.stockDsp), "DSP changed");
-  assert.deepEqual(parseVsReply(main.embeddedBuildVersion.vsReply).modIds, modIds);
+  const vs = parseVsReply(main.embeddedBuildVersion.vsReply, { lookupDistribution: lookupFirmwareDistribution });
+  assert.equal(vs.decoded.version, 2);
+  assert.equal(vs.decoded.revision, distributionSnapshot.revision);
+  assert.equal(vs.code, info.code);
+  assert.equal(vs.date, date);
+  assert.equal(vs.custom, custom);
+  assert.deepEqual(vs.modIds, modIds);
   console.log(`${date} ${info.code} MAIN ${await sha256Hex(before.mainBytes)} -> ${main.sha256} PANEL ${panel.sha256} DSP ${dsp.sha256}`);
   // Exercise the matched pair and the intermediate MAIN-first configuration.
   for (const [label, image, display] of [

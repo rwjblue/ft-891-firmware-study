@@ -4,7 +4,7 @@
  * Clean-room MIT implementation.
  */
 
-import { encodeBuildCode, spliceBuildVersionSlots } from "./build_id.js";
+import { encodeFirmwareBuildCode, spliceBuildVersionSlots } from "./build_id.js";
 import { sha256Hex } from "./sha256.js";
 import { GRID_PROVIDERS, PatchIntegrityError, retiredBuildMods, sharedProvidersFor } from "./catalog.js";
 
@@ -522,25 +522,27 @@ export function isAutomaticMainPatch(id) {
   return automaticPins.has(key) || GRID_PROVIDERS.some(p => p.id === key);
 }
 
-async function verifiedBuildTemplate(build, patches) {
-  if (!build?.code || !build.date || !(build.templateBytes instanceof Uint8Array)) {
-    throw new Error("Patched MAIN requires a build code, date and build-version template");
+function verifiedFirmwareBuildCode(build, patches, distributionSnapshot) {
+  if (!build?.code || !build.date) throw new Error("Patched firmware requires a build code and date");
+  const { date, modIds, commit } = build;
+  // The caller supplies pinned catalog files first, then the actual uploads.
+  // Shared providers and automatic patches never contribute to the custom flag.
+  const custom = patches.length > modIds.length;
+  const expected = encodeFirmwareBuildCode({ date, modIds, custom, commit, distributionSnapshot });
+  if (build.code !== expected.code || build.extendedCode !== expected.extendedCode || build.custom !== custom ||
+      build.distribution?.revision !== expected.distribution.revision ||
+      build.distribution?.snapshotSha256 !== expected.distribution.snapshotSha256 ||
+      expected.modIds.some((id, i) => id !== modIds[i] || id !== patches[i]?.id)) {
+    throw new Error("Firmware build code does not match the selected patches or current distribution");
   }
-  const { date, modIds = [], custom = false, commit } = build;
-  const expected = encodeBuildCode({ date, modIds, custom, commit });
-  if (
-    build.code !== expected.code ||
-    (build.extendedCode && build.extendedCode !== expected.extendedCode) ||
-    expected.modIds.length !== modIds.length ||
-    custom !== (patches.length > modIds.length) ||
-    modIds.some(id => !patches.some(p => p.id === id))
-  ) {
-    throw new Error("MAIN build code does not match the selected patches and date");
+  return { ...expected, commit };
+}
+
+async function verifiedBuildTemplate(templateBytes) {
+  if (!(templateBytes instanceof Uint8Array) || await sha256Hex(templateBytes) !== BUILD_VERSION_SHA256) {
+    throw new PatchIntegrityError("Missing or invalid build-version template: SHA-256 mismatch");
   }
-  if (await sha256Hex(build.templateBytes) !== BUILD_VERSION_SHA256) {
-    throw new PatchIntegrityError("Invalid build-version template: SHA-256 mismatch");
-  }
-  return JSON.parse(new TextDecoder().decode(build.templateBytes));
+  return JSON.parse(new TextDecoder().decode(templateBytes));
 }
 
 /**
@@ -548,14 +550,14 @@ async function verifiedBuildTemplate(build, patches) {
  * with exact base and final SHA-256 digests ready for 891flash's prepareImage().
  * Boards not targeted by the patch stack may be omitted (e.g. single-board stock
  * reinstall or single-board patch), while missing a board targeted by a patch throws.
- * MAIN patches require buildVersion (code, date, catalog modIds, custom flag
- * and the original templateBytes) and the pinned relayBytes. Neither automatic
- * component is a user patch or part of the recipe encoded in the build code.
+ * A coded build requires buildVersion and the current distributionSnapshot.
+ * MAIN patches also require the original templateBytes and pinned relayBytes;
+ * neither automatic patch is a user selection.
  */
 export async function prepareFlashingImages(
   { stockMain = null, stockPanel = null, stockDsp = null },
   patchObjects = [],
-  { buildVersion = null, relayBytes = null } = {}
+  { buildVersion = null, distributionSnapshot = null, relayBytes = null } = {}
 ) {
   // Keep target detection, validation and slot filling on the same snapshot
   // across async hashing, even if the caller has moved on to another stack.
@@ -571,9 +573,12 @@ export async function prepareFlashingImages(
     }
   }
 
+  const checkedBuild = selected.length && (buildVersion || distributionSnapshot)
+    ? verifiedFirmwareBuildCode(buildVersion, selected, distributionSnapshot) : null;
+
   // Include only pinned dependencies of catalog selections. Custom files
-  // cannot impersonate providers or turn a dependency into a build-code bit.
-  const catalog = selected.filter(p => buildVersion?.modIds?.includes(p.id));
+  // cannot impersonate providers or turn a dependency into a build-code choice.
+  const catalog = selected.slice(0, checkedBuild?.modIds.length ?? 0);
   const shared = await sharedProvidersFor(catalog);
   const validatedPatches = validatePatchStackMetadata([...shared, ...selected]);
   const patchIdsFor = board => validatedPatches
@@ -604,7 +609,8 @@ export async function prepareFlashingImages(
   let template = null;
   let panelRelay = null;
   if (mainPatches.length) {
-    template = await verifiedBuildTemplate(buildVersion, selected);
+    if (!checkedBuild) throw new Error("Patched MAIN requires a build code and date");
+    template = await verifiedBuildTemplate(buildVersion?.templateBytes);
     if (!relayBytes || await sha256Hex(relayBytes) !== PANEL_RELAY_SHA256) {
       throw new PatchIntegrityError("Patched MAIN requires the verified panel-relay patch (missing or SHA-256 mismatch)");
     }
@@ -627,7 +633,7 @@ export async function prepareFlashingImages(
       let embeddedBuildVersion = null;
       if (template) {
         embeddedBuildVersion = {
-          ...spliceBuildVersionSlots(stacked.mainBytes, buildVersion),
+          ...spliceBuildVersionSlots(stacked.mainBytes, checkedBuild),
           templateVersion: template.version,
           templateSha256: BUILD_VERSION_SHA256,
         };

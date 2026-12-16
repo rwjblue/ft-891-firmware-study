@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { publishedRevision } from "../tools/build-changelog-index.ts";
 import { buildGuides } from "../tools/build-web-guides.ts";
 import { loadManifest } from "../tools/fetch-web-flasher.ts";
-import { writeFirmwareDistributionModule } from "../tools/firmware-distribution.ts";
+import { verifyCurrentFirmwareDistribution, writeFirmwareDistributionModule } from "../tools/firmware-distribution.ts";
 import { assetPaths, assetRoot } from "../tools/site-contract.ts";
 import { moduleGraph, pages } from "../tools/sync-web-modules.ts";
 import { renderPresetData } from "./preset-data.ts";
@@ -57,7 +57,6 @@ function localNotes() {
 function build(notes?: string) {
   const source = notes ? ["--published-patches", resolve(notes)] : [];
   run("mise/tasks/build-wasm", ...force);
-  run("mise/tasks/build-mod-guides");
   if (notes) run("mise/tasks/fetch-web-flasher", ...force);
   run("mise/tasks/build-changelog-index", ...(notes ? source : ["--study-only"]));
 
@@ -92,12 +91,15 @@ checkDirectory("node_modules/astro");
 checkDirectory("sim");
 checkInputs("sim/wasm");
 checkInputs(web);
-clean(stage);
-clean(target);
 const notes = values["published-patches"];
 if (notes !== undefined && !notes.trim()) throw new Error("Expected a patches checkout");
+if (offline && notes) throw new Error("Offline checks must not use a patches checkout");
+// Distribution validation imports the browser modules, which need the generated guides.
+run("mise/tasks/build-mod-guides");
+await verifyCurrentFirmwareDistribution();
+clean(stage);
+clean(target);
 if (offline) {
-  if (notes) throw new Error("Offline checks must not use a patches checkout");
   build();
 } else {
   build(notes ?? localNotes());

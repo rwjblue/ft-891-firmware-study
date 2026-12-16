@@ -14,16 +14,16 @@ See [PANEL verification](panel-relay.md) and the open
 
 ## Compare the files, not just the code
 
-The relay has no selection bit. Two builds on the same day can display
-exactly the same [code](build-version-spec.md) and have different MAIN
-bytes. Keep the private ZIP. Both manifests record `boards.main.panelRelay`
-(version, SHA-256 of the public patch, source and evidence), alongside the
-filled identity and final image digest. Compare **both board hashes** before
-[continuing a pair](panel-relay.md#continuing-a-matched-pair). An older
-manifest without this field is not evidence about the running radio.
+The relay is automatic, not a selection. A [build code](build-version-spec.md)
+is not a file hash. Keep the private ZIP. Both manifest formats record
+`boards.main.panelRelay` (version, SHA-256 of the public patch, source and
+evidence) for a build that includes it, alongside the filled identity and
+final image digest. Compare **both board hashes** before [continuing a
+pair](panel-relay.md#continuing-a-matched-pair). An older manifest without
+this field is not evidence about the running radio.
 
 [Source at 6181e39b](https://github.com/rwjblue/ft-891-patches/tree/6181e39bb35fe8e1921e1c1263e499fb6c731498/patches/panel-relay)
-→ [public patch](../site/web/patches/panel-relay.patch.json) 0.1, SHA-256
+→ [original public patch](https://github.com/rwjblue/ft-891-firmware-study/blob/bde85e30/sim/web/patches/panel-relay.patch.json) 0.1, SHA-256
 `0494f2401e327fd75b14ab87aa080be7c3f3499f42e469434efc84c8049e611e`.
 The source's opt-in note describes the original experiment, not the web
 builder. The builder checks the entire document and the stock MAIN hash.
@@ -31,28 +31,37 @@ An unavailable or incorrect component, duplicate upload, incompatible
 allocation or overlapping write stops preparation. No fixed RAM or FRAM;
 the loop uses 516 stack bytes in update mode.
 
-## Reproduce the 2026-12-12 comparison
+## Run the offline comparison
 
-`cpu` evidence, not `bench`. Use this revision with
-[patches at 467c505b](https://github.com/rwjblue/ft-891-patches/commit/467c505bb2acb07269201b8bb6c10359c330606a)
-next door. `ZIP` is the private [December 2022 archive](../data/stock-2022-12.toml).
-`COMMUNITY` is a local directory with `ft891_voltmeter.patch.json` and
-`ft891_bandupdown.patch.json` from [the pinned tree](https://github.com/rwjblue/891flash/tree/ba55fc0d837a58267461cd355916c31a8c6f0bba/patches).
+`ZIP` is the private [December 2022 archive](../data/stock-2022-12.toml).
+`COMMUNITY` is an optional local directory with `ft891_voltmeter.patch.json`
+and `ft891_bandupdown.patch.json` from the [current 891flash pin](../data/891flash-web.toml).
+The check verifies the catalog digests. To verify the bundled patches against
+source, follow the [bundle check](build-version-spec.md#publishing-patch-notes-with-a-bundle).
 
 From a checkout with Node tools set up (`mise run setup`):
 
 ```sh
-mise run sync-web-patches --check
 mise run build-wasm
 mise run firmware-distribution --emit-module
 node sim/tests/verify_relay_build.mjs "$ZIP" "$COMMUNITY"
 ```
 
-The [check](../sim/tests/verify_relay_build.mjs) reconstructs the earlier
-builder offline and compares it with actual Web Flasher preparation. Both
-sides use the same date, no suffix and the same three filled identity
-fields. Only the four-byte hook at `0x26330` and 258-byte body at `0x48000`
-can differ. Without `COMMUNITY`, it checks stock and the MAIN-only mod.
+The [check](../sim/tests/verify_relay_build.mjs) compares a no-relay control
+with actual Web Flasher preparation. Both sides use the same v2 code from
+the current distribution, the same CAT date and no suffix. The control
+carries that same identity only to isolate the relay delta: the four-byte
+hook at `0x26330` and 258-byte body at `0x48000`. Without `COMMUNITY`, the
+check covers stock and the MAIN-only mod.
+
+### 2026-12-12 results (v1)
+
+`cpu` evidence, not `bench`. These hashes and totals are from the [original
+study revision](https://github.com/rwjblue/ft-891-firmware-study/commit/bde85e30)
+with [patches at 467c505b](https://github.com/rwjblue/ft-891-patches/commit/467c505bb2acb07269201b8bb6c10359c330606a)
+and the [891flash pin at ba55fc0d](https://github.com/rwjblue/891flash/tree/ba55fc0d837a58267461cd355916c31a8c6f0bba/patches).
+The v2 identity changes the MAIN bytes, so don't use the v1 hashes or totals
+as expected results for the current check.
 
 | MAIN 01-10 | SHA-256 before → after | Predicted total after |
 | --- | --- | --- |

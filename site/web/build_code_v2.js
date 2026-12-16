@@ -1,6 +1,8 @@
 // @ts-check
 import { recoverDistributionRecipe } from "./distribution_recipe.js";
 
+export const EMBEDDED_BUILD_CODE_FORMAT = "v2";
+
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const WORD_SHAPE = /^([0-9A-TV-Z]{10})(?:\+([0-9A-F]{4}))?$/i;
 const DATA_WIDTHS = [5, 5, 5, 4, 4, 5, 5, 5, 5];

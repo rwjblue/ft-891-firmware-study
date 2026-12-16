@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { recoverDistributionRecipe } from "../site/web/distribution_recipe.js";
+import { EMBEDDED_BUILD_CODE_FORMAT } from "../site/web/build_code_v2.js";
 
 const root = join(import.meta.dirname, "..");
 const web = join(root, "site/web");
@@ -56,7 +57,7 @@ const rules = {
   internal: "expand-after-conflicts; explicit-in-links-only-if-required",
   stackOrder: "shared-dependencies-first-depth-first, catalog-order, automatic-main-if-main-targeted",
   patchApplication: "891flash-json-stack-v1",
-  embeddedBuildCode: "v1",
+  embeddedBuildCode: EMBEDDED_BUILD_CODE_FORMAT,
 } as const;
 
 interface FirmwareInputs {
@@ -67,7 +68,7 @@ interface FirmwareInputs {
   automaticMain: string[];
   stock: DistributionInputs["stock"];
   buildVersionSlots: DistributionInputs["buildVersionSlots"];
-  rules: typeof rules;
+  rules: Omit<typeof rules, "embeddedBuildCode"> & { embeddedBuildCode: "v1" | "v2" };
   patches: Record<string, PatchIdentity>;
 }
 
@@ -303,12 +304,25 @@ export function renderFirmwareDistributionModule(repository = root) {
   const history = readDistributionHistory(repository);
   const { revision, snapshotSha256 } = history.at(-1)!;
   const recipes = history.map(({ revision, snapshotSha256, firmware }) => {
-    const { choices, catalog, presets, providers, automaticMain, patches } = firmware;
-    return { revision, snapshotSha256, firmware: { choices, catalog, presets, providers, automaticMain, patches } };
+    const { choices, catalog, presets, providers, automaticMain, patches, rules: { embeddedBuildCode } } = firmware;
+    return { revision, snapshotSha256, firmware: { choices, catalog, presets, providers, automaticMain, patches,
+      rules: { embeddedBuildCode } } };
   });
   return `export const FIRMWARE_DISTRIBUTION = Object.freeze(${JSON.stringify({ revision, snapshotSha256 })});\n` +
     `const history = ${JSON.stringify(recipes)};\n` +
     `export function lookupFirmwareDistribution(revision) { return history[revision - 1]; }\n`;
+}
+
+export async function verifyCurrentFirmwareDistribution() {
+  const current = readDistributionHistory().at(-1)!;
+  checkV2DistributionCapacity(current.revision);
+  const actual = await generateDistribution(current.revision, await loadDistributionInputs(), current, source => {
+    if (source.type === "remote") throw new Error(`Unpublished remote firmware patch: ${source.url}. Check firmware distribution history.`);
+    return loadPatchSource(source);
+  });
+  if (actual.firmwareSha256 !== current.firmwareSha256) {
+    throw new Error("Published firmware distribution is stale. Check firmware distribution history before building the site.");
+  }
 }
 
 export function writeFirmwareDistributionModule() {

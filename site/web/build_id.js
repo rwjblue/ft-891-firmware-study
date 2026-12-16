@@ -7,11 +7,12 @@
  * Clean-room MIT implementation.
  */
 
-import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, catalogSelectionQuery, isDiscoverable, retiredBuildMods } from "./catalog.js";
+import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, catalogChoiceIds, catalogSelectionQuery, isDiscoverable, retiredBuildMods } from "./catalog.js";
 import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
 import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
-import { BuildCodeV2Error, decodeBuildCodeV2 } from "./build_code_v2.js";
+import { BuildCodeV2Error, EMBEDDED_BUILD_CODE_FORMAT, decodeBuildCodeV2, encodeBuildCodeV2 } from "./build_code_v2.js";
+import { recoverDistributionRecipe } from "./distribution_recipe.js";
 
 export const CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const BUILD_DATE_EPOCH_YEAR = 2026;
@@ -188,14 +189,7 @@ export function encodeBuildCode({
   const modCode = encodeCrockford(payload, 6);
   const code = `${dateCode}-${modCode}`;
 
-  let commitSuffix = "";
-  if (commit) {
-    const cleanCommit = String(commit).trim();
-    if (!COMMIT_SUFFIX_RE.test(cleanCommit)) {
-      throw new Error(`Invalid commit SHA "${commit}"`);
-    }
-    commitSuffix = cleanCommit.slice(0, 4).toUpperCase();
-  }
+  const commitSuffix = formatCommitSuffix(commit);
   const extendedCode = commitSuffix ? `${code}+${commitSuffix}` : code;
 
   return {
@@ -206,6 +200,37 @@ export function encodeBuildCode({
     modIds: uniqueIds,
     custom: Boolean(custom),
     commitSuffix,
+  };
+}
+
+function formatCommitSuffix(commit) {
+  if (!commit) return "";
+  const cleanCommit = String(commit).trim();
+  if (!COMMIT_SUFFIX_RE.test(cleanCommit)) throw new Error(`Invalid commit SHA "${commit}"`);
+  return cleanCommit.slice(0, 4).toUpperCase();
+}
+
+/** Encode a new firmware build using the site's validated current snapshot. */
+export function encodeFirmwareBuildCode({ date, modIds, custom = false, commit = "", distributionSnapshot }) {
+  if (!distributionSnapshot) throw new Error("Missing current firmware distribution. Reload the site before preparing firmware.");
+  const { revision, snapshotSha256, firmware } = distributionSnapshot;
+  if (firmware?.rules?.embeddedBuildCode !== EMBEDDED_BUILD_CODE_FORMAT ||
+      typeof snapshotSha256 !== "string" || !/^[a-f0-9]{64}$/.test(snapshotSha256)) {
+    throw new Error("Stale or invalid firmware distribution for the v2 writer. Reload the site before preparing firmware.");
+  }
+  validateBuildDate(date);
+  const choices = catalogChoiceIds(modIds);
+  const { catalogIds } = recoverDistributionRecipe(firmware, choices);
+  if (catalogIds.length !== modIds.length || catalogIds.some(id => !modIds.includes(id)) ||
+      new Set(modIds).size !== modIds.length) {
+    throw new Error("The selection does not exactly match the published firmware distribution.");
+  }
+  const code = encodeBuildCodeV2(distributionSnapshot, choices, custom);
+  const commitSuffix = formatCommitSuffix(commit);
+  return {
+    code, extendedCode: commitSuffix ? `${code}+${commitSuffix}` : code,
+    version: 2, date, modIds: catalogIds, custom, commitSuffix,
+    distribution: { revision, snapshotSha256 },
   };
 }
 
@@ -265,12 +290,12 @@ export function decodeBuildCode(rawCode, { catalog = PATCH_CATALOG, lookupDistri
 
 /**
  * Format the CAT VS; reply payload spliced into patched MAIN firmware:
- *   VS<YYYY-MM-DD>,<commit7>,<DDD-MMMMMM>,<mod1,mod2,...>;
+ *   VS<YYYY-MM-DD>,<commit7>,<code>,<mod1,mod2,...>;
  *
  * When `maxLen` is provided (e.g. 127 bytes for the 128-byte NUL-terminated
  * ROM slot in patches/build-version), long mod lists truncate cleanly with
  * `,...` (preserving `,custom` if `custom` is true and always keeping the
- * lossless `DDD-MMMMMM` code intact so `parseVsReply()` recovers the full set).
+ * lossless menu code intact so `parseVsReply()` recovers the full set).
  */
 export function formatVsReply({
   date,
@@ -280,7 +305,7 @@ export function formatVsReply({
   custom = false,
   maxLen = null,
 }) {
-  encodeBuildDate(date); // validate date
+  validateBuildDate(date);
   const cleanCommit = String(commit || "0000000").trim().slice(0, 7).toLowerCase();
   const cleanCode = String(code || "").trim().toUpperCase();
   const list = [...(modIds || []).map((id) => String(id).trim()).filter(Boolean)];
