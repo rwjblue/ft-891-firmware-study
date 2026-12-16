@@ -40,7 +40,258 @@ def replace_zip_members(archive, staged, replacements):
     staged.chmod(archive.stat().st_mode & 0o777)
 
 
-def patch_direct_return_guard(ghidra, extension):
+def patch_once(source, anchor, replacement):
+    if source.count(anchor) != 1:
+        raise ValueError(f"expected one C6000 compiler anchor: {anchor!r}")
+    return source.replace(anchor, replacement)
+
+
+def patch_mpy32u(source):
+    # SPRUFE8B p.372 and Tables 3-8, 4-3: use the pinned decoder's unsigned
+    # p-code, the E1 snapshot and ordinary E4 commit of its single 8-byte Dest.
+    anchor = b"    private final boolean crossPathStalls;"
+    source = patch_once(
+        source, anchor, anchor + b"\n    private final boolean mpy32uSupported;"
+    )
+    anchor = b"        program=p;"
+    source = patch_once(
+        source,
+        anchor,
+        anchor
+        + b"""
+        mpy32uSupported=p.getLanguageID().getIdAsString().equals("C6000:LE:32:default");""",
+    )
+    anchor = b"        // SPRUFE8B INTSPU p.278: four-cycle, dst in E4."
+    source = patch_once(
+        source,
+        anchor,
+        b"""        // FT-891 study FD-62: C674x MPY32U samples E1 and writes one pair in E4.
+        else if(name.equals("MPY32U")&&mpy32uSupported&&ins.getLength()==4)latency=4;
+"""
+        + anchor,
+    )
+
+    # Include even proved-disabled peers in this scheduling check. Leave the
+    # existing MPYLI-only behavior alone when MPY32U is not involved.
+    anchor = (
+        b"    private record MultiplyPortWrite(int owner,Insn instruction,int age) {}"
+    )
+    source = patch_once(
+        source,
+        anchor,
+        b"""    private void validateMpy32uWritePorts(State state,List<Insn> packet){
+        int pairUnits=0,otherUnits=0;
+        for(var flight:state.flights()){
+            var instruction=decodeKnown(flight.pc());
+            if(!instruction.outputs().stream().anyMatch(d->d.phase()==flight.age()+1&&!d.flags()&&d.offset()<0x2000))continue;
+            int unit=unit(instruction);
+            if(instruction.name().equals("MPY32U")){
+                if((pairUnits&unit)!=0)throw fail("MPY32U result write-port conflict: two pairs on one unit");
+                pairUnits|=unit;
+            }else otherUnits|=unit;
+        }
+        if(pairUnits==0)return;
+        for(var instruction:packet)if(instruction.outputs().stream().anyMatch(d->d.phase()==1&&!d.flags()&&d.offset()<0x2000))otherUnits|=unit(instruction);
+        if((pairUnits&otherUnits)!=0)throw fail("MPY32U result write-port conflict: coincident writes on one unit");
+    }
+
+"""
+        + anchor,
+    )
+    anchor = b"            validateMpyliWritePorts(s,pack);"
+    source = patch_once(
+        source,
+        anchor,
+        b"            if(mpy32uInFlight)validateMpy32uWritePorts(s,pack);\n" + anchor,
+    )
+    anchor = b"            if(left.destination().sourceWrite()<0&&right.destination().sourceWrite()<0)continue;"
+    source = patch_once(
+        source,
+        anchor,
+        b"""            boolean mpy32u=left.instruction().name().equals("MPY32U")||right.instruction().name().equals("MPY32U");
+            if(!mpy32u&&left.destination().sourceWrite()<0&&right.destination().sourceWrite()<0)continue;""",
+    )
+    anchor = b'            throw fail("potential simultaneous memory/register writes between "'
+    source = patch_once(
+        source,
+        anchor,
+        b"""            if(mpy32u)throw fail("potential simultaneous MPY32U register writes between "+left.instruction().instruction()+" and "+right.instruction().instruction());
+"""
+        + anchor,
+    )
+
+    # Remember late writes for one advance only, separately from the pinned
+    # E1 stall machinery. A true value marks a write from MPY32U. Load data
+    # is explicitly exempt (SPRUFE8B 3.8.4); other late producers are unresolved.
+    anchor = b"    private boolean usesAmr(Insn instruction){"
+    source = patch_once(
+        source,
+        anchor,
+        b"""    // Join possible predecessors separately so the legacy state keys, stalls
+    // and emitted timing do not change. Check once all edges are known.
+    private final Map<State,Map<Long,Boolean>> delayedWritesAtEntry=new HashMap<>();
+    // A true read tag marks the entire advance (issue or live MPY32U), not
+    // the specific reader: a peer's X hold can affect this advance too.
+    private final Map<State,Map<Long,Boolean>> crossReadsAtEntry=new HashMap<>();
+    private final Set<State> opaqueTraceEndpoints=new HashSet<>();
+
+    private Map<Long,Boolean> delayedWrites(State state){
+        Map<Long,Boolean> writes=new HashMap<>();
+        for(var flight:state.flights()){
+            var instruction=decodeKnown(flight.pc());
+            if(instruction.load())continue;
+            boolean mpy32u=instruction.name().equals("MPY32U");
+            for(var dest:instruction.outputs())if(dest.phase()==flight.age()+1&&!dest.flags()&&dest.offset()<0x2000)
+                for(long word=dest.offset()&~3L;word<dest.offset()+dest.size();word+=4)
+                    writes.merge(word,mpy32u,Boolean::logicalOr);
+        }
+        return writes;
+    }
+
+    private void validateMpy32uDelayedDependencies(){
+        for(var entry:delayedWritesAtEntry.entrySet()){
+            var state=entry.getKey();var writes=entry.getValue();
+            if(opaqueTraceEndpoints.contains(state)&&writes.containsValue(true))throw fail("MPY32U E4 write at opaque trace endpoint");
+            var reads=crossReadsAtEntry.get(state);
+            if(reads==null)continue;
+            for(var read:reads.entrySet()){
+                var writer=writes.get(read.getKey());
+                if(writer!=null&&(writer||read.getValue()))throw fail("uncertain MPY32U cross-path dependency after a delayed write at "+Long.toHexString(state.pc()));
+            }
+        }
+    }
+
+    private void validateMpy32uCrossPorts(State state,List<Insn> packet,Insn multiply,Set<Long> ports){
+        if(ports.isEmpty())return;
+        long source=ports.iterator().next();int users=1;
+        for(var peer:packet)if(peer!=multiply){
+            var reads=crossStallReads(List.of(peer));
+            for(var read:peer.reads())if(read.first()>1)reads.remove(read.offset());
+            reads.removeIf(word->(word<0x1000)!=(source<0x1000));
+            if(!reads.isEmpty()&&(reads.size()!=1||!reads.contains(source)||++users>2))
+                throw fail("MPY32U cross-path port conflict: "+multiply.instruction());
+        }
+        // An aged reader uses the same direction if its cross source is in
+        // the same bank. Count only this advance's reads, once per flight.
+        for(var flight:state.flights()){
+            var peer=decodeKnown(flight.pc());
+            if(peer.reads().isEmpty())continue;
+            var reads=crossStallReads(List.of(peer));
+            boolean usesPath=false;
+            for(var read:peer.reads()){
+                long word=read.offset();
+                if((read.phases()&(1<<flight.age()))==0||(word<0x1000)!=(source<0x1000)||!reads.contains(word))continue;
+                if(word!=source)throw fail("MPY32U cross-path port conflict with aged read: different words: "+multiply.instruction());
+                usesPath=true;
+            }
+            if(usesPath&&++users>2)throw fail("MPY32U cross-path port conflict with aged read: more than two users: "+multiply.instruction());
+        }
+    }
+
+    private void recordCrossRead(State state,long word,boolean mpy32uPhase){
+        crossReadsAtEntry.computeIfAbsent(state,k->new HashMap<>()).put(word,mpy32uPhase);
+    }
+
+    private void validateMpy32uIssueCrossRead(State state,Insn reader,long word){
+        // Only the documented unguarded E1 ALU-to-X case can reuse the stall.
+        int writers=0;
+        for(var hazard:state.hazards())if(hazard.registers().contains(word)){
+            var writer=instructions.get(hazard.pc());
+            if(++writers>1||writer==null||writer.predicate()!=null||reader.predicate()!=null||
+                !SINGLE.contains(writer.name())||(unit(writer)&15)==0||word>=0x2000||
+                !state.flights().isEmpty()||!state.branches().isEmpty())
+                throw fail("uncertain MPY32U cross-path dependency after E1: "+reader.instruction());
+        }
+    }
+
+"""
+        + anchor,
+    )
+    anchor = b"            if(!pack.isEmpty())packets++;"
+    source = patch_once(
+        source,
+        anchor,
+        b"""            boolean mpy32uIssue=mpy32uSupported&&pack.stream().anyMatch(i->i.name().equals("MPY32U"));
+            boolean mpy32uInFlight=mpy32uSupported&&s.flights().stream().anyMatch(f->decodeKnown(f.pc()).name().equals("MPY32U"));
+            boolean mpy32uPhase=mpy32uIssue||mpy32uInFlight;
+            if((loop!=null||loopStart!=null)&&mpy32uPhase)
+                throw fail("MPY32U software-loop schedule is not supported");
+"""
+        + anchor,
+    )
+    anchor = b"                for(var read:instruction.reads())if((read.phases()&(1<<flight.age()))!=0&&ports.contains(read.offset())){"
+    source = patch_once(
+        source,
+        anchor,
+        anchor
+        + b"""
+                    if(mpy32uSupported)recordCrossRead(s,read.offset(),mpy32uPhase);
+                    if(mpy32uIssue&&!mpy32uInFlight)validateMpy32uIssueCrossRead(s,instruction,read.offset());""",
+    )
+    anchor = b"                if(fetchedPcs.contains(instruction.instruction().getAddress().getOffset())){if(amrRead)crosses.add(amr);continue;}"
+    source = patch_once(
+        source,
+        anchor,
+        b"""                // A drained start excludes pending flights, not writes that
+                // already completed one advance before the opaque entry.
+                if(mpy32uIssue&&s==start&&!ports.isEmpty())
+                    throw fail("unknown previous late-write history for MPY32U issue at opaque entry: "+instruction.instruction());
+                if(instruction.name().equals("MPY32U"))validateMpy32uCrossPorts(s,pack,instruction,ports);
+                if(mpy32uSupported)for(long word:ports)recordCrossRead(s,word,mpy32uPhase);
+                if(mpy32uIssue&&!mpy32uInFlight){
+                    for(long word:ports)validateMpy32uIssueCrossRead(s,instruction,word);
+                    if(amrRead)validateMpy32uIssueCrossRead(s,instruction,amr);
+                }
+"""
+        + anchor,
+    )
+    anchor = b'                String target="node"+state(new State(s.pc(),s.idle(),s.flights(),s.branches(),List.of(),s.loop(),s.facts(),s.returns()));'
+    source = patch_once(
+        source,
+        anchor,
+        b"""                if(mpy32uInFlight)throw fail("uncertain X-path stall with MPY32U in flight");
+"""
+        + anchor,
+    )
+    anchor = b"        State target=new State(pc,idle,List.copyOf(captured),List.copyOf(branches),List.copyOf(hazards),loop,facts.canonical(),returnFlow);"
+    source = patch_once(
+        source,
+        anchor,
+        anchor
+        + b"""
+        if(mpy32uSupported){
+            var delayed=delayedWrites(source);
+            if(!delayed.isEmpty()){
+                var previous=delayedWritesAtEntry.computeIfAbsent(target,k->new HashMap<>());
+                delayed.forEach((word,mpy32u)->previous.merge(word,mpy32u,Boolean::logicalOr));
+            }
+        }""",
+    )
+    anchor = b'        b.label("exit");'
+    source = patch_once(
+        source, anchor, b"        validateMpy32uDelayedDependencies();\n" + anchor
+    )
+    # An opaque return or section endpoint cannot hand the next packet a
+    # known previous-E1 history if it actually just committed an E4 MPY32U.
+    anchor = b"                    else if(traceContract!=null)nextPc=continueReturn(landing,nextFlights,nextBranches,issueBranch,loop);"
+    source = patch_once(
+        source,
+        anchor,
+        b"""                    else if(mpy32uSupported&&traceContract==null&&delayedWrites(s).containsValue(true))throw fail("MPY32U E4 write at opaque return");
+"""
+        + anchor,
+    )
+    for endpoint in (b"closeTrace", b"closeClosedTrace"):
+        anchor = b"    private void " + endpoint + b"(State state)throws Exception {"
+        source = patch_once(
+            source,
+            anchor,
+            anchor + b"\n        if(mpy32uSupported)opaqueTraceEndpoints.add(state);",
+        )
+    return source
+
+
+def patch_packet_compiler(ghidra, extension):
     lib = extension / "lib"
     sources = lib / "C6000-src.zip"
     module = lib / "C6000.jar"
@@ -81,6 +332,8 @@ def patch_direct_return_guard(ghidra, extension):
         b"                            });\n"
         + guard.replace(b"!nextFlights.isEmpty()", b"pendingFlight"),
     )
+
+    patched = patch_mpy32u(patched)
 
     javac = Path(os.environ["JAVA_HOME"]) / "bin/javac"
     classpath = [module]
@@ -132,7 +385,7 @@ def patch_direct_return_guard(ghidra, extension):
         staged_module.replace(module)
         staged_sources.replace(sources)
     for path in (module, sources):
-        print(f"C6000 direct-return patch {path.name} sha256:{sha256(path)}")
+        print(f"C6000 packet compiler patch {path.name} sha256:{sha256(path)}")
 
 
 def install():
@@ -183,7 +436,7 @@ def install():
         )
     if not output.is_file() or not output.stat().st_size:
         raise RuntimeError("SLEIGH did not build c6000_le.sla")
-    patch_direct_return_guard(ghidra, extension)
+    patch_packet_compiler(ghidra, extension)
 
 
 if __name__ == "__main__":

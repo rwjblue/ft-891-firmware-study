@@ -3517,6 +3517,29 @@ report must satisfy the [stock catalog](../data/dsp-reports.toml) with
 returns are checked: this is not evidence for the upper-limit numerical
 return, the full input domain, live callers or radio hardware.
 
+### Executing the unsigned high-half multiply
+
+The `tx` shard runs `dsp_mulhi_u64` (`0x11814420`) directly on authenticated
+[DSP `02-05` stock](../data/stock-2022-12.toml) with the `cpkt.7` processor
+model (`cpu`). The tested unsigned 64-bit inputs enter in `A5:A4` and
+`B5:B4`; at least one operand is below 2^63. The 14 pairs run with a drained
+pipeline and two separately seeded stack, link and scratch layouts. The
+high 64 bits of the product in `A5:A4` match an independent integer
+reference on all 28 calls: 22 early and six direct-late.
+
+The [checker](../tools/dsp/rts-mulhi.ts) verifies four ordered doubleword
+stack accesses before transfer, including one route-specific reload. At
+transfer the result and restored stack pointer are visible, but the final
+store is still pending. The first modeled idle advance commits that store;
+the second has no memory access. Final checks cover the external return
+PC, preserved link, restored stack pointer, result and scratch guards. The
+[stock catalog](../data/dsp-reports.toml) requires an 8,008-byte `rts-mulhi`
+report with the exact call and route counts.
+
+The map name describes this tested behavior, not an identified TI symbol.
+No caller is inferred. These trials do not establish the full operand
+domain, other access histories or entry states, or hardware timing.
+
 ### Executing the three-band TX equalizer
 
 **All three bands update before any section runs.** In the
@@ -4855,7 +4878,7 @@ is a separate use of the same table.
 ## Peripheral driver layer and math/RTS library (`drivers.tsv`, `math-rts.tsv`)
 
 - **TI C674x StarterWare drivers (`data/map/DSP-02-05/drivers.tsv`, 58 functions):** All low-level peripheral register wrappers are mapped: **EDMA3CC** (`edma3_init`, `edma3_request_channel`, `edma3_set_param`, `edma3_clear_channel_events`, `edma3_enable_channel_event`, `dsp_edma3_audio_setup`), **McASP0 + AFIFO** (33 `mcasp_*` wrappers covering TX/RX reset, format, TDM slots, frame sync, clock/polarity/check, serializers, AFIFO, and pin direction), **ePWM1** (12 `epwm_*` wrappers covering timebase, compare A/B shadow load, action qualifier, dead-band, trip-zone, and chopper), **Timer64P2** (`timer_configure`, `timer_period_set`, `timer_enable`, `timer_int_enable`, `timer_int_status_clear`), and `dsp_pllc0_delay` (`0x11814200`).
-- **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_apf_sine`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_atanf_poly`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `dsp_split_double` (the [modf-like splitter](#executing-the-double-precision-splitter)), `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
+- **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_apf_sine`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `dsp_split_double` (the [modf-like splitter](#executing-the-double-precision-splitter)), `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), plus the [unsigned high-half multiply helper](#executing-the-unsigned-high-half-multiply) `dsp_mulhi_u64` (`0x11814420`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
 
 ### Executing the memory helpers
 

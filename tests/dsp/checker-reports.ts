@@ -65,6 +65,7 @@ import { syntheticDivuReport } from "./rts-divu-fixtures.ts";
 import { syntheticRtsIsnanDReport } from "./rts-isnan-d-fixtures.ts";
 import { syntheticRtsLdexpDReport } from "./rts-ldexp-d-fixtures.ts";
 import { syntheticRtsModfDReport } from "./rts-modf-d-fixtures.ts";
+import { syntheticMulhiReport } from "./rts-mulhi-fixtures.ts";
 import { syntheticRxAutoNotchFilterReport } from "./rx-auto-notch-filter-fixtures.ts";
 import { syntheticRxDnrInitReport } from "./rx-dnr-init-fixtures.ts";
 import { syntheticDnrUpdateReport } from "./rx-dnr-update-fixtures.ts";
@@ -134,6 +135,7 @@ export const reports: readonly CheckerReport[] = [
   { source: "rts-isnan-d", bytes: 14320, counts: { calls: 80 }, data: syntheticRtsIsnanDReport(), fullTx: true },
   { source: "rts-ldexp-d", bytes: 2800, counts: { calls: 28 }, data: syntheticRtsLdexpDReport(), fullTx: true },
   { source: "rts-modf-d", bytes: 5650, counts: { calls: 50 }, data: syntheticRtsModfDReport(), fullTx: true },
+  { source: "rts-mulhi", bytes: 8008, counts: { calls: 28, earlyCalls: 22, lateCalls: 6 }, data: syntheticMulhiReport(), fullTx: true },
   { source: "expf", bytes: 3196, counts: { syntheticCalls: 16, stockCalls: 0 },
     data: syntheticExpfReport(), fullTx: true },
   { source: "pow10f", bytes: 3196, counts: { syntheticCalls: 16, stockCalls: 0 },
