@@ -76,6 +76,7 @@ export interface CheckerReport {
   bytes: number;
   counts: Record<string, number>;
   data: Buffer;
+  recordLengths?: number[];
   // Opt in only for full-TX catalog test siblings without another mock producer.
   fullTx?: true;
 }
@@ -96,9 +97,9 @@ function syntheticRampsReport(): Buffer {
   return Buffer.concat(records);
 }
 
-function syntheticTxInputReport(): Buffer {
+function syntheticTxInputRecords(): Buffer[] {
   const curve = Array.from({ length: 99 }, (_, i) => Math.fround(Math.min(1, i / 96)));
-  return Buffer.concat([words(...curve.map(bits)), ...txInputs(curve), ...txInputs(curve)]);
+  return [words(...curve.map(bits)), ...txInputs(curve), ...txInputs(curve)];
 }
 
 function uartMaskReports(mask: Uint8Array, counts: Record<string, number>): CheckerReport[] {
@@ -113,6 +114,8 @@ function uartMaskReports(mask: Uint8Array, counts: Record<string, number>): Chec
 const processorGainTable = syntheticTxProcessorGainTable();
 const eqGainTable = syntheticTxEqGainTable();
 const syntheticWriteMask = Buffer.alloc(128).map((_, i) => i % 2);
+const audioOutRecords = [0, 0x5a5a5a5a].flatMap(() => [...outputs(false), ...outputs(true)]);
+const txInputRecords = syntheticTxInputRecords();
 
 // Pin names, sizes and counts independently of the checker registry and response.
 export const reports: readonly CheckerReport[] = [
@@ -174,8 +177,9 @@ export const reports: readonly CheckerReport[] = [
   { source: "dma", bytes: 64310, counts: { records: 728 },
     data: Buffer.concat([0, 0xa5a5a5a5].flatMap(seed => [...dmaTrial(seed)])) },
   { source: "audio-out", bytes: 622636, counts: { records: 432 },
-    data: Buffer.concat([0, 0x5a5a5a5a].flatMap(() => [...outputs(false), ...outputs(true)])) },
-  { source: "tx-input", bytes: 181556, counts: { syntheticBlocks: 108, stockBlocks: 0 }, data: syntheticTxInputReport() },
+    data: Buffer.concat(audioOutRecords), recordLengths: audioOutRecords.map(record => record.length) },
+  { source: "tx-input", bytes: 181556, counts: { syntheticBlocks: 108, stockBlocks: 0 },
+    data: Buffer.concat(txInputRecords), recordLengths: txInputRecords.map(record => record.length) },
   { source: "nb-samples", bytes: 409819, counts: { syntheticRecords: 37, stockRecords: 0 }, data: syntheticNbSamplesReport() },
   { source: "rx-af-manual-notch", bytes: 17556,
     counts: { routes: 10, blocks: 10, sections: 54, bypassed: 4, held: 1, blended: 2 },
@@ -233,5 +237,9 @@ if (import.meta.main) {
   if (process.argv[2] === "--uart-c-mask") {
     selected = uartMaskReports(Buffer.from(process.argv[3], "hex"), { syntheticEnabled: 0, stockEnabled: 53 });
   }
-  process.stdout.write(JSON.stringify(selected.map(({ source, bytes, counts, data }) => ({ source, bytes, counts, data: data.toString("base64") }))));
+  const txAudio = process.argv[2] === "--tx-audio";
+  if (txAudio) selected = reports.filter(report => report.source === "audio-out" || report.source === "tx-input");
+  process.stdout.write(JSON.stringify(selected.map(({ source, bytes, counts, data, recordLengths }) => ({
+    source, bytes, counts, data: data.toString("base64"), ...(txAudio ? { recordLengths } : {}),
+  }))));
 }

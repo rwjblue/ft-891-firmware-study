@@ -32,7 +32,6 @@ from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
 from tools.dsp_nb_model import check_nb
 from tools.dsp_notch_model import check_notches
-from tools.dsp_output_model import check_audio_out
 from tools.dsp_rts_cosine_model import check_rts_cosine
 from tools.dsp_rts_tangent_model import check_rts_tangent
 from tools.dsp_rx_am_model import check_rx_am
@@ -48,8 +47,7 @@ from tools.dsp_rx_ssb_model import check_rx_ssb
 from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
 from tools.dsp_transport import ExpectedReport, check_reports
-from tools.dsp_tx_input_model import check_tx_inputs
-from tools.dsp_wave_model import cosine_table
+from tools.dsp_wave_model import cosine_table_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
@@ -701,8 +699,10 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             )
             file_size = framed_size - reference.size
             raw = read_catalog_report(work / source, file_size)
-            if source == "tx-input":
-                check_tx_inputs(raw, cosine_table(decoded))
+            if source == "tx-input" and table != cosine_table_bytes(decoded):
+                raise ValueError(
+                    "TX input .cinit table does not match the decoded curve"
+                )
             reports[source] = table + raw
 
         if "rx" in selected:
@@ -719,7 +719,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             raw = reports["commands"]
             reports["commands"] = write_mask + raw
         for source, validate in (
-            ("audio-out", check_audio_out),
             ("agc", check_agc),
             ("rx-contour", check_rx_contour),
             ("rx-resets", check_rx_resets),
