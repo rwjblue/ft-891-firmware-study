@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Fixed"
+summary = "Web Flasher now shows the verified FT-891 and CAT rate instead of offering Connect & Verify again. Change Port checks the new port automatically. Cancelling keeps the previous verification."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/595"]

@@ -69,7 +69,7 @@ Before testing a prototype, record a read-only handshake separately for each int
 
 ### What survives a Web Flasher reload
 
-**Connect & Verify** is recommended before programming setup. It checks the FT-891 model on the selected port at the chosen CAT rate. It doesn’t start a backup, identify an individual radio or distinguish MAIN from PANEL. Keep this page and USB connection. A reload, disconnect, port change or baud change clears the check. FRAM capture still requires a current check.
+**Connect & Verify** is recommended before programming setup. It checks the FT-891 model on the selected port at the chosen CAT rate. It doesn’t start a backup, identify an individual radio or distinguish MAIN from PANEL. Keep this page and USB connection. A reload, disconnect, port change or baud change clears the check. In Step 2, **Change Port** checks the new port automatically. Cancelling the picker keeps the previous verification. FRAM capture still requires a current check.
 
 If you’re already in programming mode after a reload, don’t send normal-mode CAT commands. **Stop if a write may be active or the connection is uncertain.** Otherwise, for an independently needed write, check the physical radio and board, select the Enhanced port and check the prepared image. With Dry Run off, **Proceed without CAT verification** skips only the model check for that attempt. Erase confirmation is separate. Changing port, baud, board or image clears both choices. Neither is saved or shared. MCU diagnostics mark an explicit skip with `normalModeCatSkipped: true` rather than reporting a verified connection.
 
