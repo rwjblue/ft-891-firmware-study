@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="360" viewBox="0 0 820 360" role="img" aria-labelledby="title desc">
+  <title id="title">FT-891 operating LCD: stock overlay zones</title>
+  <desc id="desc">Six separate 160 by 48 screen maps show where the QMB banner, DSP or SQL popup, upper and lower two-line toasts, top-center toast, and top-right toast cover the base screen. QMB, DSP or SQL, and the two-line toast are alternatives in that priority order. Top banners are drawn afterward.</desc>
+  <defs>
+    <g id="layout">
+      <rect x=".3" y=".3" width="159.4" height="47.4" rx="1.5" fill="#172c36" stroke="#577784" stroke-width=".6"/>
+      <path d="M19 0v40m122-40v40M0 8h19m122 0h19M0 16h19m122 0h19M0 24h19m122 0h19M0 32h160M0 40h160M20 20h120m-120 11h120M28 40v8m35-8v8m34-8v8m34-8v8" fill="none" stroke="#577784" stroke-width=".55"/>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="818" height="358" rx="18" fill="#101e29" stroke="#375566"/>
+  <g font-family="system-ui, sans-serif" fill="#eef6f3">
+    <text x="25" y="34" font-size="14" font-weight="700" letter-spacing="2" fill="#a9e8d4">FT-891  /  STOCK PANEL</text>
+    <text x="25" y="70" font-size="29" font-weight="730">Overlay zones</text>
+    <text x="795" y="65" text-anchor="end" font-size="16">Highlighted regions cover the base LCD.</text>
+    <path d="M25 85H795M25 310H795" fill="none" stroke="#375566"/>
+    <g font-size="16" font-weight="650">
+      <text x="25" y="111">QMB banner</text>
+      <text x="290" y="111">DSP / SQL popup</text>
+      <text x="555" y="111">Two-line toast · upper</text>
+      <text x="25" y="220">Two-line toast · lower</text>
+      <text x="290" y="220">Top-center toast</text>
+      <text x="555" y="220">Top-right toast</text>
+    </g>
+    <g transform="translate(25 121) scale(1.5)">
+      <use href="#layout"/><rect x="52" y="19" width="56" height="20" fill="#f5c681" fill-opacity=".3" stroke="#f5c681" stroke-width=".8"/>
+    </g>
+    <g transform="translate(290 121) scale(1.5)">
+      <use href="#layout"/><rect x="21" y="20" width="118" height="20" fill="#f5c681" fill-opacity=".3" stroke="#f5c681" stroke-width=".8"/>
+    </g>
+    <g transform="translate(555 121) scale(1.5)">
+      <use href="#layout"/><rect x="29" y=".4" width="107" height="21.6" fill="#f5c681" fill-opacity=".3" stroke="#f5c681" stroke-width=".8"/>
+    </g>
+    <g transform="translate(25 230) scale(1.5)">
+      <use href="#layout"/><rect x="29" y="18" width="107" height="22" fill="#f5c681" fill-opacity=".3" stroke="#f5c681" stroke-width=".8"/>
+    </g>
+    <g transform="translate(290 230) scale(1.5)">
+      <use href="#layout"/><rect x="44" y=".4" width="77" height="13.6" fill="#f5c681" fill-opacity=".3" stroke="#f5c681" stroke-width=".8"/>
+    </g>
+    <g transform="translate(555 230) scale(1.5)">
+      <use href="#layout"/><rect x="108" y=".4" width="49" height="13.6" fill="#f5c681" fill-opacity=".3" stroke="#f5c681" stroke-width=".8"/>
+    </g>
+    <text x="25" y="339" font-size="15" fill="#a9e8d4">Choose one: QMB, else DSP / SQL, else upper or lower two-line toast. Top toasts draw last.</text>
+  </g>
+</svg>
