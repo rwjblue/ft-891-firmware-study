@@ -103,7 +103,7 @@ const dvs = ["erases", "tx-processor", "tx-eq", "recordings", "playback", "tx-vo
 const txAudio = [fixture("audio-out"), fixture("tx-input")];
 
 test("the restricted checker dispatches the complete core selection", async () => {
-  const selected = [...core, folds, timers, meters];
+  const selected = [...core, fixture("abort-halt"), folds, timers, meters];
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 

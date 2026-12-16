@@ -22,10 +22,13 @@ from tools.dsp_gain_math_model import gain_trials
 ERASES_REPORT = dsp_transport.ExpectedReport("erases", 201048, {"records": 2688})
 STOCK_WRITE_COUNTS = {"syntheticEnabled": 0, "stockEnabled": 53}
 SYNTHETIC_WRITE_COUNTS = {"syntheticEnabled": 64, "stockEnabled": 0}
+INTERRUPTS_REPORT = dsp_transport.ExpectedReport("interrupts", 49238, {"records": 532})
+METERS_REPORT = dsp_transport.ExpectedReport("meters", 24682, {"records": 602})
+CORE_RECORD_REPORTS = (INTERRUPTS_REPORT, METERS_REPORT)
 UART_REPORTS = (
     dsp_transport.ExpectedReport("result", 43234, STOCK_WRITE_COUNTS),
     dsp_transport.ExpectedReport("commands", 455396, STOCK_WRITE_COUNTS),
-    dsp_transport.ExpectedReport("interrupts", 49238, {"records": 532}),
+    INTERRUPTS_REPORT,
 )
 VOICE_REPORT = dsp_transport.ExpectedReport("voice", 1009410, {"records": 3588})
 DVS_REPORTS = (
@@ -64,7 +67,6 @@ DUAL_CHECK_REPORTS = tuple(
         group, "check", dsp_transport.ExpectedReport(source, size, {"records": records})
     )
     for group, source, size, records in (
-        ("core", "meters", 24682, 602),
         ("tx", "audio-out", 622636, 432),
         ("rx", "agc", 17112, 48),
         ("rx", "rx-contour", 52138, 108),
@@ -110,10 +112,8 @@ CINIT_CHECK_REPORTS = (
     probe.CatalogReport("tx", "check", TX_INPUT_REPORT),
 )
 DUAL_CHECKS = {
-    "meters": "check_meters",
     "audio-out": "check_audio_out",
     "commands": "check_commands",
-    "interrupts": "check_interrupts",
     "agc": "check_agc",
     "rx-contour": "check_rx_contour",
     "rx-resets": "check_rx_resets",
@@ -352,9 +352,12 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     CINIT_FILE_SIZES[source] + len(CINIT_TABLES[source][1]),
                 )
 
-    def test_stock_catalog_requires_uart_and_dvs_positional_reports(self):
+    def test_stock_catalog_requires_uart_meters_and_dvs_positional_reports(self):
         catalog = {row.expected.source: row for row in probe.load_report_catalog()}
-        for group, reports in (("core", UART_REPORTS), ("tx", DVS_REPORTS)):
+        for group, reports in (
+            ("core", (*UART_REPORTS, METERS_REPORT)),
+            ("tx", DVS_REPORTS),
+        ):
             for report in reports:
                 with self.subTest(source=report.source):
                     row = catalog[report.source]
@@ -625,6 +628,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 AUDIO_PIPELINE_INIT_REPORT,
                 *POSITIONAL_EPWM_REPORTS,
                 *UART_REPORTS,
+                METERS_REPORT,
                 *DVS_REPORTS,
                 COSINE_FOLDS_REPORT,
                 TIMERS_REPORT,
@@ -664,8 +668,11 @@ class DspReportCatalogTests(unittest.TestCase):
             for row in DUAL_CHECK_REPORTS
         }
         cls.cinit_fixtures = {source: fixtures[source] for source in CINIT_TABLES}
+        cls.core_record_fixtures = {
+            report.source: fixtures[report.source] for report in CORE_RECORD_REPORTS
+        }
         cls.uart_fixtures = {
-            report.source: fixtures[report.source] for report in UART_REPORTS
+            report.source: fixtures[report.source] for report in UART_REPORTS[:2]
         }
         cls.dvs_fixtures = {
             report.source: fixtures[report.source] for report in DVS_REPORTS
@@ -701,6 +708,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.epwm_reports = {}
         self.dvs_reports = {}
         self.timers_report = None
+        self.core_record_reports = {}
         self.dual_check_reports = {}
         self.cinit_reports = {}
         self.compression = None  # Most fixture catalogs omit this positional output.
@@ -850,7 +858,8 @@ class DspReportCatalogTests(unittest.TestCase):
                 if name not in self.omit and name != "gain-math":
                     (work / name).touch()
         for group, indices, reports in (
-            ("core", (1, 2, 3, 5), self.dual_check_reports),
+            ("core", (1, 2), self.dual_check_reports),
+            ("core", (3, 5), self.core_record_reports),
             ("rx", (25, 33), self.dual_check_reports),
             ("tx", (23,), self.dual_check_reports),
             ("tx", (24, 26, 27, 28, 34), self.dvs_reports),
@@ -1031,16 +1040,23 @@ class DspReportCatalogTests(unittest.TestCase):
                 self.dvs_reports[source] = data
         self.fingerprints.assert_not_called()
 
-    def test_positional_dual_checks_follow_shards_and_share_bounded_bytes(self):
-        rows = [row for row in DUAL_CHECK_REPORTS if row.group != "rx"]
+    def test_positional_meters_and_audio_out_follow_shards_and_share_bounded_bytes(
+        self,
+    ):
+        rows = [
+            probe.CatalogReport("core", "check", METERS_REPORT),
+            *(row for row in DUAL_CHECK_REPORTS if row.group == "tx"),
+        ]
         self.use_stock_catalog_rows(*(row.expected for row in rows))
         self.dual_check_reports = self.dual_check_fixtures.copy()
+        self.core_record_reports["meters"] = self.core_record_fixtures["meters"]
+        fixtures = self.dual_check_reports | self.core_record_reports
         groups = tuple(dict.fromkeys(row.group for row in rows))
         opens = []
         path_open = Path.open
 
         def track_read(path, mode, *args, **kwargs):
-            if mode == "rb" and path.name in self.dual_check_reports:
+            if mode == "rb" and path.name in fixtures:
                 opens.append(path.name)
             return path_open(path, mode, *args, **kwargs)
 
@@ -1054,24 +1070,19 @@ class DspReportCatalogTests(unittest.TestCase):
                 with self.subTest(group=group):
                     expected = [row.expected for row in rows if row.group == group]
                     probe.check(Path(__file__), groups=group)
-                    if expected:
-                        self.ts.assert_called_once()
-                        actual, reports = self.ts.call_args.args
-                        self.assertEqual(actual, expected)
-                        self.assertEqual(
-                            reports,
-                            {
-                                report.source: self.dual_check_fixtures[report.source]
-                                for report in expected
-                            },
-                        )
-                        for source, data in reports.items():
+                    self.ts.assert_called_once()
+                    actual, reports = self.ts.call_args.args
+                    self.assertEqual(actual, expected)
+                    self.assertEqual(
+                        reports,
+                        {report.source: fixtures[report.source] for report in expected},
+                    )
+                    for source, data in reports.items():
+                        if source in self.dual_checks:
                             self.dual_checks[source].assert_called_once_with(data)
                             self.assertIs(
                                 self.dual_checks[source].call_args.args[0], data
                             )
-                    else:
-                        self.ts.assert_not_called()
                     self.assertEqual(opens, [report.source for report in expected])
                     self.assertEqual(
                         [
@@ -1090,13 +1101,14 @@ class DspReportCatalogTests(unittest.TestCase):
                     self.ts.reset_mock()
                     read.reset_mock()
 
-    def test_timers_dvs_passband_int5_and_dual_checks_use_real_restricted_batches(self):
+    def test_timers_meters_dvs_passband_int5_and_dual_checks_use_real_batches(self):
         # The public ramp exercises framing, not the stock curve fingerprint.
         tx_input = CINIT_SYNTHETIC_REPORTS["tx-input"]
         dual_rows = [row for row in DUAL_CHECK_REPORTS if row.group != "rx"]
         selected = (
             ERASES_REPORT,
             TIMERS_REPORT,
+            METERS_REPORT,
             VOICE_REPORT,
             TX_INPUT_REPORT,
             *PASSBAND_AND_INT5_REPORTS,
@@ -1121,6 +1133,7 @@ class DspReportCatalogTests(unittest.TestCase):
             for report in (ERASES_REPORT, VOICE_REPORT)
         }
         self.timers_report = self.timers_fixture
+        self.core_record_reports["meters"] = self.core_record_fixtures["meters"]
         self.io_reports = self.passband_and_int5_fixtures.copy()
         with (
             patch.object(probe, "load_report_catalog", return_value=rows),
@@ -1133,6 +1146,7 @@ class DspReportCatalogTests(unittest.TestCase):
             expected,
             {
                 TIMERS_REPORT.source: self.timers_report,
+                **self.core_record_reports,
                 **self.dvs_reports,
                 **self.io_reports,
                 **self.dual_check_reports,
@@ -1400,8 +1414,8 @@ class DspReportCatalogTests(unittest.TestCase):
                 for high in (False, True)
                 for record in probe.command_trial(mask, high)
             ),
-            interrupts=self.uart_fixtures["interrupts"],
         )
+        self.core_record_reports["interrupts"] = self.core_record_fixtures["interrupts"]
 
     def test_core_qualifies_uart_reports_with_the_public_c_mask(self):
         self.use_cinit_fixtures("ramps")
@@ -1424,9 +1438,10 @@ class DspReportCatalogTests(unittest.TestCase):
             "rts-cosine-folds": {"syntheticCalls": 48, "stockCalls": 0},
         }
         self.timers_report = self.timers_fixture
-        self.dual_check_reports["meters"] = self.dual_check_fixtures["meters"]
+        self.core_record_reports["meters"] = self.core_record_fixtures["meters"]
         fixture_sources = {
             *self.cinit_reports,
+            *self.core_record_reports,
             *self.dual_check_reports,
             *self.extra,
             *self.startup_reports,
@@ -1447,8 +1462,20 @@ class DspReportCatalogTests(unittest.TestCase):
                 if row.group == "core" and row.expected.source in fixture_sources
             ]
         self.assertEqual({row.expected.source for row in rows}, fixture_sources)
+        opens = []
+        path_open = Path.open
+        positional_sources = (
+            self.uart_fixtures.keys() | self.core_record_fixtures.keys()
+        )
+
+        def track_read(path, mode, *args, **kwargs):
+            if mode == "rb" and path.name in positional_sources:
+                opens.append(path)
+            return path_open(path, mode, *args, **kwargs)
+
         with (
             patch.object(probe, "load_report_catalog", return_value=rows),
+            patch.object(Path, "open", track_read),
             patch.object(
                 probe, "read_catalog_report", wraps=probe.read_catalog_report
             ) as read,
@@ -1461,15 +1488,23 @@ class DspReportCatalogTests(unittest.TestCase):
         probe.model_mask.assert_called_once()
         check_batch.assert_called_once()
         self.fingerprints.assert_called_once()
+        self.ts.assert_called_once()
         expected, frames = self.ts.call_args.args
         self.assertEqual(expected, [row.expected for row in rows])
+        positional_reads = [
+            call.args
+            for call in read.call_args_list
+            if call.args[0].name in positional_sources
+        ]
+        self.assertEqual(opens, [path for path, _ in positional_reads])
         self.assertEqual(
+            [(path.name, size) for path, size in positional_reads],
             [
-                (call.args[0].name, call.args[1])
-                for call in read.call_args_list
-                if call.args[0].name in self.uart_fixtures
+                ("result", 43234),
+                ("commands", 455268),
+                ("interrupts", 49238),
+                ("meters", 24682),
             ],
-            [("result", 43234), ("commands", 455268), ("interrupts", 49238)],
         )
         self.assertEqual(frames["result"], self.dual_check_reports["result"])
         self.assertEqual(
@@ -1480,9 +1515,11 @@ class DspReportCatalogTests(unittest.TestCase):
         self.assertEqual(raw, frames["commands"][128:])
         self.assertIs(mask, compare.call_args.args[0])
         self.assertEqual(mask, self.public_write_mask)
-        self.assertIs(
-            self.dual_checks["interrupts"].call_args.args[0], frames["interrupts"]
-        )
+        batch_frames = dict(check_batch.call_args.args[0].frames)
+        for source, data in self.core_record_fixtures.items():
+            with self.subTest(source=source):
+                self.assertEqual(frames[source], data)
+                self.assertEqual(batch_frames[source.encode()], data)
 
     def test_uart_commands_require_a_validated_result_mask(self):
         self.use_uart_fixtures(self.public_write_mask)
@@ -1534,15 +1571,17 @@ class DspReportCatalogTests(unittest.TestCase):
         self.assertEqual(self.ts.call_count, 2)
         self.fingerprints.assert_not_called()
 
-    def test_uart_partial_extra_or_altered_outputs_never_dispatch(self):
+    def test_uart_result_and_commands_reject_wrong_size_or_corruption_before_dispatch(
+        self,
+    ):
         self.use_stock_catalog_rows(*UART_REPORTS)
         self.use_uart_fixtures(self.public_write_mask)
-        for report in UART_REPORTS:
+        for report in UART_REPORTS[:2]:
             source = report.source
             data = self.dual_check_reports[source]
             for bad, error, message in (
                 (data[:-1], RuntimeError, "Unexpected DSP report size"),
-                (data + b"\\0", RuntimeError, "Unexpected DSP report size"),
+                (data + b"\0", RuntimeError, "Unexpected DSP report size"),
                 (data[:-1] + bytes([data[-1] ^ 1]), ValueError, "unexpected"),
             ):
                 self.dual_check_reports[source] = bad
@@ -1553,6 +1592,86 @@ class DspReportCatalogTests(unittest.TestCase):
                     probe.check(Path(__file__), groups="core")
             self.dual_check_reports[source] = data
         self.ts.assert_not_called()
+        self.fingerprints.assert_not_called()
+
+    def test_interrupts_and_meters_reject_inventory_and_size_errors_before_dispatch(
+        self,
+    ):
+        self.use_stock_catalog_rows(*CORE_RECORD_REPORTS)
+        rows = probe.load_report_catalog()
+        self.core_record_reports = self.core_record_fixtures.copy()
+        for row in rows:
+            source = row.expected.source
+            data = self.core_record_fixtures[source]
+            with (
+                self.subTest(source=source, defect="unlisted"),
+                patch.object(
+                    probe,
+                    "load_report_catalog",
+                    return_value=[other for other in rows if other != row],
+                ),
+                self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"),
+            ):
+                probe.check(Path(__file__), groups="core")
+            self.omit = {source}
+            with (
+                self.subTest(source=source, defect="missing"),
+                self.assertRaisesRegex(RuntimeError, "missing report"),
+            ):
+                probe.check(Path(__file__), groups="core")
+            self.omit.clear()
+            for wrong_size in (data[:-1], data + b"\0"):
+                self.core_record_reports[source] = wrong_size
+                with (
+                    self.subTest(source=source, size=len(wrong_size)),
+                    self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"),
+                ):
+                    probe.check(Path(__file__), groups="core")
+            self.core_record_reports[source] = data
+        self.ts.assert_not_called()
+        self.fingerprints.assert_not_called()
+
+    def test_interrupts_and_meters_corruption_fails_restricted_checker_without_success(
+        self,
+    ):
+        self.use_stock_catalog_rows(*CORE_RECORD_REPORTS)
+        self.core_record_reports = self.core_record_fixtures.copy()
+        with (
+            patch.object(
+                probe.sys,
+                "argv",
+                ["check_dsp_execution", str(Path(__file__)), "--groups", "core"],
+            ),
+            patch.object(
+                dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
+            ) as check_batch,
+        ):
+            for report in CORE_RECORD_REPORTS:
+                source = report.source
+                data = self.core_record_fixtures[source]
+                self.core_record_reports[source] = data[:-1] + bytes([data[-1] ^ 1])
+                with (
+                    self.subTest(source=source),
+                    contextlib.redirect_stdout(io.StringIO()) as out,
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                    self.assertRaises(SystemExit) as failure,
+                ):
+                    probe.main()
+                self.assertEqual(failure.exception.code, 2)
+                self.assertTrue(
+                    err.getvalue().endswith("error: DSP report check failed\n")
+                )
+                self.assertEqual(out.getvalue(), "")
+                check_batch.assert_called_once()
+                self.assertEqual(
+                    check_batch.call_args.args[0].frames,
+                    [
+                        (row.source.encode(), self.core_record_reports[row.source])
+                        for row in CORE_RECORD_REPORTS
+                    ],
+                )
+                check_batch.reset_mock()
+                self.core_record_reports[source] = data
         self.fingerprints.assert_not_called()
 
     def use_cinit_fixtures(self, *sources):

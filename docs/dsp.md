@@ -765,9 +765,11 @@ The packet compiler rejects a possible change between repeated source
 reads inside `c6xabi_log10f` (`0x11815500`). The probe checks the actual
 argument and supplies `StrictMath.log10` rounded to single precision. It
 does **not** execute the stock logarithm or establish its rounding, audio
-input levels or hardware calibration. The `core` shard checks the same
-24,682-byte `meters` report in Python and [restricted TypeScript](../tools/dsp/meters.ts),
-requiring all 602 polls.
+input levels or hardware calibration. The `core` shard reads the raw
+24,682-byte `meters` report once and passes it unchanged to the [restricted
+TypeScript checker](../tools/dsp/meters.ts), which requires all 602 polls.
+The [offline tests](../tests/dsp/meters.test.ts) pin the synthetic report
+hash and preserve the former Python checker's rejection cases.
 
 ### Executing the UART0 interrupt handler
 
@@ -861,16 +863,19 @@ The UART receiver, peripheral timing, interrupts and audio path did not run.
 Only the aggregate comparison leaves the temporary project.
 
 The `core` shard requires both Python and restricted TypeScript checks for
-[`result`](../tools/dsp/core-result.ts), [`commands`](../tools/dsp/uart-commands.ts)
-and [`interrupts`](../tools/dsp/uart-interrupts.ts). The runner reads each
-file once, with raw lengths derived from the [catalog](../data/dsp-reports.toml).
+[`result`](../tools/dsp/core-result.ts) and [`commands`](../tools/dsp/uart-commands.ts).
+The runner reads each file once, with raw lengths derived from the
+[catalog](../data/dsp-reports.toml).
 The 43,234-byte `result` starts with a 128-byte write-enable mask, which Python
 compares slot for slot with the public C model. The runner prefixes that
 same mask to the unmodified 455,268-byte `commands` file in memory. Both
 TypeScript checks require the public C model's mask fingerprint and 53
 model enables for stock qualification; the alternating test mask cannot
-satisfy it. The 49,238-byte `interrupts` file needs no prefix and is
-checked through all 532 records.
+satisfy it. The runner also reads the raw 49,238-byte `interrupts` file once
+and passes it unchanged to the [restricted TypeScript checker](../tools/dsp/uart-interrupts.ts),
+which requires all 532 records. The [offline tests](../tests/dsp/uart-interrupts.test.ts)
+pin the synthetic report hashes and preserve the former Python checker's
+rejection cases.
 
 ### Executing the UART0 ring initializer
 

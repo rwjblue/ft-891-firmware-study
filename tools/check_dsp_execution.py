@@ -30,7 +30,6 @@ from tools.dsp_cw_zerobeat_model import check_cw_zerobeat
 from tools.dsp_fft_model import check_fft
 from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
-from tools.dsp_meter_model import check_meters
 from tools.dsp_nb_model import check_nb
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
@@ -152,99 +151,6 @@ def check_replies(actual):
         raise ValueError(
             "unexpected UART0 reply queue, port writes or incomplete result"
         )
-
-
-def interrupt_trial(change_default):
-    """Ring block, slot 0x52, touched slot and ordered I/O at each boundary."""
-    tx = bytearray([0x5A]) * 32
-    rx = tx.copy()
-    word = 0x0032  # DSP initializer, before any input from MAIN.
-    start = received = consumed = queued = sent = 0
-
-    def record(events, written=0xFF):
-        busy = queued != sent
-        return struct.pack(
-            "<5H32s3H32sHBB",
-            3 if busy else 1,
-            (start + sent) % 32,
-            (start + queued) % 32,
-            queued - sent,
-            busy,
-            tx,
-            (start + consumed) % 32,
-            (start + received) % 32,
-            received - consumed,
-            rx,
-            word,
-            written,
-            len(events),
-        ) + bytes(events)
-
-    # EVTCLR1 store (tag and word); UART byte offsets have bit 7 set for reads.
-    clear = (0x40, 1 << 6, 0, 0, 0)
-    rbr, iir, lsr, msr = 0x80, 0x88, 0x94, 0x98
-    thr, ier = 0, 4
-    for value in range(256):
-        events = (*clear, iir, value)
-        if not value & 1:
-            cause = (value >> 1) & 7
-            data = value ^ 0x5B
-            if cause in (2, 6):
-                events += (rbr, data)
-                rx[received] = data
-                received += 1
-            elif cause in (0, 3):
-                events += (msr if cause == 0 else lsr, data)
-            events += (iir, 1)  # No further interrupt pending.
-        yield record(events)
-    rx[0] = 0x22  # Full: overwrite the head, but do not advance it or cap the count.
-    received += 1
-    yield record((*clear, iir, 4, rbr, 0x22, iir, 1))
-
-    # Reset both rings, then wrap them together. Only the second trial
-    # changes the initial slot so that the same store also changes its value.
-    start = 31
-    if change_default:
-        word = 0xD00D
-    rx = tx.copy()
-    received = 5
-    events = clear
-    for index, (cause, byte) in enumerate(
-        [(4, 0xF0), (0xCC, 0x52), (4, 0x32), (4, 0), (12, 0xD2)]
-    ):
-        rx[(start + index) % 32] = byte
-        events += (iir, cause, rbr, byte)
-    yield record((*events, iir, 1))
-    for consumed, reply in enumerate(((5, 2), (), (), (6,), (0x32, 0)), 1):
-        if consumed == 4:
-            word = 0x0032
-        for byte in reply:
-            tx[(start + queued) % 32] = byte
-            queued += 1
-        yield record((ier, 3) if consumed == 1 else (), 0x52 if consumed == 4 else 0xFF)
-    yield record((*clear, iir, 2, lsr, 0, iir, 1))  # Still blocked.
-    for batch in ((5, 2), (6, 0x32, 0)):
-        events = clear
-        for byte in batch:
-            events += (iir, 0xC2 if sent == 0 else 2, lsr, 0x20, thr, byte)
-            sent += 1
-        if sent == queued:
-            events += (ier, 1, iir, 2)  # Extra TX cause must not read LSR or send.
-        yield record((*events, iir, 1))
-
-
-def check_interrupts(actual):
-    offset = 0
-    for changed in (False, True):
-        for step, expected in enumerate(interrupt_trial(changed)):
-            end = offset + len(expected)
-            if actual[offset:end] != expected:
-                raise ValueError(
-                    f"unexpected UART0 INT6 result at step {step} (changed default: {changed})"
-                )
-            offset = end
-    if offset != len(actual):
-        raise ValueError("unexpected trailing UART0 INT6 data")
 
 
 def command_trial(mask, high_payloads):
@@ -1007,10 +913,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             raw = reports["commands"]
             check_commands(raw, write_mask)
             reports["commands"] = write_mask + raw
-        if "interrupts" in reports:
-            check_interrupts(reports["interrupts"])
         for source, validate in (
-            ("meters", check_meters),
             ("audio-out", check_audio_out),
             ("agc", check_agc),
             ("rx-contour", check_rx_contour),
