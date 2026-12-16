@@ -2,7 +2,23 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-16
+
+### Added
+
+- Plan Menu Favorites offline, save named presets in your browser and share just the shortcuts you choose as JSON. Use the front panel or optionally connect over USB to save your radio’s Favorites, preview changes and apply them on a build that reports FK v1 Favorites support. Tested with simulated serial only. <https://ft891.n1rwj.com/presets.html>
+- Enter a build code in the Version Decoder to see which mods the recipe adds or omits compared with today’s Recommended. The comparison excludes custom patches and internal dependencies. <https://ft891.n1rwj.com/decoder.html>
+- Choose SWR Hold or S-Meter Hold under Display & Metering, or install both. Each works with the stock PANEL. Neither is in Recommended. The simulator supplies a virtual detector calibration for SWR Hold. [ft-891-patches#149](https://github.com/rwjblue/ft-891-patches/pull/149) [ft-891-patches#150](https://github.com/rwjblue/ft-891-patches/pull/150)
+
+### Changed
+
+- Try Menu Favorites 1.2 in the simulator’s CAT console. Older build codes still select the same mods, but rebuilding uses the new files. Check the version and patch hash in your saved manifest before comparing builds. <https://ft891.n1rwj.com/simulator.html?mods=key-bus,menu-favorites> [ft-891-patches#152](https://github.com/rwjblue/ft-891-patches/pull/152)
+
 ## 2026-12-15
+
+### Added
+
+- Both Recommended builds now include Mode & Sideband Select. Search for USB/LSB on Features or open the operator’s manual and cheat sheet for the BAND → SSB steps. Existing build codes keep their original selection. [ft-891-patches#142](https://github.com/rwjblue/ft-891-patches/pull/142)
 
 ### Changed
 
@@ -10,7 +26,7 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 - Manual SWR Plot was briefly available and is now retired from new builds. My Firmware still recognizes old build codes. [#533](https://github.com/rwjblue/ft-891-firmware-study/pull/533)
 - Unified the site, simulator and installer around one canonical Recommended firmware (including Operating Profiles and 5 W Quick Tune, with ATAS-120A tuning optional). Added searchable, task-based feature discovery with shareable links, a First 5 Minutes guide in the Operator’s Manual, and simplified customization.
 - The browser simulator front panel now matches the physical FT-891 layout: top-edge keys centered over the display with PWR/LOCK above MAIN DIAL, AF/SQL and MULTI on the left, the TX/BUSY LED, display, and F/A/B/C/CLAR keys in the center, and the larger dimpled MAIN DIAL on the right. Compare vs. Stock shows both complete faceplates synced together (operating either radio drives both), non-panel helpers (Hold [F], Hold [FAST], Menu, Mode, and PTT TX) sit in a separate Simulator & Mic bar below, and the landing/onboarding walkthrough video has been re-recorded to match.
-- SWR Sweep stays optional in Customize, Simulator and Install. Hold MULTI and release to repeat until stopped instead of stopping after three passes. Each pass transmits automatically on 41 frequencies. Simulator tested only, not for on-air or unattended use. [ft-891-patches#136](https://github.com/rwjblue/ft-891-patches/pull/136) [ft-891-patches#137](https://github.com/rwjblue/ft-891-patches/pull/137)
+- SWR Sweep stays optional in Customize, Simulator and Install. The guide now covers starting after tuning either simplex VFO, including CW. Hold MULTI and release to repeat until stopped instead of stopping after three passes. Each pass transmits automatically on 41 frequencies. Simulator tested only, not for on-air or unattended use. [ft-891-patches#136](https://github.com/rwjblue/ft-891-patches/pull/136) [ft-891-patches#137](https://github.com/rwjblue/ft-891-patches/pull/137) [ft-891-patches#140](https://github.com/rwjblue/ft-891-patches/pull/140)
 - Refined Overview visuals, consolidated Features into balanced groups with an Optional & Coming Soon filter, added sticky Install walkthrough steps, live flash ETA, Screen Wake Lock, an active-flash leave guard, completion chime, Complete Archive ZIP with logs and diagnostics, pre-populated build report emails, and automatic My Firmware lookup with an up-to-date status card.
 
 ### Fixed
