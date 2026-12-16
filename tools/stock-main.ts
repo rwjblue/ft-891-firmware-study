@@ -1,0 +1,37 @@
+import { createHash } from "node:crypto";
+import { closeSync, openSync, readSync } from "node:fs";
+import { resolve } from "node:path";
+import { loadStockProfile } from "./firmware-map.ts";
+
+/** Read at most one byte past the pinned size; only return the verified image. */
+export function readStockMain(path: string): Buffer {
+  const { component } = loadStockProfile(resolve(import.meta.dirname, ".."));
+  const main = Array.isArray(component) ? (component as unknown[]).find(entry =>
+    entry && typeof entry === "object" && "board" in entry && entry.board === "MAIN") : undefined;
+  if (!main || typeof main !== "object" || !("decoded_bytes" in main) || !("decoded_sha256" in main)) {
+    throw new Error("missing decoded stock MAIN fingerprint");
+  }
+  const { decoded_bytes: size, decoded_sha256: digest } = main;
+  if (typeof size !== "number" || !Number.isSafeInteger(size) || size <= 0 ||
+      typeof digest !== "string" || !/^[0-9a-f]{64}$/.test(digest)) {
+    throw new Error("invalid decoded stock MAIN fingerprint");
+  }
+
+  const data = Buffer.alloc(size + 1);
+  const fd = openSync(path, "r");
+  let count = 0;
+  try {
+    while (count < data.length) {
+      const read = readSync(fd, data, count, data.length - count, null);
+      if (!read) break;
+      count += read;
+    }
+  } finally {
+    closeSync(fd);
+  }
+  const image = data.subarray(0, size);
+  if (count !== size || createHash("sha256").update(image).digest("hex") !== digest) {
+    throw new Error("expected decoded stock MAIN (size and SHA-256 must match)");
+  }
+  return image;
+}

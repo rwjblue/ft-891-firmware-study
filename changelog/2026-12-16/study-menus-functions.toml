@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Run study menus and functions offline in Node with a shared decoded MAIN size and SHA-256 gate, preserving table validation and the optional per-page manual ID check."

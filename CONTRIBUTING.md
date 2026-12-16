@@ -81,7 +81,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | `mise run test-c` | default | No | Compiles and runs all 12 portable host C behavioral model tests plus `sim/core/` unit tests, `libft891sim`, and `h8sx_elf_run`. |
 | `mise run test-panel-splash` | default | No | Portable host C test (`panel_splash_test.c`, 768 synthetic frames; run by `check`). |
 | `mise run test-ghidra` | default | No | Synthetic headless Ghidra smoke tests (TI C674x, H8SX, export, non-returning, inline tables, interactive `apply`). |
-| `mise run study` | default (or `-E h8` for `--assembly`) | Varies | CLI: `map`, `progress` (offline); `fram-verify` (private FRAM dumps, offline with Node and no npm setup); `inventory` (ZIP, offline with Node after `setup`); `menus`, `functions`, `cw-width`, `cat` (decoded MAIN); `dsp` (DSP .dat). |
+| `mise run study` | default (or `-E h8` for `--assembly`) | Varies | CLI: `map`, `progress` (offline); `fram-verify` (private FRAM dumps, offline with Node and no npm setup); `inventory` (ZIP) and `menus`, `functions` (decoded MAIN) run offline with Node after `setup`; `cw-width`, `cat` (decoded MAIN); `dsp` (DSP .dat). |
 | `mise run ghidra-project` | default | Decoded MAIN/PANEL/DSP | Creates an interactive private `.gpr`/`.rep` (mapped + inline jump tables by default; `--no-map` for bare). |
 | `mise run decomp-export` | default | Decoded MAIN/PANEL/DSP | Exports deterministic C + 8 TSV/TOML indexes to a private directory/repo (`$OUT/decomp/<BOARD>-<VER>/`). |
 

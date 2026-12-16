@@ -19,7 +19,7 @@ mise run study progress
 
 `mise run study map` and `mise run study progress` use Node after [setup](../CONTRIBUTING.md#setup). Read-only reports validate every board before filtering. Progress compares the [raw table digest](#export-digest-map_sha256) with each snapshot and requires `format_version` to be the integer `1`, not `true` or `1.0`. The same command handles `progress --help` and [snapshot updates](ghidra-decomp.md#refreshing-public-progress-snapshots); it never installs dependencies or retries with Python.
 
-Top-level help and the study commands other than `map`, `progress`, and `fram-verify` still use Python. To compare a report with the Python reader, run:
+Top-level help, `cat`, `cw-width`, and `dsp` still use Python. To compare a report with the Python reader, run:
 
 ```sh
 mise run study progress --board PANEL
