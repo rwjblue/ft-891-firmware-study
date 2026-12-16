@@ -47,9 +47,17 @@ COSINE_FOLDS_REPORT = dsp_transport.ExpectedReport(
     "rts-cosine-folds", 23968, {"syntheticCalls": 0, "stockCalls": 48}
 )
 TIMERS_REPORT = dsp_transport.ExpectedReport("timers", 11560, {"records": 108})
-PASSBAND_REPORTS = (
-    dsp_transport.ExpectedReport("filters", 285646, {"records": 282}),
-    dsp_transport.ExpectedReport("runs", 441758, {"records": 840}),
+PASSBAND_AND_INT5_REPORTS = tuple(
+    dsp_transport.ExpectedReport(source, size, {"records": records})
+    for source, size, records in (
+        ("filters", 285646, 282),
+        ("runs", 441758, 840),
+        ("blocks", 216772, 324),
+        ("switches", 54922, 252),
+        ("mod-resets", 17506, 184),
+        ("mod-dispatch", 347252, 1568),
+        ("dma", 64310, 728),
+    )
 )
 DUAL_CHECK_REPORTS = tuple(
     probe.CatalogReport(
@@ -57,11 +65,6 @@ DUAL_CHECK_REPORTS = tuple(
     )
     for group, source, size, records in (
         ("core", "meters", 24682, 602),
-        ("io", "blocks", 216772, 324),
-        ("io", "switches", 54922, 252),
-        ("io", "mod-resets", 17506, 184),
-        ("io", "mod-dispatch", 347252, 1568),
-        ("io", "dma", 64310, 728),
         ("tx", "audio-out", 622636, 432),
         ("rx", "agc", 17112, 48),
         ("rx", "rx-contour", 52138, 108),
@@ -73,6 +76,11 @@ RX_CONTROL_REPORTS = tuple(
     row.expected for row in DUAL_CHECK_REPORTS if row.group == "rx"
 )
 INT5_IO_BATCH = [b"blocks", b"switches", b"mod-resets", b"mod-dispatch", b"dma"]
+FULL_IO_BATCHES = [
+    [b"codec", b"mcasp", b"startup", b"audio-pipeline-init"],
+    [b"filters", b"runs", *INT5_IO_BATCH[:3]],
+    INT5_IO_BATCH[3:],
+]
 TX_AUDIO_BATCH = [b"audio-out", b"tx-input"]
 TX_INPUT_REPORT = dsp_transport.ExpectedReport(
     "tx-input", 181556, {"syntheticBlocks": 0, "stockBlocks": 108}
@@ -103,11 +111,6 @@ CINIT_CHECK_REPORTS = (
 )
 DUAL_CHECKS = {
     "meters": "check_meters",
-    "blocks": "check_input",
-    "switches": "check_switch",
-    "mod-resets": "check_mod_resets",
-    "mod-dispatch": "check_dispatch",
-    "dma": "check_dma",
     "audio-out": "check_audio_out",
     "commands": "check_commands",
     "interrupts": "check_interrupts",
@@ -290,11 +293,20 @@ class StockDspReportCatalogTests(unittest.TestCase):
         )
         self.assertNotIn(TIMERS_REPORT.source, probe.GROUP_OUTPUTS["core"])
 
-    def test_stock_catalog_requires_passband_reports_in_the_io_shard(self):
-        catalog = probe.load_report_catalog()
-        for report in PASSBAND_REPORTS:
-            self.assertIn(probe.CatalogReport("io", "check", report), catalog)
-            self.assertNotIn(report.source, probe.GROUP_OUTPUTS["io"])
+    def test_stock_catalog_requires_passband_and_int5_reports_in_order_in_io(self):
+        names = {report.source for report in PASSBAND_AND_INT5_REPORTS}
+        self.assertEqual(
+            [
+                row
+                for row in probe.load_report_catalog()
+                if row.expected.source in names
+            ],
+            [
+                probe.CatalogReport("io", "check", report)
+                for report in PASSBAND_AND_INT5_REPORTS
+            ],
+        )
+        self.assertTrue(names.isdisjoint(probe.GROUP_OUTPUTS["io"]))
 
     def test_stock_catalog_requires_reports_checked_by_both_models(self):
         catalog = probe.load_report_catalog()
@@ -616,7 +628,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 *DVS_REPORTS,
                 COSINE_FOLDS_REPORT,
                 TIMERS_REPORT,
-                *PASSBAND_REPORTS,
+                *PASSBAND_AND_INT5_REPORTS,
                 *(row.expected for row in DUAL_CHECK_REPORTS),
                 *(row.expected for row in CINIT_CHECK_REPORTS),
                 ISTP_VECTORS_REPORT,
@@ -660,8 +672,9 @@ class DspReportCatalogTests(unittest.TestCase):
         }
         cls.cosine_folds_fixture = fixtures[COSINE_FOLDS_REPORT.source]
         cls.timers_fixture = fixtures[TIMERS_REPORT.source]
-        cls.passband_fixtures = {
-            report.source: fixtures[report.source] for report in PASSBAND_REPORTS
+        cls.passband_and_int5_fixtures = {
+            report.source: fixtures[report.source]
+            for report in PASSBAND_AND_INT5_REPORTS
         }
         with tempfile.TemporaryDirectory() as tmp:
             cls.public_write_mask = probe.model_mask(Path(tmp))
@@ -688,7 +701,6 @@ class DspReportCatalogTests(unittest.TestCase):
         self.epwm_reports = {}
         self.dvs_reports = {}
         self.timers_report = None
-        self.passband_reports = {}
         self.dual_check_reports = {}
         self.cinit_reports = {}
         self.compression = None  # Most fixture catalogs omit this positional output.
@@ -843,8 +855,6 @@ class DspReportCatalogTests(unittest.TestCase):
                     (work / name).touch()
         for group, indices, reports in (
             ("core", (1, 2, 3, 5), self.dual_check_reports),
-            ("io", (10, 12, 14, 19, 20), self.dual_check_reports),
-            ("io", (15, 16), self.passband_reports),
             ("rx", (25, 33), self.dual_check_reports),
             ("tx", (23,), self.dual_check_reports),
             ("tx", (24, 26, 27, 28, 34), self.dvs_reports),
@@ -886,9 +896,8 @@ class DspReportCatalogTests(unittest.TestCase):
                     args[3].with_name(source).write_bytes(data)
         if "io" in groups:
             for output in (
-                args[8],
-                args[9],
-                args[11],
+                *args[8:13],
+                *(args[index] for index in (14, 15, 16, 19, 20)),
                 args[11].with_name(AUDIO_PIPELINE_INIT_REPORT.source),
             ):
                 if output.name in self.io_reports and output.name not in self.omit:
@@ -1085,7 +1094,7 @@ class DspReportCatalogTests(unittest.TestCase):
                     self.ts.reset_mock()
                     read.reset_mock()
 
-    def test_timers_dvs_passband_and_dual_checks_use_real_restricted_batches(self):
+    def test_timers_dvs_passband_int5_and_dual_checks_use_real_restricted_batches(self):
         # The public ramp exercises framing, not the stock curve fingerprint.
         tx_input = CINIT_SYNTHETIC_REPORTS["tx-input"]
         dual_rows = [row for row in DUAL_CHECK_REPORTS if row.group != "rx"]
@@ -1094,7 +1103,7 @@ class DspReportCatalogTests(unittest.TestCase):
             TIMERS_REPORT,
             VOICE_REPORT,
             TX_INPUT_REPORT,
-            *PASSBAND_REPORTS,
+            *PASSBAND_AND_INT5_REPORTS,
             *(row.expected for row in dual_rows),
         )
         with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
@@ -1116,7 +1125,7 @@ class DspReportCatalogTests(unittest.TestCase):
             for report in (ERASES_REPORT, VOICE_REPORT)
         }
         self.timers_report = self.timers_fixture
-        self.passband_reports = self.passband_fixtures.copy()
+        self.io_reports = self.passband_and_int5_fixtures.copy()
         with (
             patch.object(probe, "load_report_catalog", return_value=rows),
             patch.object(
@@ -1129,7 +1138,7 @@ class DspReportCatalogTests(unittest.TestCase):
             {
                 TIMERS_REPORT.source: self.timers_report,
                 **self.dvs_reports,
-                **self.passband_reports,
+                **self.io_reports,
                 **self.dual_check_reports,
                 "tx-input": self.cinit_fixtures["tx-input"],
             },
@@ -1196,16 +1205,16 @@ class DspReportCatalogTests(unittest.TestCase):
         self.ts.assert_not_called()
         self.fingerprints.assert_not_called()
 
-    def test_passband_rejects_unlisted_missing_and_wrong_size_outputs_before_dispatch(
+    def test_passband_and_int5_reject_unlisted_missing_and_wrong_size_before_dispatch(
         self,
     ):
-        self.use_stock_catalog_rows(*PASSBAND_REPORTS)
-        self.passband_reports = self.passband_fixtures.copy()
+        self.use_stock_catalog_rows(*PASSBAND_AND_INT5_REPORTS)
+        self.io_reports = self.passband_and_int5_fixtures.copy()
         rows = probe.load_report_catalog()
         with contextlib.redirect_stdout(io.StringIO()) as out:
             for row in rows:
                 source = row.expected.source
-                data = self.passband_fixtures[source]
+                data = self.passband_and_int5_fixtures[source]
                 with (
                     self.subTest(source=source, defect="unlisted"),
                     patch.object(
@@ -1226,7 +1235,7 @@ class DspReportCatalogTests(unittest.TestCase):
                     probe.check(Path(__file__), groups="io")
                 self.omit.clear()
                 for wrong_size in (data[:-1], data + b"\0"):
-                    self.passband_reports[source] = wrong_size
+                    self.io_reports[source] = wrong_size
                     with (
                         self.subTest(source=source, size=len(wrong_size)),
                         self.assertRaisesRegex(
@@ -1234,18 +1243,15 @@ class DspReportCatalogTests(unittest.TestCase):
                         ),
                     ):
                         probe.check(Path(__file__), groups="io")
-                self.passband_reports[source] = data
+                self.io_reports[source] = data
         self.assertEqual(out.getvalue(), "")
         self.ts.assert_not_called()
         self.fingerprints.assert_not_called()
 
-    def test_passband_corruption_or_wrong_count_in_late_batch_fails_cli_without_success(
+    def test_passband_and_int5_corruption_or_wrong_count_in_late_batch_fails_cli(
         self,
     ):
-        codec = POSITIONAL_IO_REPORTS[0]
-        self.use_stock_catalog_rows(codec, *PASSBAND_REPORTS)
-        self.io_reports = {codec.source: self.io_fixtures[codec.source]}
-        rows = probe.load_report_catalog()
+        rows = self.use_full_io_fixtures()
         with (
             patch.object(
                 probe.sys,
@@ -1256,14 +1262,19 @@ class DspReportCatalogTests(unittest.TestCase):
                 dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
             ) as check_batch,
         ):
-            for report in PASSBAND_REPORTS:
+            for report in PASSBAND_AND_INT5_REPORTS:
                 source = report.source
-                data = self.passband_fixtures[source]
+                data = self.passband_and_int5_fixtures[source]
+                last_batch = next(
+                    index
+                    for index, batch in enumerate(FULL_IO_BATCHES)
+                    if source.encode() in batch
+                )
                 for bad_data, counts in (
                     (data[:-1] + bytes([data[-1] ^ 1]), report.counts),
                     (data, {"records": report.counts["records"] + 1}),
                 ):
-                    self.passband_reports = {**self.passband_fixtures, source: bad_data}
+                    self.io_reports[source] = bad_data
                     check_batch.reset_mock()
                     with (
                         self.subTest(source=source, counts=counts),
@@ -1283,20 +1294,21 @@ class DspReportCatalogTests(unittest.TestCase):
                     ):
                         probe.main()
                     self.assertEqual(failure.exception.code, 2)
-                    self.assertIn("error: DSP report check failed", err.getvalue())
+                    self.assertIn("error: DSP report check failed\n", err.getvalue())
                     self.assertEqual(out.getvalue(), "")
-                    # The valid codec batch has to pass before the passband batch runs.
+                    # Earlier batches pass before the defective report is checked.
                     self.assertEqual(
                         [
                             [name for name, _ in call.args[0].frames]
                             for call in check_batch.call_args_list
                         ],
-                        [[b"codec"], [b"filters", b"runs"]],
+                        FULL_IO_BATCHES[: last_batch + 1],
                     )
                     self.assertIn(
                         (source.encode(), bad_data),
                         check_batch.call_args.args[0].frames,
                     )
+                self.io_reports[source] = data
         self.fingerprints.assert_not_called()
 
     def test_timers_check_uses_one_bounded_read_in_the_core_shard(self):
@@ -2043,8 +2055,7 @@ class DspReportCatalogTests(unittest.TestCase):
             [GAIN_MATH_REPORT, TX_AM_REPORT], {"gain-math": self.gain, "tx-am": data}
         )
 
-    def test_full_io_batches_dispatch_only_in_io_and_read_passband_once(self):
-        dual = [row.expected for row in DUAL_CHECK_REPORTS if row.group == "io"]
+    def use_full_io_fixtures(self):
         # The public initializer fixture has two delayed stores per trial.
         audio_init = AUDIO_PIPELINE_INIT_REPORT._replace(
             counts={**AUDIO_PIPELINE_INIT_REPORT.counts, "postCallStores": 4}
@@ -2058,28 +2069,34 @@ class DspReportCatalogTests(unittest.TestCase):
                 if row.group == "io"
             ]
         self.enterContext(patch.object(probe, "load_report_catalog", return_value=rows))
-        expected = [*POSITIONAL_IO_REPORTS, audio_init, *PASSBAND_REPORTS, *dual]
         self.io_reports = {
             **self.io_fixtures,
             audio_init.source: self.audio_pipeline_init_fixture,
+            **self.passband_and_int5_fixtures,
         }
-        self.passband_reports = self.passband_fixtures.copy()
-        self.dual_check_reports = {
-            report.source: self.dual_check_fixtures[report.source] for report in dual
-        }
+        return rows
+
+    def test_full_io_batches_dispatch_only_in_io_and_read_passband_and_int5_once(self):
+        rows = self.use_full_io_fixtures()
         opens = []
+        reads = []
         path_open = Path.open
 
-        def track_read(path, mode, *args, **kwargs):
-            if mode == "rb" and path.name in self.passband_reports:
-                opens.append(path)
-            return path_open(path, mode, *args, **kwargs)
+        @contextlib.contextmanager
+        def track_reads(stream, source):
+            with stream, patch.object(stream, "read", wraps=stream.read) as read:
+                yield stream
+                reads.extend((source, call.args) for call in read.call_args_list)
+
+        def track_open(path, mode, *args, **kwargs):
+            stream = path_open(path, mode, *args, **kwargs)
+            if mode == "rb" and path.name in self.passband_and_int5_fixtures:
+                opens.append(path.name)
+                return track_reads(stream, path.name)
+            return stream
 
         with (
-            patch.object(Path, "open", track_read),
-            patch.object(
-                probe, "read_catalog_report", wraps=probe.read_catalog_report
-            ) as read,
+            patch.object(Path, "open", track_open),
             patch.object(
                 dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
             ) as check_batch,
@@ -2088,32 +2105,23 @@ class DspReportCatalogTests(unittest.TestCase):
                 with self.subTest(group=group):
                     probe.check(Path(__file__), groups=group)
                     self.ts.assert_not_called()
-                    self.dual_checks["dma"].assert_not_called()
             self.assertEqual(opens, [])
             probe.check(Path(__file__), groups="io")
-        self.assertEqual([path.name for path in opens], ["filters", "runs"])
+        self.assertEqual(opens, [report.source for report in PASSBAND_AND_INT5_REPORTS])
         self.assertEqual(
+            reads,
             [
-                call.args
-                for call in read.call_args_list
-                if call.args[0].name in self.passband_reports
+                (report.source, (report.size + 1,))
+                for report in PASSBAND_AND_INT5_REPORTS
             ],
-            [(path, report.size) for path, report in zip(opens, PASSBAND_REPORTS)],
         )
-        self.ts.assert_called_once_with(
-            expected,
-            {**self.io_reports, **self.passband_reports, **self.dual_check_reports},
-        )
+        self.ts.assert_called_once_with([row.expected for row in rows], self.io_reports)
         self.assertEqual(
             [
                 [name for name, _ in call.args[0].frames]
                 for call in check_batch.call_args_list
             ],
-            [
-                [b"codec", b"mcasp", b"startup", b"audio-pipeline-init"],
-                [b"filters", b"runs", *INT5_IO_BATCH[:3]],
-                INT5_IO_BATCH[3:],
-            ],
+            FULL_IO_BATCHES,
         )
 
     def test_unlisted_positional_io_reports_fail_before_dispatch(self):

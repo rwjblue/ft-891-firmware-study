@@ -122,11 +122,15 @@ test("checkSwitch counts both seed runs and rejects corrupted targets, widths, m
   padded.set(report, 1);
   assert.deepEqual(checkSwitch(padded.subarray(1, -1)), { records: 252 });
   for (const [index, records] of trials.entries()) {
-    for (const [call, pattern, byte] of [
+    const mutations = [
       [0, "6431811100", 0], [0, "6431811100", 4], // TX reset target and dispatch width
       [110, "945c829104", 4], [109, "9e5c829102e001", 6], // RX sync width and held TX mute reload
       [125, "865c8211020000", 6], // final input TX flag
-    ] as const) {
+    ] satisfies [number, string, number][];
+    if (seeds[index] === 0x5a5a5a5a) {
+      mutations.push([108, "6431811100", 4]); // last TX reset, in the chained switch/input run
+    }
+    for (const [call, pattern, byte] of mutations) {
       const position = records[call].lastIndexOf(Buffer.from(pattern, "hex"));
       assert.notEqual(position, -1);
       const start = records.slice(0, call).reduce((sum, record) => sum + record.length, index * 27461);

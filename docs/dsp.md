@@ -402,17 +402,17 @@ flips bit 2 of the shared heartbeat word and sets or clears GPIO6/7 bit
 26 accordingly. Timer2 toggles a different bit in that word. A watchdog
 value is not a monotonic tally of completions for the corresponding channel.
 
-**Execution boundary:** The [model](../tools/dsp_dma_model.py) checks ordered
-register traffic and non-stack stores. Each seed covers the setup result,
-two bit-0-clear masks and 360 combinations of pending bits, both address
+**Execution boundary:** The [restricted TypeScript checker](../tools/dsp/dma.ts)
+checks ordered register traffic and non-stack stores. Each seed covers the
+setup result, two bit-0-clear masks and 360 combinations of pending bits, both address
 thresholds and counter boundaries. Registers are ordinary memory, including
 write-only registers. The scheduler cannot return while the pipelined copy
 is draining, so the probe moves its return five idle cycles later in the
 disposable import. It stops INT5 before `dsp_tx_rx_switch_check`, allowing
 two idle cycles for the last store. No audio processing, vector dispatch,
-interrupt return or cycle timing is inferred. The `io` shard requires both
-Python and [restricted TypeScript](../tools/dsp/dma.ts) to check the same
-64,310-byte `dma` report: one setup and 363 INT5 prefixes per seed.
+interrupt return or cycle timing is inferred. The `io` shard requires all
+728 records of the 64,310-byte `dma` report: one setup and 363 INT5 prefixes
+per seed.
 
 ### Executing McASP0 stream startup
 
@@ -2536,7 +2536,7 @@ after dispatch.
 
 **The mute does not require a transition.** With those returns, every
 TX call writes 480 to `0x11825c9e`, even if it skipped the latch read.
-RX leaves the mute untouched. The [model](../tools/dsp_audio_model.py)
+RX leaves the mute untouched. The [restricted TypeScript checker](../tools/dsp/audio-switch.ts)
 checks 108 independent calls per seed: four GPIO words and three values
 each for the previous flag, mode latch and recheck. Nonbinary values are
 controls, not observations of normal operation.
@@ -2547,8 +2547,7 @@ GP0[9] high throughout, two TX blocks each leave 448 samples muted.
 The first 14 RX blocks consume the remainder and the 15th reads samples.
 This isolates the TX reload from the independent key-level reload below.
 The two schedules share RAM, not a continuous ISR or physical GPIO timing.
-The `io` shard checks all 252 records of the 54,922-byte `switches` report
-in Python and [restricted TypeScript](../tools/dsp/audio-switch.ts).
+The `io` shard requires all 252 records of the 54,922-byte `switches` report.
 
 ### Executing baseband reset and TX oscillator setup
 
@@ -2571,8 +2570,8 @@ seeds. These are separate calls, not a continuous switch or INT5 trace.
   SSB setup with A4 = 0, including a sideband sign of −1.
 
 **A zero TX IF shift has different meanings in SSB and CW.** The
-[access model](../tools/dsp_mod_model.py) checks the wrapper above and
-both standalone initializers against 15 supplied signed `0x59` values
+[restricted TypeScript checker](../tools/dsp/mod-reset.ts) checks the wrapper
+above and both standalone initializers against 15 supplied signed `0x59` values
 at `0x118320be`, including both halfword limits. These controls are not
 claims about the range of settings MAIN sends.
 
@@ -2596,9 +2595,8 @@ Dividing by 96000 instead of multiplying by the rounded reciprocal changes
 the result at an input of 23300. The constants do not establish a physical
 sample rate. The probe allows two idle advances to retire pending stores
 on isolated leaf returns. The [CW sample loop](#executing-the-cw-carrier-loop)
-runs separately. The `io` shard checks the same 17,506-byte `mod-resets`
-report in Python and [restricted TypeScript](../tools/dsp/mod-reset.ts),
-requiring all 184 records.
+runs separately. The `io` shard requires all 184 records of the 17,506-byte
+`mod-resets` report.
 
 ### Executing the shared NCO steps and fast trigonometry
 
@@ -2688,16 +2686,15 @@ and no initializer.
 AM setup clears the phase at `0x11835ed0` and the two DC blocker words at
 `0x11833428`. FM clears the auxiliary word at `0x11835dc4`, the **halfword**
 at `0x11835dcc`, gain, phase increment, both doublewords of pre-emphasis
-history at `0x11833208` and finally the phase. The [model](../tools/dsp_mod_model.py)
+history at `0x11833208` and finally the phase. The [restricted TypeScript checker](../tools/dsp/mod-dispatch.ts)
 also checks the [SSB and CW stores](#executing-baseband-reset-and-tx-oscillator-setup)
 in their caller, with shift 0 for the zero seed and 70 for the other.
 
 Each seed covers all 14 × 14 previous/current pairs and dirty words 0,
 1, 2 and `0x8000`. The four additional codes 10, `0x105`, `0x8000` and
 `0xffff` all take the SSB route with A4 = 0 at initialization. These
-are controls, not additional operating modes. The `io` shard requires
-Python and [restricted TypeScript](../tools/dsp/mod-dispatch.ts) to check
-all 1,568 records in the same 347,252-byte `mod-dispatch` report.
+are controls, not additional operating modes. The `io` shard requires all
+1,568 records of the 347,252-byte `mod-dispatch` report.
 
 **Do not equate the FM target with a front-panel FM selection.** In the
 [paired MAIN/PANEL PTT trials](main-dsp-protocol.md#tx-passband-command-0x55),
@@ -3701,14 +3698,13 @@ other word is deliberately uninitialized. The output is 32 consecutive
 floats. The channel 0 progress count advances even on silent blocks;
 100 advances to zero.
 
-The [model](../tools/dsp_audio_model.py) checks the width, value and order
-of all memory accesses. Alongside the 18-block sequence it checks both
-banks, all 12 block indices, and mute counts 0, 1, 31, 32, 33 and 65535:
+The [restricted TypeScript checker](../tools/dsp/audio-input.ts) checks the
+width, value and order of all memory accesses. Alongside the 18-block sequence
+it checks both banks, all 12 block indices, and mute counts 0, 1, 31, 32, 33 and 65535:
 **162 blocks per register seed**. These are non-overlapping buffers with
 synthetic input words. No physical key input, real DMA, automatic bank
 switching or end-to-end CW waveform is implied. The `io` shard reads the
-216,772-byte `blocks` report once and checks all 324 records in Python
-and [restricted TypeScript](../tools/dsp/audio-input.ts).
+216,772-byte `blocks` report once and requires all 324 records.
 
 ### Executing the INT5 TX input and fade
 

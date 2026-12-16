@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Use restricted TypeScript alone for the stock DSP audio DMA, INT5 input and TX/RX switching, and modulator reset and dispatch reports, keeping the shared Python helpers used by other checks."
