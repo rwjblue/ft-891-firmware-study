@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-#MISE description="Inspect the firmware map, update fingerprints, or stock MAIN controls"
+#MISE description="Inspect firmware, update progress snapshots, or verify offline FRAM captures"
 #MISE raw_args=true
 set -euo pipefail
 
 case "${1-}" in
+  fram-verify)
+    shift
+    exec node tools/study-fram-verify.ts "$@"
+    ;;
   map|progress)
     if [[ ! -f node_modules/@ltd/j-toml/package.json ]]; then
       echo 'Missing Node dependencies. Run mise run setup first.' >&2

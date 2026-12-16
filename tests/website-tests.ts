@@ -32,7 +32,7 @@ const rootOnly = [
   "dsp/af-cut-init.test.ts", "dsp/apf-linked.test.ts", "dsp/apf-sample.test.ts", "dsp/checker-batch.test.ts", "dsp/ctcss.test.ts", "dsp/cw-zerobeat.test.ts",
   "h8sx1653-registers.test.ts",
   "dsp/memory-helpers.test.ts", "dsp/meters.test.ts",
-  "check-public-files.test.ts", "ci-sim-scope.test.ts", "study-dispatch.test.ts", "study-map.test.ts",
+  "check-public-files.test.ts", "ci-sim-scope.test.ts", "study-dispatch.test.ts", "study-fram-verify.test.ts", "study-map.test.ts",
   "study-progress.test.ts", "dsp/fft.test.ts", "dsp/fir-steps.test.ts", "dsp/fm-af.test.ts", "dsp/fm-phase.test.ts", "dsp/gain-math.test.ts",
   "dsp/istp-vectors.test.ts", "dsp/nb-controls.test.ts", "dsp/nb-samples.test.ts", "dsp/nco-math.test.ts", "dsp/rts-rounding.test.ts",
   "dsp/rts-cosine.test.ts", "dsp/rts-cosine-folds.test.ts", "dsp/rts-divu.test.ts",

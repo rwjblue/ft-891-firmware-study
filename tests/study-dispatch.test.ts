@@ -59,11 +59,20 @@ test("study routes map and all progress modes to Node with argv intact and no Py
   }
 });
 
+test("study routes fram-verify to Node with argv intact and no Python or Node packages", t => {
+  const { cwd, record, forwards } = fixture(t);
+  record("node");
+  for (const args of [["-h"], ["two words", ""], ["--", "-first", "second"]]) {
+    forwards(["fram-verify", ...args], ["tools/study-fram-verify.ts", ...args]);
+  }
+  assert.deepEqual(readdirSync(cwd), []);
+});
+
 test("study routes top-level help and unmigrated commands to Python without Node dependencies", t => {
   const { cwd, record, forwards } = fixture(t);
   record("python");
   const cases = [[], ["unknown"], ["--help"]];
-  for (const command of ["inventory", "menus", "functions", "cat", "cw-width", "dsp", "fram-verify"]) {
+  for (const command of ["inventory", "menus", "functions", "cat", "cw-width", "dsp"]) {
     cases.push([command, "two words", "--board", "", "--", "--update-from"]);
   }
   for (const args of cases) forwards(args, ["-m", "ft891study", ...args]);
@@ -82,6 +91,10 @@ test("study Node commands never install, retry on Python, or mask the Node exit 
     assert.equal(missing.stderr.toString(), "Missing Node dependencies. Run mise run setup first.\n");
   }
   assert.deepEqual(readdirSync(cwd), []);
+  const framWithoutNode = study(["fram-verify", "--help"]);
+  assert.equal(framWithoutNode.status, 127);
+  assert.equal(framWithoutNode.stdout.length, 0);
+  assert.equal(framWithoutNode.stderr.toString().replace(/: line \d+: /, ": "), `${task}: exec: node: not found\n`);
   nodeDependencies();
   for (const command of ["map", "progress"]) {
     const noNode = study([command]);
@@ -90,12 +103,12 @@ test("study Node commands never install, retry on Python, or mask the Node exit 
     assert.equal(noNode.stderr.toString().replace(/: line \d+: /, ": "), `${task}: exec: node: not found\n`);
   }
   executable("node", 'printf "%s\\n" "$1" >> calls\nexit 43');
-  for (const command of ["map", "progress"]) {
+  for (const command of ["map", "progress", "fram-verify"]) {
     const failed = study([command]);
     assert.equal(failed.status, 43);
     assert.equal(failed.stdout.length, 0);
     assert.equal(failed.stderr.length, 0);
   }
   assert.deepEqual(readdirSync(cwd).sort(), ["calls", "node_modules"]);
-  assert.equal(readFileSync(join(cwd, "calls"), "utf8"), "tools/study-map.ts\ntools/study-progress.ts\n");
+  assert.equal(readFileSync(join(cwd, "calls"), "utf8"), "tools/study-map.ts\ntools/study-progress.ts\ntools/study-fram-verify.ts\n");
 });

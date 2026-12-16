@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Run study fram-verify offline in Node without Python or npm setup, preserving the local capture checks, diagnostics and aggregate report."

@@ -41,7 +41,7 @@ No modification is needed. Only record `bench` for what you directly observe. Fo
 
    In the [Web Flasher](https://ft891.n1rwj.com/flash.html#backup), keep the radio in normal mode. Close other CAT clients, match the baud rate and select **Inspect & Capture Verified Backup** on the Enhanced port. Save **Download Pass 1** and **Download Pass 2**, not two copies of one file. Browser storage is not an offline backup. Treat the full bundle as private too.
 
-   Store both independent captures privately outside every Git/jj checkout. Verify offline:
+   Store both independent captures privately outside every Git/jj checkout. Verify offline with Node (no Python or npm setup required for this command):
 
    ```sh
    mise run study fram-verify /private/path/pass1.bin /private/path/pass2.bin
