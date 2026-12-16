@@ -60,6 +60,7 @@ import { bits, words } from "../../tools/dsp/words.ts";
 import { syntheticAudioPipelineInitReport } from "./audio-pipeline-init-fixtures.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 import { syntheticDivuReport } from "./rts-divu-fixtures.ts";
+import { syntheticRtsIsnanDReport } from "./rts-isnan-d-fixtures.ts";
 import { syntheticRtsLdexpDReport } from "./rts-ldexp-d-fixtures.ts";
 import { syntheticRtsModfDReport } from "./rts-modf-d-fixtures.ts";
 import { syntheticRxAutoNotchFilterReport } from "./rx-auto-notch-filter-fixtures.ts";
@@ -116,6 +117,7 @@ export const reports: readonly CheckerReport[] = [
   { source: "nco-math", bytes: 30708, counts: {}, data: Buffer.concat([...ncoTrials()]) },
   { source: "rts-cosine-folds", bytes: 23968, counts: { syntheticCalls: 48, stockCalls: 0 }, data: syntheticCosineFoldsReport() },
   { source: "rts-divu", bytes: 2160, counts: { calls: 60 }, data: syntheticDivuReport(), fullTx: true },
+  { source: "rts-isnan-d", bytes: 14320, counts: { calls: 80 }, data: syntheticRtsIsnanDReport(), fullTx: true },
   { source: "rts-ldexp-d", bytes: 2800, counts: { calls: 28 }, data: syntheticRtsLdexpDReport(), fullTx: true },
   { source: "rts-modf-d", bytes: 5650, counts: { calls: 50 }, data: syntheticRtsModfDReport(), fullTx: true },
   { source: "rts-rounding", bytes: 57720, counts: {}, data: Buffer.concat([...roundingTrials()]) },

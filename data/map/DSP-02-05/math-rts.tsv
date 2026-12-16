@@ -33,7 +33,7 @@ address	size	kind	name	evidence	source	note
 0x11816d60		code	dsp_fast_sqrtf	cpu	tools/check_dsp_execution.py	AM envelope root, distinct from c6xabi_sqrtf. On the tested nonnegative powers two reciprocal-root refinements match exactly. Some outputs differ by two binary32 steps from rounded sqrt.
 0x11816e80		code	c6xabi_roundf	cpu	tools/check_dsp_execution.py	Calls c6xabi_modff on the original A4 and rounds to the nearest integral float in A4. Tested half ties go away from zero; zero results are +0.
 0x11817040		code	dsp_fft_buf_clear	cpu	tools/check_dsp_execution.py	Isolated clear writes 1024 consecutive zero doublewords at 0x118288a0, not the supplied A4. No data reads or other writes.
-0x11817080		code	c6xabi_is_zero_d	stock-binary	docs/dsp.md	Double-precision zero/denormal/NaN classifier called by c6xabi_divd.
+0x11817080		code	dsp_is_nan_d	cpu	tools/dsp/rts-isnan-d.ts	Binary64 NaN predicate on A5:A4; A4 returns one for NaN and zero for ordered inputs. Direct probe checks the delayed return, modeled FAUCR and one stack doubleword write followed by two reads.
 0x118170c0		code	c6xabi_is_nan_f	cpu	tools/check_dsp_execution.py	Return 1 for the tested quiet and signaling NaNs of either sign, 0 for signed zeros, subnormals, normals and infinities. Software division checks the numerator first.
 0x11817180		code	dsp_copy_float_block	cpu	tools/check_dsp_execution.py	Data path only, with return delayed two cycles. Copies whole aligned words from B4 to A4, preserving raw bits and leaving residual bytes untouched. Tested A6 byte counts: 16–20, 24, 28, 32, 35 and 128.
 0x118171c0		code	c6xabi_log10_d	stock-binary	docs/dsp.md	Double-precision base-10 log scaling (ln(10)) helper called by dsp_scope_gain_update.

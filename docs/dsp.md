@@ -1861,6 +1861,27 @@ In the static call path from the mapped log helper, the wrapper at
 calls the split routine directly; it does not execute that wrapper or verify
 general C6000 ABI, pipeline or on-radio behavior.
 
+### Executing the binary64 NaN predicate
+
+On DSP `02-05` [stock](../data/stock-2022-12.toml), `0x11817080` tests for
+NaN, not zero. `dsp_is_nan_d` is a descriptive map name, not a recovered
+library symbol. The direct `tx` probe passes the binary64 bits in A5:A4
+(A4 low). The routine stores those bits to the stack and reloads them twice
+for a floating-point self-compare. After the return delay, A4 is 1 for NaN
+and 0 for ordered inputs; B4 holds the complementary equality bit.
+
+The [TypeScript checker](../tools/dsp/rts-isnan-d.ts) checks all 80 calls in
+the 14,320-byte report (`cpu`): 20 inputs crossed with two incoming B5:B4
+controls in each of two stack/status frames. Inputs include both signs
+of zero, normals, subnormals, infinities, quiet NaNs and signaling NaNs,
+including NaNs with a fraction only in the low word. Checks cover the
+result and returned words, initial and final modeled FAUCR, all six
+branch and delay anchors, the sentinel return with B3 and B15 preserved,
+and one eight-byte write followed by two eight-byte reads at entry B15
+minus eight. The probe also checks scratch readback and both guards.
+This is direct-entry execution evidence only; it does not establish caller
+behavior, general ABI guarantees or hardware FP flags.
+
 ### Executing RTS tangent
 
 **`0x118141e0` is a shared return tail on the tested paths, not a delay

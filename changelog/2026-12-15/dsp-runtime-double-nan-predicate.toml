@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Fixed"
+summary = "Correct the stock DSP binary64 NaN predicate’s old zero-test attribution and check 80 direct calls for the result, delayed return, modeled status and ordered stack accesses."
