@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Run study cat offline in Node, preserving the decoded MAIN size and SHA-256 gate, CAT table validation, and opcode filtering."
