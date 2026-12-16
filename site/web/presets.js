@@ -1,14 +1,16 @@
-import { example, slots } from "./preset_data.js";
-import { bindingFor, FavoritesRadio } from "./preset_favorites.js";
+import { example } from "./preset_data.js";
+import { bindingFor, copyConfiguration, labelFor, PresetRadio } from "./preset_radio.js";
 import { VersionError } from "./preset_json.js";
-import { actions, describe, keyOf, panelStep, readPreset, serializePreset, setFavorite } from "./preset_model.js";
+import {
+  actions, assigned, describe, destinations, keyOf, layoutConflict, offered, panelStep, readPreset, serializePreset, setBinding,
+} from "./preset_model.js";
 
 const $ = id => document.getElementById(id);
 const name = $("preset-name");
 const saved = $("preset-saved");
 const fileInput = $("preset-file");
-const filter = $("favorite-filter");
-const picker = $("favorite-action");
+const filter = $("layout-filter");
+const picker = $("layout-action");
 const prefix = "ft891-button-preset-v1:";
 let draft;
 let selected;
@@ -17,6 +19,9 @@ let draftState;
 function status(message, error = "") {
   $("preset-status").textContent = message;
   $("preset-error").textContent = error;
+  $("layout-required").hidden = true;
+  picker.removeAttribute("aria-invalid");
+  name.removeAttribute("aria-invalid");
 }
 
 function element(tag, text) {
@@ -32,15 +37,23 @@ function actionText(binding) {
   return `${type} · ${label}`;
 }
 
-function destination(bank, slot) {
-  if (bank === "multi") return slot === "SHIFT" ? "Hold F + turn MULTI" : "Turn MULTI";
-  if (bank === "plain") return `Plain ${slot}`;
-  const group = slot.slice(0, -1);
-  const label = { P1: "Page 1", P2: "Page 2", FM: "FM/AM", DATA: "Data/RTTY" }[group] || group;
-  return `${label} · ${slot.at(-1)}`;
-}
+const group = $("layout-group");
+const deck = $("layout-keys");
+const groups = Map.groupBy(destinations, key => key.group);
+for (const title of groups.keys()) group.add(new Option(title, title));
+const help = {
+  favorites: "Hold F + tap a key with Menu Favorites. MOX, TX Watch and both manual ATAS directions need a release and can’t be Favorites.",
+  plain: "One set of A/B/C keys across all modes. Choose F-LIST functions only.",
+  pages: "With Soft-key pages, each page can have different Menu or F-LIST shortcuts. F + CLAR switches pages.",
+  modes: "Separate F-LIST keys for SSB, CW, DATA (including RTTY) and FM (including AM). These replace page 1, not page 2.",
+  multi: "With Idle MULTI, Normal turns only when the knob is idle. Shift means hold F and turn. Choose adjustable functions or editable menus. Turning can immediately change a setting.",
+};
+const bindingAt = ({ bank, slot }) => draft.configuration[bank]?.[slot];
+const outsidePicker = key => bindingAt(key) && !offered(key.bank, describe(bindingAt(key)));
+let current;
 
 function updatePicker() {
+  filter.placeholder = ["plain", "modes"].includes(selected.bank) ? "WDH, speed, notch…" : "16-03, power, WDH…";
   const words = filter.value.trim().toLowerCase().split(/\s+/);
   const menu = document.createElement("optgroup");
   const functions = document.createElement("optgroup");
@@ -48,12 +61,13 @@ function updatePicker() {
   functions.label = "F-LIST";
   let count = 0;
   for (const action of actions) {
-    if (action.buildSpecific) continue;
+    const eligible = offered(selected.bank, action);
+    if (!eligible && !(selected.bank === "favorites" && action.excluded)) continue;
     const text = actionText(action);
     if (!words.every(word => text.toLowerCase().includes(word))) continue;
-    const option = new Option(text + (action.excluded ? " · unavailable" : ""), keyOf(action));
-    option.disabled = Boolean(action.excluded);
-    if (!option.disabled) count++;
+    const option = new Option(text + (!eligible ? " · unavailable" : ""), keyOf(action));
+    option.disabled = !eligible;
+    if (eligible) count++;
     (action.type === "menu" ? menu : functions).append(option);
   }
   const hint = new Option(count ? "Choose a shortcut…" : "No eligible matches", "");
@@ -61,19 +75,27 @@ function updatePicker() {
   picker.replaceChildren(hint);
   if (menu.childElementCount) picker.append(menu);
   if (functions.childElementCount) picker.append(functions);
-  $("favorite-count").textContent = `${count} available`;
+  $("layout-count").textContent = `${count} ${count === 1 ? "match" : "matches"}`;
   syncSelection();
 }
 
 function syncSelection() {
-  const slot = selected;
-  for (const key of $("favorite-keys").children) key.setAttribute("aria-pressed", String(key.value === slot));
-  $("favorite-label").textContent = `Assign F+${slot}`;
-  const current = draft.configuration.favorites?.[slot];
-  $("favorite-omit").disabled = !current;
-  $("favorite-readout").textContent = `F+${slot} → ${current ? actionText(current) : "Leave alone"}`;
-  picker.value = current ? keyOf(current) : "";
+  const binding = bindingAt(selected);
+  for (const key of deck.children) key.setAttribute("aria-pressed", String(key.value === selected.slot));
+  $("layout-label").textContent = `Assign ${selected.label}`;
+  $("layout-omit").disabled = !binding;
+  $("layout-readout").textContent = `${selected.label} → ${binding ? actionText(binding) : "Leave alone"}`;
+  picker.value = binding ? keyOf(binding) : "";
   if (picker.selectedIndex < 0) picker.value = "";
+  const conflict = layoutConflict([...assigned(draft.configuration), selected]);
+  picker.disabled = filter.disabled = Boolean(conflict);
+  const warning = $("layout-warning");
+  warning.textContent = [
+    conflict && `${conflict} Choose Leave alone for conflicting assignments first, or start a new preset.`,
+    current && !current[selected.id] && `${selected.label} isn’t available over USB on this radio. You can still plan offline.`,
+    outsidePicker(selected) && "Kept in your preset, but outside this picker. Preview checks whether the radio accepts it.",
+  ].filter(Boolean).join(" ");
+  warning.hidden = !warning.textContent;
 }
 
 function draftTitle() {
@@ -81,73 +103,99 @@ function draftTitle() {
 }
 
 function render() {
-  invalidatePreview();
   draftTitle();
-  const { favorites = {}, ...others } = draft.configuration;
-  const steps = $("favorite-steps");
-  steps.replaceChildren();
-  for (const key of $("favorite-keys").children) {
-    const slot = key.value;
-    const binding = favorites[slot];
+  for (const option of group.options) {
+    const keys = groups.get(option.value);
+    const available = current ? ` · ${keys.filter(key => current[key.id]).length} on radio` : "";
+    option.textContent = `${option.value} · ${keys.filter(bindingAt).length}/${keys.length} set${available}`;
+  }
+  const { bank } = selected;
+  $("layout-gesture").textContent = bank === "favorites" ? "HOLD F + TAP" : selected.group;
+  $("layout-help").textContent = help[bank];
+  groups.get(selected.group).forEach((key, index) => {
+    const button = deck.children[index];
+    const binding = bindingAt(key);
     const label = binding ? actionText(binding) : "Leave alone";
-    key.setAttribute("aria-label", `F+${slot} · ${label}`);
-    key.replaceChildren(element("strong", `F+${slot}`), element("span", label));
-    if (!binding) continue;
-    const short = binding.type === "function" ? describe(binding).label.split(" · ")[0] : binding.id;
-    key.append(element("small", short));
-    const step = element("p", panelStep(slot, binding));
-    step.prepend(element("strong", `F+${slot}`));
+    const title = bank === "multi" ? (key.slot === "SHIFT" ? "Shift" : "Normal")
+      : bank === "favorites" ? key.label : key.slot.at(-1);
+    button.setAttribute("aria-label", `${key.label} · ${label}`);
+    button.replaceChildren(element("strong", title), element("span", label));
+    if (binding) button.append(element("small", binding.type === "function" ? describe(binding).label.split(" · ")[0] : binding.id));
+  });
+  syncSelection();
+  const steps = $("layout-steps");
+  const list = $("layout-bindings");
+  steps.replaceChildren();
+  list.replaceChildren();
+  const hybrid = draft.configuration.pages && draft.configuration.modes;
+  $("panel-hybrid").hidden = !hybrid;
+  for (const key of assigned(draft.configuration)) {
+    const binding = bindingAt(key);
+    const edit = element("button", "");
+    const notes = [outsidePicker(key) && "outside picker", current && !current[key.id] && "not on radio"].filter(Boolean);
+    edit.append(element("strong", key.label), element("span", [actionText(binding), ...notes].join(" · ")));
+    edit.addEventListener("click", () => selectGroup(key, true));
+    list.append(edit);
+    if (hybrid && (key.bank === "pages" || key.bank === "modes")) continue;
+    const step = element("p", panelStep(key, binding));
+    step.prepend(element("strong", key.label));
     steps.append(step);
   }
-  if (!steps.childElementCount) steps.textContent = "All three Favorites are left alone.";
-  const list = $("other-bindings");
-  list.replaceChildren();
-  for (const [bank, bindings] of Object.entries(others)) {
-    for (const [slot, binding] of Object.entries(bindings)) {
-      list.append(element("li", `${destination(bank, slot)} → ${actionText(binding)}`));
-    }
-  }
-  $("preset-other").hidden = !list.childElementCount;
+  if (!list.childElementCount) list.textContent = steps.textContent = "No shortcuts selected.";
 }
+
+function selectGroup(key, focus = false) {
+  selected = key;
+  group.value = key.group;
+  deck.replaceChildren();
+  for (const target of groups.get(key.group)) {
+    const button = document.createElement("button");
+    button.value = target.slot;
+    button.addEventListener("click", () => {
+      selected = target;
+      filter.value = "";
+      updatePicker();
+    });
+    deck.append(button);
+  }
+  filter.value = "";
+  updatePicker();
+  render();
+  if (focus) deck.querySelector('[aria-pressed="true"]').focus();
+}
+group.addEventListener("change", () => {
+  const keys = groups.get(group.value);
+  selectGroup(keys.find(bindingAt) || keys.find(key => current?.[key.id]) || keys[0]);
+});
 
 function load(preset, state, message, focus) {
   if (draftState === "Unsaved" && !confirm("Discard unsaved changes to this draft?")) return;
   const initial = !draft;
   draft = preset;
+  invalidatePreview();
   draftState = state;
   name.value = preset.name;
-  selected = slots.find(slot => preset.configuration.favorites?.[slot]) || "B";
-  filter.value = "";
-  updatePicker();
-  render();
+  selectGroup(assigned(preset.configuration)[0] || destinations.find(key => key.id === "FAV,B"), !initial && !focus);
   status(message);
-  if (!initial) (focus || $("favorite-keys").querySelector('[aria-pressed="true"]')).focus();
+  focus?.focus();
 }
 
-for (const slot of slots) {
-  const button = document.createElement("button");
-  button.value = slot;
-  button.addEventListener("click", () => {
-    selected = slot;
-    filter.value = "";
-    updatePicker();
-  });
-  $("favorite-keys").append(button);
-}
 for (const action of actions.filter(action => action.buildSpecific)) {
   $("preset-examples").append(element("li", actionText(action)));
 }
 
 function assign(key) {
-  draft = setFavorite(draft, selected, key);
+  draft = setBinding(draft, selected, key);
+  invalidatePreview();
   draftState = "Unsaved";
-  syncSelection();
   render();
-  status(`F+${selected}: ${key ? actionText(draft.configuration.favorites[selected]) : "left alone"}. Unsaved changes.`);
+  status(`${selected.label}: ${key ? actionText(bindingAt(selected)) : "left alone"}. Unsaved changes.`);
 }
 filter.addEventListener("input", updatePicker);
-picker.addEventListener("change", () => assign(picker.value));
-$("favorite-omit").addEventListener("click", () => {
+picker.addEventListener("change", () => {
+  if (picker.value) assign(picker.value);
+});
+$("layout-omit").addEventListener("click", () => {
   assign("");
   picker.focus();
 });
@@ -172,6 +220,8 @@ function output() {
   const problem = draftProblem();
   if (!problem) return serializePreset(draft);
   status("", problem.message);
+  problem.field.setAttribute("aria-invalid", "true");
+  $("layout-required").hidden = problem.field !== picker;
   problem.field.focus();
 }
 
@@ -289,9 +339,12 @@ function setupRadio() {
     return () => {};
   }
 
-  let radio, current, plan;
+  let radio, plan;
   let busy = false;
-  const label = value => bindingFor(value) ? actionText(bindingFor(value)) : value;
+  const label = (id, value) => {
+    const binding = bindingFor(id, value);
+    return binding ? actionText(binding) : value;
+  };
   function refresh() {
     connect.disabled = baud.disabled = Boolean(radio);
     disconnect.disabled = !radio || radio.disconnected;
@@ -299,20 +352,21 @@ function setupRadio() {
     $("radio-read").disabled = preview.disabled = busy;
     apply.disabled = busy || !plan?.changed.length;
     if (!current) return;
-    const unknown = Object.values(current).some(value => !bindingFor(value));
+    const unknown = Object.entries(current).some(([id, value]) => !bindingFor(id, value));
     $("radio-warning").hidden = !unknown;
     copy.disabled = busy || unknown;
     $("radio-heading").textContent = plan ? `Preview · ${draft.name}` : "Last read from radio";
     const list = $("radio-keys");
     list.replaceChildren();
-    for (const slot of slots) {
+    for (const [id, value] of Object.entries(current)) {
       const row = document.createElement("li");
-      const change = plan?.changed.includes(slot);
-      let state = current[slot] ? "Current" : "Unavailable";
-      if (plan && current[slot]) state = change ? "Change" : plan.desired[slot] ? "Already matches" : "Leave alone";
-      row.append(element("strong", `F+${slot} · ${state}`));
-      if (current[slot]) row.append(element("span", `Radio: ${label(current[slot])}`));
-      if (change) row.append(element("span", `Preset: ${label(plan.desired[slot])}`));
+      const change = plan?.changed.includes(id);
+      if (change) row.className = "radio-change";
+      let state = "Current";
+      if (plan) state = change ? "Change" : plan.desired[id] ? "Already matches" : "Leave alone";
+      row.append(element("strong", `${labelFor(id)} · ${state}`));
+      row.append(element("span", `Radio: ${label(id, value)}`));
+      if (change) row.append(element("span", `Preset: ${label(id, plan.desired[id])}`));
       list.append(row);
     }
   }
@@ -338,6 +392,7 @@ function setupRadio() {
       }
       busy = false;
       refresh();
+      render();
       // On narrow screens the diff and errors can be above the triggering button.
       if (document.activeElement === document.body || $("preset-radio").contains(document.activeElement)) message.focus();
     }
@@ -354,24 +409,23 @@ function setupRadio() {
   }
 
   connect.addEventListener("click", () => {
-    radio = new FavoritesRadio(stop);
+    radio = new PresetRadio(stop);
     run("Select the Enhanced USB CAT port…", async () => {
       current = await radio.connect(Number(baud.value));
-      return "Connected · Favorites read. Your draft is unchanged.";
+      return "Connected · Layout read. Your draft is unchanged.";
     });
   });
   disconnect.addEventListener("click", () => stop());
   window.addEventListener("pagehide", () => stop());
-  $("radio-read").addEventListener("click", () => run("Reading Favorites…", async () => {
+  $("radio-read").addEventListener("click", () => run("Reading layout…", async () => {
     current = await radio.read();
-    return "Favorites refreshed. Your draft is unchanged.";
+    return "Layout refreshed. Your draft is unchanged.";
   }));
   copy.addEventListener("click", () => {
-    const favorites = Object.fromEntries(Object.entries(current).map(([slot, value]) => [slot, bindingFor(value)]));
-    load({ protocolVersion: 1, radio: "FT-891", name: "My FT-891 Favorites", configuration: { favorites } },
+    load({ protocolVersion: 1, radio: "FT-891", name: "My FT-891 layout", configuration: copyConfiguration(current) },
       "Unsaved", "Copied from the radio. Name your draft and save locally or export JSON.", name);
   });
-  preview.addEventListener("click", () => run("Checking the entire draft and reading Favorites…", async () => {
+  preview.addEventListener("click", () => run("Checking the entire draft and reading the layout…", async () => {
     const problem = draftProblem();
     if (problem) throw new Error(problem.message);
     const source = draft;
@@ -379,15 +433,15 @@ function setupRadio() {
     current = result.current;
     if (source !== draft) return "Draft changed. Preview again.";
     plan = result;
-    return plan.changed.length ? `Review changes to ${plan.changed.map(slot => `F+${slot}`).join(", ")}. No writes sent.`
-      : "All requested Favorites already match. No writes needed.";
+    return plan.changed.length ? `Review changes to ${plan.changed.map(labelFor).join(", ")}. No writes sent.`
+      : "All requested shortcuts already match. No writes needed.";
   }));
   apply.addEventListener("click", () => {
     const confirmed = plan;
-    const changes = plan.changed.map(slot => `F+${slot}: ${plan.current[slot]} → ${plan.desired[slot]}`).join("\n");
-    const warning = plan.changed.some(slot => !bindingFor(plan.current[slot]))
+    const changes = plan.changed.map(id => `${labelFor(id)}: ${plan.current[id]} → ${plan.desired[id]}`).join("\n");
+    const warning = plan.changed.some(id => !bindingFor(id, plan.current[id]))
       ? "This editor can’t recreate the unfamiliar shortcut. " : "";
-    if (!confirm(`Write these Favorites to the radio?\n${changes}\n${warning}There is no automatic rollback.`)) {
+    if (!confirm(`${warning}Write these shortcuts to the radio?\n${changes}\nThere is no automatic rollback.`)) {
       message.textContent = "Cancelled. No writes sent.";
       return;
     }
@@ -399,7 +453,9 @@ function setupRadio() {
   });
   refresh();
   return () => {
-    if (!plan) return;
+    radio?.invalidate();
+    if (!plan && !(current && !busy && error.textContent)) return;
+    error.textContent = "";
     plan = null;
     message.textContent = "Draft changed. Preview again.";
     refresh();

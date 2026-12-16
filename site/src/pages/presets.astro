@@ -3,7 +3,7 @@ import PageHead from "../components/PageHead.astro";
 import PageScripts from "../components/PageScripts.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 
-const description = "Plan FT-891 Menu Favorites, save named button presets locally and share shortcuts as v1 JSON. No radio connection needed.";
+const description = "Plan FT-891 Favorites, A/B/C keys and MULTI dials, save layouts locally and share shortcuts as v1 JSON. No radio connection needed.";
 const page = {
   slug: "presets", title: "Button presets", description,
   socialTitle: "Button presets — FT-891 Open Firmware", socialDescription: description,
@@ -25,40 +25,46 @@ const page = {
         <p class="section-sub">Share shortcuts, not setting values. <a href="#preset-files">Open or save</a> a preset, then follow the <a href="#panel-steps">front-panel steps</a> or <a href="#preset-radio">connect over USB</a>.</p>
       </header>
       <noscript>Enable JavaScript to edit presets in this browser.</noscript>
-      <section class="panel flash-section" aria-labelledby="favorites-title">
+      <section class="panel flash-section" id="preset-editor" aria-labelledby="layout-title">
         <div class="preset-row">
-          <h2 id="favorites-title">Menu Favorites</h2>
-          <a href="./mods.html?mod=menu-favorites" class="preset-tag">Requires a mod ↗</a>
+          <h2 id="layout-title">Edit layout</h2>
+          <span id="draft-title" class="small"></span>
         </div>
-        <p>Pick a key to edit. <strong>Leave alone</strong> omits it from the file, never resets it. Plain A/B/C are separate.</p>
-        <p id="draft-title" class="small"></p>
+        <p>Choose a set, then a key or dial. <strong>Leave alone</strong> omits it from the preset, never resets it. <a href="#layout-summary">Review all assignments</a>.</p>
+        <div class="preset-row">
+          <label for="layout-group">Edit set</label>
+          <select id="layout-group" class="flash-select" aria-describedby="layout-help"></select>
+        </div>
         <div class="preset-deck">
-          <div class="preset-display mono" aria-hidden="true"><span>FT-891</span><span>HOLD F + TAP</span></div>
-          <div id="favorite-keys" role="group" aria-label="Favorite to edit"></div>
-          <p id="favorite-readout" aria-live="polite"></p>
+          <div class="preset-display mono" aria-hidden="true"><span>FT-891</span><span id="layout-gesture"></span></div>
+          <div id="layout-keys" role="group" aria-label="Shortcut to edit"></div>
+          <p id="layout-readout" aria-live="polite"></p>
+        </div>
+        <p id="layout-help" class="small"></p>
+        <p id="layout-warning" role="status" hidden></p>
+        <div class="preset-row">
+          <label for="layout-filter">Find a stock action</label>
+          <input type="search" id="layout-filter" class="flash-text-input" placeholder="16-03, power, WDH…" autocomplete="off" />
+          <span id="layout-count" class="small muted" role="status"></span>
         </div>
         <div class="preset-row">
-          <label for="favorite-filter">Find a stock action</label>
-          <input type="search" id="favorite-filter" class="flash-text-input" placeholder="16-03, power, WDH…" autocomplete="off" />
-          <span id="favorite-count" class="small muted" role="status"></span>
+          <label id="layout-label" for="layout-action">Assign</label>
+          <select id="layout-action" class="flash-select" aria-describedby="layout-help layout-warning layout-required"></select>
+          <button class="btn btn-ghost" id="layout-omit">Leave alone</button>
         </div>
-        <div class="preset-row">
-          <label id="favorite-label" for="favorite-action">Assign</label>
-          <select id="favorite-action" class="flash-select" aria-describedby="favorite-help"></select>
-          <button class="btn btn-ghost" id="favorite-omit">Leave alone</button>
-        </div>
-        <p id="favorite-help" class="small muted">Menu items open a setting. F-LIST shortcuts run a function. MOX, TX Watch and both manual ATAS directions need a key release and can’t be Favorites.</p>
+        <p id="layout-required" hidden>Choose at least one shortcut before saving or exporting.</p>
         <details>
-          <summary>What depends on the build?</summary>
-          <p>Stock has plain F-LIST keys, not F+ shortcuts. This editor changes Favorites only. Other banks and build-specific actions are shown and kept on import, not offered as compatible choices.</p>
-          <p>These are examples from the v1 registry, not installed features. Even an assignable example needs support on that exact key. Binding a tool doesn’t run it.</p>
+          <summary>Which layouts and actions can I use?</summary>
+          <p>Choose global A/B/C, two pages, or separate keys for each mode group. The file format also allows per-mode keys with a shared page 2. That doesn’t mean a radio supports this combination. Don’t install conflicting page and per-mode mods.</p>
+          <p>Global keys can use stock F-LIST functions. <a href="./mods.html?mod=menu-favorites">Menu Favorites</a>, pages, per-mode keys and custom MULTI dials need the corresponding mods. Favorites and the two dials are independent of your A/B/C layout.</p>
+          <p>Only the connected radio can confirm USB support for each assignment. Files can include choices outside the picker, including these examples. Binding a tool doesn’t run it.</p>
           <ul id="preset-examples"></ul>
         </details>
-      </section>
-      <section class="panel flash-section" id="preset-other" aria-labelledby="other-title" hidden>
-        <h2 id="other-title">Also in this file</h2>
-        <p>Read only · These bindings stay in your preset. The connected editor can’t apply presets containing other banks.</p>
-        <ul id="other-bindings"></ul>
+        <div id="layout-summary">
+          <h3>In this preset</h3>
+          <p class="small muted">Select an assignment to edit it. Everything else stays untouched.</p>
+          <div id="layout-bindings"></div>
+        </div>
       </section>
       <section class="panel flash-section" id="preset-files" aria-labelledby="files-title">
         <h2 id="files-title">Open or save a preset</h2>
@@ -74,7 +80,7 @@ const page = {
         </div>
         <div class="preset-row">
           <label for="preset-name">Preset name</label>
-          <input id="preset-name" class="flash-text-input" autocomplete="off" aria-describedby="preset-hint" />
+          <input id="preset-name" class="flash-text-input" autocomplete="off" aria-describedby="preset-hint preset-error" />
           <button class="btn btn-primary" id="preset-save">Save locally</button>
           <button class="btn btn-secondary" id="preset-export">Export JSON</button>
         </div>
@@ -89,7 +95,7 @@ const page = {
           <h2 id="radio-title">Connect over USB</h2>
           <span class="preset-tag">Optional · Simulator tested only</span>
         </div>
-        <p>Requires firmware that reports FK v1 Favorites support. Stock and older builds don’t. Connecting only reads shortcuts. Nothing here flashes firmware, runs a shortcut or changes a menu value.</p>
+        <p>Stock firmware can’t connect. A modified radio may report only Favorites, or just some keys. Connecting only reads the shortcuts it offers over FK v1. Nothing here flashes firmware, runs a shortcut or changes a menu value.</p>
         <p class="small">Use normal idle receive (PGM right), TX Watch and Auto Information off. Close other CAT apps, match Menu 05-06 and choose the <strong>Enhanced USB CAT</strong> port. Don’t transmit or use the panel while connected. If you turned Auto Information off, restore it after disconnecting.</p>
         <div class="preset-row">
           <label for="radio-baud">CAT baud rate</label>
@@ -102,27 +108,29 @@ const page = {
         <p id="radio-status" role="status" tabindex="-1">Disconnected</p>
         <p id="radio-error" role="alert"></p>
         <div id="radio-connected" hidden>
+          <div class="preset-row">
+            <button class="btn btn-ghost" id="radio-read">Read again</button>
+            <button class="btn btn-secondary" id="radio-copy">Copy last read to draft</button>
+            <button class="btn btn-secondary" id="radio-preview">Preview draft</button>
+          </div>
+          <p class="small">Copy all listed assignments to save or export them. A saved assignment may not be writable on this build. Preview checks the whole draft against a fresh read. One missing or denied shortcut blocks the entire apply.</p>
           <h3 id="radio-heading">Last read from radio</h3>
           <ul id="radio-keys" aria-labelledby="radio-heading"></ul>
           <p id="radio-warning" class="small" hidden>This editor can’t recreate an unfamiliar shortcut. You can replace it, but can’t save the full set as a preset or undo the replacement here.</p>
           <div class="preset-row">
-            <button class="btn btn-ghost" id="radio-read">Read again</button>
-            <button class="btn btn-secondary" id="radio-copy">Copy last read to draft</button>
-          </div>
-          <p class="small">Copy to a draft to name, save or export the radio’s Favorites. Preview compares your open draft with a fresh read. Omitted keys stay untouched.</p>
-          <div class="preset-row">
-            <button class="btn btn-secondary" id="radio-preview">Preview draft</button>
+            <a href="#preset-editor">Back to layout</a>
             <button class="btn btn-primary" id="radio-apply" disabled>Apply changes…</button>
           </div>
           <p class="small muted">Writes are separate, not all-or-nothing. Each read-back checks the current shortcut, not persistence after power loss. Disconnect to stop; a write in progress may still take effect.</p>
         </div>
       </section>
       <section class="panel flash-section" id="panel-steps" aria-labelledby="steps-title">
-        <h2 id="steps-title">Set Favorites on the front panel</h2>
-        <p>Start on the normal receive screen. These steps are for MAIN 01-10 with <a href="https://github.com/rwjblue/ft-891-patches/blob/4ca313a847c87a76a2f01be24d16f2b98f241c8b/patches/menu-favorites/README.md">Menu Favorites 1.2</a>, Key Bus and Display Bus 0.2. This version has simulator evidence only. Note the old shortcuts first.</p>
-        <div id="favorite-steps"></div>
+        <h2 id="steps-title">Set shortcuts on the front panel</h2>
+        <p>Disconnect the editor first. Start each assignment on normal receive. Check that your build supports the gesture before trying it. Note the old shortcuts first. Some functions can transmit.</p>
+        <p id="panel-hybrid" hidden>Per-mode keys plus page 2 are a file layout only. Check your build’s instructions instead of combining separate page and mode gestures.</p>
+        <div id="layout-steps"></div>
         <p class="small muted">Missing an F-LIST page? Switch to CW for keyer functions or FM for tone and repeater controls. Check Menu 05-10 (FM SETTING) for FM options and 05-11 (REC SETTING) for voice recording and playback.</p>
-        <p class="small muted">Back on receive, hold F briefly (¼ second) to preview. Release F alone to cancel. To recall, tap the assigned key while holding F, before 2 seconds, then release F. Some functions can transmit.</p>
+        <p class="small muted">With <a href="./mods.html?mod=menu-favorites">Menu Favorites</a>, back on receive, hold F briefly (¼ second) to preview. Release F alone to cancel. To recall, tap the assigned key while holding F, before 2 seconds, then release F.</p>
       </section>
     </div>
   </main>

@@ -21,6 +21,37 @@ then **what** it should do (`menu`, `16-03`). On the wire that's
 for the read, write and verification replies. Menu Favorites 1.2 supports this
 exchange in simulation. No radio connection is needed to try the files.
 
+## Edit a layout in the browser
+
+Open [Button presets](https://ft891.n1rwj.com/presets.html) to try the CW
+example or start a new draft. Choose a set, select a key or dial, then search
+by number, short label or meaning. **In this preset** lists all assignments;
+select one to edit it. To switch incompatible layouts, choose **Leave alone**
+on the conflicting keys first. Save under another name to keep both layouts.
+Export JSON before clearing browser storage. No USB connection is needed.
+
+The picker follows these panel choices, not a particular installed build:
+
+- [Favorites and global or per-mode keys](https://github.com/rwjblue/ft-891-patches/blob/fb092942d76a5a899b2f7d1986802759510d4e0c/patches/menu-favorites/README.md):
+  Favorites take any Menu row or one of 39 functions. Global and per-mode
+  A/B/C take all 43 F-LIST functions, not Menu items.
+- [Two pages](https://github.com/rwjblue/ft-891-patches/blob/fb092942d76a5a899b2f7d1986802759510d4e0c/patches/softkey-pages/README.md):
+  each key can take any Menu row or F-LIST function. Don't combine conflicting
+  page and per-mode mods to try to make a hybrid.
+- [Idle MULTI](https://github.com/rwjblue/ft-891-patches/blob/fb092942d76a5a899b2f7d1986802759510d4e0c/patches/idle-multi/idle_multi.h):
+  the normal fallback and F + turn each take one of 17 adjustable functions
+  or an editable Menu row (01-01 through 16-23). Binding doesn't turn the
+  dial. A later turn can change and save a setting immediately.
+
+A valid file may contain a known action outside that picker. It stays in
+place, including known page and tool IDs. Don't assume a saved layout can
+be restored: **Preview draft** checks each requested binding on the connected
+radio, including unchanged ones. A build may report only Favorites. **Copy
+last read to draft** includes every listed key, never an unrecognized value
+disguised as an omission. If copying is blocked, note the unfamiliar value
+before deciding whether to replace it. Use **Read again** after a panel edit
+and review a new preview. USB behavior is tested with simulated peers only.
+
 ## Validate a file
 
 The [JSON Schema](../site/web/schemas/ft-891-preset-v1.json) uses Draft 2020-12.

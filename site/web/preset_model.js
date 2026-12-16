@@ -93,27 +93,85 @@ export function serializePreset(preset) {
   return text;
 }
 
-// A draft can be empty. Never write an empty bank, substitute a default or
-// rebuild other banks from what the editor happens to display.
-export function setFavorite(preset, slot, key) {
-  if (!slots.includes(slot)) throw new Error("Unknown Favorite slot.");
-  const configuration = { ...preset.configuration };
-  const favorites = { ...configuration.favorites };
-  if (key) {
-    const action = byKey.get(key);
-    if (!action || action.excluded || action.buildSpecific) throw new Error("Unavailable for Menu Favorites.");
-    favorites[slot] = { type: action.type, id: action.id };
-  } else {
-    delete favorites[slot];
+// Keep the schema's bit order separate from ASCII write order. A destination
+// ID is also the exact resource,slot pair to match on the wire.
+const groups = {
+  favorites: "Menu Favorites", plain: "Global A/B/C", P1: "Page 1", P2: "Page 2",
+  SSB: "SSB", CW: "CW", DATA: "DATA / RTTY", FM: "FM / AM", multi: "MULTI dial",
+};
+export const destinations = Object.entries(registry.resources).flatMap(([bank, resource]) =>
+  slots[bank].map((slot, bit) => {
+    const group = groups[bank] || groups[slot.slice(0, -1)];
+    let label = `${group} · ${slot.at(-1)}`;
+    if (bank === "favorites") label = `F+${slot}`;
+    if (bank === "plain") label = `Global ${slot}`;
+    if (bank === "multi") label = slot === "SHIFT" ? "F + turn MULTI" : "Turn MULTI";
+    return { bank, resource, slot, bit, id: `${resource},${slot}`, group, label };
+  }));
+
+export function layoutConflict(keys) {
+  const has = bank => keys.some(key => key.bank === bank);
+  if (has("plain") && (has("pages") || has("modes"))) return "Global keys can’t share a layout with pages or per-mode keys.";
+  if (has("modes") && keys.some(key => key.bank === "pages" && key.slot.startsWith("P1"))) {
+    return "Per-mode keys replace page 1. Only page 2 can be shared.";
   }
-  if (Object.keys(favorites).length) configuration.favorites = favorites;
-  else delete configuration.favorites;
+}
+
+// Panel choices, not file validity or permission to write. MAIN 01-10:
+// ft-891-patches fb092942, idle_multi.h im_is_bindable_flist (IDs <= 42).
+const adjustable = new Set([2, 3, 8, 9, 10, 11, 12, 14, 15, 17, 30, 32, 33, 36, 37, 38, 39]);
+export function offered(bank, action) {
+  if (action.buildSpecific) return false;
+  switch (bank) {
+    case "favorites": return !action.excluded;
+    case "plain":
+    case "modes": return action.type === "function";
+    case "pages": return true;
+    case "multi": return action.type === "menu" ? action.id <= "16-23" : adjustable.has(stock.functions[action.id]);
+  }
+}
+
+export const assigned = configuration => destinations.filter(({ bank, slot }) => configuration[bank]?.[slot]);
+
+// A draft can be empty. Never substitute a default or rebuild other banks
+// from what the picker happens to display.
+export function setBinding(preset, destination, key) {
+  if (!destinations.includes(destination)) throw new Error("Unknown destination.");
+  const { bank, slot } = destination;
+  const configuration = { ...preset.configuration };
+  const bindings = { ...configuration[bank] };
+  if (key) {
+    const conflict = layoutConflict([...assigned(configuration), destination]);
+    if (conflict) throw new Error(conflict);
+    const action = byKey.get(key);
+    if (!action || !offered(bank, action)) throw new Error(`Unavailable for ${destination.label}.`);
+    bindings[slot] = { type: action.type, id: action.id };
+  } else {
+    delete bindings[slot];
+  }
+  if (Object.keys(bindings).length) configuration[bank] = bindings;
+  else delete configuration[bank];
   return { ...preset, configuration };
 }
 
-export function panelStep(slot, binding) {
-  const { type, id, label, buildSpecific } = describe(binding);
-  if (buildSpecific) return `${label}. Build-specific; no Favorite setup steps available.`;
+export function panelStep({ bank, slot, group }, binding) {
+  const action = describe(binding);
+  const { type, id, label } = action;
+  if (!offered(bank, action)) return `${id} · ${label}. Outside the stock picker for this key. Check support on your build.`;
+  const highlight = type === "function" ? `Tap F and highlight ${label} in F-LIST.`
+    : `Hold F for 2 seconds. Highlight Menu ${id} (${label}) without entering edit mode.`;
+  if (bank === "multi") {
+    const gesture = slot === "SHIFT" ? "Hold F and promptly push MULTI" : "Hold MULTI for about 1 second";
+    return `With Idle MULTI: ${highlight} ${gesture} until the beep. Don’t turn the dial to test it: a turn can save a change immediately.`;
+  }
+  if (bank !== "favorites") {
+    const letter = slot.at(-1);
+    const select = bank === "pages" ? `With Soft-key pages, check for ${slot.slice(0, 2)} on receive. Hold F and tap CLAR to switch if needed. `
+      : bank === "modes" ? `With per-mode keys, select ${group} first. ` : "With global keys: ";
+    const gesture = type === "function" ? `Hold ${letter} alone on the highlighted function.`
+      : `Tap ${letter} briefly, check the page and letter in the prompt, then tap ${letter} again while prompted. Check SAVED. Holding the letter could change a Favorite instead.`;
+    return `${select}${highlight} ${gesture}`;
+  }
   if (type === "function") {
     return `Tap F to open F-LIST. Highlight ${label} with MULTI. Then hold F and tap ${slot} within 1 second. ` +
       `Listen for the beep. Holding ${slot} alone would assign the plain key. Recall runs the function immediately.`;
