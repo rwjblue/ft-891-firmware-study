@@ -15,7 +15,7 @@ export const FLASH_891_REF = "b5eda5fdc936c93536bcb19adc9f81133ad2a7c2";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/4bffc86093d2f6a2f1ba5f29b2a8d595bd6f48fb";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/8bde31ba560f4b08faf067cd75bbde1061ae6bb1";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -503,7 +503,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "swr-sweep",
     bitIndex: 18,
-    version: "0.2.0",
+    version: "0.3.0",
     addedDate: "2026-12-15",
     name: "SWR Sweep",
     shortName: "SWR Sweep",
@@ -517,7 +517,7 @@ export const PATCH_CATALOG = Object.freeze([
     recommendedNote: "Experimental. Transmits automatically. Simulator tested only.",
     requires: ["key-bus"],
     conflicts: [],
-    footprint: "MAIN + PANEL · 41 points · 5 kHz steps · no saved settings",
+    footprint: "MAIN + PANEL · 41 points · 5 kHz steps · no saved graphs",
     summary: "Automatically transmits on 41 frequencies across 200 kHz. Bench evaluation only, not for on-air use.",
     stock: "The stock meter shows SWR at the current transmit frequency.",
     solution: "Watch the graph fill from left to right. SWEEP returns to the starting frequency and marks the lowest valid reading.",
@@ -525,7 +525,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/swr-sweep.patch.json",
-      sha256: "24efdfb4040bf96afb72afd8de2bb8c848ab42327d34a6228864efa4ffe3d80a",
+      sha256: "97ae991dcd1a75dfb60138c0f13038e1d7b4dee87ef88403b4ca15f81d4dd3fa",
     },
   },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));

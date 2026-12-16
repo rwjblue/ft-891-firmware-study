@@ -47,4 +47,8 @@ text = "Start with the stock ZIP. The virtual radios start at 14.200 MHz USB wit
 
 [[guide.setup]]
 keys = "Bench limits"
-text = "Matched MAIN + PANEL only. VFO A simplex SSB, rounded center 7.101–7.199 or 14.101–14.249 MHz. Not for on-air use. Read the bench card before evaluating."
+text = "Matched MAIN + PANEL only. Use either simplex VFO in SSB, CW, AM, FM, RTTY or DATA. The center rounds to the nearest kHz and must be within 7.101–7.199 or 14.101–14.249 MHz. Not for on-air use. Read the bench card before evaluating."
+
+[[guide.setup]]
+keys = "After tuning"
+text = "SWEEP lets the radio finish saving the starting frequency before the first pass. Split and clarifier must be off."

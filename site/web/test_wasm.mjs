@@ -156,6 +156,7 @@ import {
   getActiveMissions,
   bootedMainPatchIds,
   captureBootRecipe,
+  sweepTxHz,
   demoAvailable,
   matchMissionsForInteraction,
   morseKeyDownAtMs,
@@ -347,6 +348,12 @@ async function testWasmDualSlot() {
 }
 
 function testSweepSelection() {
+  const main = new DataView(new ArrayBuffer(0x10000));
+  main.setUint32(0x20ba, 7_000_000); // temporary CAT work record
+  main.setUint32(0x23a6, 7_184_000);
+  const wasm = { wasm_read_main_ram: (slot, addr) => slot === 1 ? main.getUint8(addr - 0xff0000) : 0 };
+  assert.equal(sweepTxHz(wasm, 1), 7_184_000);
+
   const query = "?mods=profiles,swr-sweep";
   const selected = new Set(["profiles", "key-bus", "swr-sweep"]);
   assert.deepEqual(parseModsPageQuery(query).selectedIds, selected);
@@ -1950,6 +1957,8 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(cpuGroup.items.some((m) => m.id === "menu-favorites" && m.version === "1.1.0"));
   assert.equal(patchEvidence("menu-favorites", "1.0").status, "bench");
   assert.equal(patchEvidence("swr-sweep", "0.1").status, "cpu");
+  assert.equal(patchEvidence("swr-sweep", "0.2").status, "cpu");
+  assert.equal(patchEvidence("swr-sweep", "0.3").status, "cpu");
   assert.ok(cpuGroup.items.some((m) => m.id === "idle-multi"));
   assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quickdial_fine"));

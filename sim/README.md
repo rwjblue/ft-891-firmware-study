@@ -37,6 +37,8 @@ mise run sim-tui --main "$MAIN" --panel "$PANEL" \
 select **SWR Sweep** on [Mods](https://ft891.n1rwj.com/mods.html?mod=swr-sweep)
 and choose **Try in simulator**. With the stock ZIP, the browser boots
 both virtual radios at 14.200 MHz USB. Only the patched radio has SWEEP.
+You can tune before starting. SWEEP uses either simplex VFO, including
+CW, and lets MAIN save any pending dial change at the starting frequency.
 Press **F** through to **MODS**, select **SWEEP** and press **MULTI** for
 one pass. To repeat until stopped, hold MULTI for about a second and release.
 Between passes, SWEEP returns to the starting frequency for a receive break.
@@ -46,7 +48,8 @@ repeat mode. It won't restart on its own.
 
 The simulator loads the same MAIN and PANEL patches as the builder. On a
 fresh boot with Sweep selected, it seeds virtual detector calibration and
-models a frequency-dependent load using the reflected slider as a ceiling.
+models a load at the effective TX frequency, using the reflected slider as
+a ceiling. The CAT work record can briefly show a different frequency.
 The firmware steps the VFO, requests each transmission, computes the graph
 and restores the starting frequency. This tests the controls, not actual RF.
 **On hardware, Sweep transmits automatically.** Bench evaluation only.
