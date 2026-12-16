@@ -171,6 +171,9 @@ Commands `0x20`, `0x21`, `0x40`, `0x42`, `0x43`, `0x70`, and `0x72` all begin wi
 
 ## How display messages become LCD pixels
 
+See the [annotated stock operating LCD](studies/panel-operating-lcd.md) for the
+full `0x20` layout, badge conditions, and overlapping display regions.
+
 1. **Enqueue & dispatch:** `vector_rxi4` validates the checksum and writes `[len_hi, len_lo, cmd, payload...]` into `rx_ring_buffer` (`0xff200a`). On the next main-loop pass, `link_rx_dispatch` (`0x8e30`) pops one frame into `operating_message_tag` (`0xff2345`) + `rx_dispatch_base_payload` (`0xff2346`), immediately transmits `ACK`/`NAK` if TX is idle (`0x9346`), copies payload sections to the screen's persistent RAM buffers, and invokes the screen renderer.
 2. **Framebuffer composition (`lcd_framebuffer`, `0xff24f6`–`0xff28b5`, 960 bytes):** The 160×48 monochrome LCD is organized as **6 horizontal pages** (8 vertical pixels per page, LSB at the top) × **160 column bytes** (`0xff24f6`, `0xff2596`, `0xff2636`, `0xff26d6`, `0xff2776`, `0xff2816`).
    - Each screen renderer starts with `clear_display` (`0x5b88`, zeroing all 960 bytes and clearing reverse-video bit 0 of `display_state`).

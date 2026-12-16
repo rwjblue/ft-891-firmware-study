@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="454" viewBox="0 0 820 454" role="img" aria-labelledby="title desc">
+  <title id="title">FT-891 stock operating LCD: all-on region map</title>
+  <desc id="desc">Original drawing of the 160 by 48 operating screen. From top to bottom the left badges are TNR, VOX, PRC, MON, SPL and the right badges are IPO, ATT, NAR, NB, FST. The center shows VFO-A, USB, frequency, an S-meter and a sub-VFO row. Dial lock and four softkey boxes occupy the bottom. This is a synthetic composite, not a captured radio state.</desc>
+  <defs>
+    <pattern id="lcd-grid" width="1" height="1" patternUnits="userSpaceOnUse">
+      <path d="M0 0H1M0 0V1" fill="none" stroke="#274540" stroke-opacity=".14" stroke-width=".14"/>
+    </pattern>
+    <rect id="badge" width="19" height="7" rx=".75"/>
+    <rect id="key" width="26.5" height="7.5" rx=".8"/>
+  </defs>
+  <rect x="1" y="1" width="818" height="452" rx="18" fill="#101e29" stroke="#375566"/>
+  <g font-family="system-ui, sans-serif" fill="#eef6f3">
+    <text x="25" y="35" font-size="14" font-weight="700" letter-spacing="2.2" fill="#a9e8d4">FT-891  /  STOCK PANEL</text>
+    <text x="25" y="72" font-size="31" font-weight="730">Operating LCD</text>
+    <text x="795" y="37" font-size="15" text-anchor="end" fill="#a9e8d4">0x20  ·  160 × 48 px</text>
+    <text x="795" y="67" font-size="16" text-anchor="end">All-on region map · not a live state</text>
+    <path d="M25 87H795" fill="none" stroke="#375566"/>
+    <g font-size="16" font-weight="650">
+      <text x="180" y="114" text-anchor="middle">VFO / memory + mode</text>
+      <text x="454" y="114" text-anchor="middle">Main frequency / tag</text>
+      <text x="143" y="364" text-anchor="middle">Dial lock</text>
+      <text x="476" y="364" text-anchor="middle">Softkey row</text>
+    </g>
+  </g>
+
+  <!-- All LCD art uses native pixel coordinates; 4 drawing units per LCD pixel. -->
+  <rect x="85" y="134" width="650" height="202" rx="7" fill="#364f50" stroke="#617b76"/>
+  <g transform="translate(90 139) scale(4)">
+    <rect width="160" height="48" fill="#d7ebc6"/>
+    <rect width="160" height="48" fill="url(#lcd-grid)"/>
+    <g fill="#233c35">
+      <use href="#badge" x="0" y="0"/><use href="#badge" x="0" y="8"/>
+      <use href="#badge" x="0" y="16"/><use href="#badge" x="0" y="24"/>
+      <use href="#badge" x="0" y="32"/>
+      <use href="#badge" x="141" y="0"/><use href="#badge" x="141" y="8"/>
+      <use href="#badge" x="141" y="16"/><use href="#badge" x="141" y="24"/>
+      <use href="#badge" x="141" y="32"/>
+      <rect x="0" y="40" width="27" height="8" rx=".8"/>
+      <rect x="21" y="0" width="19" height="9" rx=".8"/>
+      <rect x="21" y="32" width="10" height="7" rx=".75"/>
+    </g>
+    <g font-family="ui-monospace, monospace" font-weight="700" text-anchor="middle" font-size="5.6" fill="#eff9e6">
+      <text x="9.5" y="5.55">TNR</text><text x="150.5" y="5.55">IPO</text>
+      <text x="9.5" y="13.55">VOX</text><text x="150.5" y="13.55">ATT</text>
+      <text x="9.5" y="21.55">PRC</text><text x="150.5" y="21.55">NAR</text>
+      <text x="9.5" y="29.55">MON</text><text x="150.5" y="29.55">NB</text>
+      <text x="9.5" y="37.55">SPL</text><text x="150.5" y="37.55">FST</text>
+      <text x="13.5" y="46.25" font-size="6">LOCK</text>
+      <text x="30.5" y="6.25" font-size="4.8">VFO A</text>
+      <text x="26" y="37.55">B</text>
+    </g>
+    <g fill="#233c35" font-family="ui-monospace, monospace" font-weight="700">
+      <text x="22" y="16.25" font-size="6.6">USB</text>
+      <text x="44" y="17.3" font-size="21.4" textLength="81.5" lengthAdjust="spacingAndGlyphs">14.200.0</text>
+      <text x="128" y="17.3" font-size="12.5">0</text>
+      <text x="34" y="38.65" font-size="6.5">USB</text>
+      <text x="58" y="38.65" font-size="7.2">14.225.00</text>
+    </g>
+    <!-- Original scale lettering; stock scale and bar origins are x=21 and x=41. -->
+    <g fill="#233c35" font-family="ui-monospace, monospace" font-weight="700">
+      <text x="22" y="29.85" font-size="7.5">S</text>
+      <g text-anchor="middle" font-size="4.1">
+        <text x="44" y="24">1</text><text x="55" y="24">3</text>
+        <text x="66" y="24">5</text><text x="77" y="24">7</text>
+        <text x="88" y="24">9</text><text x="103" y="24">+20</text>
+        <text x="117" y="24">40</text><text x="132" y="24">60</text>
+      </g>
+      <path d="M41 25.6H138.5V31.1H41ZM44 25.6v1.1m11-1.1v1.1m11-1.1v1.1m11-1.1v1.1m11-1.1v1.1m15-1.1v1.1m14-1.1v1.1m15-1.1v1.1" fill="none" stroke="#233c35" stroke-width=".65"/>
+      <rect x="41" y="26" width="42" height="5"/>
+      <rect x="93" y="26" width="2" height="5"/>
+    </g>
+    <g fill="none" stroke="#233c35" stroke-width=".5">
+      <use href="#key" x="33.25" y="40.25"/><use href="#key" x="67.25" y="40.25"/>
+      <use href="#key" x="101.25" y="40.25"/><use href="#key" x="133.25" y="40.25"/>
+    </g>
+    <g fill="#233c35" font-family="ui-monospace, monospace" font-size="6" font-weight="700" text-anchor="middle">
+      <text x="46.5" y="46.45">SFT</text><text x="80.5" y="46.45">SCP</text>
+      <text x="114.5" y="46.45">NB</text><text x="146.5" y="46.45">CLA</text>
+    </g>
+  </g>
+
+  <g fill="none" stroke="#a9e8d4" stroke-width="1.5">
+    <path d="M195 119v12l11 8m248-20v12l-20 8M144 331v15m332-15v15"/>
+    <path d="M64 153H85m-21 32H85m-21 32H85m-21 32H85m-21 32H85M735 153h21m-21 32h21m-21 32h21m-21 32h21m-21 32h21"/>
+  </g>
+  <g fill="#a9e8d4" font-family="ui-monospace, monospace" font-size="16" font-weight="700" text-anchor="middle">
+    <text x="46" y="159">L0</text><text x="775" y="159">R0</text>
+    <text x="46" y="191">L1</text><text x="775" y="191">R1</text>
+    <text x="46" y="223">L2</text><text x="775" y="223">R2</text>
+    <text x="46" y="255">L3</text><text x="775" y="255">R3</text>
+    <text x="46" y="287">L4</text><text x="775" y="287">R4</text>
+  </g>
+  <g fill="#a9e8d4" font-family="system-ui, sans-serif" font-size="13" font-weight="700" text-anchor="middle">
+    <text x="276" y="348">A</text><text x="412" y="348">B</text>
+    <text x="548" y="348">C</text><text x="676" y="348">CLAR</text>
+  </g>
+  <path d="M25 384H795M410 398v37" fill="none" stroke="#375566"/>
+  <g fill="#eef6f3" font-family="system-ui, sans-serif">
+    <g font-size="16" font-weight="730">
+      <text x="25" y="411">Main meter · pages 2–3</text>
+      <text x="433" y="411">Sub display · page 4</text>
+    </g>
+    <g font-size="15" fill="#a9e8d4">
+      <text x="25" y="434">S on receive / one TX scale on transmit</text>
+      <text x="433" y="434">Other VFO / memory tag / Clarifier text</text>
+    </g>
+  </g>
+</svg>
