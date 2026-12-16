@@ -151,7 +151,7 @@ function writeDecodedImage(target: string, image: Buffer): void {
   }
 }
 
-/** Summary/decode action for the future dispatcher; no output before validation and delivery. */
+/** Summary/decode action; no output before validation and delivery. */
 export function summarizeStockDsp(dat: string, output?: string): string {
   const raw = readStockDspDat(dat);
   const target = output === undefined ? undefined : privateOutputPath(output);

@@ -8,7 +8,7 @@ import { readStockMain } from "./stock-main.ts";
 
 const widthCount = 17;
 const cwWords = 0x1f59e;
-const displayWords = 0x1f6f2;
+export const displayWords = 0x1f6f2;
 // Immediate operands in the CW branch and the WDH-off selector, MAIN 01-10.
 const displayBias = 0x1f6cf;
 const normalDefault = 0x1f58f;

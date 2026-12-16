@@ -1,3 +1,0 @@
-audience = "developer"
-section = "Added"
-summary = "Stage TypeScript helpers for the stock DSP boot-table summary and private L2 decode, with synthetic tests and no change to the Python study command."
