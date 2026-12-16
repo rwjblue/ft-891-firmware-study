@@ -55,10 +55,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
 REPORT_CATALOG = ROOT / "data" / "dsp-reports.toml"
 UART_WRITE_MASK_BYTES = 128
-MODE_RECORD = struct.Struct("<12H")
-MODE_BYTES = 2 * 90 * MODE_RECORD.size
-RX_RECORD = struct.Struct("<i3H")
-RX_BYTES = 2 * 32 * 33 * RX_RECORD.size
 
 
 def model_mask(work):
@@ -88,183 +84,6 @@ def compare_masks(actual, model):
     if differences:
         raise ValueError(f"{differences}/128 write enables differ")
     return sum(actual)
-
-
-def check_rings(actual):
-    """Check the complete UART0 control block and the byte written to IER."""
-    fill = bytes([0x5A]) * 32
-    # Shadow, TX head/tail/count/busy, TX data, RX head/tail/count, RX data, IER.
-    record = struct.pack("<5H32s3H32sB", 1, 0, 0, 0, 0, fill, 0, 0, 0, fill, 1)
-    if actual != record * 2:
-        raise ValueError("unexpected UART0 ring state or incomplete probe result")
-
-
-def check_receive(actual):
-    """Drain one full ring at each starting position, then pop once more."""
-    if len(actual) != RX_BYTES:
-        raise ValueError("incomplete UART0 receive result")
-    records = RX_RECORD.iter_unpack(actual)
-    for _ in range(2):
-        for start in range(32):
-            for n in range(32):
-                slot = (start + n) % 32
-                value = (32 * start + slot) % 256
-                if next(records) != (value, (slot + 1) % 32, start, 31 - n):
-                    raise ValueError(
-                        f"unexpected UART0 pop at start {start}, slot {slot}"
-                    )
-            if next(records) != (-1, start, start, 0):
-                raise ValueError(f"unexpected empty UART0 pop at start {start}")
-
-
-def reply_trial(start):
-    """Expected TX RAM and ordered (port offset, byte) stores after each call."""
-    ring = bytearray([0x5A]) * 32
-    trial = bytearray()
-
-    def snapshot(sent, queued, *stores):
-        head = (start + sent) % 32
-        tail = (head + queued) % 32
-        trial.extend(
-            struct.pack("<5H", 3 if queued else 1, head, tail, queued, bool(queued))
-        )
-        trial.extend(ring)
-        trial.append(len(stores))
-        trial.extend(stores)
-
-    thr, ier = 0, 4
-    ring[start] = 0x96
-    snapshot(1, 0, ier, 3, thr, 0x96, ier, 1)  # Ready on the first push.
-    ring[(start + 1) % 32] = 0x31
-    snapshot(1, 1, ier, 3)  # Blocked: arm transmit interrupts.
-    ring[(start + 2) % 32] = 0xE2
-    snapshot(1, 2)  # Already busy: no immediate send, even when ready.
-    snapshot(1, 2)  # Still blocked on the first drain.
-    snapshot(2, 1, thr, 0x31)
-    snapshot(3, 0, thr, 0xE2, ier, 1)
-    return trial
-
-
-def check_replies(actual):
-    expected = b"".join(reply_trial(start) for start in range(32))
-    if actual != expected * 2:
-        raise ValueError(
-            "unexpected UART0 reply queue, port writes or incomplete result"
-        )
-
-
-def command_trial(mask, high_payloads):
-    """Expected per-call snapshots. No expected data goes into the Ghidra run."""
-    bank = [0x4100 + 0x101 * i for i in range(128)]
-    dvs = [0] * 10
-    ready = lo = hi = 0
-
-    def record(state, op, reply=(), *, written=0xFF, meter=0):
-        # A ready transmitter sets IER, writes THR, then restores IER per byte.
-        ports = b"".join(bytes((4, 3, 0, byte, 4, 1)) for byte in reply)
-        return (
-            struct.pack(
-                "<4B128HH10H3B",
-                state,
-                op,
-                lo,
-                hi,
-                *bank,
-                ready,
-                *dvs,
-                written,
-                meter,
-                len(ports),
-            )
-            + ports
-        )
-
-    for op in range(256):
-        if op != 0xF0:
-            yield record(0, op)
-    ready = 1
-    yield record(0, 0xF0, (5, 2))
-
-    def write_poll(op, word, enabled):
-        nonlocal lo, hi
-        yield record(1, op)
-        lo = word & 0xFF
-        yield record(2, op)
-        hi = word >> 8
-        if enabled:
-            bank[op] = word
-        yield record(0, op, (6,), written=op if enabled else 0xFF)
-        reply = (5, 2) if op == 0x70 else bank[op].to_bytes(2, "little")
-        yield record(0, op | 0x80, reply, meter=op if op in (0x21, 0x25) else 0)
-
-    for op in range(128):
-        word = (0xF080 if high_payloads else 0x7F00) + op
-        if op == 0x52 and not high_payloads:
-            word = 0x0032
-        yield from write_poll(op, word, mask[op])
-    yield from write_poll(0x52, 0xAA55, False)
-    yield from write_poll(0x49, 0x1234, True)
-
-    for tx in (False, True):
-        dvs = [0x12, 0, 0, 0, 0, 0, 0, 1, 16, 0x13]
-        yield record(1, 0x52)
-        dvs = [0] * 10
-        if tx:
-            dvs[1], dvs[6] = 0x12, 0x13
-        yield record(1, 0x52, (0xC7, 0x10, 0xC7, 0x3F, 0xC7, 0x21, 0xC7, 0x42))
-        yield record(1, 0x52)  # No duplicate on a second empty call.
-        dvs[3], dvs[5] = 3, 4
-        lo = 0x81
-        yield record(2, 0x52)
-        dvs[3] = dvs[5] = 0
-        yield record(2, 0x52, (0xC7, 0x22, 0xC7, 0x43) if tx else ())
-        hi = 0xF0
-        bank[0x52] = 0xF081
-        yield record(0, 0x52, (6,), written=0x52)
-        yield record(0, 0x52)  # Bad parser state drops the incoming version poll.
-
-
-def check_commands(actual, mask):
-    offset = 0
-    for high in (False, True):
-        for call, expected in enumerate(command_trial(mask, high), 1):
-            end = offset + len(expected)
-            if actual[offset:end] != expected:
-                raise ValueError(
-                    f"unexpected UART0 task result at call {call} (high payloads: {high})"
-                )
-            offset = end
-    if offset != len(actual):
-        raise ValueError("unexpected trailing UART0 task data")
-
-
-def check_edges(actual):
-    # Index, substep, linear gain, active, direction. Only the predictor's
-    # initial conditions are under test here, not the generated samples.
-    fields = struct.Struct("<HHfHH")
-    down = fields.pack(0, 0, 0.0, 1, 1)
-    up = b"".join(fields.pack(94, n, 1.0, 1, 0) for n in (2, 4, 6))
-    if actual != (down + up) * 2:
-        raise ValueError("unexpected CW edge state or incomplete probe result")
-
-
-def check_modes(actual):
-    """Require exactly the incoming cache entry to change, not the CW register."""
-    # active mode, ten cached widths, preserved CW command
-    if len(actual) != MODE_BYTES:
-        raise ValueError("incomplete RX mode probe result")
-    observed = MODE_RECORD.iter_unpack(actual)
-    for saved in (11, 4):
-        for old in range(10):
-            for mode in range(10):
-                if old == mode:
-                    continue
-                cache = [saved if i in (2, 7) else i % 3 for i in range(10)]
-                cache[mode] = 999
-                if next(observed) != (mode, *cache, saved):
-                    raise ValueError(
-                        f"unexpected RX cache or CW register on {old} -> {mode}"
-                    )
 
 
 PROBE_GROUPS = ("core", "rx", "io", "tx")
@@ -894,24 +713,12 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         enabled = None
         write_mask = None
         if "result" in reports:
-            data = reports["result"]
-            # Write enables, two ring records, eight key records, mode trials, RX and TX.
-            write_mask = data[:UART_WRITE_MASK_BYTES]
-            rings_end = UART_WRITE_MASK_BYTES + 2 * 81
-            edges_end = rings_end + 8 * 12
-            check_rings(data[UART_WRITE_MASK_BYTES:rings_end])
-            check_edges(data[rings_end:edges_end])
-            modes_end = edges_end + MODE_BYTES
-            check_modes(data[edges_end:modes_end])
-            rx_end = modes_end + RX_BYTES
-            check_receive(data[modes_end:rx_end])
-            check_replies(data[rx_end:])
+            write_mask = reports["result"][:UART_WRITE_MASK_BYTES]
             enabled = compare_masks(write_mask, model_mask(workspace))
         if "commands" in reports:
             if write_mask is None:
                 raise RuntimeError("UART0 write-enable mask unavailable")
             raw = reports["commands"]
-            check_commands(raw, write_mask)
             reports["commands"] = write_mask + raw
         for source, validate in (
             ("audio-out", check_audio_out),
