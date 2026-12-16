@@ -7,7 +7,7 @@ address	size	kind	name	evidence	source	note
 0x026ca		code	fram_save_setting_15e	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x15e (called by vfo_select_band).
 0x026d6		code	fram_save_setting_160	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x160 (called by vfo_select_band).
 0x026e2		code	fram_save_setting_162	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x162 (called by vfo_select_band).
-0x026f0		code	fram_save_setting_164	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x164 (QMB/mode flags).
+0x026f0		code	fram_save_setting_164	cpu	sim/tests/verify_qmb_fram.py	Persists QMB recall flag and packed cursor (0xff8ce4..5) at 0x0164..5, including redundant dial writes.
 0x026fe		code	fram_save_setting_166	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x166.
 0x0270c		code	fram_save_setting_168	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x168.
 0x02736		code	fram_save_setting_16e	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x16e (soft-key assignment A/B).

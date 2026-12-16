@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Trace QMB recall and dial writes in RadioSim. Stock MAIN rewrites the two QMB bytes on each tested dial step but defers saving the VFO frequency."
