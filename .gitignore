@@ -13,6 +13,7 @@
 /site/web/ft891sim.wasm
 /site/web/vendor/891flash/
 /site/web/changelog_index.json
+/site/web/firmware_distribution.js
 /site/web/mod_guides_data.js
 /site/web/preset_data.js
 # Keep generated files from pre-move checkouts out of Git and jj.

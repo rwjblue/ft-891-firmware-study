@@ -17,6 +17,7 @@ interface Entry {
   source: string;
   mods: string[];
   summary: string;
+  distributionRevision?: number;
 }
 
 function gitHeadCommit(root: string): string | undefined {

@@ -192,6 +192,15 @@ old snapshots byte-for-byte, even if a patch can no longer be downloaded or
 rebuilt. JSON reformatting of a source patch does not consume a revision, but
 reformatting a published snapshot is still an edit to immutable history.
 
+For an operator-facing firmware change, set `distributionRevision` in its
+tracked study [changelog note](../CONTRIBUTING.md#changelog) to the first
+published revision including the change. For a pinned upstream change, use a
+study note that names what the bundle now ships and links to the upstream
+change rather than repeating its release notes. Keep the note's date for v1
+comparisons; notes for two publications on the same date can name different
+revisions. Leave historical, external and non-firmware notes date-only. The
+index rejects an explicit revision that is missing from publication history.
+
 The required **Check** jobs verify the PR test merge against its current
 GitHub target and also check pushes to `main` against their previous tip. A
 firmware-affecting batch must append exactly the next revision and no other
@@ -231,6 +240,14 @@ order and a final newline. New or changed remote pins are fetched from the
 catalog and verified; unchanged ones reuse their previously published identity
 by raw hash. Patch bytes are not copied into the registry. This task does not
 load stock firmware, connect to a radio or change the Web Flasher's v1 output.
+
+The site build derives the Web Flasher's distribution metadata from the latest
+validated snapshot, with no fallback if publication history is missing. The
+standalone and ZIP firmware manifests record it as `distribution.revision` and
+`distribution.snapshotSha256` alongside `buildDate`, source pins and artifact
+hashes. The digest identifies the published inputs, not the uploaded custom
+patches or the prepared board bytes. Stock and backup-only exports omit it;
+older manifests without it remain readable.
 
 ## Conformance checks and rollout
 
