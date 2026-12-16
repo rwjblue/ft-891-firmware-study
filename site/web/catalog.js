@@ -15,7 +15,7 @@ export const FLASH_891_REF = "977e5398ef8e97736430d80d1122eb4036328c5a";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/35d680eec3166f89f4bec22ff257c6e37e37177d";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/4ca313a847c87a76a2f01be24d16f2b98f241c8b";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -251,7 +251,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "menu-favorites",
     bitIndex: 8,
-    version: "1.1.0",
+    version: "1.2.0",
     addedDate: "2026-12-10",
     name: "3 Programmable Menu Favorites",
     shortName: "Menu Favorites",
@@ -265,15 +265,15 @@ export const PATCH_CATALOG = Object.freeze([
     requires: ["key-bus"],
     conflicts: [],
     footprint: "Main · Saves 3 custom slots across power-off",
-    summary: "Assign three menu items or F-LIST actions to [F] + [A], [B], or [C].",
+    summary: "Choose a Menu item or supported F-LIST action for each of [F]+[A], [F]+[B] and [F]+[C].",
     stock: "Changing power, keyer type, or BFO means diving into the numbered menu.",
-    solution: "Instant overlay editing for Keyer Type (04-01), SSB BFO (11-07), and all six TX power settings (16-01 to 16-06). Other menu items jump straight to the highlighted row.",
+    solution: "Instant overlay editing for Keyer Type (04-01), SSB BFO (11-07), and all six TX power settings (16-01 to 16-06). Other menu items jump straight to the highlighted row. In the simulator, use CAT FK v1 on idle receive to read or replace one shortcut without running it.",
     gesture: "Hold [F] + tap [A]/[B]/[C] to use; hold [A]/[B]/[C] in Menu browse or [F]+[A]/[B]/[C] in F-LIST to rebind.",
     demoId: "shift-preview",
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "9de5ea7a17d676fce191484b7fc8290e4c38a8b0c7a1dad7e29e34354dc9999f",
+      sha256: "887fbab5d5003647efb34b67d94d28aa5815f308c8f559a5dd1b41aabfb3d265",
     },
   },
   {
@@ -802,8 +802,8 @@ export const FEATURE_CATALOG = Object.freeze([
     modId: "menu-favorites",
     extraModIds: ["idle-multi"],
     gesture: "Hold [F] + [A]/[B]/[C] · defaults: Keyer, TX Power, USB/LSB",
-    summary: "Bind any numbered Menu item or F-LIST action to three instant [F]-Shift shortcuts. Ships pre-bound to CW Keyer Type ([F]+[A]), HF SSB Power ([F]+[B]), and USB/LSB BFO ([F]+[C]) with live overlay editing.",
-    howTo: "Out of the box: hold [F] + [C] to flip USB/LSB/AUTO (Menu 11-07), [F] + [B] for HF SSB Power (16-01), or [F] + [A] for CW Keyer Type (04-01). Rebind any slot by holding [A]/[B]/[C] in Menu browse or [F]+[A/B/C] in F-LIST.",
+    summary: "Assign Menu items or supported F-LIST actions. The defaults are [F]+[A] Keyer Type (04-01), [F]+[B] HF SSB Power (16-01) and [F]+[C] SSB BFO (11-07, USB/LSB/AUTO).",
+    howTo: "To edit a default, hold [F], tap [A], [B] or [C], then release [F] and turn MULTI. Rebind by holding [A]/[B]/[C] in Menu browse or pressing [F]+[A/B/C] in F-LIST. In the simulator, CAT FK v1 can also read or replace a shortcut on idle receive.",
     keywords: [
       "usb", "lsb", "sideband", "bfo", "11-07", "ssb", "voice", "flip", "toggle", "phone", "jacco",
       "power", "watts", "qrp", "tx power", "16-01", "16-03", "rf power", "pota",

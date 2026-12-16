@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Try Menu Favorites 1.2 in the simulator’s CAT console. Older build codes still select the same mods, but rebuilding uses the new files. Check the version and patch hash in your saved manifest before comparing builds."
+mods = ["menu-favorites"]
+links = ["https://ft891.n1rwj.com/simulator.html?mods=key-bus,menu-favorites", "https://github.com/rwjblue/ft-891-patches/pull/152"]

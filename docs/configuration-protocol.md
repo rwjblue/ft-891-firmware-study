@@ -1,7 +1,7 @@
 # FT-891 button assignments over CAT, version 1
 
 Suppose **F+B** opens Menu 16-01. You'd rather have it open 16-03.
-Here's the whole exchange on a radio that offers Menu Favorites:
+Here's the exchange in the simulator with Menu Favorites 1.2:
 
 | | Client sends | Radio replies |
 | --- | --- | --- |
@@ -15,10 +15,11 @@ Here's the whole exchange on a radio that offers Menu Favorites:
 Only the shortcut changes. Both power settings keep their values.
 [The preset](configuration-presets.md) names one button and one action.
 
-**Proposed extension.** Stock MAIN 01-10 answers `FK` with `?;`. No shipped
-handler implements this exchange. The [reference validators](../tools/configuration.py)
-run offline. The rules below specify what clients and providers must agree
-on, not how to store a binding or dispatch a key press.
+**Simulator tested only (`cpu`).** Stock MAIN 01-10 answers `FK` with `?;`.
+Build from stock with [Menu Favorites 1.2](https://github.com/rwjblue/ft-891-patches/blob/4ca313a847c87a76a2f01be24d16f2b98f241c8b/patches/menu-favorites/README.md#changing-a-favorite-over-cat),
+Key Bus and Display Bus. Only `FAV` (F+A, F+B and F+C) is available. A build
+code identifies a selection, not its version. Use discovery, not the code.
+The [reference validators](../tools/configuration.py) run offline.
 
 ## Start a session
 
@@ -103,7 +104,9 @@ write; a probe doesn't reserve the slot.
 An editor building a picker can optionally walk `A` for that destination.
 List **only** installed `PAGE` and `TOOL` entries, including visible but
 unassignable tools. Get stock choices from the [registry](../data/configuration/v1/actions.toml).
-Applying a file never requires this walk.
+Applying a file never requires this walk. Menu Favorites has no dynamic
+actions: `FK01A,FAV,B,000;` returns `FK01A,FAV,B,000,END;`. The following
+`PAGES` example illustrates the format, not an installed provider.
 
 ~~~text
 client                     radio
@@ -127,7 +130,6 @@ waiting for TX, editing in a modal UI or handling a competing gesture,
 return `BUSY` rather than defer. A well-formed read or query must not repair
 records, persist defaults, change the display or select a tool.
 
-The first provider is [Menu Favorites](https://github.com/rwjblue/ft-891-patches/tree/8bde31ba560f4b08faf067cd75bbde1061ae6bb1/patches/menu-favorites).
 Read the live assignment or its effective default. A panel rebind must be
 visible on the next read. Validate the whole write and recheck idle RX
 immediately before saving. Use the panel's eligibility and save path. Update
@@ -180,14 +182,9 @@ of the handler:
   TX Watch with `?;` before the handler can report `BUSY`. The 60-byte
   staging slot is not an RX length guarantee.
 
-The 21 [bundled patches](../data/patches-web.toml) at `1e077cb1` and seven
-[891flash patches](https://github.com/rwjblue/891flash/tree/b5eda5fdc936c93536bcb19adc9f81133ad2a7c2/patches)
-at `b5eda5fd` include 27 MAIN targets. None covers the FK pointer, opcode
-pair (`0x195e0`) or stub. [VS](build-version-spec.md) uses `0x19570`;
-[ZS](https://github.com/rwjblue/891flash/tree/b5eda5fdc936c93536bcb19adc9f81133ad2a7c2/patch-src/scope)
-intercepts parsing at `0x192da`. This checks overlap, not dispatch behavior.
-
-Recheck allocations and run the [transport cases](configuration-presets.md#shared-test-cases)
-in RadioSim alongside `ID`, `EX`, `VS` and `ZS`. Include split input, TX Watch,
-AI, rejected writes, panel changes and cold restart. Separately qualify
-serial timing and persistence on hardware. The offline tests do neither.
+[Bundled](../data/patches-web.toml) Menu Favorites 1.2 replaces the FK
+pointer, not the opcode or stub. [VS](build-version-spec.md) uses `0x19570`;
+[ZS](https://github.com/rwjblue/891flash/tree/977e5398ef8e97736430d80d1122eb4036328c5a/patch-src/scope)
+intercepts parsing at `0x192da`. [RadioSim coverage](https://github.com/rwjblue/ft-891-patches/pull/152)
+includes `ID`, `EX`, `VS` and the MAIN `ZS` parser, not scope DSP. Serial
+timing and persistence across real power cycles remain [open bench checks](https://github.com/rwjblue/ft-891-patches/blob/4ca313a847c87a76a2f01be24d16f2b98f241c8b/patches/menu-favorites/bench-card.md).

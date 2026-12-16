@@ -1979,7 +1979,8 @@ async function testFlashUiGateAndHelpers() {
   const untestedGroup = evidenceGroups.find((g) => g.id === "untested");
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
-  assert.ok(cpuGroup.items.some((m) => m.id === "menu-favorites" && m.version === "1.1.0"));
+  assert.ok(cpuGroup.items.some((m) => m.id === "menu-favorites" && m.version === "1.2.0"));
+  assert.equal(patchEvidence("menu-favorites", "1.1").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.0").status, "bench");
   assert.equal(patchEvidence("swr-sweep", "0.1").status, "cpu");
   assert.equal(patchEvidence("swr-sweep", "0.2").status, "cpu");
@@ -3724,7 +3725,13 @@ function testModsPackBuilderAndPreviews() {
   assert.doesNotMatch(pickerGuide, /\[F\]\s*\+\s*\[C\]/);
   const favorite = MOD_PREVIEW_SPECS["menu-favorites"];
   assert.match(favorite.caption, /04-01.*16-01.*11-07/);
-  assert.match(formatCheatSheetText(["key-bus", "menu-favorites"]).replace(/\s+/g, " "), /Keyer Type.*16-01.*11-07/);
+  const favorites = ["key-bus", "menu-favorites"];
+  const favoriteGuide = formatCheatSheetText(favorites).replace(/\s+/g, " ");
+  assert.match(favoriteGuide, /Keyer Type.*16-01.*11-07/);
+  assert.match(favoriteGuide, /CAT FK v1.*simulator only.*FK01C,00;.*FAV.*HFP/);
+  const favoritePdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(favorites));
+  assert.match(favoritePdf, /CAT FK v1 - simulator only/);
+  assert.match(favoritePdf, /FK01C,00;/);
   assert.equal(favorite.patched.banner, "HF SSB PWR");
   assert.equal(favorite.patched.subLine, "50W");
   assert.match(MOD_PREVIEW_SPECS["idle-multi"].caption, /16-01 HF SSB Power/);

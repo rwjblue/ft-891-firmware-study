@@ -82,12 +82,16 @@
     selection(recommendedVisible, recommendedFull);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["quickdial_fine", "idle-multi", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold"]) {
+    for (const id of ["quickdial_fine", "menu-favorites", "idle-multi", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
       check(Boolean($("#modal-mod-guide .fp-svg")), "front-panel diagram: " + id);
       if (id === "quickdial_fine") check(badges.includes("Simulator tested") && $("#modal-mod-preview").textContent.includes("500 kHz"), "Quick Dial simulator evidence and menu");
+      if (id === "menu-favorites") {
+        check(badges.includes("Simulator tested") && $("#modal-mod-guide").textContent.includes("FK01C,00;") &&
+          $("#link-modal-sim").search === "?mods=key-bus%2Cmenu-favorites&demo=shift-preview", "Favorites CAT setup and Shift preview launch");
+      }
       if (id === "mode-select") {
         const grid = $("#modal-mod-preview .is-patched svg").getAttribute("aria-label");
         check(grid.includes("LSB, AUTO (selected), USB") && badges.includes("Simulator tested"), "sideband picker and evidence");
