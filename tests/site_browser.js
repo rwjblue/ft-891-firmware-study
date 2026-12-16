@@ -130,7 +130,7 @@
     check($("#link-sim-to-flasher").search === "?mods=dual-tx-meter", "simulator handoff");
     const pack = $("#select-quick-pack");
     check(!pack.querySelector('option[value^="sweep-"]') && !$("#select-sweep-trace") &&
-      !$('#patch-checklist input[data-mod-id="swr-sweep"]').checked, "Sweep is optional with no trace picker");
+      !$('#patch-checklist input[data-mod-id="swr-sweep"]').checked, "Explicit meter-only link excludes Sweep and has no trace picker");
     for (const name of ["setup", "cheat"]) {
       const toggle = $(`#btn-toggle-${name}`);
       const drawer = $(`#${toggle.getAttribute("aria-controls")}`);
@@ -344,7 +344,7 @@
     win().history.forward();
     await until(() => $("#pack-dock-sim").search === "" && $("#pack-dock-flash").search === "", "Forward after Recommended");
     await open("mods.html?preset=recommended");
-    check($('input[data-mod-id="quick-tune"]').checked && $('input[data-mod-id="profiles"]').checked, "canonical recommended preset");
+    check(!$('input[data-mod-id="swr-sweep"]').checked && $('input[data-mod-id="quick-tune"]').checked && $('input[data-mod-id="profiles"]').checked, "canonical recommended preset");
     for (const [query, expected] of [
       ["preset=none", "preset=stock"], ["preset=stock", "preset=stock"],
       ["mods=scope", null], ["mods=scope,voltmeter", "mods=voltmeter"],
@@ -365,6 +365,8 @@
     const recVisibleFlash = recommended.filter(id => id !== "key-bus");
     for (const [query, ids] of [
       ["", recVisibleFlash], ["?preset=franco-proven", named],
+      ["?code=0CF-001ZW7", recVisibleFlash],
+      ["?code=0CF-009ZW7", [...recVisibleFlash, "swr-sweep"]],
       ["?code=0CC-HG0000", ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]],
       ["?code=0CC-JG0000", named],
     ]) {
@@ -372,6 +374,8 @@
       const selected = [...frame.contentDocument.querySelectorAll(".flash-mod-checkbox:checked")];
       check(selected.length === ids.length && selected.every(el => ids.includes(el.dataset.modId)), `Flash selection: ${query}`);
       check(Boolean($(".supersession a")) === ids.includes("ifshift_preserve"), `legacy notice: ${query}`);
+      check($("#selection-summary").textContent.includes("transmits automatically") === ids.includes("swr-sweep"),
+        `Sweep warning: ${query}`);
     }
     await open("flash.html?code=0CF-008040");
     check($('input[data-mod-id="swr-sweep"]').checked && $("#selection-summary").textContent.includes("transmits automatically") &&

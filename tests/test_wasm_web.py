@@ -13,6 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 WEB_DIR = REPO_ROOT / "site" / "web"
 BUNDLED_PATCHES = (
     "key-bus.patch.json",
+    "display-bus.patch.json",
     "lifecycle-bus.patch.json",
     "function-pages.patch.json",
     "scratch-bus.patch.json",

@@ -29,6 +29,7 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "band-filters",
     "build-version",
     "data-wide-default",
+    "display-bus",
     "dual-tx-meter",
     "function-pages",
     "idle-multi",

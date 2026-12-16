@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { decodeBuildCode, encodeBuildCode, parseVsReply, spliceBuildVersionSlots } from "../../site/web/build_id.js";
-import { PATCH_BY_ID } from "../../site/web/catalog.js";
+import { GRID_PROVIDERS, PATCH_BY_ID, sharedProvidersFor } from "../../site/web/catalog.js";
 import { computeFlashingPlan } from "../../site/web/flash_ui.js";
 import { applyPatchJsonStack, prepareFlashingImages, sha256Hex } from "../../site/web/patcher.js";
 import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
@@ -29,7 +29,20 @@ async function compare(stock, ids, community, custom = false) {
   const templateBytes = asset("patches/build-version.patch.json");
   const relayBytes = asset("patches/panel-relay.patch.json");
   const buildVersion = { ...info, modIds, custom, templateBytes };
-  const prepared = await prepareFlashingImages(stock, docs, { buildVersion, relayBytes });
+  // The browser fetches internal providers by pinned relative URL. Keep this
+  // offline comparison local and reject any unexpected request.
+  const originalFetch = globalThis.fetch;
+  let prepared;
+  try {
+    globalThis.fetch = async url => {
+      const provider = GRID_PROVIDERS.find(({ source }) => url === `${source.url}?sha256=${source.sha256}`);
+      assert.ok(provider, `Unexpected request: ${url}`);
+      return new Response(asset(provider.source.url));
+    };
+    prepared = await prepareFlashingImages(stock, docs, { buildVersion, relayBytes });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
   const { main, panel, dsp } = prepared.boards;
   const plan = computeFlashingPlan({ selectedIds: modIds, prepared });
   assert.deepEqual(plan.requiredBoards, panel.modified ? ["main", "panel"] : ["main"]);
@@ -43,8 +56,9 @@ async function compare(stock, ids, community, custom = false) {
 
   // Reproduce the previous builder with the low-level applier. There is no
   // production switch to omit the relay. Identity must match byte for byte.
+  const providers = await sharedProvidersFor(custom ? [] : docs, id => JSON.parse(asset(`patches/${id}.patch.json`)));
   const before = await applyPatchJsonStack(stock.stockMain, stock.stockPanel,
-    [...docs, JSON.parse(templateBytes)]);
+    [...providers, ...docs, JSON.parse(templateBytes)]);
   spliceBuildVersionSlots(before.mainBytes, buildVersion);
   const expected = before.mainBytes.slice();
   for (const [start, end] of [[0x26330, 0x26334], [0x48000, 0x48102]]) {

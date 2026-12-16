@@ -18,12 +18,12 @@ swrSweep = true
 mode = "controls"
 modeBadge = "Automatic TX · simulator tested only"
 group = "Display & Metering"
-tips = ["SWEEP transmits automatically on 41 frequencies. Bench only. Use a rated shielded load, not an antenna. Never transmit into an analyzer.", "Gaps mean no valid reading. LOW marks the lowest valid indication, not a calibrated measurement."]
+tips = ["SWEEP transmits automatically on 41 frequencies per pass. Bench only. Never leave repeat unattended. Use a rated shielded load, not an antenna. Never transmit into an analyzer.", "Gaps mean no valid reading. LOW marks the lowest valid indication, not a calibrated measurement. A full-scale reflected reading stops the sweep and clears the graph."]
 
 [guide.panel]
 lcdZone = "banner"
 lcdLabel = "MODS  >  SWEEP"
-caption = "Press MULTI once for one pass. Hold for about a second and release for three passes."
+caption = "Press MULTI for one pass. Hold about a second and release to repeat until stopped."
 controls = [
   { id = "f", action = "tap", label = "MODS / EXIT" },
   { id = "multi", action = "push-turn", label = "RUN / PAUSE / INSPECT" },
@@ -35,11 +35,11 @@ text = "Step through to MODS. Turn MULTI until SWEEP is highlighted."
 
 [[guide.use]]
 keys = "Press MULTI"
-text = "Start one automatic pass. Hold about a second and release for three left-to-right passes. The VFO returns to the starting frequency between passes."
+text = "Press once for one pass (RUN). Hold about a second and release to repeat until stopped (RPT). Holding for two seconds cancels. Between passes, SWEEP returns to the starting frequency for a receive break."
 
 [[guide.use]]
 keys = "Pause and inspect"
-text = "Press MULTI during a pass to pause. Turn while stopped to inspect in 5 kHz steps. Press to start over or tap [F] to exit."
+text = "Press MULTI during a pass or break to freeze the graph. Turn to inspect in 5 kHz steps. Press for a new pass, hold and release to repeat, or tap [F] to exit."
 
 [[guide.setup]]
 keys = "Simulator"

@@ -2509,7 +2509,7 @@ function demoGridTool(tool, press) {
     if (!modIsOpen(tool)) return stop();
     setGuidedNote(tool === "PROFL"
       ? "PROFL is open. Turn MULTI to choose a slot. Tap to load, hold about a second to save or tap F to go back."
-      : "QTUNE started on one press. Watch SWR. Press MULTI again to stop or wait for the 10 s cutoff.", "ok");
+      : "QTUNE started on one press. Watch SWR and the countdown. Press MULTI again to stop or wait for the 10 s cutoff.", "ok");
   };
   setGuidedNote("Tapping F to MODS and selecting " + tool + " with MULTI…", "ok");
   seek();

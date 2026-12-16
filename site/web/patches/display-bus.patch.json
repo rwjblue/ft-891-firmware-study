@@ -1,0 +1,38 @@
+{
+  "id": "display-bus",
+  "name": "FT-891 MAIN Display Bus",
+  "version": "0.1.0",
+  "note": "Included in MAIN firmware builds for dependent mods. Ordered callbacks on completed operating-screen frames; no standalone display changes. Tested only in simulation; not hardware validated.",
+  "testing": {
+    "status": "cpu"
+  },
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [
+      {
+        "start": 279296,
+        "end": 279328,
+        "note": "Display Bus ABI 1. Two dispatched callback slots; remaining addresses reserved."
+      }
+    ],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x22292",
+          "hex": "5e044320"
+        },
+        {
+          "offset": "0x44320",
+          "hex": "01306df002086df001206df46818a820462c0f957a060004430001006d607a200004000045107a20000600004408730846040fd15d007a260004430845dc01206d766d70030801306d735a02a806"
+        }
+      ]
+    }
+  }
+}

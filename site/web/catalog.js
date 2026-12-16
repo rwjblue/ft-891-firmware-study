@@ -15,7 +15,7 @@ export const FLASH_891_REF = "b5eda5fdc936c93536bcb19adc9f81133ad2a7c2";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/95ce0c671dda76de2e4d0950cbf1e94f18a089ea";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/4bffc86093d2f6a2f1ba5f29b2a8d595bd6f48fb";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -251,7 +251,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "menu-favorites",
     bitIndex: 8,
-    version: "1.0.0",
+    version: "1.1.0",
     addedDate: "2026-12-10",
     name: "3 Programmable Menu Favorites",
     shortName: "Menu Favorites",
@@ -273,7 +273,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "e009d6d4d3521aabc29a550f6b2be0bb042eca942fe50b5bd9255e011c850cff",
+      sha256: "9de5ea7a17d676fce191484b7fc8290e4c38a8b0c7a1dad7e29e34354dc9999f",
     },
   },
   {
@@ -446,7 +446,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "quick-tune",
     bitIndex: 15,
-    version: "2.1.0",
+    version: "2.2.0",
     addedDate: "2026-12-11",
     name: "Quick Tune · 5 W CW carrier",
     shortName: "5 W Quick Tune",
@@ -460,15 +460,15 @@ export const PATCH_CATALOG = Object.freeze([
     requires: ["key-bus"],
     conflicts: [],
     footprint: "Main · up to 5 W requested · 10 s cutoff · simulator tested only",
-    summary: "Press MULTI on MODS → QTUNE to start a CW tuning carrier immediately. Watch live SWR without changing modes.",
+    summary: "Press MULTI on QTUNE to start a CW carrier immediately. Watch SWR and the countdown.",
     stock: "Tuning a manual tuner normally takes several mode and power changes.",
-    solution: "Limits the request to the lower of 5 W and your power setting. Stops after 10 seconds or sooner if cancelled.",
+    solution: "Requests the lower of 5 W and your power setting for up to 10 seconds. A brief message explains why the request stopped when the screen is clear.",
     gesture: "Check the transmit frequency first. Tap F to MODS, turn to QTUNE and press MULTI once. No confirmation. Press again to stop.",
     demoId: "quick-tune",
     source: {
       type: "local",
       url: "./patches/quick-tune.patch.json",
-      sha256: "9d089c128b383f27a06da5e8d8336d6825a60766bcc19f1bed0042149e44e00c",
+      sha256: "c05124ce8f27e226d27fb6cc80056b929c71efeb75b74fc55e4c3eff07aef051",
     },
   },
   {
@@ -503,7 +503,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "swr-sweep",
     bitIndex: 18,
-    version: "0.1.0",
+    version: "0.2.0",
     addedDate: "2026-12-15",
     name: "SWR Sweep",
     shortName: "SWR Sweep",
@@ -521,11 +521,11 @@ export const PATCH_CATALOG = Object.freeze([
     summary: "Automatically transmits on 41 frequencies across 200 kHz. Bench evaluation only, not for on-air use.",
     stock: "The stock meter shows SWR at the current transmit frequency.",
     solution: "Watch the graph fill from left to right. SWEEP returns to the starting frequency and marks the lowest valid reading.",
-    gesture: "F → MODS → SWEEP. Press MULTI for one pass or hold for three. Press to pause, turn to inspect. Tap F to exit.",
+    gesture: "F → MODS → SWEEP. Press MULTI for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect. Tap F to exit.",
     source: {
       type: "local",
       url: "./patches/swr-sweep.patch.json",
-      sha256: "f60331520951611b1362a321dcddf70514596bcba822c0ead6de8eae85013844",
+      sha256: "24efdfb4040bf96afb72afd8de2bb8c848ab42327d34a6228864efa4ffe3d80a",
     },
   },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
@@ -800,7 +800,7 @@ export const FEATURE_CATALOG = Object.freeze([
     modId: "quick-tune",
     gesture: "Tap [F] → MODS → QTUNE",
     summary: "Request a CW carrier for up to 10 seconds while watching SWR. Quick Tune requests at most 5 W. Output has not been verified on a radio with this version.",
-    howTo: "Check your frequency is clear, tap [F] to MODS, turn MULTI to QTUNE and press once to start (press again to stop). Automatically restores your mode and power.",
+    howTo: "Check the transmit frequency first. Tap [F] to MODS, turn MULTI to QTUNE and press once to start. Watch the countdown. Press again to stop. Mode and power settings stay unchanged.",
     keywords: ["tune", "tuner", "quick tune", "qtune", "carrier", "swr", "5w", "5 w", "cw", "manual tuner", "antenna"],
   },
   {
@@ -869,7 +869,7 @@ export const FEATURE_CATALOG = Object.freeze([
     modId: "swr-sweep",
     gesture: "Tap [F] → MODS → SWEEP",
     summary: "Automatically transmits on 41 frequencies and graphs SWR across 200 kHz. Simulator tested only. Not for on-air use.",
-    howTo: "Press MULTI once or hold for three passes. Press to pause, turn to inspect and tap F to exit.",
+    howTo: "Press MULTI for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect and tap F to exit.",
     keywords: ["swr", "sweep", "scan", "graph", "curve", "dip", "bench"],
   },
   {
@@ -1163,6 +1163,16 @@ export class PatchIntegrityError extends Error {
 // Shared implementation details, not selectable mods or new build-code bits.
 export const GRID_PROVIDERS = [
   {
+    id: "display-bus",
+    version: "0.1.0",
+    shortName: "Display Bus",
+    source: {
+      type: "local",
+      url: "./patches/display-bus.patch.json",
+      sha256: "a00900f09e54ddbd1e6d723a3767d28c38f9c860600431dcff0a055772035c2b",
+    },
+  },
+  {
     id: "swr-meter",
     version: "0.1.0",
     shortName: "SWR Meter",
@@ -1184,12 +1194,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "tx-bus",
-    version: "0.2.0",
+    version: "0.3.0",
     shortName: "TX Bus",
     source: {
       type: "local",
       url: "./patches/tx-bus.patch.json",
-      sha256: "a33f1081b1a291a57df5216064196c5f38706b56a8e6220881da3b82f78e1929",
+      sha256: "df84a2fc7e07bf058f62c115da8ea75ef948421954b50ce4acb29edc7ba633de",
     },
   },
   {

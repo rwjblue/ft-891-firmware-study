@@ -68,6 +68,13 @@
     check($("#pref-softkey-pages").getAttribute("aria-pressed") === "true", "2-page preference restored");
     check($("[data-filter=all]").getAttribute("aria-selected") === "true", "still browsing customize");
     check($("#pack-dock-count").textContent === "Recommended firmware", "Recommended dock title");
+    check(!$("#pref-addon-sweep").checked, "Sweep is opt-in");
+    $("#pref-addon-sweep").click();
+    selection([...recommendedVisible, "swr-sweep"], [...recommendedFull, "swr-sweep"]);
+    check($("#pack-dock-boards").textContent.includes("transmits automatically"), "Sweep warning");
+    button.click();
+    selection(recommendedVisible, recommendedFull);
+    check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
     for (const id of ["quickdial_fine", "idle-multi", "profiles", "swr-sweep"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
@@ -82,6 +89,7 @@
           plot.getAttribute("src") === "./swr-sweep.svg", "SWR comparison");
         check($("#modal-mod-guide").textContent.includes("until SWEEP is highlighted") &&
           $("#modal-mod-guide").textContent.includes("transmits automatically") &&
+          $("#modal-mod-guide").textContent.includes("repeat until stopped") &&
           $("#link-modal-sim").search === "?mods=key-bus%2Cswr-sweep", "SWR controls and launch");
       }
       if (id === "idle-multi") {
@@ -118,6 +126,7 @@
     const entry = $("[data-cheat-mod-id=quick-tune]").closest(".manual-entry");
     check(entry.querySelector(".manual-entry-title").parentElement.textContent.includes("Simulator tested"), "printable evidence");
     check(entry.textContent.includes("50 Ω") && entry.textContent.includes("requests at most 5 W"), "Quick Tune limits");
+    check(entry.textContent.includes("TUNE 7s") && entry.textContent.includes("INTERRUPT"), "Quick Tune countdown and stop reasons");
     check($("#mods-main").textContent.includes("Tap F: MODS · Push / Turn MULTI"), "mixed F legend");
     await load("./mods.html?mods=voltmeter,dual-tx-meter&view=manual", "[data-cheat-mod-id]");
     check($("#mods-main").classList.contains("is-manual-view"), "direct manual deep link");

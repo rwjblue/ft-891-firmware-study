@@ -1758,7 +1758,7 @@ function initFlashUi() {
     }
     if (state.selectedIds.has("swr-sweep")) {
       const warning = document.createElement("strong");
-      warning.textContent = " SWR Sweep transmits automatically on 41 frequencies. Simulator tested only. Not for on-air use.";
+      warning.textContent = " When started, SWR Sweep transmits automatically on 41 frequencies per pass. Repeat continues until stopped. Simulator tested only. Not for on-air or unattended use.";
       summary.appendChild(warning);
     }
     for (const mod of selected) appendSupersession(summary, mod, state.selectedIds);

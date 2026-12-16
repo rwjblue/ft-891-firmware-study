@@ -1,4 +1,4 @@
-# Real stock archive and the nine public JSONs listed in the acceptance job.
+# Real stock archive and the public JSONs listed in the acceptance job.
 name = "Bundled MODS stack (Shift, favorites, soft keys, idle MULTI, Profiles, filters, dual meter)"
 
 [[step]]
