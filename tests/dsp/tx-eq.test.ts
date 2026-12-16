@@ -128,6 +128,7 @@ test("TxEq high frequency and width miss again but negative level hits", () => {
   }
   assert.deepEqual(ram(repeat).subarray(156, 168), words(...[6553500, 1.625, 65535].map(bits)));
   for (const level of [-41, 41]) {
+    assert.throws(() => eq.block([1, level, 1, 1, level, 1, 1, level, 1], { init: true }), /TX EQ gain outside/);
     assert.throws(() => eq.block(controls.with(1, level), { init: true }), /TX EQ gain outside/);
   }
   assert.throws(() => eq.block(controls.slice(0, -1)), /nine TX EQ controls/);
@@ -150,6 +151,7 @@ test("checkTxEq uses the explicit little-endian gain table, including a nonzero-
   assert.equal(framedRecordSha256(records), "cf94258b3bd09b044b8c5d770f73a9d6437c25d2d9118bcb47c3939d196f42a6");
   assert.throws(() => checkTxEq(report, TABLE), /TX EQ record 2$/);
   assert.throws(() => checkTxEq(REPORT, gainTable), /TX EQ record 2$/);
+  assert.throws(() => Reflect.construct(TxEq, [0]), /malformed TX EQ gain table/);
   for (const length of [0, 320, 328]) {
     const bad = new Uint8Array(length);
     assert.throws(() => new TxEq(0, bad), /malformed TX EQ gain table/);
@@ -167,6 +169,7 @@ test("checkTxEq rejects damaged links, address and width, operands, samples, his
   firstRun.copy(swapped, second, first, first + 12);
   assert.throws(() => checkTxEq(Buffer.concat(RECORDS.with(1, swapped)), TABLE), /TX EQ record 1$/);
   for (const [trial, needle, delta] of [
+    [0, tag(COMMAND, 2), 4],
     [1, words(RUN_LINKS[1], STATE + 72, 0x5f), 4],
     [1, tag(COMMAND, 2), 4],
     [2, words(DIV1), 8],
@@ -184,7 +187,9 @@ test("checkTxEq rejects damaged links, address and width, operands, samples, his
       { message: `unexpected TX EQ record ${trial}` });
   }
   assert.throws(() => checkTxEq(REPORT.subarray(0, -1), TABLE), /TX EQ record 31$/);
-  assert.throws(() => checkTxEq(Buffer.concat([REPORT, Buffer.of(0)]), TABLE), /extra TX EQ records/);
+  for (const trailing of [0, 0x78]) {
+    assert.throws(() => checkTxEq(Buffer.concat([REPORT, Buffer.of(trailing)]), TABLE), /extra TX EQ records/);
+  }
 });
 
 test("checkTxEqReport accepts the offset binary32le payload and reports only synthetic records", () => {

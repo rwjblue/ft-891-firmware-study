@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Use restricted TypeScript alone to replay the DSP TX processor and equalizer reports, while retaining the decoded gain table checks and exact stock counts."
