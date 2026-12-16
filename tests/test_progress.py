@@ -1,14 +1,110 @@
 """Verify public-safe progress snapshots."""
 
+import os
 import re
+import subprocess
+import sys
 import tempfile
+import textwrap
+import tomllib
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from ft891study import progress, stock
 
 
 class ProgressTests(unittest.TestCase):
+    def test_study_python_help_and_update_errors_without_node(self):
+        commands = {
+            "fram-verify": "check one or compare two private 32 KiB FRAM dumps offline",
+            "inventory": "check the stock update ZIP and its three images",
+            "menus": "list stock MAIN's numbered menu records",
+            "functions": "list stock MAIN's front-panel function records",
+            "cat": "list stock MAIN's CAT commands and handler addresses",
+            "dsp": "inspect or decode the stock DSP 02-05 TI C674x boot table (.dat)",
+            "cw-width": "cross-check the two CW width lookups",
+            "map": "list the checked-in firmware addresses or report coverage",
+            "progress": "summarize map coverage and static decompilation milestones across all boards",
+        }
+        choices = "{" + ",".join(commands) + "}"
+        options = (
+            "\noptions:\n  -h, --help            show this help message and exit\n"
+        )
+        top = (
+            f"usage: python -m ft891study [-h]\n{' ' * 28}{choices} ...\n\n"
+            "Command-line interface for the study; all inputs are opened read-only.\n\n"
+            f"positional arguments:\n  {choices}\n"
+            + "".join(
+                textwrap.fill(
+                    description,
+                    width=78,
+                    initial_indent=f"    {name:20}",
+                    subsequent_indent=" " * 24,
+                )
+                + "\n"
+                for name, description in commands.items()
+            )
+            + options
+        )
+        usage = (
+            "usage: python -m ft891study progress [-h] [--board {MAIN,DSP,PANEL}]\n"
+            "                                     [--update-from UPDATE_FROM]\n"
+        )
+        help_text = (
+            usage
+            + options
+            + (
+                "  --board {MAIN,DSP,PANEL}\n"
+                "                        show or update one board\n"
+                "  --update-from UPDATE_FROM\n"
+                "                        refresh data/progress/*.toml from a private decomp-\n"
+                "                        export directory\n"
+            )
+        )
+        with tempfile.TemporaryDirectory(prefix="ft891-study-cli-") as tmp:
+            cwd = Path(tmp)
+            (cwd / "python").symlink_to(sys.executable)
+            env = {
+                **os.environ,
+                "PATH": str(cwd),
+                "PYTHONPATH": str(progress.ROOT),
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "COLUMNS": "80",
+                "NO_COLOR": "1",
+            }
+            for args, status, stdout, stderr in (
+                (["--help"], 0, top, ""),
+                (["progress", "--help"], 0, help_text, ""),
+                (["progress", "--he"], 0, help_text, ""),
+                (["progress", "-h"], 0, help_text, ""),
+                (
+                    ["progress", "--u"],
+                    2,
+                    "",
+                    usage
+                    + "python -m ft891study progress: error: argument --update-from: expected one argument\n",
+                ),
+                (
+                    ["progress", "--update-f", "missing export"],
+                    1,
+                    "",
+                    "study: no matching board MANIFEST.toml found under missing export\n",
+                ),
+            ):
+                with self.subTest(args=args):
+                    result = subprocess.run(
+                        ["/bin/bash", progress.ROOT / "mise/tasks/study", *args],
+                        cwd=cwd,
+                        env=env,
+                        capture_output=True,
+                        check=False,
+                    )
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertEqual(result.stdout, stdout.encode())
+                    self.assertEqual(result.stderr, stderr.encode())
+            self.assertEqual(list(cwd.iterdir()), [cwd / "python"])
+
     def test_checked_in_snapshots_validate_against_stock_profile(self):
         snapshots = progress.load_all()
         self.assertEqual(sorted(snapshots), ["DSP", "MAIN", "PANEL"])
@@ -114,6 +210,56 @@ call_fixup_injection = 1
                 progress.update_from_export(
                     board_dir, boards={"PANEL"}, root=root / "wrong", profile=profile
                 )
+
+    def test_legacy_report_snapshot_version_and_malformed_inputs(self):
+        source = progress.ROOT / "data/progress/MAIN-01-10.toml"
+        good = source.read_text(encoding="utf-8")
+        maps = progress.firmware_map.load_all()
+        with tempfile.TemporaryDirectory(prefix="ft891-progress-legacy-") as tmp:
+            root = Path(tmp)
+            path = root / "data/progress" / source.name
+            path.parent.mkdir(parents=True)
+            # Keep public table inputs while supplying only the snapshot under test.
+            with patch.object(progress.firmware_map, "load_all", return_value=maps):
+                for value in ("true", "1.0"):
+                    with self.subTest(version=value):
+                        path.write_text(
+                            good.replace(
+                                "format_version = 1", f"format_version = {value}"
+                            ),
+                            encoding="utf-8",
+                        )
+                        self.assertIn(
+                            "static snapshot (",
+                            progress.format_report(board="MAIN", root=root),
+                        )
+                for bad, reason in (
+                    (
+                        good.replace(
+                            "format_version = 1",
+                            "format_version = 1\nformat_version = 2",
+                        ),
+                        "Cannot overwrite a value",
+                    ),
+                    ("[counts", r"Expected '\]'"),
+                ):
+                    path.write_text(bad, encoding="utf-8")
+                    with self.assertRaisesRegex(tomllib.TOMLDecodeError, reason):
+                        progress.format_report(board="MAIN", root=root)
+                inline = re.sub(r"^inline_.*\n", "", good, flags=re.MULTILINE)
+                for present, absent in (
+                    ("inline_call_sites = 1", "inline_switch_sites"),
+                    (
+                        "inline_call_sites = 1\ninline_switch_sites = 0",
+                        "inline_handler_entries",
+                    ),
+                ):
+                    path.write_text(
+                        inline.replace("[counts]", f"[counts]\n{present}"),
+                        encoding="utf-8",
+                    )
+                    with self.assertRaisesRegex(KeyError, absent):
+                        progress.format_report(board="MAIN", root=root)
 
     def test_load_rejects_malformed_snapshots(self):
         profile = stock.profile()
