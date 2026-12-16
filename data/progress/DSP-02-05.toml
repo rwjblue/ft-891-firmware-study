@@ -7,8 +7,8 @@ format_version = 1
 board = "DSP"
 version = "02-05"
 image_sha256 = "158d8fa0f207fd201089e72b8bdfca383b5acc7690d8af38e1007b2b23ec68ba"
-study_commit = "edb872b24a7b8bd6925036fea0a86c650044d547"
-map_sha256 = "cd7f36a6b84aeb1bbeae294efee5bc8147799e26cdb305d60ef649c6d5ca327f"
+study_commit = "27057d0df54e6ac18be3fe046448db4471779f60"
+map_sha256 = "920e2e260ce87fa73822ff59ece826f3d1c47db8b17bd4d63838dd6229089f2f"
 ghidra_version = "12.2"
 processor_module = "http:ft891-c6000"
 processor_module_version = "1.3.0-ghidra12.2"
@@ -27,17 +27,17 @@ top_called_min_callers = 10
 top_called_named = 5
 top_called_total = 5
 truncated = 0
-undefined_ranges = 140
+undefined_ranges = 141
 warnings = 2469
 
 [bytes]
-defined_data = 576
+defined_data = 6916
 free = 137964
 functions = 67218
 map_named_functions = 67218
 other_code = 12352
 total = 262144
-undefined = 44034
+undefined = 37694
 used = 124180
 
 [references]

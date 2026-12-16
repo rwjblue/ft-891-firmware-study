@@ -27,7 +27,7 @@ digests with the current maps.
 | --- | --- | --- | --- |
 | [MAIN 01-10](../data/progress/MAIN-01-10.toml) | `bad71772` | `cpkt.3` | `http:ft891-h8` v1.1.0-ghidra12.2 |
 | [PANEL 01-01](../data/progress/PANEL-01-01.toml) | `f785c41f` | `cpkt.2` | `http:ft891-h8` v1.1.0-ghidra12.2 |
-| [DSP 02-05](../data/progress/DSP-02-05.toml) | `edb872b2` | `cpkt.3` | `http:ft891-c6000` v1.3.0-ghidra12.2 |
+| [DSP 02-05](../data/progress/DSP-02-05.toml) | `27057d0d` | `cpkt.8` | `http:ft891-c6000` v1.3.0-ghidra12.2 |
 
 All three boards lift cleanly with **0 truncated, 0 failed, and 0 timed-out** functions: MAIN resolves 144 inline switch call sites (142 switches, including the 16-bit selector at `0xd99c` → `0x2a6ac`), PANEL drops the non-function fixture boundary at `0x001a00` (168 functions), and DSP lifts all 277 functions without truncation under the [study’s decoder corrections](ghidra-decomp.md#pinned-ghidra-toolchain). These are static lifting checks, not executed runtime behavior. Naming coverage is independent of these checks.
 
@@ -42,7 +42,7 @@ All three boards lift cleanly with **0 truncated, 0 failed, and 0 timed-out** fu
 | Named function bytes | 145,902 / 145,902 B (100.0%) | 20,964 / 20,964 B (100.0%) | 67,218 / 67,218 B (100.0%) |
 | High-fan-in functions (≥10 callers) named | **47 / 47 (100.0%)** | **6 / 6 (100.0%)** | **5 / 5 (100.0%)** |
 | Call-graph edges to named callees | **5,397 / 5,397 (100.0%)** | **585 / 585 (100.0%)** | 757 / 758 (99.9%) |
-| Undefined bytes in used image (Ghidra) | 3,451 B (1.8%; 106 ranges) | 5,435 B (10.7%; 35 ranges) | 44,034 B (35.5%; 140 ranges) |
+| Undefined bytes in used image (Ghidra) | 3,451 B (1.8%; 106 ranges) | 5,435 B (10.7%; 35 ranges) | 37,694 B (30.4%; 141 ranges) |
 | Unique I/O registers referenced (named) | **109 / 110 (99.1%)** | **48 / 58 (82.8%)**† | **22 / 23 (95.7%)**§ |
 | Unique RAM addresses referenced (named) | **930 / 930 (100.0%)** | **314 / 314 (100.0%)** | **693 / 696 (99.6%)**§ |
 | Unique flash/ROM data addresses referenced (named) | **306 / 474 (64.6%)**‖ | **178 / 186 (95.7%)**¶ | **36 / 36 (100.0%)** |
