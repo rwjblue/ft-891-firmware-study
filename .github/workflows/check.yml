@@ -18,10 +18,31 @@ jobs:
         os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           version: 2026.12.2
       - run: mise run setup
+      - name: Check firmware distribution publication
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          MISE_AUTO_INSTALL: "false"
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Check the combined tree, not just the PR diff from its fork point.
+            base=$(git rev-parse HEAD^1)
+            target=$(git ls-remote --exit-code origin "refs/heads/$BASE_REF" | cut -f1)
+            if [[ "$base" != "$target" ]]; then
+              echo "::error::The PR test merge is stale. Update the PR from its target branch and run Check again."
+              exit 1
+            fi
+            mise run firmware-distribution --check-base "$base" --pr-head "$(git rev-parse HEAD^2)"
+          else
+            mise run firmware-distribution --check-base "$BEFORE"
+          fi
       - run: mise run check
         env:
           MISE_AUTO_INSTALL: "false"

@@ -1,3 +1,3 @@
 audience = "developer"
 section = "Added"
-summary = "Record firmware distribution 1 with frozen choices, presets, dependencies, targets and patch identities. Keep the original patch hashes for provenance without spending another revision on formatting-only changes. The Web Flasher still emits v1."
+summary = "Record firmware distribution 1 with frozen choices, presets, dependencies, targets and patch identities. CI protects published history and requires one new revision per firmware-affecting batch, without spending revisions on formatting-only changes. The Web Flasher still emits v1."

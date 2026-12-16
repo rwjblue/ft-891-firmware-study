@@ -1,10 +1,13 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
-const web = join(import.meta.dirname, "../site/web");
-const history = join(import.meta.dirname, "../data/firmware-distributions");
+const root = join(import.meta.dirname, "..");
+const web = join(root, "site/web");
+const historyPath = "data/firmware-distributions";
+const history = join(root, historyPath);
 const boards = ["main", "panel", "dsp"] as const;
 type Board = typeof boards[number];
 
@@ -321,22 +324,122 @@ export function recoverDistributionRecipe(firmware: FirmwareInputs, selection: I
     patchIds.some(id => firmware.patches[id].targets.includes(board))) };
 }
 
+function latestRevision(names: string[]): number {
+  const revisions = names.map(name => {
+    const revision = Number(name.slice(0, -5));
+    if (!/^[1-9][0-9]*\.json$/.test(name) || !Number.isSafeInteger(revision)) {
+      throw new Error(`Invalid distribution filename: ${name}`);
+    }
+    return revision;
+  }).sort((a, b) => a - b);
+  for (const [index, revision] of revisions.entries()) {
+    if (revision !== index + 1) throw new Error(`Expected distribution ${index + 1}, found ${revision}`);
+  }
+  return revisions.length;
+}
+
+function readNumberedDistribution(directory: string, revision: number) {
+  const snapshot = readDistribution(join(directory, `${revision}.json`));
+  if (snapshot.revision !== revision) throw new Error(`Distribution ${revision}: revision does not match filename`);
+  return snapshot;
+}
+
+// This is a publication limit for v2 words, not a limit on registry records.
+export function checkV2DistributionCapacity(revision: number): string | undefined {
+  const capacity = 2 ** 11;
+  if (revision > capacity) throw new Error(`Distribution ${revision} exceeds the v2 wire capacity of ${capacity}`);
+  if (revision >= capacity * 0.75) return `Firmware distribution ${revision} uses at least 75% of the v2 wire capacity (${capacity})`;
+}
+
+export async function checkDistributionPublication(
+  { repository, base, prHead }: { repository: string; base: string; prHead?: string },
+  inputs: DistributionInputs,
+  loadSource = loadPatchSource,
+) {
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repository, encoding: "utf8" });
+  const commit = (ref: string) => git("rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`).trim();
+  const paths = (output: string) => output.split("\0").filter(Boolean);
+  const prefix = `${historyPath}/`;
+  const target = commit(base);
+  const published = new Set(paths(git("ls-tree", "-r", "--name-only", "-z", target, "--", historyPath)));
+  const latest = latestRevision([...published].map(path => path.slice(prefix.length)));
+  if (!latest) throw new Error("Target branch is missing published firmware distribution history");
+
+  if (prHead !== undefined) {
+    const head = commit(prHead);
+    const fork = git("merge-base", target, head).trim();
+    const added = paths(git("diff", "--no-renames", "--diff-filter=A", "--name-only", "-z", fork, head, "--", historyPath));
+    // The test merge can hide concurrent reuse when both branches added identical bytes.
+    const reused = added.find(path => published.has(path));
+    if (reused) throw new Error(`Distribution revision already published: ${reused}; update from the target branch and regenerate`);
+  }
+
+  const edited = paths(git("diff", "--no-renames", "--name-only", "-z", target, "--", historyPath))
+    .find(path => published.has(path));
+  if (edited) throw new Error(`Published distribution is immutable: ${edited}`);
+
+  const directory = join(repository, historyPath);
+  const current = latestRevision(distributionFiles(directory));
+  if (current > latest + 1) throw new Error(`Append at most one distribution per firmware publication (expected ${latest + 1})`);
+  checkV2DistributionCapacity(current);
+  const previous = readNumberedDistribution(directory, latest);
+  const next = await generateDistribution(latest + 1, inputs, previous, loadSource);
+  if (next.firmwareSha256 === previous.firmwareSha256) {
+    if (current !== latest) throw new Error(`Unnecessary distribution ${current}: firmware inputs are unchanged`);
+    return previous;
+  }
+  checkV2DistributionCapacity(next.revision);
+  if (current !== next.revision) throw new Error(`Firmware inputs differ; record distribution ${next.revision} with --write`);
+  const proposed = readNumberedDistribution(directory, current);
+  if (proposed.snapshotSha256 !== next.snapshotSha256) {
+    throw new Error(`Distribution ${current} does not match the current firmware inputs and provenance; regenerate it`);
+  }
+  return next;
+}
+
+function distributionFiles(directory: string) {
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory, { withFileTypes: true }).map(entry => {
+    if (!entry.isFile()) throw new Error(`Not a distribution file: ${entry.name}`);
+    return entry.name;
+  });
+}
+
+function reportCapacity(revision: number) {
+  const warning = checkV2DistributionCapacity(revision);
+  if (warning) console.warn(`${process.env.GITHUB_ACTIONS === "true" ? "::warning::" : "Warning: "}${warning}`);
+}
+
 async function main() {
-  const { values } = parseArgs({ options: { write: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
+  const { values } = parseArgs({ options: {
+    write: { type: "boolean" }, "check-base": { type: "string" }, "pr-head": { type: "string" },
+    help: { type: "boolean", short: "h" },
+  } });
   if (values.help) {
-    console.log("Usage: mise run firmware-distribution [--write]\nCompare current firmware inputs with the latest snapshot; --write appends a revision only for changed inputs.");
+    console.log("Usage: mise run firmware-distribution [--write | --check-base REF [--pr-head REF]]\n" +
+      "Compare current firmware inputs with the latest snapshot; --write appends a revision only for changed inputs.\n" +
+      "--check-base verifies the current tree against a target commit. Provide --pr-head for a PR test merge.");
     return;
   }
-  const files = existsSync(history) ? readdirSync(history) : [];
-  const latest = files.filter(name => /^[1-9][0-9]*\.json$/.test(name))
-    .map(name => Number.parseInt(name, 10)).sort((a, b) => a - b).at(-1);
-  const previous = latest === undefined ? undefined : readDistribution(join(history, `${latest}.json`));
-  if (previous && previous.revision !== latest) throw new Error(`Distribution ${latest}: revision does not match filename`);
-  const next = await generateDistribution(previous ? previous.revision + 1 : 1, await loadDistributionInputs(), previous);
+  const base = values["check-base"];
+  const prHead = values["pr-head"];
+  if (base !== undefined) {
+    if (values.write) throw new Error("--check-base cannot be combined with --write");
+    const verified = await checkDistributionPublication({ repository: root, base, prHead }, await loadDistributionInputs());
+    reportCapacity(verified.revision);
+    console.log(`Verified firmware distribution ${verified.revision} (${verified.snapshotSha256}) against ${base}`);
+    return;
+  }
+  if (prHead !== undefined) throw new Error("--pr-head requires --check-base");
+  const latest = latestRevision(distributionFiles(history));
+  const previous = latest ? readNumberedDistribution(history, latest) : undefined;
+  const next = await generateDistribution(latest + 1, await loadDistributionInputs(), previous);
   if (previous?.firmwareSha256 === next.firmwareSha256) {
+    reportCapacity(latest);
     console.log(`Firmware distribution ${latest} unchanged (${next.firmwareSha256})`);
     return;
   }
+  reportCapacity(next.revision);
   if (!values.write) throw new Error(`Firmware inputs differ; record distribution ${next.revision} with --write`);
   mkdirSync(history, { recursive: true });
   writeFileSync(join(history, `${next.revision}.json`), serializeDistribution(next, 2), { flag: "wx" });
