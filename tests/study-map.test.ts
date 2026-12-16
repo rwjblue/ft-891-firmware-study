@@ -2,18 +2,17 @@ import assert from "node:assert/strict";
 import { isUtf8 } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import {
-  copyFileSync, globSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync,
-  symlinkSync, writeFileSync,
+  copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { loadMaps } from "../tools/firmware-map.ts";
 import { checkSource } from "../tools/map-source.ts";
+import { coveragePercent, evidenceSummary, mapHeader as header, publicMaps } from "./study-map-reference.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const script = "tools/study-map.ts";
-const header = "address\tsize\tkind\tname\tevidence\tsource\tnote";
 const example = { address: "0x10", size: "8", kind: "code", name: "example", evidence: "cpu", source: "example.md", note: "" };
 
 function row(fields: Partial<typeof example> = {}): string {
@@ -22,17 +21,11 @@ function row(fields: Partial<typeof example> = {}): string {
 
 function runMap(cwd: string, args: string[], { status = 0, width = 80, stderr = "" }:
     { status?: number; width?: number; stderr?: string } = {}) {
-  const env = { ...process.env, COLUMNS: String(width), NO_COLOR: "1", PYTHONDONTWRITEBYTECODE: "1" };
-  const options = { cwd, env, maxBuffer: 8 * 1024 * 1024 };
-  const reference = spawnSync("python", ["-m", "ft891study", "map", ...args], options);
-  const actual = spawnSync(process.execPath, [script, ...args], options);
+  const env = { ...process.env, COLUMNS: String(width), NO_COLOR: "1" };
+  const actual = spawnSync(process.execPath, [script, ...args], { cwd, env, maxBuffer: 8 * 1024 * 1024 });
   const context = `study map ${args.join(" ")}`;
-  assert.ifError(reference.error);
   assert.ifError(actual.error);
-  assert.equal(reference.status, status, `${context}: unexpected oracle result: ${reference.stderr}`);
   assert.equal(actual.status, status, `${context}: ${actual.stderr}`);
-  assert.deepEqual(actual.stderr, reference.stderr, context);
-  assert.deepEqual(actual.stdout, reference.stdout, context);
   assert.deepEqual(actual.stderr, Buffer.from(stderr), context);
   assert(isUtf8(actual.stdout), context); // Equality on the decoded string is byte-exact.
   return actual.stdout.toString();
@@ -64,12 +57,7 @@ decoded_sha256 = "${"b".repeat(64)}"
 image_base = 0x1000
 image_writable = true
 `);
-  // Both CLIs locate data relative to their package, not the current directory.
-  // Copy the readers so they see the same temporary tables and source paths.
-  mkdirSync(join(cwd, "ft891study"));
-  for (const name of readdirSync(join(root, "ft891study"))) {
-    if (name.endsWith(".py")) copyFileSync(join(root, "ft891study", name), join(cwd, "ft891study", name));
-  }
+  // The CLI locates data relative to its package. Copy the reader beside the synthetic tables.
   const tools = join(cwd, "tools");
   mkdirSync(tools, { recursive: true });
   copyFileSync(join(root, "package.json"), join(cwd, "package.json"));
@@ -83,40 +71,9 @@ image_writable = true
   return { cwd, maps, table };
 }
 
-// The three public address spaces in docs/firmware-map.md, not a snapshot of their changing rows.
-const images = [
-  { board: "DSP", version: "02-05", base: 0x11800000, bytes: 262144 },
-  { board: "MAIN", version: "01-10", base: 0, bytes: 393216 },
-  { board: "PANEL", version: "01-01", base: 0, bytes: 393216 },
-];
-
-function publicRows({ board, version }: typeof images[number]) {
-  const stem = `data/map/${board}-${version}`;
-  const files = globSync([`${stem}.tsv`, `${stem}/*.tsv`], { cwd: root })
-    .filter(file => statSync(join(root, file), { throwIfNoEntry: false })?.isFile());
-  assert(files.includes(`${stem}.tsv`));
-  return files.flatMap(file => {
-    const [title, ...lines] = readFileSync(join(root, file), "utf8").split(/\r\n?|\n/);
-    assert.equal(title, header, file);
-    if (lines.at(-1) === "") lines.pop();
-    return lines.map(line => {
-      const [address, size, ...fields] = line.split("\t");
-      const text = [board, version, address.replace(/^0x0+(?=.)/, "0x"), size.replace(/^0+/, ""), ...fields].join("\t");
-      return { board, text, address: BigInt(address), size: BigInt(size), kind: fields[0], tag: fields[2] };
-    });
-  });
-}
-
-function coveragePercent(mapped: number, available: number): string {
-  // Preserve which side of a half-cent the scaled binary value lies on.
-  // Near the smallest boundary (0.005), 60 fractional digits already suffice.
-  const scaled = (mapped / available * 100).toFixed(64) as `${number}`;
-  const cents = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2, roundingMode: "halfEven" });
-  return `${cents.format(scaled)}%`;
-}
-
 test("study map matches complete public TSVs, filters and coverage byte for byte", () => {
-  const rows = images.flatMap(publicRows);
+  const maps = publicMaps(root);
+  const rows = maps.flatMap(map => map.rows);
   // One exact match per input row plus strict order uniquely determines the byte stream.
   // Check order as a property, without sorting the inputs like the production reader.
   function listing(args: string[], expected: typeof rows) {
@@ -139,7 +96,7 @@ test("study map matches complete public TSVs, filters and coverage byte for byte
   }
   const all = listing([], rows);
   assert.deepEqual(new Set(all.map(line => line.split("\t", 2).join("\t"))),
-    new Set(images.map(({ board, version }) => `${board}\t${version}`)));
+    new Set(maps.map(({ board, version }) => `${board}\t${version}`)));
   const panelCpu = listing(["--board", "PANEL", "--evidence", "cpu"], rows.filter(r => r.board === "PANEL" && r.tag === "cpu"));
   assert(panelCpu.length > 0, "expected PANEL cpu rows");
   const upstream = listing(["--evidence", "upstream"], rows.filter(r => r.tag === "upstream"));
@@ -148,29 +105,25 @@ test("study map matches complete public TSVs, filters and coverage byte for byte
   listing(["--evidence", "bench"], rows.filter(r => r.tag === "bench"));
   listing(["--b", "DSP", "--e", "manual"], rows.filter(r => r.board === "DSP" && r.tag === "manual"));
 
-  // Count byte membership instead of traversing nested spans: free wins over code/data.
-  const summaries = images.map(({ board, version, base, bytes }) => {
-    const entries = rows.filter(r => r.board === board);
-    const mask = new Uint8Array(bytes);
-    for (const { address, size, kind } of entries) {
-      if (kind !== "code" && kind !== "data" && kind !== "free") continue;
-      const start = Number(address) - base;
-      const end = start + Number(size);
-      for (let i = start; i < end; i++) mask[i] |= kind === "free" ? 2 : 1;
-    }
-    const mapped = mask.filter(b => b === 1).length;
-    const available = mask.filter(b => b < 2).length;
+  const summaries = maps.map(({ board, version, mapped, available, counts }) => {
     const fraction = available ? ` (${coveragePercent(mapped, available)})` : "";
-    const counts = ["manual", "stock-binary", "cpu", "bench", "upstream"]
-      .map(tag => `${tag}=${entries.filter(r => r.tag === tag).length}`).join("  ");
-    const summary = `${board} ${version}: ${mapped}/${available} flash bytes mapped${fraction}\n  ${counts}\n`;
+    const summary = `${board} ${version}: ${mapped}/${available} flash bytes mapped${fraction}\n  ${evidenceSummary(counts)}\n`;
     assert.equal(runMap(root, ["--board", board, "--coverage"]), summary);
     if (board === "PANEL") {
       assert.equal(runMap(root, ["--board", "DSP", "--board", "PANEL", "--cov", "--coverage"]), summary);
     }
     return summary;
   });
-  assert.equal(runMap(root, ["--coverage"]), summaries.join(""));
+  const summary = summaries.join("");
+  assert.equal(runMap(root, ["--coverage"]), summary);
+  // Absolute entry point: no launcher or checkout cwd on which to fall back.
+  const result = spawnSync(process.execPath, [join(root, script), "--coverage"], {
+    cwd: import.meta.dirname, env: { PATH: "" },
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr.toString());
+  assert.deepEqual(result.stdout, Buffer.from(summary));
+  assert.equal(result.stderr.length, 0);
 });
 
 test("study map preserves help, invalid arguments, quoted values and status 2", () => {
@@ -214,14 +167,6 @@ options:
 python -m ft891study: error: unrecognized arguments: `;
   fails(root, ["--unknown", "extra"], 2, `${unknown}--unknown extra`);
   fails(root, ["--", "--board", "MAIN"], 2, `${unknown}-- --board MAIN`);
-});
-
-test("study map needs no Python executable or particular working directory", () => {
-  const result = spawnSync(process.execPath, [join(root, script), "--coverage"], {
-    cwd: import.meta.dirname, env: { PATH: "" }, encoding: "utf8",
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /MAIN .* flash bytes mapped/);
 });
 
 test("merge shards, normalize numeric fields and newlines, and exclude nested free bytes", t => {

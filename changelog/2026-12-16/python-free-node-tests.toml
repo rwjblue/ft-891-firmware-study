@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Run the full Node test suite with Node and Zig, without Python. Check study reports against public inputs and synthetic fixtures; keep Python-backed CLI behavior in the offline Python suite."

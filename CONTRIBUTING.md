@@ -25,6 +25,8 @@ mise run check
 
 `mise run check` runs the offline CI job on macOS and Linux. It builds WASM and the offline Astro site once before the Python and Node.js tests read them. It also checks types, portable host C and `sim/core/` tests, Ruff lint/format, map validation and the [public file inventory](#public-vs-private-artifacts). No vendor files, radio access or credentials are needed.
 
+For only the [Node suite](tools/README.md), install `node zig` with mise, then run `MISE_AUTO_INSTALL=false mise run setup` and `MISE_AUTO_INSTALL=false mise run test-node`. This includes the offline site build and does not need Python. The full `check` still includes the Python suite.
+
 Edit page markup in [site/src](site/src/), browser JavaScript, CSS and assets in [site/web](site/web/), and the simulator’s WebAssembly bridge in [sim/wasm](sim/wasm/). The [site build](site/build.ts) compiles the bridge into `site/web/ft891sim.wasm` and stages the approved files alongside the Astro pages.
 
 `mise run sim-web` builds the same verified `site/dist` as Pages, then serves it on loopback with Node.js. The first preview needs network access for the pinned writer and a sparse checkout of public patch notes (Git with `clone --revision`). Further previews reuse verified inputs until their pins change.
@@ -62,7 +64,7 @@ mise exec -- node tests/website-tests.ts
 mise exec -- node tests/compare-site-inputs.ts
 ```
 
-`test-site` type-checks the site, tests staging and builds `site/.check` before the root type check and [website tests](tests/website-tests.ts). The last command checks all six module graphs and three guide articles against the inputs to Astro and the emitted output. Run it before another build replaces the staging files. The comparison uses independent JavaScript and Markdown parsers. The full `test-node` suite still needs Python to compare study command results.
+`test-site` type-checks the site, tests staging and builds `site/.check` before the root type check and [website tests](tests/website-tests.ts). The last command checks all six module graphs and three guide articles against the inputs to Astro and the emitted output. Run it before another build replaces the staging files. The comparison uses independent JavaScript and Markdown parsers. The full `test-node` suite also checks the study CLI against public inputs and synthetic fixtures without launching Python.
 
 ## Mise tasks and environments
 
@@ -74,7 +76,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | --- | --- | --- | --- |
 | `mise run setup` | default | No | Install the locked Node tools and Astro workspace. |
 | `mise run check` | default + setup | No | Full CI gate: `test-site`, `test`, `test-node`, `test-c`, `test-panel-splash`, Ruff lint/format, `check-public-files.ts`. |
-| `mise run test-node` | default + setup | No | Run `test-site`, then type-check and test the Node tools. |
+| `mise run test-node` | Node + Zig + setup | No | Run `test-site`, then type-check and test the Node tools without Python. |
 | `mise run test` | default + setup | No | Builds the offline site including WASM and runs the Python `unittest` suite (`tests/test_*.py`, incl. Node WASM tests). |
 | `mise run test-c` | default | No | Compiles and runs all 12 portable host C behavioral model tests plus `sim/core/` unit tests, `libft891sim`, and `h8sx_elf_run`. |
 | `mise run test-panel-splash` | default | No | Portable host C test (`panel_splash_test.c`, 768 synthetic frames; run by `check`). |
