@@ -81,3 +81,12 @@
   #favorite-readout { display: block; padding: 12px 4px 2px; color: #d5f5ff; font-size: .9rem; }
   #favorite-steps p { grid-template-columns: 1fr; gap: 4px; }
 }
+#radio-status { scroll-margin-top: 160px; }
+#radio-status, #radio-keys strong { color: var(--accent); font-weight: 600; }
+#radio-error, #radio-warning { color: var(--danger); }
+#radio-connected { display: grid; gap: 14px; min-width: 0; }
+#radio-connected h3 { margin: 0; font-size: 1.1rem; }
+#radio-keys { display: grid; gap: 8px; list-style: none; }
+#presets #radio-keys { padding: 0; }
+#radio-keys li { padding: 12px; background: var(--panel-2); border-radius: var(--radius-sm); }
+#radio-keys span { display: block; }

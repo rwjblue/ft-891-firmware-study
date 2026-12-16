@@ -36,7 +36,7 @@
     "mods.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build],
     "simulator.html": ["app.js", "sim_helpers.js", "controls_meta.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "vendor/891flash/meta.json", ...files, ...report],
-    "presets.html": ["presets.css", "presets.js", "preset_json.js", "preset_model.js", "preset_data.js"],
+    "presets.html": ["presets.css", "presets.js", "preset_json.js", "preset_model.js", "preset_data.js", "preset_cat.js", "preset_favorites.js", "radio_lock.js"],
     "decoder.html": ["decoder.js", "decoder_changes.js", "fram_backup.js", ...build, ...report],
     "recovery.html": [], "how-the-radio-works.html": [], "how-we-studied-it.html": [],
   };

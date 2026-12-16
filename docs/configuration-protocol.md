@@ -102,11 +102,21 @@ missing tool. A `Y` permits a binding, not invocation. Always recheck on
 write; a probe doesn't reserve the slot.
 
 An editor building a picker can optionally walk `A` for that destination.
-List **only** installed `PAGE` and `TOOL` entries, including visible but
-unassignable tools. Get stock choices from the [registry](../data/configuration/v1/actions.toml).
-Applying a file never requires this walk. Menu Favorites has no dynamic
-actions: `FK01A,FAV,B,000;` returns `FK01A,FAV,B,000,END;`. The following
-`PAGES` example illustrates the format, not an installed provider.
+If the provider supports dynamic assignment over CAT for that destination,
+list all installed `PAGE` and `TOOL` entries, including visible but
+unassignable tools marked `N`. Get stock choices from the
+[registry](../data/configuration/v1/actions.toml). Applying a file never
+requires this walk.
+
+A provider without dynamic assignment over CAT may end the list at `000`
+(e.g. `FK01A,PAGES,P1B,000,END;`) even when the panel can assign tools.
+This means no dynamic CAT choices, not an empty panel grid. `R` can still
+report an existing `PAGE` or `TOOL` binding. For those values `Q` returns
+`N` and `W` returns `FK01E,VALUE;`.
+
+Menu Favorites 1.2 has no dynamic actions: `FK01A,FAV,B,000;` returns
+`FK01A,FAV,B,000,END;`. The following `PAGES` example illustrates the
+format for dynamic assignment over CAT, not an installed provider.
 
 ~~~text
 client                     radio

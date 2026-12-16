@@ -1,4 +1,5 @@
 import { example, slots } from "./preset_data.js";
+import { bindingFor, FavoritesRadio } from "./preset_favorites.js";
 import { VersionError } from "./preset_json.js";
 import { actions, describe, keyOf, panelStep, readPreset, serializePreset, setFavorite } from "./preset_model.js";
 
@@ -80,6 +81,7 @@ function draftTitle() {
 }
 
 function render() {
+  invalidatePreview();
   draftTitle();
   const { favorites = {}, ...others } = draft.configuration;
   const steps = $("favorite-steps");
@@ -108,7 +110,7 @@ function render() {
   $("preset-other").hidden = !list.childElementCount;
 }
 
-function load(preset, state, message) {
+function load(preset, state, message, focus) {
   if (draftState === "Unsaved" && !confirm("Discard unsaved changes to this draft?")) return;
   const initial = !draft;
   draft = preset;
@@ -119,7 +121,7 @@ function load(preset, state, message) {
   updatePicker();
   render();
   status(message);
-  if (!initial) $("favorite-keys").querySelector('[aria-pressed="true"]').focus();
+  if (!initial) (focus || $("favorite-keys").querySelector('[aria-pressed="true"]')).focus();
 }
 
 for (const slot of slots) {
@@ -150,22 +152,27 @@ $("favorite-omit").addEventListener("click", () => {
   picker.focus();
 });
 name.addEventListener("input", () => {
+  invalidatePreview();
   draft = { ...draft, name: name.value };
   draftState = "Unsaved";
   draftTitle();
   status("Unsaved changes.");
 });
 
-function output() {
+function draftProblem() {
   if (!draft.name || !draft.name.isWellFormed() || [...draft.name].length > 80) {
-    status("", "Enter a name of 1–80 characters.");
-    name.focus();
-  } else if (!Object.keys(draft.configuration).length) {
-    status("", "Choose at least one shortcut before saving or exporting.");
-    picker.focus();
-  } else {
-    return serializePreset(draft);
+    return { field: name, message: "Enter a name of 1–80 characters." };
   }
+  if (!Object.keys(draft.configuration).length) {
+    return { field: picker, message: "Choose at least one shortcut." };
+  }
+}
+
+function output() {
+  const problem = draftProblem();
+  if (!problem) return serializePreset(draft);
+  status("", problem.message);
+  problem.field.focus();
 }
 
 // One complete v1 file per key. Never rewrite a collection on import, or
@@ -264,5 +271,137 @@ function showExample() {
   load(example, "Example", "Example · Only F+B changes. Menu 16-03 opens HF CW power without changing the watts.");
 }
 $("preset-example").addEventListener("click", showExample);
+const invalidatePreview = setupRadio();
 showExample();
 listSaved();
+
+function setupRadio() {
+  const connect = $("radio-connect");
+  const disconnect = $("radio-disconnect");
+  const baud = $("radio-baud");
+  const copy = $("radio-copy");
+  const preview = $("radio-preview");
+  const apply = $("radio-apply");
+  const message = $("radio-status");
+  const error = $("radio-error");
+  if (!navigator.serial || !navigator.locks) {
+    message.textContent = "Connection requires Web Serial and Web Locks over HTTPS or localhost. You can still edit offline and use the front-panel steps.";
+    return () => {};
+  }
+
+  let radio, current, plan;
+  let busy = false;
+  const label = value => bindingFor(value) ? actionText(bindingFor(value)) : value;
+  function refresh() {
+    connect.disabled = baud.disabled = Boolean(radio);
+    disconnect.disabled = !radio || radio.disconnected;
+    $("radio-connected").hidden = !current;
+    $("radio-read").disabled = preview.disabled = busy;
+    apply.disabled = busy || !plan?.changed.length;
+    if (!current) return;
+    const unknown = Object.values(current).some(value => !bindingFor(value));
+    $("radio-warning").hidden = !unknown;
+    copy.disabled = busy || unknown;
+    $("radio-heading").textContent = plan ? `Preview · ${draft.name}` : "Last read from radio";
+    const list = $("radio-keys");
+    list.replaceChildren();
+    for (const slot of slots) {
+      const row = document.createElement("li");
+      const change = plan?.changed.includes(slot);
+      let state = current[slot] ? "Current" : "Unavailable";
+      if (plan && current[slot]) state = change ? "Change" : plan.desired[slot] ? "Already matches" : "Leave alone";
+      row.append(element("strong", `F+${slot} · ${state}`));
+      if (current[slot]) row.append(element("span", `Radio: ${label(current[slot])}`));
+      if (change) row.append(element("span", `Preset: ${label(plan.desired[slot])}`));
+      list.append(row);
+    }
+  }
+
+  async function run(progress, action) {
+    if (busy) return;
+    busy = true;
+    plan = null;
+    message.textContent = progress;
+    error.textContent = "";
+    refresh();
+    try {
+      message.textContent = await action();
+    } catch (problem) {
+      error.textContent = problem.name === "NotFoundError" ? "Port selection cancelled." : problem.message;
+      message.textContent = "Preview unavailable.";
+    } finally {
+      if (radio.disconnected) {
+        const warning = await radio.close();
+        if (warning) error.textContent += ` ${warning}`;
+        message.textContent = "Disconnected.";
+        radio = current = plan = null;
+      }
+      busy = false;
+      refresh();
+      // On narrow screens the diff and errors can be above the triggering button.
+      if (document.activeElement === document.body || $("preset-radio").contains(document.activeElement)) message.focus();
+    }
+  }
+
+  function stop(reason) {
+    if (!radio) return;
+    // An interrupted apply owns the result, including any unconfirmed write.
+    if (busy) return radio.close();
+    return run("Disconnecting…", async () => {
+      await radio.close();
+      if (reason) throw reason;
+    });
+  }
+
+  connect.addEventListener("click", () => {
+    radio = new FavoritesRadio(stop);
+    run("Select the Enhanced USB CAT port…", async () => {
+      current = await radio.connect(Number(baud.value));
+      return "Connected · Favorites read. Your draft is unchanged.";
+    });
+  });
+  disconnect.addEventListener("click", () => stop());
+  window.addEventListener("pagehide", () => stop());
+  $("radio-read").addEventListener("click", () => run("Reading Favorites…", async () => {
+    current = await radio.read();
+    return "Favorites refreshed. Your draft is unchanged.";
+  }));
+  copy.addEventListener("click", () => {
+    const favorites = Object.fromEntries(Object.entries(current).map(([slot, value]) => [slot, bindingFor(value)]));
+    load({ protocolVersion: 1, radio: "FT-891", name: "My FT-891 Favorites", configuration: { favorites } },
+      "Unsaved", "Copied from the radio. Name your draft and save locally or export JSON.", name);
+  });
+  preview.addEventListener("click", () => run("Checking the entire draft and reading Favorites…", async () => {
+    const problem = draftProblem();
+    if (problem) throw new Error(problem.message);
+    const source = draft;
+    const result = await radio.preview(source);
+    current = result.current;
+    if (source !== draft) return "Draft changed. Preview again.";
+    plan = result;
+    return plan.changed.length ? `Review changes to ${plan.changed.map(slot => `F+${slot}`).join(", ")}. No writes sent.`
+      : "All requested Favorites already match. No writes needed.";
+  }));
+  apply.addEventListener("click", () => {
+    const confirmed = plan;
+    const changes = plan.changed.map(slot => `F+${slot}: ${plan.current[slot]} → ${plan.desired[slot]}`).join("\n");
+    const warning = plan.changed.some(slot => !bindingFor(plan.current[slot]))
+      ? "This editor can’t recreate the unfamiliar shortcut. " : "";
+    if (!confirm(`Write these Favorites to the radio?\n${changes}\n${warning}There is no automatic rollback.`)) {
+      message.textContent = "Cancelled. No writes sent.";
+      return;
+    }
+    run("Checking for panel edits, then writing and verifying each change…", async () => {
+      const result = await radio.apply(confirmed);
+      current = result.current;
+      return result.message;
+    });
+  });
+  refresh();
+  return () => {
+    if (!plan) return;
+    plan = null;
+    message.textContent = "Draft changed. Preview again.";
+    refresh();
+  };
+}

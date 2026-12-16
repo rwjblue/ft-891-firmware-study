@@ -20,9 +20,9 @@ const page = {
       <header>
         <div class="preset-row">
           <h1>Button presets</h1>
-          <span class="preset-tag">Offline</span>
+          <span class="preset-tag">Works offline</span>
         </div>
-        <p class="section-sub">Share shortcuts, not setting values. No radio connection. <a href="#preset-files">Open or save</a> a preset, then follow the <a href="#panel-steps">front-panel steps</a>.</p>
+        <p class="section-sub">Share shortcuts, not setting values. <a href="#preset-files">Open or save</a> a preset, then follow the <a href="#panel-steps">front-panel steps</a> or <a href="#preset-radio">connect over USB</a>.</p>
       </header>
       <noscript>Enable JavaScript to edit presets in this browser.</noscript>
       <section class="panel flash-section" aria-labelledby="favorites-title">
@@ -57,7 +57,7 @@ const page = {
       </section>
       <section class="panel flash-section" id="preset-other" aria-labelledby="other-title" hidden>
         <h2 id="other-title">Also in this file</h2>
-        <p>Read only · These bindings stay in your preset. Check the layout and actions on your own build before using it. No compatibility check has run.</p>
+        <p>Read only · These bindings stay in your preset. The connected editor can’t apply presets containing other banks.</p>
         <ul id="other-bindings"></ul>
       </section>
       <section class="panel flash-section" id="preset-files" aria-labelledby="files-title">
@@ -82,6 +82,39 @@ const page = {
         <div>
           <p id="preset-status" role="status"></p>
           <p id="preset-error" role="alert"></p>
+        </div>
+      </section>
+      <section class="panel flash-section" id="preset-radio" aria-labelledby="radio-title">
+        <div class="preset-row">
+          <h2 id="radio-title">Connect over USB</h2>
+          <span class="preset-tag">Optional · Simulator tested only</span>
+        </div>
+        <p>Requires firmware that reports FK v1 Favorites support. Stock and older builds don’t. Connecting only reads shortcuts. Nothing here flashes firmware, runs a shortcut or changes a menu value.</p>
+        <p class="small">Use normal idle receive (PGM right), TX Watch and Auto Information off. Close other CAT apps, match Menu 05-06 and choose the <strong>Enhanced USB CAT</strong> port. Don’t transmit or use the panel while connected. If you turned Auto Information off, restore it after disconnecting.</p>
+        <div class="preset-row">
+          <label for="radio-baud">CAT baud rate</label>
+          <select id="radio-baud" class="flash-select" disabled>
+            <option selected>38400</option><option>19200</option><option>9600</option><option>4800</option>
+          </select>
+          <button class="btn btn-secondary" id="radio-connect" disabled>Connect &amp; read</button>
+          <button class="btn btn-ghost" id="radio-disconnect" disabled>Disconnect</button>
+        </div>
+        <p id="radio-status" role="status" tabindex="-1">Disconnected</p>
+        <p id="radio-error" role="alert"></p>
+        <div id="radio-connected" hidden>
+          <h3 id="radio-heading">Last read from radio</h3>
+          <ul id="radio-keys" aria-labelledby="radio-heading"></ul>
+          <p id="radio-warning" class="small" hidden>This editor can’t recreate an unfamiliar shortcut. You can replace it, but can’t save the full set as a preset or undo the replacement here.</p>
+          <div class="preset-row">
+            <button class="btn btn-ghost" id="radio-read">Read again</button>
+            <button class="btn btn-secondary" id="radio-copy">Copy last read to draft</button>
+          </div>
+          <p class="small">Copy to a draft to name, save or export the radio’s Favorites. Preview compares your open draft with a fresh read. Omitted keys stay untouched.</p>
+          <div class="preset-row">
+            <button class="btn btn-secondary" id="radio-preview">Preview draft</button>
+            <button class="btn btn-primary" id="radio-apply" disabled>Apply changes…</button>
+          </div>
+          <p class="small muted">Writes are separate, not all-or-nothing. Each read-back checks the current shortcut, not persistence after power loss. Disconnect to stop; a write in progress may still take effect.</p>
         </div>
       </section>
       <section class="panel flash-section" id="panel-steps" aria-labelledby="steps-title">
