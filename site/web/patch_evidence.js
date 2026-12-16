@@ -27,6 +27,13 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "function-pages", version: "0.4", status: "cpu" },
+  { id: "idle-multi", version: "0.2", status: "cpu" },
+  { id: "menu-favorites", version: "1.2", status: "cpu" },
+  { id: "quick-tune", version: "2.2", status: "cpu" },
+  { id: "softkey-pages", version: "1.0", status: "bench" },
+  { id: "swr-sweep", version: "0.3", status: "cpu" },
+  { id: "tx-bus", version: "0.3", status: "cpu" },
   { id: "menu-favorites", version: "1.1", status: "cpu" },
   { id: "menu-favorites", version: "1.0", status: "bench" },
   { id: "quick-tune", version: "2.1", status: "cpu" },
@@ -59,18 +66,18 @@ const LOCAL_TESTED = [
   { id: "data-wide-default", version: "0.1", status: "cpu" },
   { id: "display-bus", version: "0.2", status: "cpu" },
   { id: "dual-tx-meter", version: "1.0", status: "bench" },
-  { id: "function-pages", version: "0.4", status: "cpu" },
-  { id: "idle-multi", version: "0.2", status: "cpu" },
+  { id: "function-pages", version: "0.5", status: "cpu" },
+  { id: "idle-multi", version: "0.3", status: "cpu" },
   { id: "key-bus", version: "1.1", status: "cpu" },
   { id: "lifecycle-bus", version: "0.1", status: "cpu" },
-  { id: "menu-favorites", version: "1.2", status: "cpu" },
+  { id: "menu-favorites", version: "1.7", status: "cpu" },
   { id: "mode-select", version: "0.1", status: "cpu" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "0.3", status: "cpu" },
-  { id: "quick-tune", version: "2.2", status: "cpu" },
+  { id: "quick-tune", version: "2.3", status: "cpu" },
   { id: "s-meter-hold", version: "0.1", status: "cpu" },
   { id: "scratch-bus", version: "0.1", status: "cpu" },
-  { id: "softkey-pages", version: "1.0", status: "bench" },
+  { id: "softkey-pages", version: "1.3", status: "cpu" },
   { id: "swr-hold", version: "0.1", status: "cpu" },
   {
     id: "swr-meter",
@@ -84,8 +91,8 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "PANEL CPU and RadioSim only.",
   },
-  { id: "swr-sweep", version: "0.3", status: "cpu" },
-  { id: "tx-bus", version: "0.3", status: "cpu" },
+  { id: "swr-sweep", version: "0.4", status: "cpu" },
+  { id: "tx-bus", version: "0.4", status: "cpu" },
 ];
 // local-evidence:end
 

@@ -149,11 +149,11 @@ def render_local_evidence_block(patch_docs: dict[str, dict]) -> str:
         testing = doc.get("testing") or {}
         status = testing.get("status", "untested")
         note = testing.get("note")
-        # The 0.2.0 manifest carried forward the 0.1 bench note verbatim.
+        # The 0.2.0 and 0.3.0 manifests carried forward the 0.1 bench note verbatim.
         # Keep #70 on 0.1 only, as documented in idle-multi/README.md and #532.
         if (
             patch_id == "idle-multi"
-            and doc["version"] == "0.2.0"
+            and doc["version"] in ("0.2.0", "0.3.0")
             and status == "issue"
             and note
             == "F + turn beeped and dismissed preview; plain MULTI had no visible WDH response (#70)."

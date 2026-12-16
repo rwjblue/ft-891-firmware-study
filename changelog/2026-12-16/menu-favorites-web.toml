@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Changed"
-summary = "Try Menu Favorites 1.2 in the simulator’s CAT console. Older build codes still select the same mods, but rebuilding uses the new files. Check the version and patch hash in your saved manifest before comparing builds."
-mods = ["menu-favorites"]
-links = ["https://ft891.n1rwj.com/simulator.html?mods=key-bus,menu-favorites", "https://github.com/rwjblue/ft-891-patches/pull/152"]
+summary = "Try Menu Favorites 1.7 in the simulator’s CAT console. Follow FK01C,00; through END to check which keys and dials your selection offers. The button guide shows how to assign MODS without starting a tool. Older codes still select the same mods, not the same files. Compare versions and patch hashes in your saved manifest."
+mods = ["menu-favorites", "softkey-pages", "idle-multi", "modekeys", "profiles", "quick-tune", "swr-sweep"]
+links = ["https://ft891.n1rwj.com/simulator.html?mods=key-bus,menu-favorites", "https://github.com/rwjblue/ft-891-patches/pull/152", "https://github.com/rwjblue/ft-891-patches/pull/160"]

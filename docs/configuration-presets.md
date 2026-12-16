@@ -18,7 +18,7 @@ and the power level alone.
 Read it from the outside in: **where** to put the shortcut (`favorites.B`),
 then **what** it should do (`menu`, `16-03`). On the wire that's
 `FK01W,FAV,B,MENU:1603;`. See [the exchange](configuration-protocol.md)
-for the read, write and verification replies. Menu Favorites 1.2 supports this
+for the read, write and verification replies. Menu Favorites 1.7 supports this
 exchange in simulation. No radio connection is needed to try the files.
 
 ## Edit a layout in the browser
@@ -50,8 +50,11 @@ This [read-only check](configuration-protocol.md#discover-a-destination)
 asks about just that key. Choose **page · MODS** to open the grid or a
 **tool** for a direct shortcut. Disabled entries are unavailable for that
 key or unknown to this editor. No USB choices doesn’t mean the panel grid
-is empty. The current [web bundle](../data/patches-web.toml) only exposes
-Favorites over FK, without MODS choices.
+is empty. In the [web bundle](../data/patches-web.toml), choose Menu Favorites
+1.7, Two-Page Soft Keys 1.3 and at least one grid tool for dynamic choices.
+Only P1 and P2 keys offer them. Profiles appears on the grid but can't be
+assigned directly. [Other layouts and the MULTI dials](configuration-protocol.md)
+use their own choices. Check each connection, not the build code.
 
 Choosing a shortcut edits only the draft. Binding it doesn’t run it.
 **Quick Tune and SWR Sweep can transmit when used later.** You don’t have

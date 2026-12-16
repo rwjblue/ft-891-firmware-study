@@ -22,7 +22,7 @@ softKeys = ["SFT", "SCP", "NB"]
 
 [guide]
 mode = "setup-and-use"
-modeBadge = "Four saved setups · v0.3"
+modeBadge = "Four saved setups · v0.3.1"
 group = "Controls & Shortcuts"
 tips = [
   "SSB, CW, FT8 and USR are labels, not presets. New slots start EMPTY. Existing version 2 records still work.",
@@ -40,7 +40,7 @@ controls = [
 
 [[guide.use]]
 keys = "F → MODS → PROFL"
-text = "Tap F to MODS. Turn MULTI to PROFL, push and release. Turn to a slot and tap MULTI again to load. EMPTY changes nothing."
+text = "Tap F to MODS. Turn MULTI to PROFL, push and release. Turn to a slot and tap MULTI again to load. EMPTY changes nothing. PROFL is grid-only. With Two-Page Soft Keys you can assign MODS, not PROFL itself."
 
 [[guide.use]]
 keys = "Tap F / hold F"

@@ -104,10 +104,25 @@ Follow the [kit setup](https://github.com/rwjblue/ft-891-patches#local-checks-an
 - Focus specifically on **physical ergonomics and real-time timing** that simulation cannot fully judge:
   - **`key-bus`:** Does quick-tap `< 250 ms` feel snappy for `F-LIST`? Is the `250 ms – 2.0 s` Shift preview window comfortable, and does releasing without tapping a second key cancel cleanly without flickering? Does holding `2.0 s` enter Menu reliably?
   - **[`mode-select`](https://github.com/rwjblue/ft-891-patches/blob/main/patches/mode-select/bench-card.md):** On RX, hold BAND, choose SSB and try both knobs. Check click and timeout, untouched dismissal, CW pitch return and global Menu 11-07 after restart. Restore the original setting.
-  - **`menu-favorites`:** On RX, release F and check the value before turning. Try KEYER TYPE (04-01) and global SSB BFO (11-07) from Shift and both plain pages. Check 16-01 through 16-06 show the named setting and watts. Try 16-05 on HF SSB and verify only 50 MHz AM changes. Check each click, dismissal, focus and restart. Restore settings and bindings. Other numbered items open highlighted. [The 1.2 bench card](https://github.com/rwjblue/ft-891-patches/blob/4ca313a847c87a76a2f01be24d16f2b98f241c8b/patches/menu-favorites/bench-card.md) keeps FK v1 serial timing and persistence separate from front-panel checks. Both are simulator-only for 1.2.
-  - **`idle-multi`:** Plain idle MULTI (`WDH`) and `[F]` + MULTI (`16-01 HF SSB PWR`) feel, live bar rendering, no conflict with Quick Dial / VFO-B / Clarifier / Menu ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/idle-multi/bench-card.md)).
-  - **`softkey-pages`:** Switch pages with `[F]+[CLAR]`. Look for `P1`/`P2` in a free left RX slot and inverted `PG2`/`PG1` over CLAR for the destination. Check plain `[CLAR]`, identical assignments and restart on P2. On P1 in Menu browse, tap A on 16-03, check `P1 A? A=OK`, then tap A again. Check HFP, P2 WDH and shared Shift KEY separately. Restore the original key via F-LIST ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/bench-card.md)).
-  - **`profiles` 0.3:** `F → MODS → PROFL` opening press and empty-slot safety, `MULTI` scroll `P1:SSB`–`P4:USR`, long-hold `MULTI` (~1 s) save beep + `SAVED`, short-tap `MULTI` load across SSB/CW/FT8, and verify CAT rate/RTS (`05-06`–`05-08`) and calibration (`05-17`) remain untouched ([bench card](https://github.com/rwjblue/ft-891-patches/blob/475bd4b94a3366e8b62026657d64bae56e840504/patches/profiles/bench-card.md)).
+  - **`menu-favorites`:** On RX, release F and check the value before turning. Try KEYER TYPE (04-01) and global SSB BFO (11-07) from Shift and both plain pages. Check 16-01 through 16-06 show the named setting and watts. Try 16-05 on HF SSB and verify only 50 MHz AM changes. Check each click, dismissal, focus and restart. Restore settings and bindings. Other numbered items open highlighted. [The 1.7 bench card](https://github.com/rwjblue/ft-891-patches/blob/9f0788111abeadba1584112f818408e8675f2347/patches/menu-favorites/bench-card.md) keeps FK v1 serial timing and persistence separate from front-panel checks. Both are simulator-only for 1.7.
+  - **`idle-multi`:** Plain idle MULTI (`WDH`) and `[F]` + MULTI (`16-01 HF SSB PWR`) feel, live bar rendering, no conflict with Quick Dial / VFO-B / Clarifier / Menu ([bench card](https://github.com/rwjblue/ft-891-patches/blob/9f0788111abeadba1584112f818408e8675f2347/patches/idle-multi/bench-card.md)).
+  - **`softkey-pages`:** Switch pages with `[F]+[CLAR]`. Look for `P1`/`P2` in a free left RX slot and inverted `PG2`/`PG1` over CLAR for the destination. Check plain `[CLAR]`, identical assignments and restart on P2. On P1 in Menu browse, tap A on 16-03, check `P1 A? A=OK`, then tap A again. Check HFP, P2 WDH and shared Shift KEY separately. Restore the original key via F-LIST ([bench card](https://github.com/rwjblue/ft-891-patches/blob/9f0788111abeadba1584112f818408e8675f2347/patches/softkey-pages/bench-card.md)).
+  - **`profiles` 0.3:** `F → MODS → PROFL` opening press and empty-slot safety, `MULTI` scroll `P1:SSB`–`P4:USR`, long-hold `MULTI` (~1 s) save beep + `SAVED`, short-tap `MULTI` load across SSB/CW/FT8, and verify CAT rate/RTS (`05-06`–`05-08`) and calibration (`05-17`) remain untouched ([bench card](https://github.com/rwjblue/ft-891-patches/blob/9f0788111abeadba1584112f818408e8675f2347/patches/profiles/bench-card.md)).
+
+**FK v1 qualification remains open.** Keep these checks separate from TX
+trials. Follow the [idle RX rules](configuration-protocol.md#start-a-session)
+and record discovery through `END` for each layout. Compare one confirmed
+receive-only change with a fresh read, panel labels and a cold restart.
+Verify that the inactive page or mode can be edited without switching,
+that dial assignments don't change values and that restoring the original
+bindings works. Stop on ambiguity. Never retry an uncertain write. The
+[0.1 dial report](bench-2026-12-12.md) isn't a test of 0.3 or a resolved issue.
+
+With Profiles and pages, check `BIND MODS: A B C`, cancellation and a grid
+shortcut. PROFL itself should be denied. Recheck all six labels after a
+build change. Never press an assigned tool to identify it: QTUNE can start
+immediately and SWEEP can request an automatic pass. Keep SWEEP out of
+MAIN-only checks; it requires a matched PANEL and remains bench-only.
 
 ### Step 2C — `dual-tx-meter` (MAIN + PANEL, 50 Ω dummy load)
 
@@ -128,7 +143,7 @@ Combine only individually verified Step 2A–2C mods with individually qualified
 
 ### Step 2E — Quick Tune (TX verification)
 
-`quick-tune` `1.0.0` was verified on a physical FT-891 on 2026-12-13 (external wattmeter confirmed output stayed at or below 5 W through key-up and return to RX). That result does not qualify 2.0. Selecting `MODS → QTUNE` now requests a carrier immediately, without confirmation. For independent verification, always test into a rated 50 Ω dummy load and external wattmeter, checking single-press start, cancellation, and restoration of mode and power. Stop on overshoot, stuck TX, or unexpected power changes.
+`quick-tune` `1.0.0` was verified on a physical FT-891 on 2026-12-13 (external wattmeter confirmed output stayed at or below 5 W through key-up and return to RX). That result does not qualify 2.3. Highlighting QTUNE or assigning it does not start it. Pressing MULTI on QTUNE or pressing a bound letter on idle RX requests a carrier immediately, without confirmation. For independent verification, always test into a rated 50 Ω dummy load and external wattmeter, checking single-press start, cancellation, and restoration of mode and power. Stop on overshoot, stuck TX, or unexpected power changes.
 
 ### Step 2F — ATAS (separate live-antenna test)
 

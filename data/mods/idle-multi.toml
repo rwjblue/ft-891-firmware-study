@@ -44,7 +44,7 @@ controls = [
 
 [[guide.use]]
 keys = "Turn MULTI (idle RX)"
-text = "Dial 1 — adjusts WIDTH by default whenever no menu, popup, or adjustable soft key has focus."
+text = "Dial 1 defaults to WIDTH when MULTI has no other job. Enable WIDTH separately."
 
 [[guide.use]]
 keys = "Hold [F] + turn MULTI"
@@ -65,3 +65,7 @@ text = "Saves the highlighted item to Dial 1 (plain idle turn) and returns to th
 [[guide.setup]]
 keys = "Hold [F] + push MULTI"
 text = "Saves the highlighted item to Dial 2 ([F] + turn). Verify the new MLT: label on RX before turning."
+
+[[guide.setup]]
+keys = "CAT FK v1 · simulator only"
+text = "With Menu Favorites 1.7, MULTI offers NORMAL and SHIFT on any key layout. Changing a binding does not adjust the setting."
