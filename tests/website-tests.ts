@@ -34,7 +34,7 @@ const rootOnly = [
   "h8sx1653-registers.test.ts",
   "dsp/memory-helpers.test.ts", "dsp/meters.test.ts",
   "check-public-files.test.ts", "ci-sim-scope.test.ts", "study-dispatch.test.ts", "study-fram-verify.test.ts",
-  "study-inventory.test.ts", "study-map.test.ts", "study-panel-ui.test.ts", "study-cat.test.ts",
+  "study-inventory.test.ts", "study-map.test.ts", "study-panel-ui.test.ts", "study-cat.test.ts", "study-cw-width.test.ts",
   "study-progress.test.ts", "dsp/fft.test.ts", "dsp/fir-steps.test.ts", "dsp/fm-af.test.ts", "dsp/fm-phase.test.ts", "dsp/gain-math.test.ts",
   "dsp/istp-vectors.test.ts", "dsp/nb-controls.test.ts", "dsp/nb-samples.test.ts", "dsp/nco-math.test.ts", "dsp/rts-rounding.test.ts",
   "dsp/rts-cosine.test.ts", "dsp/rts-cosine-folds.test.ts", "dsp/rts-divu.test.ts",

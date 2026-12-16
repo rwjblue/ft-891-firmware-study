@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Run study cw-width offline in Node, retaining the decoded MAIN fingerprint gate, width-table cross-check and optional terminal disassembly."

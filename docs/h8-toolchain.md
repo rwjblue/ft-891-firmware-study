@@ -44,7 +44,7 @@ and `panel-splash`.
 
 ## Optional host H8 disassembler (`mise -E h8`)
 
-To inspect the two short stock CW selector disassembly ranges on your terminal without installing `891flash` or Docker:
+After [Node setup](../CONTRIBUTING.md#setup), use `--assembly` to inspect the two short stock CW selector disassembly ranges on your terminal without installing `891flash` or Docker. The width report itself does not need the disassembler:
 
 ```sh
 mise -E h8 install
