@@ -24,7 +24,7 @@ function fixture({ formatOnly = false, byte = "ab", target = "main", providers =
       ? JSON.stringify({ targets: { [board.toUpperCase()]: {
         regions: [{ data: ` ${id === "a" ? byte.toUpperCase() : "AB"} `, offset: 16, note: "label" }],
         base_size: 32,
-      } }, ...fields, version: "1.1", note: "Documentation", testing: { status: "cpu" } }, null, 2)
+      } }, ...fields, version: "1.1", aliases: [`old-${id}`], note: "Documentation", testing: { status: "cpu" } }, null, 2)
       : JSON.stringify({ ...fields, targets: { [board]: { base_size: 32, regions: [{ offset: "0x10", hex: id === "a" ? byte : "ab" }] } } });
     const url = `./patches/${id}.patch.json`;
     files.set(url, Buffer.from(raw));
@@ -65,7 +65,7 @@ test("firmware distribution generation is reproducible, not a hash of raw format
   assert.equal(serializeDistribution(await generate(1), 2), serializeDistribution(first, 2));
   const edited = fixture({ formatOnly: true });
   // Catalog presentation and simulator support aren't firmware inputs either.
-  edited.inputs.catalog[1] = Object.assign(edited.inputs.catalog[1], { summary: "New docs", simulatable: false });
+  edited.inputs.catalog[1] = Object.assign(edited.inputs.catalog[1], { summary: "New docs", simulatable: false, aliases: ["old-a"] });
   const reformatted = await generate(1, edited);
   assert.notEqual(reformatted.provenance.a.sha256, first.provenance.a.sha256);
   assert.notEqual(reformatted.snapshotSha256, first.snapshotSha256);

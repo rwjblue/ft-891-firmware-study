@@ -23,6 +23,12 @@ the deployed site works. A website change is not approval to test on a radio.
   the [build-code rules](build-version-spec.md) for a new bit and date. Never
   reuse a bit or change an old recipe. Review Recommended separately from the
   historical simulator presets. Test links to Mods, Simulator and Flash.
+- **Renamed mod:** keep the original v1 bit and added date. List all former IDs
+  in the patch manifest's `aliases`. Update the canonical ID, URL, presets,
+  dependencies and guides here before syncing. Sync copies the aliases into
+  the catalog; they aren't extra choices. Old named links and changelog tags
+  follow the rename. Don't rewrite old notes or distribution snapshots. A
+  canonical ID change ships in a new distribution; aliases alone don't.
 - **Shared dependency:** declare it in the patch manifest. Bundle and pin internal
   providers in `GRID_PROVIDERS`, not as operator choices. The simulator and builder
   resolve their dependencies once from the selected manifests. Selectable

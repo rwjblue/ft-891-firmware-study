@@ -133,14 +133,15 @@ test("readFragments enforces calendar dates, lowercase slugs and regular paths a
   }
 });
 
-test("loadCatalogModIds reads current and retired build IDs without executing source", t => {
+test("historical notes accept aliases and retired IDs without executing catalog source", t => {
   const { root } = fixture(t);
   const catalog = join(root, "catalog.js");
   writeFileSync(catalog, 'export const PATCH_BY_ID = {};\nexport const PATCH_CATALOG = [];');
   assert.throws(() => loadCatalogModIds(catalog), /could not locate PATCH_CATALOG/);
-  writeFileSync(catalog, `throw new Error("do not run");
+  const source = `throw new Error("do not run");
 export const PATCH_CATALOG = [{
     id: "mod_1",
+    aliases: ["softkey-pages", "older-name"],
 }];
 export const PATCH_BY_ID = {};
 export const RETIRED_BUILD_MODS = Object.freeze([
@@ -149,7 +150,14 @@ export const RETIRED_BUILD_MODS = Object.freeze([
     }),
 ]);
     id: "recommended",
-`);
+`;
+  writeFileSync(catalog, source);
   assert.deepEqual(loadCatalogModIds(catalog), new Set(["mod_1"]));
-  assert.deepEqual(loadCatalogModIds(catalog, { includeRetired: true }), new Set(["mod_1", "retired-mod"]));
+  const history = () => loadCatalogModIds(catalog, { includeRetired: true });
+  assert.deepEqual(history(), new Set(["mod_1", "retired-mod", "softkey-pages", "older-name"]));
+  assert.deepEqual(readFragments(root, history())[0]?.mods, ["softkey-pages"]);
+  for (const invalid of ["mod_1", "retired-mod", "softkey-pages", "*"]) {
+    writeFileSync(catalog, source.replace("older-name", invalid));
+    assert.throws(history, /duplicate mod alias/);
+  }
 });

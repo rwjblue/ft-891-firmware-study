@@ -41,12 +41,27 @@ export function loadCatalogModIds(catalogJs: string, { includeRetired = false } 
   const start = text.indexOf("export const PATCH_CATALOG");
   const end = text.indexOf("export const PATCH_BY_ID");
   if (start < 0 || end <= start) throw new Error(`could not locate PATCH_CATALOG in ${catalogJs}`);
-  // Only changelog consumers include retired IDs for historical notes.
+  // Guides use canonical IDs only. Historical notes keep their original tags.
+  const catalog = text.slice(start, end);
   const retired = includeRetired
     ? text.match(/^export const RETIRED_BUILD_MODS = Object\.freeze\(\[([\s\S]*?)^\]\);/m)?.[1] ?? ""
     : "";
-  const ids = (text.slice(start, end) + retired).matchAll(/^\s*id:\s*"([a-z0-9_-]+)"\s*,/gm);
-  return new Set(Array.from(ids, match => match[1]));
+  const ids = (catalog + retired).matchAll(/^\s*id:\s*"([a-z0-9_-]+)"\s*,/gm);
+  const result = new Set(Array.from(ids, match => match[1]));
+  if (includeRetired) {
+    // sync_web_patches writes a single JSON array, never evaluate catalog JS.
+    for (const [, raw] of catalog.matchAll(/^\s*aliases:\s*(.*),$/gm)) {
+      const aliases: unknown = JSON.parse(raw!);
+      if (!strings(aliases)) throw new Error(`Expected an array of mod aliases in ${catalogJs}`);
+      for (const alias of aliases) {
+        if (!/^[a-z][a-z0-9_-]{1,39}$/.test(alias) || result.has(alias)) {
+          throw new Error(`Invalid or duplicate mod alias ${alias} in ${catalogJs}`);
+        }
+        result.add(alias);
+      }
+    }
+  }
+  return result;
 }
 
 function strings(value: unknown): value is string[] {

@@ -2,7 +2,7 @@
 // particular, a recipe is not a verified radio or a set of exact patch files.
 import { decodeBuildCode, parseVsReply, validateBuildDate } from "./build_id.js";
 import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "./firmware_distribution.js";
-import { catalogSelectionQuery, parseCatalogSelection, selectionRebuildError, simulatorSelection } from "./catalog.js";
+import { canonicalModId, catalogSelectionQuery, parseCatalogSelection, selectionRebuildError, simulatorSelection } from "./catalog.js";
 
 const BOARDS = ["main", "panel", "dsp"];
 
@@ -138,7 +138,8 @@ export function manifestReport(manifest, { lookupDistribution = lookupFirmwareDi
       throw new Error("The manifest distribution digest doesn’t match published history.");
     }
   }
-  const selection = mods.map(mod => mod.id);
+  // V1 bits follow a rename; v2 receipts must match the snapshot verbatim.
+  const selection = mods.map(mod => decoded?.version === 2 ? mod.id : canonicalModId(mod.id));
   const custom = Boolean(manifest.customPatchesIncluded);
   if (decoded && !decoded.unknownBits.length && (decoded.custom !== custom ||
       decoded.modIds.length !== selection.length || decoded.modIds.some(id => !selection.includes(id)))) {

@@ -1,5 +1,6 @@
 import { appendSupersession } from "./supersession.js";
 import { computeWhatsNew } from "./build_id.js";
+import { canonicalModId } from "./catalog.js";
 import { compareRecommended, groupUpdates, noteText } from "./decoder_changes.js";
 import { WebSerialCatTransport, queryRadioVersionsOverCat } from "./fram_backup.js";
 import { patchEvidence } from "./patch_evidence.js";
@@ -206,7 +207,7 @@ function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
     section.append(element("h3", recipe.version === 2 ? "Other choices not in this distribution" : "Other catalog additions"), list);
     for (const mod of newMods) {
       const item = element("li", mod.shortName);
-      const conflicts = installedMods.filter(m => mod.conflictsWith.includes(m.id));
+      const conflicts = installedMods.filter(m => mod.conflictsWith.includes(canonicalModId(m.id)));
       if (conflicts.length) item.append(` — conflicts with ${conflicts.map(m => m.shortName).join(", ")}`);
       if (recipe.version !== 2) {
         const sameDay = mod.addedDate === recipe.date ? " (build date)" : "";

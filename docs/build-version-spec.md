@@ -175,6 +175,12 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `20` | `swr-hold` | `2026-12-16` |
 | `21` | `s-meter-hold` | `2026-12-16` |
 
+A rename keeps the same v1 bit. The catalog carries former IDs from the patch
+manifest as `aliases`. Named links, v1 receipts and historical changelog tags
+resolve to the current choice. V2 decodes, CAT replies and receipts still use
+the exact IDs from the published snapshot. Only comparisons with today's
+catalog and changelog use the alias mapping for those recipes.
+
 The retired registry keeps old codes legible in the decoder. A recipe containing
 any retired mod cannot be rebuilt from its code.
 

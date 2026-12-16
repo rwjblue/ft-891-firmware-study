@@ -1,4 +1,4 @@
-import { PATCH_CATALOG, RECOMMENDED_PATCH_IDS, RETIRED_BUILD_MODS, isPlumbingPatch } from "./catalog.js";
+import { PATCH_CATALOG, RECOMMENDED_PATCH_IDS, RETIRED_BUILD_MODS, canonicalModId, isPlumbingPatch } from "./catalog.js";
 
 // Compare the decoded set, not the historical preset used to encode it.
 export function compareRecommended(decoded) {
@@ -6,7 +6,9 @@ export function compareRecommended(decoded) {
   const mods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const choices = mods.filter(mod => !isPlumbingPatch(mod)).map(mod => mod.id);
   // For v2 the snapshot says which IDs were independent, even if they no longer exist here.
-  const recipe = new Set(decoded.version === 2 ? decoded.choiceIds : choices.filter(id => decoded.modIds.includes(id)));
+  const recipe = new Set(decoded.version === 2
+    ? decoded.choiceIds.map(canonicalModId)
+    : choices.filter(id => decoded.modIds.includes(id)));
   const recommended = new Set(choices.filter(id => RECOMMENDED_PATCH_IDS.includes(id)));
   const ordered = [...new Set([...choices, ...recipe])];
   const onlyIn = (a, b) => ordered.filter(id => a.has(id) && !b.has(id))
@@ -25,7 +27,8 @@ export function groupUpdates(installedMods, entries) {
       general.push(entry);
       continue;
     }
-    const matches = installedMods.filter(mod => entry.mods.includes(mod.id));
+    const audience = entry.mods.map(canonicalModId);
+    const matches = installedMods.filter(mod => audience.includes(canonicalModId(mod.id)));
     const key = matches.map(mod => mod.id).join(",");
     if (!groups.has(key)) {
       groups.set(key, { title: matches.map(mod => mod.shortName).join(" + "), entries: [] });

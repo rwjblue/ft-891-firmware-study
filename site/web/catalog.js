@@ -628,6 +628,16 @@ export const RETIRED_BUILD_MODS = Object.freeze([
   }),
 ]);
 
+// Resolve old names only at input and comparison boundaries. Patch loading,
+// dependencies and distribution recipes always use their exact IDs.
+const MOD_ALIASES = new Map(PATCH_CATALOG.flatMap(mod =>
+  (mod.aliases ?? []).map(alias => [alias, mod.id])
+));
+
+export function canonicalModId(id) {
+  return MOD_ALIASES.get(id) ?? id;
+}
+
 export function retiredBuildMods(ids) {
   const selected = new Set(ids);
   return RETIRED_BUILD_MODS.filter(mod => selected.has(mod.id));
@@ -1035,6 +1045,7 @@ export function searchFeatures(query = "", { tier = "all", taskGroup = "all" } =
       mod?.name || "",
       mod?.shortName || "",
       mod?.id || "",
+      ...(mod?.aliases ?? []),
     ].join(" ").toLowerCase();
     return tokens.every((tok) => haystack.includes(tok));
   });
@@ -1172,7 +1183,7 @@ export function parseCatalogSelection(search) {
     return { patchIds: new Set(preset.patchIds), note: `Selected ${preset.name} from link.`, hasExplicitSelection: true };
   }
 
-  const requested = mods[0].split(",").map(id => id.trim());
+  const requested = mods[0].split(",").map(id => canonicalModId(id.trim()));
   const retired = retiredBuildMods(requested);
   if (retired.length) return invalidSelection(`No longer available: ${retired.map(mod => mod.shortName).join(", ")}.`);
   if (requested.some(id => !Object.hasOwn(PATCH_BY_ID, id))) return invalidSelection(ambiguous);
@@ -1194,7 +1205,7 @@ export function parseCatalogSelection(search) {
 }
 
 export function catalogSelectionQuery(ids) {
-  const selected = new Set(ids);
+  const selected = new Set(Array.from(ids, canonicalModId));
   const expanded = expandInternalDependencies(catalogChoiceIds(selected));
   const invalid = [...selected].find(id => !expanded.has(id));
   if (invalid !== undefined) throw new Error(`Cannot share invalid choice: ${invalid}.`);

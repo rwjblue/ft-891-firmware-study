@@ -44,6 +44,7 @@ import {
   isPlumbingPatch,
   isRecommendedSelection,
   loadSimulatorStack,
+  canonicalModId,
   canonicalOrderPatchIds,
   catalogSelectionQuery,
   fetchCatalogPatchEntry,
@@ -704,6 +705,7 @@ async function testCatalogAndBundledPatches() {
     const raw = bytes.toString("utf8");
     const obj = JSON.parse(raw);
     assert.equal(obj.id, p.id);
+    assert.deepEqual(p.aliases ?? [], obj.aliases ?? [], `Sync aliases for ${p.id}`);
     for (const bucket of ["main_ram", "fram", "main_slots", "panel_slots"]) {
       assert.ok(Array.isArray(obj.allocations?.[bucket]), `${p.id}: missing allocations.${bucket}`);
     }
@@ -1277,7 +1279,7 @@ function testBuildVersionSpecAndDecoder() {
     }
   }
   for (const [id, bit] of Object.entries(GOLDEN_BIT_INDICES)) {
-    const found = buildMods.find((p) => p.id === id);
+    const found = buildMods.find((p) => p.id === canonicalModId(id));
     assert.ok(found && found.bitIndex === bit, `missing golden catalog bitIndex ${bit} for ${id}`);
   }
 

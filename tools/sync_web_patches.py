@@ -52,8 +52,27 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
 )
 
 
+def validate_aliases(patch_docs: dict[str, dict], catalog: str = "") -> None:
+    # The bundle includes providers, but not remote or retired v1 bits.
+    claimed = set(patch_docs)
+    claimed.update(re.findall(r'id: "([a-z0-9_-]+)",\s*bitIndex:', catalog))
+    for patch_id, doc in patch_docs.items():
+        aliases = doc.get("aliases", [])
+        if not isinstance(aliases, list):
+            raise ValueError(f"{patch_id}: aliases must be an array")
+        for alias in aliases:
+            if not isinstance(alias, str) or not re.fullmatch(
+                r"[a-z][a-z0-9_-]{1,39}", alias
+            ):
+                raise ValueError(f"{patch_id}: invalid patch alias {alias!r}")
+            if alias in claimed:
+                raise ValueError(f"{patch_id}: duplicate patch ID or alias {alias!r}")
+            claimed.add(alias)
+
+
 def validate_public_bundle(patch_docs: dict[str, dict]) -> None:
     """Reject missing dependencies, stock `expect` bytes and flash overlaps."""
+    validate_aliases(patch_docs)
     touched: dict[str, dict[int, str]] = {"main": {}, "panel": {}}
     for patch_id, doc in patch_docs.items():
         for dependency in doc.get("requires", []):
@@ -207,21 +226,29 @@ def sync_catalog_metadata(
     if not catalog_path.is_file():
         return False
     text = catalog_path.read_text(encoding="utf-8")
+    validate_aliases(patch_docs, text)
     updated = text
     for patch_id, doc in patch_docs.items():
         version = doc["version"]
         sha256 = hashlib.sha256(rendered_jsons[patch_id].encode("utf-8")).hexdigest()
-        # Update version and sha256 inside the matching local catalog block.
+        # Keep the canonical ID and permanent bit explicit in the curated catalog.
+        aliases = (
+            f"    aliases: {json.dumps(doc['aliases'])},\n"
+            if doc.get("aliases")
+            else ""
+        )
         pattern = re.compile(
-            rf'(id:\s*"{re.escape(patch_id)}",\n(?:\s*bitIndex:.*?\n)?\s*version:\s*")[^"]*(".*?url:\s*"\./patches/{re.escape(patch_id)}\.patch\.json",\n\s*sha256:\s*")[0-9a-f]{{64}}(")',
+            rf'(id:\s*"{re.escape(patch_id)}",\n(?:\s*bitIndex: \d+,\n)?)'
+            r'(?:\s*aliases: \[[^\n]*\],\n)?(\s*version:\s*")[^"]*'
+            rf'(".*?url:\s*"\./patches/{re.escape(patch_id)}\.patch\.json",\n\s*sha256:\s*")[0-9a-f]{{64}}',
             re.DOTALL,
         )
         updated, count = pattern.subn(
-            rf"\g<1>{version}\g<2>{sha256}\g<3>", updated, count=1
+            rf"\g<1>{aliases}\g<2>{version}\g<3>{sha256}", updated, count=1
         )
-        if count == 0 and f"./patches/{patch_id}.patch.json" in updated:
+        if count == 0 and (aliases or f"./patches/{patch_id}.patch.json" in updated):
             raise ValueError(
-                f"{catalog_path}: could not update version/sha256 for {patch_id}"
+                f"{catalog_path}: could not update catalog metadata for {patch_id}"
             )
     if updated == text:
         return False
