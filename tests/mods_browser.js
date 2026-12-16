@@ -82,10 +82,10 @@
     selection(recommendedVisible, recommendedFull);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["quickdial_fine", "idle-multi", "profiles", "mode-select", "swr-sweep"]) {
+    for (const id of ["quickdial_fine", "idle-multi", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
-      check(badges.includes("In Recommended") === (id !== "swr-sweep"), "badge: " + id);
+      check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
       check(Boolean($("#modal-mod-guide .fp-svg")), "front-panel diagram: " + id);
       if (id === "quickdial_fine") check(badges.includes("Simulator tested") && $("#modal-mod-preview").textContent.includes("500 kHz"), "Quick Dial simulator evidence and menu");
       if (id === "mode-select") {
@@ -93,6 +93,12 @@
         check(grid.includes("LSB, AUTO (selected), USB") && badges.includes("Simulator tested"), "sideband picker and evidence");
         check($("#modal-mod-guide").textContent.includes("click MULTI twice") &&
           $("#link-modal-sim").search === "?mods=key-bus%2Cmode-select", "picker controls and launch without Favorites");
+      }
+      if (id.endsWith("-hold")) {
+        const pair = id === "swr-hold" ? "SWR over 1.5" : "S9 over +10";
+        check(badges.includes("Simulator tested") &&
+          $("#modal-mod-preview .is-patched svg").getAttribute("aria-label").includes(pair), "side badge: " + id);
+        check($("#link-modal-sim").search === "?mods=" + id, "standalone launch: " + id);
       }
       if (id === "swr-sweep") {
         const plot = $("#modal-mod-preview img");
@@ -159,7 +165,7 @@
     check(!$(".manual-version-notice"), "all-mods scope hides build-date notice");
     $("#cheat-scope-selected").click();
     check(Boolean($(".manual-version-notice")), "selected scope restores build-date notice");
-    await load("./mods.html?code=0CD-010000&view=manual", "#cheat-sheet-heading");
+    await load("./mods.html?code=0CD-040000&view=manual", "#cheat-sheet-heading");
     check($("#mods-main").classList.contains("is-manual-view") && $("#cheat-sheet-heading").textContent.includes("Unrecognized Bits"), "unknown-bit manual warning");
 
     const checkRawPdfRedirect = async (href) => {
@@ -178,7 +184,7 @@
     };
     await checkRawPdfRedirect("./mods.html?mods=voltmeter,dual-tx-meter&view=pdf");
     await checkRawPdfRedirect("./mods.html?code=0CC-800000&view=pdf");
-    await checkRawPdfRedirect("./mods.html?code=0CD-010000&view=pdf");
+    await checkRawPdfRedirect("./mods.html?code=0CD-040000&view=pdf");
 
     // 5. Cross-tool Recommended round-trip: Features -> Install -> Simulator -> Install -> Features
     await load("./mods.html", "#features-grid .feature-card");

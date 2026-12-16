@@ -34,7 +34,7 @@ const SCENE_STRING_KEYS = new Set([
 ]);
 const SCENE_KEYS = new Set([
   ...SCENE_STRING_KEYS, "meterPercent", "secondMeterPercent", "softKeys", "spectrum", "swrSweep", "menuRows",
-  "grid", "selectedCell",
+  "grid", "selectedCell", "sideBadge",
 ]);
 const MENU_ROW_KEYS = new Set(["num", "label", "val", "selected", "accent"]);
 const PREVIEW_KEYS = new Set(["caption", "patchedLabel", "stock", "patched"]);
@@ -95,6 +95,12 @@ function compileScene(raw: unknown, label: string): RecordObj {
     } else if (key === "spectrum" || key === "swrSweep") {
       if (typeof val !== "boolean") throw new Error(`${label}.${key}: expected boolean`);
       out[key] = val;
+    } else if (key === "sideBadge") {
+      if (!Array.isArray(val) || val.length !== 2 ||
+          !val.every(row => typeof row === "string" && /^[A-Z0-9+.]{2,3}$/.test(row))) {
+        throw new Error(`${label}.sideBadge: expected two short status labels`);
+      }
+      out.sideBadge = val;
     } else if (key === "softKeys") {
       if (!Array.isArray(val) || val.length !== 3 || !val.every(item => typeof item === "string")) {
         throw new Error(`${label}.softKeys: expected array of 3 strings`);

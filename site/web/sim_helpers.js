@@ -9,6 +9,14 @@
 import { PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
 import { shiftPreview } from "./controls_meta.js";
 
+// Only on a fresh virtual pair with SWR Hold installed. Erased detector
+// correction is invalid, not a 1:1 match. Give both radios the same Q7
+// unity scales without changing their tuning or the reflected ADC input.
+export function seedHoldBench(wasm, slot) {
+  const fram = new Uint8Array(wasm.memory.buffer, wasm.wasm_fram_ptr(slot), wasm.wasm_fram_size());
+  for (const offset of [0xdf, 0xe3, 0xe7]) fram[offset] = 128;
+}
+
 // Only for fresh virtual radios running the automatic Sweep stack. Model
 // detector calibration, not readings. Never modify a saved FRAM or image.
 export function seedSweepBench(wasm, slot) {

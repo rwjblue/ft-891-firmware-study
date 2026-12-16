@@ -615,10 +615,15 @@ const sweepProviders = ["scratch-bus", "swr-meter", "swr-replay"];
 const providerCases = [
   [[], []],
   [["menu-favorites"], ["display-bus"]],
+  [["swr-hold"], ["display-bus", "badge-bus", "swr-meter"]],
+  [["s-meter-hold"], ["display-bus", "badge-bus"]],
+  [["swr-hold", "s-meter-hold"], ["display-bus", "badge-bus", "swr-meter"]],
   [["profiles"], gridProviders],
   [["quick-tune"], [...gridProviders, "tx-bus", "display-bus"]],
   [["profiles", "quick-tune"], [...gridProviders, "tx-bus", "display-bus"]],
   [["swr-sweep"], [...gridProviders, ...sweepProviders, "tx-bus"]],
+  [["swr-sweep", "swr-hold", "s-meter-hold"],
+    [...gridProviders, ...sweepProviders, "tx-bus", "display-bus", "badge-bus"]],
   [["quick-tune", "swr-sweep"], [...gridProviders, "tx-bus", "display-bus", ...sweepProviders]],
   [["menu-favorites", "profiles", "quick-tune", "swr-sweep"],
     ["display-bus", ...gridProviders, "tx-bus", ...sweepProviders]],
@@ -680,13 +685,13 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 19);
+  assert.equal(localPatches.length, 22);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
     const stack = await loadSimulatorStack(ids, readPatch);
     assert.deepEqual(stack.map(p => p.id), [...providers, ...ids]);
-    assert.doesNotMatch(catalogSelectionQuery(ids), /function-pages|lifecycle-bus|tx-bus|display-bus/);
+    assert.doesNotMatch(catalogSelectionQuery(ids), /function-pages|lifecycle-bus|tx-bus|display-bus|badge-bus|swr-meter/);
   }
   const seenOffsets = { main: new Set(), panel: new Set() };
   const localPatchObjs = [];
@@ -747,6 +752,14 @@ async function testCatalogAndBundledPatches() {
   assert.equal(qDefault.hasExplicitSelection, false);
   assert.deepEqual(qDefault.patchIds, new Set(RECOMMENDED_PATCH_IDS));
   assert.equal(qDefault.patchIds.has("swr-sweep"), false);
+  for (const id of ["swr-hold", "s-meter-hold"]) {
+    assert.equal(qDefault.patchIds.has(id), false);
+    assert.equal(resolveSelectionFromQuery("?preset=recommended-modekeys").patchIds.has(id), false);
+    assert.deepEqual(resolveSelectionFromQuery("?mods=" + id).patchIds, new Set([id]));
+    assert.deepEqual(parseFlashPageQuery("?mods=" + id).selectedIds, new Set([id]));
+    assert.deepEqual((await loadSimulatorStack([id], readPatch)).map(p => p.id),
+      ["display-bus", "badge-bus", ...(id === "swr-hold" ? ["swr-meter"] : []), id]);
+  }
   assert.equal(qDefault.view, null);
   assert.equal(qDefault.theme, null);
 
@@ -1233,6 +1246,8 @@ function testBuildVersionSpecAndDecoder() {
     "swr-plot": 17,
     "swr-sweep": 18,
     "mode-select": 19,
+    "swr-hold": 20,
+    "s-meter-hold": 21,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -2119,26 +2134,26 @@ async function testFlashUiGateAndHelpers() {
   // Unknown catalog bits must likewise preserve partial-reference warnings and never claim stock
   const unknownBitsOnlyPdfText = new TextDecoder("latin1").decode(
     buildOperatorManualPdf([], {
-      buildCode: "0CD-010000",
+      buildCode: "0CD-040000",
       buildDate: "2026-12-13",
-      unknownBits: [20],
+      unknownBits: [22],
     })
   );
-  assert.match(unknownBitsOnlyPdfText, /0CD-010000/);
-  assert.match(unknownBitsOnlyPdfText, /unrecognized.*\[20\]/i);
+  assert.match(unknownBitsOnlyPdfText, /0CD-040000/);
+  assert.match(unknownBitsOnlyPdfText, /unrecognized.*\[22\]/i);
   assert.doesNotMatch(unknownBitsOnlyPdfText, /V01-10 \\\(Stock\\\)/);
   assert.doesNotMatch(unknownBitsOnlyPdfText, /identically to stock/i);
 
   const catalogPlusUnknownPdfText = new TextDecoder("latin1").decode(
     buildOperatorManualPdf(["voltmeter"], {
-      buildCode: "0CD-010001",
+      buildCode: "0CD-040001",
       buildDate: "2026-12-13",
-      unknownBits: [20],
+      unknownBits: [22],
     })
   );
-  assert.match(catalogPlusUnknownPdfText, /0CD-010001/);
+  assert.match(catalogPlusUnknownPdfText, /0CD-040001/);
   assert.match(catalogPlusUnknownPdfText, /1 \+ partial/);
-  assert.match(catalogPlusUnknownPdfText, /Unrecognized catalog bit\\\(s\\\) \[20\]/);
+  assert.match(catalogPlusUnknownPdfText, /Unrecognized catalog bit\\\(s\\\) \[22\]/);
 
   // Date-aware build-change notice (Option 2A) filters strictly to mod-specific updates
   const sampleIndex = {
@@ -2201,8 +2216,8 @@ async function testFlashUiGateAndHelpers() {
   const badPreset = parseFlashPageQuery("?preset=unknown_preset");
   assert.ok(badPreset.queryError.length > 0);
 
-  // Unknown catalog bit (bit 20 -> 0CB-010000) must surface queryError instead of silently falling back to stock
-  const unknownBitQuery = parseFlashPageQuery("?code=0CB-010000");
+  // Unknown catalog bit (bit 22 -> 0CB-040000) must surface queryError instead of silently falling back to stock
+  const unknownBitQuery = parseFlashPageQuery("?code=0CB-040000");
   assert.ok(unknownBitQuery.queryError.length > 0);
   assert.match(unknownBitQuery.queryError, /unrecognized mod bit/i);
 
@@ -2932,7 +2947,8 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
     const modIds = ["key-bus", ...tools];
     const docs = modIds.map(id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json"))));
     const sweep = tools.includes("swr-sweep");
-    const buildVersion = { ...encodeBuildCode({ date: sweep ? "2026-12-15" : date, modIds }), templateBytes };
+    const day = tools.some(id => id.endsWith("-hold")) ? "2026-12-16" : sweep ? "2026-12-15" : date;
+    const buildVersion = { ...encodeBuildCode({ date: day, modIds }), templateBytes };
     const inputs = sweep ? { ...stock, stockPanel: syntheticPanel } : stock;
     const prepared = await prepareFlashingImages(inputs, docs, { buildVersion, relayBytes });
     const { main, panel, dsp } = prepared.boards;
@@ -2960,6 +2976,17 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
     if (!sweep) assert.deepEqual(panel.bytes, stockPanel);
     assert.equal(dsp.modified, false);
     assert.deepEqual(dsp.bytes, stockDsp);
+  }
+  // Neither hold requires Key Bus, a PANEL update or another selected mod.
+  for (const code of ["0CG-010000", "0CG-020000", "0CG-030000"]) {
+    const { modIds, date } = decodeBuildCode(code);
+    const docs = modIds.map(id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json"))));
+    const buildVersion = { ...encodeBuildCode({ date, modIds }), templateBytes };
+    const prepared = await prepareFlashingImages(stock, docs, { buildVersion, relayBytes });
+    assert.equal(parseVsReply(prepared.boards.main.embeddedBuildVersion.vsReply).code, code);
+    assert.deepEqual(computeFlashingPlan({ selectedIds: modIds, prepared }).requiredBoards, ["main"]);
+    assert.deepEqual(prepared.boards.panel.bytes, stockPanel);
+    assert.deepEqual(prepared.boards.dsp.bytes, stockDsp);
   }
   for (const suffix of ["", "&embed=0", "&embed=false"]) {
     const selection = parseFlashPageQuery("?code=0CC-000QW3&target=panel" + suffix);
@@ -3685,6 +3712,13 @@ function testModsPackBuilderAndPreviews() {
   const sideband = MOD_PREVIEW_SPECS["mode-select"].patched;
   assert.deepEqual(sideband.grid, ["LSB", "AUTO", "USB"]);
   assert.equal(sideband.selectedCell, "AUTO");
+  const holds = ["swr-hold", "s-meter-hold"];
+  const holdGuide = formatCheatSheetText(holds).replace(/\s+/g, " ");
+  assert.match(holdGuide, /10 seconds after you unkey/);
+  assert.match(holdGuide, /first 5 seconds of TX/);
+  const holdPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(holds));
+  assert.match(holdPdf, /First 10 seconds of RX - Simulator tested/);
+  assert.match(holdPdf, /First 5 seconds of TX - Simulator tested/);
   const pickerGuide = formatCheatSheetText(["mode-select"]).replace(/\s+/g, " ");
   assert.match(pickerGuide, /MODE SELECT.*LSB.*AUTO.*USB.*11-07.*both VFOs/);
   assert.doesNotMatch(pickerGuide, /\[F\]\s*\+\s*\[C\]/);

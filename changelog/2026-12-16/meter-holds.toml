@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Choose SWR Hold or S-Meter Hold under Display & Metering, or install both. Each works with the stock PANEL. Neither is in Recommended. The simulator supplies a virtual detector calibration for SWR Hold."
+mods = ["swr-hold", "s-meter-hold"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/149", "https://github.com/rwjblue/ft-891-patches/pull/150"]

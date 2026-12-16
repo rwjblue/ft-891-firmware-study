@@ -34,7 +34,7 @@ import {
   formatSwr,
   formatVoltage,
   getActiveMissions,
-  captureBootRecipe, seedSweepBench, tuneSweepBench, sweepReflectedAdc, sweepTxHz,
+  captureBootRecipe, seedHoldBench, seedSweepBench, tuneSweepBench, sweepReflectedAdc, sweepTxHz,
   demoAvailable,
   bootedMainPatchIds,
   matchMissionsForInteraction,
@@ -1938,10 +1938,11 @@ function refreshSetupControls() {
   updateSetupSummary();
 }
 
-function loadSlotFlash(slot, mainBytes, panelBytes, sweepBench) {
+function loadSlotFlash(slot, mainBytes, panelBytes, installed) {
   const w = state.wasm;
   w.wasm_init(slot);
-  if (sweepBench) seedSweepBench(w, slot);
+  if (installed?.has("swr-hold")) seedHoldBench(w, slot);
+  if (installed?.has("swr-sweep")) seedSweepBench(w, slot);
   const mPtr = w.wasm_main_flash_ptr(slot);
   const pPtr = w.wasm_panel_flash_ptr(slot);
   const mem = new Uint8Array(state.memory.buffer);
@@ -2037,8 +2038,8 @@ async function bootRecipe(recipe) {
   setStageMode(true);
   const installed = bootedMainPatchIds(prebuiltMain, appliedPatches);
   const sweepBench = installed?.has("swr-sweep");
-  loadSlotFlash(0, stockMain, stockPanel, sweepBench);
-  loadSlotFlash(1, patchedMain, patchedPanel, sweepBench);
+  loadSlotFlash(0, stockMain, stockPanel, installed);
+  loadSlotFlash(1, patchedMain, patchedPanel, installed);
   state.cwDot = false;
   state.cwDash = false;
   state.hasPatched = hasPatched;

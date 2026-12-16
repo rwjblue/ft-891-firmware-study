@@ -1,0 +1,39 @@
+[preview]
+caption = "When you key up to reply, see the peak signal from your last five seconds of listening. The example shows two free slots on the left."
+
+[preview.stock]
+topLeft = "USB  TX"
+topRight = ""
+freq = "14.230.00"
+meterLabel = "PO"
+meterPercent = 55
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  TX"
+topRight = ""
+freq = "14.230.00"
+meterLabel = "PO"
+meterPercent = 55
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+sideBadge = ["S9", "+10"]
+
+[guide]
+mode = "always-on"
+modeBadge = "First 5 seconds of TX"
+group = "Display & Metering"
+tips = [
+  "This is a memory aid, not an automatic signal report. Retuning, changing mode or VFO, or leaving the operating screen starts a new listening window.",
+  "Stock labels and warnings take priority. If there’s no room, the reading stays hidden and the timer keeps running.",
+]
+
+[guide.panel]
+lcdZone = "meters"
+lcdLabel = "S9 / +10"
+caption = "Look for the frozen reading during the first five seconds of TX. Unkeying clears it."
+
+[[guide.use]]
+keys = "Start TX"
+text = "For the first 5 seconds of TX, look for the peak signal from your last five seconds of listening. PK over S7 means a peak of S7. S9 over +10 means 10 dB over S9. With one free row you see S7 or +10."

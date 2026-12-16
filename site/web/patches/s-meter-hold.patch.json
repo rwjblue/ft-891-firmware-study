@@ -1,0 +1,49 @@
+{
+  "id": "s-meter-hold",
+  "name": "FT-891 S-Meter Hold",
+  "version": "0.1.0",
+  "note": "When you transmit, see the peak S-meter reading from the last five seconds of receive for up to five seconds. Simulator tested only.",
+  "requires": [
+    "badge-bus"
+  ],
+  "testing": {
+    "status": "cpu"
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748368,
+        "end": 16748432,
+        "note": "Volatile S-Meter Hold history, identity and time remaining."
+      }
+    ],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x15c6",
+          "hex": "5e04d520"
+        },
+        {
+          "offset": "0x2b3da",
+          "hex": "5e04d500"
+        },
+        {
+          "offset": "0x4d004",
+          "hex": "0004d70a"
+        },
+        {
+          "offset": "0x4d500",
+          "hex": "5e02b4ea01306df002086df07a0300ff8f505c00002a6d70030801306d7354705e02648401306df002086df07a0300ff8f505c0000426d70030801306d7354706838a80246306a3000ff2011737046266a2800ff2446f9625090791000800a0001716839175117710ab16e18000c1c8043046e90000c54706a2800ff2023e88846746a2800ff2031e8f8466a6a2800ff2032e89046606a2800ff2045e88246566a3000ff20247370464c6a3000ff202b731046426a3000ff2026737046386b2000ff23f84630683a476801006b2000ff23a2010169311f90461c6a2800ff23aa6e3900081c98460e6a2800ff8cd06e3900091c98470c1a80010069b06eb8000a54706a3000ff20117370586000c2aa0347205c00007046de5c00007c582000aaaa0258700082fa0268ba79000064580000986a3000ff2011737046ba5c00004646b47a0001000064010069b001006b2000ff23a2010169b06a2800ff23aa6eb800086a2800ff8cd06eb800091a806fb0000a7a0100ff8f5cfa0d010069900b911a0a46f654706a2800ff23fc46086a3000fffba473205470015169306a2900ff23c61751191054701a91017168390a09a9324502189918aa78106aaa00ff8f5c791000644fe8017168b9015169b05470aa03472aaa025860ff1c7a0100ff8f5c1888fa326c101c0844020c081a0a46f46eb8000af80368b87900138840cc559842c819006eb8000a40c00c88474e6a2800ff8f50a80346446a2800ff8f5a473ca80147241750f90651900a08a809431aa80f4302f80f88f77a01c02b303008817a00e0533920401018887a01e053302008817a00e0504b200f9254701a805470"
+        }
+      ]
+    }
+  }
+}
