@@ -1,7 +1,7 @@
 # Pin the same combined-fixes commit as site/web/catalog.js. Verify each
 # WebSerial engine file separately from the catalog patch digests.
 repo = "rwjblue/891flash"
-ref = "b5eda5fdc936c93536bcb19adc9f81133ad2a7c2"
+ref = "977e5398ef8e97736430d80d1122eb4036328c5a"
 
 [files_sha256]
 "transport.js" = "bae0d6208e89d52342cd09937b29c32d2fb4b624905d8d87f7c21449fcae44d2"
