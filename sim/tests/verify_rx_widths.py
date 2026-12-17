@@ -94,17 +94,24 @@ def cases(mode, narrow, previous):
 
 
 def verify(main, panel):
-    for mode in MODES:
-        for narrow in (False, True):
-            with RadioSim(main, panel) as sim:
-                check_vfo(sim, mode, narrow)
+    with RadioSim(main, panel) as sim:
+        boot = run_script(
+            sim, {"name": "boot stock radio", "step": [{"action": "boot"}]}
+        )
+        if not boot.passed:
+            raise AssertionError(f"{boot.name}: {boot.error}")
+        baseline = sim.snapshot()
+        for mode in MODES:
+            for narrow in (False, True):
+                sim.restore(baseline)
+                check_vfo(sim, mode, narrow, boot=False)
     print(f"PASS RX WIDTH: {len(MODES)} modes × 21 CAT numbers × 2 NAR settings")
 
 
-def check_vfo(sim, mode, narrow):
+def check_vfo(sim, mode, narrow, *, boot=True):
     # Neither the shared boundary nor the WDH-off fallback.
     seed = 4 if narrow else 11
-    steps = [{"action": "boot"}]
+    steps = [{"action": "boot"}] if boot else []
     if mode.name == "USB":
         # Force USB on 40 m: a USB CAT request alone would leave LSB active.
         steps.append({"action": "assert_cat", "cmd": "EX11070;", "equals": ""})

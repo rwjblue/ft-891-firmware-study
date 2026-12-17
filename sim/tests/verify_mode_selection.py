@@ -22,11 +22,21 @@ FM_SELECT = 0x20
 class ModeSelection(unittest.TestCase):
     main: bytes
     panel: bytes
+    sim: RadioSim
+    baseline: bytes
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sim = RadioSim(cls.main, cls.panel)
+        cls.addClassCleanup(cls.sim.close)
+        cls.sim.boot_to_operating()
+        cls.sim.step_ms(200)
+        if not cls.sim.dsp_summary().link_ready:
+            raise AssertionError("DSP link not ready after boot")
+        cls.baseline = cls.sim.snapshot()
 
     def setUp(self):
-        self.sim = self.enterContext(RadioSim(self.main, self.panel))
-        self.sim.boot_to_operating()
-        self.sim.step_ms(200)
+        self.sim.restore(self.baseline)
         self.assertTrue(self.sim.dsp_summary().link_ready)
 
     def set_menu(self, menu, value):
