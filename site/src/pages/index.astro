@@ -241,10 +241,20 @@ const page = {
         </div>
 
         <div class="guide-cards">
+          <article class="guide-card guide-card-accent" id="faq">
+            <span class="guide-card-tag">Common Questions</span>
+            <h3>Will it wipe my settings?</h3>
+            <p>Saved menu tweaks, memory channels, and MARS mods stay intact when flashing. See what FRAM is, what the read-only backup covers, and what changes.</p>
+            <div class="guide-card-links">
+              <a href="./faq.html">Read the FAQ →</a>
+              <a href="./faq.html#does-it-work-on-a-mars-modded-ft-891">MARS-modded radios →</a>
+            </div>
+          </article>
+
           <article class="guide-card guide-card-accent" id="recovery">
             <span class="guide-card-tag">Safety &amp; Recovery</span>
             <h3>Can I go back to stock?</h3>
-            <p>MAIN’s built-in bootloader runs even if an update fails to start, so you can reinstall Yaesu’s original firmware. Always back up FRAM first — flashing firmware won’t restore settings or alignment.</p>
+            <p>MAIN’s built-in bootloader runs even if an update fails to start, so you can reinstall Yaesu’s original firmware. Always back up your radio’s internal settings memory (FRAM) first — flashing firmware won’t restore settings or alignment.</p>
             <div class="guide-card-links">
               <a href="./recovery.html#before-changing-firmware">What to save before updating →</a>
               <a href="./recovery.html#if-programming-fails">What to do if an update stalls →</a>
@@ -278,7 +288,7 @@ const page = {
           </div>
           <div class="tools-callout-actions">
             <a href="./flash.html" class="btn btn-primary">Install Recommended →</a>
-            <a href="./flash.html#backup" class="btn btn-secondary">Back up FRAM</a>
+            <a href="./flash.html#backup" class="btn btn-secondary">Back up radio settings</a>
             <a href="./presets.html" class="btn btn-secondary">Presets</a>
             <a href="./decoder.html" class="btn btn-ghost">My Firmware</a>
           </div>

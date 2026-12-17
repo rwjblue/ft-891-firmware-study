@@ -144,13 +144,31 @@
     return `mailto:${addr}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
   }
 
+  function closeNavMenus(except) {
+    const openMenus = document.querySelectorAll?.("details.nav-menu[open]");
+    if (!openMenus) return;
+    for (const menu of openMenus) {
+      if (menu !== except) menu.removeAttribute("open");
+    }
+  }
+
   document.addEventListener("keydown", (event) => {
-    if (event?.key === " " && event?.target?.closest?.("[data-feedback-email]")) {
+    if (event?.key === "Escape") {
+      closeNavMenus();
+      return;
+    }
+    if (event?.key === " " && event?.target?.closest?.("[data-feedback-email], .nav-menu summary")) {
+      event.stopPropagation?.();
+      return;
+    }
+    if (event?.key === "Enter" && event?.target?.closest?.(".nav-menu summary, .nav-dropdown a")) {
       event.stopPropagation?.();
     }
   });
 
   document.addEventListener("click", (event) => {
+    const activeMenu = event?.target?.closest?.("details.nav-menu") || null;
+    closeNavMenus(activeMenu);
     const trigger = event?.target?.closest?.("[data-feedback-email]");
     if (!trigger) return;
     event.preventDefault?.();

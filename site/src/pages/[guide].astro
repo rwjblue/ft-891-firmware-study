@@ -10,6 +10,10 @@ export function getStaticPaths() {
 
 const { slug, title, article } = Astro.props;
 const guideMeta: Record<string, { description: string; imageAlt: string }> = {
+  faq: {
+    description: "Answers to common FT-891 Open Firmware questions: saved menu settings, memory channels, MARS-modded radios, FRAM backups, and returning to stock.",
+    imageAlt: "FT-891 Open Firmware — Frequently Asked Questions covering saved settings, MARS mods, internal memory backups, and stock rollback",
+  },
   recovery: {
     description: "Protect factory FRAM calibration, verify stock Yaesu firmware, and recover safely if an FT-891 update stalls.",
     imageAlt: "FT-891 Open Firmware — Backups, Recovery & Safe Flashing Guide with FRAM memory map and PGM switch reference",

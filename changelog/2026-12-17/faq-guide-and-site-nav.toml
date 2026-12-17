@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Added an FAQ guide covering saved menu settings, memory channels, MARS-modded radios, plain-English internal settings memory (FRAM) explanations, read-only backups vs. restore, and returning to stock; surfaced a collapsible pre-flash summary on Install; and tightened top-level navigation to Features, Install, Tools (My Firmware, Presets), Guides (FAQ, Recovery, How the radio works, How we studied it), and Live Simulator."
+mods = []
+links = ["https://ft891.n1rwj.com/faq.html"]

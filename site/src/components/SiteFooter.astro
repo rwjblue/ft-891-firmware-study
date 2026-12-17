@@ -62,6 +62,8 @@ const { guide, variant = "default" } = Astro.props;
       </div>
       <div class="footer-links">
         {links.map(({ slug, label }) => <a href={`./${slug}.html`}>{label}</a>)}
+        <a href="./faq.html">FAQ</a>
+        <a href="./recovery.html">Recovery</a>
         <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo ↗</a>
         <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo ↗</a>
         {variant === "default" && <a href="https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist" target="_blank" rel="noopener">Mod Wishlist ↗</a>}

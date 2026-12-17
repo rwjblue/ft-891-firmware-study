@@ -5,6 +5,7 @@ import MarkdownIt from "markdown-it";
 const repo = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/";
 const site = "https://ft891.n1rwj.com/";
 export const guides: Readonly<Record<string, string>> = {
+  faq: "FAQ",
   recovery: "Recovery",
   "how-the-radio-works": "How the radio works",
   "how-we-studied-it": "How we studied it",

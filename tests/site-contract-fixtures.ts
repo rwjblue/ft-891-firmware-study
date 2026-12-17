@@ -60,7 +60,7 @@ export const driftCases: Changes = [
   ["flash.html", 'aria-describedby="skip-cat-help"', 'aria-describedby="missing"', /aria-describedby/],
   ["recovery.html", 'id="if-programming-fails"', 'id="lost"', /if-programming-fails/],
   ["index.html", "./recovery.html", "./lost.html", /bad local target/],
-  ["simulator.html", "./index.html#ecosystem", "./index.html#missing", /bad anchor/],
+  ["flash.html", "./recovery.html#if-programming-fails", "./recovery.html#missing", /bad anchor/],
   ["simulator.html", 'poster="./demo-walkthrough-poster.jpg"', 'poster="./missing.jpg"', /bad local target/],
   ["index.html", "./flash.html#backup", "./flash.html#unknown", /bad anchor/],
   ["index.html", 'https://n1rwj.com"', '#ecosystem"', /N1RWJ nav badge/],
