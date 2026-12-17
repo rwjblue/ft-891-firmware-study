@@ -11,7 +11,7 @@ function isFile(path: string) {
 
 function commands(text: string) {
   // Python's \w includes Unicode letters and numbers. The spaces here are literal.
-  return unicode16Boundaries(text).matchAll(/mise ((?:-E [\p{L}\p{N}_-]+ )*)run ([\p{L}\p{N}_-]+)( -- )?/gu);
+  return unicode16Boundaries(text).matchAll(/mise ((?:-E [\p{L}\p{N}_-]+ )*)run ([\p{L}\p{N}_-]+(?::[\p{L}\p{N}_-]+)*)( -- )?/gu);
 }
 
 function checkCommands(page: string) {
@@ -20,7 +20,7 @@ function checkCommands(page: string) {
     for (const [, env] of envs.matchAll(/-E ([^ ]+)/g)) {
       assert.ok(isFile(`mise.${env}.toml`), env);
     }
-    assert.ok(isFile(`mise/tasks/${task}`), invocation);
+    assert.ok(isFile(`mise/tasks/${task.replaceAll(":", "/")}`), invocation);
     assert.equal(separator, undefined, `Pass flags directly: ${invocation}`);
   }
 }
@@ -31,6 +31,11 @@ test("Unicode 16 word boundaries end task names without adding command spaces", 
     ["", "missing", undefined], ["", "check", undefined], ["-E é ", "試_Ⅲ", " -- "],
   ]);
   assert.deepEqual([...commands("mise -E h8\u088f run check; mise run \u088fcheck")], []);
+});
+
+test("namespaced mise tasks are recognized with their full names and separators", () => {
+  assert.deepEqual([...commands("mise run publication:status --json; mise run publication:status -- --json")]
+    .map(match => match.slice(1)), [["", "publication:status", undefined], ["", "publication:status", " -- "]]);
 });
 
 test("documented mise commands use existing environments and tasks and pass flags directly", async t => {

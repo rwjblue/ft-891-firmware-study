@@ -42,6 +42,32 @@ until the deployed site works. A website change is not approval to test on a rad
 
 ## 3. Update this study
 
+### Inspect publication status
+
+After `mise run setup`, run `mise run publication:status` with authenticated
+`gh` access to GitHub. Use `--json` for the versioned, machine-readable report.
+This reads canonical GitHub `main`, not the local branch, and does not change
+files, refs or PRs. It reports the frozen distribution and coupled patch source
+and notes pins, then open distribution PRs in their verified order. Multiple
+layers must form one native GitHub stack, with each layer verified against its
+immediate base. A standalone PR can target `main` directly.
+
+Each pending PR shows its own earliest age-based date (creation plus 168 hours),
+any `publication-hold` label and lower PRs it waits for, including holds below
+it. Age alone never authorizes a merge; this report does not check eligibility,
+reviews or CI. A study-only distribution can keep the same patch pin. A pin
+change without a distribution can also be legitimate, but requires separate
+coordination rather than being treated as an ordinary distribution layer.
+
+Outstanding commits are the merged upstream range after the verified pending
+tip's pin, or after the published pin when no publication is pending. They
+still need integration and publication review; the range is not a shippable
+batch. Competing or unverifiable chains and incomplete reads produce blockers,
+leave the outstanding range unknown and exit nonzero (still printing JSON with
+`--json`). A reported hold or dependency alone does not change the exit code.
+
+### Prepare an explicitly requested batch
+
 1. From a clean study branch based on current `origin/main`, run `mise run setup`
    and make sure `gh` can query the study's open PRs. The batch needs network
    access and the public patch compiler's mise H8 environment; it needs no local

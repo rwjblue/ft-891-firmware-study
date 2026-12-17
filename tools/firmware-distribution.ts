@@ -102,13 +102,17 @@ function isDigest(value: string) {
   return /^[0-9a-f]{64}$/.test(value) && value !== "0".repeat(64);
 }
 
-export function readDistribution(path: string | URL): DistributionSnapshot {
-  const { snapshotSha256, ...body } = JSON.parse(readFileSync(path, "utf8")) as DistributionSnapshot;
+export function parseDistributionSnapshot(text: string, source: string | URL): DistributionSnapshot {
+  const { snapshotSha256, ...body } = JSON.parse(text) as DistributionSnapshot;
   if (body.schemaVersion !== 1 || !Number.isSafeInteger(body.revision) || body.revision < 1 ||
       body.firmwareSha256 !== digest(body.firmware) || snapshotSha256 !== digest(body)) {
-    throw new Error(`${path}: invalid distribution snapshot`);
+    throw new Error(`${source}: invalid distribution snapshot`);
   }
   return { ...body, snapshotSha256 };
+}
+
+export function readDistribution(path: string | URL): DistributionSnapshot {
+  return parseDistributionSnapshot(readFileSync(path, "utf8"), path);
 }
 
 interface PatchDocument {
@@ -273,7 +277,7 @@ function sameMembers(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && [...a].sort().every((item, i) => item === sorted[i]);
 }
 
-function latestRevision(names: string[]): number {
+export function latestDistributionRevision(names: string[]): number {
   const revisions = names.map(name => {
     const revision = Number(name.slice(0, -5));
     if (!/^[1-9][0-9]*\.json$/.test(name) || !Number.isSafeInteger(revision)) {
@@ -295,7 +299,7 @@ function readNumberedDistribution(directory: string, revision: number) {
 
 export function readDistributionHistory(repository = root) {
   const directory = join(repository, historyPath);
-  const latest = latestRevision(distributionFiles(directory));
+  const latest = latestDistributionRevision(distributionFiles(directory));
   if (!latest) throw new Error(`${directory}: missing published firmware distribution history`);
   return Array.from({ length: latest }, (_, i) => readNumberedDistribution(directory, i + 1));
 }
@@ -347,7 +351,7 @@ export async function checkDistributionPublication(
   const prefix = `${historyPath}/`;
   const target = commit(base);
   const published = new Set(paths(git("ls-tree", "-r", "--name-only", "-z", target, "--", historyPath)));
-  const latest = latestRevision([...published].map(path => path.slice(prefix.length)));
+  const latest = latestDistributionRevision([...published].map(path => path.slice(prefix.length)));
   if (!latest) throw new Error("Target branch is missing published firmware distribution history");
 
   if (prHead !== undefined) {
@@ -364,7 +368,7 @@ export async function checkDistributionPublication(
   if (edited) throw new Error(`Published distribution is immutable: ${edited}`);
 
   const directory = join(repository, historyPath);
-  const current = latestRevision(distributionFiles(directory));
+  const current = latestDistributionRevision(distributionFiles(directory));
   if (current > latest + 1) throw new Error(`Append at most one distribution per firmware publication (expected ${latest + 1})`);
   checkV2DistributionCapacity(current);
   const previous = readNumberedDistribution(directory, latest);
@@ -424,7 +428,7 @@ async function main() {
     return;
   }
   if (prHead !== undefined) throw new Error("--pr-head requires --check-base");
-  const latest = latestRevision(distributionFiles(history));
+  const latest = latestDistributionRevision(distributionFiles(history));
   const previous = latest ? readNumberedDistribution(history, latest) : undefined;
   const next = await generateDistribution(latest + 1, await loadDistributionInputs(), previous);
   if (previous?.firmwareSha256 === next.firmwareSha256) {

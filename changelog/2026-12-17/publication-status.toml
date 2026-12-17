@@ -1,0 +1,3 @@
+section = "Added"
+audience = "developer"
+summary = "Use mise run publication:status to inspect the published distribution, pending publication PRs and their holds, and upstream patch commits still to review without changing files or GitHub state."
