@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -275,6 +275,81 @@ class ScriptSimTests(unittest.TestCase):
             payload = json.loads(buf.getvalue())
             self.assertTrue(payload["passed"])
             self.assertEqual(payload["scripts"][0]["name"], "cli smoke")
+
+    def test_multi_script_reuses_cold_boot_snapshot_safely(self) -> None:
+        main_img, panel_img = _build_synthetic_pair()
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            mp = td / "main.bin"
+            pp = td / "panel.bin"
+            mp.write_bytes(main_img)
+            pp.write_bytes(panel_img)
+
+            # Script 1: read-only snapshot_dsp before boot, then mutate FC-50, then power_cycle + real reboot
+            s1 = td / "s1.sim.toml"
+            s1.write_text(
+                'name = "first"\n'
+                '[[step]]\naction = "snapshot_dsp"\nname = "cold"\n'
+                '[[step]]\naction = "boot"\ntimeout_ms = 200\npoll_ms = 10\n'
+                '[[step]]\naction = "set_fc50"\nattached = true\nwait_ms = 5\n'
+                '[[step]]\naction = "power_cycle"\n'
+                '[[step]]\naction = "boot"\ntimeout_ms = 200\npoll_ms = 10\n',
+                encoding="utf-8",
+            )
+            # Script 2: cold boot with same params -> should reuse cached snapshot and not see s1's FC-50
+            s2 = td / "s2.sim.toml"
+            s2.write_text(
+                'name = "second"\n'
+                '[[step]]\naction = "snapshot_dsp"\nname = "cold"\n'
+                '[[step]]\naction = "boot"\ntimeout_ms = 200\npoll_ms = 10\n'
+                '[[step]]\naction = "assert_fc50"\nattached = false\n'
+                '[[step]]\naction = "assert_cat"\ncmd = "A;"\nstartswith = "B"\n',
+                encoding="utf-8",
+            )
+            # Script 3: mutating action before boot -> must not reuse cached cold boot
+            s3 = td / "s3.sim.toml"
+            s3.write_text(
+                'name = "pre_boot_mutated"\n'
+                '[[step]]\naction = "set_fc50"\nattached = true\n'
+                '[[step]]\naction = "boot"\ntimeout_ms = 200\npoll_ms = 10\n'
+                '[[step]]\naction = "assert_fc50"\nattached = true\n',
+                encoding="utf-8",
+            )
+
+            boot_calls = 0
+            real_boot = RadioSim.boot_to_operating
+
+            def counted_boot(self_sim, *args, **kwargs):
+                nonlocal boot_calls
+                boot_calls += 1
+                return real_boot(self_sim, *args, **kwargs)
+
+            buf = io.StringIO()
+            with (
+                patch.object(RadioSim, "boot_to_operating", counted_boot),
+                redirect_stdout(buf),
+            ):
+                rc = main(
+                    [
+                        "--main",
+                        str(mp),
+                        "--panel",
+                        str(pp),
+                        "--script",
+                        str(s1),
+                        "--script",
+                        str(s2),
+                        "--script",
+                        str(s3),
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            payload = json.loads(buf.getvalue())
+            self.assertTrue(payload["passed"], payload)
+            # 3 real boots: s1 cold boot + s1 post-power_cycle boot + s3 pre-boot-mutated boot.
+            # s2 reuses the cached cold boot snapshot instead of calling boot_to_operating().
+            self.assertEqual(boot_calls, 3)
 
 
 if __name__ == "__main__":

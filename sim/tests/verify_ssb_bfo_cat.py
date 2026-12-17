@@ -20,10 +20,23 @@ SSB_BFO_MASK = 0x03
 class SsbBfoCat(unittest.TestCase):
     main: bytes
     panel: bytes
+    sim: RadioSim
+    baseline: bytes
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sim = RadioSim(cls.main, cls.panel)
+        cls.addClassCleanup(cls.sim.close)
+        cls.sim.boot_to_operating()
+        cls.sim.step_ms(500)
+        if cls.sim.cat("AI;") != "AI0;":
+            raise AssertionError("expected AI0; after boot")
+        if cls.sim.cat("TX;") != "TX0;":
+            raise AssertionError("expected TX0; after boot")
+        cls.baseline = cls.sim.snapshot()
 
     def setUp(self):
-        self.sim = self.enterContext(RadioSim(self.main, self.panel))
-        self.boot_idle_rx()
+        self.sim.restore(self.baseline)
 
     def boot_idle_rx(self):
         self.sim.boot_to_operating()

@@ -23,11 +23,19 @@ FREQ_B = 0x1654 + 3 * 0x5A + 0x4A
 class QmbFram(unittest.TestCase):
     main: bytes
     panel: bytes
+    sim: RadioSim
+    baseline: bytes
+
+    @classmethod
+    def setUpClass(cls):
+        cls.sim = RadioSim(cls.main, cls.panel)
+        cls.addClassCleanup(cls.sim.close)
+        cls.sim.boot_to_operating()
+        cls.sim.step_ms(500)
+        cls.baseline = cls.sim.snapshot()
 
     def setUp(self):
-        self.sim = self.enterContext(RadioSim(self.main, self.panel))
-        self.sim.boot_to_operating()
-        self.sim.step_ms(500)
+        self.sim.restore(self.baseline)
 
     def assert_cursor(self, active, packed):
         pair = bytes([active, packed])

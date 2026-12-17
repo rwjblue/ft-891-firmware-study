@@ -232,7 +232,33 @@ def load_script(path: Path) -> dict[str, Any]:
     return data
 
 
-def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
+_READ_ONLY_ACTIONS = frozenset(
+    {
+        "snapshot_dsp",
+        "snapshot_lcd",
+        "save_fram",
+        "assert_dsp_commands",
+        "assert_main_ram",
+        "assert_panel_ram",
+        "assert_fram",
+        "assert_dsp",
+        "assert_leds",
+        "assert_wdt",
+        "assert_fc50",
+        "assert_atas",
+        "assert_lcd_region",
+        "assert_lcd_changed",
+        "assert_lcd_unchanged",
+    }
+)
+
+
+def run_script(
+    sim: RadioSim,
+    script: Mapping[str, Any],
+    *,
+    boot_cache: dict[tuple[int, int], tuple[bytes, int]] | None = None,
+) -> ScriptResult:
     """Run a parsed `.sim.toml` script dict against an already-initialized RadioSim."""
     name = str(script.get("name", "unnamed"))
     steps = script.get("step")
@@ -252,6 +278,8 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
         "tx_comp": 0x00,
     }
     records: list[StepRecord] = []
+    # Only cache/reuse cold boots before any state-mutating action has run.
+    cold_unmutated = boot_cache is not None and sim.status().sim_ms == 0
 
     try:
         for idx, raw_step in enumerate(steps):
@@ -269,7 +297,17 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
                     raise ValueError(f"{where}: timeout_ms must be >= 0")
                 if poll <= 0:
                     raise ValueError(f"{where}: poll_ms must be > 0")
-                elapsed = sim.boot_to_operating(timeout_ms=timeout, poll_ms=poll)
+                cache_key = (timeout, poll)
+                cached = (
+                    boot_cache.get(cache_key)
+                    if cold_unmutated and boot_cache is not None
+                    else None
+                )
+                if cached is not None:
+                    snapshot, elapsed = cached
+                    sim.restore(snapshot)
+                else:
+                    elapsed = sim.boot_to_operating(timeout_ms=timeout, poll_ms=poll)
                 dsp = sim.dsp_summary()
                 st = sim.status()
                 tx_seq = sim.read_main_ram(0xFF23FC)
@@ -280,6 +318,9 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
                         f"lcd_write_count={st.lcd_write_count}, "
                         f"tx_rx_seq_state={tx_seq})"
                     )
+                if cached is None and cold_unmutated and boot_cache is not None:
+                    boot_cache[cache_key] = (sim.snapshot(), elapsed)
+                cold_unmutated = False
                 detail = f"booted in {elapsed} ms"
             elif action == "step_ms":
                 ms = _require_int(raw_step, "ms", where)
@@ -792,6 +833,9 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
             else:
                 raise ValueError(f"{where}: unknown script action {action!r}")
 
+            if action != "boot" and action not in _READ_ONLY_ACTIONS:
+                cold_unmutated = False
+
             records.append(
                 StepRecord(
                     index=idx,
@@ -871,10 +915,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     results: list[ScriptResult] = []
-    for script_path in args.script:
-        script_data = load_script(script_path)
+    if len(args.script) == 1:
+        script_data = load_script(args.script[0])
         with RadioSim(main_img, panel_img) as sim:
             results.append(run_script(sim, script_data))
+    else:
+        boot_cache: dict[tuple[int, int], tuple[bytes, int]] = {}
+        with RadioSim(main_img, panel_img) as sim:
+            cold_baseline = sim.snapshot()
+            for idx, script_path in enumerate(args.script):
+                script_data = load_script(script_path)
+                if idx > 0:
+                    sim.restore(cold_baseline)
+                results.append(run_script(sim, script_data, boot_cache=boot_cache))
 
     all_passed = all(r.passed for r in results)
     if args.json:
