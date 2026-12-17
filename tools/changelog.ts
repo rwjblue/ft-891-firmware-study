@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { readDistributionHistory } from "./firmware-distribution.ts";
 import { parseToml } from "./toml.ts";
 
@@ -15,7 +15,10 @@ export interface Fragment {
 }
 
 export function readText(path: string): string {
-  const bytes = readFileSync(path);
+  return decodeChangelogText(path, readFileSync(path));
+}
+
+export function decodeChangelogText(path: string, bytes: Uint8Array): string {
   try {
     const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     return text.replace(/\r\n?/g, "\n");
@@ -79,16 +82,27 @@ function httpsLink(url: string): boolean {
   return /^https:\/\/[^/<>]+\/[^<>]+$/.test(url) && !/[\p{White_Space}\x1c-\x1f]/u.test(url);
 }
 
-function readNote(path: string, date: string, tagIds: ReadonlySet<string>,
-  hasDistribution: (revision: number) => boolean): Fragment {
-  if (!lstatSync(path).isFile() || !/^[a-z0-9]+(?:-[a-z0-9]+)*\.toml$/.test(basename(path))) {
+function validateDate(day: string) {
+  const date = basename(day);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`${day}: expected a YYYY-MM-DD directory`);
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (date.startsWith("0000") || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    throw new Error(`${day}: invalid calendar date`);
+  }
+  return date;
+}
+
+export function parseFragment(path: string, text: string, {
+  tagIds, hasDistribution,
+}: { tagIds?: ReadonlySet<string>; hasDistribution?: (revision: number) => boolean } = {}): Fragment {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*\.toml$/.test(basename(path))) {
     throw new Error(`${path}: expected a lowercase descriptive-slug.toml file`);
   }
-  const text = readText(path);
+  const date = validateDate(dirname(path));
   try {
     const note = parseToml(text);
     validateNote(note, tagIds);
-    if (note.distributionRevision !== undefined && !hasDistribution(note.distributionRevision)) {
+    if (note.distributionRevision !== undefined && !hasDistribution?.(note.distributionRevision)) {
       throw new Error(`unknown firmware distribution revision ${note.distributionRevision}`);
     }
     // Preserve TOML field order in the Decoder's serialized index.
@@ -99,7 +113,7 @@ function readNote(path: string, date: string, tagIds: ReadonlySet<string>,
 }
 
 function validateNote(
-  note: Record<string, unknown>, tagIds: ReadonlySet<string>,
+  note: Record<string, unknown>, tagIds?: ReadonlySet<string>,
 ): asserts note is Omit<Fragment, "date"> {
   const extra = Object.keys(note).filter(key =>
     !["section", "audience", "summary", "mods", "links", "distributionRevision"].includes(key));
@@ -118,7 +132,7 @@ function validateNote(
   if (new Set(mods).size !== mods.length || (mods.includes("*") && mods.length !== 1)) {
     throw new Error('mods must be distinct and "*" must stand alone');
   }
-  const unknown = mods.filter(id => id !== "*" && !tagIds.has(id));
+  const unknown = mods.filter(id => id !== "*" && !(tagIds ? tagIds.has(id) : /^[a-z0-9_-]+$/.test(id)));
   if (unknown.length) throw new Error(`unknown mod IDs: ['${unknown.sort().join("', '")}']`);
   if (distributionRevision !== undefined) {
     if (audience !== "operator" || mods.length === 0) {
@@ -146,15 +160,12 @@ export function readFragments(root: string, tagIds: ReadonlySet<string>): Fragme
   const notes: Fragment[] = [];
   for (const date of readdirSync(directory).sort().reverse()) {
     const day = join(directory, date);
-    if (!lstatSync(day).isDirectory() || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      throw new Error(`${day}: expected a YYYY-MM-DD directory`);
-    }
-    const parsed = new Date(`${date}T00:00:00Z`);
-    if (date.startsWith("0000") || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
-      throw new Error(`${day}: invalid calendar date`);
-    }
+    if (!lstatSync(day).isDirectory()) throw new Error(`${day}: expected a YYYY-MM-DD directory`);
+    validateDate(day);
     for (const filename of readdirSync(day).sort()) {
-      notes.push(readNote(join(day, filename), date, tagIds, hasDistribution));
+      const path = join(day, filename);
+      if (!lstatSync(path).isFile()) throw new Error(`${path}: expected a lowercase descriptive-slug.toml file`);
+      notes.push(parseFragment(path, readText(path), { tagIds, hasDistribution }));
     }
   }
   return notes;

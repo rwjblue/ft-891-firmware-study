@@ -80,6 +80,7 @@ const rootOnly = [
   "dsp/core-result.test.ts", "dsp/uart-commands.test.ts", "dsp/uart-interrupts.test.ts", "dsp/uart-startup.test.ts",
   "dsp/epwm-compare.test.ts",
   "dsp/rts-tangent.test.ts",
+  "publication-copy.test.ts",
 ];
 await init();
 const [imports] = parse(readFileSync(import.meta.filename, "utf8"));
