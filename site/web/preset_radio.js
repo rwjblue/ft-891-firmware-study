@@ -29,13 +29,16 @@ export function copyConfiguration(current) {
   return configuration;
 }
 
-const unsupported = "No usable FK v1 button layout right now. Check idle receive and TX Watch. Stock and older builds can’t connect; you can still edit offline.";
+const unsupported = "No compatible button layout. Button assignments require modified firmware with FK v1.";
 const invalid = () => new Error("Unexpected or malformed FK reply.");
 class Rejected extends Error {}
 
 async function fk(cat, command) {
   const frame = await cat.request(`FK01${command};`);
-  if (frame === "?;") throw new Error(command === "C,00" ? unsupported : "CAT rejected the request (?;).");
+  if (frame === "?;") {
+    if (command === "C,00") return null; // Stock CAT has no FK extension.
+    throw new Error("CAT rejected the request (?;).");
+  }
   if (!frame.startsWith("FK01")) throw invalid();
   if (frame === "FK01E,SAVE;") throw new Error("Radio could not confirm the save.");
   if (/^FK01E,(VERSION|FORMAT|RESOURCE|SLOT|CURSOR|VALUE|BUSY);$/.test(frame)) {
@@ -49,6 +52,7 @@ async function discover(cat) {
   for (let index = 0; index <= 99; index++) {
     const cursor = String(index).padStart(2, "0");
     const reply = await fk(cat, `C,${cursor}`);
+    if (reply === null) return [];
     if (reply === `C,${cursor},END`) {
       const available = destinations.filter(({ resource, bit }) => masks.get(resource) & (1 << bit));
       const conflict = layoutConflict(available);
@@ -84,12 +88,6 @@ function checkListing(rows, value, allowed) {
   }
 }
 
-async function idle(cat) {
-  // FK v1 requires AI off. Never toggle it, even temporarily.
-  if (await cat.request("AI;") !== "AI0;") throw new Error("Expected AI0. Turn off Auto Information and close other CAT clients first.");
-  if (await cat.request("TX;") !== "TX0;") throw new Error("Return to idle receive with TX Watch off.");
-}
-
 async function readSlot(cat, id) {
   const reply = await fk(cat, `R,${id}`);
   const prefix = `V,${id},`;
@@ -123,20 +121,11 @@ export class PresetRadio {
     return Boolean(this.cat.stopped);
   }
 
-  async run(action) {
-    if (this.busy) throw new Error("CAT request in progress.");
-    this.busy = true;
-    this.plan = null;
-    try {
-      const result = await action();
-      if (this.cat.stopped) throw this.cat.stopped;
-      return result;
-    } catch (error) {
-      await this.close();
-      throw error;
-    } finally {
-      this.busy = false;
-    }
+  run(action) {
+    return this.cat.run(() => {
+      this.plan = null;
+      return action();
+    });
   }
 
   close() {
@@ -146,27 +135,25 @@ export class PresetRadio {
     return this.cat.close();
   }
 
-  async snapshot() {
+  async #snapshot() {
     const current = {};
     for (const { id } of this.available) current[id] = await readSlot(this.cat, id);
     return current;
   }
 
-  connect(baudRate, keys = destinations) {
+  async connect(baudRate, keys = destinations) {
+    await this.cat.connect(baudRate);
     return this.run(async () => {
-      await this.cat.open(baudRate);
-      await idle(this.cat);
-      if (await this.cat.request("ID;") !== "ID0650;") throw new Error("Expected an FT-891 on the Enhanced USB CAT port.");
       this.available = (await discover(this.cat)).filter(key => keys.includes(key));
-      if (!this.available.length) throw new Error(unsupported);
-      return this.snapshot();
+      return this.available.length ? this.#snapshot() : null;
     });
   }
 
-  read() {
+  async read() {
+    if (!this.available?.length) throw new Error(unsupported);
     return this.run(async () => {
-      await idle(this.cat);
-      return this.snapshot();
+      await this.cat.requireIdleReceive();
+      return this.#snapshot();
     });
   }
 
@@ -177,7 +164,7 @@ export class PresetRadio {
   async browse(destination) {
     if (!this.available?.includes(destination)) throw new Error("Unavailable destination.");
     await this.run(async () => {
-      await idle(this.cat);
+      await this.cat.requireIdleReceive();
       const rows = await listActions(this.cat, destination.id);
       for (const [value, allowed] of this.#probes.get(destination) ?? []) checkListing(rows, value, allowed);
       this.#listings.set(destination, rows);
@@ -189,6 +176,7 @@ export class PresetRadio {
   async preview(preset, baseline) {
     this.invalidate();
     const revision = this.revision;
+    if (!this.available?.length) throw new Error(unsupported);
     const { configuration } = readPreset(new TextEncoder().encode(JSON.stringify(preset)));
     const requested = assigned(configuration);
     const missing = requested.filter(key => !this.available.includes(key));
@@ -199,11 +187,11 @@ export class PresetRadio {
     const desired = Object.fromEntries(requested.map(({ id, bank, slot }) => [id, wire(configuration[bank][slot])]));
     const before = baseline === undefined ? undefined : { ...baseline };
     const result = await this.run(async () => {
-      await idle(this.cat);
+      await this.cat.requireIdleReceive();
       let current;
       let targets = requested;
       if (before) {
-        current = await this.snapshot();
+        current = await this.#snapshot();
         targets = requested.filter(({ id }) => desired[id] !== current[id]);
         const conflicts = targets.filter(({ id }) => before[id] !== current[id]);
         if (conflicts.length) {
@@ -232,7 +220,7 @@ export class PresetRadio {
         // A matching denial invalidates the preview, not the serial session.
         if (!allowed) return { denial: `${label} can’t accept ${desired[id]}. No writes sent.` };
       }
-      current ??= await this.snapshot();
+      current ??= await this.#snapshot();
       const changed = Object.keys(desired).filter(id => desired[id] !== current[id]).sort();
       return { current, desired, changed };
     });
@@ -251,7 +239,7 @@ export class PresetRadio {
     const current = { ...plan.current };
     try {
       await this.run(async () => {
-        await idle(this.cat);
+        await this.cat.requireIdleReceive();
         // Check every requested key before the first write. Check its target
         // last, then recheck each subsequent target immediately before saving.
         const check = async id => {

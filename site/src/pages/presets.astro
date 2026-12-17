@@ -32,14 +32,14 @@ const page = {
           </div>
         </div>
         <div id="usb-options" hidden>
-          <p>Requires modified firmware. The editor reads shortcuts, not menu values. USB writes tested with simulated radios only.</p>
+          <p>Stock and modified FT-891s can connect for <a href="#menu-settings">read-only Menu settings</a>. Reading or changing button shortcuts requires compatible modified firmware. USB behavior tested with simulated radios only.</p>
           <p class="small">Use normal idle receive (PGM right), TX Watch and Auto Information off. Close other CAT apps, match Menu 05-06 and choose the <strong>Enhanced USB CAT</strong> port. Don’t transmit or use the panel while connected. If you turned Auto Information off, restore it after disconnecting.</p>
           <div class="preset-row">
             <label for="radio-baud">CAT baud rate</label>
             <select id="radio-baud" class="flash-select" disabled>
               <option selected>38400</option><option>19200</option><option>9600</option><option>4800</option>
             </select>
-            <button class="btn btn-secondary" id="radio-connect" disabled>Connect &amp; read</button>
+            <button class="btn btn-secondary" id="radio-connect" disabled>Connect</button>
           </div>
         </div>
         <p id="radio-status" role="status" tabindex="-1"></p>
@@ -99,7 +99,19 @@ const page = {
           <button class="btn btn-secondary" id="preset-import">Import JSON…</button>
           <input type="file" id="preset-file" accept=".json,application/json" hidden />
         </div>
-        <div class="preset-row small"><a href="#preset-backup">Import from a backup</a><a href="#panel-steps">Front-panel instructions</a></div>
+        <div class="preset-row small"><a href="#menu-settings">Menu settings</a><a href="#preset-backup">Import from a backup</a><a href="#panel-steps">Front-panel instructions</a></div>
+      </section>
+      <section class="panel flash-section" id="menu-settings" aria-labelledby="menu-title">
+        <h2 id="menu-title">Menu settings</h2>
+        <p>Search the FT-891 menu offline. <a href="#preset-radio">Connect over USB</a> to read individual verified settings on stock or modified firmware. Nothing here changes the radio.</p>
+        <p class="small muted">Reads were checked in simulation on stock MAIN 01-10. Values aren’t saved or included in button presets.</p>
+        <div class="preset-row">
+          <label for="menu-filter">Find a menu setting</label>
+          <input type="search" id="menu-filter" class="flash-text-input" placeholder="Try 16-03, keyer, or CW power…" autocomplete="off" />
+          <span id="menu-count" class="small" role="status"></span>
+        </div>
+        <p id="menu-status" role="status" tabindex="-1"></p>
+        <ul id="menu-results" aria-label="Matching menu settings" tabindex="0"></ul>
       </section>
       <dialog id="shortcut-picker" aria-labelledby="layout-label">
         <div class="preset-row spread">

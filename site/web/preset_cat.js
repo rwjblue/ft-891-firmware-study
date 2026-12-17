@@ -1,14 +1,64 @@
+import { decodeMenuReply, menuRegistry } from "./preset_menu_registry.js";
 import { acquireRadioLock } from "./radio_lock.js";
 
-// Unlike the read-only backup transport, FK must never clear or queue input.
+// Unlike the backup transport, this session must never clear or queue input.
 // Accept one bounded reply, including while the serial write is completing.
 export class PresetCat {
+  #ready = false;
+  #busy = false;
+
   constructor(onFailure, timeoutMs = 1200) {
     this.onFailure = onFailure;
     this.timeoutMs = timeoutMs;
   }
 
-  async open(baudRate) {
+  async connect(baudRate) {
+    if (this.started) throw new Error("Use a new CAT session to reconnect.");
+    this.started = true;
+    return this.run(async () => {
+      await this.#open(baudRate);
+      await this.requireIdleReceive();
+      if (await this.request("ID;") !== "ID0650;") throw new Error("Expected an FT-891 on the Enhanced USB CAT port.");
+      this.#ready = true;
+    });
+  }
+
+  async run(action) {
+    if (this.stopped) throw this.stopped;
+    if (this.#busy) throw new Error("CAT request in progress.");
+    this.#busy = true;
+    try {
+      const result = await action();
+      if (this.stopped) throw this.stopped;
+      return result;
+    } catch (error) {
+      await this.close();
+      throw error;
+    } finally {
+      this.#busy = false;
+    }
+  }
+
+  async readMenu(id) {
+    if (typeof id !== "string" || !/^\d{2}-\d{2}$/.test(id)) throw new Error("Invalid menu number.");
+    const row = menuRegistry[id];
+    const command = `EX${id.replace("-", "")};`;
+    // Enforce the read-only wire form even if registry metadata changes.
+    if (row?.status !== "read-candidate" || row.read?.command !== command) throw new Error("Menu is not verified for CAT reads.");
+    if (!this.#ready) throw new Error("Connect to an FT-891 before reading menu settings.");
+    return this.run(async () => {
+      await this.requireIdleReceive();
+      return decodeMenuReply(id, await this.request(command));
+    });
+  }
+
+  async requireIdleReceive() {
+    // Read Auto Information without toggling it, even temporarily.
+    if (await this.request("AI;") !== "AI0;") throw new Error("Expected AI0. Turn off Auto Information and close other CAT clients first.");
+    if (await this.request("TX;") !== "TX0;") throw new Error("Return to idle receive with TX Watch off.");
+  }
+
+  async #open(baudRate) {
     const release = await acquireRadioLock();
     if (this.stopped) {
       release();
@@ -66,7 +116,7 @@ export class PresetCat {
 
   async request(command) {
     if (this.stopped) throw this.stopped;
-    if (this.pending || command.length > 46) throw new Error("Invalid CAT request.");
+    if (!this.writer || this.pending || command.length > 46) throw new Error("Invalid CAT request.");
     const { promise, resolve } = Promise.withResolvers();
     const deadline = performance.now() + this.timeoutMs;
     const timeout = new Error("CAT timed out. Check the Enhanced port and Menu 05-06 baud rate.");
@@ -89,6 +139,7 @@ export class PresetCat {
 
   close(reason = new Error("Disconnected.")) {
     if (!this.stopped) {
+      this.#ready = false;
       this.stopped = reason;
       this.pending?.reject(reason);
       this.closing = this.cleanup();

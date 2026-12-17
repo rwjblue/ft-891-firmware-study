@@ -33,6 +33,8 @@
   const page = () => $("preset-panel").querySelector('.preset-panel-pages:not([hidden]) [aria-current="true"]')?.textContent;
   const previewed = () => cells().filter(button => button.hasAttribute("data-preview")).map(button => button.value).join();
   const canBrowse = () => Boolean($("picker-category").querySelector('[value="browse"]'));
+  const menuRow = id => $("menu-results").querySelector(`[data-menu-id="${id}"]`);
+  const menuRead = id => menuRow(id)?.querySelector("button");
   const assign = (id, value) => {
     cell(id).click();
     check($("shortcut-picker").open && choice(value), "available: " + value);
@@ -160,8 +162,18 @@
   };
   const connected = async width => {
     await open(width);
+    check($("menu-results").children.length === 159 && [...$("menu-results").querySelectorAll("button")].every(button => button.disabled),
+      "menu catalog and offline reads disabled");
+    set("menu-filter", "sideband");
+    check(menuRow("11-07") && !menuRow("04-01") && frame.contentDocument.documentElement.scrollWidth <= width, "menu search by meaning fits");
+    set("menu-filter", "17-01");
+    check($("menu-count").textContent === "1 match" && menuRow("17-01").textContent.includes("Excluded") && !menuRead("17-01"),
+      "destructive menu reference only");
+    set("menu-filter", "1603");
+    check($("menu-count").textContent === "1 match" && menuRead("16-03").disabled, "menu search by number");
     if (!("serial" in win().navigator)) {
-      check($("radio-connect").disabled && $("radio-setup").hidden && $("connect-intro").textContent.includes("Web Serial"), "offline fallback");
+      check($("radio-connect").disabled && $("radio-setup").hidden && $("usb-controls").hidden &&
+        $("radio-connected").hidden && $("connect-intro").textContent.includes("Web Serial"), "offline fallback");
       return;
     }
     const until = async (test, label) => {
@@ -182,11 +194,12 @@
     let mixed = false, deny = false, edit = false, interrupt = false;
     const mods = ["PAGE:MODS,Y,001", "TOOL:QTUNE,Y,002", "TOOL:SWEEP,Y,003", "TOOL:PROFL,N,004", "TOOL:PLOT,N,005", "TOOL:NEW,Y,006", "END"];
     const writes = () => commands.filter(cmd => cmd.startsWith("FK01W"));
-    let closed = false, requests = 0, supported = true, uncertain = false;
+    let closed = false, requests = 0, stock = false, invalid = false, uncertain = false, port;
+    let menuReply = "EX1603050;";
     const requestPort = async () => {
       requests++;
       let input;
-      return Object.assign(new EventTarget(), {
+      return port = Object.assign(new EventTarget(), {
         async open(options) { check(options.baudRate === 4800 && options.stopBits === 2, "CAT settings"); },
         readable: new ReadableStream({ start(c) { input = c; } }),
         writable: new WritableStream({ write(bytes) {
@@ -194,8 +207,8 @@
           commands.push(cmd);
           const [op, resource, slot, value] = cmd.slice(0, -1).split(",");
           const key = `${resource},${slot}`;
-          let reply = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;",
-            "FK01C,00;": supported ? "FK01C,00,FAV,007,01;" : "?;", "FK01C,01;": "FK01C,01,END;" }[cmd];
+          let reply = { "AI;": "AI0;", "TX;": "TX0;", "ID;": invalid ? "ID0651;" : "ID0650;", "EX1603;": menuReply,
+            "FK01C,00;": stock ? "?;" : "FK01C,00,FAV,007,01;", "FK01C,01;": "FK01C,01,END;" }[cmd];
           if (full && op === "FK01C") reply = recommended[Number(resource)];
           if (mixed && op === "FK01C") reply = sparse[Number(resource)];
           if (op === "FK01A") {
@@ -236,8 +249,13 @@
     await connect();
     layout(width, 3);
     check(!writes().length && requests === 1 && $("radio-apply").disabled && $("radio-preview").disabled, "no automatic writes or example");
-    check(!commands.some(cmd => cmd.startsWith("FK01A")) && $("layout-options").hidden, "no eager walks or layout choices");
+    check(!commands.some(cmd => /^(FK01A|EX)/.test(cmd)) && $("layout-options").hidden, "no eager walks, menu reads or layout choices");
     check(cell("FAV,B").textContent.includes("16-01") && !cell("KEYS,A"), "reported shortcuts populate directly");
+    const beforeRead = commands.length;
+    menuRead("16-03").click();
+    await until(() => menuRow("16-03").textContent.includes("Last read: 50 W"), "modified menu read");
+    check(frame.contentDocument.activeElement === menuRead("16-03") && !$("radio-connected").hidden &&
+      commands.slice(beforeRead).join() === "AI;,TX;,EX1603;", "read one menu value without disturbing FK session");
     const snapshot = await exported();
     check(snapshot.configuration.favorites.A.id === "WIDTH" && snapshot.configuration.favorites.B.id === "16-01" &&
       snapshot.configuration.favorites.C.id === "TONEDCS", "automatic full snapshot");
@@ -288,18 +306,57 @@
     await upload(JSON.stringify({ ...cw, configuration: { ...cw.configuration, plain: { A: favorite } } }));
     check($("preset-error").textContent.includes("Global A") && $("radio-apply").disabled && writes().length === 1, "mixed file blocked");
     await disconnect();
+    check(menuRead("16-03").disabled && !menuRow("16-03").textContent.includes("Last read:"), "disconnect clears menu values");
     await navigator.locks.request(lock, { ifAvailable: true }, held => check(held, "lock released"));
-    supported = false;
+    stock = true;
     closed = false;
+    const beforeStock = commands.length;
+    const offlinePreset = JSON.stringify(await exported());
+    const offlineStorage = JSON.stringify(localStorage);
     click("radio-setup");
     click("radio-connect");
-    await until(() => closed && $("radio-error").textContent.includes("Stock"), "unsupported firmware");
-    check($("radio-connected").hidden && !$("radio-connect").disabled, "reconnect discards discovery");
-    supported = true;
+    await until(() => $("connection").textContent === "USB connected" && !$("preset-editor").inert, "stock CAT connected");
+    check(!closed && !$("compare-dialog").open && !$("usb-controls").hidden && $("radio-read").hidden &&
+      $("radio-connected").hidden && !$("layout-options").hidden && !$("preset-new").hidden &&
+      $("connect-intro").textContent.includes("edit shortcuts offline"), "stock CAT leaves button editing offline");
+    layout(width, 10);
+    cell("FAV,B").click();
+    check(!canBrowse(), "stock can't browse FK choices");
+    click("picker-close");
+    check(commands.slice(beforeStock).join() === "AI;,TX;,ID;,FK01C,00;", "stock connects without an automatic menu read");
+    set("menu-filter", "05-06");
+    check(menuRow("05-06").textContent.includes("Excluded") && !menuRead("05-06"), "protected CAT setup cannot be read");
+    set("menu-filter", "cw power");
+    menuRead("16-03").click();
+    await until(() => menuRow("16-03").textContent.includes("Last read: 50 W"), "stock menu read");
+    menuReply = "EX1602050;";
+    menuRead("16-03").click();
+    await until(() => $("menu-status").textContent.includes("unavailable"), "unexpected menu reply");
+    check(!menuRow("16-03").textContent.includes("Last read:") && $("connection").textContent === "USB connected", "bad reply never displays a value");
+    menuReply = "EX1603050;";
+    menuRead("16-03").click();
+    await until(() => menuRow("16-03").textContent.includes("Last read: 50 W"), "new manual read");
+    port.dispatchEvent(new Event("disconnect"));
+    await until(() => closed && !$("radio-connect").disabled, "stock USB disconnect");
+    check($("radio-error").textContent.includes("USB disconnected") && $("usb-controls").hidden &&
+      menuRead("16-03").disabled && !menuRow("16-03").textContent.includes("Last read:") &&
+      JSON.stringify(await exported()) === offlinePreset && JSON.stringify(localStorage) === offlineStorage, "stock values cleared and draft/storage unchanged");
+    check(commands.slice(beforeStock).join("|") === ["AI;", "TX;", "ID;", "FK01C,00;", ...Array(3).fill(["AI;", "TX;", "EX1603;"]).flat()].join("|"),
+      "stock connect, browse, manual reads and disconnect issue only the expected queries");
+    stock = false;
+    invalid = true;
+    closed = false;
+    const beforeInvalid = commands.length;
+    click("radio-setup");
+    click("radio-connect");
+    await until(() => closed && !$("radio-connect").disabled, "invalid radio reply");
+    check($("radio-error").textContent.includes("Expected an FT-891") && commands.slice(beforeInvalid).join() === "AI;,TX;,ID;",
+      "wrong identity fails before FK and releases connection");
+    invalid = false;
     closed = false;
     await upload(JSON.stringify(cw));
     keys["FAV,B"] = "MENU:1601";
-    click("radio-setup");
+    if ($("usb-options").hidden) click("radio-setup");
     click("radio-connect");
     await until(() => $("compare-dialog").open, "explicit choice for existing preset");
     click("compare-cancel");

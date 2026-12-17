@@ -18,6 +18,8 @@ function peer(t: TestContext, timeout = 1200) {
   const keys: Record<string, string> = { "FAV,A": "MENU:0401", "FAV,B": exchange.before[1].split(",")[3].slice(0, -1), "FAV,C": "MENU:1107" };
   const commands: string[] = [];
   const failures: Error[] = [];
+  const queries: Record<string, string> = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;",
+    "EX0401;": "EX04013;", "EX0707;": "EX07070;", "EX1107;": "EX11072;", "EX1603;": "EX1603050;" };
   const state = {
     opens: 0, closes: 0, choices: 0, resources: [...exchange.resources],
     reply: (command: string, reply: string): string | null => reply,
@@ -34,8 +36,7 @@ function peer(t: TestContext, timeout = 1200) {
       assert(held, "exclusive radio lock");
       const command = new TextDecoder().decode(bytes);
       commands.push(command);
-      const stock: Record<string, string> = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;" };
-      let reply = stock[command];
+      let reply = queries[command];
       const [op, resource, slot, value] = command.slice(0, -1).split(",");
       const id = `${resource},${slot}`;
       if (op === "FK01C") reply = state.resources[Number(resource)] ?? "";
@@ -248,10 +249,86 @@ test("whole draft validation, unknown resources and bits, unknown current bindin
   assert.deepEqual(writes(), ["FK01W,FAV,B,TOOL:PROFL;"]);
 });
 
+test("CAT-only connection identifies an FT-891 without requesting FK or writing settings", async t => {
+  const { radio, commands, locked } = peer(t);
+  await radio.cat.connect(4800);
+  assert(locked());
+  assert.deepEqual(commands, ["AI;", "TX;", "ID;"]);
+  await radio.close();
+  assert(!locked());
+  assert.deepEqual(commands, ["AI;", "TX;", "ID;"]);
+});
+
+test("verified menu reads run one exact query without FK on both stock and modified sessions", async t => {
+  for (const stock of [true, false]) await t.test(stock ? "stock CAT only" : "modified with FK", async t => {
+    const { radio, state, commands, locked } = peer(t);
+    await assert.rejects(radio.cat.readMenu("16-03"), /Connect/);
+    if (stock) await radio.cat.connect(4800);
+    else assert(await radio.connect(4800));
+    const start = commands.length;
+    for (const id of ["05-06", "05-17", "17-01", "16-23", "XX-YY", "16-03;TX1"]) {
+      await assert.rejects(radio.cat.readMenu(id), /not verified|Invalid menu/);
+    }
+    assert.equal(commands.length, start);
+    assert.equal(await radio.cat.readMenu("04-01"), "ELEKEY-B");
+    assert.equal(await radio.cat.readMenu("07-07"), "USB");
+    assert.equal(await radio.cat.readMenu("11-07"), "AUTO");
+    assert.equal(await radio.cat.readMenu("16-03"), 50);
+    for (const reply of ["?;", "EX1602050;", "EX16035;", "EX1603000;"]) {
+      state.reply = (cmd, normal) => cmd === "EX1603;" ? reply : normal;
+      assert.equal(await radio.cat.readMenu("16-03"), null);
+    }
+    assert(locked() && !radio.disconnected);
+    await radio.close();
+    assert(!locked());
+    const reads = ["EX0401;", "EX0707;", "EX1107;", ...Array<string>(5).fill("EX1603;")];
+    assert.deepEqual(commands.slice(start), reads.flatMap(command => ["AI;", "TX;", command]));
+  });
+});
+
+test("a menu read shares the FK session lock and is interrupted by USB disconnect", async t => {
+  const { radio, state, commands, port, failures, locked } = peer(t);
+  await radio.connect(4800);
+  const start = commands.length;
+  const { promise: sent, resolve } = Promise.withResolvers<void>();
+  state.reply = (cmd, normal) => {
+    if (cmd !== "EX1603;") return normal;
+    resolve();
+    return null;
+  };
+  const pending = radio.cat.readMenu("16-03");
+  await sent;
+  await assert.rejects(radio.read(), /in progress/);
+  port.dispatchEvent(new Event("disconnect"));
+  await assert.rejects(pending, /USB disconnected/);
+  assert.equal(failures.length, 1);
+  assert(!locked());
+  assert.deepEqual(commands.slice(start), ["AI;", "TX;", "EX1603;"]);
+});
+
+test("stock and builds without editable FK keys stay connected without enabling shortcut reads or writes", async t => {
+  for (const reply of ["?;", "FK01C,00,END;"]) await t.test(reply, async t => {
+    const { radio, state, commands, port, failures, locked } = peer(t);
+    state.resources = [reply];
+    assert.equal(await radio.connect(4800), null);
+    assert(locked() && !radio.disconnected);
+    await assert.rejects(radio.read(), /compatible button layout/);
+    await assert.rejects(radio.preview(sample), /compatible button layout/);
+    await assert.rejects(radio.browse(destination("FAV,B")), /Unavailable destination/);
+    await assert.rejects(radio.apply(null), /Preview/);
+    assert.deepEqual(commands, ["AI;", "TX;", "ID;", "FK01C,00;"]);
+    port.dispatchEvent(new Event("disconnect"));
+    await radio.close();
+    assert.match(failures[0].message, /USB disconnected/);
+    assert(radio.disconnected && !locked());
+    assert.deepEqual(commands, ["AI;", "TX;", "ID;", "FK01C,00;"]);
+  });
+});
+
 test("AI, idle receive, identity, FK version and resource discovery fail closed without changing AI", async t => {
   for (const [command, reply, reason] of [
     ["AI;", "AI1;", /Auto Information/], ["TX;", "TX2;", /idle receive/], ["ID;", "ID0000;", /FT-891/],
-    ["FK01C,00;", "?;", /Stock/], ["FK01C,00;", "FK01E,BUSY;", /BUSY/],
+    ["FK01C,00;", "FK01E,BUSY;", /BUSY/],
     ["FK01C,00;", "FK02", /version/], ["FK01C,00;", "FK01" + "X".repeat(52) + ";", /Oversized/],
     ["FK01C,00;", exchange.resources.join(""), /Unsolicited/], ["FK01R,FAV,A;", "FK01V,FAV,A,MENU:01;", /malformed/],
   ] as const) await t.test(reply, async t => {
@@ -262,18 +339,19 @@ test("AI, idle receive, identity, FK version and resource discovery fail closed 
     assert(!locked());
   });
   for (const [direction, reply, outcome] of reject) {
-    if (direction !== "reply" || !reply) continue;
+    if (direction !== "reply" || !reply || outcome === "STOCK") continue;
     await t.test(reply, async t => {
       const { radio, state } = peer(t);
       state.resources = [reply];
-      await assert.rejects(radio.connect(4800), outcome === "VERSION" ? /version/ : /Stock|malformed|Oversized/);
+      await assert.rejects(radio.connect(4800), outcome === "VERSION" ? /version/ : /malformed|Oversized/);
     });
   }
   for (const [op, resources] of badLists) {
     if (op !== "C") continue;
     await t.test(resources.join(""), async t => {
       const { radio, state, writes } = peer(t, 200);
-      state.resources = resources;
+      // A lone END is valid; a second END must arrive unsolicited, not await a query.
+      state.resources = resources[0] === "FK01C,00,END;" ? [resources.join("")] : resources;
       await assert.rejects(radio.connect(4800));
       assert.deepEqual(writes(), []);
     });
