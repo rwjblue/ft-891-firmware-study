@@ -2,15 +2,38 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-17
+
+### Added
+
+- Generate firmware publication commit and PR copy from frozen patch pins, including net version transitions and new or corrected notes for both audiences.
+- Use mise run publication:prepare to preview or open one signed firmware publication PR for the frozen New York daily patch batch, extending the verified native stack when needed.
+- Manually collapse verified frozen publication layers into one distribution for fresh review with publication:collapse. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md#collapse-a-frozen-publication-stack>
+- Preview frozen firmware merge eligibility and batch preparation nightly or on demand in GitHub Actions without changing refs or pull requests. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md#monitor-the-nightly-publication-preview>
+- Use mise run publication:status to inspect the published distribution, pending publication PRs and their holds, and upstream patch commits still to review without changing files or GitHub state.
+
 ## 2026-12-16
 
 ### Added
 
+- Use mise run update-web-patches to review or prepare a batch from merged patch sources. It verifies the web bundle and decoder notes, refreshes their pins together and records at most one firmware distribution without publishing it.
+- Implement an offline v2 build-code codec and verify every legal distribution 1 selection with and without custom uploads. The Web Flasher and Version Decoder are unchanged.
+- Define v2 build codes using an immutable firmware distribution, ranked preset differences and a check character. The Web Flasher still emits v1.
 - Check two drained no-argv direct entries to DSP 02-05 dsp_args_main with the cpkt.8 model. The check follows the original delay packets, suppressed guarded load and final B4 write to the redirect, without executing its target.
 - Check the stock DSP expf and pow10f tiny and reduced returns on 74 bounded inputs per helper under two seeds in the pinned processor model; upper-limit numerical returns are not covered.
+- Record firmware distribution 1 with frozen choices, presets, dependencies, targets and patch identities. CI protects published history and requires one new revision per firmware-affecting batch, without spending revisions on formatting-only changes. The Web Flasher still emits v1.
+- Sync former mod IDs from patch manifests so old links and changelog entries survive a rename without changing published build codes.
+- Define semantic CAT EX codecs for all 151 portable FT-891 menu settings, including signed offsets, beacon timing and variant-specific power limits.
+- Publish the FT-891 portable preset v2 file format for button assignments and typed menu settings. A stable schema checks structure; the shared menu registry defines which values are valid. The editor and FK protocol stay on v1. <https://ft891.n1rwj.com/schemas/ft-891-preset-v2.json>
+- Survey all 151 eligible stock menu CAT reads and check production preset encoding, read-back, and restore in fixture-gated RadioSim acceptance.
+- Inventory all 159 FT-891 menu rows for presets and decode four stock MAIN 01-10 CAT reads into typed values without providing write commands.
+- Verify and submit one eligible frozen firmware publication with publication:merge, or preview without changing GitHub. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md#merge-one-eligible-frozen-batch>
+- Serialize publication writes across hosts with an exact Git ref lease, retaining the claim when completion is uncertain.
+- Qualify stock CAT writes for SSB BFO (11-07) in RadioSim, including silent success, rejection, read-back, and restore across a simulated restart.
 
 ### Changed
 
+- Remove the unused four-toggle build-code experiment, keep v1 bit assignments unchanged, and warn when two or fewer v1 catalog slots remain.
 - Replay stock DSP CW ramp reports only in restricted TypeScript. Keep the exact decoded cosine curve check and the independent Python curve lookup for TX input.
 - Use restricted TypeScript alone for the stock DSP audio DMA, INT5 input and TX/RX switching, and modulator reset and dispatch reports, keeping the shared Python helpers used by other checks.
 - Use restricted TypeScript alone for the stock DSP UART0 INT6 and meter poll reports, while keeping the independent C write-mask check for UART commands.
@@ -22,6 +45,8 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 - Run the full Node test suite with Node and Zig, without Python. Check study reports against public inputs and synthetic fixtures; keep Python-backed CLI behavior in the offline Python suite.
 - Run study cat offline in Node, preserving the decoded MAIN size and SHA-256 gate, CAT table validation, and opcode filtering.
 - Run study cw-width offline in Node, retaining the decoded MAIN fingerprint gate, width-table cross-check and optional terminal disassembly.
+- Dispatch all nine mise run study commands, root help and errors in Node without a Python fallback; keep the direct Python CLI available.
+- Run all study dsp actions offline in Node: boot-table summary, private L2 decode, .cinit audit and cross-board model checks.
 - Run study fram-verify offline in Node without Python or npm setup, preserving the local capture checks, diagnostics and aggregate report.
 - Run study inventory offline in Node, reporting archive and member fingerprints independently and checking selected ZIP members without extracting them.
 - Run study menus and functions offline in Node with a shared decoded MAIN size and SHA-256 gate, preserving table validation and the optional per-page manual ID check.
@@ -31,6 +56,7 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 
 - The study’s cpkt.5 build retains the C6000 v1.3.0 backport for sampled-disabled signed INTSP on an ordinary direct return. A separate local change permits SUBSP issued in the landing packet only when pre-commit E1 facts prove it disabled. Linux and macOS Check jobs run the synthetic regressions. Roll back with the pre-backport cpkt.3 toolchain and matching installer. <https://github.com/geepot/ghidra-c6000/commit/7598072a59978f9bdb82bab737d87f5d14fce504>
 - Correct the DSP 02-05 map at 0x11814420 to unsigned high-half multiply. The cpkt.7 probe checks 14 direct-entry pairs with at least one operand below 2^63 under two seeds, including 22 early and six direct-late returns and their ordered stack accesses.
+- The changelog accepts shared patch IDs and shows each note once under the installed mods that depend on that patch, using frozen dependencies for v2 build codes. [ft-891-patches#162](https://github.com/rwjblue/ft-891-patches/pull/162)
 
 ## 2026-12-15
 
