@@ -255,6 +255,10 @@ export function actionInfo(action) {
   return { category, description };
 }
 
+export function actionSearchTags(action) {
+  return [...metadataFor(action).aliases];
+}
+
 const words = text => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
 function oneEditApart(a, b) {
