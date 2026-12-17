@@ -51,7 +51,7 @@ menu(5, 4, "Radio setup", [["Sets the loudness of panel and control beeps.", "ke
 menu(5, 5, "Receive", [["Chooses whether the front-panel knob controls receiver gain or squelch.", "rf sql", "rf gain knob"]]);
 menu(5, 6, "Radio setup", [
   ["Sets the serial speed a computer must use to control the radio.", "cat speed", "usb serial"],
-  ["Sets how long the radio waits for a computer-control command to finish.", "cat timer", "serial timeout"],
+  ["Sets how long the radio waits for a computer-control command to finish.", "cat tot", "cat time out timer", "cat timer", "serial timeout"],
   ["Chooses whether the CAT connection uses RTS handshaking.", "flow control", "usb serial"],
 ]);
 menu(5, 9, "Tuning & memories", [["Chooses whether memory channels are divided into groups.", "memory bank", "mem group"]]);
@@ -64,7 +64,7 @@ menu(5, 15, "Tuning & memories", [
   ["Allows the microphone buttons to start a scan.", "mic scan"],
   ["Chooses when a scan starts moving again after stopping on a signal.", "scan restart"],
 ]);
-menu(5, 17, "Radio setup", [["Fine-tunes the radio's frequency reference for calibration.", "ref freq", "calibrate frequency"]]);
+menu(5, 17, "Radio setup", [["Fine-tunes the radio's frequency reference for calibration. Changing this shifts transmit and receive frequency accuracy.", "ref freq", "calibrate frequency"]]);
 menu(5, 18, "Tuning & memories", [["Chooses which frequency the clarifier offsets: receive, transmit, or both.", "rit", "xit", "clar"]]);
 menu(5, 19, "Radio setup", [
   ["Sets how long the radio can sit idle before shutting itself off.", "apo", "sleep timer"],
@@ -101,17 +101,20 @@ menu(7, 6, "CW", [
   ["Sets how long semi break-in waits after keying before returning to receive.", "bki delay", "cw hang time"],
   ["Sets how sharply the CW signal rises and falls as it is keyed.", "cw wave shape", "cw envelope"],
   ["Chooses whether the displayed CW frequency includes the pitch offset.", "cw freq display", "cw pitch offset"],
-  ["Chooses which USB serial control line can key CW.", "cw dtr rts", "computer keying"],
+  ["Chooses which USB serial control line can key CW.", "pc keying", "cw dtr rts", "computer keying"],
   ["Sets the keying delay for full break-in operation.", "full break in delay"],
 ]);
 menu(8, 1, "Data", [
-  ["Chooses the operating setup to use in DATA mode.", "data mode select", "digital mode"],
+  ["Chooses the operating setup to use in DATA mode.", "data mode select", "digital mode", "ft8", "ft4", "js8call"],
   ["Sets the audio tone frequency used by the PSK setup.", "psk pitch", "psk frequency"],
   ["Changes the frequency shown on the display in DATA mode.", "data dial offset"],
   ["Offsets the reference carrier frequency used in DATA mode.", "data shift", "data carrier offset"],
 ]);
-menu(8, 9, "Data", [audioInput("data"), pttInput("data"), outputLevel("data"),
-  ["Chooses which sideband DATA mode uses.", "data bfo", "data usb lsb", "data u l"],
+menu(8, 9, "Data", [
+  [...audioInput("data"), "data in select", "ft8"],
+  [...pttInput("data"), "ft8"],
+  outputLevel("data"),
+  ["Chooses which sideband DATA mode uses.", "data bfo", "data usb lsb", "data u l", "ft8"],
 ]);
 const sixMeters = ["6m", "6 m", "6 meter", "6 metre", "50mhz"];
 menu(9, 4, "FM & repeaters", [
@@ -155,12 +158,15 @@ for (const [first, eq, alias] of [[1, "microphone", "mic eq"], [10, "speech proc
 }
 for (const [first, band, aliases] of [[1, "HF", []], [4, "6 meters", sixMeters]]) {
   menu(16, first, "Transmit", ["SSB", "AM", "CW, FM, RTTY and data"].map(mode => [
-    `Sets the transmit power for ${mode} on ${band}.`, ...aliases, "tx power", "watts", "rf output",
+    `Sets the transmit power for ${mode} on ${band}.`, ...aliases, "pwr", "tx pwr", "rf pwr", "tx power", "watts", "rf output",
   ]));
 }
 const txModes = ["SSB", "AM", "FM", "data"];
 menu(16, 7, "Transmit", txModes.map(mode => [`Sets the microphone input level for ${mode} transmit audio.`, `${mode} mic level`]));
-menu(16, 11, "Transmit", txModes.map(mode => [`Sets the rear data jack input level for ${mode} transmit audio.`, `${mode} data gain`, `${mode} line level`]));
+menu(16, 11, "Transmit", txModes.map(mode => [
+  `Sets the rear data jack input level for ${mode} transmit audio.`, `${mode} data gain`, `${mode} line level`,
+  ...(mode === "data" ? ["ft8"] : []),
+]));
 menu(16, 15, "Transmit", [
   ["Selects the type of antenna tuner or ATAS equipment connected to the radio.", "tuner select", "atu"],
   ["Chooses which audio source can trigger automatic transmit.", "vox select", "dvox source"],
@@ -286,17 +292,22 @@ function tokenScore(token, word) {
 }
 
 export function searchActions(actions, query) {
+  const trimmed = query.trim();
   const tokens = words(query);
   if (!tokens.length) return [...actions];
   const phrase = tokens.join(" ");
+  const pairMatch = /^(\d{1,2})[-.\s]+(\d{1,2})$/.exec(trimmed);
+  const normalizedMenu = pairMatch ? `${two(Number(pairMatch[1]))} ${two(Number(pairMatch[2]))}` : null;
   const ranked = [];
   for (const action of actions) {
     const id = words(action.id);
     const labels = (action.label ?? "").split(" · ").map(words);
     const aliases = metadataFor(action).aliases.map(words);
-    let score;
-    if (phrase === id.join(" ") || (action.type === "menu" && phrase === id.join(""))) score = 7;
-    else if (action.type === "menu" && /^\d{1,3}$/.test(query.trim()) && id.join("").startsWith(query.trim())) score = 4;
+    let score = 0;
+    if (normalizedMenu) {
+      if (action.type === "menu" && id.join(" ") === normalizedMenu) score = 7;
+    } else if (phrase === id.join(" ") || (action.type === "menu" && phrase === id.join(""))) score = 7;
+    else if (action.type === "menu" && /^\d{1,3}$/.test(trimmed) && id.join("").startsWith(trimmed)) score = 4;
     else if (labels.some(label => phrase === label.join(" "))) score = 6;
     else if (aliases.some(alias => phrase === alias.join(" "))) score = 5;
     else {
@@ -314,8 +325,19 @@ export function searchActions(actions, query) {
       }
       score = total / tokens.length;
     }
+    if (!score) continue;
     const idMatch = tokens.length === 1 && id.length === 1 ? tokenScore(tokens[0], id[0]) : 0;
-    if (score) ranked.push({ action, score, idMatch });
+    const labelPhrase = labels.some(label => ` ${label.join(" ")} `.includes(` ${phrase} `)) ? 1 : 0;
+    const labelWords = labels.flat();
+    let labelMatch = 0;
+    for (const token of tokens) {
+      let best = 0;
+      for (const word of labelWords) best = Math.max(best, tokenScore(token, word));
+      labelMatch += best;
+    }
+    ranked.push({ action, score, idMatch, labelPhrase, labelMatch });
   }
-  return ranked.sort((a, b) => b.score - a.score || b.idMatch - a.idMatch).map(({ action }) => action);
+  return ranked
+    .sort((a, b) => b.score - a.score || b.idMatch - a.idMatch || b.labelPhrase - a.labelPhrase || b.labelMatch - a.labelMatch)
+    .map(({ action }) => action);
 }
