@@ -142,6 +142,13 @@ mode/width command, not per audio block. It follows the RX register bank
 even while transmitting. It does not infer a missing width from the front
 panel mode, schedule the C674x, calculate coefficients or measure sound.
 
+### Stock CAT menu configuration
+
+The [stock CAT menu study](../docs/studies/preset-menu-cat.md) covers the
+151 eligible `EX` Reads, wire shapes, and the opt-in production registry
+change/read-back/restore suite. It uses decoded stock MAIN and PANEL with fresh
+virtual FRAM, not a serial port.
+
 ## Timing and hardware limits
 
 For [MAIN mode selection](../docs/main-rf-tx.md#am-and-fm-selection-on-port-d),
