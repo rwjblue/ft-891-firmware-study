@@ -240,6 +240,29 @@ all notes and required checks. Once that batch lands, the advisory starts
 from the new verified predecessor. Don't rewrite frozen PRs or use a trailer
 to clear missing integration work.
 
+#### Internal GitHub App backend (not active)
+
+The CLI still signs with local `git -S`; collapse remains manual-only. Neither
+setting `GH_TOKEN` nor running the nightly preview selects App signing. A future
+trusted caller can explicitly select `branchBackend: "github-app"` in
+`preparePublication` while holding the same local lock and remote writer claim.
+Keep that caller on canonical study `main` and pass only a short-lived
+`ft-891-automation` installation token in `GH_TOKEN` for this study repository,
+with Contents and Pull requests write access. The preparation process does not
+need the App's private key or a personal signing key. The candidate compiler
+still receives no credentials. Do not grant ruleset bypasses or treat a bot
+signature as review or approval.
+
+GitHub signs the App commit via the [Git Database API](https://docs.github.com/en/rest/git/commits#create-a-commit)
+without custom author, committer or signature fields. The backend sends only
+changed, allowlisted staged blobs and checks the generated tree, exact parent,
+receipt message, signature and App bot identity before attempting to create the
+branch directly at that commit. It never updates an existing branch or falls
+back to unsigned commits. Dry runs write no remote objects, refs or PRs.
+An interrupted API write can leave unreferenced objects or an uncertain branch;
+if the writer retained its claim, reconcile it before retrying. The existing
+PR, native stack and human verification checks still apply.
+
 #### Recover an interrupted preparation
 
 GitHub ref, PR and native stack writes are separate. If a write fails or the

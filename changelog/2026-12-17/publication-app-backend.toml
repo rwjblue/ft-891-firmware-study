@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Add an opt-in internal GitHub App backend for signed, create-only frozen publication branches; the CLI and nightly preview are unchanged."

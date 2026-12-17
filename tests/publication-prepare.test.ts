@@ -85,7 +85,10 @@ test("publication-prepare previews the unchanged frozen tip and both note audien
 test("publication-prepare dry run and signed root leave main untouched; retry does not duplicate", t => {
   const f = fixture(t);
   const selected = f.first();
-  assert.equal(f.run({ dryRun: true, sign: () => assert.fail("dry run signed"), push: () => assert.fail("dry run pushed") }).outcome, "dry-run");
+  for (const branchBackend of [undefined, "github-app"] as const) {
+    assert.equal(f.run({ dryRun: true, branchBackend, sign: () => assert.fail("dry run signed"),
+      push: () => assert.fail("dry run pushed"), write: () => assert.fail("dry run wrote to GitHub") }).outcome, "dry-run");
+  }
   assert.equal(git(f.target, "branch", "--list", "publication/*"), "");
   assert.deepEqual(f.writes, []);
   assert.match(f.logs.join("\n"), /Would prepare distribution 2/);
