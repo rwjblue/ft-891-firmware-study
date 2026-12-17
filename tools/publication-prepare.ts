@@ -6,6 +6,7 @@ import { checkCompetingPublications } from "./update-web-patches.ts";
 import { branch, branchPin, branchPrefix, command, digest, holdLabel, main, manualAttestation, message, parseReceipt, patches, publicationCutoff,
   sha, sourceRoot, study, studyApi, withPublicationWorkspace, type CommandEnv, type PublicationRef, type PublicationWorkspace } from "./publication-verification.ts";
 import { checkRetiredRefs, retiredRefs } from "./publication-refs.ts";
+import { withPublicationWriter, type PublicationWriteGuard } from "./publication-writer.ts";
 
 export { publicationCutoff, selectFrozenPatch } from "./publication-verification.ts";
 
@@ -28,7 +29,7 @@ export function signCommit(repository: string, tree: string, parent: string, bod
       GNUPGHOME: process.env.GNUPGHOME, SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK,
     }, "git", ["-c", "core.hooksPath=/dev/null", "commit-tree", "-S", tree, "-p", parent], body).output;
   } catch (error) {
-    throw new Error(`signing-required: ${message(error)}; no remote write was attempted`);
+    throw new Error(`signing-required: ${message(error)}; no publication branch or PR write was attempted`);
   }
 }
 
@@ -105,11 +106,12 @@ export interface PublicationPrepareOptions {
   patchesRemote?: string;
   sign?: typeof signCommit;
   push?: typeof pushBranch;
+  writer?: PublicationWriteGuard;
 }
 
 export function preparePublication({ dryRun = false, clock = () => new Date(), log = console.log,
   read = readPublicationGitHub, write = writePublicationGitHub, studyRemote = `https://github.com/${study}.git`,
-  patchesRemote = `https://github.com/${patches}.git`, sign = signCommit, push = pushBranch }: PublicationPrepareOptions = {}) {
+  patchesRemote = `https://github.com/${patches}.git`, sign = signCommit, push = pushBranch, writer }: PublicationPrepareOptions = {}) {
   const cutoff = publicationCutoff(clock());
   function observe(hidden?: Pull) {
     const reader: GitHubRead = (endpoint, paginate) => {
@@ -259,11 +261,12 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
 
     const head = sign(candidate, tree, base.sha, commitText(plan, cut), env);
     if (!sha(head) || !/^gpgsig /m.test(git(candidate, "cat-file", "-p", head))) {
-      throw new Error("signing-required: no signed candidate commit; no remote write was attempted");
+      throw new Error("signing-required: no signed candidate commit; no publication branch or PR write was attempted");
     }
     assertFresh();
     verifyMissing();
     recovery = `Check ${ref} at ${head} and its exact-head PR before retrying; see manual recovery.`;
+    writer?.requireRecovery();
     push(candidate, studyRemote, head, ref, env);
     const created = { ref, head };
     signature(head);
@@ -311,6 +314,7 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
       throw new Error("Publication readback does not match the generated plan");
     }
     validateRefs(created);
+    writer?.confirmSettled();
     log(`Prepared ${pr.html_url} at ${head} → ${baseDescription}. Human verification remains required.`);
     return { outcome: "prepared", url: pr.html_url, head, base: baseDescription } as const;
   }
@@ -325,7 +329,10 @@ if (import.meta.main) {
   try {
     const { values } = parseArgs({ options: { "dry-run": { type: "boolean" }, help: { type: "boolean", short: "h" } } });
     if (values.help) console.log("Usage: mise run publication:prepare [--dry-run]");
-    else preparePublication({ dryRun: values["dry-run"] });
+    else {
+      const dryRun = values["dry-run"] ?? false;
+      withPublicationWriter("prepare", dryRun, writer => preparePublication({ dryRun, writer }));
+    }
   } catch (error) {
     console.error(`publication:prepare: ${message(error)}`);
     process.exitCode = 1;

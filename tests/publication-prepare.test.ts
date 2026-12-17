@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { publicationCutoff, selectFrozenPatch } from "../tools/publication-prepare.ts";
 import { verifyFrozenPublicationMerge } from "../tools/publication-verification.ts";
+import { publicationWriterRef, withPublicationWriter } from "../tools/publication-writer.ts";
 import { api, branch, commit, date, git, history, note, patch, publicationFixture as fixture, url, write } from "./publication-fixture.ts";
 
 test("publication-prepare uses exclusive New York midnight across both DST transitions", () => {
@@ -54,8 +55,9 @@ test("publication-prepare dry run and signed root leave main untouched; retry do
   assert.equal(git(f.target, "branch", "--list", "publication/*"), "");
   assert.deepEqual(f.writes, []);
   assert.match(f.logs.join("\n"), /Would prepare distribution 2/);
-  const result = f.run();
+  const result = withPublicationWriter("prepare", false, writer => f.run({ writer }), { remote: f.target, log: () => {} });
   assert.equal(result.outcome, "prepared");
+  assert.equal(git(f.target, "for-each-ref", publicationWriterRef), "");
   assert.equal(result.url, url(1));
   assert.equal(result.base, `main @ ${f.main}`);
   assert.equal(git(f.target, "rev-parse", "main"), f.main);
@@ -139,7 +141,11 @@ test("publication-prepare stops on ref drift and gives a safe recovery path for 
   const interrupted = fixture(t);
   interrupted.first();
   interrupted.onWrite(() => { throw new Error("PR create connection lost"); });
-  assert.throws(() => interrupted.run(), /connection lost[\s\S]*exact-head PR before retrying/);
+  const options = { remote: interrupted.target, log: () => {} };
+  assert.throws(() => withPublicationWriter("prepare", false, writer => interrupted.run({ writer }), options),
+    /connection lost[\s\S]*exact-head PR before retrying/);
+  assert.match(git(interrupted.target, "rev-parse", publicationWriterRef), /^[0-9a-f]{40}$/);
+  assert.throws(() => withPublicationWriter("merge", false, () => assert.fail("uncertain prepare was bypassed"), options), /could not be acquired/);
   interrupted.time(date(9));
   assert.throws(() => interrupted.run(), /Unaccounted publication branch.*manual recovery/);
   assert.equal(interrupted.writes.length, 1);

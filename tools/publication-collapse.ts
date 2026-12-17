@@ -7,6 +7,7 @@ import { checkPublicationRef, checkRetiredRefs, held, openPublicationPulls, publ
 import { discoverPublicationStatus, readPublicationGitHub, type GitHubRead } from "./publication-status.ts";
 import { branch, branchPin, branchPrefix, collapsedBranch, digest, main, manualAttestation, message, patches, sha, study, studyApi,
   studyId, verifyFrozenPublicationMerge, withPublicationWorkspace, type CollapseReceipt, type Cut, type PublicationRef } from "./publication-verification.ts";
+import { withPublicationWriter } from "./publication-writer.ts";
 
 const eligibilityWaitMinutes = 20;
 const eligibilityPollMs = 60_000;
@@ -17,7 +18,7 @@ const exactHeadSearch = (ref: string) => `${studyApi}/pulls?state=all&head=rwjbl
 const studyBranch = `${studyApi}/branches/main`;
 const patchesBranch = `repos/${patches}/branches/main`;
 
-type Options = Pick<PublicationMergeOptions, "clock" | "log" | "read" | "query" | "submit"> & {
+type Options = Pick<PublicationMergeOptions, "clock" | "log" | "read" | "query" | "submit" | "writer"> & {
   dryRun?: boolean; autoMerge?: boolean; wait?: boolean;
   sleep?: (ms: number) => void;
   monotonicNow?: () => number;
@@ -30,7 +31,7 @@ export function collapsePublication({ dryRun = false, autoMerge = false, wait = 
   monotonicNow = () => performance.now(), clock = () => new Date(),
   log = console.log, read = readPublicationGitHub, query = queryGitHub, submit,
   studyRemote = `https://github.com/${study}.git`, patchesRemote = `https://github.com/${patches}.git`,
-  write = writePublicationGitHub, sign = signCommit, push = pushBranch,
+  write = writePublicationGitHub, sign = signCommit, push = pushBranch, writer,
 }: Options = {}) {
   if (wait && !autoMerge) throw new Error("--wait requires --auto-merge");
   let recovery = "";
@@ -287,14 +288,15 @@ export function collapsePublication({ dryRun = false, autoMerge = false, wait = 
         const text = commitText(generated, cut);
         const head = sign(candidate, tree, studyHead, text, env);
         if (!sha(head) || !/^gpgsig /m.test(git(candidate, "cat-file", "-p", head))) {
-          throw new Error("signing-required: no signed collapse commit; no remote write was attempted");
+          throw new Error("signing-required: no signed collapse commit; no publication branch or PR write was attempted");
         }
         if (git(candidate, "rev-list", "--parents", "-n1", head) !== `${head} ${studyHead}` ||
             git(candidate, "rev-parse", `${head}^{tree}`) !== tree || git(candidate, "show", "-s", "--format=%B", head) !== text.trimEnd()) {
-          throw new Error("Signed commit did not match the generated collapse; no remote write was attempted");
+          throw new Error("Signed commit did not match the generated collapse; no publication branch or PR write was attempted");
         }
         guard();
         recovery = `Inspect ${name} at ${head} and its exact-head PR before resuming. Do not retry an uncertain write blindly.`;
+        writer?.requireRecovery();
         push(candidate, studyRemote, head, refPath(name), env);
         signature(head);
         guard(head);
@@ -315,10 +317,12 @@ export function collapsePublication({ dryRun = false, autoMerge = false, wait = 
         if (stopped.has(entry.number)) continue;
         if (!hasLink(entry.number, replacement.number)) {
           guard(replacementRef.head);
+          writer?.requireRecovery();
           write(`${studyApi}/issues/${entry.number}/comments`, { body: linked(replacement.number) });
           if (!hasLink(entry.number, replacement.number)) throw new Error(`Cross-link on #${entry.number} not confirmed; no closure attempted`);
         }
         guard(replacementRef.head);
+        writer?.requireRecovery();
         write(`${studyApi}/pulls/${entry.number}`, { state: "closed" }, "PATCH");
         stopped.add(entry.number);
         guard(replacementRef.head);
@@ -326,6 +330,7 @@ export function collapsePublication({ dryRun = false, autoMerge = false, wait = 
       const final = complete(discover());
       if (final.published.studySha !== studyHead || final.pending.length !== 1 || final.pending[0].number !== replacement.number ||
           final.pending[0].headSha !== replacementRef.head || final.stackNumber !== null) throw new Error("Final standalone replacement not verified");
+      writer?.confirmSettled();
       const url = pullUrl(replacement.number);
       const exact = { number: replacement.number, head: replacementRef.head };
       const opened = report({ outcome: "open", message: `${url} at ${replacementRef.head}; ${links} closed unmerged. ` +
@@ -338,7 +343,7 @@ export function collapsePublication({ dryRun = false, autoMerge = false, wait = 
       // A waiting result has not submitted anything. All write outcomes, including
       // uncertain responses and accepted operations still pending, return immediately.
       for (;;) {
-        const merged = mergePublication({ replacement: { ...exact, base: studyHead, upstream }, dryRun, clock, log, read, query, submit,
+        const merged = mergePublication({ replacement: { ...exact, base: studyHead, upstream }, dryRun, clock, log, read, query, submit, writer,
           verify: (input, options) => verifyFrozenPublicationMerge(input, { ...options, studyRemote, patchesRemote }),
           wait: () => pause(wait ? 10_000 : 1000) });
         if (merged.outcome !== "waiting" || !wait || dryRun) return merged;
@@ -368,7 +373,11 @@ if (import.meta.main) {
     if (values.help) console.log("Usage: mise run publication:collapse [--dry-run] [--auto-merge] [--wait]\n" +
       `  --wait  With --auto-merge, poll pending eligibility about once a minute for up to ${eligibilityWaitMinutes} minutes.`);
     else {
-      const result = collapsePublication({ dryRun: values["dry-run"], autoMerge: values["auto-merge"], wait: values.wait });
+      const dryRun = values["dry-run"] ?? false;
+      // Reject invalid arguments before claiming the remote ref.
+      if (values.wait && !values["auto-merge"]) throw new Error("--wait requires --auto-merge");
+      const result = withPublicationWriter("collapse", dryRun,
+        writer => collapsePublication({ dryRun, autoMerge: values["auto-merge"], wait: values.wait, writer }));
       if (["blocked", "hold", "failed", "unknown", "timeout"].includes(result.outcome)) process.exitCode = 1;
     }
   } catch (error) {

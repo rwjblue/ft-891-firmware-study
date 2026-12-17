@@ -47,7 +47,7 @@ export type MergeState = {
   mergeable: string; mergeStateStatus: string; potentialMergeCommit: { oid: string } | null;
   mergeCommit: { oid: string } | null; reviewDecision: string | null;
   isInMergeQueue: boolean; isMergeQueueEnabled: boolean;
-  autoMergeRequest: object | null; agentMerge: { enrollment: { enabled: boolean } | null };
+  autoMergeRequest: object | null; agentMerge: { enrollment: { enabled: boolean } | null } | null;
 };
 
 export function readMergeState(query: Query, id: string) {
@@ -170,7 +170,9 @@ export function ciGates(read: GitHubRead, state: MergeState, base: string, candi
   const queue = rules.filter(rule => rule.type === "merge_queue");
   const blockers: string[] = [];
   let canWait = true;
-  if (state.isMergeQueueEnabled !== (queue.length > 0) || (queue.length && !queue.every(rule => rule.parameters?.merge_method?.toLowerCase() === "squash"))) {
+  const policyVerified = state.isMergeQueueEnabled === (queue.length > 0) &&
+    queue.every(rule => rule.parameters?.merge_method?.toLowerCase() === "squash");
+  if (!policyVerified) {
     blockers.push("Cannot verify that the configured merge queue will squash the publication.");
     canWait = false;
   }
@@ -226,5 +228,5 @@ export function ciGates(read: GitHubRead, state: MergeState, base: string, candi
   for (const check of new Map(required.map(check => [digest(check), check])).values()) {
     if (!passed(check, applicable)) blockers.push(`Required CI is not green: ${check.context}${check.app && check.app > 0 ? ` (app ${check.app})` : ""}.`);
   }
-  return { blockers: [...new Set(blockers)], queued: queue.length > 0, canWait };
+  return { blockers: [...new Set(blockers)], queued: queue.length > 0, canWait, policyVerified };
 }
