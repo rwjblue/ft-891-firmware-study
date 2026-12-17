@@ -96,6 +96,9 @@
 #menu-results li { display: grid; gap: 6px; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; }
 #presets #menu-results button { flex: none; scroll-margin-top: 4px; }
 #menu-results strong, #menu-status { color: var(--accent); }
+#menu-results .menu-include { display: flex; align-items: center; gap: 8px; }
+#presets #menu-results .menu-include input { flex: 0 0 20px; margin: 0; accent-color: var(--accent); }
+#menu-results [aria-invalid="true"] { border-color: var(--danger); }
 #picker-results strong { display: block; margin-bottom: 3px; color: var(--accent); }
 #picker-results span { color: var(--muted); }
 #layout-required, #panel-hybrid { color: var(--danger); }

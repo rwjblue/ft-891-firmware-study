@@ -1,6 +1,7 @@
 import { verifyFramDump } from "./fram_backup.js";
 import { registry } from "./preset_data.js";
-import { actions, destinations, keyOf, offered, serializePreset } from "./preset_model.js";
+import { serializePreset } from "./preset_file.js";
+import { actions, destinations, keyOf, offered } from "./preset_model.js";
 
 // MAIN 01-10: ft-891-patches ea7e5314 (menu-favorites, idle-multi,
 // softkey-pages/fk-pages.s) and 891flash 977e5398 (patch-src/modekeys).

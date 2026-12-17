@@ -1,11 +1,12 @@
 import { FRAM_SIZE } from "./fram_backup.js";
 import { backupDraft, inspectBackup } from "./preset_backup.js";
 import { example } from "./preset_data.js";
+import { menuSettings, readPreset, serializePreset, withMenuSetting } from "./preset_file.js";
 import { bindingFor, copyConfiguration, labelFor, PresetRadio } from "./preset_radio.js";
-import { VersionError } from "./preset_json.js";
-import { assigned, editorKeys, keyOf, panelStep, readPreset, serializePreset, setBinding } from "./preset_model.js";
+import { PRESET_MAX_BYTES, VersionError } from "./preset_json.js";
+import { assigned, buttonConfiguration, editorKeys, keyOf, panelStep, setBinding, withButtons } from "./preset_model.js";
 import { actionText, setupGrid } from "./preset_grid.js";
-import { menuRegistry } from "./preset_menu_registry.js";
+import { menuRegistry, validMenuPresetValue } from "./preset_menu_registry.js";
 import { searchActions } from "./preset_search.js";
 
 const $ = id => document.getElementById(id);
@@ -13,16 +14,18 @@ const name = $("preset-name");
 const saved = $("preset-saved");
 const fileInput = $("preset-file");
 const layout = $("layout-group");
-const prefix = "ft891-button-preset-v1:";
+const savedPrefixes = { 1: "ft891-button-preset-v1:", 2: "ft891-portable-preset-v2:" };
+const savedKey = ({ protocolVersion, name }) => savedPrefixes[protocolVersion] + name;
+const savedPrefix = key => Object.values(savedPrefixes).find(prefix => key.startsWith(prefix));
 let draft, draftState, radio, current, plan;
 let busy = false, connected = false, shownLayout = layout.value;
-const bindingAt = ({ bank, slot }) => draft.configuration[bank]?.[slot];
+const bindingAt = ({ bank, slot }) => buttonConfiguration(draft)[bank]?.[slot];
 const original = key => current && bindingFor(key.id, current[key.id]);
 function previous(key) {
   const before = original(key);
   return before && keyOf(before) !== keyOf(bindingAt(key)) ? actionText(before) : null;
 }
-const editable = preset => assigned(preset.configuration).filter(key => editorKeys.includes(key));
+const editable = preset => assigned(buttonConfiguration(preset)).filter(key => editorKeys.includes(key));
 const changes = () => editable(draft).filter(previous);
 const unknown = () => current && Object.entries(current).some(([id, value]) => !bindingFor(id, value));
 
@@ -42,6 +45,10 @@ function element(tag, text) {
 
 function draftTitle() {
   $("draft-title").textContent = `${draftState} · ${draft.name || "Untitled"}`;
+  const selected = Object.keys(menuSettings(draft)).length;
+  $("preset-format").textContent = draft.protocolVersion === 2
+    ? `Portable v2 JSON · ${selected} menu ${selected === 1 ? "setting" : "settings"} included · Offline use only`
+    : "Button-only v1 JSON";
 }
 
 const grid = setupGrid({
@@ -81,10 +88,11 @@ function fitsLayout({ pages, modes, plain }, choice) {
 
 function render() {
   draftTitle();
-  const hasAbc = Boolean(draft.configuration.pages || draft.configuration.modes || draft.configuration.plain);
-  const target = layoutOf(draft.configuration);
+  const buttons = buttonConfiguration(draft);
+  const hasAbc = Boolean(buttons.pages || buttons.modes || buttons.plain);
+  const target = layoutOf(buttons);
   const uncombined = target === "file";
-  if (hasAbc && !uncombined && !fitsLayout(draft.configuration, layout.value)) {
+  if (hasAbc && !uncombined && !fitsLayout(buttons, layout.value)) {
     layout.value = target;
   }
   const activeLayout = uncombined ? "file" : layout.value;
@@ -95,7 +103,7 @@ function render() {
   const steps = $("layout-steps");
   steps.replaceChildren();
   $("panel-hybrid").hidden = !uncombined;
-  $("legacy-multi").hidden = !draft.configuration.multi?.NORMAL;
+  $("legacy-multi").hidden = !buttons.multi?.NORMAL;
   for (const key of editable(draft)) {
     const step = element("p", panelStep(key, bindingAt(key), isHybrid));
     step.prepend(element("strong", key.label));
@@ -106,17 +114,18 @@ function render() {
 }
 
 layout.addEventListener("change", () => {
-  const hasAbc = Boolean(draft.configuration.pages || draft.configuration.modes || draft.configuration.plain);
-  if (hasAbc && !fitsLayout(draft.configuration, layout.value)) {
-    if (!confirm("Remove the current A/B/C assignments from this preset? Hold F and MULTI will stay the same.")) {
+  const buttons = buttonConfiguration(draft);
+  const hasAbc = Boolean(buttons.pages || buttons.modes || buttons.plain);
+  if (hasAbc && !fitsLayout(buttons, layout.value)) {
+    if (!confirm("Remove the current A/B/C assignments from this preset? Favorites, MULTI and Menu settings will stay the same.")) {
       layout.value = shownLayout;
       return;
     }
-    const configuration = { ...draft.configuration };
-    delete configuration.pages;
-    delete configuration.modes;
-    delete configuration.plain;
-    draft = { ...draft, configuration };
+    const remaining = { ...buttons };
+    delete remaining.pages;
+    delete remaining.modes;
+    delete remaining.plain;
+    draft = withButtons(draft, remaining);
     draftState = "Unsaved";
   }
   draftChanged();
@@ -143,13 +152,22 @@ function showDraft(preset, state, message, focus) {
   draftChanged();
   draftState = state;
   name.value = preset.name;
-  layout.value = layoutOf(preset.configuration);
+  layout.value = layoutOf(buttonConfiguration(preset));
+  menuDesired.clear();
+  for (const [id, value] of Object.entries(menuSettings(preset))) menuDesired.set(id, value);
   status(message);
+  renderMenus();
   render();
   focus?.focus();
 }
 function load(preset, state, message, focus = $("layout-keys")) {
   if (busy) return;
+  if (current && preset.protocolVersion === 2) {
+    invalidatePreview();
+    status("", "Disconnect to open this portable v2 preset. No part of it can be applied over USB. Your draft is unchanged.");
+    $("preset-error").focus();
+    return;
+  }
   if (current) {
     const problem = incompatible(preset, current);
     if (problem) {
@@ -161,7 +179,7 @@ function load(preset, state, message, focus = $("layout-keys")) {
   }
   if (draftState === "Unsaved" && !confirm("Discard unsaved changes to this preset?")) return;
   if (current) showDraft(overlay(preset, current), "Unsaved", "Compared with the last read. Omitted shortcuts keep their radio assignments.", focus);
-  else showDraft(preset, state, message, focus);
+  else showDraft(preset, state, message, preset.protocolVersion === 2 && !preset.configuration.buttons ? menuFilter : focus);
 }
 
 name.addEventListener("input", () => {
@@ -177,26 +195,44 @@ function draftProblem() {
     return { field: name, message: "Enter a name of 1–80 characters." };
   }
   if (!Object.keys(draft.configuration).length) {
-    return { field: $("layout-keys"), message: "Choose at least one shortcut." };
+    return { field: $("layout-keys"), message: "Choose at least one shortcut or include a Menu setting." };
+  }
+  for (const [id, value] of Object.entries(menuSettings(draft))) {
+    if (validMenuPresetValue(id, value)) continue;
+    if (!visibleMenuEditors.has(id)) {
+      menuFilter.value = id;
+      renderMenus();
+    }
+    return { field: visibleMenuEditors.get(id).input, message: `Choose a valid desired value for Menu ${id}, or uncheck its inclusion.` };
   }
 }
 
 function output() {
   const problem = draftProblem();
-  if (!problem) return serializePreset(draft);
+  if (!problem) {
+    try {
+      return serializePreset(draft);
+    } catch (error) {
+      status("", `Couldn’t create a valid preset. ${error.message}`);
+      return;
+    }
+  }
   status("", problem.message);
   problem.field.setAttribute("aria-invalid", "true");
   $("layout-required").hidden = problem.field !== $("layout-keys");
   problem.field.focus();
 }
 
-// One complete v1 file per key. Never rewrite a collection on import, or
-// interpret another tool's local data as presets.
+// Store complete files separately by version; older v1 saves keep their keys.
 function listSaved() {
   saved.replaceChildren();
   try {
-    const keys = Object.keys(localStorage).filter(key => key.startsWith(prefix)).sort();
-    for (const key of keys) saved.add(new Option(key.slice(prefix.length), key));
+    const keys = Object.keys(localStorage).filter(savedPrefix).sort();
+    for (const key of keys) {
+      const prefix = savedPrefix(key);
+      const suffix = prefix === savedPrefixes[2] ? " · v2" : "";
+      saved.add(new Option(key.slice(prefix.length) + suffix, key));
+    }
   } catch {
     status("", "Browser storage is unavailable. You can still import and export JSON.");
   }
@@ -208,7 +244,7 @@ function listSaved() {
 $("preset-save").addEventListener("click", () => {
   const text = output();
   if (!text) return;
-  const key = prefix + draft.name;
+  const key = savedKey(draft);
   try {
     if (localStorage.getItem(key) !== null && !confirm(`Replace the saved preset “${draft.name}”?`)) return;
     localStorage.setItem(key, text);
@@ -227,7 +263,7 @@ $("preset-open").addEventListener("click", () => {
     const text = localStorage.getItem(saved.value);
     if (!text || !text.isWellFormed()) throw new Error();
     const preset = readPreset(new TextEncoder().encode(text));
-    if (prefix + preset.name !== saved.value) throw new Error();
+    if (savedKey(preset) !== saved.value) throw new Error();
     load(preset, "Saved", "Opened from this browser.");
   } catch {
     status("", "Couldn’t read that saved preset. Your draft is unchanged.");
@@ -235,7 +271,8 @@ $("preset-open").addEventListener("click", () => {
 });
 $("preset-delete").addEventListener("click", () => {
   const key = saved.value;
-  if (!key.startsWith(prefix)) return;
+  const prefix = savedPrefix(key);
+  if (!prefix) return;
   const title = key.slice(prefix.length);
   if (!confirm(`Delete “${title}” from this browser? The current draft will stay open.`)) return;
   try {
@@ -244,7 +281,7 @@ $("preset-delete").addEventListener("click", () => {
     status("", "Couldn’t delete that preset. Browser storage is unavailable.");
     return;
   }
-  if (draftState === "Saved" && draft.name === title) {
+  if (draftState === "Saved" && savedKey(draft) === key) {
     draftState = "Unsaved";
     draftTitle();
   }
@@ -263,7 +300,7 @@ $("preset-export").addEventListener("click", () => {
   link.download = `${date}-${slug || "ft-891-preset"}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  status("Exported v1 JSON. Saved presets were not changed.");
+  status(`Exported v${draft.protocolVersion} JSON. Saved presets were not changed.`);
 });
 // File reads may finish after cancellation, a newer import or an edit. Drop
 // both pending reads and visible backup choices whenever the draft changes.
@@ -361,21 +398,21 @@ fileInput.addEventListener("change", async () => {
   const revision = importRevision;
   invalidatePreview();
   try {
-    if (file.size > 16384) throw new RangeError();
+    if (file.size > PRESET_MAX_BYTES) throw new RangeError();
     const preset = readPreset(await file.arrayBuffer());
     if (revision !== importRevision) return;
     load(preset, "Unsaved", "Imported as a draft. Save locally to keep a copy here.");
   } catch (error) {
     if (revision !== importRevision) return;
     let reason = error.message;
-    if (error instanceof VersionError) reason = "Expected protocolVersion 1.";
+    if (error instanceof VersionError) reason = "Expected protocolVersion 1 or 2.";
     else if (error instanceof RangeError) reason = "Maximum file size is 16,384 bytes.";
     else if (error instanceof TypeError || error instanceof SyntaxError) reason = "Use UTF-8 JSON with unique keys and no BOM.";
     status("", `Import failed. ${reason} Your draft is unchanged.`);
   }
 });
 $("preset-new").addEventListener("click", () => {
-  load({ protocolVersion: 1, radio: "FT-891", name: "", configuration: {} }, "Draft", "New draft. Choose a shortcut and a name.");
+  load(blank(""), "Draft", "New draft. Choose a shortcut or include a Menu setting, then enter a name.");
 });
 function showExample() {
   load(example, "Example", "Example · Only F+B changes. Menu 16-03 opens HF CW power without changing the watts.");
@@ -397,10 +434,20 @@ const menuStatus = $("menu-status");
 const verifiedMenuRead = row => row.status === "read-candidate" && Boolean(row.read);
 const menuActions = Object.values(menuRegistry).map(row => ({ ...row, type: "menu" }))
   .sort((a, b) => Number(verifiedMenuRead(b)) - Number(verifiedMenuRead(a)));
-const menuValues = new Map();
+const menuValues = new Map(); // Stored radio reads never populate a desired value or select a row.
+const menuDesired = new Map();
 const visibleMenuReads = new Map();
+const visibleMenuEditors = new Map();
 
-function refreshMenuReads() {
+function menuEditBlock() {
+  if (current) return "Disconnect from the live button editor to include Menu settings in a portable preset.";
+  if (buttonConfiguration(draft).multi?.NORMAL) {
+    return "This v1 preset contains a plain MULTI shortcut. Save or export it to keep the shortcut, then start a new draft for v2.";
+  }
+  return "Only checked Menu settings go into the preset. Including a setting creates portable v2 JSON for offline use.";
+}
+
+function refreshMenuControls() {
   for (const [id, { button, value }] of visibleMenuReads) {
     button.disabled = !connected || busy;
     const read = menuValues.get(id);
@@ -408,6 +455,80 @@ function refreshMenuReads() {
     value.textContent = read === undefined ? (connected ? "Not read" : "Connect to read")
       : read === null ? "Unavailable" : `Last read: ${read}${unit ? ` ${unit}` : ""}`;
   }
+  const blocked = Boolean(current || buttonConfiguration(draft).multi?.NORMAL);
+  $("menu-inclusion-note").textContent = menuEditBlock();
+  for (const [id, { input, include, hint, requirement }] of visibleMenuEditors) {
+    const selected = Object.hasOwn(menuSettings(draft), id);
+    const valid = validMenuPresetValue(id, menuDesired.get(id));
+    input.disabled = busy || blocked;
+    include.checked = selected;
+    include.disabled = input.disabled || (!selected && !valid);
+    input.setAttribute("aria-invalid", String(!valid && (selected || input.validity.badInput || input.value !== "")));
+    hint.textContent = `${requirement} ${selected ? valid ? "Included in preset." : "Included but invalid; correct it or uncheck to export."
+      : "Not included: leave unchanged."}`;
+  }
+}
+
+function changedMenuDraft() {
+  draftChanged();
+  draftState = "Unsaved";
+  draftTitle();
+  status("Unsaved changes.");
+}
+
+function menuEditor(row) {
+  const { id, label, value } = row;
+  const inputId = `menu-desired-${id}`;
+  const hint = element("p", "");
+  hint.id = `menu-inclusion-${id}`;
+  hint.className = "small";
+  const fields = element("div", "");
+  fields.className = "preset-row";
+  const caption = element("label", value.type === "integer" ? `Desired value (${value.unit})` : "Desired value");
+  caption.htmlFor = inputId;
+  const input = document.createElement(value.type === "integer" ? "input" : "select");
+  input.id = inputId;
+  input.autocomplete = "off";
+  input.setAttribute("aria-label", `${caption.textContent} for Menu ${id}: ${label}`);
+  input.setAttribute("aria-describedby", hint.id);
+  let requirement;
+  if (value.type === "integer") {
+    input.type = "number";
+    input.className = "flash-text-input";
+    input.min = value.min;
+    input.max = value.max;
+    input.step = value.step;
+    requirement = `Range: ${value.min}–${value.max} ${value.unit}, step ${value.step}.`;
+  } else {
+    input.className = "flash-select";
+    input.add(new Option("Choose a value…", ""));
+    for (const option of value.options) input.add(new Option(option));
+    requirement = "";
+  }
+  input.value = menuDesired.get(id) ?? "";
+  const includeLabel = element("label", "");
+  includeLabel.className = "menu-include";
+  const include = document.createElement("input");
+  include.type = "checkbox";
+  include.autocomplete = "off";
+  include.setAttribute("aria-label", `Include Menu ${id} in preset`);
+  include.setAttribute("aria-describedby", hint.id);
+  includeLabel.append(include, "Include in preset");
+  fields.append(caption, input, includeLabel);
+  input.addEventListener(value.type === "integer" ? "input" : "change", () => {
+    if (input.disabled) return;
+    const desired = input.value === "" ? null : value.type === "integer" ? input.valueAsNumber : input.value;
+    menuDesired.set(id, desired);
+    if (include.checked) draft = withMenuSetting(draft, id, desired);
+    changedMenuDraft();
+  });
+  include.addEventListener("change", () => {
+    if (include.disabled) return;
+    draft = withMenuSetting(draft, id, include.checked ? menuDesired.get(id) : undefined);
+    changedMenuDraft();
+  });
+  visibleMenuEditors.set(id, { input, include, hint, requirement });
+  return [fields, hint];
 }
 
 function renderMenus() {
@@ -415,6 +536,7 @@ function renderMenus() {
   $("menu-count").textContent = `${results.length} ${results.length === 1 ? "match" : "matches"}`;
   menuResults.replaceChildren();
   visibleMenuReads.clear();
+  visibleMenuEditors.clear();
   for (const row of results) {
     const item = element("li", "");
     item.dataset.menuId = row.id;
@@ -448,6 +570,7 @@ function renderMenus() {
         ? "Excluded from CAT reads" : "Not available for CAT reads";
     }
     item.append(head, detail, value);
+    if (row.status === "read-candidate" && ["enum", "integer"].includes(row.value?.type)) item.append(...menuEditor(row));
     if (row.note) {
       const note = element("p", row.note);
       note.className = "small muted";
@@ -456,7 +579,7 @@ function renderMenus() {
     menuResults.append(item);
   }
   menuResults.scrollTop = 0;
-  refreshMenuReads();
+  refreshMenuControls();
 }
 menuFilter.addEventListener("input", renderMenus);
 
@@ -465,7 +588,7 @@ function refresh() {
   $("connection").textContent = connected ? "USB connected" : "Offline";
   $("connect-intro").textContent = current
     ? Object.keys(current).length + " shortcuts read · Stay in idle receive. Don’t use the radio panel."
-    : connected ? "FT-891 connected. No compatible button layout was reported; edit shortcuts offline below."
+    : connected ? "FT-891 connected for Menu reads; edit shortcuts offline below."
       : supported ? "Start with your radio’s shortcuts or design a preset offline below."
         : "USB requires Web Serial and Web Locks in a supported browser. You can edit offline.";
   $("preset-new").hidden = Boolean(current);
@@ -498,7 +621,7 @@ function refresh() {
     }
     apply.textContent = `Write ${count} ${count === 1 ? "shortcut" : "shortcuts"}…`;
   }
-  refreshMenuReads();
+  refreshMenuControls();
 }
 
 function invalidatePreview(reason = "Preset changed. Review again before writing.") {
@@ -569,7 +692,9 @@ $("radio-setup").addEventListener("click", () => setOptions($("usb-options").hid
 connect.addEventListener("click", () => {
   radio = new PresetRadio(stop);
   run("Select the Enhanced USB CAT port…", async () => {
-    const snapshot = await radio.connect(Number($("radio-baud").value), editorKeys);
+    // Portable drafts stay offline in their entirety; a v2 connection only
+    // enables explicit Menu reads, with no button comparison or write plan.
+    const snapshot = await radio.connect(Number($("radio-baud").value), draft.protocolVersion === 1 ? editorKeys : []);
     setOptions(false);
     connected = true;
     menuStatus.textContent = "";
@@ -615,6 +740,7 @@ $("radio-read").addEventListener("click", () => {
   });
 });
 preview.addEventListener("click", () => run("Checking your changes…", async () => {
+  if (!current || draft.protocolVersion !== 1) return "Only v1 button presets can be compared over USB.";
   const source = draft;
   const intent = blank("Pending changes");
   for (const key of changes()) (intent.configuration[key.bank] ??= {})[key.slot] = bindingAt(key);
@@ -631,6 +757,7 @@ preview.addEventListener("click", () => run("Checking your changes…", async ()
 }));
 apply.addEventListener("click", () => {
   const confirmed = plan;
+  if (!confirmed || draft.protocolVersion !== 1) return;
   const summary = confirmed.changed.map(id => `${labelFor(id)}: ${actionText(bindingFor(id, confirmed.current[id]))} → ${actionText(bindingFor(id, confirmed.desired[id]))}`).join("\n");
   if (!confirm(`Write only these shortcuts to the radio?\n${summary}\nThere is no automatic rollback.`)) {
     message.textContent = "Cancelled. No writes sent.";
@@ -643,6 +770,5 @@ apply.addEventListener("click", () => {
   });
 });
 
-renderMenus();
 showDraft(blank(""), "Draft", "");
 listSaved();

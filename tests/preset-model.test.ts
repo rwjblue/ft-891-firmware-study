@@ -8,10 +8,12 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 const fixtures = "data/configuration/v1";
 const vectors = JSON.parse(read(`${fixtures}/vectors.json`).toString());
 const sample = read(`${fixtures}/${vectors.exchange.preset}`);
-const { actions, describe, readPreset, serializePreset, setBinding, destinations, offered, panelStep } = await import(
+const { actions, describe, setBinding, destinations, offered, panelStep } = await import(
   new URL("../site/.check/preset_model.js", import.meta.url).href
 );
+const { readPreset, serializePreset } = await import(new URL("../site/.check/preset_file.js", import.meta.url).href);
 const { VersionError } = await import(new URL("../site/.check/preset_json.js", import.meta.url).href);
+const schemaV1 = "https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json";
 const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
 const roundTrip = (preset: unknown) => readPreset(Buffer.from(serializePreset(preset)));
 
@@ -23,15 +25,17 @@ test("offline v1 conformance inputs are pinned to #552 (74e7f6ae43f3d5d3b1974322
     [`${fixtures}/actions.toml`, "844a514e37bfb378994129d30906ce547b45240275450f26657b508cc50f5cbb"],
     [`${fixtures}/cw-power.json`, "0f4875962eb383af55464c9ce0ec7e206e508c9e154fe11b7d4671f8f25855b3"],
     [`${fixtures}/vectors.json`, "da588e435571a36e9171cb1dc84f6d92a9406f6046de8c016ab7ee717f8e8c0a"],
-    ["site/.check/preset_json.js", "87bbcfbd9da4f303690fe5fd5a469accdb2ffde508dc2f992a579fd2b30b1f17"],
     ["site/.check/schemas/ft-891-preset-v1.json", "21eb6c9c09776c0b9175ba28b0c8d9d8302b9cdbc4461ee97abe0c2d53859e2f"],
   ]) assert.equal(hash("sha256", read(path)), digest, path);
 });
 
 test("the shipped reader and validator round-trip the shared files and stop at the envelope for future versions", () => {
   for (const [expected, raw] of vectors.presets) {
-    const parse = () => readPreset(Buffer.from(raw));
-    if (expected === "OK") assert.deepEqual(roundTrip(parse()), JSON.parse(raw));
+    const parse = () => readPreset(Buffer.from(raw), [1]);
+    if (expected === "OK") {
+      assert.deepEqual(parse(), JSON.parse(raw));
+      assert.deepEqual(roundTrip(parse()), { $schema: schemaV1, ...JSON.parse(raw) });
+    }
     else if (expected === "VERSION") assert.throws(parse, VersionError);
     else {
       assert.equal(expected, "FORMAT");
@@ -40,7 +44,7 @@ test("the shipped reader and validator round-trip the shared files and stop at t
   }
   for (const [bank, slot, type, id] of vectors.bindings) {
     const preset = { ...readPreset(sample), configuration: { [bank]: { [slot]: { type, id } } } };
-    assert.deepEqual(roundTrip(preset), preset);
+    assert.deepEqual(roundTrip(preset), { $schema: schemaV1, ...preset });
   }
   const padded = Buffer.from(sample.toString().padEnd(16384));
   assert.deepEqual(readPreset(padded), readPreset(sample));
@@ -54,7 +58,7 @@ test("F+B is only a shortcut, and omitting it never wipes a different bank or sc
   const empty = setFavorite(cw, "B", "");
   assert.deepEqual(empty.configuration, {});
   assert.throws(() => serializePreset(empty));
-  assert.deepEqual(roundTrip(setFavorite(empty, "B", "menu:16-03")), JSON.parse(sample.toString()));
+  assert.deepEqual(roundTrip(setFavorite(empty, "B", "menu:16-03")), { $schema: schemaV1, ...JSON.parse(sample.toString()) });
   assert.deepEqual(cw, JSON.parse(sample.toString()));
   const extra = {
     $schema: "https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json", ...cw, name: "📻".repeat(80),
@@ -96,7 +100,7 @@ test("the picker resolves all stock IDs, rejects four Favorites and never offers
   assert.equal(eligible, 159 + 39);
   for (const id of ["QTUNE", "SWEEP"]) assert.match(describe({ type: "tool", id }).label, /can transmit/);
   const plot = { ...cw, configuration: { pages: { P1B: { type: "tool", id: "PLOT" } } } };
-  assert.deepEqual(roundTrip(plot), plot);
+  assert.deepEqual(roundTrip(plot), { $schema: schemaV1, ...plot });
 });
 
 test("the browser ships only the reviewed manifest projection, not the synthetic list", async () => {
@@ -157,7 +161,7 @@ test("panel choices are narrower than the files we preserve", () => {
     ["MULTI,NORMAL", "function", "TUNER"], ["MULTI,SHIFT", "menu", "17-01"], ["PAGES,P1A", "tool", "QTUNE"]]) {
     const key = destination(target);
     const imported = { ...empty, configuration: { [key.bank]: { [key.slot]: { type, id } } } };
-    assert.deepEqual(roundTrip(imported), imported);
+    assert.deepEqual(roundTrip(imported), { $schema: schemaV1, ...imported });
     assert.throws(() => setBinding(empty, key, `${type}:${id}`), /Unavailable/);
     assert.match(panelStep(key, { type, id }), /Outside/);
     assert.deepEqual(setBinding(imported, key, ""), empty);

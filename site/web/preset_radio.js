@@ -1,6 +1,7 @@
 import { PresetCat } from "./preset_cat.js";
 import { registry } from "./preset_data.js";
-import { actions, assigned, destinations, layoutConflict, readPreset } from "./preset_model.js";
+import { readPreset } from "./preset_file.js";
+import { actions, assigned, destinations, layoutConflict } from "./preset_model.js";
 
 function wire({ type, id }) {
   if (type === "menu") return `MENU:${id.replace("-", "")}`;
@@ -150,6 +151,7 @@ export class PresetRadio {
 
   async connect(baudRate, keys = destinations) {
     await this.cat.connect(baudRate);
+    if (!keys.length) return null; // Menu-read-only session, independent of FK support.
     return this.run(async () => {
       this.available = (await discover(this.cat)).filter(key => keys.includes(key));
       return this.available.length ? this.#snapshot() : null;
@@ -184,7 +186,7 @@ export class PresetRadio {
     this.invalidate();
     const revision = this.revision;
     if (!this.available?.length) throw new Error(unsupported);
-    const { configuration } = readPreset(new TextEncoder().encode(JSON.stringify(preset)));
+    const { configuration } = readPreset(new TextEncoder().encode(JSON.stringify(preset)), [1]);
     const requested = assigned(configuration);
     const missing = requested.filter(key => !this.available.includes(key));
     if (missing.length) {

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 const { inspectBackup, backupDraft } = await import(new URL("../site/.check/preset_backup.js", import.meta.url).href);
-const { readPreset, serializePreset, setBinding } = await import(new URL("../site/.check/preset_model.js", import.meta.url).href);
+const { readPreset, serializePreset } = await import(new URL("../site/.check/preset_file.js", import.meta.url).href);
+const { setBinding } = await import(new URL("../site/.check/preset_model.js", import.meta.url).href);
 
 function synthetic() {
   const bytes = new Uint8Array(32768).fill(0xff);
@@ -59,7 +60,9 @@ test("inspectBackup keeps shared stock bytes, saved pages and seeded classes sep
     multi: { NORMAL: fn("WIDTH"), SHIFT: menu("16-23") },
   });
   const edited = setBinding(draft, pages[0].key, "function:DNR");
-  assert.deepEqual(readPreset(Buffer.from(serializePreset(edited))), edited);
+  assert.deepEqual(readPreset(Buffer.from(serializePreset(edited))), {
+    ...edited, $schema: "https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json",
+  });
   // Changing unrelated bytes (including C's neighbor) cannot affect even the preview.
   bytes.fill(77, 0x171, 0x5600);
   bytes[10]++;

@@ -1,5 +1,4 @@
-import { parsePreset } from "./preset_json.js";
-import { registry, slots, validate } from "./preset_data.js";
+import { registry, slots } from "./preset_data.js";
 
 // Display copy only, indexed by v1 menu section/row and frozen F-LIST code.
 // Meanings: ft-891-patches 1e077cb1, patches/menu-favorites/shift-labels.toml.
@@ -77,27 +76,6 @@ export function describe(action) {
   return match;
 }
 
-export function readPreset(bytes) {
-  const preset = parsePreset(bytes);
-  if (!validate(preset)) {
-    const { instancePath, message } = validate.errors[0];
-    throw new Error(`Invalid FT-891 v1 preset: ${instancePath || "document"} ${message}.`);
-  }
-  for (const [bank, bindings] of Object.entries(preset.configuration)) {
-    for (const binding of Object.values(bindings)) {
-      const action = describe(binding);
-      if (bank === "favorites" && action.excluded) throw new Error(`${action.id} needs a key release and cannot be a Favorite.`);
-    }
-  }
-  return preset;
-}
-
-export function serializePreset(preset) {
-  const text = JSON.stringify(preset, null, 2) + "\n";
-  readPreset(new TextEncoder().encode(text));
-  return text;
-}
-
 // Keep the schema's bit order separate from ASCII write order. A destination
 // ID is also the exact resource,slot pair to match on the wire.
 const groups = {
@@ -147,16 +125,26 @@ export function inPicker(destination, action, radio, hybrid = false) {
 
 export const assigned = configuration => destinations.filter(({ bank, slot }) => configuration[bank]?.[slot]);
 
+export const buttonConfiguration = preset => preset.protocolVersion === 1 ? preset.configuration : preset.configuration.buttons ?? {};
+
+export function withButtons(preset, buttons) {
+  if (preset.protocolVersion === 1) return { ...preset, configuration: buttons };
+  const configuration = { ...preset.configuration };
+  if (Object.keys(buttons).length) configuration.buttons = buttons;
+  else delete configuration.buttons;
+  return { ...preset, configuration };
+}
+
 // A draft can be empty. Never substitute a default or rebuild other banks
 // from what the picker happens to display.
 export function setBinding(preset, destination, key, radio, hybrid = false) {
   if (!destinations.includes(destination)) throw new Error("Unknown destination.");
   const { bank, slot } = destination;
-  const configuration = { ...preset.configuration };
-  const bindings = { ...configuration[bank] };
-  const isHybrid = hybrid || Boolean(radio?.hybrid) || Boolean(configuration.modes && configuration.pages);
+  const buttons = { ...buttonConfiguration(preset) };
+  const bindings = { ...buttons[bank] };
+  const isHybrid = hybrid || Boolean(radio?.hybrid) || Boolean(buttons.modes && buttons.pages);
   if (key) {
-    const conflict = layoutConflict([...assigned(configuration), destination]);
+    const conflict = layoutConflict([...assigned(buttons), destination]);
     if (conflict) throw new Error(conflict);
     const action = byKey.get(key);
     if (!action || !inPicker(destination, action, radio, isHybrid)) throw new Error(`Unavailable for ${destination.label}.`);
@@ -164,9 +152,9 @@ export function setBinding(preset, destination, key, radio, hybrid = false) {
   } else {
     delete bindings[slot];
   }
-  if (Object.keys(bindings).length) configuration[bank] = bindings;
-  else delete configuration[bank];
-  return { ...preset, configuration };
+  if (Object.keys(bindings).length) buttons[bank] = bindings;
+  else delete buttons[bank];
+  return withButtons(preset, buttons);
 }
 
 export function panelStep({ bank, slot, group }, binding, hybrid = false) {
