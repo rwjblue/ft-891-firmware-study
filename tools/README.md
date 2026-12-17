@@ -13,6 +13,25 @@ The [root package](../package.json) owns the tools and the `site` workspace. `se
 
 `test-node` first runs `test-site` to type-check the site, test staging and emit `site/.check` with WASM. It then type-checks and runs `tests/**/*.test.ts` directly on Node 24. Study command tests check public inputs and synthetic fixtures, including help, routing and errors without Python on `PATH`. The [site input checks](../tests/site-input-reference.ts) use separate parsers from the build. The complete `test-node` task needs no Python interpreter. The full [offline check](../CONTRIBUTING.md#setup) still runs the separate Python suite. None of these tests installs packages.
 
+### Frozen publication copy
+
+[`publication-copy.ts`](publication-copy.ts) is a library, not a publishing
+command. `readPublicationNoteDelta(patchesRoot, { predecessor, selected })`
+reads both audiences from local Git objects at full patch commit SHAs. Use the
+immediate predecessor pin for each layer; for a collapsed batch, use the first
+layer's predecessor and the final selected pin. An omitted predecessor means an
+initial snapshot. The delta reports net new and updated notes, not deletions,
+unchanged moves or intermediate edits. A move with edits is recognized when
+Git can pair the paths by content.
+
+Pass that delta and net patch version rows for the same endpoints (most
+important rows first) to `renderPublicationCopy`, along with the recorded
+revision and digests, hold-label name and computed age-eligibility time. This
+returns separate commit and PR fields. It doesn't fetch, allocate a revision,
+set labels or decide whether a PR can merge. The title highlights at most three
+mod names; the body keeps both audiences and HTTPS links, and errors above
+65,536 bytes rather than dropping notes.
+
 [`mise run study`](study.ts) uses Node for all nine commands, root help and errors.
 No command installs dependencies or falls back to Python. Root help and `fram-verify`
 need only Node; run `mise run setup` separately for the other commands. Help and

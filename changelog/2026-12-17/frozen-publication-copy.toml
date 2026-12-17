@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Generate firmware publication commit and PR copy from frozen patch pins, including net version transitions and new or corrected notes for both audiences."
