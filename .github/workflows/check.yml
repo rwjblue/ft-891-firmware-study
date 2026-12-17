@@ -25,7 +25,7 @@ jobs:
           version: 2026.12.2
       - run: mise run setup
       - name: Check firmware distribution publication
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        if: runner.os == 'Linux' && (github.event_name == 'pull_request' || github.event_name == 'push')
         env:
           MISE_AUTO_INSTALL: "false"
           BASE_REF: ${{ github.base_ref }}
@@ -43,11 +43,24 @@ jobs:
           else
             mise run firmware-distribution --check-base "$BEFORE"
           fi
-      - run: mise run check
+      - name: Run full offline checks (Linux)
+        if: runner.os == 'Linux'
+        run: mise run check
         env:
           MISE_AUTO_INSTALL: "false"
-      - name: Run synthetic Ghidra smoke tests
+      - name: Run synthetic Ghidra smoke tests (Linux)
+        if: runner.os == 'Linux'
         run: mise run test-ghidra
+        env:
+          MISE_AUTO_INSTALL: "false"
+      - name: Run Darwin portability checks (macOS)
+        if: runner.os == 'macOS'
+        run: mise run check-macos
+        env:
+          MISE_AUTO_INSTALL: "false"
+      - name: Run macOS Ghidra decompiler smoke tests
+        if: runner.os == 'macOS'
+        run: mise run test-ghidra --smoke
         env:
           MISE_AUTO_INSTALL: "false"
 

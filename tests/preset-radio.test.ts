@@ -12,7 +12,7 @@ const all = { ...sample, configuration: { favorites: Object.fromEntries(bindings
   .filter(([bank]: string[]) => bank === "favorites").map(([, slot, type, id]: string[]) => [slot, { type, id }])) } };
 
 // Real Web Streams, no hardware. Inject faults on either side of the save.
-function peer(t: TestContext, timeout = 1200) {
+function peer(t: TestContext, timeout = 1200, setQuietMs = 10) {
   let held = false;
   let controller: ReadableStreamDefaultController<Uint8Array>;
   const keys: Record<string, string> = { "FAV,A": "MENU:0401", "FAV,B": exchange.before[1].split(",")[3].slice(0, -1), "FAV,C": "MENU:1107" };
@@ -80,7 +80,7 @@ function peer(t: TestContext, timeout = 1200) {
       try { await acquire({}); } finally { held = false; }
     } },
   } });
-  const radio = new PresetRadio((error: Error) => failures.push(error), timeout);
+  const radio = new PresetRadio((error: Error) => failures.push(error), timeout, setQuietMs);
   t.after(async () => {
     Object.defineProperty(globalThis, "navigator", original);
     await radio.close();
@@ -91,6 +91,7 @@ function peer(t: TestContext, timeout = 1200) {
 }
 
 test("shared F+B exchange: connect only reads, preflight, write once, fresh verification and no-op repeat", async t => {
+  assert.equal(new PresetRadio(() => {}).cat.setQuietMs, 500);
   const { radio, state, commands, keys, writes, locked } = peer(t);
   const current = await radio.connect(4800);
   assert.deepEqual(current, keys);

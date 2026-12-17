@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="Run macOS/Darwin portability checks (Apple Clang, dylib, WASM, Darwin OS calls)"
+#MISE depends=["test-c", "test-panel-splash", "test-site"]
+set -euo pipefail
+
+mise run build-wasm --force
+node site/web/test_wasm.mjs
+
+# Run Darwin-sensitive Python tests: .dylib / ctypes loading, h8sx_elf_run,
+# Darwin renameatx_np atomic directory swaps, fcntl.flock + execvp, kqueue pipes,
+# Zig WASM output, and Apple Clang host-oracle C harnesses.
+exec python -m unittest -v \
+  tests/test_radiosim.py \
+  tests/test_scriptsim.py \
+  tests/test_elfsim.py \
+  tests/test_decompexport.py \
+  tests/test_splashdelivery.py \
+  tests/test_ghidraproject.py \
+  tests/test_publication_lock.py \
+  tests/test_dsp_transport.py \
+  tests/test_wasm_web.py \
+  tests/test_*_sim.py

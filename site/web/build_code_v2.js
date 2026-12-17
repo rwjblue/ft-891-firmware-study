@@ -4,8 +4,17 @@ import { recoverDistributionRecipe } from "./distribution_recipe.js";
 export const EMBEDDED_BUILD_CODE_FORMAT = "v2";
 
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const ALPHABET_INDEX = new Int8Array(128).fill(-1);
+for (let i = 0; i < ALPHABET.length; i++) {
+  ALPHABET_INDEX[ALPHABET.charCodeAt(i)] = i;
+  ALPHABET_INDEX[ALPHABET.toLowerCase().charCodeAt(i)] = i;
+}
+ALPHABET_INDEX[73] = ALPHABET_INDEX[105] = 1; // I, i -> 1
+ALPHABET_INDEX[76] = ALPHABET_INDEX[108] = 1; // L, l -> 1
+ALPHABET_INDEX[79] = ALPHABET_INDEX[111] = 0; // O, o -> 0
 const WORD_SHAPE = /^([0-9A-TV-Z]{10})(?:\+([0-9A-F]{4}))?$/i;
 const DATA_WIDTHS = [5, 5, 5, 4, 4, 5, 5, 5, 5];
+const DATA_RADICES = DATA_WIDTHS.map(w => 2 ** w);
 const RANK_LIMIT = 2 ** 29;
 const MAX_REVISION = 2 ** 11;
 const BASE_PRESETS = ["stock", "recommended", "recommended-modekeys"];
@@ -65,21 +74,38 @@ function baseChoices(firmware, base) {
   return base === 0 ? [] : firmware.presets[BASE_PRESETS[base]];
 }
 
+/** @type {WeakMap<FirmwareInputs, Array<ReadonlySet<string> | undefined>>} */
+const baseSetCache = new WeakMap();
+
+/** @param {FirmwareInputs} firmware */
+function baseChoiceSets(firmware) {
+  const cached = baseSetCache.get(firmware);
+  if (cached) return cached;
+  const sets = /** @type {const} */ ([0, 1, 2]).map(base => {
+    const preset = baseChoices(firmware, base);
+    return preset === undefined ? undefined : new Set(preset);
+  });
+  baseSetCache.set(firmware, sets);
+  return sets;
+}
+
 /** @param {FirmwareInputs} firmware @param {readonly string[]} choiceIds */
 function canonicalRank(firmware, choiceIds) {
   const classes = rankClasses(firmware.choices);
   const selection = new Set(choiceIds);
+  const baseSets = baseChoiceSets(firmware);
+  const choices = firmware.choices;
   /** @type {{base: Base, rank: number, distance: number} | undefined} */
   let best;
   for (const base of /** @type {const} */ ([0, 1, 2])) {
-    const preset = baseChoices(firmware, base);
-    if (preset === undefined) continue;
-    const members = new Set(preset);
+    const members = baseSets[base];
+    if (members === undefined) continue;
     /** @type {number[]} */
     const delta = [];
-    firmware.choices.forEach((id, p) => {
+    for (let p = 0; p < choices.length; p++) {
+      const id = choices[p];
       if (selection.has(id) !== members.has(id)) delta.push(p);
-    });
+    }
     if (delta.length >= classes.length || (best && delta.length >= best.distance)) continue;
     let rank = classes[delta.length].start;
     for (let j = 1; j <= delta.length && rank < RANK_LIMIT; j++) {
@@ -117,7 +143,9 @@ function timesX(value) {
 
 /** @param {readonly number[]} digits */
 function checksum(digits) {
-  return digits.reduce((remainder, digit) => timesX(remainder) ^ digit, 0);
+  let remainder = 0;
+  for (let i = 0; i < digits.length; i++) remainder = timesX(remainder) ^ digits[i];
+  return remainder;
 }
 
 /** @param {number} revision @param {boolean} custom @param {Base} base @param {number} rank */
@@ -125,14 +153,18 @@ function pack(revision, custom, base, rank) {
   // The packed integer has only 43 bits. Division by powers of two avoids
   // JavaScript's 32-bit coercion and preserves the packed value exactly.
   let data = (((revision - 1) * 2 + Number(custom)) * 4 + base) * RANK_LIMIT + rank;
-  const digits = new Array(DATA_WIDTHS.length);
-  for (let i = digits.length - 1; i >= 0; i--) {
-    const radix = 2 ** DATA_WIDTHS[i];
+  const digits = new Array(DATA_RADICES.length + 1);
+  for (let i = DATA_RADICES.length - 1; i >= 0; i--) {
+    const radix = DATA_RADICES[i];
     digits[i] = data % radix + (radix === 16 ? 16 : 0);
     data = Math.floor(data / radix);
   }
-  digits.push(timesX(checksum(digits)));
-  return digits.map(digit => ALPHABET[digit]).join("");
+  let remainder = 0;
+  for (let i = 0; i < DATA_RADICES.length; i++) remainder = timesX(remainder) ^ digits[i];
+  digits[DATA_RADICES.length] = timesX(remainder);
+  let out = "";
+  for (let i = 0; i < digits.length; i++) out += ALPHABET[digits[i]];
+  return out;
 }
 
 /**
@@ -158,15 +190,22 @@ export function encodeBuildCodeV2(distribution, selection, custom = false) {
 export function decodeBuildCodeV2(input, lookupDistribution) {
   const match = WORD_SHAPE.exec(input);
   if (!match || match[0] !== input) throw new BuildCodeV2Error("invalid-word", "Expected a ten-character v2 word with an optional +SSSS suffix");
-  const word = match[1].toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0");
-  const digits = Array.from(word, symbol => ALPHABET.indexOf(symbol));
+  const raw = match[1];
+  const digits = new Array(10);
+  let word = "";
+  for (let i = 0; i < 10; i++) {
+    const digit = ALPHABET_INDEX[raw.charCodeAt(i)];
+    digits[i] = digit;
+    word += ALPHABET[digit];
+  }
   if (digits[3] < 16 || digits[4] < 16) throw new BuildCodeV2Error("invalid-word", "Missing v2 marker");
   if (checksum(digits) !== 0) throw new BuildCodeV2Error("invalid-word", "Invalid v2 checksum");
 
-  const data = DATA_WIDTHS.reduce((value, width, i) => {
-    const radix = 2 ** width;
-    return value * radix + digits[i] % radix;
-  }, 0);
+  let data = 0;
+  for (let i = 0; i < DATA_RADICES.length; i++) {
+    const radix = DATA_RADICES[i];
+    data = data * radix + digits[i] % radix;
+  }
   const rank = data % RANK_LIMIT;
   const header = Math.floor(data / RANK_LIMIT);
   const base = header % 4;

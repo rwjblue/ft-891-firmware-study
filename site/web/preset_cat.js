@@ -3,7 +3,7 @@ import { acquireRadioLock } from "./radio_lock.js";
 
 // Keep these rows off the wire even if the registry accidentally authorizes them.
 const excludedMenus = new Set(["05-06", "05-07", "05-08", "05-17", "17-01", "18-01", "18-02", "18-03"]);
-const setQuietMs = 500; // A bounded observation window, not an acknowledgment or a USB timing guarantee.
+const defaultSetQuietMs = 500; // A bounded observation window, not an acknowledgment or a USB timing guarantee.
 
 function menuReadCommand(id) {
   if (typeof id !== "string" || id.length !== 5 || !/^\d{2}-\d{2}$/.test(id)) throw new Error("Invalid menu number.");
@@ -38,9 +38,10 @@ export class PresetCat {
   #pending;
   #interruptSilence;
 
-  constructor(onFailure, timeoutMs = 1200) {
+  constructor(onFailure, timeoutMs = 1200, setQuietMs = defaultSetQuietMs) {
     this.onFailure = onFailure;
     this.timeoutMs = timeoutMs;
+    this.setQuietMs = setQuietMs;
   }
 
   async connect(baudRate) {
@@ -195,7 +196,7 @@ export class PresetCat {
       })]);
       clearTimeout(timer);
       await Promise.race([interrupted.promise, new Promise(resolve => {
-        timer = setTimeout(resolve, setQuietMs);
+        timer = setTimeout(resolve, this.setQuietMs);
       })]);
       if (this.stopped) throw this.stopped;
     } finally {

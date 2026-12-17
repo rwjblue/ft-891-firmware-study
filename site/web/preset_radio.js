@@ -125,8 +125,8 @@ export class PresetRadio {
   #menuPlan;
   #menuOnly = false;
 
-  constructor(onFailure, timeoutMs) {
-    this.cat = new PresetCat(onFailure, timeoutMs);
+  constructor(onFailure, timeoutMs, setQuietMs) {
+    this.cat = new PresetCat(onFailure, timeoutMs, setQuietMs);
     this.revision = 0;
   }
 
