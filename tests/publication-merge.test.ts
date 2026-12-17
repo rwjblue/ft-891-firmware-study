@@ -117,6 +117,9 @@ function fixture() {
       return pr[2] ? [[{ filename: `data/firmware-distributions/${pull === root ? 2 : 3}.json` }]] : structuredClone(pull);
     }
     if (endpoint === `${api}/pulls?state=open&per_page=100`) return pulls.filter(p => p.state === "open").map(p => [structuredClone(p)]).reverse().concat([[]]);
+    if (endpoint === `${api}/git/matching-refs/heads/publication/patches-` && !replies.has(endpoint)) {
+      return pulls.map(({ head }) => ({ ref: `refs/heads/${head.ref}`, object: { sha: head.sha, type: "commit" } }));
+    }
     if (endpoint === `${api}/stacks/30`) return { number: 30, open: true, base: { ref: "main" }, pull_requests:
       pulls.map(p => ({ number: p.number, draft: p.draft, state: p.state, merged_at: p.merged ? eligible : null, head: p.head })),
     };

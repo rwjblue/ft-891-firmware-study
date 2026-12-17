@@ -18,10 +18,15 @@ const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", d
 const sha40 = /^[0-9a-f]{40}$/;
 export const sha = (value: unknown): value is string => typeof value === "string" && sha40.test(value);
 export const message = (error: unknown) => error instanceof Error ? error.message : String(error);
-export const branch = (pin: string) => branchPrefix + pin;
+export const studyId = 1489335830;
+export const branch = (pin: string, collapsed = false) => branchPrefix + pin + (collapsed ? "-collapsed" : "");
+export const branchPin = (ref: string) => /^publication\/patches-([0-9a-f]{40})(?:-collapsed)?$/.exec(ref)?.[1];
+export const collapsedBranch = (ref: string) => branchPin(ref) !== undefined && ref.endsWith("-collapsed");
 export const digest = (value: unknown) => JSON.stringify(value);
 
-export type Cut = { day: string; cutoff: string; upstream: string; selected: string };
+export type PublicationRef = { number: number; ref: string; head: string };
+export type CollapseReceipt = { stack: number; layers: PublicationRef[]; inherited: PublicationRef[] };
+export type Cut = { day: string; cutoff: string; upstream: string; selected: string; collapse?: CollapseReceipt };
 
 export type CommandEnv = NodeJS.ProcessEnv;
 
@@ -78,15 +83,37 @@ export function selectFrozenPatch(source: string, upstream: string, cutoff: stri
 }
 
 function receipt(cut: Cut) {
-  return `Publication cutoff: ${cut.cutoff}\nObserved patches main: ${cut.upstream}`;
+  return `Publication cutoff: ${cut.cutoff}\nObserved patches main: ${cut.upstream}` +
+    (cut.collapse ? `\nPublication collapse: ${digest(cut.collapse)}` : "");
 }
 
-export function parseReceipt(body: string, selected: string): Cut {
-  const fields = /\n\nPublication cutoff: (\S+)\nObserved patches main: ([0-9a-f]{40})$/.exec(body);
+export function parseReceipt(body: string, selected: string, headRef = branch(selected)): Cut {
+  const fields = /\n\nPublication cutoff: (\S+)\nObserved patches main: ([0-9a-f]{40})(?:\nPublication collapse: (.+))?$/.exec(body);
   if (!fields || !Number.isFinite(Date.parse(fields[1]))) throw new Error("Missing frozen publication commit receipt");
   const cut = publicationCutoff(new Date(fields[1]));
   if (cut.cutoff !== fields[1]) throw new Error("Frozen receipt does not use New York midnight");
-  return { ...cut, upstream: fields[2], selected };
+  const collapse = fields[3] === undefined ? undefined : parseCollapseReceipt(fields[3], selected);
+  if (headRef !== branch(selected, !!collapse)) throw new Error("Publication branch does not match its signed receipt");
+  return { ...cut, upstream: fields[2], selected, ...(collapse && { collapse }) };
+}
+
+function parseCollapseReceipt(raw: string, selected: string): CollapseReceipt {
+  const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
+  const parsed = JSON.parse(raw) as CollapseReceipt;
+  if (!positive(parsed?.stack) || !Array.isArray(parsed.layers) || parsed.layers.length < 2 || !Array.isArray(parsed.inherited)) {
+    throw new Error("Invalid signed collapse receipt");
+  }
+  const pins = [...parsed.layers, ...parsed.inherited];
+  const headRef = branch(selected, true);
+  if (parsed.layers.at(-1)?.ref !== branch(selected) || !pins.every(entry => entry && positive(entry.number) &&
+      sha(entry.head) && branchPin(entry.ref) && entry.ref !== headRef) ||
+      new Set(pins.map(entry => entry.ref)).size !== pins.length || new Set(pins.map(entry => entry.number)).size !== pins.length) {
+    throw new Error("Invalid signed collapse source refs");
+  }
+  const entries = (list: PublicationRef[]) => list.map(({ number, ref, head }) => ({ number, ref, head }));
+  const canonical = { stack: parsed.stack, layers: entries(parsed.layers), inherited: entries(parsed.inherited) };
+  if (digest(canonical) !== raw) throw new Error("Noncanonical signed collapse receipt");
+  return canonical;
 }
 
 function buildEnvironment(home: string): CommandEnv {
@@ -199,7 +226,7 @@ export interface PublicationWorkspace {
 
 export type FrozenMergeInput = {
   number: number; head: string; createdAt: string; base: string; candidate: string;
-  predecessor: string; selected: string; revision: number; upstream: string; heads: string[];
+  predecessor: string; selected: string; revision: number; upstream: string; heads: string[]; headRef?: string;
 };
 
 export function verifyFrozenPublicationMerge(input: FrozenMergeInput,
@@ -214,7 +241,8 @@ export function verifyFrozenPublicationMerge(input: FrozenMergeInput,
       "--no-abbrev", "--no-renames", base, head, "--");
     const parents = (head: string) => inStudy("rev-list", "--parents", "-n1", head, "--").split(" ").slice(1);
     const body = (head: string) => inStudy("show", "-s", "--format=%B", head, "--");
-    fetch(candidate, studyRemote, `refs/heads/${branch(input.selected)}`, input.head);
+    const headRef = input.headRef ?? branch(input.selected);
+    fetch(candidate, studyRemote, `refs/heads/${headRef}`, input.head);
     fetch(candidate, studyRemote, `refs/pull/${input.number}/merge`, input.candidate);
     const [parent, ...extra] = parents(input.head);
     if (!sha(parent) || extra.length ||
@@ -224,7 +252,7 @@ export function verifyFrozenPublicationMerge(input: FrozenMergeInput,
     }
     signature(input.head);
     const text = body(input.head);
-    const cut = parseReceipt(text, input.selected);
+    const cut = parseReceipt(text, input.selected, headRef);
     const created = Date.parse(input.createdAt);
     if (Date.parse(cut.cutoff) > created || !workspace.selects(cut) || !workspace.firstParentIndex.has(input.predecessor) ||
         !workspace.descendant(input.predecessor, cut.selected)) throw new Error("Frozen cutoff and upstream pin cannot be verified");
@@ -250,6 +278,7 @@ export function verifyFrozenPublicationMerge(input: FrozenMergeInput,
         text !== workspace.commitText(workspace.copy(input.predecessor, cut, staged.batch, new Date(created)), cut).trimEnd()) {
       throw new Error("Frozen publication does not reproduce the verified merge tree on current main");
     }
-    return { tree: staged.tree!, reviewedHeads: tree(parent) === tree(input.base) ? input.heads : [input.head] };
+    return { tree: staged.tree!, reviewedHeads: !cut.collapse && tree(parent) === tree(input.base) ? input.heads : [input.head],
+      ...(cut.collapse && { collapse: cut.collapse }) };
   });
 }

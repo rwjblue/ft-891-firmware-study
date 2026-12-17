@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="Manually replace a verified frozen publication stack with one distribution"
+#MISE quiet=true
+#USAGE flag "--dry-run" help="Verify and preview without signing or changing GitHub state"
+#USAGE flag "--auto-merge" help="Waive only the exact replacement's age gate; all review and CI gates still apply"
+#USAGE flag "--wait" help="With --auto-merge, poll pending eligibility about once a minute for up to 20 minutes"
+set -euo pipefail
+source mise/require-node-tools.sh
+exec python mise/publication-lock.py tools/publication-collapse.ts "$@"

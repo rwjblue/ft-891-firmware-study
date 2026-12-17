@@ -16,6 +16,7 @@ import "./preview-site.test.ts";
 import "./site-contract.test.ts";
 import "./preset-backup.test.ts";
 import "./publication-merge.test.ts";
+import "./publication-collapse.test.ts";
 import "./preset-file.test.ts";
 import "./preset-menu-registry.test.ts";
 import "./preset-model.test.ts";

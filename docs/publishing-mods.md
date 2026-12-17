@@ -193,6 +193,93 @@ After a verified squash it reports whether GitHub retargeted the next layer.
 If retargeting is still pending, inspect `mise run publication:status` and do
 not manually retarget or restack it as part of this command.
 
+### Collapse a frozen publication stack
+
+From the same trusted checkout and offline build setup used for preparation:
+
+```sh
+mise run publication:collapse --dry-run
+mise run publication:collapse
+```
+
+This is for explicit human use, not a scheduled job. On Linux and macOS, the
+`publication:prepare`, `publication:merge`, and `publication:collapse` tasks
+share a repository-provided local writer lock, including in dry run. Use these
+Mise tasks rather than invoking the Node scripts directly. The lock is
+`$XDG_STATE_HOME/ft891-publication/writer.lock` (defaults to
+`~/.local/state/ft891-publication/writer.lock`) and covers all checkouts using
+that state directory. If a task already holds the lock, let it finish before
+retrying. Do not delete the lock file to bypass it.
+
+The lock is not distributed. Coordinate separately with writers that don't
+share the lock file. Before enabling nightly writes from another host, arrange
+exclusion shared by the human and scheduled writers. Actions concurrency alone
+does not lock out a command run on a maintainer's computer. Live rechecks catch
+drift, but do not turn separate GitHub writes into a transaction.
+
+- Collapse verifies all open layers of one native frozen automation stack and
+  rebuilds one distribution on live study `main` through the **top PR's frozen
+  patch pin**, not the latest patches `main`. The replacement contains the next
+  immutable snapshot, coupled source and notes pins, one study operator note and
+  the net versions and upstream notes for the whole range. With fewer than two
+  layers or no net firmware change, it changes neither PRs nor refs.
+- A fresh standalone `publication/patches-<pin>-collapsed` PR targets `main`.
+  Keeping the original root would reuse the old PR's age and replace its reviewed
+  head inside a native GitHub stack. Instead, collapse confirms the signed
+  replacement and its exact head before it cross-links and closes any originals,
+  top first. **Do not merge the replacement while any original is open.** The
+  command never retargets, restacks, force-pushes or deletes the original refs.
+  While the replacement is pending, those refs are only accounted for by its
+  signed receipt and exact, closed-unmerged PRs. After landing they follow the
+  normal historical-ref checks.
+- Holds anywhere, competing distribution or dependent work, unverified edits,
+  stale or unexplained refs, and existing merge operations block collapse.
+  Preview uses temporary checkouts and never signs or writes GitHub state.
+  Neither preview nor collapse runs private checks, deploys or uses a radio.
+
+The default leaves the replacement open with a new 168-hour age gate. Review the
+combined diff from scratch, including the publishing steps below. To waive only
+this replacement's age, explicitly run `mise run publication:collapse --auto-merge`.
+This invokes the same head-guarded merge command's eligibility and submission
+logic, not GitHub auto-merge. It still requires green CI, a trusted clean Codex
+receipt and the **study owner's submitted, commit-bound manual verification** on
+the replacement head. A label, previous PR review or copied PR body does not
+count. If evidence is pending, finish the manual checks, request Codex review if
+needed, submit the owner Comment review described above, then rerun with
+`--auto-merge`. Rerunning does not create another PR or repeat confirmed closures.
+With `--auto-merge --wait`, the command polls pending eligibility about once a
+minute for up to 20 minutes, printing the PR and any verification still needed.
+While it waits, you can complete the checks and submit the owner Comment review
+on the exact replacement head. A hold, publication drift, or failed CI stops the
+wait. If eligibility times out, no merge was submitted; address the reported
+checks or reviews and rerun with `--auto-merge`. After submitting, the command
+only briefly observes the accepted GitHub operation. It never retries a merge
+submission or schedules a future merge, and pending is not a verified landing.
+`--dry-run --auto-merge` only previews, even with `--wait`.
+
+#### Recover an interrupted collapse
+
+Inspect `mise run publication:status` and the reported exact branch, PR heads,
+labels and native membership on GitHub before rerunning. Competing roots while
+both the replacement and originals are open are intentional but block normal
+preparation and merge. Do not work around the blocker by landing one side.
+
+- If GitHub confirms the signed standalone replacement and a matching open
+  prefix of originals, rerun `publication:collapse` (preview first) to finish
+  closing only that prefix. An acknowledged cross-link is not posted twice.
+  If a hold, unexplained closure, altered ref, retarget or `main` advance leaves
+  the operation ambiguous, stop and coordinate; don't fix it by force-pushing
+  or reopening original PRs. GitHub's PR comment and close endpoints do not
+  accept a head lease, so exact readbacks and shared writer exclusion matter.
+- If only the dedicated replacement ref exists, stop. A maintainer must confirm
+  no replacement PR exists, no other writer is active and all originals are
+  untouched. Only then may they remove that **abandoned replacement ref** with
+  a Git lease naming the exact signed SHA and preview again. If creation may
+  have succeeded, inspect closed PRs too and do not remove the ref blindly.
+- If merge submission was pending or uncertain, inspect the reported GitHub
+  operation, queue and landing before any retry. Do not reuse the age waiver for
+  any other PR. A signing failure precedes all remote writes.
+
 ### Prepare an explicitly requested batch
 
 1. From a clean study branch based on current `origin/main`, run `mise run setup`

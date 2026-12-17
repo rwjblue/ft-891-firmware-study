@@ -1,8 +1,9 @@
 import { parseArgs } from "node:util";
-import { ciGates, publicationHeadHistory, queryGitHub, readMergeState, reviewBlockers, studyId, submitGitHub,
+import { ciGates, publicationHeadHistory, queryGitHub, readMergeState, reviewBlockers, submitGitHub,
   type AsyncMergeOptions, type MergeState, type Query, type Submit } from "./publication-merge-github.ts";
 import { discoverPublicationStatus, publicationAgeMs, readPublicationGitHub, type GitHubRead, type PendingPublication } from "./publication-status.ts";
-import { branch, digest, holdLabel, message, sha, study, studyApi, verifyFrozenPublicationMerge } from "./publication-verification.ts";
+import { branchPin, collapsedBranch, digest, holdLabel, message, patches, sha, study, studyApi, studyId, verifyFrozenPublicationMerge } from "./publication-verification.ts";
+import { checkRetiredRefs, readPublicationRefs, retiredRefs } from "./publication-refs.ts";
 
 interface Ref { ref: string; sha: string; repo: { full_name: string; id: number } }
 interface Pull {
@@ -11,7 +12,7 @@ interface Pull {
   stack?: { number: number; position: number; size: number } | null;
 }
 interface GitCommit { sha: string; tree: { sha: string }; parents: { sha: string }[] }
-type Outcome = "no-op" | "hold" | "age" | "blocked" | "dry-run" | "pending" | "landed" | "failed" | "unknown";
+type Outcome = "no-op" | "hold" | "age" | "blocked" | "waiting" | "dry-run" | "pending" | "landed" | "failed" | "unknown";
 interface Result { outcome: Outcome; message: string; number?: number; head?: string; operation?: string }
 type AsyncResult = { status?: string; details?: { uuid?: string; sha?: string; merge_action?: string;
   merge_method?: string; expected_head_sha?: string; bypass_rules?: boolean; message?: string } };
@@ -25,6 +26,8 @@ export interface PublicationMergeOptions {
   submit?: Submit;
   verify?: typeof verifyFrozenPublicationMerge;
   wait?: () => void;
+  // Only the manual collapse command supplies this exact standalone replacement.
+  replacement?: { number: number; head: string; base: string; upstream: string };
 }
 
 function sameRepo(ref: Ref) { return ref?.repo?.id === studyId && ref.repo.full_name === study; }
@@ -41,7 +44,7 @@ function readRoot(read: GitHubRead, layer: PendingPublication, stackNumber: numb
   if (pull?.number !== layer.number || !/^PR_[a-zA-Z0-9_-]+$/.test(pull.node_id) ||
       pull.html_url !== `https://github.com/${study}/pull/${layer.number}` || pull.state !== "open" || pull.merged !== false ||
       typeof pull.draft !== "boolean" || pull.created_at !== layer.createdAt || !sameRepo(pull.head) || !sameRepo(pull.base) ||
-      pull.head.ref !== branch(layer.patchRange!.to) || pull.head.sha !== layer.headSha || pull.base.ref !== "main" ||
+      branchPin(pull.head.ref) !== layer.patchRange!.to || pull.head.sha !== layer.headSha || pull.base.ref !== "main" ||
       pull.base.sha !== layer.baseSha || (pull.stack?.number ?? null) !== stackNumber || !Array.isArray(pull.labels) ||
       pull.labels.some(label => label?.name === holdLabel) !== layer.publicationHold) {
     throw new Error(`#${layer.number} is not the same canonical frozen publication root`);
@@ -60,16 +63,16 @@ export function publicationAgeGate(createdAt: string, now: Date, held: boolean) 
 
 /** Read-only gates for an independently verified batch. No PR selection or write. */
 export function evaluatePublicationEligibility({ read, query, state, base, candidate, reviewedHeads }: {
-  read: GitHubRead; query: Query; state: MergeState; base: string; candidate: string; reviewedHeads: readonly string[];
+  read: GitHubRead; query: Query; state: MergeState; base: string; candidate: string | null; reviewedHeads: readonly string[];
 }) {
   if (reviewedHeads[0] !== state.headRefOid || !reviewedHeads.every(sha)) throw new Error("Eligibility needs the verified head and its proven equivalents");
   const ci = ciGates(read, state, base, candidate);
-  return { queued: ci.queued, blockers: [...reviewBlockers(read, query, state, reviewedHeads), ...ci.blockers] };
+  return { queued: ci.queued, canWait: ci.canWait, blockers: [...reviewBlockers(read, query, state, reviewedHeads), ...ci.blockers] };
 }
 
 export function mergePublication({ dryRun = false, clock = () => new Date(), log = console.log,
   read = readPublicationGitHub, query = queryGitHub, submit = submitGitHub, verify = verifyFrozenPublicationMerge,
-  wait = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000); },
+  replacement, wait = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000); },
 }: PublicationMergeOptions = {}): Result {
   let selected: PendingPublication | undefined;
   let overdue = false;
@@ -95,7 +98,8 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
   try {
     const initial = observe();
     selected = initial.pending[0];
-    if (!selected) return report("no-op", "No pending firmware publication.");
+    if (!selected) return replacement ? report("blocked", "The exact replacement is no longer pending; inspect GitHub.") :
+      report("no-op", "No pending firmware publication.");
     const root = selected;
     const { published, stack, upstream } = initial;
     const base = published.studySha;
@@ -108,8 +112,15 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     }
     const age = publicationAgeGate(pull.created_at, clock(), root.publicationHold);
     const followers = initial.pending.length > 1 ? ` Successors ${initial.pending.slice(1).map(layer => `#${layer.number}`).join(", ")} wait for this root.` : "";
+    const isCollapse = collapsedBranch(pull.head.ref);
+    if (replacement && (!isCollapse || replacement.number !== root.number || replacement.head !== root.headSha || stack !== null || initial.pending.length !== 1)) {
+      throw new Error("Age waiver requires the exact standalone collapse replacement");
+    }
+    if (replacement && (replacement.base !== base || replacement.upstream !== upstream)) {
+      throw new Error("Study or patches main changed during collapse; inspect publication status before retrying");
+    }
     if (age.outcome === "hold") return report("hold", `Held by ${holdLabel}; not submitted.${followers}`);
-    if (age.outcome === "age") return report("age", `Not old enough; earliest ${age.eligibleAt}.${followers}`);
+    if (age.outcome === "age" && !replacement) return report("age", `Not old enough; earliest ${age.eligibleAt}.${followers}`);
     overdue = true;
     if (pull.draft) return report("blocked", "Mark the frozen publication ready after completing the publishing review.");
     const repo = () => {
@@ -142,12 +153,44 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
       }
       return s.potentialMergeCommit.oid;
     };
-    const candidate = ready(state, pull);
+    const computing = replacement && state.mergeable === "UNKNOWN" && state.potentialMergeCommit === null && state.isInMergeQueue === false &&
+      state.autoMergeRequest === null && pull.auto_merge === null && state.agentMerge?.enrollment?.enabled !== true;
+    const candidate = computing ? null : ready(state, pull);
     const heads = publicationHeadHistory(query, pull.node_id, root.headSha, pull.created_at);
+    if (replacement) {
+      if (heads.length !== 1) throw new Error("Collapse replacement was rewritten; coordinate recovery");
+      const pending = evaluatePublicationEligibility({ read, query, state, base, candidate, reviewedHeads: [root.headSha] });
+      if (!pending.canWait) return report("blocked", pending.blockers.join("\n"));
+      if (candidate === null || pending.blockers.length) return report("waiting", [
+        ...(candidate === null ? ["GitHub is still computing the replacement merge candidate."] : []), ...pending.blockers,
+      ].join("\n"));
+    }
+    if (candidate === null) throw new Error("Missing verified merge candidate");
     const verified = verify({ number: root.number, head: root.headSha, createdAt: pull.created_at, base, candidate,
-      predecessor: range.from, selected: range.to, revision, upstream, heads }, { read, log });
+      predecessor: range.from, selected: range.to, revision, upstream, heads, headRef: pull.head.ref }, { read, log });
+    if (isCollapse !== !!verified.collapse) throw new Error("Collapse receipt and verified publication branch disagree");
+    const verifyRefs = () => {
+      const refs = readPublicationRefs(read);
+      if (refs.get(pull.head.ref) !== root.headSha) throw new Error("Frozen root ref changed");
+      const retired = verified.collapse ? retiredRefs(verified.collapse) : [];
+      checkRetiredRefs(read, refs, retired);
+      // An unfinished replacement (even if only its ref exists) blocks submitting an original layer.
+      for (const [ref, head] of refs) {
+        const pin = branchPin(ref)!;
+        if (!collapsedBranch(ref) || ref === pull.head.ref || retired.some(entry => entry.ref === ref && entry.head === head) ||
+            pin === published.patchSourcePin) continue;
+        const ancestry = read(`repos/${patches}/compare/${pin}...${published.patchSourcePin}?per_page=1`) as {
+          status: string; merge_base_commit: { sha: string }; behind_by: number;
+        };
+        if (ancestry.status !== "ahead" || ancestry.merge_base_commit?.sha !== pin || ancestry.behind_by !== 0) {
+          throw new Error(`Unaccounted collapse ref ${ref}; inspect publication recovery before submitting`);
+        }
+      }
+      return digest([...refs]);
+    };
+    const refsBefore = verifyRefs();
     const gates = (current: MergeState) => evaluatePublicationEligibility({ read, query, state: current,
-      base, candidate, reviewedHeads: verified.reviewedHeads });
+      base, candidate, reviewedHeads: isCollapse ? [root.headSha] : verified.reviewedHeads });
     const firstGates = gates(state);
     if (firstGates.blockers.length) return report("blocked", firstGates.blockers.join("\n"));
     // Re-read topology and all mutable gates after expensive validation, then
@@ -166,10 +209,11 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     if (finalState.mergeStateStatus === "BLOCKED") {
       return report("blocked", "GitHub still blocks this PR after the publication gates passed; inspect the branch rules and merge box.");
     }
-    if (ready(finalState, finalPull) !== candidate || publicationAgeGate(root.createdAt, clock(), root.publicationHold).outcome !== "eligible" ||
-        lastGates.queued !== firstGates.queued ||
+    const finalAge = publicationAgeGate(root.createdAt, clock(), root.publicationHold).outcome;
+    if (ready(finalState, finalPull) !== candidate || finalPull.head.ref !== pull.head.ref || finalAge === "hold" ||
+        (!replacement && finalAge !== "eligible") || lastGates.queued !== firstGates.queued ||
         finalState.isMergeQueueEnabled !== fresh.isMergeQueueEnabled || finalState.reviewDecision !== fresh.reviewDecision ||
-        digest(finalPull.stack ?? null) !== digest(pull.stack ?? null) || digest(membership()) !== initialMembership) {
+        digest(finalPull.stack ?? null) !== digest(pull.stack ?? null) || digest(membership()) !== initialMembership || verifyRefs() !== refsBefore) {
       throw new Error("GitHub merge or review state changed; rerun");
     }
     const options: AsyncMergeOptions = { sha: root.headSha, merge_action: "default", ...(!lastGates.queued && { merge_method: "squash" }) };
@@ -205,7 +249,7 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
       try {
         const follower = read(`${studyApi}/pulls/${next.number}`) as Pull;
         if (follower?.number !== next.number || follower.state !== "open" || !sameRepo(follower.base) || !sameRepo(follower.head) ||
-            !sha(follower.head.sha) || follower.head.ref !== branch(next.patchRange!.to) || follower.stack?.number !== stack) throw new Error("Unverified successor");
+            !sha(follower.head.sha) || branchPin(follower.head.ref) !== next.patchRange!.to || follower.stack?.number !== stack) throw new Error("Unverified successor");
         return report("landed", `Verified squash ${landing} on main. Successor #${next.number} targets ${follower.base.ref} at ` +
           `${follower.head.sha}${follower.base.ref === "main" ? " (GitHub retargeted it; eligibility not checked)" : " (GitHub retarget pending; inspect status)"}.`);
       } catch {
