@@ -28,7 +28,11 @@ test("preset_search ranks operator terms, partial words and misspellings", () =>
 });
 
 test("preset_search recognizes menu numbers, bands and panel abbreviations", () => {
-  for (const query of ["1603", "16-03", "16.03", "16 03"]) assert.deepEqual(keys(query), ["menu:16-03"], query);
+  for (const query of ["1603", "16-03", "16.03", "16 03", "16-3", "16.3", "16 3"]) assert.deepEqual(keys(query), ["menu:16-03"], query);
+  for (const [query, expected] of [
+    ["05-6", ["menu:05-06"]], ["5-6", ["menu:05-06"]], ["16-1", ["menu:16-01"]],
+    ["11-7", ["menu:11-07"]], ["4-1", ["menu:04-01"]], ["16-99", []],
+  ] as const) assert.deepEqual(keys(query), expected, query);
   assert.deepEqual(keys("160").slice(0, 3), ["menu:16-01", "menu:16-02", "menu:16-03"]);
   assert(keys("ignition").includes("function:NOISEBLANKER"));
   const sixMeters = ["menu:09-05", "menu:16-04", "menu:16-05", "menu:16-06"];
@@ -38,7 +42,14 @@ test("preset_search recognizes menu numbers, bands and panel abbreviations", () 
     ["bw", "function:WIDTH"], ["nb", "function:NOISEBLANKER"], ["tnr", "function:TUNER"],
     ["wpm", "function:SPEED"], ["bki", "function:BREAKIN"], ["T/D", "function:TONEDCS"],
     ["td", "function:TONEDCS"], ["rit", "menu:05-18"], ["noiseblanker", "function:NOISEBLANKER"],
+    ["pc keying", "menu:07-12"], ["cat tot", "menu:05-07"], ["bfo", "menu:11-07"],
+    ["pwr", "menu:16-01"], ["mic gain", "menu:16-07"],
   ]) assert.equal(keys(query)[0], first, query);
+  assert.deepEqual(keys("mic gain").slice(0, 4), ["menu:16-07", "menu:16-08", "menu:16-09", "menu:16-10"]);
+  assert.deepEqual(keys("pwr").slice(0, 6), ["menu:16-01", "menu:16-02", "menu:16-03", "menu:16-04", "menu:16-05", "menu:16-06"]);
+  for (const id of ["menu:08-01", "menu:08-09", "menu:08-10", "menu:08-12", "menu:16-14"]) {
+    assert(keys("ft8").includes(id), id);
+  }
   for (const query of ["zzzzqq", "cw quasar", "1699", "7m"]) assert.deepEqual(keys(query), [], query);
 });
 
@@ -71,6 +82,7 @@ test("preset_search supplies specific metadata for every preset_model action", (
   assert.match(description, /power.*CW.*HF/);
   assert.match(actionInfo(get("function:WIDTH")).description, /receive passband/);
   assert.match(actionInfo(get("page:MODS")).description, /without starting/);
+  assert.match(actionInfo(get("menu:05-17")).description, /frequency accuracy/i);
   for (const key of ["tool:QTUNE", "tool:SWEEP", "function:MOX", "function:VOX", "function:PLAYBACKTX", "function:BREAKIN"]) {
     assert.match(actionInfo(get(key)).description, /\btransmit(?:ter)?\b/i, key);
   }
