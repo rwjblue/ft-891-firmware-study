@@ -1,5 +1,5 @@
 import { FRAM_SIZE } from "./fram_backup.js";
-import { backupDraft, inspectBackup } from "./preset_backup.js";
+import { backupDraft, inspectBackup, sourceOwner } from "./preset_backup.js";
 import { example } from "./preset_data.js";
 import { menuSettings, readPreset, serializePreset, withMenuSetting } from "./preset_file.js";
 import { bindingFor, copyConfiguration, labelFor, menuLabel, menuValueText, PresetRadio } from "./preset_radio.js";
@@ -324,9 +324,27 @@ const backupUse = $("backup-use");
 const choices = $("backup-choices");
 let importRevision = 0;
 const backupRows = new Map();
+const backupGroupMeta = [
+  { id: "hybrid", title: "Hybrid soft keys (Recommended)", abc: true },
+  { id: "pages", title: "Two pages · 1.x (Page snapshots)", abc: true },
+  { id: "modes", title: "By operating mode · 891flash (Mode snapshots)", abc: true },
+  { id: "plain", title: "Standard · Shared stock keys", abc: true },
+  { id: "favorites", title: "Menu Favorites (Hold F)", abc: false },
+  { id: "multi", title: "F + turn MULTI", abc: false },
+];
+const backupGroupButtons = new Map();
+function syncBackupGroupButtons() {
+  for (const [owner, { boxes, button, title }] of backupGroupButtons) {
+    const allChecked = boxes.every(box => box.checked);
+    button.textContent = allChecked ? "Clear group" : "Select all";
+    button.setAttribute("aria-label", allChecked ? `Clear ${title}` : `Select all ${title}`);
+    button.dataset.owner = owner;
+  }
+}
 function clearImport(message = "") {
   importRevision++;
   backupRows.clear();
+  backupGroupButtons.clear();
   choices.replaceChildren();
   $("backup-notes").replaceChildren();
   $("backup-review").hidden = $("backup-cancel").hidden = backupUse.disabled = true;
@@ -337,6 +355,7 @@ function draftChanged() {
   invalidatePreview();
 }
 function reviewBackup() {
+  syncBackupGroupButtons();
   backupUse.disabled = true;
   const rows = [];
   for (const [box, row] of backupRows) if (box.checked) rows.push(row);
@@ -384,17 +403,55 @@ backupFile.addEventListener("change", async () => {
     const { rows, notes } = await inspectBackup(new Uint8Array(buffer));
     if (revision !== importRevision) return;
     for (const note of notes) $("backup-notes").append(element("li", note));
-    for (const row of rows) {
-      const { key, binding, source } = row;
-      if (!editorKeys.includes(key)) continue;
-      const label = element("label", "");
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.autocomplete = "off";
-      box.value = key.id;
-      backupRows.set(box, row);
-      label.append(box, element("span", `${source} · ${key.label} → ${actionText(binding)}`));
-      choices.append(label);
+    const editableRows = rows.filter(row => editorKeys.includes(row.key));
+    const grouped = Map.groupBy(editableRows, sourceOwner);
+    for (const { id: owner, title, abc } of backupGroupMeta) {
+      const groupRows = grouped.get(owner);
+      if (!groupRows?.length) continue;
+      const fieldset = element("fieldset", "");
+      fieldset.className = "backup-group";
+      fieldset.dataset.backupOwner = owner;
+      const legend = element("legend", `${title} (${groupRows.length})`);
+      const head = element("div", "");
+      head.className = "preset-row spread backup-group-head";
+      const badge = element("span", abc ? "A/B/C layout · choose one source" : "Independent");
+      badge.className = "small muted";
+      const toggle = element("button", "Select all");
+      toggle.type = "button";
+      toggle.className = "btn btn-ghost btn-sm";
+      toggle.setAttribute("aria-label", `Select all ${title}`);
+      head.append(badge, toggle);
+      const list = element("div", "");
+      list.className = "backup-group-list";
+      const boxes = [];
+      for (const row of groupRows) {
+        const { key, binding, source } = row;
+        const label = element("label", "");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.autocomplete = "off";
+        box.value = key.id;
+        backupRows.set(box, row);
+        boxes.push(box);
+        const tag = source.includes("override") ? ` (${source})` : "";
+        label.append(box, element("span", `${key.label} → ${actionText(binding)}${tag}`));
+        list.append(label);
+      }
+      backupGroupButtons.set(owner, { boxes, button: toggle, title, abc });
+      toggle.addEventListener("click", () => {
+        const select = !boxes.every(box => box.checked);
+        if (select && abc) {
+          for (const [otherOwner, other] of backupGroupButtons) {
+            if (otherOwner !== owner && other.abc) {
+              for (const box of other.boxes) box.checked = false;
+            }
+          }
+        }
+        for (const box of boxes) box.checked = select;
+        reviewBackup();
+      });
+      fieldset.append(legend, head, list);
+      choices.append(fieldset);
     }
     $("backup-review").hidden = false;
     reviewBackup();

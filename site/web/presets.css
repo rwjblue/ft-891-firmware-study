@@ -288,5 +288,17 @@
 #backup-review { display: grid; gap: 12px; }
 #backup-status { color: var(--accent); font-weight: 600; }
 #backup-notes:empty, #backup-status:empty { display: none; }
+#backup-choices { display: grid; gap: 12px; }
+.backup-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  padding: 12px;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.backup-group legend { font-weight: 700; color: var(--accent); padding-inline: 6px; }
+.backup-group-list { display: grid; gap: 6px; }
 #backup-choices label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
 #presets #backup-choices input { flex: 0 0 20px; margin: 0; accent-color: var(--accent); }
