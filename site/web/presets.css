@@ -141,6 +141,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.preset-panel-pages {
+  display: flex;
+  gap: .3em;
+  font-size: clamp(.5rem, 2.8cqw, 1rem);
+  white-space: nowrap;
+  color: #aec9da;
+}
+.preset-panel-pages span { padding: .25em .4em; border-radius: 3px; }
+.preset-panel-pages [aria-current="true"] { background: #9edfff; color: #0a283b; }
 .preset-panel-shift {
   flex: none;
   border: 1px solid #ffcf79;
@@ -186,6 +195,7 @@
   background: linear-gradient(#3f5465, #202e3d);
   box-shadow: 0 2px 0 #101922, inset 0 1px 0 #ffffff24;
 }
+.preset-panel-control[value="CLAR"] { font-size: clamp(.5rem, 2.1cqw, .85rem); }
 .preset-panel-multi { grid-template-rows: 4fr 1fr; }
 .preset-panel-multi .preset-panel-face {
   width: 71%;
@@ -223,6 +233,7 @@
   border-radius: 6px;
 }
 @media (forced-colors: active) {
+  .preset-panel-pages [aria-current="true"] { outline: 2px solid Highlight; }
   .preset-panel-control[aria-disabled="true"] .preset-panel-face { color: GrayText; }
   .preset-panel-control:is([aria-pressed="true"], [data-held]) .preset-panel-face { border: 2px solid Highlight; }
   :root .preset-panel-control:focus-visible { outline-color: Highlight; }
