@@ -32,6 +32,11 @@ on having no other function selected, a state that’s hard to reach. If an
 older preset includes `multi.NORMAL`, it stays in the JSON but the editor
 won’t read or change that shortcut on the radio.
 
+On the illustrated panel, press **CLAR** to switch between **Page 1** and
+**Page 2**. The LCD highlights the page you’re editing, not the radio’s live
+page. Press **F** for shared Favorites and **F** again to return to that page.
+On the physical radio, the page switch is **F + CLAR**.
+
 Hover over a cell to see its button on the illustrated panel, or hover over
 a panel button to highlight its cell on the current page or mode. Select
 either to edit the preset, not the live radio. Search by number, abbreviation or meaning

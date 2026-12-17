@@ -30,6 +30,7 @@
   const cell = id => cells().find(button => button.value === id);
   const choice = value => $("picker-results").querySelector(`[value="${value}"]`);
   const panel = name => $("preset-panel").querySelector('[value="' + name + '"]');
+  const page = () => $("preset-panel").querySelector('.preset-panel-pages:not([hidden]) [aria-current="true"]')?.textContent;
   const previewed = () => cells().filter(button => button.hasAttribute("data-preview")).map(button => button.value).join();
   const canBrowse = () => Boolean($("picker-category").querySelector('[value="browse"]'));
   const assign = (id, value) => {
@@ -321,6 +322,7 @@
     uncertain = false;
     await connect();
     layout(width, 4);
+    check(!page() && panel("CLAR").tabIndex === -1, "a sparse Page 2 alone is not a two-page layout");
     const copied = (await exported()).configuration;
     check(copied.pages.P2C.id === "MODS" && copied.multi.SHIFT.id === "16-01" && copied.modes.FMC.id === "TXW" &&
       copied.modes.DATAA.id === "TUNER" && !copied.favorites, "faithful sparse snapshot");
@@ -374,7 +376,16 @@
     await connect();
     layout(width, 10);
     check(!cell("KEYS,A") && !cell("MODEKEYS,CWA") && $("radio-preview").disabled, "Recommended shows only applicable rows");
-    assign("PAGES,P2B", "function:APF");
+    const beforeSwitch = commands.length;
+    cell("PAGES,P1B").focus();
+    panel("CLAR").focus();
+    panel("CLAR").click();
+    check(page() === "Page 2" && previewed() === "PAGES,P2B" && panel("B").getAttribute("aria-label").includes("DNR"), "CLAR updates the LCD and keeps the letter");
+    check(frame.contentDocument.activeElement === panel("CLAR") && !$("shortcut-picker").open && $("radio-preview").disabled, "switching is navigation, not an edit");
+    panel("B").click();
+    check($("layout-label").textContent === "Change Page 2 · B" && commands.length === beforeSwitch, "panel opens Page 2 B without CAT traffic");
+    choice("function:APF").click();
+    check(page() === "Page 2" && previewed() === "PAGES,P2B", "edit preserves selected page");
     const all = (await exported()).configuration;
     check(Object.values(all).flatMap(Object.values).length === 10 && all.pages.P2B.id === "APF" && !all.multi.NORMAL, "export all ten editable assignments");
     const beforeReview = commands.length;
@@ -387,6 +398,13 @@
     check(!$("legacy-multi").hidden && !cell("MULTI,NORMAL") && !$("layout-steps").textContent.includes("Turn MULTI"), "legacy slot is file-only");
     await review();
     check($("radio-keys").children.length === 1 && (await exported()).configuration.multi.NORMAL.id === favorite.id, "review preserves legacy JSON");
+    keys["PAGES,P2A"] = "TOOL:NEW";
+    click("radio-read");
+    await until(() => cell("PAGES,P2A").disabled, "locked Page 2 A");
+    cell("PAGES,P1A").focus();
+    panel("CLAR").click();
+    panel("A").click();
+    check(page() === "Page 2" && panel("A").getAttribute("aria-disabled") === "true" && !$("shortcut-picker").open, "never substitute Page 1 A for locked Page 2 A");
     check(!commands.some(cmd => cmd.includes("MULTI,NORMAL")), "never read, probe or write plain MULTI");
     await disconnect();
   };
@@ -397,9 +415,16 @@
       await open(width);
       layout(width, 10);
       check(!$("layout-steps").children.length && $("layout-group").value === "pages", "blank Recommended by default");
+      check(page() === "Page 1" && panel("CLAR").tabIndex === 0, "offline Recommended starts on Page 1");
+      panel("CLAR").click();
+      check(page() === "Page 2" && previewed() === "PAGES,P2A", "CLAR switches to Page 2");
+      panel("CLAR").click();
+      check(page() === "Page 1" && previewed() === "PAGES,P1A", "CLAR returns to Page 1");
       cell("PAGES,P2A").focus();
       for (const [control, target] of [["C", "PAGES,P2C"], ["F", "FAV,A"], ["MULTI", "MULTI,SHIFT"]]) {
         panel(control).dispatchEvent(new PointerEvent("pointerenter"));
+        const lcd = $("preset-panel").querySelector(".preset-panel-lcd");
+        check(page() === "Page 2" && lcd.scrollWidth <= lcd.clientWidth, "page stays visible during " + control + " preview");
         check(previewed() === target && !$("shortcut-picker").open && frame.contentDocument.activeElement === cell("PAGES,P2A"), "preview only: " + target);
         panel(control).dispatchEvent(new PointerEvent("pointerleave"));
         check(previewed() === "PAGES,P2A", "restore active page");
@@ -410,9 +435,12 @@
       check(frame.contentDocument.activeElement === cell("FAV,A"), "panel jumps to shared F row");
       panel("B").dispatchEvent(new PointerEvent("pointerenter"));
       check(previewed() === "FAV,B", "shifted preview");
+      panel("B").focus();
       panel("B").click();
       check($("shortcut-picker").open && $("layout-label").textContent.includes("F+B"), "mapped button opens the active row");
       click("picker-close");
+      panel("F").click();
+      check(page() === "Page 2" && previewed() === "PAGES,P2B", "return from shared Favorites to the same page");
       click("preset-example");
       check(JSON.stringify(await exported()) === JSON.stringify(cw), "F+B only");
       check($("layout-steps").textContent.includes("Hold B alone"), "Menu binding steps");
@@ -431,6 +459,8 @@
       check(JSON.stringify(await exported()) === JSON.stringify(cw), "omission");
       set("layout-group", "plain");
       layout(width, 7);
+      panel("CLAR").click();
+      check(!page() && panel("CLAR").tabIndex === -1 && !$("shortcut-picker").open, "no page switch for standard keys");
       cell("KEYS,A").click();
       check($("layout-count").textContent === "43 matches" && !choice("menu:16-01"), "standard F-LIST only");
       choice("function:MOX").click();
@@ -442,6 +472,7 @@
       check($("layout-steps").textContent.includes("Tap A briefly"), "page-specific prompt");
       set("layout-group", "modes");
       layout(width, 16);
+      check(!page() && panel("CLAR").tabIndex === -1, "no page switch for mode keys");
       for (const slot of ["SSBA", "CWA", "DATAA", "FMA"]) assign("MODEKEYS," + slot, "function:WIDTH");
       check(!cell("MULTI,NORMAL"), "no unshifted dial");
       panel("MULTI").click();

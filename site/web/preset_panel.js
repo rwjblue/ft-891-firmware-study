@@ -59,9 +59,6 @@ function drawFace(doc) {
   circle(336, 91, 7, "#151f2b", "#44596d");
   circle(335, 90, 4, "#101923", "none");
 
-  const clar = F_CENTER + 4 * KEY_STEP;
-  rect(clar - 17, 112, 34, 22, 4, "#1b2531", "#586a7e");
-  legend(clar, 125.5, "CLAR");
   return svg;
 }
 
@@ -92,7 +89,9 @@ export function setupPanel(container, onSelect, onPreview) {
   const readout = element("span", "preset-panel-caption");
   const modifier = element("span", "preset-panel-shift", "F HELD");
   modifier.hidden = true;
-  lcd.append(readout, modifier);
+  const pages = element("span", "preset-panel-pages");
+  pages.append(element("span", "", "Page 1"), element("span", "", "Page 2"));
+  lcd.append(pages, readout, modifier);
 
   const cells = SOFT_KEYS.map((_, index) => {
     const cell = element("span", "preset-panel-cell");
@@ -109,10 +108,10 @@ export function setupPanel(container, onSelect, onPreview) {
     button.setAttribute("aria-label", name === "F" ? "F — Edit Shift row" : name);
     button.setAttribute("aria-disabled", "true");
     button.tabIndex = -1;
-    if (name !== "F") button.setAttribute("aria-pressed", "false");
     button.append(element("span", "preset-panel-face", isMulti ? "" : name));
     if (isMulti) button.append(element("span", "preset-panel-multi-label", name));
     const preview = () => {
+      if (name === "CLAR") return;
       if (button.getAttribute("aria-disabled") === "false") onPreview(name);
     };
     button.addEventListener("pointerenter", preview);
@@ -125,18 +124,22 @@ export function setupPanel(container, onSelect, onPreview) {
     buttons.set(name, place(button, x, y, width, height));
   }
   control("MULTI", 8, 88, 58, 53);
-  ["F", ...SOFT_KEYS].forEach((name, index) => control(name, F_CENTER + KEY_STEP * (index - 0.5), 105, KEY_STEP, 36));
+  ["F", ...SOFT_KEYS, "CLAR"].forEach((name, index) => control(name, F_CENTER + KEY_STEP * (index - 0.5), 105, KEY_STEP, 36));
   container.append(panel);
 
-  return function updatePanel({ key, shift, labels, caption, available }) {
+  return function updatePanel({ key, shift, labels, caption, available, page, nextPage }) {
+    pages.hidden = !nextPage;
+    for (const item of pages.children) item.setAttribute("aria-current", String(item.textContent === page));
+    readout.hidden = Boolean(nextPage);
     readout.textContent = caption;
     modifier.hidden = !shift;
     for (const [name, button] of buttons) {
-      const enabled = available.includes(name);
+      const enabled = name === "CLAR" ? Boolean(nextPage) : available.includes(name);
       // Keep focus on an activated control if its availability changes, but skip it on the next tab pass.
       button.setAttribute("aria-disabled", String(!enabled));
       button.tabIndex = enabled ? 0 : -1;
       if (name === "F") button.toggleAttribute("data-held", shift);
+      else if (name === "CLAR") button.setAttribute("aria-label", nextPage ? `CLAR — Switch preview to ${nextPage}` : "CLAR");
       else button.setAttribute("aria-pressed", String(name === key));
     }
     SOFT_KEYS.forEach((name, index) => {

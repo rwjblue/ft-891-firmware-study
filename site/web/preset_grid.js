@@ -33,13 +33,29 @@ export function setupGrid({ edit, browse }) {
   const results = $("picker-results");
   const cells = new Map();
   let selected, active, session, choices;
-  // Hovering the panel must not change which page or mode the next key edits.
+  // Shared Favorites and MULTI don't own a page. Remember the preview page
+  // while using either, independently of the radio and the saved preset.
+  let pages = [], page;
+  const otherPage = () => pages.find(group => group !== page);
+
+  function pageKey(group) {
+    const row = [...cells.keys()].filter(key => key.group === group);
+    return row.find(key => active && letter(key) === letter(active)) ?? row[0];
+  }
+
   function panelKey(control) {
     const keys = [...cells.keys()].filter(key => !cells.get(key).disabled && (control === "F" ? shifted(key) : letter(key) === control));
     if (control === "F") return keys.find(k => active && letter(k) === letter(active)) ?? keys[0];
+    if (pages.length === 2 && letters.includes(control)) {
+      // Never substitute a different page for a missing or locked button.
+      const group = active?.bank === "favorites" ? active.group : page;
+      return keys.find(k => k.group === group);
+    }
     return keys.find(k => k.group === active?.group) ?? keys[0];
   }
   const panel = setupPanel($("preset-panel"), control => {
+    if (control === "CLAR") return highlight(pageKey(otherPage()));
+    if (control === "F" && pages.length === 2 && active?.bank === "favorites") return highlight(pageKey(page));
     const button = cells.get(panelKey(control));
     if (control === "F") button?.focus();
     else button?.click();
@@ -47,20 +63,19 @@ export function setupGrid({ edit, browse }) {
 
   function highlight(key) {
     active = key;
+    if (key?.bank === "pages") page = key.group;
     preview(key);
   }
 
   function preview(key) {
     for (const [target, button] of cells) button.toggleAttribute("data-preview", target === key);
     const keys = [...cells.keys()];
-    const editable = keys.filter(k => !cells.get(k).disabled);
-    const available = [...new Set(editable.map(letter))];
-    if (editable.some(shifted)) available.push("F");
+    const available = [...letters, "F", "MULTI"].filter(panelKey);
     const labels = letters.map(c => {
       const cell = keys.find(k => k.group === key?.group && letter(k) === c);
       return cells.get(cell)?.dataset.code || "—";
     });
-    panel({ key: key && letter(key), shift: key ? shifted(key) : false, labels,
+    panel({ key: key && letter(key), shift: key ? shifted(key) : false, labels, page, nextPage: otherPage(),
       caption: key ? key.bank === "multi" ? key.label : title(key) : "Preset", available });
   }
 
@@ -178,10 +193,12 @@ export function setupGrid({ edit, browse }) {
       const rank = key => key.bank === "multi" ? 2 : key.bank === "favorites" ? 1 : 0;
       return rank(a) - rank(b);
     });
-    const pages = keys.some(key => key.bank === "pages");
+    pages = order.filter(([key]) => key.bank === "pages").map(([key]) => key.group);
+    if (!pages.includes(page)) page = pages[0];
     const favorites = keys.some(key => key.bank === "favorites");
-    $("layout-help").textContent = "Select a shortcut to edit it. The panel previews your preset." +
-      (pages ? " F + CLAR switches pages on the radio." : "") + (pages && favorites ? " Hold F shortcuts are shared." : "");
+    $("layout-help").textContent = "Select a shortcut to edit it. " + (otherPage()
+      ? "CLAR switches preview pages. On the radio, use F + CLAR." + (favorites ? " Hold F shortcuts are shared." : "")
+      : "The panel previews your preset.");
     if (order.some(([key]) => key.bank !== "multi")) {
       const head = node("div", "");
       head.className = "grid-head";
@@ -194,7 +211,7 @@ export function setupGrid({ edit, browse }) {
       const multi = first.bank === "multi";
       row.className = multi ? "dial-row" : "key-row";
       const heading = node("strong", multi ? first.label : title(first));
-      if (pages && first.bank === "favorites") heading.append(node("small", "Both pages"));
+      if (otherPage() && first.bank === "favorites") heading.append(node("small", "Both pages"));
       row.append(heading);
       const slots = multi ? group : letters.map(c => group.find(key => letter(key) === c));
       for (const key of slots) {
