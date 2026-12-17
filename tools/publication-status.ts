@@ -9,7 +9,7 @@ const historyPath = "data/firmware-distributions";
 const pinPath = "data/patches-web.toml";
 const catalogPath = "site/web/catalog.js";
 const holdLabel = "publication-hold";
-const sevenDays = 7 * 24 * 60 * 60 * 1000;
+export const publicationAgeMs = 7 * 24 * 60 * 60 * 1000;
 const isSha = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -26,7 +26,7 @@ type Stack = {
 };
 type PatchRange = { from: string; to: string };
 type Published = { studySha: string; revision: number; patchSourcePin: string; patchNotesPin: string };
-type Pending = {
+export type PendingPublication = {
   number: number; base: string; baseSha: string; headSha: string; revision: number | null; patchRange: PatchRange | null;
   createdAt: string; earliestAgeDate: string; publicationHold: boolean; blockedByPending: number[]; blockedByHold: number[];
 };
@@ -34,8 +34,8 @@ type Blocker = {
   code: "published" | "pulls" | "pull" | "layer" | "pin-only" | "chain" | "outstanding" | "changed";
   pullRequest: number | null; message: string;
 };
-type PublicationStatus = {
-  schemaVersion: 1; published: Published | null; stackNumber: number | null; pending: Pending[];
+export type PublicationStatus = {
+  schemaVersion: 1; published: Published | null; stackNumber: number | null; pending: PendingPublication[];
   unrelatedPullRequests: number[];
   outstanding: (PatchRange & { commits: { sha: string; subject: string }[] }) | null;
   blockers: Blocker[];
@@ -68,7 +68,7 @@ function pages<T>(value: unknown): T[][] {
   return value as T[][];
 }
 
-function orderPublications(read: GitHubRead, main: string, pulls: Pull[]) {
+function orderPublications(read: GitHubRead, main: string, pulls: Pull[], allowAdvancedMain: boolean) {
   const roots = pulls.filter(({ base }) => base.ref === "main");
   if (roots.length !== 1) {
     throw new Error(roots.length ? `Competing publication roots: ${roots.map(p => `#${p.number}`).join(", ")}` :
@@ -76,7 +76,9 @@ function orderPublications(read: GitHubRead, main: string, pulls: Pull[]) {
   }
   const root = roots[0];
   const sameRepo = (ref: Ref) => ref.repo?.full_name === study.slice("repos/".length);
-  if (!sameRepo(root.head) || !sameRepo(root.base) || root.base.sha !== main) throw new Error("Publication root has a stale or unverified main base");
+  if (!sameRepo(root.head) || !sameRepo(root.base) || (!allowAdvancedMain && root.base.sha !== main)) {
+    throw new Error("Publication root has a stale or unverified main base");
+  }
   if (pulls.length === 1 && root.stack == null) {
     const membership = read(`${study}/stacks?pull_request=${root.number}`);
     if (!Array.isArray(membership) || membership.length !== 0) throw new Error("Unverified standalone publication membership");
@@ -89,7 +91,7 @@ function orderPublications(read: GitHubRead, main: string, pulls: Pull[]) {
   }
   const stack = read(`${study}/stacks/${stackNumber}`) as Stack;
   if (stack.number !== stackNumber || stack.open !== true || stack.base?.ref !== "main" ||
-      (stack.base.sha != null && stack.base.sha !== main) ||
+      (stack.base.sha != null && stack.base.sha !== main && (!allowAdvancedMain || stack.base.sha !== root.base.sha)) ||
       !Array.isArray(stack.pull_requests) || new Set(stack.pull_requests.map(p => p.number)).size !== stack.pull_requests.length) {
     throw new Error("Unverified native publication stack metadata");
   }
@@ -114,7 +116,9 @@ function orderPublications(read: GitHubRead, main: string, pulls: Pull[]) {
   return { ordered, stackNumber };
 }
 
-export function discoverPublicationStatus(read: GitHubRead = readPublicationGitHub): PublicationStatus {
+export function discoverPublicationStatus(read: GitHubRead = readPublicationGitHub,
+  // Merge validates the root's one-parent diff and separately verifies its overlay on live main.
+  { rootParent }: { rootParent?: (head: string) => string } = {}): PublicationStatus {
   const report: PublicationStatus = {
     schemaVersion: 1, published: null, stackNumber: null, pending: [], unrelatedPullRequests: [], outstanding: null, blockers: [],
   };
@@ -206,7 +210,7 @@ export function discoverPublicationStatus(read: GitHubRead = readPublicationGitH
     return report;
   }
   const candidates: Pull[] = [];
-  const rows = new Map<number, Pending>();
+  const rows = new Map<number, PendingPublication>();
   for (const summary of open) {
     const { number } = summary;
     let pull: Pull;
@@ -230,20 +234,21 @@ export function discoverPublicationStatus(read: GitHubRead = readPublicationGitH
       continue;
     }
     candidates.push(pull);
-    const row: Pending = {
+    const row: PendingPublication = {
       number, base: pull.base.ref, baseSha: pull.base.sha, headSha: pull.head.sha, revision: null, patchRange: null,
-      createdAt: pull.created_at, earliestAgeDate: new Date(Date.parse(pull.created_at) + sevenDays).toISOString(),
+      createdAt: pull.created_at, earliestAgeDate: new Date(Date.parse(pull.created_at) + publicationAgeMs).toISOString(),
       publicationHold: pull.labels.some(({ name }) => name === holdLabel), blockedByPending: [], blockedByHold: [],
     };
     rows.set(number, row);
     try {
-      const base = state(row.baseSha);
+      const immediateBase = rootParent && row.base === "main" ? rootParent(row.headSha) : row.baseSha;
+      const base = state(immediateBase);
       const head = state(row.headSha);
       row.revision = head.published.revision === base.published.revision ? null : head.published.revision;
       const from = base.published.patchSourcePin;
       const to = head.published.patchSourcePin;
       row.patchRange = { from, to };
-      compare(study, row.baseSha, row.headSha);
+      compare(study, immediateBase, row.headSha);
       if ([...base.history].some(([path, sha]) => head.history.get(path) !== sha)) {
         throw new Error("Changes immutable distribution history relative to its immediate base");
       }
@@ -260,7 +265,7 @@ export function discoverPublicationStatus(read: GitHubRead = readPublicationGitH
   report.pending = [...rows.values()];
   if (candidates.length && report.published) {
     try {
-      const { ordered, stackNumber } = orderPublications(read, report.published.studySha, candidates);
+      const { ordered, stackNumber } = orderPublications(read, report.published.studySha, candidates, rootParent !== undefined);
       report.stackNumber = stackNumber;
       report.pending = ordered.map(({ number }, index) => {
         const row = rows.get(number)!;

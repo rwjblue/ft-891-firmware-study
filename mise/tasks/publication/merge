@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Verify and submit only the oldest eligible frozen firmware publication root"
+#MISE quiet=true
+#USAGE flag "--dry-run" help="Verify eligibility and preview submission without writing GitHub state"
+set -euo pipefail
+source mise/require-node-tools.sh
+exec node tools/publication-merge.ts "$@"

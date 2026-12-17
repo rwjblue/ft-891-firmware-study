@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { webBundleSha256 } from "../tools/build-changelog-index.ts";
 import { preparePublication, publicationCutoff, selectFrozenPatch, type PublicationPrepareOptions } from "../tools/publication-prepare.ts";
+import { verifyFrozenPublicationMerge } from "../tools/publication-verification.ts";
 
 const root = join(import.meta.dirname, "..");
 const study = "rwjblue/ft-891-firmware-study";
@@ -213,15 +214,13 @@ cp "$5.json" "$7"
     "-c", "user.name=Publication Fixture", "-c", "user.email=fixture@example.invalid", "-c", "gpg.format=ssh",
     "-c", `user.signingkey=${key}`, "commit-tree", "-S", tree, "-p", parent,
   ], { cwd, env: { ...env, GIT_COMMITTER_DATE: now, GIT_AUTHOR_DATE: now }, input: body, encoding: "utf8" }).trim();
-  function run(options: PublicationPrepareOptions = {}) {
+  function compilerEnvironment<T>(run: () => T) {
     const originalPath = process.env.PATH;
     const originalToken = process.env.GH_TOKEN;
     process.env.PATH = `${tmp}/bin:${originalPath}`;
     process.env.GH_TOKEN = secret;
     try {
-      return preparePublication({ studyRemote: target, patchesRemote: source, read, write: restWrite,
-        log: line => logs.push(line), clock: () => new Date(now),
-        sign, ...options });
+      return run();
     } finally {
       process.env.PATH = originalPath;
       if (originalToken === undefined) delete process.env.GH_TOKEN;
@@ -240,7 +239,11 @@ cp "$5.json" "$7"
     note(source, 5, "first", "Corrected operator change.");
     return commit(source, "Second qualifying batch", date(8), date(1));
   };
-  return { run, source, target, main, pin, first, next, sign, addPull, pulls, writes, logs, tmp,
+  const run = (options: PublicationPrepareOptions = {}) => compilerEnvironment(() => preparePublication({
+    studyRemote: target, patchesRemote: source, read, write: restWrite, log: line => logs.push(line), clock: () => new Date(now),
+    sign, ...options,
+  }));
+  return { run, source, target, main, pin, first, next, sign, addPull, pulls, writes, logs, tmp, read, compilerEnvironment,
     onRead: (hook: typeof beforeRead) => { beforeRead = hook; },
     onWrite: (hook: typeof beforeWrite) => { beforeWrite = hook; },
     afterWrite: (hook: typeof afterWrite) => { afterWrite = hook; },
@@ -411,4 +414,74 @@ test("publication-prepare does not create a ref after signing fails", t => {
   assert.throws(() => f.run({ sign: () => { throw new Error("signing-required: fixture signer unavailable"); } }), /signing-required/);
   assert.equal(git(f.target, "branch", "--list", "publication/*"), "");
   assert.deepEqual(f.writes, []);
+});
+
+test("publication merge reconstructs the actual candidate on advanced main without executing a proposed tree", t => {
+  const f = fixture(t);
+  const upstream = f.first();
+  assert.equal(f.run().outcome, "prepared");
+  const pr = f.pulls[0];
+  const head = pr.head.sha;
+  const body = git(f.target, "show", "-s", "--format=%B", head) + "\n";
+  function verify(base: string, proposed: string, mergeTree: string, heads = [proposed]) {
+    const merge = git(f.target, "commit-tree", mergeTree, "-p", base, "-p", proposed, "-m", "GitHub test merge");
+    git(f.target, "update-ref", `refs/pull/${pr.number}/merge`, merge);
+    return f.compilerEnvironment(() => verifyFrozenPublicationMerge({ number: pr.number, head: proposed, createdAt: pr.created_at,
+      base, candidate: merge, predecessor: f.pin, selected: upstream, revision: 2, upstream, heads }, {
+      studyRemote: f.target, patchesRemote: f.source, read: f.read, log: line => f.logs.push(line),
+    }));
+  }
+  write(f.target, "README.md", "An unrelated main advance.\n");
+  const base = commit(f.target, "Update study readme", date(9));
+  git(f.target, "merge", "--no-commit", "--no-ff", head);
+  const expected = git(f.target, "write-tree");
+  git(f.target, "merge", "--abort");
+  assert.deepEqual(verify(base, head, expected), { tree: expected, reviewedHeads: [head] });
+  assert.throws(() => verify(base, head, git(f.target, "rev-parse", `${head}^{tree}`)), /changes the frozen layer's diff/);
+
+  // A signed lookalike adds executable study code. It must not be checked out or run.
+  git(f.target, "checkout", "--quiet", "--detach", head);
+  write(f.target, "tools/build-mod-guides.ts", 'throw new Error("untrusted merge fixture code ran");\n');
+  git(f.target, "add", "tools/build-mod-guides.ts");
+  const badTree = git(f.target, "write-tree");
+  git(f.target, "reset", "--hard", "HEAD");
+  git(f.target, "switch", "-q", "main");
+  f.time(date(9));
+  const forged = f.sign(f.target, badTree, f.main, body, process.env);
+  git(f.target, "update-ref", `refs/heads/${pr.head.ref}`, forged);
+  assert.throws(() => verify(base, forged, expected, [forged, head]), /changes the frozen layer's diff/);
+  git(f.target, "update-ref", "refs/heads/main", f.main);
+  assert.throws(() => verify(f.main, forged, badTree, [forged]), /present at PR creation/);
+  f.time(date(8));
+  const oldDatedForgery = f.sign(f.target, badTree, f.main, body, process.env);
+  git(f.target, "update-ref", `refs/heads/${pr.head.ref}`, oldDatedForgery);
+  assert.throws(() => verify(f.main, oldDatedForgery, badTree), /does not reproduce the verified merge tree/);
+  assert.doesNotMatch(f.logs.join("\n"), /untrusted merge fixture code ran/);
+});
+
+test("publication merge reuses reviewed heads only for a byte-identical mechanical rewrite", t => {
+  const f = fixture(t);
+  const upstream = f.first();
+  assert.equal(f.run().outcome, "prepared");
+  const pr = f.pulls[0];
+  const old = pr.head.sha;
+  const body = git(f.target, "show", "-s", "--format=%B", old) + "\n";
+  const tree = git(f.target, "rev-parse", `${old}^{tree}`);
+  const baseTree = git(f.target, "rev-parse", `${f.main}^{tree}`);
+  const base = git(f.target, "commit-tree", baseTree, "-p", f.main, "-m", "Same-tree replacement base");
+  git(f.target, "update-ref", "refs/heads/main", base);
+  f.time(date(9));
+  const sign = (text: string) => f.sign(f.target, tree, base, text, process.env);
+  const verify = (head: string) => {
+    const candidate = git(f.target, "commit-tree", tree, "-p", base, "-p", head, "-m", "GitHub test merge");
+    git(f.target, "update-ref", `refs/heads/${pr.head.ref}`, head);
+    git(f.target, "update-ref", `refs/pull/${pr.number}/merge`, candidate);
+    return f.compilerEnvironment(() => verifyFrozenPublicationMerge({ number: pr.number, head, createdAt: pr.created_at,
+      base, candidate, predecessor: f.pin, selected: upstream, revision: 2, upstream, heads: [head, old] }, {
+      studyRemote: f.target, patchesRemote: f.source, read: f.read, log: line => f.logs.push(line),
+    }));
+  };
+  const next = sign(body);
+  assert.deepEqual(verify(next), { tree, reviewedHeads: [next, old] });
+  assert.throws(() => verify(sign(body.replace("Publication cutoff:", "Replacement\n\nPublication cutoff:"))), /head was replaced/);
 });

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Verify and submit one eligible frozen firmware publication with publication:merge, or preview without changing GitHub."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md#merge-one-eligible-frozen-batch"]
