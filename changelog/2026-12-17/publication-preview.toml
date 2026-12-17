@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Preview frozen firmware merge eligibility and batch preparation nightly or on demand in GitHub Actions without changing refs or pull requests."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md#monitor-the-nightly-publication-preview"]
