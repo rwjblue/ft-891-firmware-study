@@ -111,7 +111,7 @@ export async function inspectBackup(bytes) {
   return { rows, notes };
 }
 
-function sourceOwner(row) {
+export function sourceOwner(row) {
   if (row.source === "Hybrid soft keys" || row.source === "Hybrid override") return "hybrid";
   if (row.source === "Page snapshot" || row.source === "Page override") return "pages";
   if (row.source === "Mode snapshot") return "modes";
@@ -123,9 +123,13 @@ export function backupDraft(rows) {
   // Never mix records from two different A/B/C snapshot owners (e.g. 1.x pages + modekeys 1.0).
   // Hybrid 2.0 (0x5ba0..0x5bef) is one owner covering both modes (P1) and pages (P2).
   const owners = new Set(rows.filter(row => ["plain", "pages", "modes"].includes(row.key.bank)).map(sourceOwner));
-  if (owners.size > 1) throw new Error("Choose only one A/B/C source: stock, pages, per-mode or hybrid.");
+  if (owners.size > 1) throw new Error("Choose only one A/B/C source: Hybrid soft keys, Two pages (1.x), Per-mode keys, or Shared stock keys.");
+  const selected = new Map(rows.map(row => [row.key, row.binding]));
   const configuration = {};
-  for (const { key: { bank, slot }, binding } of rows) (configuration[bank] ??= {})[slot] = binding;
+  for (const key of destinations) {
+    const binding = selected.get(key);
+    if (binding) (configuration[key.bank] ??= {})[key.slot] = binding;
+  }
   const draft = { protocolVersion: 1, radio: "FT-891", name: "My button layout", configuration };
   serializePreset(draft); // Same whole-document validation as Save and Export.
   return draft;

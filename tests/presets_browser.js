@@ -123,7 +123,19 @@
     const count = resources();
     set("preset-name", "Do not discard");
     await inspect();
-    check($("backup-use").disabled && $("backup-choices").children.length === 25 && !option("MULTI,NORMAL") && option("MULTI,SHIFT"), "editable backup choices only");
+    check($("backup-use").disabled && $("backup-choices").querySelectorAll('input[type="checkbox"]').length === 25 &&
+      $("backup-choices").querySelectorAll("fieldset.backup-group").length === 5 &&
+      !option("MULTI,NORMAL") && option("MULTI,SHIFT"), "editable backup choices grouped by source");
+    const pagesToggle = $("backup-choices").querySelector('[data-backup-owner="pages"] button');
+    const modesToggle = $("backup-choices").querySelector('[data-backup-owner="modes"] button');
+    pagesToggle.click();
+    check(!$("backup-use").disabled && pagesToggle.textContent === "Clear group" &&
+      pagesToggle.getAttribute("aria-label").startsWith("Clear ") && option("PAGES,P2C").checked, "Select all selects a backup source");
+    modesToggle.click();
+    check(!$("backup-use").disabled && pagesToggle.getAttribute("aria-label").startsWith("Select all ") &&
+      modesToggle.getAttribute("aria-label").startsWith("Clear ") && !option("PAGES,P2C").checked && option("MODEKEYS,CWA").checked, "Selecting another A/B/C group switches cleanly");
+    modesToggle.click();
+    check($("backup-use").disabled && modesToggle.getAttribute("aria-label").startsWith("Select all ") && !option("MODEKEYS,CWA").checked, "Clear group unchecks the group");
     check($("backup-review").innerText.includes("can transmit") && !frame.contentDocument.body.innerText.includes("private-canary"), "safe labels");
     check(frame.contentDocument.documentElement.scrollWidth <= width, "backup preview fits");
     option("PAGES,P2C").click();
