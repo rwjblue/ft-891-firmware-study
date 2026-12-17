@@ -176,5 +176,11 @@ test("only P2 shares a preset with modes; conflicts never remove or translate an
   for (const id of ["PAGES,P2A", "MODEKEYS,FMC"]) assert.throws(() => setBinding(plain, destination(id), "function:WIDTH"));
   assert.deepEqual(setBinding(plain, destination("KEYS,C"), ""), multi);
   assert.match(panelStep(destination("PAGES,P2C"), p2.configuration.pages.P2C), /P2.*Tap C briefly.*tap C again/);
-  assert.match(panelStep(destination("MULTI,SHIFT"), multi.configuration.multi.SHIFT), /push MULTI/);
+  assert.match(panelStep(destination("MULTI,SHIFT"), multi.configuration.multi.SHIFT), /Shift MULTI.*push MULTI/);
+  // Hybrid softkey-pages 2.0 allows Menu shortcuts on all 12 MODEKEYS slots.
+  assert.equal(offered("modes", { type: "menu", id: "16-03" }, true), true);
+  assert.equal(offered("modes", { type: "menu", id: "16-03" }, false), false);
+  const hybridMenu = setBinding(p2, destination("MODEKEYS,CWB"), "menu:16-03", undefined, true);
+  assert.equal(roundTrip(hybridMenu).configuration.modes.CWB.id, "16-03");
+  assert.match(panelStep(destination("MODEKEYS,CWB"), hybridMenu.configuration.modes.CWB, true), /Soft-key pages 2\.0.*CW.*Tap B briefly.*tap B again/);
 });

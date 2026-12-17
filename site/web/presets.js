@@ -15,7 +15,7 @@ const fileInput = $("preset-file");
 const layout = $("layout-group");
 const prefix = "ft891-button-preset-v1:";
 let draft, draftState, radio, current, plan;
-let busy = false, connected = false;
+let busy = false, connected = false, shownLayout = layout.value;
 const bindingAt = ({ bank, slot }) => draft.configuration[bank]?.[slot];
 const original = key => current && bindingFor(key.id, current[key.id]);
 function previous(key) {
@@ -47,7 +47,8 @@ function draftTitle() {
 const grid = setupGrid({
   edit(key, value) {
     if (busy) return;
-    draft = setBinding(draft, key, value, radio);
+    const isHybrid = Boolean(current ? radio?.hybrid : layout.value === "hybrid");
+    draft = setBinding(draft, key, value, radio, isHybrid);
     // Undo can restore a known value outside today's picker without reassigning it.
     if (!value && current) (draft.configuration[key.bank] ??= {})[key.slot] = original(key);
     draftChanged();
@@ -62,25 +63,41 @@ const grid = setupGrid({
 });
 
 function layoutOf({ pages, modes, plain }) {
-  if (pages && modes) return "file";
-  return modes ? "modes" : plain ? "plain" : "pages";
+  if (pages && modes) return Object.keys(pages).some(slot => slot.startsWith("P1")) ? "file" : "hybrid";
+  if (modes) {
+    return Object.values(modes).some(binding => binding.type !== "function") ? "hybrid" : "modes";
+  }
+  if (pages) return Object.keys(pages).some(slot => slot.startsWith("P1")) ? "pages" : "hybrid";
+  return plain ? "plain" : "hybrid";
+}
+
+function fitsLayout({ pages, modes, plain }, choice) {
+  if (plain) return choice === "plain";
+  if (pages && modes) return choice === "hybrid" && !Object.keys(pages).some(slot => slot.startsWith("P1"));
+  if (modes) return choice === "hybrid" || (choice === "modes" && Object.values(modes).every(b => b.type === "function"));
+  if (pages) return choice === "pages" || (choice === "hybrid" && !Object.keys(pages).some(slot => slot.startsWith("P1")));
+  return true;
 }
 
 function render() {
   draftTitle();
+  const hasAbc = Boolean(draft.configuration.pages || draft.configuration.modes || draft.configuration.plain);
   const target = layoutOf(draft.configuration);
-  // Leaving a mixed file must reveal the remaining bank, not the old
-  // selector. With no A/B/C assignments, keep the chosen blank layout.
-  if (target !== "file" && draft.configuration[target]) layout.value = target;
-  $("layout-options").hidden = Boolean(current) || target === "file";
-  grid({ layout: target === "file" ? target : layout.value, current, radio, bindingAt, previous });
+  const uncombined = target === "file";
+  if (hasAbc && !uncombined && !fitsLayout(draft.configuration, layout.value)) {
+    layout.value = target;
+  }
+  const activeLayout = uncombined ? "file" : layout.value;
+  shownLayout = activeLayout;
+  const isHybrid = Boolean(current ? radio?.hybrid : activeLayout === "hybrid");
+  $("layout-options").hidden = Boolean(current) || uncombined;
+  grid({ layout: activeLayout, current, radio, bindingAt, previous });
   const steps = $("layout-steps");
   steps.replaceChildren();
-  $("panel-hybrid").hidden = target !== "file";
+  $("panel-hybrid").hidden = !uncombined;
   $("legacy-multi").hidden = !draft.configuration.multi?.NORMAL;
   for (const key of editable(draft)) {
-    if (target === "file" && ["pages", "modes"].includes(key.bank)) continue;
-    const step = element("p", panelStep(key, bindingAt(key)));
+    const step = element("p", panelStep(key, bindingAt(key), isHybrid));
     step.prepend(element("strong", key.label));
     steps.append(step);
   }
@@ -89,14 +106,16 @@ function render() {
 }
 
 layout.addEventListener("change", () => {
-  const existing = layoutOf(draft.configuration);
-  if (assigned(draft.configuration).some(key => key.bank === existing) && layout.value !== existing) {
+  const hasAbc = Boolean(draft.configuration.pages || draft.configuration.modes || draft.configuration.plain);
+  if (hasAbc && !fitsLayout(draft.configuration, layout.value)) {
     if (!confirm("Remove the current A/B/C assignments from this preset? Hold F and MULTI will stay the same.")) {
-      layout.value = existing;
+      layout.value = shownLayout;
       return;
     }
     const configuration = { ...draft.configuration };
-    delete configuration[existing];
+    delete configuration.pages;
+    delete configuration.modes;
+    delete configuration.plain;
     draft = { ...draft, configuration };
     draftState = "Unsaved";
   }
@@ -124,7 +143,7 @@ function showDraft(preset, state, message, focus) {
   draftChanged();
   draftState = state;
   name.value = preset.name;
-  layout.value = preset.configuration.modes ? "modes" : layoutOf(preset.configuration);
+  layout.value = layoutOf(preset.configuration);
   status(message);
   render();
   focus?.focus();

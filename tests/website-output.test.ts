@@ -21,7 +21,7 @@ const commit = (cwd: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd
 
 const patches = [
   "atas-tune", "badge-bus", "band-filters", "build-version", "data-wide-default", "display-bus", "dual-tx-meter", "function-pages",
-  "idle-multi", "key-bus", "lifecycle-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scratch-bus", "softkey-pages",
+  "key-bus", "lifecycle-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scratch-bus", "shift-multi", "softkey-pages",
   "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "tx-bus",
 ];
 

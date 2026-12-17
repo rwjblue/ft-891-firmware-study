@@ -117,3 +117,27 @@ test("Favorites and MULTI decode distinct complete tagged sets, rejecting prohib
   bytes.set([0x4d, 0, 1, 2, 0x46, 3, 4], 0x5800);
   assert.deepEqual((await inspectBackup(bytes)).rows, []);
 });
+
+test("inspectBackup decodes hybrid softkey-pages 2.0 (0x5ba0..0x5bef) as one A/B/C owner", async () => {
+  const bytes = synthetic();
+  // Header 'H', active_page=0, 15 stock IDs (SSB..FM + P2), 3 pad bytes.
+  const bank = [0x48, 0, 9, 13, 8, 30, 31, 32, 10, 11, 12, 0, 1, 4, 10, 15, 3, 0xff, 0xff, 0xff];
+  bytes.set(bank, 0x5ba0);
+  // Override slot 3 (CWA -> MENU:16-03 = 0x86) and slot 14 (P2C -> TOOL:QTUNE = 0xa1).
+  bytes.set([0x4b, 3, 0x86, 0x86 ^ 0xff], 0x5bb4 + 3 * 4);
+  bytes.set([0x4d, 14, 0xa1, 0xa1 ^ 0xff], 0x5bb4 + 14 * 4);
+  const { rows } = await inspectBackup(bytes);
+  const hybridRows = rows.filter((r: { source: string }) => r.source.startsWith("Hybrid"));
+  assert.equal(hybridRows.length, 15);
+  const draft = backupDraft(hybridRows);
+  assert.deepEqual(draft.configuration.modes.CWA, menu("16-03"));
+  assert.deepEqual(draft.configuration.modes.SSBA, fn("SHIFT"));
+  assert.deepEqual(draft.configuration.pages.P2C, tool("QTUNE"));
+  assert.deepEqual(draft.configuration.pages.P2A, fn("WIDTH"));
+  // Mixing hybrid rows with legacy 1.x or modekeys 1.0 rows is still rejected.
+  bytes.set([0x50, 0, 0, 1, 2, 3, 4, 5], 0x5807);
+  const both = await inspectBackup(bytes);
+  const v1Row = both.rows.find((r: { source: string }) => r.source === "Page snapshot")!;
+  const v2Row = both.rows.find((r: { source: string }) => r.source === "Hybrid soft keys")!;
+  assert.throws(() => backupDraft([v1Row, v2Row]), /one A\/B\/C source/);
+});

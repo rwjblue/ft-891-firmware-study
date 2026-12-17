@@ -43,7 +43,7 @@ export function shiftPreview(ids) {
   const labels = [];
   if (hasPatch(ids, "menu-favorites")) labels.push("A/B/C favorites");
   if (hasPatch(ids, "softkey-pages")) labels.push("PG2 or PG1 above CLAR");
-  if (hasPatch(ids, "idle-multi")) labels.push("the MLT setting");
+  if (hasPatch(ids, "shift-multi")) labels.push("the MLT setting");
   return labels.join(", ");
 }
 
@@ -52,7 +52,7 @@ export function shiftHint(ids) {
   if (hasPatch(ids, "menu-favorites")) bindings.push("A/B/C for favorites");
   if (hasPatch(ids, "softkey-pages")) bindings.push("CLAR for pages");
   if (hasPatch(ids, "atas-tune")) bindings.push("V/M for ATAS");
-  if (hasPatch(ids, "idle-multi")) bindings.push("turn MULTI for the assigned setting");
+  if (hasPatch(ids, "shift-multi")) bindings.push("turn MULTI for the assigned setting");
   return bindings.length ? "Shift: " + bindings.join(" · ") + "." : "No Shift shortcuts in this selection.";
 }
 
@@ -65,7 +65,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasMenuFav = hasPatch(selectedPatchIds, "menu-favorites");
   const hasSoftPages = hasPatch(selectedPatchIds, "softkey-pages");
   const hasModeKeys = hasPatch(selectedPatchIds, "modekeys");
-  const hasIdleMulti = hasPatch(selectedPatchIds, "idle-multi");
+  const hasShiftMulti = hasPatch(selectedPatchIds, "shift-multi");
   const hasProfiles = hasPatch(selectedPatchIds, "profiles");
   const hasQuickTune = hasPatch(selectedPatchIds, "quick-tune");
   const hasSweep = hasPatch(selectedPatchIds, "swr-sweep");
@@ -73,7 +73,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasAtasTune = hasPatch(selectedPatchIds, "atas-tune");
   const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
   const hasPicker = hasPatch(selectedPatchIds, "mode-select");
-  const pickerHelp = "Choose SSB for LSB / AUTO / USB. Turn either knob, then click MULTI or wait. AUTO starts selected. This sets both VFOs on all bands.";
+  const pickerHelp = "Choose SSB for LSB / AUTO / USB. Turn either knob, then click MULTI or wait. AUTO starts selected. Saves per band and VFO and restores Menu 11-07 to AUTO.";
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
   const hasIfShift = hasPatch(selectedPatchIds, "ifshift_preserve");
   const hasQuickDial = hasPatch(selectedPatchIds, "quickdial_fine");
@@ -135,7 +135,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         if (controlId === "c") parts.push("SSB BFO is global, not per VFO.");
         parts.push("On RX, release F and check the value. Turn MULTI to adjust and save.");
       }
-      if (hasSoftPages) parts.push(`Switch pages with [F]+[CLAR]. In Menu browse, tap [${letter}], check the page, wait at least 0.25 s for the prompt, then tap [${letter}] again to save. Hold in F-LIST to replace.`);
+      if (hasSoftPages) parts.push(`Page 1 switches automatically by mode (SSB, CW, DATA, FM/AM); flip to universal Page 2 with [F]+[CLAR]. In Menu browse, tap [${letter}], check the bank, wait at least 0.25 s for the prompt, then tap [${letter}] again to save. Hold in F-LIST to replace.`);
       if (canBindMods) {
         const tools = [hasQuickTune && "QTUNE", hasSweep && "SWEEP"].filter(Boolean);
         parts.push(`On MODS, tap [CLAR] then hold [${letter}] to bind the grid.`);
@@ -168,7 +168,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         patched: hasSoftPages
           ? "On RX, tap to toggle Clarifier. P1/P2 on the left shows the current page. Hold [F] to preview the other page (PG2/PG1) above [CLAR]." +
             (canBindMods ? " On MODS, tap for BIND MODS: A B C. Tap again to cancel." : "")
-          : "Same as Stock (enable 2-Page Soft Keys for [F]+[CLAR] page flipping).",
+          : "Same as Stock (enable Hybrid Soft Keys for [F]+[CLAR] page flipping).",
         gesture: "Click CLAR (or the 4th LCD slot), or press R." + (hasSoftPages ? " Use Hold [F] + CLAR to flip pages." : ""),
         modEnhanced: hasSoftPages,
       };
@@ -354,9 +354,9 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "",
         stock: "Convenience shortcut: holds [BAND/MODE] for 1.2s to open the Mode picker (SSB/CW/RTTY/DATA/AM/FM).",
         patched: (hasPicker ? pickerHelp : "Holds [BAND/MODE] for 1.2s to open the Mode picker.") +
-          (hasModeKeys ? " Per-Mode Soft Keys swaps your [A]/[B]/[C] labels for the new mode." : ""),
+          (hasSoftPages ? " Hybrid Soft Keys switches Page 1 [A]/[B]/[C] labels for the new mode." : hasModeKeys ? " Per-Mode Soft Keys swaps your [A]/[B]/[C] labels for the new mode." : ""),
         gesture: hasPicker ? "Click Mode, then use the VFO dial or MULTI. Click MULTI or wait to accept." : "Click Mode, then turn the main dial to select a mode.",
-        modEnhanced: hasPicker || hasModeKeys,
+        modEnhanced: hasPicker || hasModeKeys || hasSoftPages,
       };
 
     case "ptt":
@@ -409,16 +409,16 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keyId: KEY_IDS.MULTI_PUSH,
         label: "MULTI Knob",
         keycap: "↑ / ↓ · Enter",
-        sublabel: hasIdleMulti ? "WDH · [F]+PWR" : "TURN / PUSH",
-        shiftSublabel: hasIdleMulti ? "RF PWR" : "",
+        sublabel: hasShiftMulti ? "[F]+PWR" : "TURN / PUSH",
+        shiftSublabel: hasShiftMulti ? "RF PWR" : "",
         stock: "Adjusts active F-LIST/Menu item · Does nothing when idle on the main screen · Push center to confirm.",
         patched: (() => {
           const notes = [];
           if (hasPicker) notes.push("In MODE or BAND SELECT turn to move, click to accept. " + pickerHelp);
           if (hasMenuFav) notes.push("With a power favorite open on RX, turn to save each change. Push to dismiss, or wait about 3 seconds.");
-          if (hasIdleMulti) {
-            notes.push("Both RX dials are programmable, including CW SPEED (SPD). An idle turn defaults to IF Width when enabled. Stock focus wins. Check MLT: before turning: [F]+turn saves HF SSB power by default, even before the preview appears. Look for the value below the Menu name.");
-            const warning = PATCH_BY_ID["idle-multi"].hardwareWarning;
+          if (hasShiftMulti) {
+            notes.push("Hold [F] and turn MULTI on RX to adjust one programmable setting (defaults to HF SSB power 16-01; supports CW SPEED, WIDTH, or any editable Menu row). Plain MULTI stays stock. Check MLT: before turning; [F]+turn saves immediately. Look for the value below the Menu name.");
+            const warning = PATCH_BY_ID["shift-multi"].hardwareWarning;
             if (warning) notes.push(warning);
           }
           if (hasSweep) notes.push("MODS → SWEEP: press for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect. Tap F to exit. On hardware this transmits.");
@@ -429,7 +429,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",
-        modEnhanced: hasPicker || hasMenuFav || hasIdleMulti || hasSweep || hasProfiles || hasQuickTune,
+        modEnhanced: hasPicker || hasMenuFav || hasShiftMulti || hasSweep || hasProfiles || hasQuickTune,
       };
 
     case "cw-dot":

@@ -299,7 +299,7 @@ jobs:
                       "--patch", "site/web/patches/display-bus.patch.json",
                       "--patch", "site/web/patches/menu-favorites.patch.json",
                       "--patch", "site/web/patches/softkey-pages.patch.json",
-                      "--patch", "site/web/patches/idle-multi.patch.json",
+                      "--patch", "site/web/patches/shift-multi.patch.json",
                       "--patch", "site/web/patches/profiles.patch.json",
                       "--patch", "site/web/patches/dual-tx-meter.patch.json",
                       "--patch", "site/web/patches/band-filters.patch.json",

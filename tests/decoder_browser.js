@@ -95,7 +95,7 @@
     await until(() => updates().querySelector("summary"), "loaded changes");
     const titles = tag => Array.from(updates().querySelectorAll(`.decoder-updates > section ${tag}`), h => h.textContent);
     check(titles("h3").join() === "On the build date · 2026-12-12" && updates().innerText.includes("which changes"), "same-day caveat");
-    check(titles("h4").join() === "Menu Favorites,2-Page Soft Keys,Band Up/Down + 2-Page Soft Keys", "group order");
+    check(titles("h4").join() === "Menu Favorites,Hybrid Soft Keys,Band Up/Down + Hybrid Soft Keys", "group order");
     const text = updates().innerText;
     check(text.includes("Power <img src=x>.") && !updates().querySelector("img") && text.includes("Study") && text.includes("Patches"), "safe sources");
     check(text.includes("Page P1/P2.") && text.includes("Numbered key.") && text.split("Both controls.").length === 2, "missing or repeated notes");
@@ -134,7 +134,7 @@
     check(recommended().includes("Adds: Manual SWR Plot (retired)") && !recommended().includes("[F]-Shift Layer"), "retired mod comparison");
     await fresh("?code=0CG-00HVWQ");
     check(recommended().includes("This recipe vs. today’s Recommended") && recommended().includes("Adds: Per-Mode Soft Keys") &&
-      recommended().includes("Omits: 2-Page Soft Keys"), "recipe compared with current Recommended");
+      recommended().includes("Omits: Hybrid Soft Keys"), "recipe compared with current Recommended");
     manual("0CG-80HZW7");
     check(recommended().includes("Same operator-facing catalog mods") && recommended().includes("Custom patches aren’t compared") &&
       !/Adds:|Omits:/.test(recommended()), "custom catalog match only");

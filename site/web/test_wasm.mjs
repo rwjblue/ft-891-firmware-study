@@ -683,9 +683,9 @@ async function testCatalogAndBundledPatches() {
   assert.equal(r2.nextIds.has("key-bus"), false);
 
   // The provider remains until the last dependent is removed.
-  const r3 = togglePatchSelection(new Set(["key-bus", "menu-favorites", "idle-multi", "voltmeter"]), "menu-favorites", false);
-  assert.deepEqual(r3.nextIds, new Set(["key-bus", "idle-multi", "voltmeter"]));
-  assert.deepEqual(togglePatchSelection(r3.nextIds, "idle-multi", false).nextIds, new Set(["voltmeter"]));
+  const r3 = togglePatchSelection(new Set(["key-bus", "menu-favorites", "shift-multi", "voltmeter"]), "menu-favorites", false);
+  assert.deepEqual(r3.nextIds, new Set(["key-bus", "shift-multi", "voltmeter"]));
+  assert.deepEqual(togglePatchSelection(r3.nextIds, "shift-multi", false).nextIds, new Set(["voltmeter"]));
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
@@ -975,7 +975,7 @@ function testControlsMetaAndKeyboard() {
 
   const multiPatched = getControlInfo("multi", rec);
   assert.equal(multiPatched.shiftSublabel, "RF PWR");
-  assert.match(multiPatched.patched, /IF Width when enabled.*MLT:.*saves HF SSB power/);
+  assert.match(multiPatched.patched, /HF SSB power 16-01.*Plain MULTI stays stock.*MLT:.*\[F\]\+turn saves immediately/);
 
   const qmbPatched = getControlInfo("qmb", rec);
   assert.equal(qmbPatched.shiftSublabel, "");
@@ -1246,7 +1246,7 @@ function testBuildVersionSpecAndDecoder() {
     scope: 6,
     "key-bus": 7,
     "menu-favorites": 8,
-    "idle-multi": 9,
+    "shift-multi": 9,
     "dual-tx-meter": 10,
     "band-filters": 11,
     "softkey-pages": 12,
@@ -2002,17 +2002,19 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   for (const [id, version] of Object.entries({
-    "menu-favorites": "1.7.0", "softkey-pages": "1.3.0", "idle-multi": "0.3.0",
-    "swr-sweep": "0.4.0", profiles: "0.3.1",
+    "menu-favorites": "1.9.0", "softkey-pages": "2.0.0", "shift-multi": "0.4.0",
+    "mode-select": "0.2.0", "swr-sweep": "0.4.0", profiles: "0.3.1",
   })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
   assert.equal(patchEvidence("softkey-pages", "1.0").status, "bench");
+  assert.equal(patchEvidence("softkey-pages", "1.3").status, "cpu");
+  assert.equal(patchEvidence("menu-favorites", "1.7").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.2").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.1").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.0").status, "bench");
   assert.equal(patchEvidence("swr-sweep", "0.1").status, "cpu");
   assert.equal(patchEvidence("swr-sweep", "0.2").status, "cpu");
   assert.equal(patchEvidence("swr-sweep", "0.3").status, "cpu");
-  assert.ok(cpuGroup.items.some((m) => m.id === "idle-multi"));
+  assert.ok(cpuGroup.items.some((m) => m.id === "shift-multi"));
   assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quickdial_fine"));
 
@@ -2058,12 +2060,12 @@ async function testFlashUiGateAndHelpers() {
 
   const patchMetas = {
     "key-bus": { version: "1.0.0" },
-    "idle-multi": { version: "0.2.0" },
+    "shift-multi": { version: "0.4.0" },
     "menu-favorites": { version: "9.9.0" },
   };
   const receipt = buildArtifactManifest({ modIds: Object.keys(patchMetas), patchMetas });
   assert.deepEqual(receipt.mods.map((m) => m.status), ["bench", "cpu", "untested"]);
-  const printed = buildOperatorCheatSheet(["key-bus", "idle-multi", "quick-tune"], patchMetas);
+  const printed = buildOperatorCheatSheet(["key-bus", "shift-multi", "quick-tune"], patchMetas);
   assert.deepEqual(printed.warnings.map((w) => w.modId), []);
   assert.doesNotMatch(formatCheatSheetText(["bandupdown"]), /Known issue|#73/);
   assert.equal(evidenceGroups.flatMap((g) => g.items).length, PATCH_CATALOG.length);
@@ -2079,17 +2081,17 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(patchEvidence("another-mod", mod.version).status, "untested");
     assert.deepEqual(operatorEvidence(mod.id, "99.99.0"), { status: "untested", statusLabel: "Untested" });
   }
-  const sheet = formatCheatSheetText(["key-bus", "menu-favorites", "softkey-pages", "idle-multi"]).replace(/\s+/g, " ");
-  assert.match(sheet, /P1\/P2.*PG2\/PG1/);
+  const sheet = formatCheatSheetText(["key-bus", "menu-favorites", "softkey-pages", "shift-multi"]).replace(/\s+/g, " ");
+  assert.match(sheet, /P1.*P2.*PG2\/PG1/);
   assert.match(sheet, /MLT:.*16-01 HF SSB PWR/);
   assert.match(sheet, /CW SPEED/);
-  assert.match(sheet, /MULTI offers NORMAL and SHIFT/);
+  assert.match(sheet, /MULTI offers SHIFT/);
   assert.match(sheet, /BIND MODS: A B C.*PROFL is grid-only/);
   assert.match(sheet, /QTUNE can transmit immediately.*SWEEP requests one automatic pass/);
   assert.match(formatCheatSheetText(["modekeys"]), /MODEKEYS/);
   const pagesPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(["softkey-pages"]));
   assert.match(pagesPdf, /BIND MODS: A B C/);
-  assert.match(pagesPdf, /PAGES can change/);
+  assert.match(pagesPdf, /MODEKEYS[\s\S]*PAGES/);
   assert.ok(cpuGroup && !cpuGroup.items.some((m) => m.id === "scope"));
   assert.ok(untestedGroup && untestedGroup.items.some((m) => m.id === "scope"));
 
@@ -2862,7 +2864,7 @@ async function testFlashUiGateAndHelpers() {
   assert.deepEqual(decodeBuildCode("0CC-00001H").modIds, francoProven.patchIds);
   assert.equal(encodeBuildCode({ date: "2026-12-12", modIds: francoProven.patchIds }).code, "0CC-00001H");
   assert.deepEqual(decodeBuildCode("0CC-000QW3").modIds, [
-    "voltmeter", "bandupdown", "key-bus", "menu-favorites", "idle-multi",
+    "voltmeter", "bandupdown", "key-bus", "menu-favorites", "shift-multi",
     "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
   ]);
 
@@ -3060,7 +3062,7 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
     // Revert the slot text too to compare with the frozen v1 fixture.
     const legacy = encodeBuildCode({ date: "2026-12-12", modIds });
     spliceBuildVersionSlots(control, legacy);
-    assert.equal(await sha256Hex(control), "7c63093b55f771869c6cb2ebdcec87ca3383535917f639f9fdd479c38232825e");
+    assert.equal(await sha256Hex(control), "99ebcf8d7a086cca63c9470e9a97ecfbcd0b2ef7f9f5d7a0735f27f40a6650f6");
     const expectedPanel = stockPanel.slice();
     expectedPanel[42] = 0x11;
     assert.deepEqual(panel.bytes, expectedPanel);
@@ -3454,7 +3456,7 @@ async function testZipWriterAndBundle() {
 function testModsRecommendation() {
   const expected = [
     "voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
-    "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
+    "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
     "data-wide-default", "quick-tune", "mode-select",
   ];
   assert.deepEqual(RECOMMENDED_PATCH_IDS, expected);
@@ -3788,7 +3790,7 @@ function testModsPackBuilderAndPreviews() {
   assert.match(holdPdf, /First 10 seconds of RX - Simulator tested/);
   assert.match(holdPdf, /First 5 seconds of TX - Simulator tested/);
   const pickerGuide = formatCheatSheetText(["mode-select"]).replace(/\s+/g, " ");
-  assert.match(pickerGuide, /MODE SELECT.*LSB.*AUTO.*USB.*11-07.*both VFOs/);
+  assert.match(pickerGuide, /MODE SELECT.*LSB.*AUTO.*USB.*per band.*11-07/);
   assert.doesNotMatch(pickerGuide, /\[F\]\s*\+\s*\[C\]/);
   const favorite = MOD_PREVIEW_SPECS["menu-favorites"];
   assert.match(favorite.caption, /04-01.*16-01.*11-07/);
@@ -3801,10 +3803,10 @@ function testModsPackBuilderAndPreviews() {
   assert.match(favoritePdf, /FK01C,00;/);
   assert.equal(favorite.patched.banner, "HF SSB PWR");
   assert.equal(favorite.patched.subLine, "50W");
-  assert.match(MOD_PREVIEW_SPECS["idle-multi"].caption, /16-01 HF SSB Power/);
+  assert.match(MOD_PREVIEW_SPECS["shift-multi"].caption, /16-01 HF SSB Power/);
   assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.pageBadge, "P1");
   assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.softKeys[0], "HFP");
-  assert.match(formatCheatSheetText(["softkey-pages"]).replace(/\s+/g, " "), /P1 A\? A=OK.*F-LIST/);
+  assert.match(formatCheatSheetText(["softkey-pages"]).replace(/\s+/g, " "), /SSB A\?A=OK.*F-LIST/);
   assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.clarTag, "CLA");
   assert.match(MOD_CHEAT_SHEET_ENTRIES["band-filters"][0].desc, /XIT/);
   assert.match(MOD_CHEAT_SHEET_ENTRIES["band-filters"][0].desc, /Service Alignment Mode/);

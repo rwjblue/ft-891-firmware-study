@@ -1,5 +1,5 @@
 [preview]
-caption = "Hold BAND and choose SSB. The sideband picker always opens on AUTO. One step left forces LSB, one right forces USB."
+caption = "Hold BAND and choose SSB to pick LSB, AUTO, or USB per band and VFO (with Menu 11-07 on AUTO). Confirming any choice clears a fixed 11-07 override; tuning across 5/5.5/10 MHz no longer flips sidebands."
 
 [preview.stock]
 [[preview.stock.menuRows]]
@@ -9,7 +9,7 @@ val = "AUTO"
 selected = true
 
 [preview.patched]
-topLeft = "SSB BFO   GLOBAL"
+topLeft = "SSB BFO  PER BAND"
 grid = ["LSB", "AUTO", "USB"]
 selectedCell = "AUTO"
 
@@ -35,7 +35,7 @@ text = "Release BAND. Turn the VFO dial or MULTI. Click MULTI or pause 0.5 s to 
 
 [[guide.use]]
 keys = "SSB → LSB / AUTO / USB"
-text = "Starts on AUTO every time. Turn one step left for LSB or right for USB. Click MULTI or wait (1.5 s on entry, 0.5 s after turning). This sets Menu 11-07 for both VFOs on all bands, even after power-off."
+text = "Turn one step left for LSB, center for AUTO (standard sideband), or right for USB. Click MULTI or wait (1.5 s on entry, 0.5 s after turning). Remembers LSB/USB per band and VFO with Menu 11-07 on AUTO and clears any fixed 11-07 override."
 
 [[guide.use]]
 keys = "Already in SSB"

@@ -1,0 +1,67 @@
+# Operator manual & LCD preview specification for Shift MULTI shortcut (shift-multi).
+
+[preview]
+caption = "Hold [F] + turn MULTI to adjust 16-01 HF SSB Power (default), CW SPEED, WIDTH, or any editable Menu row (01-01..16-23) while leaving plain MULTI completely stock."
+
+[preview.stock]
+topLeft = "USB  VFO-A"
+topRight = "STOCK"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 40
+subLine = "Changing TX power needs Menu 16-01"
+softKeys = ["TNR", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  [F]+MULTI"
+topRight = "16-01"
+topRightAccent = "cyan"
+freq = "14.230.00"
+banner = "HF SSB PWR"
+bannerAccent = "cyan"
+subLine = "49"
+subAccent = "cyan"
+softKeys = ["TNR", "SFT", "DNR"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Customizable · [F] + turn MULTI"
+group = "Controls & Shortcuts"
+tips = [
+  "Plain MULTI rotation, push, and long-hold remain 100% stock.",
+  "Automatically defers to stock behavior while transmitting.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "MLT:HF SSB PWR"
+caption = "Hold [F] + turn MULTI to adjust the assigned setting live; hold [F] + push MULTI in F-LIST or Menu to rebind."
+chord = ["f", "multi"]
+controls = [
+  { id = "f", action = "hold", label = "1. HOLD" },
+  { id = "multi", action = "turn", label = "2. TURN / PUSH" },
+]
+
+[[guide.use]]
+keys = "Hold [F] + turn MULTI"
+text = "Check the MLT: preview label (defaults to 16-01 HF SSB PWR), then turn MULTI while holding [F]. Each click saves immediately."
+
+[[guide.use]]
+keys = "Plain MULTI"
+text = "Keeps stock behavior for rotation, short push, and long hold."
+
+[[guide.setup]]
+keys = "From F-LIST (e.g. CW SPEED)"
+text = "Tap [F] to the grid (such as CW SETTING → SPEED). Short-push MULTI to activate it if needed, then tap [F] once to dismiss the value bar so the cursor is back on the grid cell."
+
+[[guide.setup]]
+keys = "From Menu (e.g. 16-03 HF PWR)"
+text = "Hold [F] (~2 s) to open Menu and scroll to any editable row (01-01 through 16-23) in browse mode."
+
+[[guide.setup]]
+keys = "Hold [F] + push MULTI"
+text = "Saves the highlighted item to [F] + turn MULTI and returns to the operating screen with a beep. Verify the new MLT: label on RX before turning."
+
+[[guide.setup]]
+keys = "CAT FK v1 · simulator only"
+text = "With Menu Favorites 1.9, MULTI offers SHIFT on any key layout. Changing the binding does not adjust the setting."

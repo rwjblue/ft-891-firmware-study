@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Button Presets now defaults to the Hybrid Soft Keys 2.0 layout (per-mode Page 1 + universal Page 2), allows Menu items on all 12 per-mode slots, and imports Hybrid 2.0 records from private 32 KiB FRAM backups. Updated bundled web patches to Distribution 3 with Hybrid Soft Keys 2.0, Shift MULTI 0.4 (replacing Idle MULTI), Mode & Sideband Select 0.2, Menu Favorites 1.9, and Function Pages 0.6."
+mods = ["softkey-pages", "shift-multi", "mode-select", "menu-favorites"]
+links = ["https://ft891.n1rwj.com/presets.html", "https://github.com/rwjblue/ft-891-patches/pull/163", "https://github.com/rwjblue/ft-891-patches/pull/164", "https://github.com/rwjblue/ft-891-patches/pull/166"]

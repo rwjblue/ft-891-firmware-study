@@ -161,7 +161,7 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `6` | `scope` | `2026-12-08` |
 | `7` | `key-bus` | `2026-12-10` |
 | `8` | `menu-favorites` | `2026-12-10` |
-| `9` | `idle-multi` | `2026-12-10` |
+| `9` | `shift-multi` | `2026-12-10` |
 | `10` | `dual-tx-meter` | `2026-12-10` |
 | `11` | `band-filters` | `2026-12-11` |
 | `12` | `softkey-pages` | `2026-12-10` |

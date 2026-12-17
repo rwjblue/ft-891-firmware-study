@@ -1,5 +1,5 @@
 # Real stock archive and the public JSONs listed in the acceptance job.
-name = "Bundled MODS stack (Shift, favorites, soft keys, idle MULTI, Profiles, filters, dual meter)"
+name = "Bundled MODS stack (Shift, favorites, soft keys, Shift MULTI, Profiles, filters, dual meter)"
 
 [[step]]
 label = "cold boot patched dual-MCU radio"
@@ -62,7 +62,7 @@ against = "normal_rx"
 rect = [0, 32, 18, 40]
 
 [[step]]
-label = "verify idle-multi Shift preview updated Page 4 sub-line"
+label = "verify shift-multi Shift preview updated Page 4 sub-line"
 action = "assert_lcd_changed"
 against = "normal_rx"
 rect = [0, 32, 160, 40]
@@ -185,13 +185,13 @@ hold_ms = 100
 settle_ms = 350
 
 [[step]]
-label = "selected row group starts P1 A? on stock PANEL"
+label = "selected row group starts SSB A? on stock PANEL"
 action = "assert_panel_ram"
-addr = 0xff2b2b
+addr = 0xff2b2c
 equals = 0x3f # ?
 
 [[step]]
-label = "second A tap saves plain P1 A, not Shift A"
+label = "second A tap saves plain SSB A, not Shift A"
 action = "key_tap"
 key = "A"
 hold_ms = 100
@@ -199,8 +199,8 @@ settle_ms = 200
 
 [[step]]
 action = "assert_panel_ram"
-addr = 0xff2b2c
-equals = 0x53 # S in SAVED
+addr = 0xff2b2d
+equals = 0x44 # D in DONE
 
 [[step]]
 label = "move two rows from HF PWR to 50M AM PWR"

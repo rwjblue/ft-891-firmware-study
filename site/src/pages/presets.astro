@@ -52,8 +52,9 @@ const page = {
           <div class="preset-row" id="layout-options">
             <label for="layout-group">Offline layout</label>
             <select id="layout-group" class="flash-select">
-              <option value="pages">Two pages · Recommended</option>
-              <option value="modes">By operating mode</option>
+              <option value="hybrid">Hybrid · Recommended</option>
+              <option value="pages">Two pages · 1.x</option>
+              <option value="modes">By operating mode · 891flash</option>
               <option value="plain">Standard · One set</option>
             </select>
           </div>
@@ -161,7 +162,7 @@ const page = {
       <section class="panel flash-section" id="panel-steps" aria-labelledby="steps-title">
         <h2 id="steps-title">Set shortcuts on the front panel</h2>
         <p>Disconnect the editor first. Start each assignment on normal receive. Check that your build supports the gesture before trying it. Note the old shortcuts first. Some functions can transmit.</p>
-        <p id="panel-hybrid" hidden>Per-mode keys plus page 2 are a file layout only. Check your build’s instructions instead of combining separate page and mode gestures.</p>
+        <p id="panel-hybrid" hidden>This preset combines per-mode shortcuts with Page 1 page shortcuts. No single FT-891 mod provides both together; use Page 2 with per-mode Page 1 for Hybrid Soft Keys 2.0.</p>
         <div id="layout-steps"></div>
         <p class="small muted">Missing an F-LIST page? Switch to CW for keyer functions or FM for tone and repeater controls. Check Menu 05-10 (FM SETTING) for FM options and 05-11 (REC SETTING) for voice recording and playback.</p>
         <p class="small muted">With <a href="./mods.html?mod=menu-favorites">Menu Favorites</a>, back on receive, hold F briefly (¼ second) to preview. Release F alone to cancel. To recall, tap the assigned key while holding F, before 2 seconds, then release F.</p>

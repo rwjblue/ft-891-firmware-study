@@ -319,7 +319,7 @@
     check(!closed && !$("compare-dialog").open && !$("usb-controls").hidden && $("radio-read").hidden &&
       $("radio-connected").hidden && !$("layout-options").hidden && !$("preset-new").hidden &&
       $("connect-intro").textContent.includes("edit shortcuts offline"), "stock CAT leaves button editing offline");
-    layout(width, 10);
+    layout(width, 19);
     cell("FAV,B").click();
     check(!canBrowse(), "stock can't browse FK choices");
     click("picker-close");
@@ -379,7 +379,7 @@
     uncertain = false;
     await connect();
     layout(width, 4);
-    check(!page() && panel("CLAR").tabIndex === -1, "a sparse Page 2 alone is not a two-page layout");
+    check(page() === "Page 1" && panel("CLAR").tabIndex === 0, "sparse hybrid layout supports Page 1 and Page 2 toggle");
     const copied = (await exported()).configuration;
     check(copied.pages.P2C.id === "MODS" && copied.multi.SHIFT.id === "16-01" && copied.modes.FMC.id === "TXW" &&
       copied.modes.DATAA.id === "TUNER" && !copied.favorites, "faithful sparse snapshot");
@@ -470,13 +470,13 @@
       await backup(width);
       await connected(width);
       await open(width);
-      layout(width, 10);
-      check(!$("layout-steps").children.length && $("layout-group").value === "pages", "blank Recommended by default");
-      check(page() === "Page 1" && panel("CLAR").tabIndex === 0, "offline Recommended starts on Page 1");
+      layout(width, 19);
+      check(!$("layout-steps").children.length && $("layout-group").value === "hybrid", "blank Hybrid Recommended by default");
+      check(page() === "Page 1" && panel("CLAR").tabIndex === 0, "offline Hybrid starts on Page 1");
       panel("CLAR").click();
       check(page() === "Page 2" && previewed() === "PAGES,P2A", "CLAR switches to Page 2");
       panel("CLAR").click();
-      check(page() === "Page 1" && previewed() === "PAGES,P1A", "CLAR returns to Page 1");
+      check(page() === "Page 1" && previewed() === "MODEKEYS,SSBA", "CLAR returns to Page 1");
       cell("PAGES,P2A").focus();
       for (const [control, target] of [["C", "PAGES,P2C"], ["F", "FAV,A"], ["MULTI", "MULTI,SHIFT"]]) {
         panel(control).dispatchEvent(new PointerEvent("pointerenter"));
@@ -525,6 +525,8 @@
       check(cell("KEYS,A") && $("layout-group").value === "plain", "guard layout change");
       win().confirm = () => true;
       set("layout-group", "pages");
+      assign("PAGES,P2A", "menu:16-01");
+      check($("layout-group").value === "pages" && Boolean(cell("PAGES,P1A")), "Page-2-only edit preserves legacy pages layout");
       assign("PAGES,P1A", "menu:16-03");
       check($("layout-steps").textContent.includes("Tap A briefly"), "page-specific prompt");
       set("layout-group", "modes");
@@ -593,7 +595,7 @@
         JSON.stringify(await exported()) === JSON.stringify(hybrid), `protect imported draft: ${id}`);
     }
     check(prompts === 3, "ask before discarding an unsaved import");
-    check(cell("PAGES,P2C").textContent.includes("Operating profiles") && !$("panel-hybrid").hidden && $("layout-options").hidden, "preserved file-only bank visibility");
+    check(cell("PAGES,P2C").textContent.includes("Operating profiles") && $("panel-hybrid").hidden && !$("layout-options").hidden && $("layout-group").value === "hybrid", "hybrid preset opens natively");
     assign("FAV,B", "menu:16-03");
     layout(320, 19);
     click("preset-save"); // confirm() declines replacement of the first named preset.
@@ -609,8 +611,8 @@
       configuration: { ...hybrid.configuration, favorites: { B: favorite } } }), "lossless export with blocked storage");
     cell("MODEKEYS,CWA").click();
     click("layout-omit");
-    check(!$("layout-options").hidden && $("layout-group").value === "pages" && !cell("MODEKEYS,CWA") &&
-      cell("PAGES,P2C")?.textContent.includes("Operating profiles"), "clearing the last mode keeps page assignments visible");
+    check(!$("layout-options").hidden && $("layout-group").value === "hybrid" && cell("MODEKEYS,CWA") &&
+      cell("PAGES,P2C")?.textContent.includes("Operating profiles"), "clearing the last mode keeps hybrid layout and Page 2 visible");
     const remaining = (await exported()).configuration;
     check(!remaining.modes && remaining.pages.P2C.id === "PROFL" && remaining.favorites.B.id === "16-03", "visible assignments match the export");
     return `Presets: 1280/390/320, private backup, all sets, conflicts, hybrid, reload, invalid files, overwrite, blocked storage and ${"serial" in win().navigator ? "FAV, Recommended and sparse simulated USB with MODS" : "no USB"} passed`;

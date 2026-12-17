@@ -3,7 +3,7 @@
 (async () => {
   const recommendedVisible = [
     "voltmeter", "bandupdown", "quickdial_fine", "menu-favorites",
-    "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages",
+    "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages",
     "profiles", "data-wide-default", "quick-tune", "mode-select",
   ];
   const check = (ok, label) => { if (!ok) throw new Error(label); };
@@ -55,7 +55,7 @@
     await load("./mods.html?mods=mode-select&view=manual", "[data-cheat-mod-id=mode-select]");
     const picker = $("[data-cheat-mod-id=mode-select]").closest(".manual-entry");
     check(picker.textContent.includes("MODE SELECT") && picker.textContent.includes("11-07") &&
-      picker.textContent.includes("both VFOs"), "standalone picker instructions");
+      picker.textContent.includes("per band"), "standalone picker instructions");
 
     // 2. Customize view with preferences & Reset to Recommended
     await load("./mods.html?mods=modekeys", "#catalog-grid input");
@@ -77,7 +77,7 @@
     selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["quickdial_fine", "menu-favorites", "idle-multi", "softkey-pages", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold"]) {
+    for (const id of ["quickdial_fine", "menu-favorites", "shift-multi", "softkey-pages", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
@@ -116,7 +116,7 @@
           $("#modal-mod-guide").textContent.includes("repeat until stopped") &&
           $("#link-modal-sim").search === "?mods=swr-sweep", "SWR controls and launch");
       }
-      if (id === "idle-multi") {
+      if (id === "shift-multi") {
         check(!badges.includes("Known issue"), "unconfirmed idle-multi issue warning removed");
         check($("#modal-mod-guide").textContent.includes("CW SPEED"), "programmable speed");
       }
