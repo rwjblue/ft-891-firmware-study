@@ -6,7 +6,7 @@
         <span id="fram-backup-badge" class="fw-pill">Back up before installing</span>
       </div>
       <p class="small muted flash-sub-tight">
-        Recommended before your first flash: turn the radio on in normal mode (rear <code>PGM</code> switch <strong>right</strong>), close other CAT apps, match Menu <code>05-06 CAT RATE</code>, and select the <strong>Enhanced</strong> USB port to capture a read-only FRAM backup. You can also download prepared firmware offline without connecting a radio.
+        Recommended before your first flash: turn the radio on in normal mode (rear <code>PGM</code> switch <strong>right</strong>), close other CAT apps, match Menu <code>05-06 CAT RATE</code>, and select the <strong>Enhanced</strong> USB port to capture a read-only backup of your radio’s internal settings and calibration memory (FRAM). You can also download prepared firmware offline without connecting a radio.
       </p>
     </div>
   </div>
@@ -14,7 +14,7 @@
   <div id="radio-snapshot-bar" class="flash-radio-snapshot hidden"></div>
 
   <details class="flash-details-note">
-    <summary>What’s in FRAM &amp; how backup works</summary>
+    <summary>What’s in internal memory (FRAM) &amp; how backup works</summary>
     <figure class="flash-diagram-card flash-fram-map" aria-label="FT-891 32 KiB internal FRAM calibration and settings memory map">
       <svg class="flash-svg-diagram" viewBox="0 0 680 96" role="img" aria-label="32 KiB FRAM memory map highlighting factory alignment at 0x000A to 0x0137">
         <rect x="6" y="24" width="668" height="36" rx="7" fill="#0a101b" stroke="#24344d" stroke-width="1.4" />
@@ -42,7 +42,7 @@
       </svg>
     </figure>
     <p class="small muted flash-tech-note">
-      Reads the 32 KiB internal FRAM twice via read-only <code>SPR</code> CAT commands (<code>SPW</code> is never emitted) and checks byte-for-byte repeatability plus <code>0xA55A</code> signatures. Save both matching reads privately — backups are cached in this browser until you clear site data. You can also inspect saved shortcuts from a backup offline in <a href="./presets.html#preset-backup">Presets</a>.
+      FRAM is the 32 KiB internal memory chip inside the FT-891 that holds your menu settings, memory channels, and per-radio factory alignment. This tool reads it twice via read-only <code>SPR</code> CAT commands (<code>SPW</code> is never emitted) and checks byte-for-byte repeatability plus <code>0xA55A</code> signatures. Save both matching reads privately — backups are cached in this browser until you clear site data. Because this backup is read-only (it doesn’t write raw memory back to the radio), use standard CAT programming software if you want one-click backup and restore for menus and memories. You can also inspect saved shortcuts from a backup offline in <a href="./presets.html#preset-backup">Presets</a>.
     </p>
   </details>
 

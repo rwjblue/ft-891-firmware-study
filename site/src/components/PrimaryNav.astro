@@ -1,15 +1,28 @@
 ---
-import { links, type Page } from "../lib/pages";
+import guides from "../../.stage/guides.json";
+import type { Page } from "../lib/pages";
 
 interface Props { page: Page }
 const { page } = Astro.props;
-const primary = links.filter(({ slug }) => slug !== "simulator");
-const simulator = page.slug === "simulator";
+const isHome = !page.guide && page.slug === "index";
+const isTools = !page.guide && (page.slug === "decoder" || page.slug === "presets");
+const isGuides = Boolean(page.guide);
+const simulator = !page.guide && page.slug === "simulator";
+const toolLinks = [
+  { slug: "decoder", label: "My Firmware", desc: "Decode Menu 18-01 & CAT VS;" },
+  { slug: "presets", label: "Presets", desc: "Plan & share button layouts" },
+] as const;
+const guideDescriptions: Readonly<Record<string, string>> = {
+  faq: "Saved menus, MARS mods & backups",
+  recovery: "Backups, rollback & stalled updates",
+  "how-the-radio-works": "MAIN, PANEL, DSP & FRAM tour",
+  "how-we-studied-it": "Maps, simulation & verification",
+};
 ---
 <nav class="site-nav" aria-label="Primary">
   <div class="nav-inner">
     <div class="brand-group">
-      <a href="./index.html" class="brand">
+      <a href="./index.html" class="brand" aria-current={isHome ? "page" : undefined}>
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="brand-title">FT-891 <strong>Open Firmware</strong></span>
       </a>
@@ -21,12 +34,39 @@ const simulator = page.slug === "simulator";
       )}
     </div>
     <div class="nav-links">
-      {primary.map(({ slug, label }) => (
-        <a href={`./${slug}.html`} class={!page.guide && slug === page.slug ? "active" : undefined}
-          aria-current={!page.guide && slug === page.slug ? "page" : undefined}>{label}</a>
-      ))}
-      <a href={page.slug === "index" ? "#ecosystem" : "./index.html#ecosystem"}
-        class={page.guide ? "nav-secondary active" : "nav-secondary"}>Guides</a>
+      <a href="./mods.html" class={!page.guide && page.slug === "mods" ? "active" : undefined}
+        aria-current={!page.guide && page.slug === "mods" ? "page" : undefined}>Features</a>
+      <a href="./flash.html" class={!page.guide && page.slug === "flash" ? "active" : undefined}
+        aria-current={!page.guide && page.slug === "flash" ? "page" : undefined}>Install</a>
+      <details class="nav-menu">
+        <summary class={isTools ? "nav-menu-trigger active" : "nav-menu-trigger"}>
+          <span>Tools</span>
+          <svg class="nav-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>
+        </summary>
+        <div class="nav-dropdown">
+          {toolLinks.map(({ slug, label, desc }) => (
+            <a href={`./${slug}.html`} class={!page.guide && page.slug === slug ? "active" : undefined}
+              aria-current={!page.guide && page.slug === slug ? "page" : undefined}>
+              <span class="nav-dropdown-label">{label}</span>
+              <span class="nav-dropdown-desc">{desc}</span>
+            </a>
+          ))}
+        </div>
+      </details>
+      <details class="nav-menu">
+        <summary class={isGuides ? "nav-menu-trigger active" : "nav-menu-trigger"}>
+          <span>Guides</span>
+          <svg class="nav-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>
+        </summary>
+        <div class="nav-dropdown">
+          {guides.map(({ slug, title }) => (
+            <a href={`./${slug}.html`} class={page.guide && page.slug === slug ? "active" : undefined}>
+              <span class="nav-dropdown-label">{title}</span>
+              {guideDescriptions[slug] && <span class="nav-dropdown-desc">{guideDescriptions[slug]}</span>}
+            </a>
+          ))}
+        </div>
+      </details>
       <a href="./simulator.html" class={simulator ? "nav-pill active" : "nav-pill"}
         aria-current={simulator ? "page" : undefined}>Live Simulator</a>
     </div>

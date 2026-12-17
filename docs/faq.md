@@ -1,0 +1,65 @@
+# Frequently Asked Questions
+
+Common questions about safety, saved settings, backups, and installing FT-891 Open Firmware.
+
+## Will flashing wipe my menu settings or memory channels?
+
+**No — flashing firmware leaves your menu settings and memory channels intact**, as long as you do not run a `17-01 ALL` factory reset.
+
+Inside the FT-891, your menu settings (including deep menu tweaks such as N4HNH’s configuration guide), memory channels, and factory alignment live on a separate internal settings memory chip (FRAM), not in the firmware flash. Flashing updates the microcontroller firmware only, and every mod that saves its own settings stores them in an unused upper area of that chip so they never overwrite stock settings, memories, or calibration.
+
+A few intentional behavior notes in the Recommended build:
+
+- **SSB sideband selection:** Holding `BAND` → `SSB` and explicitly picking `LSB`, `AUTO`, or `USB` updates Menu `11-07 SSB BFO` to match your choice (just like changing `11-07` in the menu).
+- **DATA filter default:** `DATA-U` and `DATA-L` default to `3000 Hz` instead of stock `500 Hz` so digital waterfalls aren’t clipped; manual `WDH` adjustments and `NAR` (`300 Hz`) still work normally.
+- **Per-band filter memory:** IF width, shift, DNR, Contour, Notch, APF, and Clarifier stay remembered per band and VFO instead of resetting on band changes.
+
+## Does it work on a MARS-modded FT-891?
+
+**There are no known conflicts with MARS-modded radios.** None of the open-firmware mods touch the radio’s jumper/region configuration or TX band-limit logic.
+
+Flashing works the same way as a normal Yaesu firmware update — it updates the microcontroller firmware without touching internal settings memory (where the saved jumper/region configuration lives) or the physical hardware jumpers. Whether a radio has the hardware jumper mod or a software mod, flashing does not undo it.
+
+One honest caveat: we haven’t personally bench-tested on a MARS-modded FT-891 yet. As with any firmware update, capture a read-only settings backup on the [Install & Backup page](https://ft891.n1rwj.com/flash.html#backup) before flashing — and avoid a `17-01 ALL` factory reset if your mod is software-only, since a full reset re-reads the physical hardware jumpers.
+
+## What is FRAM, and can the site’s backup tool restore it?
+
+**FRAM** (Ferroelectric RAM) is simply the 32 KiB internal non-volatile memory chip inside the FT-891 that holds your menu settings, memory channels, and unique per-radio factory alignment. Neither reinstalling firmware nor running `17-01 ALL` can recreate that factory alignment.
+
+Before your first flash, Step 2 of the [Install & Backup page](https://ft891.n1rwj.com/flash.html#backup) captures a verified 2-pass backup of all 32 KiB over the Enhanced USB CAT port.
+
+- **Read-only by design:** The site’s backup tool only *reads* internal memory (it never writes raw memory back to the radio). Keep both matching backup files somewhere safe and private — they are for safekeeping and service recovery, not one-click restore.
+- **Backing up and restoring menus & memories:** If you want an easy way to back up and restore your menu settings and memory channels day-to-day, standard CAT programming and backup software (such as RT Systems) works the same way on Open Firmware as on stock.
+
+For full safety details, see the [Recovery guide](recovery.md#before-changing-firmware).
+
+## Can I go back to stock Yaesu firmware?
+
+**Yes.** Switch to **Restore Stock** on the [Install & Backup page](https://ft891.n1rwj.com/flash.html) and flash your original December 2022 Yaesu firmware files back over USB. Restoring stock firmware also leaves your saved menu settings and memories intact.
+
+MAIN’s built-in Renesas bootloader runs independently of the main firmware, so MAIN can still accept stock firmware even if an update fails to start. PANEL and DSP have different update paths and caveats — read [Can I reinstall stock FT-891 firmware?](recovery.md) before flashing.
+
+## Are my Yaesu firmware files or radio backups uploaded anywhere?
+
+**No.** This site does not host Yaesu firmware, manuals, or graphics, and nothing you drop into the browser is uploaded to any server.
+
+Your December 2022 Yaesu update ZIP, patched images, and internal memory backups stay strictly inside your local browser (cached in local browser storage so you don’t have to re-select them between the Simulator and Installer).
+
+## Which boards do I need to flash, and how do I check what’s installed?
+
+The FT-891 has three separate processors — **MAIN**, **PANEL**, and **DSP** — explained in [How the radio works](how-the-radio-works.md).
+
+- **Which boards change:** Depends on the features you choose. Many mods touch **MAIN** only; display features like Live Supply Voltage and Dual TX Meters also update **PANEL**; the experimental ±24 kHz Panadapter also updates **DSP**. The [Install page](https://ft891.n1rwj.com/flash.html) tells you exactly which boards your selection needs and walks you through them one at a time, starting MAIN in **Dry Run** by default.
+- **Checking what’s installed:** Every build embeds a short build code shown in **Menu 18-01 MAIN** and returned by CAT `VS;`. Paste that code into [My Firmware](https://ft891.n1rwj.com/decoder.html) to see every installed feature, open its tailored Operator’s Manual, and check what has changed since you flashed.
+
+## Will CAT software, digital modes, or my tuner keep working?
+
+**Yes.** Stock CAT commands, logging software, WSJT-X / fldigi / flrig, and external tuners behave the same as stock firmware:
+
+- **Digital modes:** `DATA-U` and `DATA-L` open at `3000 Hz` by default instead of `500 Hz`, so your full waterfall is visible right away.
+- **New CAT helpers:** Mods only add new, non-conflicting CAT queries (such as `RM8;` for supply voltage and `VS;` for build version) without changing stock CAT responses.
+- **Tuners & ATAS-120A:** External tuners (like the FC-50) work normally, and the optional **ATAS-120A Tuning** mod fixes 40 m overshoot while keeping stock overcurrent protection and the 10 W tuning limit intact.
+
+## Can I try everything before touching my radio?
+
+**Yes.** Open the [Live Simulator](https://ft891.n1rwj.com/simulator.html) and load your official December 2022 Yaesu firmware ZIP. It runs the real MAIN and PANEL firmware locally in your browser via WebAssembly — including a side-by-side **Compare vs. Stock** mode — so you can test every shortcut, menu, and display change with zero hardware risk.

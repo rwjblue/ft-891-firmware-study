@@ -693,7 +693,7 @@ export function computeJourneyStages({
     summary = "All required boards flashed — turn power off, confirm rear PGM is RIGHT, boot normally, and check Menu 18-01.";
   } else if (!catVerified && !hasBackup) {
     const seq = requiredBoards.map((b) => b.toUpperCase()).join(" → ");
-    summary = `Next: Back up FRAM & check CAT in normal mode (or jump straight to Step 3 to flash ${seq}).`;
+    summary = `Next: Back up radio settings (FRAM) & check CAT in normal mode (or jump straight to Step 3 to flash ${seq}).`;
   } else {
     const idx = requiredBoards.indexOf(firstPendingBoard) + 1;
     summary =

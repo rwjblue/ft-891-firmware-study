@@ -10,6 +10,7 @@ import { hastToHtml, markdownToHast, type HastNode } from "satteri";
 const repo = resolve(import.meta.dirname, "..");
 const docs = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/";
 const titles = {
+  faq: "FAQ",
   recovery: "Recovery",
   "how-the-radio-works": "How the radio works",
   "how-we-studied-it": "How we studied it",

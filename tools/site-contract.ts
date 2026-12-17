@@ -27,7 +27,7 @@ const entries = new Map([
   ["index.html", "home"], ["mods.html", "mods"], ["simulator.html", "app"],
   ["flash.html", "flash_ui"], ["decoder.html", "decoder"], ["presets.html", "presets"],
 ]);
-const guideRoutes = new Set(["recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"]);
+const guideRoutes = new Set(["faq.html", "recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"]);
 export const routes = new Set([...entries.keys(), ...guideRoutes]);
 // Match sync_web_patches.BUNDLED_PATCH_IDS, never a glob of the candidate.
 const bundledPatchIds = [
@@ -42,6 +42,7 @@ const ogImages: Readonly<Record<string, string>> = {
   "flash.html": "og-flash.png",
   "decoder.html": "og-decoder.png",
   "presets.html": "og-presets.png",
+  "faq.html": "og-faq.png",
   "recovery.html": "og-recovery.png",
   "how-the-radio-works.html": "og-how-the-radio-works.png",
   "how-we-studied-it.html": "og-how-we-studied-it.png",
@@ -241,8 +242,9 @@ function checkShell(page: string, doc: SiteElement) {
 }
 
 const anchors: Record<string, string[]> = {
-  "index.html": ["ecosystem"],
+  "index.html": ["ecosystem", "faq"],
   "mods.html": ["controls-guide"],
+  "faq.html": ["will-flashing-wipe-my-menu-settings-or-memory-channels", "does-it-work-on-a-mars-modded-ft-891", "what-is-fram-and-can-the-sites-backup-tool-restore-it"],
   "recovery.html": ["before-changing-firmware", "if-programming-fails", "why-main-and-panel-differ"],
   "how-the-radio-works.html": ["three-processors-two-paths"],
 };

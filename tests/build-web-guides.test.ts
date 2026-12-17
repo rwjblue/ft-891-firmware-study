@@ -116,8 +116,52 @@ test("Space on the theme button stays out of the simulator's push-to-talk shortc
   check("System", "Light"); // The native click, not keydown, advances the theme.
 });
 
+test("nav menus close on Escape or outside click and keep Space out of simulator PTT", () => {
+  const nav = new ThemeElement("div");
+  const makeMenu = () => ({ open: true, removeAttribute(name: string) { if (name === "open") this.open = false; } });
+  const tools = makeMenu();
+  const guidesMenu = makeMenu();
+  const document = Object.assign(new ThemeElement("document"), {
+    documentElement: { style: { colorScheme: "" } },
+    createElement: (tag: string) => new ThemeElement(tag),
+    createElementNS: (_ns: string, tag: string) => new ThemeElement(tag),
+    querySelector: (selector: string) => selector === ".nav-inner" ? nav : null,
+    querySelectorAll: (selector: string) => selector === "details.nav-menu[open]"
+      ? [tools, guidesMenu].filter(m => m.open) : [],
+  });
+  runInNewContext(read("site/web/site_theme.js"), { document });
+  document.listeners.DOMContentLoaded();
+
+  // Clicking inside Tools closes Guides while leaving Tools open.
+  document.listeners.click({
+    target: { closest: (selector: string) => selector === "details.nav-menu" ? tools : null },
+  });
+  assert.equal(tools.open, true);
+  assert.equal(guidesMenu.open, false);
+
+  // Escape closes any remaining open menu.
+  document.listeners.keydown({ key: "Escape" });
+  assert.equal(tools.open, false);
+
+  // Space and Enter on a nav-menu summary (and Enter on dropdown links) stop propagation
+  // so simulator keyboard shortcuts (PTT / MULTI_PUSH) don't hijack native nav activation.
+  for (const [key, selector] of [
+    [" ", ".nav-menu summary"],
+    ["Enter", ".nav-menu summary"],
+    ["Enter", ".nav-dropdown a"],
+  ] as const) {
+    let stopped = false;
+    document.listeners.keydown({
+      key,
+      target: { closest: (s: string) => s.includes(selector) ? {} : null },
+      stopPropagation() { stopped = true; },
+    });
+    assert.equal(stopped, true, `${key} on ${selector}`);
+  }
+});
+
 test("feedback email buttons assemble pre-populated mailto URLs without static email addresses", () => {
-  for (const page of ["index", "mods", "simulator", "flash", "decoder", "presets", "recovery", "how-the-radio-works", "how-we-studied-it"]) {
+  for (const page of ["index", "mods", "simulator", "flash", "decoder", "presets", "faq", "recovery", "how-the-radio-works", "how-we-studied-it"]) {
     const html = read(`site/.check/${page}.html`);
     assert.ok(html.includes("data-feedback-email"), `${page}: feedback email trigger`);
     assert.doesNotMatch(html, /mailto:|ft891@n1rwj\.com/i, `${page}: no static mailto or address`);
@@ -188,6 +232,16 @@ for (const slug of Object.keys(guides)) {
     assert.ok(read(".github/workflows/pages.yml").includes(source));
   });
 }
+
+test("faq guide covers settings, MARS, FRAM and is linked from Install and Overview", () => {
+  const faq = read("site/.check/faq.html");
+  assert.ok(faq.includes('id="will-flashing-wipe-my-menu-settings-or-memory-channels"'));
+  assert.ok(faq.includes('id="does-it-work-on-a-mars-modded-ft-891"'));
+  assert.ok(faq.includes('id="what-is-fram-and-can-the-sites-backup-tool-restore-it"'));
+  assert.ok(faq.includes('href="./recovery.html#before-changing-firmware"'));
+  assert.ok(read("site/.check/flash.html").includes('href="./faq.html"'));
+  assert.ok(read("site/.check/index.html").includes('href="./faq.html"'));
+});
 
 test("recovery links reach the stop instructions and evidence", () => {
   const html = read("site/.check/recovery.html");

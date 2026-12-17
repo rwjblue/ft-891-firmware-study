@@ -37,6 +37,8 @@ const page = {
         <p class="section-sub flash-header-sub">
           Install the recommended upgrade (or restore stock firmware), back up your settings and factory calibration, and flash board by board over USB.
           MAIN starts in Dry Run by default.
+          <a href="./faq.html" target="_blank" rel="noopener">FAQ ↗</a>
+          <span aria-hidden="true">·</span>
           <a href="./recovery.html" target="_blank" rel="noopener">Recovery guide ↗</a>
         </p>
       </div>
@@ -72,6 +74,24 @@ const page = {
           </div>
           <ol id="flash-journey-rail" class="flash-journey-rail"></ol>
         </nav>
+
+        <!-- Quick pre-flash safety & compatibility FAQ -->
+        <details id="flash-faq" class="panel flash-section flash-faq">
+          <summary>
+            <span>Questions before flashing? Menus, memories, MARS mods &amp; backups</span>
+          </summary>
+          <ul class="flash-faq-list small">
+            <li><strong>Menus &amp; memory channels stay intact:</strong> Flashing updates firmware only — your saved settings live on a separate internal memory chip (skip <code>17-01 ALL</code>).</li>
+            <li><strong>MARS-modded radios:</strong> No mods touch jumper/region settings or TX band limits.</li>
+            <li><strong>Read-only backup:</strong> Step 2 saves a verified snapshot of settings, memories, and factory calibration for safekeeping (use standard CAT software for one-click menu/memory restore).</li>
+            <li><strong>Return to stock anytime:</strong> Switch to <strong>Restore Stock</strong> below to reinstall Yaesu’s December 2022 firmware.</li>
+          </ul>
+          <p class="small flash-faq-links">
+            <a href="./faq.html" target="_blank" rel="noopener">Read the full FAQ ↗</a>
+            <span aria-hidden="true">·</span>
+            <a href="./recovery.html" target="_blank" rel="noopener">Recovery &amp; safe flashing guide ↗</a>
+          </p>
+        </details>
 
         <!-- Review catalog choices before loading firmware. -->
         <section id="mods-card" class="panel flash-section">

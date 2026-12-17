@@ -20,6 +20,7 @@ on:
       - "tools/site-contract.ts"
       - "tools/site-html.ts"
       - "tools/sync_web_patches.py"
+      - "docs/faq.md"
       - "docs/recovery.md"
       - "docs/how-the-radio-works.md"
       - "docs/how-we-studied-it.md"
