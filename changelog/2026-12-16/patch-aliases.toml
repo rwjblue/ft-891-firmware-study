@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Sync former mod IDs from patch manifests so old links and changelog entries survive a rename without changing published build codes."

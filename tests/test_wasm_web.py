@@ -79,6 +79,65 @@ class WasmWebTests(unittest.TestCase):
             docs[name.removesuffix(".patch.json")] = data
         validate_public_bundle(docs)
 
+    def test_sync_catalog_aliases(self) -> None:
+        from tools.sync_web_patches import format_patch_json, sync_catalog_metadata
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "catalog.js"
+            path.write_text((WEB_DIR / "catalog.js").read_text())
+            doc = json.loads(
+                (WEB_DIR / "patches/menu-favorites.patch.json").read_text()
+            )
+            original = path.read_text()
+
+            def sync(check_only=True):
+                return sync_catalog_metadata(
+                    {doc["id"]: doc},
+                    {doc["id"]: format_patch_json(doc)},
+                    path,
+                    check_only=check_only,
+                )
+
+            self.assertFalse(sync())
+            doc["aliases"] = ["old-menu", "older_menu"]
+            self.assertTrue(sync())
+            self.assertEqual(path.read_text(), original)
+            self.assertTrue(sync(False))
+            self.assertFalse(sync())
+            synced = path.read_text()
+            self.assertIn('    aliases: ["old-menu", "older_menu"],', synced)
+            # An alias-only edit must be detected even when the pin is current.
+            path.write_text(synced.replace("older_menu", "stale-menu"))
+            self.assertTrue(sync())
+            self.assertTrue(sync(False))
+            del doc["aliases"]
+            self.assertTrue(sync(False))
+            self.assertEqual(path.read_text(), original)
+
+    def test_sync_rejects_ambiguous_patch_names(self) -> None:
+        from tools.sync_web_patches import validate_aliases
+
+        catalog = (WEB_DIR / "catalog.js").read_text()
+        for aliases in (
+            None,
+            "old",
+            [1],
+            ["Bad"],
+            ["*"],
+            ["old", "old"],
+            ["self"],
+            ["other"],
+            ["shared"],
+            ["voltmeter"],
+            ["swr-plot"],
+        ):
+            docs = {"self": {"aliases": aliases}, "other": {"aliases": ["shared"]}}
+            with (
+                self.subTest(aliases=aliases),
+                self.assertRaisesRegex(ValueError, "alias"),
+            ):
+                validate_aliases(docs, catalog)
+
     def test_sync_rejects_profiles_without_function_pages(self) -> None:
         from tools.sync_web_patches import validate_public_bundle
 

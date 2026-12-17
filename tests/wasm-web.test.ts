@@ -19,6 +19,66 @@ for (const file of ["superseded.mjs", "version_report.mjs"]) {
   });
 }
 
+test("renamed mods resolve old links and notes, not immutable v2 identifiers", async t => {
+  // Rename a choice in an isolated copy of the browser modules, not the published snapshots.
+  const dir = temporaryRoot(t);
+  const web = join(repo, "site/web");
+  for (const name of readdirSync(web).filter(name => name.endsWith(".js"))) {
+    let source = readFileSync(join(web, name), "utf8");
+    if (name === "catalog.js") {
+      source = source.replaceAll('"menu-favorites"', '"new-menu"')
+        .replace('id: "new-menu",', 'id: "new-menu",\n    aliases: ["menu-favorites", "old-menu"],');
+    }
+    writeFileSync(join(dir, name), source);
+  }
+  const { catalogSelectionQuery, resolveSelectionFromQuery, PATCH_BY_ID } = await import(join(dir, "catalog.js"));
+  const { parseModsPageQuery } = await import(join(dir, "mods.js"));
+  const { parseFlashPageQuery } = await import(join(dir, "flash_ui.js"));
+  const { computeWhatsNew, encodeBuildCode } = await import(join(dir, "build_id.js"));
+  const { manifestReport, parseVersionInput, parseVersionVsReply, recipeLinks } = await import(join(dir, "version_report.js"));
+  const { compareRecommended, groupUpdates } = await import(join(dir, "decoder_changes.js"));
+  const { lookupFirmwareDistribution } = await import(join(dir, "firmware_distribution.js"));
+  const mods = ["key-bus", "menu-favorites"];
+  const current = ["key-bus", "new-menu"];
+  const query = "?mods=menu-favorites,old-menu,new-menu";
+  assert.equal(PATCH_BY_ID["menu-favorites"], undefined);
+  assert.deepEqual([...resolveSelectionFromQuery(query).patchIds], current);
+  assert.deepEqual([...parseFlashPageQuery(query).selectedIds], current);
+  assert.deepEqual([...parseModsPageQuery(query).selectedIds], current);
+  assert.equal(parseModsPageQuery("?mod=old-menu").modalModId, "new-menu");
+  assert.equal(parseModsPageQuery("", "#mod-menu-favorites").modalModId, "new-menu");
+  assert.equal(catalogSelectionQuery(mods), "mods=new-menu");
+
+  const date = "2026-12-11";
+  const { code, modIds } = encodeBuildCode({ date, modIds: [...mods, "new-menu"] });
+  assert.deepEqual(modIds, current);
+  assert.deepEqual(parseVersionVsReply(`VS${date},0000000,${code},key-bus,menu-favorites;`).modIds, current);
+  const legacy = manifestReport({ schemaVersion: 1, mods, buildCode: code });
+  assert.deepEqual(legacy.selection, current);
+  assert.equal(legacy.manifestMods[1].id, "menu-favorites");
+  const past = { mods: ["menu-favorites"], date: "2026-12-12" };
+  const later = { mods: ["new-menu"], distributionRevision: 2 };
+  const changelogIndex = { entries: [past, later] };
+  const updates = computeWhatsNew({ decoded: legacy.decoded, changelogIndex });
+  assert.deepEqual(updates.updatesAfterDate, [past]);
+  assert.equal(groupUpdates(updates.installedMods, [past]).groups[0].title, "Menu Favorites");
+
+  const { snapshotSha256 } = lookupFirmwareDistribution(1);
+  const receipt = { schemaVersion: 1, mods, buildCode: "000GG0008V", buildDate: date,
+    distribution: { revision: 1, snapshotSha256 }, customPatchesIncluded: false };
+  const historical = manifestReport(receipt);
+  const report = computeWhatsNew({ decoded: historical.decoded, changelogIndex });
+  assert.deepEqual(report.updatesAfterRevision, [later]);
+  assert.equal(groupUpdates(report.installedMods, [later]).groups[0].title, "menu-favorites");
+  assert.ok(!report.newMods.some((mod: { id: string }) => mod.id === "new-menu"));
+  assert.deepEqual(compareRecommended(parseVersionInput("002GG00006").decoded), { added: [], omitted: [] });
+  assert.deepEqual(historical.decoded.modIds, mods);
+  assert.deepEqual(historical.decoded.choiceIds, ["menu-favorites"]);
+  assert.deepEqual(recipeLinks(historical, { currentRevision: 2 }), {});
+  assert.throws(() => manifestReport({ ...receipt, mods: current }), /doesn’t match/);
+  assert.throws(() => parseVersionVsReply(`VS${date},0000000,000GG0008V,key-bus,new-menu;`), /doesn’t match/);
+});
+
 test("generated web assets stay ignored and the build-version spec stays linked", () => {
   const spec = "docs/build-version-spec.md";
   assert(statSync(join(repo, spec)).isFile());

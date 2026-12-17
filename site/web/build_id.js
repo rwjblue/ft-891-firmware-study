@@ -7,7 +7,7 @@
  * Clean-room MIT implementation.
  */
 
-import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, catalogChoiceIds, catalogSelectionQuery, isDiscoverable, retiredBuildMods } from "./catalog.js";
+import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, canonicalModId, catalogChoiceIds, catalogSelectionQuery, isDiscoverable, retiredBuildMods } from "./catalog.js";
 import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
 import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
@@ -141,6 +141,10 @@ function catalogIndexMaps(catalog = PATCH_CATALOG) {
       );
     }
     byId.set(item.id, item);
+    for (const alias of item.aliases ?? []) {
+      if (byId.has(alias)) throw new Error(`Duplicate catalog mod ID "${alias}"`);
+      byId.set(alias, item);
+    }
     byBit.set(item.bitIndex, item);
   }
   return { byId, byBit };
@@ -163,7 +167,8 @@ export function encodeBuildCode({
   const uniqueIds = [];
   const seen = new Set();
   for (const rawId of modIds) {
-    const id = String(rawId || "").trim();
+    const name = String(rawId || "").trim();
+    const id = byId.get(name)?.id ?? name;
     if (!id || seen.has(id)) continue;
     seen.add(id);
     if (retiredBuildMods([id]).length) throw new Error(`Catalog mod ID "${id}" is retired`);
@@ -385,6 +390,7 @@ export function parseVsReply(rawLine, options) {
     modIds = decoded.modIds;
   } else {
     encodeBuildDate(date);
+    modIds = modIds.map(canonicalModId);
     if (truncated) {
       modIds = decoded.modIds;
       custom ||= decoded.custom;
@@ -402,9 +408,9 @@ export function computeWhatsNew({
   changelogIndex,
   catalog = PATCH_CATALOG,
 }) {
-  const installedSet = new Set(decoded.modIds || []);
+  const installedSet = new Set((decoded.modIds || []).map(canonicalModId));
   const buildDate = decoded.date || "";
-  const historicalChoices = decoded.version === 2 ? new Set(decoded.distributionChoices) : null;
+  const historicalChoices = decoded.version === 2 ? new Set((decoded.distributionChoices || []).map(canonicalModId)) : null;
   const entries = Array.isArray(changelogIndex?.entries) ? changelogIndex.entries : [];
 
   const installedMods = (decoded.modIds || [])
@@ -417,7 +423,7 @@ export function computeWhatsNew({
   for (const entry of entries) {
     const entryMods = Array.isArray(entry.mods) ? entry.mods : [];
     const relevant =
-      entryMods.includes("*") || entryMods.some((m) => installedSet.has(m));
+      entryMods.includes("*") || entryMods.some(id => installedSet.has(canonicalModId(id)));
     if (!relevant) continue;
     if (historicalChoices) {
       if (Number.isSafeInteger(entry.distributionRevision) && entry.distributionRevision > decoded.revision) {

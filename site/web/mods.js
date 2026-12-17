@@ -13,6 +13,7 @@ import {
   FEATURE_CATALOG,
   FEATURE_TASK_ORDER,
   RECOMMENDED_PATCH_IDS,
+  canonicalModId,
   canonicalOrderPatchIds,
   catalogChoices,
   groupCatalogByCategory,
@@ -126,8 +127,8 @@ export function parseModsPageQuery(search = "", hash = "", options) {
   const hashFeature = hashClean.startsWith("#feature-") ? hashClean.slice(9) : "";
   const featureId = resolveFeatureId(rawFeature) || resolveFeatureId(hashFeature);
 
-  const rawMod = (params.get("mod") || "").trim();
-  const hashMod = hashClean.startsWith("#mod-") ? hashClean.slice(5) : "";
+  const rawMod = canonicalModId((params.get("mod") || "").trim());
+  const hashMod = hashClean.startsWith("#mod-") ? canonicalModId(hashClean.slice(5)) : "";
   const modalModId = Object.hasOwn(PATCH_BY_ID, rawMod) ? rawMod
     : Object.hasOwn(PATCH_BY_ID, hashMod) ? hashMod : "";
 
