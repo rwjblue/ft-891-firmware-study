@@ -272,7 +272,16 @@ jobs:
 
           # Longest suites first to minimize wall-clock tail across 4 runner vCPUs.
           checks = [
-              ("verify_preset_menu_cat", ["python", "-m", "sim.tests.verify_preset_menu_cat", str(decoded)]),
+              *(
+                  (
+                      f"verify_preset_menu_cat_{shard}",
+                      [
+                          "python", "-m", "sim.tests.verify_preset_menu_cat",
+                          str(decoded), "--shard", f"{shard}/4",
+                      ],
+                  )
+                  for shard in range(1, 5)
+              ),
               ("verify_rx_widths", ["python", "-m", "sim.tests.verify_rx_widths", str(decoded)]),
               ("verify_dsp_queue", ["python", "-m", "sim.tests.verify_dsp_queue", main_bin]),
               (

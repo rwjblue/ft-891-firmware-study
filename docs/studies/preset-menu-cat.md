@@ -42,8 +42,9 @@ variants. These are stored power settings, not output measurements.
 ## Set, read-back, restore
 
 The native suite imports the [production menu values and codecs](../../site/web/preset_menu_values.js)
-in Node, not a second catalog. It checks membership against the decoded stock table. Each row
-gets a new RadioSim and virtual factory FRAM. It captures the original with a
+in Node, not a second catalog. It checks membership against the decoded stock table. The
+suite boots both MCUs with virtual factory FRAM once, snapshots that clean idle-RX state,
+and restores the snapshot before each row so prior rows cannot leak state. It captures the original with a
 fresh Read, sends a Set for a different validated value, and decodes a subsequent
 Read to check the requested semantic value. It then restores the saved value and
 checks the restored semantic value **and** original wire frame before starting
