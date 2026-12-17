@@ -1,31 +1,16 @@
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
 import { parseArgs } from "node:util";
-import type { PublicationCandidate } from "./publication-candidate.ts";
-import { readPublicationNoteDelta, renderPublicationCopy } from "./publication-copy.ts";
 import { discoverPublicationStatus, readPublicationGitHub, type GitHubRead } from "./publication-status.ts";
 import { checkCompetingPublications } from "./update-web-patches.ts";
 
-const study = "rwjblue/ft-891-firmware-study";
-const patches = "rwjblue/ft-891-patches";
-const studyApi = `repos/${study}`;
-const main = "refs/heads/main";
-const branchPrefix = "publication/patches-";
-const openPulls = `${studyApi}/pulls?state=open&per_page=100`;
-const holdLabel = "publication-hold";
-const age = 168 * 60 * 60 * 1000;
-const sourceRoot = join(import.meta.dirname, "..");
-const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", dateStyle: "short" });
-const sha40 = /^[0-9a-f]{40}$/;
-const sha = (value: unknown): value is string => typeof value === "string" && sha40.test(value);
-const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
-const message = (error: unknown) => error instanceof Error ? error.message : String(error);
-const branch = (pin: string) => branchPrefix + pin;
-const digest = (value: unknown) => JSON.stringify(value);
+import { branch, branchPrefix, command, digest, holdLabel, main, manualAttestation, message, parseReceipt, patches, publicationCutoff,
+  sha, sourceRoot, study, studyApi, withPublicationWorkspace, type CommandEnv, type PublicationWorkspace } from "./publication-verification.ts";
 
-type Cut = { day: string; cutoff: string; upstream: string; selected: string };
+export { publicationCutoff, selectFrozenPatch } from "./publication-verification.ts";
+
+const openPulls = `${studyApi}/pulls?state=open&per_page=100`;
+const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
+
 type Layer = { number: number; headSha: string; base: string; baseSha: string };
 type Ref = { ref: string; sha: string; repo: { id: number; full_name: string } };
 type Pull = { number: number; state: string; draft: boolean; html_url: string; created_at: string;
@@ -34,85 +19,6 @@ type Stack = { number: number; open: boolean; base: { ref: string; sha?: string 
   pull_requests: { number: number; state: string; draft: boolean; merged_at: string | null;
     head: Pick<Ref, "ref" | "sha"> }[] };
 type Write = (endpoint: string, fields: object) => unknown;
-type CommandEnv = NodeJS.ProcessEnv;
-
-export function publicationCutoff(now: Date) {
-  const day = nyDay.format(now);
-  // NY midnight lies after UTC midnight even on a DST transition day. Find the
-  // first instant of the local day, not the offset at the time of invocation.
-  let low = Date.parse(`${day}T00:00:00Z`);
-  let high = low + 8 * 60 * 60 * 1000;
-  if (!Number.isFinite(low) || nyDay.format(new Date(high)) !== day) throw new Error("Cannot locate New York midnight");
-  while (high - low > 1) {
-    const middle = Math.floor((high + low) / 2);
-    if (nyDay.format(new Date(middle)) === day) high = middle;
-    else low = middle;
-  }
-  return { day, cutoff: new Date(high).toISOString() };
-}
-
-function command(cwd: string, env: CommandEnv, executable: string, args: string[], input?: string, allowOne = false) {
-  const result = spawnSync(executable, args, { cwd, env, input, encoding: "utf8", maxBuffer: 32 * 1024 * 1024,
-    timeout: executable === "git" || executable === "gh" ? 60_000 : 15 * 60_000 });
-  if (result.error) throw result.error;
-  if (result.status !== 0 && !(allowOne && result.status === 1)) {
-    throw new Error(`${executable} ${args[0]} failed (${result.signal ?? result.status}): ${result.stderr.trim()}`);
-  }
-  return { output: result.stdout.trim(), stderr: result.stderr.trim(), ok: result.status === 0 };
-}
-
-function history(source: string, upstream: string, env: CommandEnv) {
-  const lines = command(source, env, "git", ["log", "--first-parent", "--format=%H %ct", upstream, "--"]).output.split("\n");
-  return lines.map(line => {
-    const [pin, seconds] = line.split(" ");
-    const time = Number(seconds) * 1000;
-    if (!sha(pin) || !/^\d+$/.test(seconds) || !Number.isSafeInteger(time)) throw new Error("Malformed first-parent patch history");
-    return { pin, time };
-  });
-}
-
-function selectAtCutoff(entries: ReturnType<typeof history>, cutoff: string) {
-  const time = Date.parse(cutoff);
-  const selected = entries.findIndex(entry => entry.time < time);
-  if (selected < 0) return null;
-  // A newer commit dated before the cutoff cannot bring in an older parent
-  // dated on/after it. Such a history cannot establish an exclusive cutoff.
-  if (entries.slice(selected + 1).some(entry => entry.time >= time)) {
-    throw new Error("First-parent integration times cross the cutoff out of order");
-  }
-  return entries[selected].pin;
-}
-
-export function selectFrozenPatch(source: string, upstream: string, cutoff: string, env = process.env) {
-  if (!sha(upstream) || !Number.isFinite(Date.parse(cutoff))) throw new Error("Expected a pinned upstream commit and cutoff");
-  return selectAtCutoff(history(source, upstream, env), cutoff);
-}
-
-function receipt(cut: Cut) {
-  return `Publication cutoff: ${cut.cutoff}\nObserved patches main: ${cut.upstream}`;
-}
-
-function parseReceipt(body: string, selected: string): Cut {
-  const fields = /\n\nPublication cutoff: (\S+)\nObserved patches main: ([0-9a-f]{40})$/.exec(body);
-  if (!fields || !Number.isFinite(Date.parse(fields[1]))) throw new Error("Missing frozen publication commit receipt");
-  const cut = publicationCutoff(new Date(fields[1]));
-  if (cut.cutoff !== fields[1]) throw new Error("Frozen receipt does not use New York midnight");
-  return { ...cut, upstream: fields[2], selected };
-}
-
-function buildEnvironment(home: string): CommandEnv {
-  const originalData = process.env.MISE_DATA_DIR ?? join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share"), "mise");
-  mkdirSync(home);
-  const data = join(home, "mise-data");
-  mkdirSync(data);
-  symlinkSync(join(originalData, "installs"), join(data, "installs"), "dir");
-  return {
-    PATH: process.env.PATH, HOME: home, TMPDIR: home, LANG: "C.UTF-8", TZ: "UTC",
-    XDG_CONFIG_HOME: join(home, "config"), XDG_CACHE_HOME: join(home, "cache"), XDG_STATE_HOME: join(home, "state"),
-    MISE_DATA_DIR: data, MISE_OFFLINE: "1", MISE_AUTO_INSTALL: "0", MISE_YES: "0",
-    GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", GIT_NO_REPLACE_OBJECTS: "1",
-  };
-}
 
 function signCommit(repository: string, tree: string, parent: string, body: string, env: CommandEnv) {
   try {
@@ -207,67 +113,12 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
     return { ...status, published: status.published, outstanding: status.outstanding, stack };
   }
   const initial = observe();
-  const temp = mkdtempSync(join(tmpdir(), "ft891-publication-"));
-  const candidate = join(temp, "study");
-  const source = join(temp, "patches");
   let recovery = "";
-  try {
-    const env = buildEnvironment(join(temp, "home"));
-    const git = (cwd: string, ...args: string[]) => command(cwd, env, "git", args).output;
-    for (const path of [candidate, source]) {
-      mkdirSync(path);
-      git(path, "init", "--quiet", "--template=");
-    }
-    const fetch = (cwd: string, remote: string, ref: string, pinned: string) => {
-      git(cwd, "fetch", "--quiet", "--no-tags", "--", remote, ref);
-      if (git(cwd, "rev-parse", "FETCH_HEAD") !== pinned) throw new Error(`${ref} changed during fetch; rerun`);
-    };
-    const mainSha = initial.published.studySha;
-    const upstream = initial.outstanding.to;
-    fetch(candidate, studyRemote, main, mainSha);
-    fetch(source, patchesRemote, main, upstream);
-    symlinkSync(join(sourceRoot, "node_modules"), join(candidate, "node_modules"), "dir");
-    const firstParents = history(source, upstream, env);
-    const firstParentIndex = new Map(firstParents.map(({ pin }, i) => [pin, i]));
-    const descendant = (before: string, after: string) =>
-      command(source, env, "git", ["merge-base", "--is-ancestor", before, after], undefined, true).ok;
+  const mainSha = initial.published.studySha;
+  const upstream = initial.outstanding.to;
+  function prepare(workspace: PublicationWorkspace) {
+    const { temp, candidate, source, env, git, fetch, firstParentIndex, descendant, signature, stage, copy, commitText } = workspace;
     const verified = new Map<number, string>();
-    const stage = (base: string, predecessor: string, cut: Cut) => {
-      // Never check out a PR head until its complete tree has been independently regenerated.
-      for (const [path, pin] of [[candidate, base], [source, cut.selected]]) {
-        git(path, "checkout", "--quiet", "--force", "--detach", pin);
-        git(path, "clean", "-qfdx", "-e", "node_modules");
-      }
-      const result = spawnSync(process.execPath, [join(import.meta.dirname, "publication-candidate.ts")], {
-        cwd: candidate, env, input: digest({ candidate, source, base, predecessor, ...cut }), encoding: "utf8",
-        timeout: 15 * 60_000, maxBuffer: 32 * 1024 * 1024,
-      });
-      // Prefix compiler and authored text so it cannot become a workflow command.
-      if (result.stderr?.trim()) log(result.stderr.trimEnd().split("\n").map(line =>
-        `  | ${line.replace(/[\p{Cc}]/gu, " ")}`).join("\n"));
-      if (result.error || result.status !== 0) throw new Error(`Candidate validation failed${result.error ? `: ${result.error.message}` : ""}`);
-      const batch = JSON.parse(result.stdout) as PublicationCandidate;
-      if (!batch.snapshot) return { batch, tree: null };
-      git(candidate, "add", "--", ...batch.outputs);
-      const remaining = git(candidate, "status", "--porcelain", "--untracked-files=all").split("\n").filter(Boolean);
-      if (remaining.some(change => change[1] !== " ")) throw new Error("Unexpected unstaged candidate changes");
-      return { batch, tree: git(candidate, "write-tree") };
-    };
-    const signature = (head: string) => {
-      const data = read(`${studyApi}/git/commits/${head}`) as { sha: string; verification?: { verified: boolean; reason: string } };
-      if (data?.sha !== head || data.verification?.verified !== true || data.verification.reason !== "valid") {
-        throw new Error(`GitHub has not verified the publication signature at ${head}`);
-      }
-    };
-    const copy = (predecessor: string, cut: Cut, batch: PublicationCandidate, createdAt: Date) => {
-      const snapshot = batch.snapshot!;
-      return renderPublicationCopy({ delta: readPublicationNoteDelta(source, { predecessor, selected: cut.selected }),
-        versions: batch.versions, revision: snapshot.revision, bundleSha256: batch.bundleDigest,
-        firmwareSha256: snapshot.firmwareSha256, snapshotSha256: snapshot.snapshotSha256,
-        holdLabel, eligibleAt: new Date(createdAt.getTime() + age) });
-    };
-    const commitText = (rendered: ReturnType<typeof copy>, cut: Cut) =>
-      `${rendered.commit.subject}\n\n${rendered.commit.body.trimEnd()}\n\n${receipt(cut)}\n`;
     const base = { branch: "main", sha: mainSha, pin: initial.published.patchSourcePin, revision: initial.published.revision };
     let lastCutoff = "";
     for (const layer of initial.pending) {
@@ -285,10 +136,7 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
       if (parentLine !== `${layer.headSha} ${base.sha}`) throw new Error(`#${layer.number} does not have the one expected parent`);
       const body = git(candidate, "show", "-s", "--format=%B", layer.headSha, "--");
       const cut = parseReceipt(body, range.to);
-      const observedIndex = firstParentIndex.get(cut.upstream);
-      if (cut.cutoff <= lastCutoff || cut.cutoff > cutoff.cutoff || observedIndex === undefined ||
-          selectAtCutoff(firstParents.slice(observedIndex), cut.cutoff) !== cut.selected ||
-          selectAtCutoff(firstParents, cut.cutoff) !== cut.selected) {
+      if (cut.cutoff <= lastCutoff || cut.cutoff > cutoff.cutoff || !workspace.selects(cut)) {
         throw new Error(`#${layer.number} has an invalid or out-of-order frozen pin`);
       }
       const verifiedBatch = stage(base.sha, base.pin, cut);
@@ -335,7 +183,7 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
       }
     };
     validateRefs();
-    const selected = selectAtCutoff(firstParents, cutoff.cutoff);
+    const selected = workspace.select(cutoff.cutoff);
     log(`New York batch ${cutoff.day}; cutoff ${cutoff.cutoff} (exclusive); frozen patches main ${selected ?? "none"}`);
     if (selected === null || descendant(selected, base.pin)) {
       log("No publication needed: no new frozen patch commit beyond the published or prepared pin.");
@@ -377,6 +225,8 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
       (last ? `Depends on #${last.number} in the native publication stack.${held.length ? ` Held below by ${held.join(", ")}.` : ""}\n\n` : "") +
       "Before landing: review unbundled changes, operator note association, guides, simulator, presets and action registry; " +
       "run the full build/browser pass and private local WASM checks in [Publishing a mod](https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md). " +
+      "After completing the guide, the study owner submits a **Comment** review from **Files changed** on this head with exactly: " +
+      `\`${manualAttestation}\` Do not include private data. ` +
       "Preparation is not review, CI approval, a deployment, or permission to use a radio.\n";
     const checkedBody = (rendered: ReturnType<typeof copy>) => {
       const body = prBody(rendered);
@@ -450,10 +300,11 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
     validateRefs(created);
     log(`Prepared ${pr.html_url} at ${head} → ${baseDescription}. Human verification remains required.`);
     return { outcome: "prepared", url: pr.html_url, head, base: baseDescription } as const;
+  }
+  try {
+    return withPublicationWorkspace({ studyRemote, patchesRemote, mainSha, upstream, read, log }, prepare);
   } catch (error) {
     throw new Error([message(error), recovery].filter(Boolean).join("\n"));
-  } finally {
-    rmSync(temp, { recursive: true, force: true });
   }
 }
 

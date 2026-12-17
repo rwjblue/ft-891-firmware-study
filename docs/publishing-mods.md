@@ -138,6 +138,61 @@ rerun blindly, open another PR, force-push, retarget, or move the frozen pin.
   revision. A signing failure attempts no remote write; fix the signer before
   running again.
 
+### Merge one eligible frozen batch
+
+From a **trusted study checkout** with the same setup and offline build tools as
+preparation, run:
+
+```sh
+mise run publication:merge --dry-run
+mise run publication:merge
+```
+
+The preview verifies eligibility without writing to GitHub. The write command
+only submits the first open frozen automation layer, targeting canonical study
+`main`. It does not accept a PR number, merge a manually prepared batch, skip a
+held root, submit a successor, restack, deploy, or enable automatic merging on a
+PR. A `publication-hold` blocks its layer and all successors, not older layers.
+Each batch waits 168 hours from its own GitHub creation time, including time
+spent waiting behind its predecessor. There is no age bypass.
+
+- Before attesting, check the batch against the publishing guide below: review
+  unbundled changes, the operator note and distribution, guides, simulator,
+  presets and the action registry as applicable; run the full build/browser
+  pass and private local WASM checks. When a batch needs manual integration,
+  hold it and coordinate rather than editing the frozen batch in place. Never
+  connect a radio or post private inputs, traces or test output.
+- The study owner records completion as a submitted **Comment** review on the
+  verified head. GitHub does not let authors approve their own PRs. For example,
+  after checking PR 123's exact head:
+
+  ```sh
+  gh pr review 123 --repo github.com/rwjblue/ft-891-firmware-study --comment --body 'Publication manual verification complete.'
+  ```
+
+  Use the actual publication PR number. A label, PR body, issue comment or
+  ordinary approval is not evidence. The command also needs a clean Codex
+  review receipt and green applicable CI, with no unresolved review threads or
+  changes requested. Request `@codex review` if the clean receipt is missing.
+- The command independently rebuilds the frozen delta on live `main` without
+  executing PR code, checks the GitHub test merge, and verifies the target and
+  gates again before submitting. A base advance that leaves the generated
+  delta intact need not be rebased. Evidence from a mechanical GitHub rewrite
+  can carry forward only within the same PR, with the original signed receipt,
+  identical base tree and byte-identical changed paths and modes. CI must pass
+  on the current head. If the complete live base tree differs from the reviewed
+  base, use current-head review and attestation; if the batch content changes,
+  stop and coordinate a new batch rather than borrowing the old PR's age.
+
+No publication, a hold, and time still remaining are normal no-write results.
+An overdue blocker tells you what must be resolved before running again. An
+async acceptance or merge-queue entry is **pending**, not a verified landing.
+Inspect the PR and any reported GitHub operation before retrying a pending,
+failed, or uncertain submission; the command never retries an ambiguous write.
+After a verified squash it reports whether GitHub retargeted the next layer.
+If retargeting is still pending, inspect `mise run publication:status` and do
+not manually retarget or restack it as part of this command.
+
 ### Prepare an explicitly requested batch
 
 1. From a clean study branch based on current `origin/main`, run `mise run setup`
