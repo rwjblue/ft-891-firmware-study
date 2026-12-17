@@ -30,6 +30,14 @@ test("preset_file round-trips menu-only, nested buttons-only and mixed v2 withou
   assert.deepEqual(file.configuration, { buttons, menuSettings });
 });
 
+test("portable v2 import/export stores semantic menu values without their EX encoding", () => {
+  const file = { ...v2, configuration: { menuSettings: {
+    "04-03": "3.0", "04-04": 270, "05-13": -10, "06-03": 700, "07-10": "2 ms",
+    "08-04": 0, "13-02": "37.5 kHz", "15-04": 700, "16-05": 40, "16-23": "DISABLE",
+  } } };
+  assert.deepEqual(roundTrip(parse(file)), file);
+});
+
 test("including a value preserves v1 buttons, but never migrates plain MULTI or loses it on v1 re-export", () => {
   const legacy = { ...v1, configuration: { ...buttons, multi: { NORMAL: favorite, SHIFT: favorite } } };
   assert.deepEqual(parse(legacy), legacy);
@@ -67,7 +75,8 @@ test("one invalid menu row or button bank rejects the entire portable preset", (
   const file = { ...v2, configuration: { buttons, menuSettings } };
   for (const [id, value] of [["99-99", 1], ["01-01", 1], ["05-06", 1], ["05-07", 1], ["05-08", 1], ["05-17", 1],
     ["17-01", "ALL"], ["18-01", "1.10"], ["18-02", "1.10"], ["18-03", "1.01"], ["04-01", "elekey-b"], ["07-07", 2],
-    ["16-03", "10"], ["16-03", "10 W"], ["16-03", 4], ["16-03", 101]]) {
+    ["04-04", 241], ["05-13", "-10"], ["06-03", 1], ["07-10", 1], ["08-04", 5], ["13-02", "00"],
+    ["16-03", "10"], ["16-03", "10 W"], ["16-03", 4], ["16-03", 101], ["16-05", 41]]) {
     assert.throws(() => parse({ ...file, configuration: { buttons, menuSettings: { ...menuSettings, [String(id)]: value } } }),
       new RegExp(`Menu ${id}`));
   }

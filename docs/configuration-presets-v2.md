@@ -99,9 +99,10 @@ and require a `read-candidate` entry with a recognized value definition.
 Reject missing IDs, non-candidate rows and missing or unsupported value
 definitions. For `enum`, require an exact case-sensitive string from
 `value.options`. For `integer`, require a JSON integer in the stated unit,
-within the inclusive `min` and `max`, and require the difference from `min`
-to be a multiple of `step`. Do not coerce values, decode raw CAT digits, take a
-number with a unit suffix, clamp, or drop any entry to make the file pass.
+within the inclusive `min` and `max`. If `allowed` is present, require an
+exact match from that list; otherwise require the difference from `min` to be
+a multiple of `step`. Do not coerce values, decode raw CAT digits, take a number
+with a unit suffix, clamp, or drop any entry to make the file pass.
 
 CAT setup (`05-06`–`05-08`), frequency calibration (`05-17`), reset
 (`17-01`) and firmware information (`18-01`–`18-03`) are permanently
@@ -113,14 +114,11 @@ contains a FRAM backup, firmware, memories or CW messages.
 
 See [the vetted menu rows and their value definitions](studies/preset-menu-reads.md#stock-main-01-10-evidence)
 for stock MAIN `01-10` with PANEL `01-01`
-([December 2022 decoded fingerprints](../data/stock-2022-12.toml)). Read
-qualification is not write qualification. For example, the `16-03` file
-range spans multiple stock variants; a value in range for the file may
-exceed a particular radio's maximum. The
-[SSB BFO study](studies/ssb-bfo-cat.md) covers one simulated write candidate,
-not live write approval. A future application path would need separately
-verified radio capabilities and constraints; don't turn registry entries
-into generic CAT writes.
+([December 2022 decoded fingerprints](../data/stock-2022-12.toml)). A value
+valid for the file doesn't establish that applying it to a particular radio is
+safe or supported. For example, power ranges span stock variants. An
+application path needs separately verified radio capabilities and constraints;
+use only the vetted encoder rather than constructing a generic CAT write.
 
 ## Examples
 

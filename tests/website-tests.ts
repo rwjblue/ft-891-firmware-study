@@ -19,6 +19,7 @@ import "./publication-merge.test.ts";
 import "./publication-collapse.test.ts";
 import "./preset-file.test.ts";
 import "./preset-menu-registry.test.ts";
+import "./preset-menu-values.test.ts";
 import "./preset-model.test.ts";
 import "./preset-radio.test.ts";
 import "./preset-schema.test.ts";

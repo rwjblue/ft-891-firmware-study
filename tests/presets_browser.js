@@ -179,6 +179,13 @@
     const before = JSON.stringify(localStorage);
     const resources = win().performance.getEntriesByType("resource").length;
     set("preset-name", v2.name);
+    set("menu-filter", "0404");
+    const beacon = $("menu-desired-04-04");
+    check(beacon?.type === "number" && beacon.step === "any", "beacon does not advertise a uniform step");
+    set("menu-desired-04-04", "241");
+    check(beacon.getAttribute("aria-invalid") === "true" && includeMenu("04-04").disabled, "nonuniform beacon step rejects raw CAT index");
+    set("menu-desired-04-04", "270");
+    check(beacon.getAttribute("aria-invalid") === "false" && !includeMenu("04-04").disabled, "nonuniform beacon step accepts displayed seconds");
     set("menu-filter", "keyer");
     const keyer = $("menu-desired-04-01");
     check(keyer?.tagName === "SELECT" && keyer.value === "" && includeMenu("04-01").disabled, "typed enum starts blank and excluded");
@@ -249,8 +256,9 @@
   };
   const connected = async width => {
     await open(width);
-    check($("menu-results").children.length === 159 && [...$("menu-results").querySelectorAll("button")].every(button => button.disabled),
-      "menu catalog and offline reads disabled");
+    const reads = [...$("menu-results").querySelectorAll("button")];
+    check($("menu-results").children.length === 159 && reads.length === 151 && reads.every(button => button.disabled),
+      "159-row catalog has 151 eligible reads, disabled offline");
     set("menu-filter", "sideband");
     check(menuRow("11-07") && !menuRow("04-01") && frame.contentDocument.documentElement.scrollWidth <= width, "menu search by meaning fits");
     set("menu-filter", "17-01");

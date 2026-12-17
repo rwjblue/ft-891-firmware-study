@@ -52,7 +52,7 @@ export const assets = new Set([
   "decoder_changes.js", "distribution_recipe.js", "firmware_distribution.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
   "supersession.js", "version_report.js", "walkthrough.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "schemas/ft-891-preset-v2.json",
-  "presets.css", "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_radio.js", "preset_menu_registry.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js",
+  "presets.css", "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js",
   ...Array.from(entries.values(), entry => `${entry}.js`),
   ...bundledPatchIds.map(id => `patches/${id}.patch.json`),
   // Compatibility paths published by Pages, not additional runtime dependencies.

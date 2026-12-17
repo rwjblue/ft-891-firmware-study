@@ -1,0 +1,195 @@
+/**
+ * @typedef {{ type: "enum", options: readonly string[] } |
+ *   { type: "integer", unit: string, min: number, max: number, step: number,
+ *     allowed?: readonly number[], variantMaxima?: readonly number[] }} MenuValue
+ * @typedef {{ command: string, encoding: "ascii-decimal" | "ascii-signed-decimal", digits: number }} MenuRead
+ * @typedef {{ read: MenuRead, value: MenuValue }} MenuDefinition
+ */
+
+/** @param {number} digits @param {MenuValue} value @param {number} firstCode */
+const field = (digits, value, firstCode = 0) => Object.freeze({ digits, value: Object.freeze(value), firstCode });
+/** @param {number} digits @param {readonly string[]} options @param {number} firstCode */
+const choice = (digits, options, firstCode = 0) => field(digits, { type: "enum", options: Object.freeze(options) }, firstCode);
+const integer = (digits, min, max, step = 1, unit = "") => field(digits, { type: "integer", min, max, step, unit });
+/** @param {number} digits @param {string} unit @param {number} step @param {readonly number[]} values */
+const indexed = (digits, unit, step, values) => field(digits, {
+  type: "integer", min: values[0], max: values.at(-1), step, unit, allowed: Object.freeze(values),
+});
+const range = (min, max, step) => Array.from({ length: (max - min) / step + 1 }, (_, i) => min + i * step);
+const frequency = (min, max, step) => indexed(2, "Hz", step, [0, ...range(min, max, step)]);
+/** @param {readonly number[]} variantMaxima */
+const power = variantMaxima => field(3, {
+  type: "integer", min: 5, max: Math.max(...variantMaxima), step: 1, unit: "W",
+  variantMaxima: Object.freeze(variantMaxima),
+});
+
+const agcDelay = integer(4, 20, 4000, 20, "ms");
+const brightness = integer(2, 1, 15);
+const level = integer(3, 0, 100);
+const enable = choice(1, ["DISABLE", "ENABLE"]);
+const normalReverse = choice(1, ["NOR", "REV"]);
+const cwMemory = choice(1, ["TEXT", "MESSAGE"]);
+const lowCut = frequency(100, 1000, 50);
+const highCut = frequency(700, 4000, 50);
+const cutSlope = choice(1, ["6 dB/oct", "18 dB/oct"]);
+const micRear = choice(1, ["MIC", "REAR"]);
+const ptt = choice(1, ["DAKY", "RTS", "DTR"]);
+const sideband = choice(1, ["USB", "LSB"]);
+const autoSideband = choice(1, ["USB", "LSB", "AUTO"]);
+const delay = integer(4, 30, 3000, 10, "ms");
+const dataOffset = integer(5, -3000, 3000, 10, "Hz");
+const fineStep = choice(1, ["2 Hz", "5 Hz", "10 Hz"]);
+const coarseStep = choice(1, ["10 Hz", "100 Hz"]);
+const eqFreq1 = frequency(100, 700, 100);
+const eqFreq2 = frequency(700, 1500, 100);
+const eqFreq3 = frequency(1500, 3200, 100);
+const eqGain = integer(3, -20, 10, 1, "dB");
+const eqWidth = integer(2, 1, 10);
+const hfPower = power([10, 50, 100]);
+const vhfPower = power([20, 50, 100]);
+
+// Yaesu CAT 1909-C pp. 7–9 and stock MAIN 01-10 EX handlers. See docs/studies/preset-menu-reads.md.
+const fields = {
+  "01-01": agcDelay, "01-02": agcDelay, "01-03": agcDelay,
+  "02-01": brightness, "02-02": brightness, "02-03": brightness, "02-04": brightness,
+  "02-05": choice(1, ["OFF", "0.5 s", "1.0 s", "2.0 s"]),
+  "02-06": enable,
+  "02-07": choice(1, ["UPPER", "LOWER"]),
+  "03-01": level, "03-02": level,
+  "04-01": choice(1, ["OFF", "BUG", "ELEKEY-A", "ELEKEY-B", "ELEKEY-Y", "ACS"]),
+  "04-02": normalReverse,
+  "04-03": choice(2, range(25, 45, 1).map(tenths => (tenths / 10).toFixed(1)), 25),
+  // The CAT field carries an index, not the displayed seconds above 240.
+  "04-04": indexed(3, "s", 1, [...range(0, 240, 1), ...range(270, 690, 30)]),
+  "04-05": choice(1, ["1290", "AUNO", "AUNT", "A2NO", "A2NT", "12NO", "12NT"]),
+  "04-06": integer(4, 0, 9999),
+  "04-07": cwMemory, "04-08": cwMemory, "04-09": cwMemory, "04-10": cwMemory, "04-11": cwMemory,
+  "05-01": choice(1, ["1 ms", "3 ms", "10 ms"]),
+  "05-02": choice(1, ["10 dB", "30 dB", "50 dB"]),
+  "05-03": integer(2, 0, 10),
+  "05-04": level,
+  "05-05": choice(1, ["RF", "SQL"]),
+  "05-09": enable, "05-10": enable, "05-11": enable, "05-12": enable,
+  "05-13": integer(3, -20, 20, 1, "kHz"),
+  "05-14": integer(2, 0, 30, 1, "min"),
+  "05-15": enable,
+  "05-16": choice(1, ["PAUSE", "TIME"]),
+  "05-18": choice(1, ["RX", "TX", "TRX"]),
+  "05-19": choice(1, ["OFF", "1 h", "2 h", "4 h", "6 h", "8 h", "10 h", "12 h"]),
+  "05-20": choice(1, ["NORMAL", "CONTEST"]),
+  "06-01": lowCut, "06-02": cutSlope, "06-03": highCut, "06-04": cutSlope,
+  "06-05": micRear, "06-06": level, "06-07": ptt,
+  "07-01": lowCut, "07-02": cutSlope, "07-03": highCut, "07-04": cutSlope,
+  "07-05": level,
+  "07-06": choice(1, ["OFF", "50M", "ON"]),
+  "07-07": autoSideband,
+  "07-08": choice(1, ["SEMI", "FULL"]),
+  "07-09": delay,
+  "07-10": choice(1, ["2 ms", "4 ms"], 1),
+  "07-11": choice(1, ["FREQ", "PITCH"]),
+  "07-12": choice(1, ["OFF", "DAKY", "RTS", "DTR"]),
+  "07-13": choice(1, ["15 ms", "20 ms", "25 ms", "30 ms"]),
+  "08-01": choice(1, ["PSK", "OTHERS"]),
+  "08-02": choice(1, ["1000 Hz", "1500 Hz", "2000 Hz"]),
+  "08-03": dataOffset, "08-04": dataOffset,
+  "08-05": lowCut, "08-06": cutSlope, "08-07": highCut, "08-08": cutSlope,
+  "08-09": micRear, "08-10": ptt, "08-11": level, "08-12": sideband,
+  "09-01": micRear, "09-02": level, "09-03": ptt,
+  "09-04": integer(4, 0, 1000, 10, "kHz"),
+  "09-05": integer(4, 0, 4000, 10, "kHz"),
+  "09-06": choice(1, ["Tn-Rn", "Tn-Riv", "Tiv-Rn", "Tiv-Riv"]),
+  "10-01": lowCut, "10-02": cutSlope, "10-03": highCut, "10-04": cutSlope,
+  "10-05": choice(1, ["SHIFT", "DTR", "RTS"]),
+  "10-06": normalReverse, "10-07": normalReverse, "10-08": level,
+  "10-09": choice(1, ["170 Hz", "200 Hz", "425 Hz", "850 Hz"]),
+  "10-10": choice(1, ["1275 Hz", "2125 Hz"]),
+  "10-11": sideband,
+  "11-01": lowCut, "11-02": cutSlope, "11-03": highCut, "11-04": cutSlope,
+  "11-05": micRear, "11-06": level, "11-07": autoSideband, "11-08": ptt,
+  "11-09": choice(1, ["100–3000 Hz", "100–2900 Hz", "200–2800 Hz", "300–2700 Hz", "400–2600 Hz"]),
+  "12-01": choice(1, ["NARROW", "MEDIUM", "WIDE"]),
+  "12-02": integer(3, -40, 20, 1, "dB"),
+  "12-03": integer(2, 1, 11),
+  "12-04": choice(1, ["NARROW", "WIDE"]),
+  "13-01": choice(1, ["OFF", "3 s", "5 s", "10 s"]),
+  "13-02": choice(2, ["37.5 kHz", "75 kHz", "150 kHz", "375 kHz", "750 kHz"]),
+  "14-01": choice(1, ["50 kHz", "100 kHz", "500 kHz"]),
+  "14-02": fineStep, "14-03": coarseStep, "14-04": coarseStep, "14-05": fineStep,
+  "14-06": choice(1, ["2.5 kHz", "5 kHz", "9 kHz", "10 kHz", "12.5 kHz", "25 kHz"]),
+  "14-07": choice(1, ["5 kHz", "6.25 kHz", "10 kHz", "12.5 kHz", "15 kHz", "20 kHz", "25 kHz"]),
+  "15-01": eqFreq1, "15-02": eqGain, "15-03": eqWidth,
+  "15-04": eqFreq2, "15-05": eqGain, "15-06": eqWidth,
+  "15-07": eqFreq3, "15-08": eqGain, "15-09": eqWidth,
+  "15-10": eqFreq1, "15-11": eqGain, "15-12": eqWidth,
+  "15-13": eqFreq2, "15-14": eqGain, "15-15": eqWidth,
+  "15-16": eqFreq3, "15-17": eqGain, "15-18": eqWidth,
+  "16-01": hfPower, "16-02": power([10, 40, 40]), "16-03": hfPower,
+  "16-04": vhfPower, "16-05": power([20, 40, 40]), "16-06": vhfPower,
+  "16-07": level, "16-08": level, "16-09": level, "16-10": level,
+  "16-11": level, "16-12": level, "16-13": level, "16-14": level,
+  "16-15": choice(1, ["OFF", "EXTERNAL", "ATAS", "LAMP"]),
+  "16-16": choice(1, ["MIC", "DATA"]),
+  "16-17": level, "16-18": delay, "16-19": level,
+  "16-20": level, "16-21": delay, "16-22": level,
+  "16-23": enable,
+};
+
+/** @type {Readonly<Record<string, MenuDefinition | undefined>>} */
+export const menuValues = Object.freeze(Object.fromEntries(Object.entries(fields).map(([id, { digits, value }]) => [id,
+  Object.freeze({
+    read: Object.freeze({
+      command: `EX${id.replace("-", "")};`,
+      encoding: value.type === "integer" && value.min < 0 ? "ascii-signed-decimal" : "ascii-decimal",
+      digits,
+    }),
+    value,
+  }),
+])));
+
+/** @param {unknown} id */
+const menu = id => typeof id === "string" && Object.hasOwn(menuValues, id) ? menuValues[id] : undefined;
+
+/** @param {unknown} id @param {unknown} value */
+export function validMenuPresetValue(id, value) {
+  const spec = menu(id)?.value;
+  if (spec?.type === "enum") return typeof value === "string" && spec.options.includes(value);
+  return spec?.type === "integer" && typeof value === "number" && Number.isInteger(value)
+    && value >= spec.min && value <= spec.max
+    && (spec.allowed ? spec.allowed.includes(value) : (value - spec.min) % spec.step === 0);
+}
+
+/** @param {string} id @param {unknown} semanticValue @returns {string | null} */
+export function encodeMenuSet(id, semanticValue) {
+  const entry = menu(id);
+  if (!entry || !validMenuPresetValue(id, semanticValue)) return null;
+  const { read, value } = entry;
+  const raw = typeof semanticValue === "string" && value.type === "enum" ? value.options.indexOf(semanticValue) + fields[id].firstCode
+    : typeof semanticValue === "number" && value.type === "integer" ? (value.allowed?.indexOf(semanticValue) ?? semanticValue)
+      : null;
+  if (raw === null) return null;
+  const signed = read.encoding === "ascii-signed-decimal";
+  const sign = signed ? (raw < 0 ? "-" : "+") : "";
+  const payload = sign + String(Math.abs(raw)).padStart(read.digits - sign.length, "0");
+  return `${read.command.slice(0, -1)}${payload};`;
+}
+
+/** Decode one complete CAT answer without trimming, clamping or substituting defaults.
+ * @param {string} id @param {string} reply @returns {string | number | null}
+ */
+export function decodeMenuReply(id, reply) {
+  const entry = menu(id);
+  if (!entry || typeof reply !== "string") return null;
+  const { read, value } = entry;
+  const prefix = read.command.slice(0, -1);
+  if (reply.length !== prefix.length + read.digits + 1 || !reply.startsWith(prefix) || !reply.endsWith(";")) return null;
+  const signed = read.encoding === "ascii-signed-decimal";
+  const sign = signed ? reply[prefix.length] : "+";
+  if (sign !== "+" && sign !== "-") return null;
+  const digits = reply.slice(prefix.length + Number(signed), -1);
+  if (/[^0-9]/.test(digits)) return null;
+  const magnitude = Number(digits);
+  const raw = sign === "-" && magnitude !== 0 ? -magnitude : magnitude;
+  const semanticValue = value.type === "enum" ? value.options[raw - fields[id].firstCode]
+    : value.allowed ? value.allowed[raw] : raw;
+  return validMenuPresetValue(id, semanticValue) ? semanticValue : null;
+}
