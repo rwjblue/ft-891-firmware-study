@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Use mise run publication:prepare to preview or open one signed firmware publication PR for the frozen New York daily patch batch, extending the verified native stack when needed."

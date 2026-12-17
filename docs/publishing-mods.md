@@ -66,6 +66,78 @@ batch. Competing or unverifiable chains and incomplete reads produce blockers,
 leave the outstanding range unknown and exit nonzero (still printing JSON with
 `--json`). A reported hold or dependency alone does not change the exit code.
 
+### Prepare a frozen publication PR
+
+Use `mise run publication:prepare --dry-run` to validate and preview one
+publication from canonical `rwjblue/ft-891-patches` `main`. Then run
+`mise run publication:prepare` to create it. This is an explicit command,
+not a schedule or a merge command. Use the [manual batch](#prepare-an-explicitly-requested-batch)
+for catalog enrollment, other study integration, or a coordinated pin-only update.
+
+Run `mise run setup` in a trusted study checkout. The patch compiler's locked
+H8 and Python tools must already be installed in mise: use `mise -E h8 install`
+from a separate, trusted checkout of canonical patches `main`. Preparation
+runs the compiler offline with a temporary home/config and no GitHub tokens or
+SSH agent. It uses installed tools but never installs them in dry run. For a
+write, authenticate `gh` to github.com with study Contents and Pull requests
+write access, and configure Git's user identity and commit signing (for
+example, SSH signing with a GitHub-registered signing key). Future CI needs
+equivalent credentials and a noninteractive signer. Don't give the compiler
+secrets or access to private inputs.
+
+- The cutoff is the most recent midnight in `America/New_York`, exclusive,
+  even across DST changes. Selection follows canonical `main`'s first-parent
+  history and integration committer timestamps, not authored commit or note
+  dates. A missed day accumulates into one batch. If the base already includes
+  the frozen pin, or the normalized firmware inputs don't change, no PR is
+  created and no pin moves. Review reported unbundled patches and integration
+  follow-ups even on a no-op. Conflicting chronology and failed validation stop
+  preparation instead of silently dropping changes.
+- A root targets fresh study `main`. A successor targets the verified tip's
+  branch, not `main`. Its base must be a frozen automation layer: preparation
+  reconstructs signed, single-commit layers from validated patch pins and
+  checks their complete trees before using their contents. Only those exact
+  heads are exempt from the competing-publication check. An unrelated
+  distribution PR, stale or manually modified layer, or ambiguous ancestry
+  blocks preparation. The first PR may stand alone; a successor creates or
+  extends the ordered native GitHub stack. Holds do not stop preparation.
+- Each PR appends exactly one immutable distribution against its own target.
+  It couples the patch source and notes pins, adds a study operator note
+  associated with the new revision and links to upstream. Its version table
+  and two changelog audiences cover only the predecessor-to-frozen range.
+  A dry run uses disposable checkouts, does not sign or write GitHub state,
+  and prints the plan and generated copy. A write uses a signed commit and a
+  create-only `publication/patches-<frozen-sha>` branch; it never force-updates
+  an existing branch.
+- Check `mise run publication:status` for the exact age gate and holds.
+  Generated copy is not approval. A human still reviews the batch and the
+  remaining manual, site, simulator, and private verification steps below.
+  Preparation does not deploy, run private fixtures, or authorize hardware use.
+
+#### Recover an interrupted preparation
+
+GitHub ref, PR and native stack writes are separate. If a write fails or the
+response is uncertain, start with `mise run publication:status` and read the
+exact branch, PR (including closed PRs) and native stack on GitHub. Do not
+rerun blindly, open another PR, force-push, retarget, or move the frozen pin.
+
+- If the signed PR and ordered membership are already correct, rerun when
+  GitHub's refs and metadata agree. The same pin is a no-op.
+- If only the branch exists, confirm the PR creation did not happen and no
+  other operation is using the branch. A maintainer can remove only that
+  abandoned ref, verifying its exact SHA before deletion, and then preview
+  again. A later cutoff may qualify a different batch; review the new plan.
+- If the PR exists but isn't linked, verify the exact head, immediate base,
+  signed commit, and the entire predecessor order. A maintainer can complete
+  the missing native link using the GitHub Stacks API (create with the root and
+  successor, or append only the successor to the verified open stack), then
+  inspect the ordered readback. Do not use a link operation that retargets PRs.
+- If validation can't prove the chain (including after a server restack), stop
+  and coordinate with the publication maintainer. Don't rewrite existing
+  frozen snapshots or treat an incomplete status as permission to allocate a
+  revision. A signing failure attempts no remote write; fix the signer before
+  running again.
+
 ### Prepare an explicitly requested batch
 
 1. From a clean study branch based on current `origin/main`, run `mise run setup`

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { publishedRevision, webBundleSha256 } from "./build-changelog-index.ts";
-import { serializeDistribution } from "./firmware-distribution.ts";
+import { readDistributionHistory, serializeDistribution } from "./firmware-distribution.ts";
 import { parseToml } from "./toml.ts";
 
 const studyRepo = "rwjblue/ft-891-firmware-study";
@@ -67,7 +67,9 @@ function replacePin(input: string, pattern: RegExp, before: string, after: strin
 function patchVersions(repository: string) {
   return new Map(readdirSync(join(repository, patchesPath)).filter(file => file.endsWith(".patch.json")).map(file => {
     const raw = text(repository, `${patchesPath}/${file}`);
-    return [file.slice(0, -".patch.json".length), { raw, version: JSON.parse(raw).version as string }] as const;
+    const { name, version } = JSON.parse(raw) as { name?: string; version: string };
+    const id = file.slice(0, -".patch.json".length);
+    return [id, { raw, name: name ?? id, version }] as const;
   }));
 }
 
@@ -84,11 +86,12 @@ function sameFile(a: string, b: string) {
 }
 
 export function checkCompetingPublications(cwd: string, api = (endpoint: string) =>
-  JSON.parse(run(cwd, "gh", ["api", "--hostname", "github.com", "--paginate", "--slurp", endpoint])) as object[][]) {
+  JSON.parse(run(cwd, "gh", ["api", "--hostname", "github.com", "--paginate", "--slurp", endpoint])) as object[][], verified = new Map<number, string>()) {
   const competitors: string[] = [];
   try {
-    const pulls = api(`repos/${studyRepo}/pulls?state=open&per_page=100`).flat() as { number: number; html_url: string }[];
-    for (const { number, html_url } of pulls) {
+    const pulls = api(`repos/${studyRepo}/pulls?state=open&per_page=100`).flat() as { number: number; html_url: string; head?: { sha: string } }[];
+    for (const { number, html_url, head } of pulls) {
+      if (verified.has(number) && verified.get(number) === head?.sha) continue;
       const files = api(`repos/${studyRepo}/pulls/${number}/files?per_page=100`).flat() as
         { filename: string; previous_filename?: string }[];
       if (files.some(f => f.filename.startsWith(historyPath) || f.previous_filename?.startsWith(historyPath))) {
@@ -103,6 +106,120 @@ export function checkCompetingPublications(cwd: string, api = (endpoint: string)
   if (competitors.length) {
     throw new Error(`Coordinate distribution publication order before allocating a revision: ${competitors.join(", ")}`);
   }
+}
+
+type Snapshot = ReturnType<typeof readDistributionHistory>[number];
+
+/** Sync and validate in disposable, already pinned checkouts. Never use a live worktree here. */
+export async function prepareWebPatchCandidate({
+  candidate, source, base, selected, existingBatch, checkOpenPullRequests, addDistributionNote, log = console.log,
+}: {
+  candidate: string; source: string; base: string; selected: string; existingBatch?: string;
+  checkOpenPullRequests: () => void; addDistributionNote?: (previous: Snapshot, next: Snapshot) => string;
+  log?: (message: string) => void;
+}) {
+  const head = commit(candidate, "HEAD");
+  if (commit(source, "HEAD") !== selected) throw new Error("Patch checkout does not match selected SHA");
+  const web = join(candidate, webPath);
+  const pin = text(candidate, pinPath);
+  const current = publishedRevision(join(candidate, pinPath), web);
+  const { bundle_revision: bundleRevision, bundle_sha256: oldBundleDigest } = parseToml(pin);
+  if (bundleRevision !== current) throw new Error(`${pinPath}: source and notes revisions must agree`);
+  requireAncestor(source, current, selected, `Selected patch commit ${selected} does not descend from the current pin ${current}`);
+
+  log(`Patch source and notes: ${current} -> ${selected}`);
+  const range = `${current}..${selected}`;
+  log(git(source, "log", "--no-color", "--format=%h %s", range).trim() || "No merged commits since the current pin.");
+  const sync = (...args: string[]) => run(candidate, "python", ["tools/sync_web_patches.py", ...args], {
+    // Only the exact commit already verified on canonical main may run its mise tasks.
+    env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: source },
+  });
+  const configured = sync("--list").trim().split("\n");
+  const changedSource = paths(git(source, "diff", "--no-renames", "--name-only", "-z", range, "--", "patches/", "changelog/"));
+  const outsideBundle = new Set(changedSource.flatMap(path => {
+    const id = path.match(/^patches\/([^/]+)\//)?.[1];
+    return id && !configured.includes(id) ? [id] : [];
+  }));
+  if (outsideBundle.size) log(`Not in the configured bundle; review integration: ${[...outsideBundle].join(", ")}`);
+  const notes = changedSource.filter(path => path.startsWith("changelog/"));
+  if (notes.length) log(`Upstream changelog files changed:\n  ${notes.join("\n  ")}`);
+  log("Follow-ups: review operator notes and distributionRevision, guides and simulator behavior, " +
+    "Recommended and historical presets, and the preset action registry if [[actions]] changed.");
+
+  const missing = configured.filter(id => !lstatSync(join(source, "patches", id, "patch.toml"), { throwIfNoEntry: false })?.isFile());
+  if (missing.length) {
+    throw new Error(`Missing configured patch manifests: ${missing.join(", ")}; review bundle integration or choose an earlier merged --rev`);
+  }
+  const before = patchVersions(candidate);
+  for (const args of [[], ["--check"]]) {
+    log(sync("--patches-dir", source, ...args).trimEnd());
+    if (workingChanges(source).length) throw new Error("Patch build modified its source checkout");
+  }
+  const after = patchVersions(candidate);
+  if (after.size !== configured.length || configured.some(id => !after.has(id))) {
+    throw new Error("Web patch inventory does not match the configured sync list; review bundle integration");
+  }
+  const changes = [...after].flatMap(([id, next]) => {
+    const previous = before.get(id);
+    return next.raw === previous?.raw ? [] : [`${id}: ${previous?.version ?? "(new)"} -> ${next.version}`];
+  });
+  log(changes.length ? `Changed bundled patches:\n  ${changes.join("\n  ")}` : "No bundled patch JSON changes.");
+
+  const bundleDigest = webBundleSha256(web);
+  const updatedPin = [["bundle_revision", current, selected], ["revision", current, selected],
+    ["bundle_sha256", String(oldBundleDigest), bundleDigest]].reduce((content, [key, oldValue, newValue]) =>
+    replacePin(content, new RegExp(`^(${key} = ")([0-9a-f]+)(")$`, "gm"), oldValue, newValue, pinPath), pin);
+  writeFileSync(join(candidate, pinPath), updatedPin);
+  const catalog = text(candidate, catalogPath);
+  writeFileSync(join(candidate, catalogPath), replacePin(catalog,
+    /^(export const PATCHES_REPO_BASE = "https:\/\/github\.com\/rwjblue\/ft-891-patches\/blob\/)([0-9a-f]{40})(";)$/gm,
+    current, selected, catalogPath));
+  log(`Bundle SHA-256: ${bundleDigest}${bundleDigest === oldBundleDigest ? " (unchanged)" : ""}`);
+
+  node(candidate, "tools/build-mod-guides.ts");
+  const distribution: typeof import("./firmware-distribution.ts") = await import(
+    pathToFileURL(join(candidate, "tools/firmware-distribution.ts")).href);
+  const previous = distribution.readDistributionHistory(candidate).at(-1)!;
+  const inputs = await distribution.loadDistributionInputs();
+  const next = await distribution.generateDistribution(previous.revision + 1, inputs, previous);
+  const unintegrated = configured.filter(id => !Object.hasOwn(next.firmware.patches, id));
+  if (unintegrated.length) throw new Error(`Missing catalog, provider or automatic patch integration: ${unintegrated.join(", ")}`);
+  const needsRevision = next.firmwareSha256 !== previous.firmwareSha256;
+  let snapshotPath: string | undefined;
+  if (needsRevision) {
+    if (paths(git(candidate, "diff", "--name-only", "-z", base, head, "--", historyPath)).length) {
+      throw new Error("Study HEAD already changes distribution history; discard or finish the unpublished distribution first");
+    }
+    snapshotPath = `${historyPath}${next.revision}.json`;
+    const pending = existingBatch && join(existingBatch, snapshotPath);
+    const existing = pending && lstatSync(pending, { throwIfNoEntry: false });
+    if (pending && existing) {
+      const expected = serializeDistribution(next, 2);
+      if (!existing.isFile() || readFileSync(pending, "utf8") !== expected) {
+        throw new Error(`Local ${snapshotPath} differs from the generated snapshot; refusing to overwrite it`);
+      }
+      writeFileSync(join(candidate, snapshotPath), expected, { flag: "wx" });
+    } else {
+      checkOpenPullRequests();
+      log(node(candidate, "tools/firmware-distribution.ts", "--write").trimEnd());
+    }
+  }
+  log(node(candidate, "tools/firmware-distribution.ts", "--check-base", base).trimEnd());
+  log(`Distribution ${needsRevision ? next.revision : previous.revision} ` +
+    `${needsRevision ? "proposed" : "unchanged"}: ${needsRevision ? next.snapshotSha256 : previous.snapshotSha256}`);
+  const outputs = [...bundleMetadata, ...configured.map(id => `${patchesPath}/${id}.patch.json`)];
+  if (snapshotPath) {
+    outputs.push(snapshotPath);
+    const note = addDistributionNote?.(previous, next);
+    if (note) outputs.push(note);
+  }
+  log(node(candidate, "tools/build-changelog-index.ts", "--published-patches", source).trimEnd());
+
+  const versions = [...new Set([...before.keys(), ...after.keys()])].map(id => ({
+    id, name: after.get(id)?.name ?? before.get(id)!.name,
+    before: before.get(id)?.version, after: after.get(id)?.version,
+  }));
+  return { outputs, snapshot: needsRevision ? next : null, bundleDigest, versions };
 }
 
 export async function updateWebPatches({
@@ -131,105 +248,18 @@ export async function updateWebPatches({
     git(candidate, "checkout", "--quiet", "--detach", head);
     symlinkSync(join(repository, "node_modules"), join(candidate, "node_modules"), "dir");
 
-    const web = join(candidate, webPath);
-    const pin = text(candidate, pinPath);
-    const current = publishedRevision(join(candidate, pinPath), web);
-    const { bundle_revision: bundleRevision, bundle_sha256: oldBundleDigest } = parseToml(pin);
-    if (bundleRevision !== current) throw new Error(`${pinPath}: source and notes revisions must agree`);
+    const current = publishedRevision(join(candidate, pinPath), join(candidate, webPath));
     const { revision: published } = parseToml(git(candidate, "show", `${base}:${pinPath}`));
     if (typeof published !== "string" || !commitSha.test(published)) throw new Error(`${pinPath}: invalid origin/main pin`);
 
     git(temp, "clone", "--quiet", "--single-branch", "--branch", "main", "--no-tags", "--no-checkout", "--", patchesRemote, source);
     const selected = selectRevision(source, commit(source, "origin/main"), revision);
     requireAncestor(source, published, current, "The study patch pin does not descend from the published origin/main pin");
-    requireAncestor(source, current, selected, `Selected patch commit ${selected} does not descend from the current pin ${current}`);
     git(source, "checkout", "--quiet", "--detach", selected);
-
-    console.log(`Patch source and notes: ${current} -> ${selected}`);
-    const range = `${current}..${selected}`;
-    console.log(git(source, "log", "--no-color", "--format=%h %s", range).trim() || "No merged commits since the current pin.");
-    const sync = (...args: string[]) => run(candidate, "python", ["tools/sync_web_patches.py", ...args], {
-      // Only the exact commit already verified on canonical main may run its mise tasks.
-      env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: source },
-    });
-    const configured = sync("--list").trim().split("\n");
-    const changedSource = paths(git(source, "diff", "--no-renames", "--name-only", "-z", range, "--", "patches/", "changelog/"));
-    const outsideBundle = new Set(changedSource.flatMap(path => {
-      const id = path.match(/^patches\/([^/]+)\//)?.[1];
-      return id && !configured.includes(id) ? [id] : [];
-    }));
-    if (outsideBundle.size) console.log(`Not in the configured bundle; review integration: ${[...outsideBundle].join(", ")}`);
-    const notes = changedSource.filter(path => path.startsWith("changelog/"));
-    if (notes.length) console.log(`Upstream changelog files changed:\n  ${notes.join("\n  ")}`);
-    console.log("Follow-ups: review operator notes and distributionRevision, guides and simulator behavior, " +
-      "Recommended and historical presets, and the preset action registry if [[actions]] changed.");
-
-    const missing = configured.filter(id => !lstatSync(join(source, "patches", id, "patch.toml"), { throwIfNoEntry: false })?.isFile());
-    if (missing.length) {
-      throw new Error(`Missing configured patch manifests: ${missing.join(", ")}; review bundle integration or choose an earlier merged --rev`);
-    }
-    const before = patchVersions(candidate);
-    for (const args of [[], ["--check"]]) {
-      process.stdout.write(sync("--patches-dir", source, ...args));
-      if (workingChanges(source).length) throw new Error("Patch build modified its source checkout");
-    }
-    const after = patchVersions(candidate);
-    if (after.size !== configured.length || configured.some(id => !after.has(id))) {
-      throw new Error("Web patch inventory does not match the configured sync list; review bundle integration");
-    }
-    const changes = [...after].flatMap(([id, next]) => {
-      const previous = before.get(id);
-      return next.raw === previous?.raw ? [] : [`${id}: ${previous?.version ?? "(new)"} -> ${next.version}`];
-    });
-    console.log(changes.length ? `Changed bundled patches:\n  ${changes.join("\n  ")}` : "No bundled patch JSON changes.");
-
-    const bundleDigest = webBundleSha256(web);
-    const updatedPin = [["bundle_revision", current, selected], ["revision", current, selected],
-      ["bundle_sha256", String(oldBundleDigest), bundleDigest]].reduce((content, [key, oldValue, newValue]) =>
-      replacePin(content, new RegExp(`^(${key} = ")([0-9a-f]+)(")$`, "gm"), oldValue, newValue, pinPath), pin);
-    writeFileSync(join(candidate, pinPath), updatedPin);
-    const catalog = text(candidate, catalogPath);
-    writeFileSync(join(candidate, catalogPath), replacePin(catalog,
-      /^(export const PATCHES_REPO_BASE = "https:\/\/github\.com\/rwjblue\/ft-891-patches\/blob\/)([0-9a-f]{40})(";)$/gm,
-      current, selected, catalogPath));
-    console.log(`Bundle SHA-256: ${bundleDigest}${bundleDigest === oldBundleDigest ? " (unchanged)" : ""}`);
-
-    node(candidate, "tools/build-mod-guides.ts");
-    const distribution: typeof import("./firmware-distribution.ts") = await import(
-      pathToFileURL(join(candidate, "tools/firmware-distribution.ts")).href);
-    const previous = distribution.readDistributionHistory(candidate).at(-1)!;
-    const inputs = await distribution.loadDistributionInputs();
-    const next = await distribution.generateDistribution(previous.revision + 1, inputs, previous);
-    const unintegrated = configured.filter(id => !Object.hasOwn(next.firmware.patches, id));
-    if (unintegrated.length) throw new Error(`Missing catalog, provider or automatic patch integration: ${unintegrated.join(", ")}`);
-    const needsRevision = next.firmwareSha256 !== previous.firmwareSha256;
-    let snapshotPath: string | undefined;
-    if (needsRevision) {
-      if (paths(git(candidate, "diff", "--name-only", "-z", base, head, "--", historyPath)).length) {
-        throw new Error("Study HEAD already changes distribution history; discard or finish the unpublished distribution first");
-      }
-      snapshotPath = `${historyPath}${next.revision}.json`;
-      const pending = join(repository, snapshotPath);
-      const existing = lstatSync(pending, { throwIfNoEntry: false });
-      if (existing) {
-        const expected = serializeDistribution(next, 2);
-        if (!existing.isFile() || readFileSync(pending, "utf8") !== expected) {
-          throw new Error(`Local ${snapshotPath} differs from the generated snapshot; refusing to overwrite it`);
-        }
-        writeFileSync(join(candidate, snapshotPath), expected, { flag: "wx" });
-      } else {
-        checkOpenPullRequests(repository);
-        process.stdout.write(node(candidate, "tools/firmware-distribution.ts", "--write"));
-      }
-    }
-    process.stdout.write(node(candidate, "tools/firmware-distribution.ts", "--check-base", "origin/main"));
-    console.log(`Distribution ${needsRevision ? next.revision : previous.revision} ` +
-      `${needsRevision ? "proposed" : "unchanged"}: ${needsRevision ? next.snapshotSha256 : previous.snapshotSha256}`);
-    process.stdout.write(node(candidate, "tools/build-changelog-index.ts", "--published-patches", source));
+    const { outputs } = await prepareWebPatchCandidate({ candidate, source, base, selected, existingBatch: repository,
+      checkOpenPullRequests: () => checkOpenPullRequests(repository) });
 
     const diffOptions = ["--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/"];
-    const outputs = [...bundleMetadata, ...configured.map(id => `${patchesPath}/${id}.patch.json`)];
-    if (snapshotPath) outputs.push(snapshotPath);
     let patch = git(candidate, "diff", ...diffOptions, head, "--", ...outputs);
     const expected = paths(git(candidate, "diff", "--name-only", "-z", head, "--", ...outputs)).map(path => ` M ${path}`);
     for (const path of paths(git(candidate, "ls-files", "--others", "-z", "--", ...outputs))) {
