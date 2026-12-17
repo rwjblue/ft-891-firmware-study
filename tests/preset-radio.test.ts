@@ -278,7 +278,7 @@ test("verified menu reads run one exact query without FK on both stock and modif
     if (stock) await radio.cat.connect(4800);
     else assert(await radio.connect(4800));
     const start = commands.length;
-    for (const id of ["05-06", "05-17", "17-01", "16-23", "XX-YY", "16-03;TX1"]) {
+    for (const id of ["05-06", "05-17", "17-01", "18-01", "XX-YY", "16-03;TX1"]) {
       await assert.rejects(radio.cat.readMenu(id), /not verified|Invalid menu/);
     }
     assert.equal(commands.length, start);

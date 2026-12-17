@@ -484,7 +484,8 @@ function menuEditor(row) {
   hint.className = "small";
   const fields = element("div", "");
   fields.className = "preset-row";
-  const caption = element("label", value.type === "integer" ? `Desired value (${value.unit})` : "Desired value");
+  const unit = value.type === "integer" && value.unit ? ` (${value.unit})` : "";
+  const caption = element("label", `Desired value${unit}`);
   caption.htmlFor = inputId;
   const input = document.createElement(value.type === "integer" ? "input" : "select");
   input.id = inputId;
@@ -497,8 +498,9 @@ function menuEditor(row) {
     input.className = "flash-text-input";
     input.min = value.min;
     input.max = value.max;
-    input.step = value.step;
-    requirement = `Range: ${value.min}–${value.max} ${value.unit}, step ${value.step}.`;
+    input.step = value.allowed ? "any" : value.step;
+    requirement = value.allowed ? "Use the allowed values described below."
+      : `Range: ${value.min}–${value.max}${value.unit ? ` ${value.unit}` : ""}, step ${value.step}.`;
   } else {
     input.className = "flash-select";
     input.add(new Option("Choose a value…", ""));

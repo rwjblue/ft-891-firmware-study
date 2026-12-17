@@ -1,50 +1,46 @@
+import { menuValues } from "./preset_menu_values.js";
 import { actions } from "./preset_model.js";
 import { actionInfo, actionSearchTags } from "./preset_search.js";
 
+export { decodeMenuReply, encodeMenuSet, validMenuPresetValue } from "./preset_menu_values.js";
+
 /**
- * @typedef {{ type: "enum", options: readonly string[] } |
- *   { type: "integer", unit: "W", min: number, max: number, step: number, variantMaxima: readonly number[] }} MenuValue
- * @typedef {{ command: string, encoding: "ascii-decimal", digits: number }} MenuRead
+ * @typedef {import("./preset_menu_values.js").MenuDefinition} MenuDefinition
  * @typedef {{ level: "stock-binary" | "cpu" | "manual", source: string }} MenuEvidence
  * @typedef {{ id: string, label: string, category: string, description: string, tags: readonly string[],
  *   note: string | null, evidence: readonly MenuEvidence[] } & (
- *   { status: "read-candidate", read: MenuRead, value: MenuValue } |
+ *   ({ status: "read-candidate" } & MenuDefinition) |
  *   { status: "unknown" | "unsupported" | "protected" | "destructive", read: null, value: null })} MenuEntry
  */
 
 const fixture = "sim/script/examples/stock_preset_menu_reads.sim.toml";
 const itemStudy = "docs/studies/menu-items.md";
 const modeCoverage = "sim/tests/verify_mode_selection.py";
+/** @param {MenuEvidence["level"]} level @param {string} source */
 const evidence = (level, source) => Object.freeze({ level, source });
-const sideband = Object.freeze({ type: "enum", options: Object.freeze(["USB", "LSB", "AUTO"]) });
+const catalogEvidence = [
+  evidence("manual", "docs/sources.md"),
+  evidence("stock-binary", "docs/studies/preset-menu-reads.md"),
+];
+const existingCpuEvidence = {
+  "04-01": itemStudy, "07-07": modeCoverage, "11-07": modeCoverage, "16-03": itemStudy,
+};
 
-// Only rows whose exact EX Read frame was observed on stock MAIN 01-10.
-const verifiedReads = {
-  "04-01": {
-    digits: 1,
-    value: Object.freeze({
-      type: "enum", options: Object.freeze(["OFF", "BUG", "ELEKEY-A", "ELEKEY-B", "ELEKEY-Y", "ACS"]),
-    }),
-    evidence: [evidence("stock-binary", "data/map/MAIN-01-10/rom-core-ui.tsv"), evidence("cpu", itemStudy)],
-  },
-  "07-07": {
-    digits: 1, value: sideband,
-    note: "AUTO selects CW-U at 10 MHz and above, otherwise CW-L.",
-    evidence: [evidence("stock-binary", "data/map/MAIN-01-10/synth-math.tsv"), evidence("cpu", modeCoverage)],
-  },
-  "11-07": {
-    digits: 1, value: sideband,
-    note: "AUTO selects USB from 5 MHz up to (not including) 5.5 MHz and at 10 MHz and above, otherwise LSB.",
-    evidence: [evidence("stock-binary", "data/map/MAIN-01-10/synth-math.tsv"), evidence("cpu", modeCoverage)],
-  },
-  "16-03": {
-    digits: 3,
-    value: Object.freeze({
-      type: "integer", unit: "W", min: 5, max: 100, step: 1, variantMaxima: Object.freeze([10, 50, 100]),
-    }),
-    note: "Stored HF CW/FM/RTTY/data setting, not active, tuner-limited or measured power. The maximum depends on the radio variant.",
-    evidence: [evidence("stock-binary", "data/map/MAIN-01-10/ram-high.tsv"), evidence("cpu", itemStudy)],
-  },
+const powerNote = "This is a stored setting, not active, tuner-limited or measured power. The maximum depends on the radio variant.";
+const notes = {
+  "04-01": "Changing the keyer type clears its iambic state; the value does not tell you whether the keyer is enabled.",
+  "04-04": "0 turns the beacon timer off. After 240 s, settings advance in 30 s steps.",
+  "05-14": "0 turns the transmit timeout off.",
+  "07-07": "AUTO selects CW-U at 10 MHz and above, otherwise CW-L.",
+  "08-02": "Applies when Data mode is set to PSK.",
+  "08-03": "Applies when Data mode is set to OTHERS.",
+  "08-04": "Applies when Data mode is set to OTHERS.",
+  "11-07": "AUTO selects USB from 5 MHz up to (not including) 5.5 MHz and at 10 MHz and above, otherwise LSB.",
+  "13-01": "Changing this setting restarts the scope's automatic sweep timer.",
+  "16-01": powerNote, "16-02": powerNote, "16-03": powerNote,
+  "16-04": powerNote, "16-05": powerNote, "16-06": powerNote,
+  "16-15": "Select the setting for the connected accessory. Changing it can clear the previous external tuner state.",
+  "16-23": "Enables or disables access to the emergency channel.",
 };
 
 const catSetup = {
@@ -68,51 +64,29 @@ const excluded = {
   "18-01": versionInfo, "18-02": versionInfo, "18-03": versionInfo,
 };
 
+/** @param {MenuDefinition["value"] | undefined} value */
+function indexedFrequencyNote(value) {
+  if (value?.type !== "integer" || value.unit !== "Hz" || !value.allowed) return null;
+  return `0 turns this setting off. Otherwise use ${value.allowed[1]}–${value.max} Hz in ${value.step} Hz steps.`;
+}
+
 /** @type {Record<string, MenuEntry | undefined>} */
 const rows = Object.create(null);
 for (const action of actions) {
   if (action.type !== "menu") continue;
   const { id, label } = action;
-  const verified = verifiedReads[id];
+  const definition = menuValues[id];
   const blocked = excluded[id];
+  const cpu = existingCpuEvidence[id];
+  const sources = definition ? [...catalogEvidence] : [...(blocked?.evidence ?? [])];
+  if (cpu) sources.push(evidence("cpu", cpu), evidence("cpu", fixture));
   rows[id] = Object.freeze({
     id, label, ...actionInfo(action), tags: Object.freeze(actionSearchTags(action)),
-    status: verified ? "read-candidate" : blocked?.status ?? "unknown",
-    read: verified ? Object.freeze({ command: `EX${id.replace("-", "")};`, encoding: "ascii-decimal", digits: verified.digits }) : null,
-    value: verified?.value ?? null,
-    note: verified?.note ?? blocked?.note ?? null,
-    evidence: Object.freeze(verified ? [...verified.evidence, evidence("cpu", fixture)] : [...(blocked?.evidence ?? [])]),
+    ...(definition ? { status: "read-candidate", ...definition }
+      : { status: blocked?.status ?? "unknown", read: null, value: null }),
+    note: notes[id] ?? blocked?.note ?? indexedFrequencyNote(definition?.value),
+    evidence: Object.freeze(sources),
   });
 }
 
 export const menuRegistry = Object.freeze(rows);
-
-/** @param {string} id @param {unknown} value */
-export function validMenuPresetValue(id, value) {
-  const row = menuRegistry[id];
-  if (row?.status !== "read-candidate") return false;
-  const spec = row.value;
-  if (spec?.type === "enum") return typeof value === "string" && spec.options.includes(value);
-  return spec?.type === "integer" && typeof value === "number" && Number.isInteger(value)
-    && value >= spec.min && value <= spec.max && (value - spec.min) % spec.step === 0;
-}
-
-/**
- * Decode one complete CAT reply; null means no vetted value, never a default.
- * @param {string} id
- * @param {string} reply
- * @returns {string | number | null}
- */
-export function decodeMenuReply(id, reply) {
-  if (typeof id !== "string" || typeof reply !== "string") return null;
-  const entry = menuRegistry[id];
-  if (!entry?.read) return null;
-  const { read, value } = entry;
-  const prefix = read.command.slice(0, -1);
-  if (reply.length !== prefix.length + read.digits + 1 || !reply.startsWith(prefix) || !reply.endsWith(";")) return null;
-  const payload = reply.slice(prefix.length, -1);
-  if (/[^0-9]/.test(payload)) return null;
-  const raw = Number(payload);
-  if (value.type === "enum") return value.options[raw] ?? null;
-  return raw >= value.min && raw <= value.max && (raw - value.min) % value.step === 0 ? raw : null;
-}

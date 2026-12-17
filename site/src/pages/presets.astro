@@ -32,7 +32,7 @@ const page = {
           </div>
         </div>
         <div id="usb-options" hidden>
-          <p>Stock and modified FT-891s can connect for <a href="#menu-settings">read-only Menu settings</a>. Reading or changing button shortcuts requires compatible modified firmware. USB behavior tested with simulated radios only.</p>
+          <p>Stock and modified FT-891s can connect for <a href="#menu-settings">read-only Menu settings</a>. Reading or changing button shortcuts requires compatible modified firmware.</p>
           <p class="small">Use normal idle receive (PGM right), TX Watch and Auto Information off. Close other CAT apps, match Menu 05-06 and choose the <strong>Enhanced USB CAT</strong> port. Don’t transmit or use the panel while connected. If you turned Auto Information off, restore it after disconnecting.</p>
           <div class="preset-row">
             <label for="radio-baud">CAT baud rate</label>
@@ -106,7 +106,7 @@ const page = {
       <section class="panel flash-section" id="menu-settings" aria-labelledby="menu-title">
         <h2 id="menu-title">Menu settings</h2>
         <p>Search the FT-891 menu and choose desired values offline. <a href="#preset-radio">Connect over USB</a> to read individual stored values on stock or modified firmware. A read never changes the desired value or includes that setting. Nothing here changes the radio.</p>
-        <p class="small muted">Reads were checked in simulation on stock MAIN 01-10. Other rows are reference only. A shortcut that opens a Menu row does not set its value.</p>
+        <p class="small muted">CAT setup, frequency calibration, reset and version information are not included in Menu presets. A shortcut that opens a Menu row does not set its value.</p>
         <p id="menu-inclusion-note" class="small"></p>
         <div class="preset-row">
           <label for="menu-filter">Find a menu setting</label>

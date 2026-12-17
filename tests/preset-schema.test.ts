@@ -194,11 +194,17 @@ test("v2 registry validation covers all vetted value contracts and rejects every
       check({ ...good, [id]: `${value.options.join("/")}?` }, false);
       check({ ...good, [id]: 0 }, false);
     } else {
-      const { min, max, step } = value;
+      const { min, max, step, allowed } = value;
       check({ ...good, [id]: min }, true);
-      check({ ...good, [id]: min + Math.floor((max - min) / step) * step }, true);
+      check({ ...good, [id]: max }, true);
       for (const outside of [min - 1, max + 1, String(min)]) check({ ...good, [id]: outside }, false);
-      if (step > 1 && min < max) check({ ...good, [id]: min + 1 }, false);
+      if (allowed) {
+        for (const accepted of allowed) check({ ...good, [id]: accepted }, true);
+        const hole = allowed.find((accepted, i) => i > 0 && accepted > allowed[i - 1] + step);
+        if (hole !== undefined) check({ ...good, [id]: hole - step }, false);
+      } else if (step > 1 && min < max) {
+        check({ ...good, [id]: min + 1 }, false);
+      }
     }
   }
   check({ ...good, "07-07": "auto" }, false);

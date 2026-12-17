@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { menuRegistry, decodeMenuReply } = await import(new URL("../site/.check/preset_menu_registry.js", import.meta.url).href);
+import { menuValues } from "../site/web/preset_menu_values.js";
+
+const { menuRegistry, decodeMenuReply, encodeMenuSet, validMenuPresetValue } =
+  await import(new URL("../site/.check/preset_menu_registry.js", import.meta.url).href);
+const stagedCodecs: typeof import("../site/web/preset_menu_values.js") =
+  await import(new URL("../site/.check/preset_menu_values.js", import.meta.url).href);
 const { actions } = await import(new URL("../site/.check/preset_model.js", import.meta.url).href);
 const { actionInfo, actionSearchTags } = await import(new URL("../site/.check/preset_search.js", import.meta.url).href);
 
@@ -24,31 +29,34 @@ test("preset menu registry covers the 159 numbered actions with their existing s
   assert.equal(menuRegistry.constructor, undefined);
 });
 
-test("preset menu registry exposes read frames only for the four vetted stock candidates", () => {
-  const expected = new Map([
-    ["04-01", "EX0401;"], ["07-07", "EX0707;"], ["11-07", "EX1107;"], ["16-03", "EX1603;"],
-  ]);
-  for (const id of Object.keys(menuRegistry)) {
-    const entry = menuRegistry[id];
-    const command = expected.get(id);
-    if (command) {
-      assert.equal(entry.status, "read-candidate", id);
-      assert.equal(entry.read.command, command);
-      assert.equal(entry.read.encoding, "ascii-decimal");
-      assert.ok(entry.evidence.some(({ level }: { level: string }) => level === "stock-binary"));
-      assert.ok(entry.evidence.some(({ level, source }: { level: string; source: string }) =>
-        level === "cpu" && source.endsWith("stock_preset_menu_reads.sim.toml")));
-    } else {
-      assert.equal(entry.read, null, id);
-      assert.equal(entry.value, null, id);
-      assert.notEqual(entry.status, "read-candidate", id);
-      assert.equal(decodeMenuReply(id, `EX${id.replace("-", "")}1;`), null, id);
-    }
+test("preset menu registry reuses the 151 codec definitions and preserves the eight exclusions", () => {
+  const existingCpuReads = ["04-01", "07-07", "11-07", "16-03"];
+  const exclusions = {
+    "05-06": "protected", "05-07": "protected", "05-08": "protected", "05-17": "protected",
+    "17-01": "destructive", "18-01": "unsupported", "18-02": "unsupported", "18-03": "unsupported",
+  };
+  assert.deepEqual(stagedCodecs.menuValues, menuValues);
+  assert.equal(encodeMenuSet, stagedCodecs.encodeMenuSet);
+  assert.equal(decodeMenuReply, stagedCodecs.decodeMenuReply);
+  assert.equal(validMenuPresetValue, stagedCodecs.validMenuPresetValue);
+  assert.deepEqual(Object.keys(menuRegistry).filter(id => menuRegistry[id].status !== "read-candidate"), Object.keys(exclusions));
+  for (const [id, status] of Object.entries(exclusions)) {
+    assert.equal(menuRegistry[id].status, status, id);
+    assert.equal(menuRegistry[id].read, null, id);
+    assert.equal(menuRegistry[id].value, null, id);
+    assert.equal(encodeMenuSet(id, 1), null, id);
   }
-  for (const id of ["05-06", "05-07", "05-08", "05-17"]) assert.equal(menuRegistry[id].status, "protected", id);
-  for (const id of ["18-01", "18-02", "18-03"]) assert.equal(menuRegistry[id].status, "unsupported", id);
-  assert.equal(menuRegistry["17-01"].status, "destructive");
-  assert.equal(menuRegistry["03-01"].status, "unknown");
+  for (const [id, definition] of Object.entries(stagedCodecs.menuValues)) {
+    assert(definition);
+    const { read, value } = definition;
+    const entry = menuRegistry[id];
+    assert.equal(entry.status, "read-candidate", id);
+    assert.equal(entry.read, read, id);
+    assert.equal(entry.value, value, id);
+    assert.ok(entry.evidence.some(({ level }: { level: string }) => level === "stock-binary"));
+    assert.equal(entry.evidence.some(({ level, source }: { level: string; source: string }) =>
+      level === "cpu" && source.endsWith("stock_preset_menu_reads.sim.toml")), existingCpuReads.includes(id), id);
+  }
 });
 
 test("decodeMenuReply returns semantic keyer/sideband tokens and stored integer watts", () => {
