@@ -66,6 +66,33 @@ batch. Competing or unverifiable chains and incomplete reads produce blockers,
 leave the outstanding range unknown and exit nonzero (still printing JSON with
 `--json`). A reported hold or dependency alone does not change the exit code.
 
+### Monitor the nightly publication preview
+
+On canonical study `main`, [Preview firmware publication](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-preview.yml)
+is scheduled for 01:00 `America/New_York`, including daylight saving time.
+GitHub can delay or drop scheduled runs. After the workflow is on `main`, use
+**Actions → Preview firmware publication → Run workflow**, select `main` and
+run it with no inputs to get a fresh dry-run report. Forks and other refs do
+not run the preview job.
+
+The job runs `mise run publication:merge --dry-run` first, then
+`mise run publication:prepare --dry-run` if the merge preview exits zero. A
+hold, a batch still waiting on age, no work, or an already queued root can be a
+normal result. Prepare reads live GitHub state independently; it does not assume
+that a proposed merge happened, and a pending merge is not a verified landing.
+A nonzero result fails the job; if merge preview fails, preparation is skipped.
+
+Check the run's summary and job log for both steps, the exact gate or blocker,
+and any proposed batch. Investigate failures with the log and
+`mise run publication:status`; check the Actions history for missing runs.
+A green run is not authorization to write and does not replace reviews, CI or
+manual/private checks. The job uses a read-only GitHub token and does not claim
+writer refs, change PRs, sign, publish, or use private inputs. The runner
+installs the upstream build tools from a reviewed commit pinned in the
+workflow and uses the existing credential-free candidate compiler path. If
+upstream changes the locked compiler prerequisites, review and update that
+setup pin before expecting hosted previews to rebuild the new inputs.
+
 ### Coordinate publication writers
 
 Use the `publication:prepare`, `publication:merge`, and `publication:collapse`
@@ -119,9 +146,10 @@ serializes cooperating writers; it does not replace fresh GitHub rechecks.
 
 Use `mise run publication:prepare --dry-run` to validate and preview one
 publication from canonical `rwjblue/ft-891-patches` `main`. Then run
-`mise run publication:prepare` to create it. This is an explicit command,
-not a schedule or a merge command. Use the [manual batch](#prepare-an-explicitly-requested-batch)
-for catalog enrollment, other study integration, or a coordinated pin-only update.
+`mise run publication:prepare` to create it. The write is explicit and does
+not merge; the nightly workflow only previews. Use the
+[manual batch](#prepare-an-explicitly-requested-batch) for catalog enrollment,
+other study integration, or a coordinated pin-only update.
 
 Run `mise run setup` in a trusted study checkout. The patch compiler's locked
 H8 and Python tools must already be installed in mise: use `mise -E h8 install`
