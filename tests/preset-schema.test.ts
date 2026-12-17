@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { Ajv2020 } from "ajv/dist/2020.js";
 
-const { menuRegistry }: typeof import("../site/web/preset_menu_registry.js") =
+const { menuRegistry, validMenuPresetValue }: typeof import("../site/web/preset_menu_registry.js") =
   await import(new URL("../site/.check/preset_menu_registry.js", import.meta.url).href);
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
@@ -21,16 +21,8 @@ const widthAction = { type: "function", id: "WIDTH" };
 const favorites = { B: menuAction };
 const buttonOnly = { ...v2Envelope, configuration: { buttons: { favorites } } };
 
-// Test the documented semantic gate after schema validation; this isn't a reader or a CAT decoder.
 function validateMenuSettings(settings: Record<string, unknown> = {}): boolean {
-  return Object.entries(settings).every(([id, value]) => {
-    const row = menuRegistry[id];
-    if (row?.status !== "read-candidate" || !row.value) return false;
-    const spec = row.value;
-    if (spec.type === "enum") return typeof value === "string" && spec.options.includes(value);
-    return spec.type === "integer" && typeof value === "number" && Number.isInteger(value)
-      && value >= spec.min && value <= spec.max && (value - spec.min) % spec.step === 0;
-  });
+  return Object.entries(settings).every(([id, value]) => validMenuPresetValue(id, value));
 }
 
 function documentedPresets(doc: string) {

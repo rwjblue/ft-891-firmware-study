@@ -87,6 +87,16 @@ for (const action of actions) {
 
 export const menuRegistry = Object.freeze(rows);
 
+/** @param {string} id @param {unknown} value */
+export function validMenuPresetValue(id, value) {
+  const row = menuRegistry[id];
+  if (row?.status !== "read-candidate") return false;
+  const spec = row.value;
+  if (spec?.type === "enum") return typeof value === "string" && spec.options.includes(value);
+  return spec?.type === "integer" && typeof value === "number" && Number.isInteger(value)
+    && value >= spec.min && value <= spec.max && (value - spec.min) % spec.step === 0;
+}
+
 /**
  * Decode one complete CAT reply; null means no vetted value, never a default.
  * @param {string} id

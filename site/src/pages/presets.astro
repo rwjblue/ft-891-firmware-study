@@ -3,7 +3,7 @@ import PageHead from "../components/PageHead.astro";
 import PageScripts from "../components/PageScripts.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 
-const description = "Plan FT-891 Favorites, A/B/C keys and F + turn MULTI, save layouts locally and share shortcuts as v1 JSON. No radio connection needed.";
+const description = "Plan FT-891 shortcuts and selected Menu settings, save presets locally and share them as JSON. No radio connection needed.";
 const page = {
   slug: "presets", title: "Button presets", description,
   socialTitle: "Button presets — FT-891 Open Firmware", socialDescription: description,
@@ -62,7 +62,7 @@ const page = {
         <div id="preset-panel"></div>
         <p class="small muted" id="layout-help"></p>
         <div id="layout-keys" tabindex="-1" aria-label="Edit shortcuts" role="group"></div>
-        <p id="layout-required" hidden>Choose at least one shortcut before saving or exporting.</p>
+        <p id="layout-required" hidden>Choose at least one shortcut or include a <a href="#menu-settings">Menu setting</a> before saving or exporting.</p>
         <div id="radio-connected" hidden>
           <div class="preset-row spread">
             <strong id="diff-count" role="status"></strong>
@@ -86,8 +86,9 @@ const page = {
           <button class="btn btn-primary" id="preset-save">Save locally</button>
           <button class="btn btn-secondary" id="preset-export">Export JSON</button>
         </div>
-        <p class="small muted" id="preset-hint">Save or <a href="./schemas/ft-891-preset-v1.json">export JSON</a> for all assigned shortcuts, not just changes. Omitted buttons are left alone. This isn’t a radio backup.</p>
-        <p id="legacy-multi" class="small" hidden>This preset’s plain MULTI shortcut stays in the file. The editor won’t change it on the radio.</p>
+        <p id="preset-format" class="small" role="status"></p>
+        <p class="small muted" id="preset-hint">Save or export all assigned shortcuts and only checked Menu settings. Omitted entries leave settings and buttons alone. <a href="./schemas/ft-891-preset-v1.json">Button-only v1</a> can be compared over USB on supported firmware. <a href="./schemas/ft-891-preset-v2.json">Portable v2</a> is for offline use, not USB application. Neither is a radio backup.</p>
+        <p id="legacy-multi" class="small" hidden>This preset’s plain MULTI shortcut stays in the v1 file. The editor won’t change it on the radio or remove it to create a v2 file.</p>
         <p id="preset-status" role="status"></p>
         <p id="preset-error" role="alert" tabindex="-1"></p>
         <div class="preset-row">
@@ -104,8 +105,9 @@ const page = {
       </section>
       <section class="panel flash-section" id="menu-settings" aria-labelledby="menu-title">
         <h2 id="menu-title">Menu settings</h2>
-        <p>Search the FT-891 menu offline. <a href="#preset-radio">Connect over USB</a> to read individual verified settings on stock or modified firmware. Nothing here changes the radio.</p>
-        <p class="small muted">Reads were checked in simulation on stock MAIN 01-10. Values aren’t saved or included in button presets.</p>
+        <p>Search the FT-891 menu and choose desired values offline. <a href="#preset-radio">Connect over USB</a> to read individual stored values on stock or modified firmware. A read never changes the desired value or includes that setting. Nothing here changes the radio.</p>
+        <p class="small muted">Reads were checked in simulation on stock MAIN 01-10. Other rows are reference only. A shortcut that opens a Menu row does not set its value.</p>
+        <p id="menu-inclusion-note" class="small"></p>
         <div class="preset-row">
           <label for="menu-filter">Find a menu setting</label>
           <input type="search" id="menu-filter" class="flash-text-input" placeholder="Try 16-03, keyer, or CW power…" autocomplete="off" />

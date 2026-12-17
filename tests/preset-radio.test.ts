@@ -106,6 +106,18 @@ test("shared F+B exchange: connect only reads, preflight, write once, fresh veri
   assert(!locked());
 });
 
+test("the FK preview gate rejects v2 files as a whole before sending any command", async t => {
+  const { radio, commands } = peer(t);
+  const current = await radio.connect(4800);
+  const start = commands.length;
+  const v2 = { ...sample, protocolVersion: 2, $schema: "https://ft891.n1rwj.com/schemas/ft-891-preset-v2.json" };
+  for (const configuration of [{ buttons: sample.configuration }, { buttons: sample.configuration, menuSettings: { "16-03": 10 } }]) {
+    await assert.rejects(radio.preview({ ...v2, configuration }, current), /unsupported protocolVersion/);
+    assert.equal(radio.plan, null);
+  }
+  assert.deepEqual(commands.slice(start), []);
+});
+
 const readFavorites = ["AI;", "TX;", "FK01R,FAV,A;", "FK01R,FAV,B;", "FK01R,FAV,C;"];
 const intentWithMatchingC = { ...sample, configuration: { favorites: {
   ...sample.configuration.favorites, C: { type: "menu", id: "11-07" },

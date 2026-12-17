@@ -53,6 +53,17 @@ layouts. Downloads use the local date and preset name, for example
 `2026-12-16-quick-access-to-cw-power.json`. The name inside the file stays
 as entered. Export before clearing browser storage.
 
+### Include Menu settings in an offline preset
+
+Under [Menu settings](https://ft891.n1rwj.com/presets.html#menu-settings), find
+an eligible row and choose a **Desired value** from the list or enter a number
+in the displayed unit and range. Then check **Include in preset**. Choosing a
+value alone doesn't include the row, and a live read doesn't choose a value
+or check the box for you. Only checked rows go into a saved or exported file.
+Including a setting creates a [portable v2 preset](configuration-presets-v2.md)
+that can hold Menu settings, button assignments or both. If you're editing
+live button assignments, disconnect first.
+
 ### Read Menu settings
 
 Open [Menu settings](https://ft891.n1rwj.com/presets.html#menu-settings) on the
@@ -67,15 +78,18 @@ and TX Watch off. The editor does not change these settings for you. Choose
 **Read setting** to read just that row. Only the menu reads verified in the
 stock MAIN 01-10 simulator are enabled. Other rows are reference only,
 including CAT setup, calibration and reset. An unexpected reply means the
-value is unavailable; nothing is guessed or written. Disconnect clears all
-live values. The page doesn't save, upload or export them.
+value is unavailable; nothing is guessed or written. **Last read** shows the
+radio's value separately from **Desired value**. Disconnect clears all live
+values. The page doesn't save, upload or export them.
 
 ### Edit the assignments on your radio
 
-Button reads and writes require compatible modified firmware with FK v1.
-If the radio doesn't report a compatible button layout, you can still edit
-your preset offline without changing the radio or losing access to verified
-Menu reads.
+Button reads and writes require compatible modified firmware with FK v1,
+and only v1 presets can be compared with or applied to the radio. With a
+v2 draft open, USB is available only for Menu reads: the editor doesn't apply
+any part of the preset, including its button assignments. If the radio doesn't
+report a compatible button layout, you can still edit your preset offline
+without changing the radio or losing access to verified Menu reads.
 1. Choose **Connect over USB**, follow the receive-only precautions and
    choose **Connect**. Only reported assignments appear on a compatible
    build. With an existing preset, choose to compare it, start from the
@@ -188,8 +202,8 @@ Its permanent URL on the site is
 [https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json](https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json).
 Include this URL as the top-level `$schema` when creating v1 files, as shown
 above. In v1 the hint is recommended, not required: imports accept its absence
-but reject any other value. The current browser exporter preserves the hint
-only if the imported preset already included it; it does not add one.
+but reject any other value. The browser includes the canonical `$schema`
+in all downloads, even when an imported v1 file omitted it.
 Validate against a bundled copy, never a URL supplied by the file. See the
 [versioned file contract](configuration-presets-v2.md#file-validation).
 
@@ -358,8 +372,9 @@ in a preset.
 
 ## Shared test cases
 
-From the study root, run the offline [reference validator](../tools/configuration.py).
-The pinned legacy [conformance fixture](../data/configuration/v1/cw-power.json)
+From the study root, run the offline [Python reference validator](../tools/configuration.py),
+which supports only v1 preset files. The pinned legacy
+[conformance fixture](../data/configuration/v1/cw-power.json)
 deliberately omits the schema hint to exercise old-file compatibility:
 
 ~~~sh

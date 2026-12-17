@@ -4,11 +4,18 @@ A v2 file can describe button assignments, stored menu values, or both.
 A menu shortcut opens a numbered row; it doesn't set the value of that row.
 A `menuSettings` entry specifies a desired value, not a shortcut.
 
-This is a file-format specification and schema, not a new editor feature.
-The [browser editor and Python reference CLI](configuration-presets.md)
-support only v1 preset files. The
-[FK CAT protocol for button assignments](configuration-protocol.md) stays
-at version 1: `protocolVersion: 2` in a file does not mean `FK02` on the wire.
+The [browser editor](https://ft891.n1rwj.com/presets.html) can import, edit,
+save locally and export v2 presets without a radio. For eligible Menu rows,
+choose a **Desired value** (a listed option or a number in the displayed unit)
+and check **Include in preset**. Live Menu readings are separate: reading a
+row never sets its desired value or includes it in the preset.
+
+The browser doesn't compare or apply any part of a v2 preset over USB, even
+if it contains only button assignments. With a v2 draft open, USB is available
+only for individual Menu reads. The [Python reference CLI](configuration-presets.md#shared-test-cases)
+still accepts only v1 preset files. Button writes still use the
+[FK v1 CAT protocol](configuration-protocol.md): `protocolVersion: 2` in a
+file does not mean `FK02` on the wire.
 
 ## File validation
 
@@ -44,9 +51,8 @@ Both schemas use JSON Schema Draft 2020-12 and have permanent URLs:
 
 Include the canonical, version-matched `$schema` in every newly generated
 file and complete preset example, even if the source lacked it. Existing
-v1 files remain valid without it. The current v1 browser exporter preserves
-an existing hint but does not add one; this specification does not change
-that exporter or add v2 exports.
+v1 files remain valid without it. The browser includes the canonical `$schema`
+in both v1 and v2 downloads.
 
 V2 requires `protocolVersion: 2`, `radio: "FT-891"`, a `name` of 1–80
 Unicode scalar values and a nonempty `configuration` object. Its only

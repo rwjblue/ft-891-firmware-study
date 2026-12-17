@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+const { readPreset, serializePreset, withMenuSetting } = await import(new URL("../site/.check/preset_file.js", import.meta.url).href);
+const { destinations, setBinding } = await import(new URL("../site/.check/preset_model.js", import.meta.url).href);
+const { VersionError } = await import(new URL("../site/.check/preset_json.js", import.meta.url).href);
+const schema = (version: number) => `https://ft891.n1rwj.com/schemas/ft-891-preset-v${version}.json`;
+const v1 = { protocolVersion: 1, radio: "FT-891", name: "Portable example 📻" };
+const v2 = { ...v1, protocolVersion: 2, $schema: schema(2) };
+const favorite = { type: "menu", id: "16-03" };
+const buttons = { favorites: { B: favorite } };
+const menuSettings = { "04-01": "ELEKEY-B", "07-07": "AUTO", "11-07": "USB", "16-03": 10 };
+const parse = (value: unknown) => readPreset(Buffer.from(JSON.stringify(value)));
+const roundTrip = (value: unknown) => readPreset(Buffer.from(serializePreset(value)));
+
+test("preset_file round-trips menu-only, nested buttons-only and mixed v2 without filling sparse selections", () => {
+  for (const configuration of [{ menuSettings }, { buttons }, { buttons, menuSettings }]) {
+    const document = { ...v2, configuration };
+    assert.deepEqual(parse(document), document);
+    assert.deepEqual(roundTrip(parse(document)), document);
+    assert.deepEqual(roundTrip({ ...document, $schema: undefined }), document);
+  }
+  const file = { ...v2, configuration: { buttons, menuSettings } };
+  const key = destinations.find(({ id }: { id: string }) => id === "FAV,B");
+  assert.deepEqual(roundTrip(setBinding(file, key, "")), { ...v2, configuration: { menuSettings } });
+  const withoutPower = withMenuSetting(file, "16-03", undefined);
+  assert.deepEqual(roundTrip(withoutPower), { ...v2, configuration: { buttons, menuSettings: { "04-01": "ELEKEY-B", "07-07": "AUTO", "11-07": "USB" } } });
+  assert.deepEqual(roundTrip(withMenuSetting({ ...v2, configuration: { buttons, menuSettings: { "16-03": 10 } } }, "16-03", undefined)),
+    { ...v2, configuration: { buttons } });
+  assert.deepEqual(file.configuration, { buttons, menuSettings });
+});
+
+test("including a value preserves v1 buttons, but never migrates plain MULTI or loses it on v1 re-export", () => {
+  const legacy = { ...v1, configuration: { ...buttons, multi: { NORMAL: favorite, SHIFT: favorite } } };
+  assert.deepEqual(parse(legacy), legacy);
+  assert.deepEqual(roundTrip(legacy), { ...legacy, $schema: schema(1) });
+  assert.throws(() => withMenuSetting(legacy, "16-03", 10), /Plain MULTI/);
+  assert.deepEqual(roundTrip(withMenuSetting({ ...v1, $schema: schema(1), configuration: buttons }, "16-03", 10)), {
+    ...v2, configuration: { buttons, menuSettings: { "16-03": 10 } },
+  });
+});
+
+test("strict v2 input gates version before selecting a local validator or interpreting configuration", () => {
+  const file = { ...v2, configuration: { buttons } };
+  const raw = JSON.stringify(file);
+  for (const protocolVersion of [undefined, 0, 3, 2.1, "2", true, null]) {
+    assert.throws(() => parse({ ...file, protocolVersion, $schema: false, configuration: null }), VersionError);
+  }
+  for (const literal of ["2.0", "2e0"]) {
+    assert.deepEqual(readPreset(Buffer.from(raw.replace('"protocolVersion":2', `"protocolVersion":${literal}`))), file);
+  }
+  for (const $schema of [undefined, schema(1), schema(2) + "#", "https://example.com/schema", null]) {
+    assert.throws(() => parse({ ...file, $schema }), /Invalid FT-891 v2 preset/);
+  }
+  assert.throws(() => parse({ ...v1, $schema: schema(2), configuration: buttons }), /Invalid FT-891 v1 preset/);
+  const padded = Buffer.concat([Buffer.from(raw), Buffer.alloc(16384 - Buffer.byteLength(raw), 32)]);
+  assert.deepEqual(readPreset(padded), file);
+  assert.throws(() => readPreset(Buffer.concat([padded, Buffer.of(32)])), /oversized/);
+  assert.throws(() => readPreset(Buffer.of(255)), TypeError);
+  for (const invalid of ["\ufeff" + raw, raw + "{}", raw + "/* comment */", raw.replace('"name":', '"\\u006eame":"shadowed","name":'),
+    raw.replace('"id":', '"\\u0069d":"16-03","id":'), raw.replace("📻", "\\ud800"), '{"protocolVersion":3,']) {
+    assert.throws(() => readPreset(Buffer.from(invalid)), SyntaxError);
+  }
+});
+
+test("one invalid menu row or button bank rejects the entire portable preset", () => {
+  const file = { ...v2, configuration: { buttons, menuSettings } };
+  for (const [id, value] of [["99-99", 1], ["01-01", 1], ["05-06", 1], ["05-07", 1], ["05-08", 1], ["05-17", 1],
+    ["17-01", "ALL"], ["18-01", "1.10"], ["18-02", "1.10"], ["18-03", "1.01"], ["04-01", "elekey-b"], ["07-07", 2],
+    ["16-03", "10"], ["16-03", "10 W"], ["16-03", 4], ["16-03", 101]]) {
+    assert.throws(() => parse({ ...file, configuration: { buttons, menuSettings: { ...menuSettings, [String(id)]: value } } }),
+      new RegExp(`Menu ${id}`));
+  }
+  for (const [id, value] of [["16-03", null], ["16-03", 10.5], ["16-03\n", 10], ["07-07", "AUTO\u2028"]]) {
+    assert.throws(() => parse({ ...file, configuration: { buttons, menuSettings: { ...menuSettings, [String(id)]: value } } }), /Invalid FT-891 v2 preset/);
+  }
+  for (const id of ["MOX", "TXW", "ATASUP", "ATASDOWN"]) {
+    assert.throws(() => parse({ ...file, configuration: { buttons: { favorites: { B: { type: "function", id } } }, menuSettings } }), /key release/);
+  }
+  for (const invalid of [{}, { buttons: {} }, { buttons, menuSettings: {} }, { ...buttons, menuSettings },
+    { buttons: { multi: { NORMAL: favorite } }, menuSettings }, { buttons: { plain: { A: favorite }, pages: { P1B: favorite } } }]) {
+    assert.throws(() => parse({ ...v2, configuration: invalid }), /Invalid FT-891 v2 preset/);
+  }
+  // Excluded stored rows remain legal where the shortcut v1 catalog allows them.
+  assert.deepEqual(parse({ ...v2, configuration: { buttons: { favorites: { A: { type: "menu", id: "05-06" } } } } }).configuration.buttons,
+    { favorites: { A: { type: "menu", id: "05-06" } } });
+});

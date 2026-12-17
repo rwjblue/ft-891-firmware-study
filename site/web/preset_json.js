@@ -1,9 +1,11 @@
 export class VersionError extends RangeError {}
 
-// Parse only the version-independent envelope. The caller validates the
-// returned object with its bundled v1 schema, never a URL from the file.
-export function parsePreset(bytes) {
-  if (bytes.byteLength > 16384) throw new RangeError("oversized preset");
+export const PRESET_MAX_BYTES = 16384;
+
+// Parse only the version-independent envelope. The caller picks a bundled
+// validator by version, never by the URL in the file.
+export function parsePreset(bytes, supportedVersions = [1]) {
+  if (bytes.byteLength > PRESET_MAX_BYTES) throw new RangeError("oversized preset");
   const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   const doc = JSON.parse(text);
 
@@ -30,6 +32,8 @@ export function parsePreset(bytes) {
     stack.push(...Object.values(value));
   }
   if (members !== 0) throw new SyntaxError("duplicate preset key");
-  if (doc?.protocolVersion !== 1) throw new VersionError("unsupported protocolVersion");
+  if (!doc || !Object.hasOwn(doc, "protocolVersion") || !supportedVersions.includes(doc.protocolVersion)) {
+    throw new VersionError("unsupported protocolVersion");
+  }
   return doc;
 }

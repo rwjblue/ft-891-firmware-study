@@ -2,7 +2,8 @@
 (async () => {
   const check = (ok, label) => { if (!ok) throw new Error(label); };
   const prefix = "ft891-button-preset-v1:";
-  check(location.hostname === "127.0.0.1" && !Object.keys(localStorage).some(key => key.startsWith(prefix)),
+  const portablePrefix = "ft891-portable-preset-v2:";
+  check(location.hostname === "127.0.0.1" && !Object.keys(localStorage).some(key => key.startsWith(prefix) || key.startsWith(portablePrefix)),
     "Use a clean loopback origin");
   const frame = document.createElement("iframe");
   frame.style.border = "0";
@@ -35,6 +36,7 @@
   const canBrowse = () => Boolean($("picker-category").querySelector('[value="browse"]'));
   const menuRow = id => $("menu-results").querySelector(`[data-menu-id="${id}"]`);
   const menuRead = id => menuRow(id)?.querySelector("button");
+  const includeMenu = id => menuRow(id)?.querySelector('[type="checkbox"]');
   const assign = (id, value) => {
     cell(id).click();
     check($("shortcut-picker").open && choice(value), "available: " + value);
@@ -69,10 +71,18 @@
       const today = new Date().toLocaleDateString("sv-SE");
       check(filename === today + "-" + slug + ".json", "dated download: " + filename);
     }
-    return (await fetch(url)).json();
+    const response = await fetch(url);
+    check(response.headers.get("Content-Type") === "application/json", "JSON download MIME type");
+    const payload = await response.json();
+    check(payload.$schema === schema(payload.protocolVersion), "every download has its version's canonical schema hint");
+    return payload;
   };
+  const schema = version => `https://ft891.n1rwj.com/schemas/ft-891-preset-v${version}.json`;
   const favorite = { type: "menu", id: "16-03" };
-  const cw = { protocolVersion: 1, radio: "FT-891", name: "Quick access to CW power", configuration: { favorites: { B: favorite } } };
+  const cw = { $schema: schema(1), protocolVersion: 1, radio: "FT-891", name: "Quick access to CW power", configuration: { favorites: { B: favorite } } };
+  const v2 = { $schema: schema(2), protocolVersion: 2, radio: "FT-891", name: "Portable CW", configuration: {
+    buttons: cw.configuration, menuSettings: { "16-03": 10 },
+  } };
   const synthetic = () => {
     const bytes = new Uint8Array(32768).fill(255);
     bytes.set([165, 90, 165, 90], 2);
@@ -159,6 +169,83 @@
     $("backup-file").dispatchEvent(new Event("cancel"));
     check($("backup-review").hidden && $("backup-use").disabled, "chooser cancel clears choices");
     check(!calls && count === resources() && JSON.stringify(localStorage) === before, "no backup requests, connections or storage");
+  };
+  const portable = async width => {
+    await open(width);
+    let calls = 0;
+    const blocked = () => { calls++; throw new Error("Unexpected I/O"); };
+    win().fetch = win().XMLHttpRequest = win().WebSocket = blocked;
+    if ("serial" in win().navigator) Object.defineProperty(win().navigator, "serial", { value: { requestPort: blocked } });
+    const before = JSON.stringify(localStorage);
+    const resources = win().performance.getEntriesByType("resource").length;
+    set("preset-name", v2.name);
+    set("menu-filter", "keyer");
+    const keyer = $("menu-desired-04-01");
+    check(keyer?.tagName === "SELECT" && keyer.value === "" && includeMenu("04-01").disabled, "typed enum starts blank and excluded");
+    set("menu-desired-04-01", "ELEKEY-B"); // Intentional edit, still excluded.
+    set("menu-filter", "cw power");
+    const power = $("menu-desired-16-03");
+    check(power.type === "number" && power.min === "5" && power.max === "100" && power.step === "1" &&
+      power.getAttribute("aria-label").includes("(W)") && power.value === "" && includeMenu("16-03").disabled,
+      "power input offers watts and does not assume a value");
+    set("menu-desired-16-03", "10");
+    check(!includeMenu("16-03").checked && $("preset-format").textContent.includes("v1"), "typing does not include a row or change file version");
+    includeMenu("16-03").click();
+    check($("preset-format").textContent.includes("1 menu setting included"), "explicit inclusion updates sparse count and format");
+    const menuOnly = { ...v2, configuration: { menuSettings: v2.configuration.menuSettings } };
+    check(JSON.stringify(await exported("portable-cw")) === JSON.stringify(menuOnly), "one selected menu row only, no buttons or excluded desired values");
+    set("menu-desired-16-03", "101");
+    check(power.getAttribute("aria-invalid") === "true" && includeMenu("16-03").checked, "invalid included value is flagged, not dropped");
+    set("menu-filter", "keyer");
+    check($("menu-desired-04-01").value === "ELEKEY-B" && !includeMenu("04-01").checked, "search preserves unchecked edits separately");
+    click("preset-export");
+    check($("preset-error").textContent.includes("16-03") && frame.contentDocument.activeElement === $("menu-desired-16-03"),
+      "invalid included value blocks export and reveals the row even through a search filter");
+    set("menu-desired-16-03", "10");
+    assign("FAV,B", "menu:16-03");
+    const mixed = await exported();
+    check(JSON.stringify(mixed.configuration.buttons) === JSON.stringify(v2.configuration.buttons) &&
+      JSON.stringify(mixed.configuration.menuSettings) === JSON.stringify(v2.configuration.menuSettings), "shortcut and desired value stay independent");
+    win().confirm = () => true;
+    await upload(JSON.stringify(menuOnly));
+    check(frame.contentDocument.activeElement === $("menu-filter") && $("menu-desired-16-03").value === "10" && includeMenu("16-03").checked &&
+      JSON.stringify(await exported()) === JSON.stringify(menuOnly), "menu-only round trip opens in menu search");
+    await upload(JSON.stringify(mixed));
+    const justButtons = () => exported().then(file => file.protocolVersion === 2 && !file.configuration.menuSettings &&
+      JSON.stringify(file.configuration.buttons) === JSON.stringify(v2.configuration.buttons));
+    includeMenu("16-03").click();
+    check($("menu-desired-16-03").value === "10" && await justButtons(), "unchecking preserves desired value but exports only nested buttons");
+    await upload(JSON.stringify(await exported()));
+    check(await justButtons() && $("menu-desired-16-03").value === "", "v2 nested buttons-only round trip does not restore omitted rows");
+    await upload(JSON.stringify(v2));
+    for (const menuSettings of [{ "16-03": "010" }, { "04-01": "elekey-b" }, { "05-06": 1 }, { "99-99": 1 }]) {
+      await upload(JSON.stringify({ ...v2, configuration: { ...v2.configuration, menuSettings } }));
+      check($("preset-error").textContent.includes("unchanged") && JSON.stringify(await exported()) === JSON.stringify(v2),
+        "invalid menu setting rejects the whole file atomically");
+    }
+    check(!calls && resources === win().performance.getEntriesByType("resource").length && JSON.stringify(localStorage) === before &&
+      frame.contentDocument.documentElement.scrollWidth <= width, "editing, import and export need no network, storage or radio and fit the viewport");
+    click("preset-save");
+    const key = portablePrefix + v2.name;
+    check(JSON.stringify(JSON.parse(localStorage.getItem(key))) === JSON.stringify(v2), "v2 save stores complete canonical JSON");
+    click("preset-new");
+    $("preset-saved").value = key;
+    click("preset-open");
+    check(JSON.stringify(await exported()) === JSON.stringify(v2), "saved v2 reopens as v2");
+    click("preset-delete");
+    check($("layout-group").value === "hybrid", "portable drafts use the Hybrid layout default");
+    assign("MODEKEYS,CWA", "menu:04-01");
+    assign("PAGES,P2C", "function:WIDTH");
+    const hybrid = (await exported()).configuration;
+    check(hybrid.buttons.modes.CWA.id === "04-01" && hybrid.buttons.pages.P2C.id === "WIDTH" &&
+      hybrid.menuSettings["16-03"] === 10, "Hybrid mode and Page 2 bindings coexist with portable settings");
+    set("layout-group", "plain");
+    check(JSON.stringify(await exported()) === JSON.stringify(v2), "changing the incompatible layout removes only A/B/C banks");
+    const { $schema, ...legacy } = cw;
+    legacy.configuration = { ...legacy.configuration, multi: { NORMAL: favorite } };
+    await upload(JSON.stringify(legacy));
+    check($("menu-desired-16-03").disabled && includeMenu("16-03").disabled && $("menu-inclusion-note").textContent.includes("plain MULTI"), "legacy loss is not offered");
+    check(JSON.stringify(await exported()) === JSON.stringify({ $schema, ...legacy }), "v1 download adds its schema and keeps NORMAL");
   };
   const connected = async width => {
     await open(width);
@@ -304,7 +391,12 @@
     check(localStorage.getItem(prefix + "Radio snapshot"), "named portable snapshot");
     localStorage.removeItem(prefix + "Radio snapshot");
     await upload(JSON.stringify({ ...cw, configuration: { ...cw.configuration, plain: { A: favorite } } }));
-    check($("preset-error").textContent.includes("Global A") && $("radio-apply").disabled && writes().length === 1, "mixed file blocked");
+    check($("preset-error").textContent.includes("Global A") && $("radio-apply").disabled && writes().length === 1, "incompatible button layout blocked");
+    const beforePortableImport = commands.length;
+    const beforePortableDraft = JSON.stringify(await exported());
+    await upload(JSON.stringify(v2));
+    check($("preset-error").textContent.includes("Disconnect") && commands.length === beforePortableImport &&
+      JSON.stringify(await exported()) === beforePortableDraft && $("radio-apply").disabled, "mixed v2 import cannot partially enter a live FK session");
     await disconnect();
     check(menuRead("16-03").disabled && !menuRow("16-03").textContent.includes("Last read:"), "disconnect clears menu values");
     await navigator.locks.request(lock, { ifAvailable: true }, held => check(held, "lock released"));
@@ -344,6 +436,19 @@
     check(commands.slice(beforeStock).join("|") === ["AI;", "TX;", "ID;", "FK01C,00;", ...Array(3).fill(["AI;", "TX;", "EX1603;"]).flat()].join("|"),
       "stock connect, browse, manual reads and disconnect issue only the expected queries");
     stock = false;
+    await upload(JSON.stringify(v2));
+    const beforePortable = commands.length;
+    click("radio-setup");
+    click("radio-connect");
+    await until(() => $("connection").textContent === "USB connected" && !$("preset-editor").inert, "v2 menu-read connection");
+    check($("radio-connected").hidden && $("radio-apply").disabled && !$("compare-dialog").open, "v2 cannot be compared or applied");
+    menuRead("16-03").click();
+    await until(() => menuRow("16-03").textContent.includes("Last read: 50 W"), "v2 stored read");
+    check($("menu-desired-16-03").value === "10" && includeMenu("16-03").checked && JSON.stringify(await exported()) === JSON.stringify(v2),
+      "reading a different stored value cannot change v2 inclusion or intent");
+    await disconnect();
+    check(commands.slice(beforePortable).join() === "AI;,TX;,ID;,AI;,TX;,EX1603;" && $("menu-desired-16-03").value === "10" &&
+      !menuRow("16-03").textContent.includes("Last read:"), "v2 never enters FK; disconnect clears only the stored read");
     invalid = true;
     closed = false;
     const beforeInvalid = commands.length;
@@ -468,6 +573,7 @@
   try {
     for (const width of [1280, 390, 320]) {
       await backup(width);
+      await portable(width);
       await connected(width);
       await open(width);
       layout(width, 19);
@@ -615,9 +721,10 @@
       cell("PAGES,P2C")?.textContent.includes("Operating profiles"), "clearing the last mode keeps hybrid layout and Page 2 visible");
     const remaining = (await exported()).configuration;
     check(!remaining.modes && remaining.pages.P2C.id === "PROFL" && remaining.favorites.B.id === "16-03", "visible assignments match the export");
-    return `Presets: 1280/390/320, private backup, all sets, conflicts, hybrid, reload, invalid files, overwrite, blocked storage and ${"serial" in win().navigator ? "FAV, Recommended and sparse simulated USB with MODS" : "no USB"} passed`;
+    return `Presets: 1280/390/320, private backup, v1/v2 downloads and reopen, selective Menu editing, invalid files, all sets, conflicts, hybrid, overwrite, blocked storage and ${"serial" in win().navigator ? "FAV, Recommended and sparse simulated USB with MODS" : "no USB"} passed`;
   } finally {
     frame.remove();
     for (const name of [cw.name, "Workshop 📻", "Radio snapshot"]) localStorage.removeItem(prefix + name);
+    localStorage.removeItem(portablePrefix + v2.name);
   }
 })();
