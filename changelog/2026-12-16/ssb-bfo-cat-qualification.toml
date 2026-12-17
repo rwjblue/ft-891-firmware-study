@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Qualify stock CAT writes for SSB BFO (11-07) in RadioSim, including silent success, rejection, read-back, and restore across a simulated restart."

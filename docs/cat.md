@@ -4,7 +4,7 @@ MAIN `01-10` implements Yaesu's serial CAT (Computer-Aided Transceiver) protocol
 
 After [setup](../CONTRIBUTING.md#setup), run `mise run study cat "$MAIN"` to validate and list all 121 entries offline, or add `--code FA` to show just one. The Node command checks the decoded stock MAIN size and SHA-256 and reads only the local image; it does not open a serial connection. The Python `ft891study.cat` API is unchanged.
 
-For Menu Favorites 1.7’s simulator-tested use of `FK`, see [Button assignments over CAT](configuration-protocol.md) and [JSON presets](configuration-presets.md). The table below describes stock firmware.
+For Menu Favorites 1.7’s simulator-tested use of `FK`, see [Button assignments over CAT](configuration-protocol.md) and [JSON presets](configuration-presets.md). The table below describes stock firmware. See the [11-07 SSB BFO study](studies/ssb-bfo-cat.md) for the simulator-only qualification of this one stock `EX` write.
 
 ## Dispatcher and transport
 

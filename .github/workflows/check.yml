@@ -308,6 +308,7 @@ jobs:
               ),
               ("verify_panel_bridge", ["python", "-m", "sim.tests.verify_panel_bridge", str(decoded)]),
               ("verify_mode_selection", ["python", "-m", "sim.tests.verify_mode_selection", str(decoded)]),
+              ("verify_ssb_bfo_cat", ["python", "-m", "sim.tests.verify_ssb_bfo_cat", str(decoded)]),
               ("verify_qmb_fram", ["python", "-m", "sim.tests.verify_qmb_fram", str(decoded)]),
               ("verify_swr_samples", ["python", "-m", "sim.tests.verify_swr_samples", str(decoded)]),
               ("verify_relay_build", ["node", "sim/tests/verify_relay_build.mjs", zip_path]),
