@@ -170,12 +170,16 @@ function fixture() {
 test("publication:merge distinguishes no-op, hold and the exact seven-day age boundary", () => {
   const f = fixture();
   f.pulls.pop();
-  assert.equal(f.run().outcome, "no-op");
+  assert.equal(f.run().preparation, "continue");
   f.pulls.push(f.root);
   f.time("2026-12-15T03:44:59.999Z");
-  assert.match(f.run().message, /Not old enough; earliest 2026-12-15T03:45:00.000Z/);
+  const age = f.run();
+  assert.match(age.message, /Not old enough; earliest 2026-12-15T03:45:00.000Z/);
+  assert.equal(age.preparation, "continue");
   f.root.labels.push({ name: "publication-hold" });
-  assert.equal(f.run().outcome, "hold");
+  const hold = f.run();
+  assert.equal(hold.outcome, "hold");
+  assert.equal(hold.preparation, "continue");
   assert.equal(f.verifyCalls.length, 0);
   f.root.labels.length = 0;
   f.time(eligible);
@@ -190,7 +194,11 @@ test("publication:merge submits only the verified root and reports the observed 
   f.native();
   f.follower.labels.push({ name: "publication-hold" });
   f.reply(f.land);
-  assert.match(f.run().message, /Verified squash .* on main\. Successor #21 targets main/);
+  const events: string[] = [];
+  const result = f.run({ writer: { requireRecovery: () => events.push("write"), confirmSettled: () => events.push("landed") } });
+  assert.match(result.message, /Verified squash .* on main\. Successor #21 targets main/);
+  assert.equal(result.preparation, "refresh-main");
+  assert.deepEqual(events, ["write", "landed"]);
   assert.deepEqual(f.writes, [{ number: 24, options: { sha: head, merge_method: "squash", merge_action: "default" } }]);
 });
 
@@ -251,7 +259,9 @@ test("publication:merge permits proven mechanical equivalence, but not missing r
 test("publication:merge blocks pending, missing, wrong-app and merge-candidate CI", () => {
   const pending = fixture();
   pending.checks[0].status = "in_progress";
-  assert.match(pending.run().message, /CI Check \(ubuntu-latest\)/);
+  const ci = pending.run();
+  assert.match(ci.message, /CI Check \(ubuntu-latest\)/);
+  assert.equal(ci.preparation, "continue");
   const missing = fixture();
   missing.replies.set(`${api}/rules/branches/main?per_page=100`, [[{ type: "required_status_checks", parameters: {
     required_status_checks: [{ context: "Fresh required check", integration_id: 15368 }],
@@ -304,6 +314,7 @@ test("publication:merge keeps pending distinct from landing and never resubmits 
   f.replies.set(f.async, pendingReply({ sha: head, merge_action: "default", merge_method: "squash" }));
   const pending = f.run();
   assert.equal(pending.outcome, "pending");
+  assert.equal(pending.preparation, "defer");
   assert.equal(pending.operation, uuid);
   assert.equal(f.writes.length, 1);
   const fail = fixture();
@@ -323,4 +334,38 @@ test("publication:merge keeps pending distinct from landing and never resubmits 
   mismatch.replies.set(`${api}/git/commits/${landed}`, { sha: landed, parents: [{ sha: base }], tree: { sha: sha(44) } });
   assert.match(mismatch.run().message, /not the verified squash tree/);
   assert.equal(mismatch.writes.length, 1);
+});
+
+test("publication:merge defers preparation on unknown merge state even for a held or young root", () => {
+  const f = fixture();
+  f.root.labels.push({ name: "publication-hold" });
+  f.state.isInMergeQueue = true;
+  let retained = false;
+  const writer = { requireRecovery: () => { retained = true; }, confirmSettled: () => assert.fail("not settled") };
+  assert.equal(f.run({ dryRun: true, writer }).preparation, "defer");
+  assert.equal(retained, false);
+  assert.equal(f.run({ writer }).outcome, "pending");
+  assert.equal(retained, true);
+  f.state.isInMergeQueue = false;
+  f.time("2026-12-15T03:44:59.999Z");
+  f.root.labels.length = 0;
+  const unknown = f.run({ query: () => { throw new Error("merge state unreadable"); } });
+  assert.equal(unknown.preparation, "defer");
+  assert.match(unknown.message, /merge state unreadable/);
+  assert.deepEqual(f.writes, []);
+});
+
+test("publication:merge distinguishes known review blockers from unverified policy and post-write ambiguity", () => {
+  const review = fixture();
+  review.replies.set(review.reviews, [[]]);
+  const blocked = review.run();
+  assert.match(blocked.message, /Overdue.*manual and private checks/);
+  assert.equal(blocked.preparation, "continue");
+  review.state.isMergeQueueEnabled = true;
+  assert.equal(review.run().preparation, "defer");
+  const race = fixture();
+  race.reply(() => { throw new Error("lost submission response"); });
+  const events: string[] = [];
+  assert.equal(race.run({ writer: { requireRecovery: () => events.push("write"), confirmSettled: () => events.push("settled") } }).preparation, "defer");
+  assert.deepEqual(events, ["write"]);
 });

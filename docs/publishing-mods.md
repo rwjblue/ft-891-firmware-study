@@ -66,6 +66,55 @@ batch. Competing or unverifiable chains and incomplete reads produce blockers,
 leave the outstanding range unknown and exit nonzero (still printing JSON with
 `--json`). A reported hold or dependency alone does not change the exit code.
 
+### Coordinate publication writers
+
+Use the `publication:prepare`, `publication:merge`, and `publication:collapse`
+Mise tasks, not the Node scripts as a library or direct GitHub writes. The tasks
+keep the local Linux/macOS lock at
+`$XDG_STATE_HOME/ft891-publication/writer.lock` (default
+`~/.local/state/ft891-publication/writer.lock`). Do not delete that file. Status
+and `--dry-run` do not claim or change any remote ref.
+
+Each write invocation also claims `refs/heads/publication-writer-lock` in
+canonical `rwjblue/ft-891-firmware-study` before doing work. The claim uses
+an atomic create-only push and a unique empty-tree marker commit that records
+only the operation and a random identifier. It is not a distribution branch,
+tag or release. The holder deletes it by exact commit lease after a safe
+no-write outcome or verified completion. The `gh` credentials used for writes
+must be able to create and delete this specific branch; repository rules must
+allow the unsigned marker without weakening the rules on `main` or batch PRs.
+Older checkouts and direct GitHub operations do not honor the claim. Stop using
+older writer tasks; coordinate any out-of-band repair with the maintainer.
+
+#### Recover an abandoned writer claim
+
+If a claim is held, wait for the holder. There is no timeout or automatic
+stealing. A killed process, uncertain push, incomplete batch write or pending
+merge can leave the claim in place. Use `mise run publication:status`, the
+writer's logs and the operation-specific recovery steps below. Confirm the
+exact refs and PRs (including closed PRs), stack membership and any merge
+operation or queue. If a merge may still run, wait for its verified result;
+if the state is unclear, leave the claim and coordinate. A lost acquisition
+response can leave a claim even though the batch operation did not run.
+
+Only a maintainer coordinating recovery should clear an abandoned claim. First
+prove the holder is no longer running and the operation is reconciled. Read
+its current SHA and compare it to the exact claim you investigated:
+
+```sh
+remote=https://github.com/rwjblue/ft-891-firmware-study.git
+ref=refs/heads/publication-writer-lock
+git ls-remote --refs "$remote" "$ref"
+# Set owner to the full SHA of the reconciled claim, not a new or unknown holder.
+git -c 'credential.helper=!gh auth git-credential' push \
+  --force-with-lease="$ref:$owner" -- "$remote" ":$ref"
+```
+
+If there is no ref, there is nothing to delete. If the lease is rejected or
+the deletion is uncertain, inspect again; do not retry with a different SHA.
+When safe, preview the relevant task before invoking it again. This claim only
+serializes cooperating writers; it does not replace fresh GitHub rechecks.
+
 ### Prepare a frozen publication PR
 
 Use `mise run publication:prepare --dry-run` to validate and preview one
@@ -81,9 +130,8 @@ runs the compiler offline with a temporary home/config and no GitHub tokens or
 SSH agent. It uses installed tools but never installs them in dry run. For a
 write, authenticate `gh` to github.com with study Contents and Pull requests
 write access, and configure Git's user identity and commit signing (for
-example, SSH signing with a GitHub-registered signing key). Future CI needs
-equivalent credentials and a noninteractive signer. Don't give the compiler
-secrets or access to private inputs.
+example, SSH signing with a GitHub-registered signing key). Don't give the
+compiler secrets or access to private inputs.
 
 - The cutoff is the most recent midnight in `America/New_York`, exclusive,
   even across DST changes. Selection follows canonical `main`'s first-parent
@@ -135,8 +183,8 @@ rerun blindly, open another PR, force-push, retarget, or move the frozen pin.
 - If validation can't prove the chain (including after a server restack), stop
   and coordinate with the publication maintainer. Don't rewrite existing
   frozen snapshots or treat an incomplete status as permission to allocate a
-  revision. A signing failure attempts no remote write; fix the signer before
-  running again.
+  revision. A signing failure does not write a publication branch or PR; fix
+  the signer before running again.
 
 ### Merge one eligible frozen batch
 
@@ -202,20 +250,9 @@ mise run publication:collapse --dry-run
 mise run publication:collapse
 ```
 
-This is for explicit human use, not a scheduled job. On Linux and macOS, the
-`publication:prepare`, `publication:merge`, and `publication:collapse` tasks
-share a repository-provided local writer lock, including in dry run. Use these
-Mise tasks rather than invoking the Node scripts directly. The lock is
-`$XDG_STATE_HOME/ft891-publication/writer.lock` (defaults to
-`~/.local/state/ft891-publication/writer.lock`) and covers all checkouts using
-that state directory. If a task already holds the lock, let it finish before
-retrying. Do not delete the lock file to bypass it.
-
-The lock is not distributed. Coordinate separately with writers that don't
-share the lock file. Before enabling nightly writes from another host, arrange
-exclusion shared by the human and scheduled writers. Actions concurrency alone
-does not lock out a command run on a maintainer's computer. Live rechecks catch
-drift, but do not turn separate GitHub writes into a transaction.
+This is for explicit human use, not a scheduled job. It holds the shared
+writer claim through replacement, closure of the originals and any explicitly
+requested `--auto-merge` wait and submission.
 
 - Collapse verifies all open layers of one native frozen automation stack and
   rebuilds one distribution on live study `main` through the **top PR's frozen
@@ -278,7 +315,7 @@ preparation and merge. Do not work around the blocker by landing one side.
   have succeeded, inspect closed PRs too and do not remove the ref blindly.
 - If merge submission was pending or uncertain, inspect the reported GitHub
   operation, queue and landing before any retry. Do not reuse the age waiver for
-  any other PR. A signing failure precedes all remote writes.
+  any other PR. A signing failure precedes publication branch and PR writes.
 
 ### Prepare an explicitly requested batch
 

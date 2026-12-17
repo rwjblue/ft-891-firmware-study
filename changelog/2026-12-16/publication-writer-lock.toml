@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Serialize publication writes across hosts with an exact Git ref lease, retaining the claim when completion is uncertain."

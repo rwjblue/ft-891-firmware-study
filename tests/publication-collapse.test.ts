@@ -3,6 +3,7 @@ import test from "node:test";
 import { collapsePublication } from "../tools/publication-collapse.ts";
 import { mergePublication } from "../tools/publication-merge.ts";
 import { branch as publicationBranch, manualAttestation, parseReceipt } from "../tools/publication-verification.ts";
+import { publicationWriterRef, withPublicationWriter } from "../tools/publication-writer.ts";
 import { api, commit, date, git, history, note, patch, publicationFixture, write } from "./publication-fixture.ts";
 
 type Fixture = ReturnType<typeof publicationFixture>;
@@ -248,8 +249,15 @@ test("publication:collapse leaves originals intact on uncertain create, resumes 
   const replacement = f.pulls[2];
   assert.equal(replacement.head.ref, publicationBranch(topPin, true));
   f.afterWrite(endpoint => { if (endpoint === `${api}/pulls/2`) throw new Error("unknown close response"); });
-  assert.throws(() => collapse(f), /unknown close response[\s\S]*Inspect replacement/);
+  const options = { remote: f.target, log: () => {} };
+  assert.throws(() => withPublicationWriter("collapse", false, writer => collapse(f, { writer }), options),
+    /unknown close response[\s\S]*Inspect replacement/);
   assert.deepEqual(f.pulls.map(pr => pr.state), ["open", "closed", "open"]);
+  const claim = git(f.target, "rev-parse", publicationWriterRef);
+  assert.match(claim, /^[0-9a-f]{40}$/);
+  assert.throws(() => withPublicationWriter("prepare", false, () => assert.fail("uncertain collapse was bypassed"), options), /could not be acquired/);
+  // Simulate a maintainer clearing the abandoned claim after inspecting the confirmed closure.
+  git(f.target, "update-ref", "-d", publicationWriterRef, claim);
   f.afterWrite(() => {});
   const writes = f.writes.length;
   // Stale retained original refs are never exempted merely by PR number.
@@ -264,7 +272,8 @@ test("publication:collapse leaves originals intact on uncertain create, resumes 
   assert.equal(f.pulls[0].state, "open");
   replacement.labels.length = 0;
   f.afterWrite(() => {});
-  assert.equal(collapse(f).outcome, "open");
+  assert.equal(withPublicationWriter("collapse", false, writer => collapse(f, { writer }), options).outcome, "open");
+  assert.equal(git(f.target, "for-each-ref", publicationWriterRef), "");
   assert.equal(f.pulls.length, 3);
   assert.deepEqual(f.writes.slice(writes).map(({ endpoint }) => endpoint), [`${api}/issues/1/comments`, `${api}/pulls/1`]);
   assertOriginalRefs(f, heads);
