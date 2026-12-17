@@ -1,11 +1,13 @@
 # FT-891 button presets, version 1
 
-A preset can be as small as one shortcut. [This file](../data/configuration/v1/cw-power.json)
-asks for **F+B** to open Menu **16-03**. It leaves F+A, F+C, the plain keys
-and the power level alone.
+A preset can be as small as one shortcut. This v1 example asks for **F+B**
+to open Menu **16-03**. It leaves F+A, F+C, the plain keys and the power level
+alone. For the file format that can also describe menu values, see
+[portable presets, version 2](configuration-presets-v2.md).
 
 ~~~json
 {
+  "$schema": "https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json",
   "protocolVersion": 1,
   "radio": "FT-891",
   "name": "Quick access to CW power",
@@ -175,9 +177,12 @@ peers only.
 The [JSON Schema](../site/web/schemas/ft-891-preset-v1.json) uses Draft 2020-12.
 Its permanent URL on the site is
 [https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json](https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json).
-To get editor hints, optionally add `"$schema": "https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json"`
-anywhere in the top-level object. Validate against a bundled copy, never a
-URL supplied by the file.
+Include this URL as the top-level `$schema` when creating v1 files, as shown
+above. In v1 the hint is recommended, not required: imports accept its absence
+but reject any other value. The current browser exporter preserves the hint
+only if the imported preset already included it; it does not add one.
+Validate against a bundled copy, never a URL supplied by the file. See the
+[versioned file contract](configuration-presets-v2.md#file-validation).
 
 1. **Parse JSON.** Limit the file to 16,384 bytes before decoding. Accept
    one UTF-8 JSON object without a BOM. Reject invalid Unicode, including
@@ -193,18 +198,19 @@ URL supplied by the file.
    unsupported or invalid versions. Don't consult `$schema`, validate v1
    fields or load a catalog to guess what a future version means. Malformed
    JSON is a parse error even if it starts with a newer version number.
-3. **Validate the object against the schema.** The four fields in the example
-   are required. `name` has 1–80 Unicode scalar values. Each included bank
-   has at least one slot. Omitted means leave alone. No `null`, implicit
-   resets, empty configurations, unknown properties or alternate radio models.
+3. **Validate the object against the schema.** `protocolVersion`, `radio`,
+   `name` and `configuration` are required. `name` has 1–80 Unicode scalar
+   values. Each included bank has at least one slot. Omitted means leave
+   alone. No `null`, implicit resets, empty configurations, unknown
+   properties or alternate radio models.
 4. **Resolve the requested IDs** in the selected catalog. The schema checks
    the shape of `16-03`, not whether that menu exists. Reject the four
    [prohibited Favorites functions](#actions) at import, even offline.
    Check each destination on the radio before proposing a write.
 
 The version-independent envelope is a bounded JSON object with a numeric
-`protocolVersion`. Future versions may change the rest. Keep the v1 URL
-serving v1 and give a new version its own schema URL.
+`protocolVersion`. Versions can change the rest. The v1 URL remains v1;
+[v2 has its own schema URL](configuration-presets-v2.md#file-validation).
 
 ## Destinations
 
@@ -260,14 +266,20 @@ Page and tool IDs pass through unchanged. Never use a callback address,
 grid position, translated label or FRAM byte as the identity.
 
 For example, on a build that supports [MODS assignments](https://github.com/rwjblue/ft-891-patches/issues/145),
-this `configuration` would put the grid and two of its tools on page 2:
+this preset would put the grid and two of its tools on page 2:
 
 ~~~json
 {
-  "pages": {
-    "P2A": {"type": "page", "id": "MODS"},
-    "P2B": {"type": "tool", "id": "QTUNE"},
-    "P2C": {"type": "tool", "id": "SWEEP"}
+  "$schema": "https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json",
+  "protocolVersion": 1,
+  "radio": "FT-891",
+  "name": "Page 2 MODS shortcuts",
+  "configuration": {
+    "pages": {
+      "P2A": {"type": "page", "id": "MODS"},
+      "P2B": {"type": "tool", "id": "QTUNE"},
+      "P2C": {"type": "tool", "id": "SWEEP"}
+    }
   }
 }
 ~~~
@@ -331,13 +343,15 @@ to update it.
    came out after sending P2B, don't assume P2B failed or try P2C. Reconnect
    and read before offering another diff. There is no automatic rollback.
 
-The file contains bindings only. Stock menu values, channels and CW messages
+A v1 file contains bindings only. Stock menu values, channels and CW messages
 keep their [existing CAT commands](cat.md). No backup or firmware data belongs
 in a preset.
 
 ## Shared test cases
 
-From the study root, run the offline [reference validator](../tools/configuration.py):
+From the study root, run the offline [reference validator](../tools/configuration.py).
+The pinned legacy [conformance fixture](../data/configuration/v1/cw-power.json)
+deliberately omits the schema hint to exercise old-file compatibility:
 
 ~~~sh
 python -m tools.configuration preset data/configuration/v1/cw-power.json

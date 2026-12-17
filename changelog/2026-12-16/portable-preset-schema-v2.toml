@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Publish the FT-891 portable preset v2 file format for button assignments and typed menu settings. A stable schema checks structure; the shared menu registry defines which values are valid. The editor and FK protocol stay on v1."
+links = ["https://ft891.n1rwj.com/schemas/ft-891-preset-v2.json"]
