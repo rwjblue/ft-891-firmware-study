@@ -3,8 +3,9 @@ import { parseArgs } from "node:util";
 import { discoverPublicationStatus, readPublicationGitHub, type GitHubRead } from "./publication-status.ts";
 import { checkCompetingPublications } from "./update-web-patches.ts";
 
-import { branch, branchPrefix, command, digest, holdLabel, main, manualAttestation, message, parseReceipt, patches, publicationCutoff,
-  sha, sourceRoot, study, studyApi, withPublicationWorkspace, type CommandEnv, type PublicationWorkspace } from "./publication-verification.ts";
+import { branch, branchPin, branchPrefix, command, digest, holdLabel, main, manualAttestation, message, parseReceipt, patches, publicationCutoff,
+  sha, sourceRoot, study, studyApi, withPublicationWorkspace, type CommandEnv, type PublicationRef, type PublicationWorkspace } from "./publication-verification.ts";
+import { checkRetiredRefs, retiredRefs } from "./publication-refs.ts";
 
 export { publicationCutoff, selectFrozenPatch } from "./publication-verification.ts";
 
@@ -20,7 +21,7 @@ type Stack = { number: number; open: boolean; base: { ref: string; sha?: string 
     head: Pick<Ref, "ref" | "sha"> }[] };
 type Write = (endpoint: string, fields: object) => unknown;
 
-function signCommit(repository: string, tree: string, parent: string, body: string, env: CommandEnv) {
+export function signCommit(repository: string, tree: string, parent: string, body: string, env: CommandEnv) {
   try {
     return command(repository, { ...env, HOME: homedir(), TMPDIR: tmpdir(),
       GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
@@ -31,7 +32,7 @@ function signCommit(repository: string, tree: string, parent: string, body: stri
   }
 }
 
-function pushBranch(repository: string, remote: string, head: string, ref: string, env: CommandEnv) {
+export function pushBranch(repository: string, remote: string, head: string, ref: string, env: CommandEnv) {
   // Empty expected value is create-only CAS, never permission to overwrite a ref.
   command(repository, { ...env, HOME: homedir(), XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
     GH_CONFIG_DIR: process.env.GH_CONFIG_DIR, GH_TOKEN: process.env.GH_TOKEN, GITHUB_TOKEN: process.env.GITHUB_TOKEN,
@@ -40,9 +41,31 @@ function pushBranch(repository: string, remote: string, head: string, ref: strin
     "push", "--no-follow-tags", `--force-with-lease=${ref}:`, "--", remote, `${head}:${ref}`]);
 }
 
-function writePublicationGitHub(endpoint: string, fields: object) {
+export function writePublicationGitHub(endpoint: string, fields: object, method: "POST" | "PATCH" = "POST") {
   return JSON.parse(command(sourceRoot, { ...process.env, GH_PROMPT_DISABLED: "1" }, "gh", ["api", "--hostname", "github.com",
-    "--method", "POST", "-H", "X-GitHub-Api-Version: 2026-03-10", "--input", "-", endpoint], digest(fields)).output) as unknown;
+    "--method", method, "-H", "X-GitHub-Api-Version: 2026-03-10", "--input", "-", endpoint], digest(fields)).output) as unknown;
+}
+
+export function verifyPreparedLayer(workspace: PublicationWorkspace, studyRemote: string, layer: {
+  number: number; head: string; ref: string; parent: string; predecessor: string; selected: string; revision: number; createdAt: string;
+}) {
+  const { candidate, git, fetch, signature, stage, copy, commitText } = workspace;
+  fetch(candidate, studyRemote, `refs/heads/${layer.ref}`, layer.head);
+  signature(layer.head);
+  if (git(candidate, "rev-list", "--parents", "-n1", layer.head, "--") !== `${layer.head} ${layer.parent}`) {
+    throw new Error(`#${layer.number} does not have the one expected parent`);
+  }
+  const body = git(candidate, "show", "-s", "--format=%B", layer.head, "--");
+  const cut = parseReceipt(body, layer.selected, layer.ref);
+  if (Date.parse(cut.cutoff) > Date.parse(layer.createdAt) || !workspace.selects(cut)) {
+    throw new Error(`#${layer.number} has an invalid frozen pin or receipt`);
+  }
+  const verified = stage(layer.parent, layer.predecessor, cut);
+  if (verified.batch.snapshot?.revision !== layer.revision || verified.tree !== git(candidate, "rev-parse", `${layer.head}^{tree}`) ||
+      body !== commitText(copy(layer.predecessor, cut, verified.batch, new Date(layer.createdAt)), cut).trimEnd()) {
+    throw new Error(`#${layer.number} differs from the generated frozen publication`);
+  }
+  return cut;
 }
 
 function pullMatches(pull: Pull, expected: Layer, headRef: string) {
@@ -117,8 +140,10 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
   const mainSha = initial.published.studySha;
   const upstream = initial.outstanding.to;
   function prepare(workspace: PublicationWorkspace) {
-    const { temp, candidate, source, env, git, fetch, firstParentIndex, descendant, signature, stage, copy, commitText } = workspace;
+    const { temp, candidate, source, env, git, firstParentIndex, descendant, signature, stage, copy, commitText } = workspace;
     const verified = new Map<number, string>();
+    const verifiedRefs = new Map<string, string>();
+    const retired: PublicationRef[] = [];
     const base = { branch: "main", sha: mainSha, pin: initial.published.patchSourcePin, revision: initial.published.revision };
     let lastCutoff = "";
     for (const layer of initial.pending) {
@@ -127,25 +152,15 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
           layer.revision !== base.revision + 1 || range.to === range.from) {
         throw new Error(`#${layer.number} is not a related frozen automation layer`);
       }
-      const headRef = branch(range.to);
       const pull = read(`${studyApi}/pulls/${layer.number}`) as Pull;
-      if (!pullMatches(pull, layer, headRef)) throw new Error(`#${layer.number} is not an exact automation PR`);
-      fetch(candidate, studyRemote, `refs/heads/${headRef}`, layer.headSha);
-      signature(layer.headSha);
-      const parentLine = git(candidate, "rev-list", "--parents", "-n1", layer.headSha, "--");
-      if (parentLine !== `${layer.headSha} ${base.sha}`) throw new Error(`#${layer.number} does not have the one expected parent`);
-      const body = git(candidate, "show", "-s", "--format=%B", layer.headSha, "--");
-      const cut = parseReceipt(body, range.to);
-      if (cut.cutoff <= lastCutoff || cut.cutoff > cutoff.cutoff || !workspace.selects(cut)) {
-        throw new Error(`#${layer.number} has an invalid or out-of-order frozen pin`);
-      }
-      const verifiedBatch = stage(base.sha, base.pin, cut);
-      if (verifiedBatch.batch.snapshot?.revision !== layer.revision ||
-          verifiedBatch.tree !== git(candidate, "rev-parse", `${layer.headSha}^{tree}`) ||
-          body !== commitText(copy(base.pin, cut, verifiedBatch.batch, new Date(pull.created_at)), cut).trimEnd()) {
-        throw new Error(`#${layer.number} differs from the generated frozen publication`);
-      }
+      const headRef = pull?.head?.ref;
+      if (branchPin(headRef) !== range.to || !pullMatches(pull, layer, headRef)) throw new Error(`#${layer.number} is not an exact automation PR`);
+      const cut = verifyPreparedLayer(workspace, studyRemote, { number: layer.number, head: layer.headSha, ref: headRef,
+        parent: base.sha, predecessor: base.pin, selected: range.to, revision: layer.revision!, createdAt: pull.created_at });
+      if (cut.cutoff <= lastCutoff || cut.cutoff > cutoff.cutoff) throw new Error(`#${layer.number} has an out-of-order frozen pin`);
+      if (cut.collapse) retired.push(...retiredRefs(cut.collapse));
       verified.set(layer.number, layer.headSha);
+      verifiedRefs.set(`refs/heads/${headRef}`, layer.headSha);
       Object.assign(base, { branch: headRef, sha: layer.headSha, pin: range.to, revision: layer.revision });
       lastCutoff = cut.cutoff;
       log(`Verified #${layer.number}: ${headRef}; age eligible ${layer.earliestAgeDate}${layer.publicationHold ? `; ${holdLabel}` : ""}`);
@@ -155,8 +170,7 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
       const refs = new Map<string, string>();
       for (const line of listed.split("\n")) {
         const [head, ref] = line.split("\t");
-        if (!sha(head) || (ref !== main && (!ref?.startsWith(`refs/heads/${branchPrefix}`) ||
-            !sha(ref.slice(`refs/heads/${branchPrefix}`.length)))) || refs.has(ref)) {
+        if (!sha(head) || (ref !== main && (!ref?.startsWith("refs/heads/") || !branchPin(ref.slice("refs/heads/".length)))) || refs.has(ref)) {
           throw new Error("Unverified publication refs from study remote");
         }
         refs.set(ref, head);
@@ -169,14 +183,13 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
       }
       const refs = remoteRefs();
       if (refs.get(main) !== mainSha) throw new Error("Study main changed during preparation; rerun");
-      for (const layer of initial.pending) {
-        if (refs.get(`refs/heads/${branch(layer.patchRange!.to)}`) !== layer.headSha) throw new Error(`Publication #${layer.number} ref changed`);
-      }
+      for (const [ref, head] of verifiedRefs) if (refs.get(ref) !== head) throw new Error(`Publication ref ${ref} changed`);
+      checkRetiredRefs(read, new Map([...refs].map(([ref, head]) => [ref.slice("refs/heads/".length), head])), retired);
       if (created && refs.get(created.ref) !== created.head) throw new Error("New publication ref changed or is not yet visible");
       for (const [ref, head] of refs) {
-        if (ref === main || (ref === created?.ref && head === created.head) || initial.pending.some(layer =>
-          ref === `refs/heads/${branch(layer.patchRange!.to)}` && head === layer.headSha)) continue;
-        const pin = ref.slice(`refs/heads/${branchPrefix}`.length);
+        if (ref === main || (ref === created?.ref && head === created.head) || verifiedRefs.get(ref) === head ||
+            retired.some(entry => ref === `refs/heads/${entry.ref}` && head === entry.head)) continue;
+        const pin = branchPin(ref.slice("refs/heads/".length))!;
         if (!firstParentIndex.has(pin) || !descendant(pin, initial.published.patchSourcePin)) {
           throw new Error(`Unaccounted publication branch ${ref} at ${head}; see manual recovery`);
         }

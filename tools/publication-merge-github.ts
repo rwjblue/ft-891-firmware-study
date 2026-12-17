@@ -1,7 +1,5 @@
 import { command, digest, manualAttestation, sha, sourceRoot, studyApi } from "./publication-verification.ts";
 import type { GitHubRead } from "./publication-status.ts";
-
-export const studyId = 1489335830;
 const ownerId = 12637;
 const codexUserId = 199175422;
 const codexAppId = 1144995;
@@ -149,7 +147,7 @@ export function reviewBlockers(read: GitHubRead, query: Query, state: MergeState
   })();
   if (!clean) blockers.push("Request a clean Codex code review for the verified head (`@codex review`); no matching trusted receipt.");
   if (!hasManualAttestation(reviews, heads)) {
-    blockers.push(`Complete the manual and private checks in Publishing a mod, then submit the owner review: ${manualAttestation}`);
+    blockers.push(`Complete the manual and private checks in Publishing a mod, then submit the owner review as a Comment on the verified head: ${manualAttestation}`);
   }
   return blockers;
 }
@@ -164,15 +162,17 @@ const routineChecks = ["Check (ubuntu-latest)", "Check (macos-latest)", "Compare
   "Sim Acceptance Scope (ubuntu-latest)", "Sim Acceptance (ubuntu-latest)"];
 const conditionalJobs = /^Sim Acceptance (?:DSP (?:core|io|rx|tx)|Native & WASM) \(ubuntu-latest\)$/;
 
-export function ciGates(read: GitHubRead, state: MergeState, base: string, candidate: string) {
+export function ciGates(read: GitHubRead, state: MergeState, base: string, candidate: string | null) {
   const branch = read(`${studyApi}/branches/main`) as Branch;
   const rules = list<Rule>(read(`${studyApi}/rules/branches/main?per_page=100`, true));
   if (branch.name !== "main" || branch.commit?.sha !== base || typeof branch.protected !== "boolean" ||
       !rules.every(rule => typeof rule.type === "string")) throw new Error("Current main or its protection rules could not be verified");
   const queue = rules.filter(rule => rule.type === "merge_queue");
   const blockers: string[] = [];
+  let canWait = true;
   if (state.isMergeQueueEnabled !== (queue.length > 0) || (queue.length && !queue.every(rule => rule.parameters?.merge_method?.toLowerCase() === "squash"))) {
     blockers.push("Cannot verify that the configured merge queue will squash the publication.");
+    canWait = false;
   }
   const required: RequiredCheck[] = [];
   const legacy = branch.protection?.required_status_checks;
@@ -205,12 +205,16 @@ export function ciGates(read: GitHubRead, state: MergeState, base: string, candi
     for (const run of runs.filter(run => run.status !== "completed" || !(run.conclusion === "success" ||
       (run.app?.id === actionsAppId && conditionalJobs.test(run.name) && run.conclusion === "skipped")))) {
       blockers.push(`CI ${run.name} at ${commit.slice(0, 12)}: ${run.conclusion ?? run.status}.`);
+      if (run.conclusion !== null || !["queued", "in_progress", "requested", "waiting", "pending"].includes(run.status)) canWait = false;
     }
-    for (const status of statuses.filter(status => status.state !== "success")) blockers.push(`CI ${status.context}: ${status.state}.`);
+    for (const status of statuses.filter(status => status.state !== "success")) {
+      blockers.push(`CI ${status.context}: ${status.state}.`);
+      if (status.state !== "pending") canWait = false;
+    }
     return { runs, statuses };
   }
   const head = readCI(state.headRefOid);
-  const merge = readCI(candidate);
+  const merge = candidate === null ? head : readCI(candidate);
   // GitHub prefers statuses on the test merge when present. Always require fresh
   // study CI on the actual PR head as well, never on an equivalent reviewed head.
   const applicable = merge.runs.length || merge.statuses.length ? merge : head;
@@ -222,5 +226,5 @@ export function ciGates(read: GitHubRead, state: MergeState, base: string, candi
   for (const check of new Map(required.map(check => [digest(check), check])).values()) {
     if (!passed(check, applicable)) blockers.push(`Required CI is not green: ${check.context}${check.app && check.app > 0 ? ` (app ${check.app})` : ""}.`);
   }
-  return { blockers: [...new Set(blockers)], queued: queue.length > 0 };
+  return { blockers: [...new Set(blockers)], queued: queue.length > 0, canWait };
 }

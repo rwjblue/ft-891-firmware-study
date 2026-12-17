@@ -4,4 +4,4 @@
 #USAGE flag "--dry-run" help="Verify eligibility and preview submission without writing GitHub state"
 set -euo pipefail
 source mise/require-node-tools.sh
-exec node tools/publication-merge.ts "$@"
+exec python mise/publication-lock.py tools/publication-merge.ts "$@"

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Manually collapse verified frozen publication layers into one distribution for fresh review with publication:collapse."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md#collapse-a-frozen-publication-stack"]
