@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Improved Presets usability for FT-891 owners: search now accepts unpadded menu numbers (such as 05-6 or 16-1), Yaesu panel terms (pc keying, cat tot, ft8), and ranks TX power, mic gain, and SSB BFO cleanly; the Hybrid front-panel preview shows the active mode bank and F + turn MULTI binding; connected MODS discovery has a dedicated button and search hints; FRAM backup imports group shortcuts by owner with one-click Select all / Clear group controls; and Presets now includes Recommended defaults, Copy JSON, an Included only Menu filter, clearer USB/Auto Information guidance, and cross-links from Overview, Install, My Firmware, and the Simulator."
+mods = []
+links = ["https://ft891.n1rwj.com/presets.html"]
