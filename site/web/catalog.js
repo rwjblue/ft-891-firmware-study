@@ -809,7 +809,7 @@ export const FEATURE_CATALOG = Object.freeze([
     extraModIds: ["shift-multi"],
     gesture: "Hold [F] + [A]/[B]/[C] · defaults: Keyer, TX Power, USB/LSB",
     summary: "Assign Menu items or supported F-LIST actions. The defaults are [F]+[A] Keyer Type (04-01), [F]+[B] HF SSB Power (16-01) and [F]+[C] SSB BFO (11-07, USB/LSB/AUTO).",
-    howTo: "To edit a default, hold [F], tap [A], [B] or [C], then release [F] and turn MULTI. Rebind by holding [A]/[B]/[C] in Menu browse or pressing [F]+[A/B/C] in F-LIST. In the simulator, start with FK01C,00; on idle receive and follow the cursors to discover available shortcuts.",
+    howTo: "To edit a default, hold [F], tap [A], [B] or [C], then release [F] and turn MULTI. Rebind by holding [A]/[B]/[C] in Menu browse, pressing [F]+[A/B/C] in F-LIST, or connecting over USB in the browser Presets editor (presets.html).",
     keywords: [
       "usb", "lsb", "sideband", "bfo", "11-07", "ssb", "voice", "flip", "toggle", "phone", "jacco",
       "power", "watts", "qrp", "tx power", "16-01", "16-03", "rf power", "pota",

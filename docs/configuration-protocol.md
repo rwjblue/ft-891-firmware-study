@@ -131,8 +131,10 @@ This means no dynamic CAT choices, not an empty panel grid. `R` can still
 report an existing `PAGE` or `TOOL` binding. For those values `Q` returns
 `N` and `W` returns `FK01E,VALUE;`.
 
-In the [web bundle](../data/patches-web.toml), only `PAGES` offers dynamic
-choices. Add at least one grid tool to get Function Pages 0.5. With Profiles
+In the [web bundle](../data/patches-web.toml), Hybrid Soft-Key Pages 2.0
+offers dynamic choices across all 12 per-mode Page 1 slots (`MODEKEYS`) and 3
+universal Page 2 slots (`PAGES,038`); legacy 1.x Soft-Key Pages offers them on
+`PAGES,03F`. Add at least one grid tool to get Function Pages 0.6. With Profiles
 alone on the grid, for example, you can bind the grid but not Profiles:
 
 ~~~text
@@ -216,7 +218,7 @@ of the handler:
   TX Watch with `?;` before the handler can report `BUSY`. The 60-byte
   staging slot is not an RX length guarantee.
 
-[Bundled](../data/patches-web.toml) Menu Favorites 1.7 replaces the FK
+[Bundled](../data/patches-web.toml) Menu Favorites 1.9 (1.7+ for FK v1) replaces the FK
 pointer, not the opcode or stub. [VS](build-version-spec.md) uses `0x19570`;
 [ZS](https://github.com/rwjblue/891flash/tree/977e5398ef8e97736430d80d1122eb4036328c5a/patch-src/scope)
 intercepts parsing at `0x192da`. [RadioSim coverage](https://github.com/rwjblue/ft-891-patches/pull/152)

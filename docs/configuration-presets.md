@@ -20,38 +20,43 @@ alone. For the file format that can also describe menu values, see
 Read it from the outside in: **where** to put the shortcut (`favorites.B`),
 then **what** it should do (`menu`, `16-03`). On the wire that's
 `FK01W,FAV,B,MENU:1603;`. See [the exchange](configuration-protocol.md)
-for the read, write and verification replies. Menu Favorites 1.7 supports this
-exchange in simulation. No radio connection is needed to try the files.
+for the read, write and verification replies. Menu Favorites 1.7+ (1.9 bundled)
+supports this exchange in simulation. No radio connection is needed to try the files.
 
 ## Edit a layout in the browser
 
 Open [Button presets](https://ft891.n1rwj.com/presets.html) with or without a
-radio. The offline grid starts empty with the Recommended hybrid layout
-(**Per-mode + Page 2**, 15 slots: separate SSB, CW, DATA/RTTY and FM/AM Page 1
-banks plus a universal Page 2). Choose **Two global pages · 1.x** for the older
-6-slot layout, **By operating mode · 891flash** for community `modekeys`, or
-**Standard** for one set of A/B/C keys. Hold F shortcuts are shared across pages and modes.
+radio. The offline grid starts empty with **Hybrid · Recommended**
+(15 slots: separate SSB, CW, DATA/RTTY and FM/AM Page 1 banks plus a universal
+Page 2). Choose **Two pages · 1.x** for the older 6-slot layout,
+**By operating mode · 891flash** for community `modekeys`, or
+**Standard · One set** for one set of A/B/C keys. Choose **Recommended defaults**
+to start from the standard Open Firmware defaults, or **CW example** for a
+single-button sample. Hold F shortcuts are shared across pages and modes.
 For the dial, the editor offers **F + turn MULTI** only. Plain MULTI depends
 on having no other function selected, a state that’s hard to reach. If an
 older preset includes `multi.NORMAL`, it stays in the JSON but the editor
 won’t read or change that shortcut on the radio.
 
 On the illustrated panel, press **CLAR** to switch between **Page 1** (your
-selected mode bank in hybrid layout) and **Page 2**. The LCD highlights the page
-you’re editing, not the radio’s live page. Press **F** for shared Favorites and
-**F** again to return to that page. On the physical radio, the page switch is
-**F + CLAR**.
+selected mode bank in hybrid layout, shown alongside `Page 1` on the LCD) and
+**Page 2**. The LCD highlights the page and mode bank you’re editing, not the
+radio’s live state. Press **F** for shared Favorites and **F** again to return
+to the last main row. Hover or focus **F + turn MULTI** to preview its binding
+on the LCD. On the physical radio, the page switch is **F + CLAR**.
 
 Hover over a cell to see its button on the illustrated panel, or hover over
 a panel button to highlight its cell on the current page or mode. Select
-either to edit the preset, not the live radio. Search by number, abbreviation or meaning
-(try `cw pwr`, `1603` or `bandwidth`), or browse by category. Use the arrow keys
-and Enter to choose, or Escape to cancel. **Leave alone** omits a shortcut
-from an offline file; it never resets a key. Give the preset a name and
-**Save locally** or **Export JSON**. Save under another name to keep both
-layouts. Downloads use the local date and preset name, for example
-`2026-12-16-quick-access-to-cw-power.json`. The name inside the file stays
-as entered. Export before clearing browser storage.
+either to edit the preset, not the live radio. Search by menu number (padded or
+unpadded, such as `16-03`, `16-3` or `1603`), Yaesu panel label (`pc keying`,
+`cat tot`), abbreviation (`cw pwr`, `bfo`) or meaning (`bandwidth`, `ft8`), or
+browse by category. Use the arrow keys and Enter to choose, or Escape to
+cancel. **Leave alone** omits a shortcut from an offline file; it never resets
+a key. Give the preset a name and **Save locally**, **Export JSON**, or
+**Copy JSON**. Save under another name to keep both layouts. Downloads use the
+local date and preset name, for example `2026-12-16-quick-access-to-cw-power.json`.
+The name inside the file stays as entered. Export before clearing browser
+storage.
 
 ### Include Menu settings in an offline preset
 
@@ -73,14 +78,18 @@ command. A menu shortcut opens a setting on the front panel; it doesn't
 capture or change the value shown here.
 
 Stock and modified FT-891s can connect in browsers with Web Serial and Web
-Locks. Use the Enhanced USB CAT port in idle receive with Auto Information
-and TX Watch off. The editor does not change these settings for you. Choose
-**Read setting** to read just that row. Only eligible Menu settings are
-available over CAT; CAT setup, calibration, reset and firmware information
-are reference only. An unexpected reply means the
-value is unavailable; nothing is guessed or written. **Last read** shows the
-radio's value separately from **Desired value**. Disconnect clears all live
-values. The page doesn't save, upload or export them.
+Locks (Chrome, Edge, or Firefox 151+ on desktop). Use the Enhanced USB CAT port
+in idle receive with TX Watch off and other CAT apps closed (if another app
+left Auto Information `AI1` on, power-cycle the radio to return to `AI0`). Match
+Menu `05-06` (stock default `4800` bps; `38400` is common for digital modes).
+The editor does not change these settings for you. Choose **Read setting** to
+read just that row, or use **Included only** to review the Menu rows checked
+for your preset. Only eligible Menu settings are available over CAT; CAT setup,
+calibration, reset and firmware information are reference only. An unexpected
+reply means the value is unavailable; nothing is guessed or written.
+**Last read** shows the radio's value separately from **Desired value**.
+Disconnect clears all live values. The page doesn't save, upload or export
+them.
 
 ### Edit the assignments on your radio
 
@@ -141,13 +150,15 @@ it, requesting USB access or restoring anything. The same single-file checks
 as [fram-verify](bench-playbook.md) check size, signatures and nonblank
 alignment. They can’t verify a pair of captures or detect all damage.
 
-Check only the assignments you recognize. Choose at most **one** A/B/C
-source, even if both page 2 and per-mode keys look usable. Add Favorites
-and F + turn MULTI independently. **Replace draft with selection** opens an
-unsaved preset. Cancel to keep the current draft. Review the grid,
-then name it and save or export as usual. Only those shortcuts and the
-ordinary preset fields go into an offline file, not the backup name or radio
-settings. When connected, the selected shortcuts overlay the last read.
+Check only the assignments you recognize. Candidates are grouped by owner, each
+with a **Select all** / **Clear group** toggle. Choose at most **one** A/B/C
+source, even if both page 2 and per-mode keys look usable (selecting another
+A/B/C group switches cleanly). Add Favorites and F + turn MULTI independently.
+**Replace draft with selection** opens an unsaved preset. Cancel to keep the
+current draft. Review the grid, then name it and save or export as usual. Only
+those shortcuts and the ordinary preset fields go into an offline file, not the
+backup name or radio settings. When connected, the selected shortcuts overlay
+the last read.
 
 **Saved does not mean live.** A previous build can leave valid-looking
 records. For MAIN 01-10, the editor interprets these sources:
@@ -176,8 +187,8 @@ records. For MAIN 01-10, the editor interprets these sources:
 
 ### Choose a MODS shortcut
 
-After connecting to a compatible modified radio, select an available key and choose **Browse MODS…**
-from **All categories**. Once loaded, the shortcuts appear under **MODS**.
+After connecting to a compatible modified radio, select an available key and choose **Check radio for MODS…**
+(or **Browse MODS…** from **All categories**). Once loaded, the shortcuts appear under **MODS**.
 This [read-only check](configuration-protocol.md#discover-a-destination)
 asks about just that key. Choose **MODS** to open the grid or a
 **tool** for a direct shortcut. Only recognized, assignable entries appear. No USB choices doesn’t mean the panel grid
