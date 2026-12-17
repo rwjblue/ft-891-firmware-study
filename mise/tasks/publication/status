@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Inspect published and pending firmware distributions without changing them"
+#MISE quiet=true
+#USAGE flag "--json" help="Emit machine-readable publication status"
+set -euo pipefail
+source mise/require-node-tools.sh
+exec node tools/publication-status.ts "$@"

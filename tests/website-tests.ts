@@ -37,7 +37,7 @@ const rootOnly = [
   "dsp/af-cut-init.test.ts", "dsp/apf-linked.test.ts", "dsp/apf-sample.test.ts", "dsp/checker-batch.test.ts", "dsp/ctcss.test.ts", "dsp/cw-zerobeat.test.ts",
   "h8sx1653-registers.test.ts",
   "dsp/memory-helpers.test.ts", "dsp/meters.test.ts",
-  "check-public-files.test.ts", "ci-sim-scope.test.ts", "firmware-distribution.test.ts", "build-code-v2-codec.test.ts",
+  "check-public-files.test.ts", "ci-sim-scope.test.ts", "firmware-distribution.test.ts", "publication-status.test.ts", "build-code-v2-codec.test.ts",
   "study-dispatch.test.ts", "study-fram-verify.test.ts",
   "study-inventory.test.ts", "study-map.test.ts", "study-panel-ui.test.ts", "study-cat.test.ts", "study-cw-width.test.ts",
   "study-dsp-image.test.ts", "study-dsp-cinit.test.ts", "study-dsp.test.ts",
