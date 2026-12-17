@@ -116,7 +116,7 @@ const { code: recommendedCode } = encodeBuildCode({ date: "2026-12-16", modIds: 
 assert.deepEqual(compare(recommendedCode), match);
 assert.deepEqual(compare("0CG-00HZR7"), match); // Recommended without internal key-bus
 assert.deepEqual(compare("0CG-80HZW7"), match); // custom files aren't catalog mods
-assert.deepEqual(compare("0CG-00HVWQ"), { added: ["Per-Mode Soft Keys"], omitted: ["2-Page Soft Keys"] });
+assert.deepEqual(compare("0CG-00HVWQ"), { added: ["Per-Mode Soft Keys"], omitted: ["Hybrid Soft Keys"] });
 assert.deepEqual(compare("0CB-003ZWF+F3CA"), {
   added: ["WAIT Defer (opt-in)", "Smart ATAS Tune"], omitted: ["Mode & Sideband Select"],
 });
@@ -146,8 +146,8 @@ assert.deepEqual(today.updatesAfterDate, []);
 assert.deepEqual(groupUpdates(today.installedMods, today.sameDayUpdates), {
   groups: [
     { title: "Menu Favorites", entries: [power] },
-    { title: "2-Page Soft Keys", entries: [keys, assign] },
-    { title: "Band Up/Down + 2-Page Soft Keys", entries: [shared] },
+    { title: "Hybrid Soft Keys", entries: [keys, assign] },
+    { title: "Band Up/Down + Hybrid Soft Keys", entries: [shared] },
   ],
   general: [general],
 });

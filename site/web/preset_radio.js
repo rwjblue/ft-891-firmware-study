@@ -121,6 +121,13 @@ export class PresetRadio {
     return Boolean(this.cat.stopped);
   }
 
+  get hybrid() {
+    return Boolean(
+      this.available?.some(key => key.bank === "modes") &&
+      this.available?.some(key => key.bank === "pages")
+    );
+  }
+
   run(action) {
     return this.cat.run(() => {
       this.plan = null;

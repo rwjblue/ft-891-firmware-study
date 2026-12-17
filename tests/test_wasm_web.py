@@ -28,7 +28,7 @@ BUNDLED_PATCHES = (
     "mode-select.patch.json",
     "panel-relay.patch.json",
     "softkey-pages.patch.json",
-    "idle-multi.patch.json",
+    "shift-multi.patch.json",
     "profiles.patch.json",
     "quick-tune.patch.json",
     "atas-tune.patch.json",
@@ -149,7 +149,14 @@ class WasmWebTests(unittest.TestCase):
     def test_idle_multi_evidence_limits_issue_70_to_the_original_trial(self) -> None:
         from tools.sync_web_patches import render_local_evidence_block
 
-        doc = json.loads((WEB_DIR / "patches/idle-multi.patch.json").read_text())
+        doc = {
+            "id": "idle-multi",
+            "version": "0.3.0",
+            "testing": {
+                "status": "issue",
+                "note": "F + turn beeped and dismissed preview; plain MULTI had no visible WDH response (#70).",
+            },
+        }
 
         def evidence(version: str) -> str:
             return render_local_evidence_block(

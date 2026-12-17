@@ -27,12 +27,14 @@ The [reference validators](../tools/configuration.py) run offline.
 | --- | --- | --- |
 | Any layout | `FAV,007` | Shift+A/B/C: numbered Menus or 39 non-momentary functions |
 | Neither layout mod | `KEYS,007` | Plain A/B/C: all 43 F-LIST functions |
-| Two-Page Soft Keys 1.3 | `PAGES,03F` | Either page: functions, numbered Menus and eligible MODS shortcuts |
+| Hybrid Soft Keys 2.0 (`softkey-pages` 2.0) | `MODEKEYS,FFF` + `PAGES,038` | Per-mode Page 1 (`SSBA`..`FMC`) and universal Page 2 (`P2A`..`P2C`): F-LIST functions, numbered Menus, and eligible MODS shortcuts |
+| Legacy Two-Page Soft Keys 1.3 | `PAGES,03F` | Either page (`P1A`..`P2C`): functions, numbered Menus and eligible MODS shortcuts |
 | Per-Mode Soft Keys (community `modekeys` 1.0) | `MODEKEYS,FFF` | Functions for SSB, CW, DATA/RTTY or FM/AM, without switching modes |
-| Idle MULTI 0.3 on any layout | `MULTI,003` | NORMAL and SHIFT: 17 adjustable functions or editable Menu items through 16-23 |
+| Shift MULTI 0.4 on any layout | `MULTI,002` | SHIFT (`[F]` + turn MULTI): 17 adjustable functions or editable Menu items through 16-23 |
+| Legacy Idle MULTI 0.3 on any layout | `MULTI,003` | NORMAL and SHIFT: 17 adjustable functions or editable Menu items through 16-23 |
 
-Expect `FAV` first, at most one plain layout, then optional `MULTI` before
-`END`. Don't combine pages and per-mode keys. An older build may offer just
+Expect `FAV` first, then the plain layout (`KEYS`, `PAGES`, `MODEKEYS`, or hybrid `MODEKEYS` + `PAGES,038` for Soft-key pages 2.0), then optional `MULTI` before
+`END`. Do not install community `modekeys` alongside `softkey-pages` (they conflict). An older build may offer just
 `FAV`; an unrecognized layout may omit the plain keys. Never fall back to
 writing global keys if a layout is missing.
 

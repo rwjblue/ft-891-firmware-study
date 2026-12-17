@@ -84,14 +84,45 @@ export async function inspectBackup(bytes) {
       else notes.push(`${label} snapshot omitted: invalid F-LIST ID in the set.`);
     }
   }
+
+  // Hybrid softkey-pages 2.0: 0x5ba0..0x5bef (20 B header+banks + 60 B overrides).
+  const hybrid = bytes.subarray(0x5ba0, 0x5bb4);
+  const hybridSaved = marked("Hybrid soft keys", hybrid, 0x48);
+  const hybridValid = hybridSaved && hybrid[1] <= 1 && hybrid.subarray(2, 17).every(code => functions.has(code));
+  if (hybridSaved && !hybridValid) notes.push("Hybrid soft keys omitted: invalid selector or F-LIST ID.");
+  const hybridSlots = [...keys("modes"), ...keys("pages").slice(3)];
+  for (let slot = 0; slot < hybridSlots.length; slot++) {
+    const key = hybridSlots[slot];
+    const record = bytes.subarray(0x5bb4 + 4 * slot, 0x5bb4 + 4 * slot + 4);
+    if (blank(record)) {
+      if (hybridValid) add(key, functions.get(hybrid[2 + slot]), "Hybrid soft keys");
+      continue;
+    }
+    const [tag, recSlot, code, complement] = record;
+    let action;
+    if (recSlot === slot && (code ^ complement) === 0xff) {
+      if (tag === 0x4b) action = menus[code];
+      if (tag === 0x4d) action = actions.find(item => keyOf(item) === mods.get(code));
+    }
+    if (action) add(key, action, "Hybrid override");
+    else notes.push(`${key.label} omitted: damaged or unknown hybrid override.`);
+  }
   return { rows, notes };
 }
 
+function sourceOwner(row) {
+  if (row.source === "Hybrid soft keys" || row.source === "Hybrid override") return "hybrid";
+  if (row.source === "Page snapshot" || row.source === "Page override") return "pages";
+  if (row.source === "Mode snapshot") return "modes";
+  if (row.source === "Shared stock keys") return "plain";
+  return row.key.bank;
+}
+
 export function backupDraft(rows) {
-  // Even P2 + per-mode (legal in a portable file) would mix two different
-  // snapshot owners. Only an explicit editor change may create that hybrid.
-  const layouts = new Set(rows.map(row => row.key.bank).filter(bank => ["plain", "pages", "modes"].includes(bank)));
-  if (layouts.size > 1) throw new Error("Choose only one A/B/C source: stock, pages or per-mode.");
+  // Never mix records from two different A/B/C snapshot owners (e.g. 1.x pages + modekeys 1.0).
+  // Hybrid 2.0 (0x5ba0..0x5bef) is one owner covering both modes (P1) and pages (P2).
+  const owners = new Set(rows.filter(row => ["plain", "pages", "modes"].includes(row.key.bank)).map(sourceOwner));
+  if (owners.size > 1) throw new Error("Choose only one A/B/C source: stock, pages, per-mode or hybrid.");
   const configuration = {};
   for (const { key: { bank, slot }, binding } of rows) (configuration[bank] ??= {})[slot] = binding;
   const draft = { protocolVersion: 1, radio: "FT-891", name: "My button layout", configuration };

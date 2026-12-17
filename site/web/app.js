@@ -1603,7 +1603,7 @@ function refreshChordBanner(multiTurned = false) {
   if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.F || state.slots[s].latched.has(KEY_IDS.F))) {
     banner.classList.remove("hidden");
     const ids = state.viewMode === "stock" ? new Set() : displayedPatchIds();
-    text.textContent = multiTurned && ids.has("idle-multi")
+    text.textContent = multiTurned && ids.has("shift-multi")
       ? "[F] held — turn MULTI to adjust the displayed setting. Press Esc to release."
       : "[F] held — " + shiftHint(ids) + " Press Esc to release.";
   } else if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.FAST || state.slots[s].latched.has(KEY_IDS.FAST))) {

@@ -37,7 +37,7 @@
     "mods.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build, ...recipe],
     "simulator.html": ["app.js", "sim_helpers.js", "controls_meta.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "vendor/891flash/meta.json", ...files, ...report],
-    "presets.html": ["presets.css", "presets.js", "preset_backup.js", "fram_backup.js", "sha256.js", "preset_json.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "preset_data.js", "preset_cat.js", "preset_radio.js", "radio_lock.js"],
+    "presets.html": ["presets.css", "presets.js", "preset_backup.js", "fram_backup.js", "sha256.js", "preset_json.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "preset_data.js", "preset_cat.js", "preset_radio.js", "preset_menu_registry.js", "radio_lock.js"],
     "decoder.html": ["decoder.js", "decoder_changes.js", "fram_backup.js", ...build, ...report],
     "recovery.html": [], "how-the-radio-works.html": [], "how-we-studied-it.html": [],
   };
@@ -157,7 +157,7 @@
     await until(() => $("#status-global").textContent.includes("ready"), "SWEEP setup");
     const shown = id => !$(`#sim-cheat-drawer [data-requires-mod="${id}"]`).classList.contains("hidden");
     check(!$("#onboarding-cue").textContent.includes("Auto-demo") && $("#guided-bar").classList.contains("hidden"), "no uninstalled demos");
-    check(shown("swr-sweep") && !shown("quick-tune") && !shown("softkey-pages") && !shown("idle-multi"), "SWEEP only");
+    check(shown("swr-sweep") && !shown("quick-tune") && !shown("softkey-pages") && !shown("shift-multi"), "SWEEP only");
     check($("#link-sim-to-flasher").search === "?mods=swr-sweep", "old required Key Bus normalized");
     $('#patch-checklist input[data-mod-id="quick-tune"]').click();
     check(shown("quick-tune") && !shown("profiles") && !$('.btn-demo[data-demo="quick-tune"]').classList.contains("hidden"),
@@ -367,7 +367,7 @@
     const previous = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
       "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default"];
     const recommended = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
-      "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select"];
+      "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select"];
     const saved = `?mods=${encodeURIComponent(previous.join(","))}`;
     const normalized = `?mods=${encodeURIComponent(previous.filter(id => id !== "key-bus").join(","))}`;
     await open(`mods.html${saved}`);
@@ -492,7 +492,7 @@
     }
     await open("flash.html?code=0CC-000QW3&embed=0&enable-experimental-flashing&target=panel");
     check($("#target-panel").getAttribute("aria-pressed") === "true" && $("#chk-dry-run").checked, "old URL target or mode");
-    check($('input[data-mod-id="idle-multi"]').checked && !$('input[data-mod-id="quickdial_fine"]').checked, "0CC-000QW3 knob choices");
+    check($('input[data-mod-id="shift-multi"]').checked && !$('input[data-mod-id="quickdial_fine"]').checked, "0CC-000QW3 knob choices");
     check(!$("#chk-skip-cat").checked && !$("#chk-confirm-erase").checked && $("#btn-run-flash").disabled, "write intent from link");
     if (!("serial" in win().navigator)) {
       check($("#btn-fram-verify").disabled && $("#btn-select-port").disabled, "physical controls without Serial");

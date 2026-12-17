@@ -1,7 +1,7 @@
-# Operator manual & LCD preview specification for Two-Page [A]/[B]/[C] Soft Keys (softkey-pages).
+# Operator manual & LCD preview specification for Hybrid Per-Mode & Two-Page Soft Keys (softkey-pages 2.0).
 
 [preview]
-caption = "[F]+[CLAR] flips between P1 and P2 (shown on the left). Bind F-LIST functions by holding [A]/[B]/[C], or tap a key in Menu browse, wait at least 0.25 s for the prompt, then tap it again."
+caption = "Page 1 switches automatically between SSB, CW, DATA/RTTY, and FM/AM; [F]+[CLAR] toggles a universal Page 2 (15 total slots). Bind F-LIST functions by holding [A]/[B]/[C], or double-tap in Menu browse."
 
 [preview.stock]
 topLeft = "USB  VFO-A"
@@ -15,28 +15,29 @@ softKeys = ["WDH", "SFT", "DNR"]
 [preview.patched]
 topLeft = "USB  VFO-A"
 pageBadge = "P1"
-topRight = "6 KEYS"
+topRight = "15 KEYS"
 topRightAccent = "cyan"
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 45
-subLine = "VFO-B  7.032.00"
+subLine = "Per-mode P1 · Universal P2"
 softKeys = ["HFP", "SCP", "NB"]
 softKeyAccent = "cyan"
 clarTag = "CLA"
 
 [guide]
 mode = "setup-and-use"
-modeBadge = "Customizable · 6 total soft keys"
+modeBadge = "Customizable · 15 total soft keys (per-mode P1 + P2)"
 group = "Controls & Shortcuts"
 tips = [
-  "With Menu Favorites installed, tapping a plain key bound to 04-01, 11-07, or 16-01–16-06 also opens the live MULTI overlay; long-holding [A]/[B]/[C] in Menu browse still binds Shift favorites.",
+  "With Menu Favorites installed, tapping a plain key bound to 04-01, 11-07, or 16-01–16-06 opens the live MULTI overlay; long-holding [A]/[B]/[C] in Menu browse still binds Shift favorites.",
+  "First boot migrates existing Soft-key pages 1.x or community modekeys 1.0 FRAM non-destructively without overwriting legacy records.",
 ]
 
 [guide.panel]
 lcdZone = "softkeys"
-lcdLabel = "P1 ↔ P2"
-caption = "Hold [F] + tap [CLAR] to flip pages; in Menu browse tap [A]/[B]/[C], wait at least 0.25 s for the prompt, then tap the same key again."
+lcdLabel = "MODE P1 ↔ P2"
+caption = "Page 1 follows SSB/CW/DATA/FM automatically; hold [F] + tap [CLAR] to flip to universal Page 2; double-tap [A]/[B]/[C] in Menu browse to bind Menu rows."
 chord = ["f", "clar"]
 controls = [
   { id = "f", action = "hold", label = "1. HOLD" },
@@ -47,8 +48,12 @@ controls = [
 ]
 
 [[guide.use]]
+keys = "Change mode on Page 1"
+text = "Page 1 switches automatically between four mode banks: SSB (LSB/USB), CW (CW-U/CW-L), DATA (DATA/RTTY), and FM (FM/AM). Blocked during TX."
+
+[[guide.use]]
 keys = "Hold [F] + tap [CLAR]"
-text = "Flips between Page 1 (P1) and Page 2 (P2). P1/P2 shows the active page on the left; holding [F] previews PG2/PG1 above CLAR."
+text = "Flips between the current mode’s Page 1 (P1) and universal Page 2 (P2); hold [F] to preview PG2/PG1 over CLAR. Staying on P2 across mode changes keeps P2 active; flipping back to P1 loads the new mode’s bank."
 
 [[guide.use]]
 keys = "Tap [A] / [B] / [C]"
@@ -60,16 +65,16 @@ text = "On the operating screen, keeps stock Clarifier (RIT/XIT) behavior."
 
 [[guide.setup]]
 keys = "Menu browse → tap, wait, confirm"
-text = "Switch to the page (P1 or P2) you want to edit, open Menu, highlight a row, tap [A]/[B]/[C] once to see P1 A? A=OK. Wait at least 0.25 s, then tap the same key again within 2.5 s. Look for SAVED."
+text = "Switch to the mode bank on P1 (SSB/CW/DATA/FM) or to P2, open Menu, highlight a row, tap [A]/[B]/[C] once to see SSB A?A=OK (or P2  A?A=OK). Wait at least 0.25 s, then tap the same key again within 2.5 s. Look for DONE."
 
 [[guide.setup]]
 keys = "F-LIST → hold [A]/[B]/[C] (~1 s)"
-text = "Replaces the shortcut with a function. Replace N/A (missing tool) and clear tool shortcuts before downgrading: old builds may expose the underlying key and leave the shortcut saved."
+text = "Replaces the shortcut with a function on the active bank. Replace N/A (missing tool) and clear tool shortcuts before downgrading."
 
 [[guide.setup]]
 keys = "MODS → hold [A]/[B]/[C]"
-text = "With a grid tool installed, highlight it without pushing MULTI. Only QTUNE and SWEEP allow direct shortcuts. To bind the grid instead, tap CLAR for BIND MODS: A B C. Hold a letter alone about 1 s. Check the page and SAVED. PROFL is grid-only. Hold F to exit."
+text = "With a grid tool installed, highlight it without pushing MULTI. Only QTUNE and SWEEP allow direct shortcuts. To bind the grid instead, tap CLAR for BIND MODS: A B C. Hold a letter alone about 1 s. Check the bank (SSB/CW/DAT/FM/P2) and SAVED. PROFL is grid-only. Hold F to exit."
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "With Menu Favorites 1.7, PAGES can change either page without switching. Check installed choices for each key. Binding a tool does not run it."
+text = "With Menu Favorites 1.9, MODEKEYS (SSBA..FMC) and PAGES (P2A..P2C) configure all 15 slots with F-LIST, Menu, or MODS shortcuts without switching mode or page. Binding a tool does not run it."

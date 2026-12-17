@@ -32,11 +32,20 @@ export function setupGrid({ edit, browse }) {
   const category = $("picker-category");
   const results = $("picker-results");
   const cells = new Map();
-  let selected, active, session, choices;
+  let selected, active, session, choices, hybrid = false;
   // Shared Favorites and MULTI don't own a page. Remember the preview page
-  // while using either, independently of the radio and the saved preset.
-  let pages = [], page;
-  const otherPage = () => pages.find(group => group !== page);
+  // (and active mode bank in hybrid layout) independently of the radio.
+  let pages = [], page, modeGroup;
+  const isPage1 = group => group === "Page 1" || (hybrid && group !== "Page 2");
+  const pageLabel = group => group === "Page 2" ? "Page 2" : "Page 1";
+  const otherPage = () => {
+    if (hybrid && pages.includes("Page 2")) return page === "Page 2" ? (modeGroup ?? pages[0]) : "Page 2";
+    return pages.find(group => group !== page);
+  };
+  const nextPageLabel = () => {
+    const next = otherPage();
+    return next ? pageLabel(next) : undefined;
+  };
 
   function pageKey(group) {
     const row = [...cells.keys()].filter(key => key.group === group);
@@ -46,7 +55,7 @@ export function setupGrid({ edit, browse }) {
   function panelKey(control) {
     const keys = [...cells.keys()].filter(key => !cells.get(key).disabled && (control === "F" ? shifted(key) : letter(key) === control));
     if (control === "F") return keys.find(k => active && letter(k) === letter(active)) ?? keys[0];
-    if (pages.length === 2 && letters.includes(control)) {
+    if (pages.length >= 2 && letters.includes(control)) {
       // Never substitute a different page for a missing or locked button.
       const group = active?.bank === "favorites" ? active.group : page;
       return keys.find(k => k.group === group);
@@ -55,7 +64,7 @@ export function setupGrid({ edit, browse }) {
   }
   const panel = setupPanel($("preset-panel"), control => {
     if (control === "CLAR") return highlight(pageKey(otherPage()));
-    if (control === "F" && pages.length === 2 && active?.bank === "favorites") return highlight(pageKey(page));
+    if (control === "F" && pages.length >= 2 && active?.bank === "favorites") return highlight(pageKey(page));
     const button = cells.get(panelKey(control));
     if (control === "F") button?.focus();
     else button?.click();
@@ -63,7 +72,10 @@ export function setupGrid({ edit, browse }) {
 
   function highlight(key) {
     active = key;
-    if (key?.bank === "pages") page = key.group;
+    if (key?.bank === "pages" || (hybrid && key?.bank === "modes")) {
+      page = key.group;
+      if (hybrid && key.bank === "modes") modeGroup = key.group;
+    }
     preview(key);
   }
 
@@ -75,7 +87,8 @@ export function setupGrid({ edit, browse }) {
       const cell = keys.find(k => k.group === key?.group && letter(k) === c);
       return cells.get(cell)?.dataset.code || "—";
     });
-    panel({ key: key && letter(key), shift: key ? shifted(key) : false, labels, page, nextPage: otherPage(),
+    panel({ key: key && letter(key), shift: key ? shifted(key) : false, labels,
+      page: page ? pageLabel(page) : undefined, nextPage: nextPageLabel(),
       caption: key ? key.bank === "multi" ? key.label : title(key) : "Preset", available });
   }
 
@@ -95,7 +108,7 @@ export function setupGrid({ edit, browse }) {
   }
 
   function populate(browsed = false) {
-    choices = actions.filter(action => inPicker(selected, action, session));
+    choices = actions.filter(action => inPicker(selected, action, session, hybrid));
     const groups = [...new Set(choices.map(action => actionInfo(action).category))].sort();
     category.replaceChildren(new Option("All categories", ""), ...groups.map(value => new Option(value, value)));
     if (session && !session.choicesFor(selected)) category.add(new Option("Browse MODS…", "browse"));
@@ -180,6 +193,7 @@ export function setupGrid({ edit, browse }) {
 
   return function render({ layout, current, radio, bindingAt, previous }) {
     session = current ? radio : null;
+    hybrid = Boolean(current ? radio?.hybrid : layout === "hybrid" || layout === "file");
     if (!session) {
       dialog.close();
       results.replaceChildren();
@@ -187,14 +201,17 @@ export function setupGrid({ edit, browse }) {
     deck.replaceChildren();
     cells.clear();
     const keys = editorKeys.filter(key => current ? key.id in current :
-      ["favorites", "multi", layout].includes(key.bank) || (layout === "file" && (key.bank === "modes" || key.slot.startsWith("P2"))));
+      ["favorites", "multi", layout].includes(key.bank) ||
+      (layout === "hybrid" && (key.bank === "modes" || key.slot.startsWith("P2"))) ||
+      (layout === "file" && ["modes", "pages"].includes(key.bank)));
     const rows = Map.groupBy(keys, key => key.group);
     const order = [...rows.values()].sort(([a], [b]) => {
-      const rank = key => key.bank === "multi" ? 2 : key.bank === "favorites" ? 1 : 0;
+      const rank = key => key.bank === "multi" ? 3 : key.bank === "favorites" ? 2 : key.bank === "pages" && key.slot.startsWith("P2") ? 1 : 0;
       return rank(a) - rank(b);
     });
-    pages = order.filter(([key]) => key.bank === "pages").map(([key]) => key.group);
+    pages = order.filter(([key]) => key.bank === "pages" || (hybrid && key.bank === "modes")).map(([key]) => key.group);
     if (!pages.includes(page)) page = pages[0];
+    if (!pages.includes(modeGroup) || modeGroup === "Page 2") modeGroup = pages.find(isPage1);
     const favorites = keys.some(key => key.bank === "favorites");
     $("layout-help").textContent = "Select a shortcut to edit it. " + (otherPage()
       ? "CLAR switches preview pages. On the radio, use F + CLAR." + (favorites ? " Hold F shortcuts are shared." : "")

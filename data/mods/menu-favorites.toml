@@ -31,7 +31,7 @@ modeBadge = "Customizable · 3 defaults included"
 group = "Controls & Shortcuts"
 tips = [
   "Power shortcuts edit the specific menu you bound (for example, 16-01 HF SSB or 16-03 HF CW/FM/DATA), regardless of the current band or mode.",
-  "Menu Favorites 1.7 also offers global A/B/C functions (KEYS), two pages (PAGES) or per-mode functions (MODEKEYS), depending on your build. Idle MULTI adds both dials on any layout. Check discovery, not the build code.",
+  "Menu Favorites 1.9 also offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS), depending on your build. Shift MULTI adds F + turn MULTI on any layout. Check discovery, not the build code.",
 ]
 
 [guide.panel]

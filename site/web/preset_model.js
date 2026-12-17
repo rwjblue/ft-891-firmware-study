@@ -127,21 +127,21 @@ export function layoutConflict(keys) {
 }
 
 // Panel choices, not file validity or permission to write. MAIN 01-10:
-// ft-891-patches fb092942, idle_multi.h im_is_bindable_flist (IDs <= 42).
+// ft-891-patches shift-multi (im_is_bindable_flist, IDs <= 42) and softkey-pages 2.0.
 const adjustable = new Set([2, 3, 8, 9, 10, 11, 12, 14, 15, 17, 30, 32, 33, 36, 37, 38, 39]);
-export function offered(bank, action) {
+export function offered(bank, action, hybrid = false) {
   if (action.buildSpecific) return false;
   switch (bank) {
     case "favorites": return !action.excluded;
-    case "plain":
-    case "modes": return action.type === "function";
+    case "plain": return action.type === "function";
+    case "modes": return hybrid ? (action.type === "function" || action.type === "menu") : action.type === "function";
     case "pages": return true;
     case "multi": return action.type === "menu" ? action.id <= "16-23" : adjustable.has(stock.functions[action.id]);
   }
 }
 
-export function inPicker(destination, action, radio) {
-  if (!action.buildSpecific) return offered(destination.bank, action);
+export function inPicker(destination, action, radio, hybrid = false) {
+  if (!action.buildSpecific) return offered(destination.bank, action, hybrid || Boolean(radio?.hybrid));
   return Boolean(radio?.choicesFor(destination)?.some(row => row.action === action && row.assignable));
 }
 
@@ -149,16 +149,17 @@ export const assigned = configuration => destinations.filter(({ bank, slot }) =>
 
 // A draft can be empty. Never substitute a default or rebuild other banks
 // from what the picker happens to display.
-export function setBinding(preset, destination, key, radio) {
+export function setBinding(preset, destination, key, radio, hybrid = false) {
   if (!destinations.includes(destination)) throw new Error("Unknown destination.");
   const { bank, slot } = destination;
   const configuration = { ...preset.configuration };
   const bindings = { ...configuration[bank] };
+  const isHybrid = hybrid || Boolean(radio?.hybrid) || Boolean(configuration.modes && configuration.pages);
   if (key) {
     const conflict = layoutConflict([...assigned(configuration), destination]);
     if (conflict) throw new Error(conflict);
     const action = byKey.get(key);
-    if (!action || !inPicker(destination, action, radio)) throw new Error(`Unavailable for ${destination.label}.`);
+    if (!action || !inPicker(destination, action, radio, isHybrid)) throw new Error(`Unavailable for ${destination.label}.`);
     bindings[slot] = { type: action.type, id: action.id };
   } else {
     delete bindings[slot];
@@ -168,22 +169,24 @@ export function setBinding(preset, destination, key, radio) {
   return { ...preset, configuration };
 }
 
-export function panelStep({ bank, slot, group }, binding) {
+export function panelStep({ bank, slot, group }, binding, hybrid = false) {
   const action = describe(binding);
   const { type, id, label } = action;
-  if (!offered(bank, action)) return `${id} · ${label}. Outside the stock picker for this key. Check support on your build.`;
+  if (!offered(bank, action, hybrid)) return `${id} · ${label}. Outside the stock picker for this key. Check support on your build.`;
   const highlight = type === "function" ? `Tap F and highlight ${label} in F-LIST.`
     : `Hold F for 2 seconds. Highlight Menu ${id} (${label}) without entering edit mode.`;
   if (bank === "multi") {
+    const mod = slot === "SHIFT" ? "Shift MULTI" : "Idle MULTI";
     const gesture = slot === "SHIFT" ? "Hold F and promptly push MULTI" : "Hold MULTI for about 1 second";
-    return `With Idle MULTI: ${highlight} ${gesture} until the beep. Don’t turn the dial to test it: a turn can save a change immediately.`;
+    return `With ${mod}: ${highlight} ${gesture} until the beep. Don’t turn the dial to test it: a turn can save a change immediately.`;
   }
   if (bank !== "favorites") {
     const letter = slot.at(-1);
     const select = bank === "pages" ? `With Soft-key pages, check for ${slot.slice(0, 2)} on receive. Hold F and tap CLAR to switch if needed. `
-      : bank === "modes" ? `With per-mode keys, select ${group} first. ` : "With global keys: ";
+      : bank === "modes" ? (hybrid ? `With Soft-key pages 2.0, switch to ${group} on Page 1 (press F + CLAR if on P2). ` : `With per-mode keys, select ${group} first. `)
+        : "With global keys: ";
     const gesture = type === "function" ? `Hold ${letter} alone on the highlighted function.`
-      : `Tap ${letter} briefly, check the page and letter in the prompt, then tap ${letter} again while prompted. Check SAVED. Holding the letter could change a Favorite instead.`;
+      : `Tap ${letter} briefly, check the bank and letter in the prompt, then tap ${letter} again while prompted. Check DONE (or SAVED on 1.x). Holding the letter could change a Favorite instead.`;
     return `${select}${highlight} ${gesture}`;
   }
   if (type === "function") {

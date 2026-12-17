@@ -331,13 +331,16 @@ function verifyMenuFavorites(w, layout) {
   check("FK01C,00;", exchange.resources[0]);
   // The shared vector illustrates an older FAV-only build. Walk the actual
   // layout through END before using its unchanged Shift binding exchange.
-  if (layout === "PAGES") {
-    check("FK01C,01;", "FK01C,01,PAGES,03F,02;");
-    check("FK01C,02;", "FK01C,02,MULTI,003,03;");
-    check("FK01C,03;", "FK01C,03,END;");
+  if (layout === "HYBRID") {
+    check("FK01C,01;", "FK01C,01,MODEKEYS,FFF,02;");
+    check("FK01C,02;", "FK01C,02,PAGES,038,03;");
+    check("FK01C,03;", "FK01C,03,MULTI,002,04;");
+    check("FK01C,04;", "FK01C,04,END;");
     check("FK01R,KEYS,B;", "FK01E,RESOURCE;");
-    check("FK01R,MULTI,NORMAL;", "FK01V,MULTI,NORMAL,FUNC:10;");
+    check("FK01R,PAGES,P1A;", "FK01E,SLOT;");
+    check("FK01R,MULTI,NORMAL;", "FK01E,SLOT;");
     check("FK01W,MULTI,SHIFT,FUNC:03;", "FK01V,MULTI,SHIFT,FUNC:03;");
+    check("FK01W,MODEKEYS,CWB,MENU:1603;", "FK01V,MODEKEYS,CWB,MENU:1603;");
     check("FK01A,PAGES,P2B,000;", "FK01A,PAGES,P2B,000,PAGE:MODS,Y,001;");
     check("FK01A,PAGES,P2B,001;", "FK01A,PAGES,P2B,001,TOOL:QTUNE,Y,002;");
     check("FK01A,PAGES,P2B,002;", "FK01A,PAGES,P2B,002,TOOL:SWEEP,Y,003;");
@@ -351,11 +354,11 @@ function verifyMenuFavorites(w, layout) {
     check("FK01C,01;", "FK01C,01,KEYS,007,02;");
     check("FK01C,02;", "FK01C,02,END;");
     check("FK01R,PAGES,P2B;", "FK01E,RESOURCE;");
+    check("FK01R,MODEKEYS,CWB;", "FK01E,RESOURCE;");
     check("FK01R,MULTI,SHIFT;", "FK01E,RESOURCE;");
     check("FK01Q,KEYS,B,MENU:1603;", "FK01Q,KEYS,B,MENU:1603,N;");
     check("FK01W,KEYS,B,FUNC:00;", "FK01V,KEYS,B,FUNC:00;");
   }
-  check("FK01R,MODEKEYS,CWB;", "FK01E,RESOURCE;");
   check("FK01A,FAV,B,000;", "FK01A,FAV,B,000,END;");
   for (const pair of transport) check(...pair);
   check("FK01Q,FAV,B,FUNC:18;", "FK01Q,FAV,B,FUNC:18,N;");
@@ -381,7 +384,8 @@ function verifyMenuFavorites(w, layout) {
   w.wasm_power_cycle(1);
   step(4500);
   check(...exchange.verify);
-  if (layout === "PAGES") {
+  if (layout === "HYBRID") {
+    check("FK01R,MODEKEYS,CWB;", "FK01V,MODEKEYS,CWB,MENU:1603;");
     check("FK01R,PAGES,P2B;", "FK01V,PAGES,P2B,TOOL:QTUNE;");
     check("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,FUNC:03;");
     assert.equal(w.wasm_read_main_ram(1, 0xff9034), 0, "restart must not start Quick Tune");
@@ -458,7 +462,7 @@ async function main() {
     patched.panelBytes
   );
   assert.equal(catQuery(w, 0, "FK01C,00;"), "?;");
-  verifyMenuFavorites(w, "PAGES");
+  verifyMenuFavorites(w, "HYBRID");
   const favorites = await loadSimulatorStack(["key-bus", "menu-favorites"], read);
   const image = await applyPatchJsonStack(extracted.mainBytes, extracted.panelBytes, favorites);
   assert.deepEqual(image.panelBytes, extracted.panelBytes);
@@ -468,11 +472,12 @@ async function main() {
   const noGrid = await applyPatchJsonStack(extracted.mainBytes, extracted.panelBytes, pages);
   assert.deepEqual(noGrid.panelBytes, extracted.panelBytes);
   bootAndVerifySlot(w, mem, 1, "Pages without tools", noGrid.mainBytes, noGrid.panelBytes);
-  assert.equal(catQuery(w, 1, "FK01C,01;"), "FK01C,01,PAGES,03F,02;");
-  assert.equal(catQuery(w, 1, "FK01C,02;"), "FK01C,02,END;");
-  assert.equal(catQuery(w, 1, "FK01A,PAGES,P1A,000;"), "FK01A,PAGES,P1A,000,END;");
-  assert.equal(catQuery(w, 1, "FK01Q,PAGES,P1A,PAGE:MODS;"), "FK01Q,PAGES,P1A,PAGE:MODS,N;");
-  assert.equal(catQuery(w, 1, "FK01W,PAGES,P1A,TOOL:QTUNE;"), "FK01E,VALUE;");
+  assert.equal(catQuery(w, 1, "FK01C,01;"), "FK01C,01,MODEKEYS,FFF,02;");
+  assert.equal(catQuery(w, 1, "FK01C,02;"), "FK01C,02,PAGES,038,03;");
+  assert.equal(catQuery(w, 1, "FK01C,03;"), "FK01C,03,END;");
+  assert.equal(catQuery(w, 1, "FK01A,MODEKEYS,SSBA,000;"), "FK01A,MODEKEYS,SSBA,000,END;");
+  assert.equal(catQuery(w, 1, "FK01Q,MODEKEYS,SSBA,PAGE:MODS;"), "FK01Q,MODEKEYS,SSBA,PAGE:MODS,N;");
+  assert.equal(catQuery(w, 1, "FK01W,PAGES,P2A,TOOL:QTUNE;"), "FK01E,VALUE;");
   await verifyMods(w, mem, extracted, read);
   await verifyHolds(w, mem, extracted, read);
 }

@@ -24,18 +24,21 @@ exchange in simulation. No radio connection is needed to try the files.
 ## Edit a layout in the browser
 
 Open [Button presets](https://ft891.n1rwj.com/presets.html) with or without a
-radio. The offline grid starts empty with the Recommended two-page layout.
-Choose **Standard** for one set of A/B/C keys or **By operating mode** for
-automatic switching. Hold F shortcuts are shared across pages and modes.
+radio. The offline grid starts empty with the Recommended hybrid layout
+(**Per-mode + Page 2**, 15 slots: separate SSB, CW, DATA/RTTY and FM/AM Page 1
+banks plus a universal Page 2). Choose **Two global pages · 1.x** for the older
+6-slot layout, **By operating mode · 891flash** for community `modekeys`, or
+**Standard** for one set of A/B/C keys. Hold F shortcuts are shared across pages and modes.
 For the dial, the editor offers **F + turn MULTI** only. Plain MULTI depends
 on having no other function selected, a state that’s hard to reach. If an
 older preset includes `multi.NORMAL`, it stays in the JSON but the editor
 won’t read or change that shortcut on the radio.
 
-On the illustrated panel, press **CLAR** to switch between **Page 1** and
-**Page 2**. The LCD highlights the page you’re editing, not the radio’s live
-page. Press **F** for shared Favorites and **F** again to return to that page.
-On the physical radio, the page switch is **F + CLAR**.
+On the illustrated panel, press **CLAR** to switch between **Page 1** (your
+selected mode bank in hybrid layout) and **Page 2**. The LCD highlights the page
+you’re editing, not the radio’s live page. Press **F** for shared Favorites and
+**F** again to return to that page. On the physical radio, the page switch is
+**F + CLAR**.
 
 Hover over a cell to see its button on the illustrated panel, or hover over
 a panel button to highlight its cell on the current page or mode. Select
@@ -98,13 +101,15 @@ Screenshots with simulated USB: [Recommended layout](presets/grid.webp),
 
 The stock picker follows these panel choices, not a particular installed build:
 
-- [Favorites and global or per-mode keys](https://github.com/rwjblue/ft-891-patches/blob/fb092942d76a5a899b2f7d1986802759510d4e0c/patches/menu-favorites/README.md):
-  Favorites take any Menu row or one of 39 functions. Global and per-mode
-  A/B/C take all 43 F-LIST functions, not Menu items.
-- [Two pages](https://github.com/rwjblue/ft-891-patches/blob/fb092942d76a5a899b2f7d1986802759510d4e0c/patches/softkey-pages/README.md):
-  each key can take any Menu row or F-LIST function. Don't combine conflicting
-  page and per-mode mods to try to make a hybrid.
-- [Idle MULTI](https://github.com/rwjblue/ft-891-patches/blob/fb092942d76a5a899b2f7d1986802759510d4e0c/patches/idle-multi/idle_multi.h):
+- [Favorites and global or community per-mode keys](https://github.com/rwjblue/ft-891-patches/blob/main/patches/menu-favorites/README.md):
+  Favorites take any Menu row or one of 39 functions. Global and community
+  `modekeys` 1.0 A/B/C take all 43 F-LIST functions, not Menu items.
+- [Hybrid Soft-key pages 2.0 (and legacy 1.x)](https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/README.md):
+  each key (all 12 per-mode Page 1 slots and 3 universal Page 2 slots in 2.0,
+  or 6 global page slots in 1.x) can take any Menu row, F-LIST function, or
+  eligible MODS shortcut. Soft-key pages 2.0 conflicts with community
+  `modekeys`; do not install both together.
+- [Shift MULTI](https://github.com/rwjblue/ft-891-patches/blob/main/patches/shift-multi/README.md):
   F + turn takes one of 17 adjustable functions
   or an editable Menu row (01-01 through 16-23). Binding doesn't turn the
   dial. A later turn can change and save a setting immediately.
@@ -133,18 +138,22 @@ records. For MAIN 01-10, the editor interprets these sources:
 - [Shared stock keys](studies/key-softkey.md) are A/B/C function IDs only.
   C’s neighboring byte isn’t a key. These may reflect a page or mode, not a
   separate global layout. They’re never spliced into another set.
-- [Page snapshots and overrides](https://github.com/rwjblue/ft-891-patches/blob/ea7e5314df7758d93a2ef568225a059e664f3b69/patches/softkey-pages/README.md)
-  stay distinct. A page switch saves F-LIST keys, so subsequent edits may
-  be missing. An invalid selector or function invalidates the snapshot bank.
-  Separate Menu and MODS overrides can survive without it. A suspect override
-  omits that slot rather than exposing a hidden function. A known tool ID
-  doesn’t prove the tool is present or assignable. Quick Tune and SWR Sweep
-  can transmit when used later.
-- [Per-mode snapshots](https://github.com/rwjblue/891flash/blob/977e5398ef8e97736430d80d1122eb4036328c5a/patch-src/modekeys/README.md)
+- [Hybrid soft keys (`0x5BA0`–`0x5BEF`)](https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/README.md)
+  store all 15 Soft-key pages 2.0 slots (12 per-mode Page 1 slots plus 3
+  universal Page 2 slots) and their Menu/MODS overrides in one owner, so
+  checking per-mode and Page 2 rows together from a 2.0 backup is valid.
+- [Legacy 1.x page snapshots and overrides (`0x5807` / `0x5B80`)](https://github.com/rwjblue/ft-891-patches/blob/ea7e5314df7758d93a2ef568225a059e664f3b69/patches/softkey-pages/README.md)
+  stay distinct from community per-mode snapshots. A page switch saves F-LIST
+  keys, so subsequent edits may be missing. An invalid selector or function
+  invalidates the snapshot bank. Separate Menu and MODS overrides can survive
+  without it. A suspect override omits that slot rather than exposing a hidden
+  function. A known tool ID doesn’t prove the tool is present or assignable.
+  Quick Tune and SWR Sweep can transmit when used later.
+- [Community per-mode snapshots (`0x5600`)](https://github.com/rwjblue/891flash/blob/977e5398ef8e97736430d80d1122eb4036328c5a/patch-src/modekeys/README.md)
   can lag panel changes until you leave the mode group. A bad triple omits
   that group. No current mode or installed mod is inferred.
 - [Favorites](https://github.com/rwjblue/ft-891-patches/blob/ea7e5314df7758d93a2ef568225a059e664f3b69/patches/menu-favorites/README.md)
-  and [Idle MULTI](https://github.com/rwjblue/ft-891-patches/blob/ea7e5314df7758d93a2ef568225a059e664f3b69/patches/idle-multi/README.md)
+  and [Shift MULTI](https://github.com/rwjblue/ft-891-patches/blob/main/patches/shift-multi/README.md)
   each need a complete, valid set. Missing or damaged records don’t supply
   defaults. A damaged value that still names a legal shortcut can’t be detected.
 
@@ -156,8 +165,8 @@ This [read-only check](configuration-protocol.md#discover-a-destination)
 asks about just that key. Choose **MODS** to open the grid or a
 **tool** for a direct shortcut. Only recognized, assignable entries appear. No USB choices doesn’t mean the panel grid
 is empty. In the [web bundle](../data/patches-web.toml), choose Menu Favorites
-1.7, Two-Page Soft Keys 1.3 and at least one grid tool for dynamic choices.
-Only P1 and P2 keys offer them. Profiles appears on the grid but can't be
+1.9, Hybrid Soft-Key Pages 2.0 and at least one grid tool for dynamic choices
+across all 12 per-mode Page 1 slots and 3 universal Page 2 slots. Profiles appears on the grid but can't be
 assigned directly. [Other layouts and the MULTI dials](configuration-protocol.md)
 use their own choices. Check each connection, not the build code.
 

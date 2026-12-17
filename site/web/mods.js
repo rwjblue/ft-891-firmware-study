@@ -1265,7 +1265,7 @@ function initModsPage() {
     if (sheet.modIds.includes("mode-select")) {
       quickSteps.push([
         "Choose USB or LSB in MODE SELECT",
-        "Hold BAND and choose SSB. Use the VFO dial or MULTI. From AUTO turn left for LSB or right for USB. Click MULTI or wait at each step. This sets the sideband for both VFOs on all bands.",
+        "Hold BAND and choose SSB. Use the VFO dial or MULTI. From AUTO turn left for LSB or right for USB. Click MULTI or wait at each step. Saves per band and VFO and restores Menu 11-07 to AUTO.",
       ]);
     }
     if (sheet.modIds.includes("menu-favorites")) {
@@ -1276,8 +1276,8 @@ function initModsPage() {
     }
     if (sheet.modIds.includes("softkey-pages")) {
       quickSteps.push([
-        "Flip between two pages of soft keys",
-        "Hold [F] + tap [CLAR] to toggle [A]/[B]/[C] between P1 and P2 (six shortcuts total). Plain [CLAR] stays RIT/XIT.",
+        "Use per-mode Page 1 and universal Page 2 soft keys",
+        "Change modes (SSB, CW, DATA, FM/AM) for per-mode [A]/[B]/[C] keys on P1, or hold [F] + tap [CLAR] to flip to universal P2 (15 plain shortcuts total). Plain [CLAR] stays RIT/XIT.",
       ]);
     } else if (sheet.modIds.includes("modekeys")) {
       quickSteps.push([
@@ -1285,10 +1285,10 @@ function initModsPage() {
         "Switch between SSB, CW, DATA, and FM — each mode remembers its own [A]/[B]/[C] assignments automatically.",
       ]);
     }
-    if (sheet.modIds.includes("bandupdown") || sheet.modIds.includes("idle-multi")) {
+    if (sheet.modIds.includes("bandupdown") || sheet.modIds.includes("shift-multi")) {
       quickSteps.push([
-        "One-hand band stepping & MULTI shortcuts",
-        "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT). Turn idle MULTI for filter WIDTH, or hold [F] + turn MULTI for TX power.",
+        "One-hand band stepping & Shift MULTI",
+        "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT). Hold [F] + turn MULTI on RX for TX power or your assigned setting (plain MULTI stays stock).",
       ]);
     }
     if (sheet.modIds.includes("profiles") || sheet.modIds.includes("quick-tune")) {
