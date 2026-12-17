@@ -48,13 +48,35 @@ layouts. Downloads use the local date and preset name, for example
 `2026-12-16-quick-access-to-cw-power.json`. The name inside the file stays
 as entered. Export before clearing browser storage.
 
+### Read Menu settings
+
+Open [Menu settings](https://ft891.n1rwj.com/presets.html#menu-settings) on the
+Presets page. Search by menu number, panel label or meaning (try `16-03`,
+`keyer` or `CW power`). Looking up a row works offline and never sends a
+command. A menu shortcut opens a setting on the front panel; it doesn't
+capture or change the value shown here.
+
+Stock and modified FT-891s can connect in browsers with Web Serial and Web
+Locks. Use the Enhanced USB CAT port in idle receive with Auto Information
+and TX Watch off. The editor does not change these settings for you. Choose
+**Read setting** to read just that row. Only the menu reads verified in the
+stock MAIN 01-10 simulator are enabled. Other rows are reference only,
+including CAT setup, calibration and reset. An unexpected reply means the
+value is unavailable; nothing is guessed or written. Disconnect clears all
+live values. The page doesn't save, upload or export them.
+
 ### Edit the assignments on your radio
 
+Button reads and writes require compatible modified firmware with FK v1.
+If the radio doesn't report a compatible button layout, you can still edit
+your preset offline without changing the radio or losing access to verified
+Menu reads.
 1. Choose **Connect over USB**, follow the receive-only precautions and
-   **Connect & read**. Only reported assignments appear. With an existing
-   preset, choose to compare it, start from the radio, or cancel. Comparing
-   fills omitted cells from the radio. An unsupported target blocks the
-   comparison rather than silently dropping assignments.
+   choose **Connect**. Only reported assignments appear on a compatible
+   build. With an existing preset, choose to compare it, start from the
+   radio, or cancel. Comparing fills omitted cells from the radio. An
+   unsupported target blocks comparison rather than silently dropping
+   assignments.
 2. **Export JSON** before editing if you want a copy of the shortcuts. This
    is not a full FRAM backup. An unfamiliar value is locked and prevents
    a complete export; you can still edit other keys.
@@ -128,7 +150,7 @@ records. For MAIN 01-10, the editor interprets these sources:
 
 ### Choose a MODS shortcut
 
-After **Connect & read**, select an available key and choose **Browse MODS…**
+After connecting to a compatible modified radio, select an available key and choose **Browse MODS…**
 from **All categories**. Once loaded, the shortcuts appear under **MODS**.
 This [read-only check](configuration-protocol.md#discover-a-destination)
 asks about just that key. Choose **MODS** to open the grid or a

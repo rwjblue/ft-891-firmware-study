@@ -72,7 +72,7 @@ export const apps = [
     "sfl_zip", "supersession", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
   ["decoder", "decoder", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "radio_lock",
     "supersession", "version_report"]],
-  ["presets", "presets", ["fram_backup", "sha256", "preset_backup", "preset_cat", "preset_data", "preset_radio", "preset_json", "preset_model", "preset_grid", "preset_panel", "preset_search", "radio_lock"]],
+  ["presets", "presets", ["fram_backup", "sha256", "preset_backup", "preset_cat", "preset_data", "preset_radio", "preset_json", "preset_menu_registry", "preset_model", "preset_grid", "preset_panel", "preset_search", "radio_lock"]],
 ] as const;
 
 await init();

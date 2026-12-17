@@ -5,6 +5,8 @@ import { bindingFor, copyConfiguration, labelFor, PresetRadio } from "./preset_r
 import { VersionError } from "./preset_json.js";
 import { assigned, editorKeys, keyOf, panelStep, readPreset, serializePreset, setBinding } from "./preset_model.js";
 import { actionText, setupGrid } from "./preset_grid.js";
+import { menuRegistry } from "./preset_menu_registry.js";
+import { searchActions } from "./preset_search.js";
 
 const $ = id => document.getElementById(id);
 const name = $("preset-name");
@@ -13,7 +15,7 @@ const fileInput = $("preset-file");
 const layout = $("layout-group");
 const prefix = "ft891-button-preset-v1:";
 let draft, draftState, radio, current, plan;
-let busy = false;
+let busy = false, connected = false;
 const bindingAt = ({ bank, slot }) => draft.configuration[bank]?.[slot];
 const original = key => current && bindingFor(key.id, current[key.id]);
 function previous(key) {
@@ -370,22 +372,91 @@ const compare = $("compare-dialog");
 const picker = $("shortcut-picker");
 const supported = Boolean(navigator.serial && navigator.locks);
 const blank = name => ({ protocolVersion: 1, radio: "FT-891", name, configuration: {} });
+const menuFilter = $("menu-filter");
+const menuResults = $("menu-results");
+const menuStatus = $("menu-status");
+const verifiedMenuRead = row => row.status === "read-candidate" && Boolean(row.read);
+const menuActions = Object.values(menuRegistry).map(row => ({ ...row, type: "menu" }))
+  .sort((a, b) => Number(verifiedMenuRead(b)) - Number(verifiedMenuRead(a)));
+const menuValues = new Map();
+const visibleMenuReads = new Map();
+
+function refreshMenuReads() {
+  for (const [id, { button, value }] of visibleMenuReads) {
+    button.disabled = !connected || busy;
+    const read = menuValues.get(id);
+    const unit = menuRegistry[id].value.unit;
+    value.textContent = read === undefined ? (connected ? "Not read" : "Connect to read")
+      : read === null ? "Unavailable" : `Last read: ${read}${unit ? ` ${unit}` : ""}`;
+  }
+}
+
+function renderMenus() {
+  const results = searchActions(menuActions, menuFilter.value);
+  $("menu-count").textContent = `${results.length} ${results.length === 1 ? "match" : "matches"}`;
+  menuResults.replaceChildren();
+  visibleMenuReads.clear();
+  for (const row of results) {
+    const item = element("li", "");
+    item.dataset.menuId = row.id;
+    const head = element("div", "");
+    head.className = "preset-row spread";
+    head.append(element("strong", `${row.id} · ${row.label}`));
+    const detail = element("p", row.description);
+    const value = element("p", "");
+    value.className = "small";
+    if (verifiedMenuRead(row)) {
+      const button = element("button", "Read setting");
+      button.type = "button";
+      button.className = "btn btn-secondary";
+      value.id = `menu-value-${row.id}`;
+      button.setAttribute("aria-label", `Read Menu ${row.id}: ${row.label}`);
+      button.setAttribute("aria-describedby", value.id);
+      button.addEventListener("click", () => {
+        if (!connected || busy) return;
+        radio.invalidate();
+        menuValues.delete(row.id);
+        run(`Reading Menu ${row.id}…`, async () => {
+          const read = await radio.cat.readMenu(row.id);
+          menuValues.set(row.id, read);
+          return read === null ? `Menu ${row.id} unavailable. No writes sent.` : `Read Menu ${row.id}. No writes sent.`;
+        }, { statusNode: menuStatus, focusTo: button });
+      });
+      head.append(button);
+      visibleMenuReads.set(row.id, { button, value });
+    } else {
+      value.textContent = row.status === "protected" || row.status === "destructive"
+        ? "Excluded from CAT reads" : "Not available for CAT reads";
+    }
+    item.append(head, detail, value);
+    if (row.note) {
+      const note = element("p", row.note);
+      note.className = "small muted";
+      item.append(note);
+    }
+    menuResults.append(item);
+  }
+  menuResults.scrollTop = 0;
+  refreshMenuReads();
+}
+menuFilter.addEventListener("input", renderMenus);
 
 function refresh() {
-  const connected = Boolean(current);
   const count = changes().length;
   $("connection").textContent = connected ? "USB connected" : "Offline";
-  $("connect-intro").textContent = connected
+  $("connect-intro").textContent = current
     ? Object.keys(current).length + " shortcuts read · Stay in idle receive. Don’t use the radio panel."
-    : supported ? "Start with your radio’s shortcuts or design a preset offline below."
-      : "USB requires Web Serial and Web Locks in a supported browser. You can edit offline.";
-  $("preset-new").hidden = connected;
+    : connected ? "FT-891 connected. No compatible button layout was reported; edit shortcuts offline below."
+      : supported ? "Start with your radio’s shortcuts or design a preset offline below."
+        : "USB requires Web Serial and Web Locks in a supported browser. You can edit offline.";
+  $("preset-new").hidden = Boolean(current);
   $("radio-setup").hidden = connected || !supported;
   $("radio-setup").disabled = busy;
   connect.disabled = $("radio-baud").disabled = !supported || connected || busy;
-  $("usb-controls").hidden = $("radio-connected").hidden = !connected;
+  $("usb-controls").hidden = !connected;
+  $("radio-connected").hidden = $("radio-read").hidden = !current;
   disconnect.disabled = !radio || radio.disconnected;
-  $("radio-read").disabled = busy;
+  $("radio-read").disabled = busy || !current;
   $("preset-editor").inert = busy;
   $("backup-open").disabled = busy;
   $("radio-warning").hidden = !unknown();
@@ -408,6 +479,7 @@ function refresh() {
     }
     apply.textContent = `Write ${count} ${count === 1 ? "shortcut" : "shortcuts"}…`;
   }
+  refreshMenuReads();
 }
 
 function invalidatePreview(reason = "Preset changed. Review again before writing.") {
@@ -417,19 +489,19 @@ function invalidatePreview(reason = "Preset changed. Review again before writing
   refresh();
 }
 
-async function run(progress, action) {
+async function run(progress, action, { statusNode = message, focusTo } = {}) {
   if (busy) return;
   clearImport();
   busy = true;
   plan = null;
-  message.textContent = progress;
+  statusNode.textContent = progress;
   error.textContent = "";
   refresh();
   try {
-    message.textContent = await action();
+    statusNode.textContent = await action();
   } catch (problem) {
     error.textContent = problem.name === "NotFoundError" ? "Port selection cancelled." : problem.message;
-    message.textContent = "";
+    statusNode.textContent = "";
   } finally {
     if (radio.disconnected) {
       const warning = await radio.close();
@@ -438,11 +510,17 @@ async function run(progress, action) {
       picker.close();
       if (unknown()) error.textContent += " Unrecognized shortcuts weren’t copied. This is a partial preset.";
       radio = current = plan = null;
+      if (connected) menuStatus.textContent = "Disconnected. Menu values cleared.";
+      connected = false;
+      menuValues.clear();
       message.textContent = "Disconnected.";
     }
     busy = false;
     render();
-    if (!picker.open && !compare.open) (plan?.changed.length ? $("radio-heading") : error.textContent ? error : message).focus();
+    if (!picker.open && !compare.open) {
+      const result = focusTo?.isConnected && !focusTo.disabled ? focusTo : statusNode;
+      (plan?.changed.length ? $("radio-heading") : error.textContent ? error : result).focus();
+    }
   }
 }
 
@@ -474,6 +552,9 @@ connect.addEventListener("click", () => {
   run("Select the Enhanced USB CAT port…", async () => {
     const snapshot = await radio.connect(Number($("radio-baud").value), editorKeys);
     setOptions(false);
+    connected = true;
+    menuStatus.textContent = "";
+    if (!snapshot) return "Connected. No writes sent.";
     if (draftState !== "Draft") {
       const problem = incompatible(draft, snapshot);
       $("compare-info").textContent = `Open preset: ${draft.name || "Untitled"}. ${problem || "Compare to keep your edits and fill omitted shortcuts from the radio."}`;
@@ -543,5 +624,6 @@ apply.addEventListener("click", () => {
   });
 });
 
+renderMenus();
 showDraft(blank(""), "Draft", "");
 listSaved();

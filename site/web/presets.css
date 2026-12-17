@@ -87,6 +87,15 @@
   padding: 4px;
 }
 #presets #picker-results button { flex: none; text-align: left; scroll-margin-top: 4px; }
+#presets #menu-results {
+  list-style: none;
+  max-height: min(48dvh, 30rem);
+  overflow-y: auto;
+  padding: 4px;
+}
+#menu-results li { display: grid; gap: 6px; background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; }
+#presets #menu-results button { flex: none; scroll-margin-top: 4px; }
+#menu-results strong, #menu-status { color: var(--accent); }
 #picker-results strong { display: block; margin-bottom: 3px; color: var(--accent); }
 #picker-results span { color: var(--muted); }
 #layout-required, #panel-hybrid { color: var(--danger); }
