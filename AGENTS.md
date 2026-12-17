@@ -8,6 +8,11 @@ For new or changed mods, follow [Publishing a mod](docs/publishing-mods.md)
 from the patch source through the live site. A patch merge does not update the
 builder, simulator, manual, cheat sheet or decoder. Check each one that applies.
 
+When explicitly asked to publish merged `ft-891-patches` changes, preview with
+`mise run update-web-patches --dry-run`, then run `mise run update-web-patches`
+to prepare one local batch rather than opening a website PR per patch. Follow
+the guide above for any remaining manual steps.
+
 Follow the [distribution publication contract](docs/build-code-v2.md#distribution-publication-contract)
 when a batch changes normalized firmware inputs, selectable choices, presets or
 preparation semantics. If preparation behavior changes, explicitly update the
@@ -19,9 +24,10 @@ When publishing a distribution, check other open PRs touching
 before landing. Coordinate merge order with competing PRs; do not reserve or
 skip revision numbers.
 
-For a distribution change, update your branch to current `origin/main` and run
-`mise run firmware-distribution --write` to append and review one snapshot for
-the batch. Verify with `mise run firmware-distribution --check-base origin/main`.
+For a distribution change, update your branch to current `origin/main`.
+When preparing the snapshot manually, run `mise run firmware-distribution --write`
+to append and review one snapshot for the batch. Verify with
+`mise run firmware-distribution --check-base origin/main`.
 Keep published snapshots byte-for-byte and do not bump the revision for unchanged
 inputs and rules. Set `distributionRevision` on applicable operator firmware notes
 to the first revision that ships the change. If another publication lands first,

@@ -97,7 +97,8 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | `mise run build-site` | default + setup | No | Build and verify `site/dist` with pinned public notes and writer files. Does not deploy. |
 | `mise run fetch-web-flasher` | default + setup | No | Fetch and verify the [pinned WebSerial files](data/891flash-web.toml) (network on cache miss). |
 | `mise run build-changelog-index` | default + setup | No | Index the study changelog and, when present, the sibling patch changelog for the decoder. |
-| `mise run sync-web-patches` | default | No (needs `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `site/web/patches/` (`--check` verifies no drift). |
+| `mise run sync-web-patches` | default | No (defaults to `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `site/web/patches/` (`--check` verifies no drift). |
+| `mise run update-web-patches` | default + setup, patch H8 tools, GitHub access | No | Prepare or preview an explicit [publication batch](docs/publishing-mods.md#3-update-this-study) from merged patch sources. |
 
 ### Patch building & H8SX differential simulator tasks
 

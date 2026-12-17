@@ -39,7 +39,16 @@ function sha256(bytes: Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-/** Bind the reviewed notes revision to the sorted shasum listing relative to the site root. */
+/** Hash the sorted shasum listing relative to the site root. */
+export function webBundleSha256(webDir = web): string {
+  const digest = createHash("sha256");
+  for (const name of patchFiles(webDir)) {
+    const hash = sha256(readFileSync(join(webDir, "patches", name)));
+    digest.update(`${hash}  patches/${name}\n`);
+  }
+  return digest.digest("hex");
+}
+
 export function publishedRevision(pin = patchesPin, webDir = web): string {
   const text = readText(pin);
   let config: Record<string, unknown>;
@@ -52,12 +61,7 @@ export function publishedRevision(pin = patchesPin, webDir = web): string {
   if (typeof revision !== "string" || !/^[0-9a-f]{40}$/.test(revision)) {
     throw new Error(`${pin}: expected an immutable patches commit`);
   }
-  const digest = createHash("sha256");
-  for (const name of patchFiles(webDir)) {
-    const hash = sha256(readFileSync(join(webDir, "patches", name)));
-    digest.update(`${hash}  patches/${name}\n`);
-  }
-  if (config.bundle_sha256 !== digest.digest("hex")) {
+  if (config.bundle_sha256 !== webBundleSha256(webDir)) {
     throw new Error(`${pin}: web bundle changed; verify with mise run sync-web-patches --check ` +
       "and refresh the patches pin (see docs/build-version-spec.md)");
   }

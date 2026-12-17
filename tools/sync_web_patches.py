@@ -311,12 +311,19 @@ def main(argv: list[str] | None = None) -> int:
         default=WEB_PATCHES_DIR,
         help="Destination directory for bundled public JSONs (default: site/web/patches)",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--check",
         action="store_true",
         help="Fail with nonzero exit code if any bundled patch JSON differs from ft-891-patches",
     )
+    mode.add_argument(
+        "--list", action="store_true", help="Print the configured patch IDs"
+    )
     args = parser.parse_args(argv)
+    if args.list:
+        print("\n".join(BUNDLED_PATCH_IDS))
+        return 0
 
     patches_dir = args.patches_dir.resolve()
     if not patches_dir.is_dir():

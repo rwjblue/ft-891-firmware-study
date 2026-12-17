@@ -1,8 +1,9 @@
 # Publishing a mod
 
-A patch merge changes the source. A separate change to this study publishes it on
-[ft891.n1rwj.com](https://ft891.n1rwj.com/). Keep the tracking issue open until
-the deployed site works. A website change is not approval to test on a radio.
+A patch merge changes the source. Merged updates wait for an explicitly
+requested study batch to publish them on [ft891.n1rwj.com](https://ft891.n1rwj.com/).
+There is no automatic study PR per patch merge. Keep the tracking issue open
+until the deployed site works. A website change is not approval to test on a radio.
 
 ## 1. Land the patch first
 
@@ -34,23 +35,53 @@ the deployed site works. A website change is not approval to test on a radio.
 
 ## 3. Update this study
 
-1. Follow [publishing patch notes with a bundle](build-version-spec.md#publishing-patch-notes-with-a-bundle)
-   for the source and notes pins, SHA-256s, evidence, sync and reproducibility check.
-   For a new bundled file update the sync list, site inventory and independent test
-   expectations. Never publish stock bytes, private traces or image-backed patches.
-2. Edit the matching file in [data/mods](../data/mods). Run `mise run build-mod-guides`.
+1. From a clean study branch based on current `origin/main`, run `mise run setup`
+   and make sure `gh` can query the study's open PRs. The batch needs network
+   access and the public patch compiler's mise H8 environment; it needs no local
+   patch clone, vendor firmware or radio. Preview, then explicitly prepare:
+
+   ```sh
+   mise run update-web-patches --dry-run
+   mise run update-web-patches
+   ```
+
+   Each invocation fetches merged `rwjblue/ft-891-patches` main. Use
+   `--rev <sha>` on both commands to hold the previewed full SHA (or an
+   unambiguous short SHA) or to stop at an earlier merged commit after the
+   current pin. It validates the configured bundle, evidence, catalog and
+   automatic pins, coupled source/notes pins and the decoder index in temporary
+   checkouts before applying an unstaged diff. It never stages, commits, pushes,
+   opens a PR or deploys. A validation failure leaves the checkout untouched;
+   rerunning the same prepared batch leaves it as-is.
+
+   Review changes since the old pin, including both [source and notes](build-version-spec.md#publishing-patch-notes-with-a-bundle).
+   New patches are not enrolled automatically. If a note names an unknown ID or
+   an intended patch needs integration, prepare and commit the catalog, guide,
+   sync-list, site-inventory and independent test changes that apply, then rerun.
+   Don't hand-edit generated outputs to work around validation. Never publish
+   stock bytes, private traces or image-backed patches.
+2. Review or edit the matching file in [data/mods](../data/mods). Run `mise run build-mod-guides`.
    Check the card, dialog, panel gestures, stock/patched LCDs, printable and text
    cheat sheets and downloaded PDF. Look for stale shortcuts in the simulator’s
    inspector, demos, missions, button guide and bench instructions too. If
    featured Recommended behaviors or simulator controls changed, refresh
    `site/web/demo-walkthrough.{mp4,webm}` and `site/web/walkthrough.js` (see
    [Recording the walkthrough video](../CONTRIBUTING.md#recording-the-walkthrough-video)).
-3. Add a [site changelog entry](../CONTRIBUTING.md#changelog). Avoid duplicating
-   operator notes already coming from the patches checkout in the decoder.
-4. Record and review any [firmware distribution change](build-code-v2.md#record-a-firmware-distribution)
-   with `mise run firmware-distribution --write`. Set `distributionRevision`
-   on the study's operator firmware note to the first revision that ships the
-   change. A docs-only change does not consume a revision.
+3. Add a [site changelog entry](../CONTRIBUTING.md#changelog) when applicable.
+   Link to upstream notes instead of duplicating them in the decoder. Review
+   Recommended, historical presets and the preset action registry separately;
+   the batch does not write notes, guides or presets.
+4. Review the [firmware distribution change](build-code-v2.md#record-a-firmware-distribution).
+   The batch checks open PRs touching distribution history before appending at
+   most one revision, and verifies against fresh study `origin/main`. A query
+   failure or competing publication stops allocation. If another PR publishes
+   first, coordinate, update from `origin/main`, discard only your unpublished
+   generated batch outputs and regenerate. If you edit firmware inputs after
+   preparation, follow the distribution contract to regenerate the unpublished
+   snapshot and verify with `mise run firmware-distribution --check-base origin/main`.
+   Set `distributionRevision` on the applicable study operator note to the
+   first revision that ships the change and recheck other open publication PRs
+   before landing. Unchanged firmware inputs do not consume a revision.
 5. Run `mise run check`, then the [full build and browser pass](../tests/site.md).
    Exercise the real WASM path with private fixtures locally, never on the public
    site. Check menu selection, exits, mixed stacks and absence of unselected tools.
