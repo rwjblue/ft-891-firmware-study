@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Inventory all 159 FT-891 menu rows for presets and decode four stock MAIN 01-10 CAT reads into typed values without providing write commands."

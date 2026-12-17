@@ -1,0 +1,26 @@
+# No overlays or persisted FRAM. These are virtual factory settings, not a radio capture.
+name = "Stock FT-891 preset menu CAT reads"
+
+[[step]]
+action = "boot"
+timeout_ms = 4500
+
+[[step]]
+action = "assert_cat"
+cmd = "EX0401;"
+equals = "EX04013;"
+
+[[step]]
+action = "assert_cat"
+cmd = "EX0707;"
+equals = "EX07070;"
+
+[[step]]
+action = "assert_cat"
+cmd = "EX1107;"
+equals = "EX11072;"
+
+[[step]]
+action = "assert_cat"
+cmd = "EX1603;"
+equals = "EX1603050;"
