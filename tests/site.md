@@ -112,8 +112,14 @@ Menu settings must remain searchable without Web Serial. On stock and modified
 peers, a verified **Read setting** sends only the explicit query after the
 receive checks. Searching, opening the page, connecting and disconnecting
 must not issue a menu query. Check that a wrong reply never displays a value
-and that disconnect clears previously read values. Run the fixture in both
-light and dark modes for each API state.
+and that disconnect clears previously read values. The v2 CAT session
+shows a Menu-only before/after diff for changed values and explicitly leaves
+buttons alone in mixed files. Confirm that editing or disconnect invalidates
+review, that only explicitly confirmed changes send Sets, that matching rows
+are skipped, and that read-back is independent of the Set. The Node transport
+tests also inject conflicts, late and malformed replies, missing power-variant
+information, timeouts and disconnects on the same Web Serial path.
+Run the browser fixture in both light and dark modes for each API state.
 
 The [route fixture](site_browser.js) checks layout at 1280, 390 and 320 px, compares requests to the document’s entry and import map, and tests local catalog reads against the index and served patches. MIME probes use HEAD, separately from the page’s own requests. Check the explicit nine- and ten-mod links independently from the Recommended button and the historical Simulator preset. `0CC-000QW3` includes Live Power MULTI, not Fine Quick Dial.
 

@@ -18,10 +18,11 @@ function peer(t: TestContext, timeout = 1200) {
   const keys: Record<string, string> = { "FAV,A": "MENU:0401", "FAV,B": exchange.before[1].split(",")[3].slice(0, -1), "FAV,C": "MENU:1107" };
   const commands: string[] = [];
   const failures: Error[] = [];
-  const queries: Record<string, string> = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;",
-    "EX0401;": "EX04013;", "EX0707;": "EX07070;", "EX1107;": "EX11072;", "EX1603;": "EX1603050;" };
+  const queries: Record<string, string> = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;", "TS;": "TS0;", "BY;": "BY00;" };
+  const menu: Record<string, string> = { "04-01": "3", "07-07": "0", "11-07": "2", "16-03": "050" };
   const state = {
-    opens: 0, closes: 0, choices: 0, resources: [...exchange.resources],
+    opens: 0, closes: 0, choices: 0, resources: [...exchange.resources], menu, jumper: "JP08910018FFE7;",
+    storeMenu: (_id: string) => true,
     reply: (command: string, reply: string): string | null => reply,
     send: (text: string) => controller.enqueue(new TextEncoder().encode(text)),
     choose: async () => port,
@@ -37,6 +38,14 @@ function peer(t: TestContext, timeout = 1200) {
       const command = new TextDecoder().decode(bytes);
       commands.push(command);
       let reply = queries[command];
+      if (command === "JP0891;") reply = state.jumper;
+      const ex = /^EX(\d{2})(\d{2})([^;]*);$/.exec(command);
+      if (ex) {
+        const id = `${ex[1]}-${ex[2]}`;
+        assert(id in menu, `Unexpected Menu ${id}`);
+        if (ex[3] && state.storeMenu(id)) menu[id] = ex[3];
+        reply = ex[3] ? "" : `EX${ex[1]}${ex[2]}${menu[id]};`;
+      }
       const [op, resource, slot, value] = command.slice(0, -1).split(",");
       const id = `${resource},${slot}`;
       if (op === "FK01C") reply = state.resources[Number(resource)] ?? "";
@@ -60,8 +69,9 @@ function peer(t: TestContext, timeout = 1200) {
     },
   });
   const original = Object.getOwnPropertyDescriptor(globalThis, "navigator")!;
+  const serial = { requestPort() { state.choices++; return state.choose(); } };
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
-    serial: { requestPort() { state.choices++; return state.choose(); } },
+    serial: serial,
     locks: { async request(key: string, options: object, acquire: (lock: object | null) => Promise<void>) {
       assert.equal(key, "ft891-flash-uncertain-write");
       assert.deepEqual(options, { ifAvailable: true });
@@ -278,8 +288,8 @@ test("verified menu reads run one exact query without FK on both stock and modif
     if (stock) await radio.cat.connect(4800);
     else assert(await radio.connect(4800));
     const start = commands.length;
-    for (const id of ["05-06", "05-17", "17-01", "18-01", "XX-YY", "16-03;TX1"]) {
-      await assert.rejects(radio.cat.readMenu(id), /not verified|Invalid menu/);
+    for (const id of ["05-06", "05-07", "05-08", "05-17", "17-01", "18-01", "18-02", "18-03", "XX-YY", "16-03;TX1"]) {
+      await assert.rejects(radio.cat.readMenu(id), /not available|Invalid menu/);
     }
     assert.equal(commands.length, start);
     assert.equal(await radio.cat.readMenu("04-01"), "ELEKEY-B");
@@ -316,6 +326,226 @@ test("a menu read shares the FK session lock and is interrupted by USB disconnec
   assert.equal(failures.length, 1);
   assert(!locked());
   assert.deepEqual(commands.slice(start), ["AI;", "TX;", "EX1603;"]);
+});
+
+const menuPreset = { ...sample, $schema: "https://ft891.n1rwj.com/schemas/ft-891-preset-v2.json", protocolVersion: 2,
+  configuration: { buttons: sample.configuration, menuSettings: { "11-07": "USB", "16-03": 10, "04-01": "BUG", "07-07": "USB" } } };
+const menuGuards = ["ID;", "AI;", "TS;", "BY;", "TX;"];
+const menuSets = (commands: string[]) => commands.filter(command => /^EX\d{4}[^;]+;$/.test(command));
+const onlyMenu = (id: string, value: string | number) => ({ ...menuPreset, configuration: { menuSettings: { [id]: value } } });
+
+test("Menu apply uses the production Web Serial path: review, exact confirmation, multi-row diff and no-op", async t => {
+  const { radio, state, commands } = peer(t);
+  await radio.connect(4800, []);
+  const reviewStart = commands.length;
+  const declined = await radio.reviewMenus(menuPreset);
+  assert.deepEqual(commands.slice(reviewStart), [...menuGuards, "EX0401;", "EX0707;", "EX1107;", "EX1603;", ...menuGuards]);
+  assert.deepEqual(declined.current, { "04-01": "ELEKEY-B", "07-07": "USB", "11-07": "AUTO", "16-03": 50 });
+  assert.deepEqual(declined.changed, ["04-01", "11-07", "16-03"]);
+  assert.deepEqual(declined.buttons, ["F+B"]);
+  assert.deepEqual(menuSets(commands), []);
+  const beforeDecline = commands.length;
+  assert.match(await radio.applyMenus(declined, () => menuPreset, () => false), /Cancelled.*Untouched: 04-01.*Button assignments left untouched: F\+B/);
+  assert.equal(commands.length, beforeDecline);
+  await assert.rejects(radio.applyMenus(declined, () => assert.fail(), () => assert.fail()), /Review/);
+  const plan = await radio.reviewMenus(menuPreset);
+  await assert.rejects(radio.applyMenus({ ...plan }, () => assert.fail(), () => assert.fail()), /Review/);
+  const applying = radio.applyMenus(plan, () => menuPreset, (prompt: string) => {
+    for (const text of ["04-01 · CW keyer type: ELEKEY-B → BUG", "11-07 · SSB BFO: AUTO → USB", "50 W → 10 W", "Button assignments will be left untouched."]) {
+      assert(prompt.includes(text), prompt);
+    }
+    assert(!prompt.includes("07-07"));
+    return true;
+  });
+  await assert.rejects(radio.cat.readMenu("16-03"), /in progress/);
+  assert.match(await applying, /Verified: 04-01.*11-07.*16-03.*Uncertain: none.*Untouched: 07-07.*Button assignments left untouched: F\+B/);
+  const expected = ["EX04011;", "EX11070;", "EX1603010;"];
+  assert.deepEqual(menuSets(commands), expected);
+  assert.deepEqual(state.menu, { "04-01": "1", "07-07": "0", "11-07": "0", "16-03": "010" });
+  for (const set of expected) {
+    const start = commands.indexOf(set);
+    const read = set.slice(0, 6) + ";";
+    assert.deepEqual(commands.slice(start + 1, start + 10), [...menuGuards, read, "ID;", read, "ID;"]);
+  }
+  const match = await radio.reviewMenus(menuPreset);
+  assert.deepEqual(match.changed, []);
+  const beforeNoOp = commands.length;
+  assert.match(await radio.applyMenus(match, () => menuPreset, () => assert.fail()), /Already matches.*No writes sent/);
+  assert.equal(commands.length, beforeNoOp);
+  assert(!commands.some(cmd => /^(FK|JP|VER)/.test(cmd)));
+});
+
+test("Menu diff and confirmation use semantic values for indexed and signed CAT settings", async t => {
+  const { radio, state, commands } = peer(t);
+  state.menu["04-04"] = "240";
+  state.menu["08-03"] = "+0200";
+  await radio.connect(4800, []);
+  const preset = { ...menuPreset, configuration: { menuSettings: { "04-04": 270, "08-03": -1500 } } };
+  const plan = await radio.reviewMenus(preset);
+  assert.deepEqual(plan.current, { "04-04": 240, "08-03": 200 });
+  assert.deepEqual(plan.changed, ["04-04", "08-03"]);
+  assert.deepEqual(menuSets(commands), []);
+  const result = await radio.applyMenus(plan, () => preset, (prompt: string) => {
+    assert.match(prompt, /240 s → 270 s/);
+    assert.match(prompt, /200 Hz → -1500 Hz/);
+    return true;
+  });
+  assert.match(result, /Verified: 04-04.*08-03.*Uncertain: none/);
+  assert.deepEqual(menuSets(commands), ["EX0404241;", "EX0803-1500;"]);
+  assert.deepEqual((await radio.reviewMenus(preset)).current, preset.configuration.menuSettings);
+});
+
+test("Menu review validates the entire v2 preset and blocks all excluded or unvalidated Sets at the serial boundary", async t => {
+  const { radio, commands } = peer(t);
+  await radio.connect(4800, []);
+  const start = commands.length;
+  for (const configuration of [
+    { ...menuPreset.configuration, menuSettings: { "11-07": "USB", "16-03": 101 } },
+    { ...menuPreset.configuration, menuSettings: { "11-07": "bad" } },
+    { buttons: { favorites: { B: { type: "function", id: "MOX" } } }, menuSettings: { "11-07": "USB" } },
+    { buttons: sample.configuration },
+  ]) await assert.rejects(radio.reviewMenus({ ...menuPreset, configuration }));
+  for (const id of ["05-06", "05-07", "05-08", "05-17", "17-01", "18-01", "18-02", "18-03", "99-99", "11-07\n"]) {
+    await assert.rejects(radio.reviewMenus(onlyMenu(id, 1)));
+    await assert.rejects(radio.cat.applyMenus({ [id]: 0 }, { [id]: 1 }, () => assert.fail(), () => assert.fail()));
+    await assert.rejects(radio.cat.request(`EX${id.replace("-", "")}1;`));
+  }
+  await assert.rejects(radio.cat.applyMenus({ "11-07": "AUTO" }, { "11-07": "USB;TX1" }, () => assert.fail(), () => assert.fail()));
+  for (const raw of ["EX11070;", "ex11070;", "AI;EX11070;", "JP08910018FFE7;", "JP0891;"]) await assert.rejects(radio.cat.request(raw));
+  assert.deepEqual(commands.slice(start), []);
+});
+
+test("Menu power preflight and confirmation use a fixed verified variant Read only above the common range", async t => {
+  for (const [config, value, limit, id = "16-03"] of [["0018FFE7", 75, 100], ["0000FFFF", 50, 50], ["0008FFF7", 11, 10],
+    ["0010FFEF", 11, 10], ["0000FFFF", 75, 50], ["0018FF00", 11, 0], ["0018ffe7", 11, 0], ["?;", 11, 0],
+    ["0010FFEF", 21, 20, "16-05"], ["0018FFE7", 40, 40, "16-05"]] as const) {
+    await t.test(`${id} ${config} ${value} W`, async t => {
+      const { radio, state, commands } = peer(t);
+      state.jumper = config === "?;" ? config : `JP0891${config};`;
+      state.menu[id] = "005";
+      await radio.connect(4800, []);
+      const preset = onlyMenu(id, value);
+      if (value > limit) {
+        await assert.rejects(radio.reviewMenus(preset), new RegExp(limit ? `Menu ${id}.*${limit} W limit` : `Cannot determine.*${id}`));
+        assert.deepEqual(menuSets(commands), []);
+        assert.equal(commands.filter(cmd => cmd === "JP0891;").length, 1);
+      } else {
+        const plan = await radio.reviewMenus(preset);
+        assert.match(await radio.applyMenus(plan, () => preset, () => true), new RegExp(`Verified: ${id}`));
+        assert.deepEqual(menuSets(commands), [`EX${id.replace("-", "")}${String(value).padStart(3, "0")};`]);
+        assert.equal(commands.filter(cmd => cmd === "JP0891;").length, 2);
+      }
+    });
+  }
+  const { radio, state, commands } = peer(t);
+  await radio.connect(4800, []);
+  const unchanged = await radio.reviewMenus(onlyMenu("16-03", 50));
+  assert.deepEqual(unchanged.changed, []);
+  assert(!commands.includes("JP0891;"));
+  const preset = onlyMenu("16-03", 70);
+  const plan = await radio.reviewMenus(preset);
+  state.jumper = "JP08910000FFFF;"; // A stored value did not identify the variant.
+  await assert.rejects(radio.applyMenus(plan, () => preset, () => true), /50 W limit.*No writes sent/);
+  assert.deepEqual(menuSets(commands), []);
+});
+
+test("Menu review fails closed on identity, AI, transmit, TX Watch, busy and invalid readings", async t => {
+  for (const [query, fault] of [["ID;", "ID0000;"], ["AI;", "AI1;"], ["TS;", "TS1;"], ["TX;", "TX2;"],
+    ["BY;", "BY10;"], ["EX1107;", "EX11073;"], ["EX1107;", "EX07072;"], ["EX1107;", "EX1107;"], ["EX1107;", "?;"]]) {
+    await t.test(fault, async t => {
+      const { radio, state, commands, locked } = peer(t);
+      await radio.connect(4800, []);
+      state.reply = (command, reply) => command === query ? fault : reply;
+      await assert.rejects(radio.reviewMenus(menuPreset));
+      assert.equal(commands.at(-1), query);
+      assert.deepEqual(menuSets(commands), []);
+      assert(!locked());
+    });
+  }
+});
+
+test("Menu confirmation rejects a changed baseline including no-op rows, draft, session or receive conditions", async t => {
+  for (const fault of ["conflict", "now matches", "matching row changed", "busy", "AI", "edited", "invalidated", "disconnect", "old session"]) await t.test(fault, async t => {
+    const { radio, state, commands, port } = peer(t);
+    let preset = menuPreset;
+    await radio.connect(4800, []);
+    const plan = await radio.reviewMenus(preset);
+    if (fault === "old session") {
+      await radio.close();
+      await assert.rejects(new PresetRadio(() => {}).applyMenus(plan, () => assert.fail(), () => assert.fail()), /Review/);
+      assert.deepEqual(menuSets(commands), []);
+      return;
+    }
+    if (fault === "conflict" || fault === "now matches") state.menu["11-07"] = fault === "conflict" ? "1" : "0";
+    if (fault === "matching row changed") state.menu["07-07"] = "1";
+    state.reply = (cmd, reply) => {
+      if (cmd === "BY;" && fault === "busy") return "BY10;";
+      if (cmd === "AI;" && fault === "AI") return "AI1;";
+      if (cmd === "EX1107;") {
+        if (fault === "edited") preset = { ...menuPreset, name: "Changed after review" };
+        if (fault === "invalidated") radio.invalidate();
+        if (fault === "disconnect") { port.dispatchEvent(new Event("disconnect")); return null; }
+      }
+      return reply;
+    };
+    await assert.rejects(radio.applyMenus(plan, () => preset, () => true), /Untouched: 04-01.*11-07.*No writes sent/);
+    assert.deepEqual(menuSets(commands), []);
+    assert(!commands.some(cmd => cmd.startsWith("FK")));
+  });
+});
+
+test("Menu transaction stops after a partial batch on rejections, silence without saving, extra bytes, echo, timeout or disconnect", async t => {
+  for (const fault of ["rejection", "echo", "late echo at fence", "late echo at read", "partial bytes", "extra reply", "mismatch", "busy", "timeout", "disconnect", "write error", "next baseline"]) {
+    await t.test(fault, async t => {
+      const { radio, state, commands, port, locked } = peer(t, 300);
+      await radio.connect(4800, []);
+      const plan = await radio.reviewMenus(menuPreset);
+      const first = "EX04011;", second = "EX11070;";
+      let attempted = false, firstRead = true;
+      state.storeMenu = id => id !== "11-07" || !["mismatch", "late echo at read"].includes(fault);
+      state.reply = (cmd, reply) => {
+        if (cmd === first && fault === "next baseline") state.menu["11-07"] = "1";
+        if (cmd === second) {
+          attempted = true;
+          if (fault === "rejection") return "?;";
+          if (fault === "echo") return second;
+          if (fault === "partial bytes") return "E";
+          if (fault === "disconnect") port.dispatchEvent(new Event("disconnect"));
+          if (fault === "write error") throw new Error("USB write failed");
+        }
+        if (attempted && cmd === "ID;" && fault === "late echo at fence") return second;
+        if (attempted && cmd === "BY;" && fault === "busy") return "BY10;";
+        if (attempted && cmd === "EX1107;") {
+          if (fault === "extra reply") return reply + reply;
+          if (fault === "timeout") return null;
+          if (fault === "late echo at read" && firstRead) {
+            firstRead = false;
+            return second; // An apparently exact Read reply cannot also satisfy the second fenced Read.
+          }
+        }
+        return reply;
+      };
+      await assert.rejects(radio.applyMenus(plan, () => menuPreset, () => true), fault === "next baseline"
+        ? /11-07 changed since review.*Verified: 04-01.*Uncertain: none.*Untouched: 07-07.*11-07.*16-03/
+        : /Verified: 04-01.*Uncertain: 11-07.*Untouched: 07-07.*16-03.*No retry or rollback/);
+      assert.deepEqual(menuSets(commands), fault === "next baseline" ? [first] : [first, second]);
+      assert(!locked());
+      if (fault === "late echo at read") assert.deepEqual(commands.slice(-3), ["EX1107;", "ID;", "EX1107;"]);
+      if (["rejection", "echo", "partial bytes", "disconnect", "write error"].includes(fault)) assert.equal(commands.at(-1), second);
+    });
+  }
+});
+
+test("Menu final read detects a later Set disturbing an earlier verified setting", async t => {
+  const { radio, state, commands } = peer(t);
+  await radio.connect(4800, []);
+  const plan = await radio.reviewMenus(menuPreset);
+  state.reply = (cmd, reply) => {
+    if (cmd === "EX1603010;") state.menu["04-01"] = "3";
+    return reply;
+  };
+  await assert.rejects(radio.applyMenus(plan, () => menuPreset, () => true), /04-01 changed during application.*Verified: 11-07.*16-03.*Uncertain: 04-01/);
+  assert.deepEqual(menuSets(commands), ["EX04011;", "EX11070;", "EX1603010;"]);
 });
 
 test("stock and builds without editable FK keys stay connected without enabling shortcut reads or writes", async t => {

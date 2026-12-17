@@ -1,7 +1,8 @@
 import { PresetCat } from "./preset_cat.js";
 import { registry } from "./preset_data.js";
-import { readPreset } from "./preset_file.js";
-import { actions, assigned, destinations, layoutConflict } from "./preset_model.js";
+import { menuSettings, readPreset } from "./preset_file.js";
+import { menuRegistry } from "./preset_menu_registry.js";
+import { actions, assigned, buttonConfiguration, describe, destinations, layoutConflict } from "./preset_model.js";
 
 function wire({ type, id }) {
   if (type === "menu") return `MENU:${id.replace("-", "")}`;
@@ -104,9 +105,25 @@ function report(results) {
   }).join(" ");
 }
 
+export const menuLabel = id => `${id} · ${menuRegistry[id].label}`;
+export const menuValueText = (id, value) => {
+  const unit = menuRegistry[id].value.unit;
+  return unit ? `${value} ${unit}` : String(value);
+};
+
+function menuResult(results, buttons) {
+  const status = ["Verified", "Uncertain", "Untouched"].map(state => {
+    const labels = Object.keys(results).filter(id => results[id] === state).map(menuLabel);
+    return `${state}: ${labels.join("; ") || "none"}.`;
+  }).join(" ");
+  return status + (buttons.length ? ` Button assignments left untouched: ${buttons.join(", ")}.` : "");
+}
+
 export class PresetRadio {
   #listings = new Map();
   #probes = new Map();
+  #menuPlan;
+  #menuOnly = false;
 
   constructor(onFailure, timeoutMs) {
     this.cat = new PresetCat(onFailure, timeoutMs);
@@ -114,8 +131,12 @@ export class PresetRadio {
   }
 
   invalidate() {
-    this.plan = null;
+    this.plan = this.#menuPlan = null;
     this.revision++;
+  }
+
+  get canReviewMenu() {
+    return this.#menuOnly && !this.disconnected;
   }
 
   get disconnected() {
@@ -131,7 +152,7 @@ export class PresetRadio {
 
   run(action) {
     return this.cat.run(() => {
-      this.plan = null;
+      this.plan = this.#menuPlan = null;
       return action();
     });
   }
@@ -151,11 +172,59 @@ export class PresetRadio {
 
   async connect(baudRate, keys = destinations) {
     await this.cat.connect(baudRate);
-    if (!keys.length) return null; // Menu-read-only session, independent of FK support.
+    if (!keys.length) {
+      this.#menuOnly = true; // Portable session, independent of FK support.
+      return null;
+    }
     return this.run(async () => {
       this.available = (await discover(this.cat)).filter(key => keys.includes(key));
       return this.available.length ? this.#snapshot() : null;
     });
+  }
+
+  async reviewMenus(preset) {
+    this.invalidate();
+    const revision = this.revision;
+    if (!this.canReviewMenu) throw new Error("Connect with the portable v2 preset open before reviewing Menu settings.");
+    const source = JSON.stringify(preset);
+    const validated = readPreset(new TextEncoder().encode(source), [2]);
+    const desired = menuSettings(validated);
+    if (!Object.keys(desired).length) throw new Error("Include at least one Menu setting before reviewing.");
+    const buttons = assigned(buttonConfiguration(validated)).map(({ label }) => label);
+    const current = await this.cat.reviewMenus(desired);
+    if (revision !== this.revision || this.disconnected) throw new Error("Preset changed or disconnected. Review again.");
+    const changed = Object.keys(current).filter(id => current[id] !== desired[id]);
+    this.#menuPlan = Object.freeze({ source, current: Object.freeze(current), desired: Object.freeze(desired),
+      changed: Object.freeze(changed), buttons: Object.freeze(buttons) });
+    return this.#menuPlan;
+  }
+
+  async applyMenus(plan, getPreset, confirmChanges) {
+    if (!this.canReviewMenu || !plan || plan !== this.#menuPlan) throw new Error("Review Menu settings again. No writes sent.");
+    this.invalidate(); // A confirmation authorizes at most one attempt.
+    const revision = this.revision;
+    const results = Object.fromEntries(Object.keys(plan.current).map(id => [id, "Untouched"]));
+    const checkSelection = () => {
+      if (revision !== this.revision || !this.canReviewMenu || JSON.stringify(getPreset()) !== plan.source) {
+        throw new Error("Preset changed or disconnected since review.");
+      }
+    };
+    try {
+      checkSelection();
+      if (!plan.changed.length) return `Already matches. No writes sent. ${menuResult(results, plan.buttons)}`;
+      const summary = plan.changed.map(id => `${menuLabel(id)}: ${menuValueText(id, plan.current[id])} → ${menuValueText(id, plan.desired[id])}`).join("\n");
+      if (confirmChanges(`Write only these Menu settings to the radio?\n${summary}\n` +
+          `${plan.buttons.length ? "Button assignments will be left untouched.\n" : ""}There is no automatic retry or rollback.`) !== true) {
+        return `Cancelled. No writes sent. ${menuResult(results, plan.buttons)}`;
+      }
+      checkSelection();
+      await this.cat.applyMenus(plan.current, plan.desired, checkSelection, (id, state) => { results[id] = state; });
+      return `${menuResult(results, plan.buttons)} Read-back verifies stored values now, not persistence.`;
+    } catch (error) {
+      const attempted = Object.values(results).some(state => state !== "Untouched");
+      throw new Error(`${error.message} ${menuResult(results, plan.buttons)} ` +
+        (attempted ? "No retry or rollback. Read the actual settings before doing anything else." : "No writes sent."));
+    }
   }
 
   async read() {

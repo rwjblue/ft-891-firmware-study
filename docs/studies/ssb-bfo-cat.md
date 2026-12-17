@@ -49,14 +49,49 @@ when the private fixture is available, not in the offline default checks.
 
 ## Preset-editor handoff
 
-For PE-1 and PE-5, `11-07` is the only candidate this study covers. A client
-must distinguish the expected silent Set from a verified change: take a fresh
-Read and require the exact key and value. The restore above is a separate Set
-of the initial value on a successful test path, not an automatic rollback
-when state is uncertain. SSB BFO is a global operating preference; this test
-never transmits.
+`11-07` is the only setting this study covers. The generic
+[Menu review and application flow](../configuration-presets-v2.md#review-and-apply-menu-settings)
+uses a fresh baseline and idle-receive checks, checks the silent Set window,
+and requires two fresh Read replies separated by a distinct query. Silence
+is never success. A wire failure after the Set leaves the target uncertain;
+there is no retry or automatic rollback. SSB BFO is a global operating
+preference; neither this study nor the browser tests transmit.
 
-Unknowns include USB serial timing, interrupted writes, busy or unsolicited
-traffic, modded builds, physical power-loss persistence, and hardware effects.
-The test did not qualify other menu values or generalize stock `EX` behavior
-to other keys.
+An exact Set echo is byte-identical to a Read reply. The simulated 500 ms
+observation window and separate queries help reject an echo, trailing bytes,
+or other unexpected traffic in the tested exchanges; they do not establish
+a physical timing bound or prove reply origin. The CAT ID does not prove
+that the installed handler is stock. No on-radio result is claimed here.
+
+## Operator bench checklist
+
+Use a separately authorized receive-only bench session. Keep any captures or
+other private radio settings out of this checkout.
+
+- [ ] Start from a known unmodified stock MAIN `01-10` and PANEL `01-01`.
+  Establish firmware provenance separately from reported versions. Use the
+  Enhanced USB CAT port in normal operating mode (PGM right), close other CAT
+  clients, disable Auto Information and TX Watch, and do not transmit.
+- [ ] Read Menu **11-07 SSB BFO** using **Read setting** and independently
+  check the stored option on the front panel after disconnecting. Record the
+  original option (`USB`, `LSB`, or `AUTO`), not the effective sideband.
+- [ ] With USB disconnected, set just `11-07` to a different option using the
+  front-panel Menu, save it, and exit Menu. Reconnect and make a fresh CAT
+  read. Check that it reports exactly the saved option. Disconnect and
+  power-cycle normally; verify the same option on the panel and by fresh CAT
+  read. Do not power-cycle while anything may still be writing.
+- [ ] Disconnect, deliberately restore the original option from the panel,
+  and save it. Verify the restore both ways and again after another normal
+  power cycle. Restore any CAT settings adjusted for the test after disconnecting.
+- [ ] Before claiming on-radio verification, qualify the
+  actual Enhanced USB transport and stock build: measure Set silence,
+  ordering, echo/late or extra bytes, and request/response timing on the
+  intended host/baud combinations. Verify behavior with TX Watch, busy or
+  unsolicited traffic, and interruption/disconnect; identify when the state
+  or save is unknowable. Confirm with independent front-panel reads that a
+  CAT change and deliberate restore persist across power cycles. Report
+  what conditions the client can verify and which still need operator control.
+
+Manual change and restore check the setting and its persistence, not CAT Set
+timing or the safety of a browser write. This checklist has not been run on
+hardware for this feature; other menu values remain unqualified.

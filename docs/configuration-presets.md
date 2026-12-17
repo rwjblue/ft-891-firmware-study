@@ -75,9 +75,9 @@ capture or change the value shown here.
 Stock and modified FT-891s can connect in browsers with Web Serial and Web
 Locks. Use the Enhanced USB CAT port in idle receive with Auto Information
 and TX Watch off. The editor does not change these settings for you. Choose
-**Read setting** to read just that row. Only the menu reads verified in the
-stock MAIN 01-10 simulator are enabled. Other rows are reference only,
-including CAT setup, calibration and reset. An unexpected reply means the
+**Read setting** to read just that row. Only eligible Menu settings are
+available over CAT; CAT setup, calibration, reset and firmware information
+are reference only. An unexpected reply means the
 value is unavailable; nothing is guessed or written. **Last read** shows the
 radio's value separately from **Desired value**. Disconnect clears all live
 values. The page doesn't save, upload or export them.
@@ -85,11 +85,12 @@ values. The page doesn't save, upload or export them.
 ### Edit the assignments on your radio
 
 Button reads and writes require compatible modified firmware with FK v1,
-and only v1 presets can be compared with or applied to the radio. With a
-v2 draft open, USB is available only for Menu reads: the editor doesn't apply
-any part of the preset, including its button assignments. If the radio doesn't
-report a compatible button layout, you can still edit your preset offline
-without changing the radio or losing access to verified Menu reads.
+and only v1 presets can be compared or applied for button changes.
+With a v2 draft open, USB is available to
+[read, review and apply Menu settings](configuration-presets-v2.md#review-and-apply-menu-settings)
+without touching button assignments. If the radio doesn't report a compatible
+button layout, you can still edit your preset offline and work with Menu
+settings separately.
 1. Choose **Connect over USB**, follow the receive-only precautions and
    choose **Connect**. Only reported assignments appear on a compatible
    build. With an existing preset, choose to compare it, start from the

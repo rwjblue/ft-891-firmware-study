@@ -280,12 +280,13 @@ function checkLinks(page: string, doc: SiteElement, pages: Map<string, SiteEleme
 function checkControls(page: string, body: SiteElement, ref: string) {
   if (page === "presets.html") {
     const byId = new Map(elements(body).map(el => [el.attrs.id, el]));
-    for (const id of ["radio-connect", "radio-apply", "backup-use"]) {
+    for (const id of ["radio-connect", "radio-apply", "backup-use", "menu-preview", "menu-apply"]) {
       const button = byId.get(id);
       assert(button?.tag === "button" && "disabled" in button.attrs, `disabled ${id}`);
     }
     assert("hidden" in (byId.get("backup-review")?.attrs ?? {}), "hidden backup review");
     assert("hidden" in (byId.get("radio-connected")?.attrs ?? {}), "hidden radio controls");
+    assert("hidden" in (byId.get("menu-review")?.attrs ?? {}), "hidden Menu review");
   }
   if (page === "flash.html") {
     const byId = new Map(elements(body).map(el => [el.attrs.id, el]));

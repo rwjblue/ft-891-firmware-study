@@ -181,11 +181,11 @@
     set("preset-name", v2.name);
     set("menu-filter", "0404");
     const beacon = $("menu-desired-04-04");
-    check(beacon?.type === "number" && beacon.step === "any", "beacon does not advertise a uniform step");
+    check(beacon?.tagName === "SELECT" && beacon.getAttribute("aria-label").includes("(s)"), "indexed beacon offers allowed seconds");
     set("menu-desired-04-04", "241");
-    check(beacon.getAttribute("aria-invalid") === "true" && includeMenu("04-04").disabled, "nonuniform beacon step rejects raw CAT index");
+    check(beacon.value === "" && includeMenu("04-04").disabled, "indexed beacon has no option for the raw CAT index");
     set("menu-desired-04-04", "270");
-    check(beacon.getAttribute("aria-invalid") === "false" && !includeMenu("04-04").disabled, "nonuniform beacon step accepts displayed seconds");
+    check(beacon.getAttribute("aria-invalid") === "false" && !includeMenu("04-04").disabled, "indexed beacon accepts displayed seconds");
     set("menu-filter", "keyer");
     const keyer = $("menu-desired-04-01");
     check(keyer?.tagName === "SELECT" && keyer.value === "" && includeMenu("04-01").disabled, "typed enum starts blank and excluded");
@@ -201,8 +201,13 @@
     check($("preset-format").textContent.includes("1 menu setting included"), "explicit inclusion updates sparse count and format");
     const menuOnly = { ...v2, configuration: { menuSettings: v2.configuration.menuSettings } };
     check(JSON.stringify(await exported("portable-cw")) === JSON.stringify(menuOnly), "one selected menu row only, no buttons or excluded desired values");
+    set("menu-filter", "04-04");
+    includeMenu("04-04").click();
+    check((await exported()).configuration.menuSettings["04-04"] === 270, "indexed setting exports numeric seconds, not CAT index or text");
+    includeMenu("04-04").click();
+    set("menu-filter", "cw power");
     set("menu-desired-16-03", "101");
-    check(power.getAttribute("aria-invalid") === "true" && includeMenu("16-03").checked, "invalid included value is flagged, not dropped");
+    check($("menu-desired-16-03").getAttribute("aria-invalid") === "true" && includeMenu("16-03").checked, "invalid included value is flagged, not dropped");
     set("menu-filter", "keyer");
     check($("menu-desired-04-01").value === "ELEKEY-B" && !includeMenu("04-01").checked, "search preserves unchecked edits separately");
     click("preset-export");
@@ -225,7 +230,7 @@
     await upload(JSON.stringify(await exported()));
     check(await justButtons() && $("menu-desired-16-03").value === "", "v2 nested buttons-only round trip does not restore omitted rows");
     await upload(JSON.stringify(v2));
-    for (const menuSettings of [{ "16-03": "010" }, { "04-01": "elekey-b" }, { "05-06": 1 }, { "99-99": 1 }]) {
+    for (const menuSettings of [{ "16-03": "010" }, { "04-01": "elekey-b" }, { "04-04": 241 }, { "05-06": 1 }, { "99-99": 1 }]) {
       await upload(JSON.stringify({ ...v2, configuration: { ...v2.configuration, menuSettings } }));
       check($("preset-error").textContent.includes("unchanged") && JSON.stringify(await exported()) === JSON.stringify(v2),
         "invalid menu setting rejects the whole file atomically");
@@ -268,7 +273,8 @@
     check($("menu-count").textContent === "1 match" && menuRead("16-03").disabled, "menu search by number");
     if (!("serial" in win().navigator)) {
       check($("radio-connect").disabled && $("radio-setup").hidden && $("usb-controls").hidden &&
-        $("radio-connected").hidden && $("connect-intro").textContent.includes("Web Serial"), "offline fallback");
+        $("radio-connected").hidden && $("connect-intro").textContent.includes("Web Serial") &&
+        $("menu-preview").disabled && $("menu-apply").disabled && $("menu-review").hidden, "offline fallback");
       return;
     }
     const until = async (test, label) => {
@@ -290,7 +296,9 @@
     const mods = ["PAGE:MODS,Y,001", "TOOL:QTUNE,Y,002", "TOOL:SWEEP,Y,003", "TOOL:PROFL,N,004", "TOOL:PLOT,N,005", "TOOL:NEW,Y,006", "END"];
     const writes = () => commands.filter(cmd => cmd.startsWith("FK01W"));
     let closed = false, requests = 0, stock = false, invalid = false, uncertain = false, port;
-    let menuReply = "EX1603050;";
+    let menuReply = "EX1603050;", bfoReply = "EX11072;", editMenuReview = false;
+    const guards = ["ID;", "AI;", "TS;", "BY;", "TX;"];
+    const menuWrites = () => commands.filter(cmd => /^EX\d{4}[^;]+;$/.test(cmd));
     const requestPort = async () => {
       requests++;
       let input;
@@ -303,7 +311,11 @@
           const [op, resource, slot, value] = cmd.slice(0, -1).split(",");
           const key = `${resource},${slot}`;
           let reply = { "AI;": "AI0;", "TX;": "TX0;", "ID;": invalid ? "ID0651;" : "ID0650;", "EX1603;": menuReply,
+            "TS;": "TS0;", "BY;": "BY00;", "EX1107;": bfoReply, "EX0401;": "EX04013;",
             "FK01C,00;": stock ? "?;" : "FK01C,00,FAV,007,01;", "FK01C,01;": "FK01C,01,END;" }[cmd];
+          if (cmd === "EX1107;" && editMenuReview) set("preset-name", "Edited during Menu review");
+          if (cmd === "EX11070;") { bfoReply = cmd; return; }
+          if (cmd === "EX1603010;") { menuReply = cmd; return; }
           if (full && op === "FK01C") reply = recommended[Number(resource)];
           if (mixed && op === "FK01C") reply = sparse[Number(resource)];
           if (op === "FK01A") {
@@ -418,7 +430,7 @@
     await until(() => $("connection").textContent === "USB connected" && !$("preset-editor").inert, "stock CAT connected");
     check(!closed && !$("compare-dialog").open && !$("usb-controls").hidden && $("radio-read").hidden &&
       $("radio-connected").hidden && !$("layout-options").hidden && !$("preset-new").hidden &&
-      $("connect-intro").textContent.includes("edit shortcuts offline"), "stock CAT leaves button editing offline");
+      $("connect-intro").textContent.includes("separate USB sessions"), "stock CAT leaves button editing offline");
     layout(width, 19);
     cell("FAV,B").click();
     check(!canBrowse(), "stock can't browse FK choices");
@@ -449,7 +461,10 @@
     click("radio-setup");
     click("radio-connect");
     await until(() => $("connection").textContent === "USB connected" && !$("preset-editor").inert, "v2 menu-read connection");
-    check($("radio-connected").hidden && $("radio-apply").disabled && !$("compare-dialog").open, "v2 cannot be compared or applied");
+    check($("radio-connected").hidden && $("radio-apply").disabled && !$("compare-dialog").open, "v2 never enters FK comparison or apply");
+    check(!$('menu-preview').disabled && $("menu-apply").disabled && $("menu-review").hidden &&
+      $("menu-scope").textContent.includes("button assignment in this preset will be left untouched") &&
+      commands.slice(beforePortable).join() === "AI;,TX;,ID;", "mixed file has explicit Menu-only scope, no reads or writes on connection");
     menuRead("16-03").click();
     await until(() => menuRow("16-03").textContent.includes("Last read: 50 W"), "v2 stored read");
     check($("menu-desired-16-03").value === "10" && includeMenu("16-03").checked && JSON.stringify(await exported()) === JSON.stringify(v2),
@@ -457,6 +472,69 @@
     await disconnect();
     check(commands.slice(beforePortable).join() === "AI;,TX;,ID;,AI;,TX;,EX1603;" && $("menu-desired-16-03").value === "10" &&
       !menuRow("16-03").textContent.includes("Last read:"), "v2 never enters FK; disconnect clears only the stored read");
+
+    const menuDraft = { ...v2, name: "Synthetic Menu changes", configuration: { ...v2.configuration,
+      menuSettings: { ...v2.configuration.menuSettings, "11-07": "USB", "04-01": "ELEKEY-B" } } };
+    await upload(JSON.stringify(menuDraft));
+    const beforeMenu = commands.length;
+    const connectPortable = async () => {
+      if ($("usb-options").hidden) click("radio-setup");
+      click("radio-connect");
+      await until(() => $("connection").textContent === "USB connected" && !$('preset-editor').inert, "Menu connected");
+    };
+    await connectPortable();
+    check($("menu-review").hidden && $("menu-apply").disabled &&
+      commands.slice(beforeMenu).join() === "AI;,TX;,ID;", "connection does not start Menu review or enable Apply");
+    const reviewMenu = async () => {
+      const start = commands.length;
+      click("menu-preview");
+      await until(() => !$("menu-review").hidden && !$("menu-apply").disabled, "Menu review");
+      check(commands.slice(start).join() === [...guards, "EX0401;", "EX1107;", "EX1603;", ...guards].join(), "fresh strict reads only");
+    };
+    await reviewMenu();
+    const menuDiff = $("menu-differences").textContent;
+    check($("menu-differences").children.length === 2 && ["11-07", "Radio: AUTO", "Preset: USB", "16-03", "Radio: 50 W", "Preset: 10 W"]
+      .every(text => menuDiff.includes(text)) && !menuDiff.includes("04-01") && frame.contentDocument.documentElement.scrollWidth <= width,
+      "Menu-only before/after diff includes only changed rows and units");
+    check(JSON.stringify(await exported()) === JSON.stringify(menuDraft) && JSON.stringify(localStorage) === offlineStorage,
+      "review does not save or alter draft");
+    let prompt = "";
+    win().confirm = text => { prompt = text; return false; };
+    click("menu-apply");
+    await until(() => $("menu-review-status").textContent.includes("Cancelled"), "Menu confirmation cancelled");
+    check(menuWrites().length === 0 && prompt.includes("AUTO → USB") && prompt.includes("50 W → 10 W") &&
+      prompt.includes("Button assignments will be left untouched") && !prompt.includes("04-01"), "confirmation shows only exact changed rows");
+    await reviewMenu();
+    const beforeEdits = commands.length;
+    set("menu-desired-16-03", "101");
+    check($("menu-review").hidden && $("menu-apply").disabled && commands.length === beforeEdits, "edit invalidates review without CAT");
+    click("menu-preview");
+    await until(() => $("radio-error").textContent.includes("16-03"), "invalid entire file blocks preflight");
+    check(commands.length === beforeEdits, "invalid included value sends no commands");
+    set("menu-desired-16-03", "10");
+    editMenuReview = true;
+    click("menu-preview");
+    await until(() => $("radio-error").textContent.includes("Preset changed"), "stale Menu review rejected");
+    check($("menu-review").hidden && $("menu-apply").disabled, "nothing stale displayed");
+    editMenuReview = false;
+    await reviewMenu();
+    win().confirm = text => text.includes("AUTO → USB") && text.includes("50 W → 10 W") && !text.includes("04-01");
+    click("menu-apply");
+    await until(() => $("menu-review-status").textContent.includes("Verified:"), "Menu apply verified");
+    check(menuWrites().join() === "EX11070;,EX1603010;" && $("menu-review-status").textContent.includes("Button assignments left untouched"),
+      "only changed included Menu settings written and verified");
+    click("menu-preview");
+    await until(() => $("menu-review-status").textContent.includes("already match"), "Menu no-op review");
+    check($("menu-review").hidden && $("menu-apply").disabled && menuWrites().length === 2, "no-op cannot write");
+    port.dispatchEvent(new Event("disconnect"));
+    await until(() => !$('radio-connect').disabled, "Menu disconnected");
+    check($("menu-review").hidden && $("menu-preview").disabled && $("menu-apply").disabled && !$('menu-differences').children.length,
+      "disconnect clears Menu diff and disables apply");
+    await connectPortable();
+    check($("menu-apply").disabled && $("menu-review").hidden, "new session needs a fresh review");
+    check(!commands.slice(beforeMenu).some(cmd => cmd.startsWith("FK")), "Menu session does not send FK");
+    await disconnect();
+    win().confirm = () => true;
     invalid = true;
     closed = false;
     const beforeInvalid = commands.length;
