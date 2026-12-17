@@ -13,16 +13,16 @@ const sevenDays = 7 * 24 * 60 * 60 * 1000;
 const isSha = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-type GitHubRead = (endpoint: string, paginate?: boolean) => unknown;
+export type GitHubRead = (endpoint: string, paginate?: boolean) => unknown;
 type Ref = { ref: string; sha: string; repo: { full_name: string } | null };
 type Pull = {
-  number: number; state: string; base: Ref; head: Ref; created_at: string; labels: { name: string }[];
+  number: number; state: string; base: Ref; head: Ref; created_at: string; draft: boolean; labels: { name: string }[];
   changed_files?: number; stack?: { number: number; position: number; size: number } | null;
 };
 type Stack = {
-  number: number; open: boolean; base: { ref: string };
-  pull_requests: { number: number; state: string; merged_at: string | null;
-    head: Pick<Ref, "ref" | "sha">; base: Pick<Ref, "ref" | "sha"> }[];
+  number: number; open: boolean; base: { ref: string; sha?: string | null };
+  pull_requests: { number: number; state: string; merged_at: string | null; draft: boolean;
+    head: Pick<Ref, "ref" | "sha"> }[];
 };
 type PatchRange = { from: string; to: string };
 type Published = { studySha: string; revision: number; patchSourcePin: string; patchNotesPin: string };
@@ -41,7 +41,7 @@ type PublicationStatus = {
   blockers: Blocker[];
 };
 
-function readGitHub(endpoint: string, paginate = false) {
+export function readPublicationGitHub(endpoint: string, paginate = false) {
   const result = spawnSync("gh", ["api", "--hostname", "github.com", "--method", "GET",
     "-H", "X-GitHub-Api-Version: 2026-03-10", ...(paginate ? ["--paginate", "--slurp"] : []), endpoint],
   { encoding: "utf8", timeout: 30_000, maxBuffer: 32 * 1024 * 1024 });
@@ -54,11 +54,11 @@ function pullIdentity(pull: Pull) {
   const ref = (value: Ref) => [value.ref, value.sha, value.repo?.full_name ?? null];
   if (!Number.isSafeInteger(pull.number) || pull.number < 1 || pull.state !== "open" ||
       ![pull.base, pull.head].every(r => typeof r?.ref === "string" && r.ref && isSha(r.sha)) ||
-      typeof pull.created_at !== "string" || !Number.isFinite(Date.parse(pull.created_at)) ||
+      typeof pull.draft !== "boolean" || typeof pull.created_at !== "string" || !Number.isFinite(Date.parse(pull.created_at)) ||
       !Array.isArray(pull.labels) || !pull.labels.every(l => typeof l?.name === "string")) {
     throw new Error("Malformed open pull request metadata");
   }
-  return JSON.stringify([pull.number, ref(pull.base), ref(pull.head), pull.created_at, pull.labels.map(l => l.name).sort()]);
+  return JSON.stringify([pull.number, ref(pull.base), ref(pull.head), pull.created_at, pull.draft, pull.labels.map(l => l.name).sort()]);
 }
 
 function pages<T>(value: unknown): T[][] {
@@ -76,7 +76,7 @@ function orderPublications(read: GitHubRead, main: string, pulls: Pull[]) {
   }
   const root = roots[0];
   const sameRepo = (ref: Ref) => ref.repo?.full_name === study.slice("repos/".length);
-  if (!sameRepo(root.base) || root.base.sha !== main) throw new Error("Publication root has a stale or unverified main base");
+  if (!sameRepo(root.head) || !sameRepo(root.base) || root.base.sha !== main) throw new Error("Publication root has a stale or unverified main base");
   if (pulls.length === 1 && root.stack == null) {
     const membership = read(`${study}/stacks?pull_request=${root.number}`);
     if (!Array.isArray(membership) || membership.length !== 0) throw new Error("Unverified standalone publication membership");
@@ -89,6 +89,7 @@ function orderPublications(read: GitHubRead, main: string, pulls: Pull[]) {
   }
   const stack = read(`${study}/stacks/${stackNumber}`) as Stack;
   if (stack.number !== stackNumber || stack.open !== true || stack.base?.ref !== "main" ||
+      (stack.base.sha != null && stack.base.sha !== main) ||
       !Array.isArray(stack.pull_requests) || new Set(stack.pull_requests.map(p => p.number)).size !== stack.pull_requests.length) {
     throw new Error("Unverified native publication stack metadata");
   }
@@ -100,7 +101,7 @@ function orderPublications(read: GitHubRead, main: string, pulls: Pull[]) {
     if (!pull || member.state !== "open" || member.merged_at !== null || pull.stack?.number !== stackNumber ||
         pull.stack.position !== index + 1 || pull.stack.size !== stack.pull_requests.length ||
         !sameRepo(pull.head) || !sameRepo(pull.base) || member.head?.ref !== pull.head.ref ||
-        member.head?.sha !== pull.head.sha || member.base?.ref !== pull.base.ref || member.base?.sha !== pull.base.sha) {
+        member.head?.sha !== pull.head.sha || member.draft !== pull.draft) {
       throw new Error(`Native stack member #${member.number} is missing, unrelated, or does not match its open PR`);
     }
     const predecessor = ordered.at(-1);
@@ -113,7 +114,7 @@ function orderPublications(read: GitHubRead, main: string, pulls: Pull[]) {
   return { ordered, stackNumber };
 }
 
-export function discoverPublicationStatus(read: GitHubRead = readGitHub): PublicationStatus {
+export function discoverPublicationStatus(read: GitHubRead = readPublicationGitHub): PublicationStatus {
   const report: PublicationStatus = {
     schemaVersion: 1, published: null, stackNumber: null, pending: [], unrelatedPullRequests: [], outstanding: null, blockers: [],
   };

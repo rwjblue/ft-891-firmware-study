@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Prepare one frozen firmware distribution publication PR"
+#MISE quiet=true
+#USAGE flag "--dry-run" help="Validate and show the plan without changing branches or PRs"
+set -euo pipefail
+source mise/require-node-tools.sh
+exec node tools/publication-prepare.ts "$@"

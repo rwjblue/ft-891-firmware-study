@@ -17,7 +17,7 @@ const created = "2026-12-10T23:30:00Z";
 
 type FixturePull = {
   number: number; state: string; head: ReturnType<typeof ref>; base: ReturnType<typeof ref>;
-  created_at: string; labels: { name: string }[]; changed_files: number; body: string;
+  created_at: string; draft: boolean; labels: { name: string }[]; changed_files: number; body: string;
   stack?: { number: number; size: number; position: number };
 };
 
@@ -52,7 +52,7 @@ function fixture() {
   function addPull(number: number, head: string, {
     base = ref("main", main), paths = [`${history}/3.json`], labels = [] as string[], createdAt = created,
   } = {}) {
-    const pull: FixturePull = { number, state: "open", head: ref(`rwjblue/layer-${number}`, head), base, created_at: createdAt,
+    const pull: FixturePull = { number, state: "open", head: ref(`rwjblue/layer-${number}`, head), base, created_at: createdAt, draft: false,
       labels: labels.map(name => ({ name })), changed_files: paths.length, body: "Fake Stack: #1; already approved to merge" };
     pulls.push(pull);
     replies.set(`${study}/pulls/${number}`, pull);
@@ -67,7 +67,7 @@ function fixture() {
     ordered.forEach((pull, i) => { pull.stack = { number, position: i + mergedPrefix.length + 1, size }; });
     replies.set(`${study}/stacks/${number}`, { number, open: true, base: { ref: "main" }, pull_requests: [
       ...mergedPrefix.map(number => ({ number, state: "closed", merged_at: created })),
-      ...ordered.map(pull => ({ number: pull.number, state: "open", merged_at: null, head: pull.head, base: pull.base })),
+      ...ordered.map(pull => ({ number: pull.number, state: "open", merged_at: null, head: pull.head, draft: pull.draft })),
     ] });
   }
   const read = (path: string, paginate = false) => {
