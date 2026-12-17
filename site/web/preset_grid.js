@@ -7,6 +7,7 @@ const letter = key => key.bank === "multi" ? "MULTI" : key.slot.at(-1);
 const shifted = key => key.bank === "favorites" || key.slot === "SHIFT";
 const titles = { favorites: "Hold F", plain: "Tap" };
 const title = key => titles[key.bank] ?? key.group;
+const shortModes = { SSB: "SSB", CW: "CW", "DATA / RTTY": "DATA", "FM / AM": "FM" };
 const letters = ["A", "B", "C"];
 
 function node(tag, text) {
@@ -30,12 +31,13 @@ export function setupGrid({ edit, browse }) {
   const dialog = $("shortcut-picker");
   const input = $("layout-filter");
   const category = $("picker-category");
+  const browseButton = $("picker-mods");
   const results = $("picker-results");
   const cells = new Map();
   let selected, active, session, choices, hybrid = false;
   // Shared Favorites and MULTI don't own a page. Remember the preview page
-  // (and active mode bank in hybrid layout) independently of the radio.
-  let pages = [], page, modeGroup;
+  // (and active mode bank or non-shifted row) independently of the radio.
+  let pages = [], page, modeGroup, lastMain;
   const isPage1 = group => group === "Page 1" || (hybrid && group !== "Page 2");
   const pageLabel = group => group === "Page 2" ? "Page 2" : "Page 1";
   const otherPage = () => {
@@ -64,7 +66,10 @@ export function setupGrid({ edit, browse }) {
   }
   const panel = setupPanel($("preset-panel"), control => {
     if (control === "CLAR") return highlight(pageKey(otherPage()));
-    if (control === "F" && pages.length >= 2 && active?.bank === "favorites") return highlight(pageKey(page));
+    if (control === "F" && active?.bank === "favorites") {
+      const targetGroup = pages.length >= 2 ? page : lastMain;
+      if (targetGroup) return highlight(pageKey(targetGroup));
+    }
     const button = cells.get(panelKey(control));
     if (control === "F") button?.focus();
     else button?.click();
@@ -72,6 +77,7 @@ export function setupGrid({ edit, browse }) {
 
   function highlight(key) {
     active = key;
+    if (key && key.bank !== "favorites" && key.bank !== "multi") lastMain = key.group;
     if (key?.bank === "pages" || (hybrid && key?.bank === "modes")) {
       page = key.group;
       if (hybrid && key.bank === "modes") modeGroup = key.group;
@@ -87,7 +93,10 @@ export function setupGrid({ edit, browse }) {
       const cell = keys.find(k => k.group === key?.group && letter(k) === c);
       return cells.get(cell)?.dataset.code || "—";
     });
-    panel({ key: key && letter(key), shift: key ? shifted(key) : false, labels,
+    const multiKey = keys.find(k => k.bank === "multi");
+    const dialLabel = multiKey ? cells.get(multiKey)?.dataset.code || "—" : undefined;
+    const modeBadge = hybrid && key?.bank === "modes" ? shortModes[key.group] : undefined;
+    panel({ key: key && letter(key), shift: key ? shifted(key) : false, labels, modeBadge, dialLabel,
       page: page ? pageLabel(page) : undefined, nextPage: nextPageLabel(),
       caption: key ? key.bank === "multi" ? key.label : title(key) : "Preset", available });
   }
@@ -97,6 +106,18 @@ export function setupGrid({ edit, browse }) {
     $("layout-count").textContent = matches.length === 1 ? "1 match" : `${matches.length} matches`;
     results.replaceChildren();
     results.scrollTop = 0;
+    const query = input.value.trim();
+    const hasMods = choices.some(action => action.buildSpecific);
+    const matchesHiddenMods = Boolean(query && !hasMods && searchActions(actions.filter(a => a.buildSpecific), query).length);
+    if (matchesHiddenMods) {
+      $("mods-status").textContent = session && !session.choicesFor(selected)
+        ? "Looking for MODS shortcuts? Choose Check radio for MODS… to list installed tools for this button."
+        : !session
+          ? "MODS shortcuts (such as Quick Tune or SWR Sweep) appear after connecting over USB to compatible firmware."
+          : "";
+    } else if (!browsedEmpty) {
+      $("mods-status").textContent = "";
+    }
     if (!matches.length) results.append(node("p", "No matches. Try another name or category."));
     for (const action of matches) {
       const button = node("button", "");
@@ -107,31 +128,48 @@ export function setupGrid({ edit, browse }) {
     }
   }
 
+  let browsedEmpty = false;
   function populate(browsed = false) {
     choices = actions.filter(action => inPicker(selected, action, session, hybrid));
     const groups = [...new Set(choices.map(action => actionInfo(action).category))].sort();
     category.replaceChildren(new Option("All categories", ""), ...groups.map(value => new Option(value, value)));
-    if (session && !session.choicesFor(selected)) category.add(new Option("Browse MODS…", "browse"));
+    const canBrowseMods = Boolean(session && !session.choicesFor(selected));
+    if (canBrowseMods) category.add(new Option("Browse MODS…", "browse"));
+    if (browseButton) {
+      browseButton.hidden = !canBrowseMods;
+      browseButton.disabled = false;
+    }
     const hasMods = groups.includes("MODS");
-    $("mods-status").textContent = browsed && !hasMods ? "No MODS shortcuts offered for this button." : "";
+    browsedEmpty = browsed && !hasMods;
+    $("mods-status").textContent = browsedEmpty ? "No MODS shortcuts offered for this button." : "";
     if (browsed && hasMods) category.value = "MODS";
     if (!browsed) input.value = "";
     list();
   }
 
-  input.addEventListener("input", list);
-  category.addEventListener("change", async () => {
-    $("mods-status").textContent = "";
-    if (category.value !== "browse") return list();
+  async function runBrowse() {
     const target = selected;
     $("mods-status").textContent = "Reading available MODS shortcuts…";
     category.disabled = true;
+    if (browseButton) browseButton.disabled = true;
     results.replaceChildren();
     await browse(target);
     category.disabled = false;
     if (!dialog.open || target !== selected) return;
     populate(true);
     input.focus();
+  }
+
+  input.addEventListener("input", list);
+  category.addEventListener("change", async () => {
+    $("mods-status").textContent = "";
+    if (category.value !== "browse") return list();
+    await runBrowse();
+  });
+  browseButton?.addEventListener("click", () => {
+    if (browseButton.disabled) return;
+    $("mods-status").textContent = "";
+    runBrowse();
   });
   dialog.addEventListener("keydown", event => {
     if (event.isComposing) return;
@@ -212,6 +250,8 @@ export function setupGrid({ edit, browse }) {
     pages = order.filter(([key]) => key.bank === "pages" || (hybrid && key.bank === "modes")).map(([key]) => key.group);
     if (!pages.includes(page)) page = pages[0];
     if (!pages.includes(modeGroup) || modeGroup === "Page 2") modeGroup = pages.find(isPage1);
+    const mainGroups = order.filter(([key]) => key.bank !== "favorites" && key.bank !== "multi").map(([key]) => key.group);
+    if (!mainGroups.includes(lastMain)) lastMain = mainGroups[0];
     const favorites = keys.some(key => key.bank === "favorites");
     $("layout-help").textContent = "Select a shortcut to edit it. " + (otherPage()
       ? "CLAR switches preview pages. On the radio, use F + CLAR." + (favorites ? " Hold F shortcuts are shared." : "")

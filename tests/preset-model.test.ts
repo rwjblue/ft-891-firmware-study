@@ -163,9 +163,13 @@ test("panel choices are narrower than the files we preserve", () => {
     const imported = { ...empty, configuration: { [key.bank]: { [key.slot]: { type, id } } } };
     assert.deepEqual(roundTrip(imported), { $schema: schemaV1, ...imported });
     assert.throws(() => setBinding(empty, key, `${type}:${id}`), /Unavailable/);
-    assert.match(panelStep(key, { type, id }), /Outside/);
+    const step = panelStep(key, { type, id });
+    assert.match(step, /Outside/);
+    assert.ok(!step.includes(`${id} · ${id}`), `doubled prefix: ${step}`);
     assert.deepEqual(setBinding(imported, key, ""), empty);
   }
+  assert.match(panelStep(destination("PAGES,P2A"), { type: "page", id: "MODS" }, true), /tap CLAR to target the grid.*hold A alone/);
+  assert.match(panelStep(destination("MODEKEYS,CWB"), { type: "tool", id: "QTUNE" }, true), /CW.*highlight QTUNE.*hold B alone/);
 });
 
 test("only P2 shares a preset with modes; conflicts never remove or translate another binding", () => {

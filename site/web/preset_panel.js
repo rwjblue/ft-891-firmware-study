@@ -98,6 +98,9 @@ export function setupPanel(container, onSelect, onPreview) {
     cell.setAttribute("aria-hidden", "true"); // The corresponding button announces the label.
     return place(cell, F_CENTER + KEY_STEP * (index + 0.5), 81, KEY_STEP, 17);
   });
+  const dialReadout = place(element("span", "preset-panel-dial"), 83, 81, 181, 17);
+  dialReadout.setAttribute("aria-hidden", "true");
+  dialReadout.hidden = true;
 
   const buttons = new Map();
   function control(name, x, y, width, height) {
@@ -127,12 +130,18 @@ export function setupPanel(container, onSelect, onPreview) {
   ["F", ...SOFT_KEYS, "CLAR"].forEach((name, index) => control(name, F_CENTER + KEY_STEP * (index - 0.5), 105, KEY_STEP, 36));
   container.append(panel);
 
-  return function updatePanel({ key, shift, labels, caption, available, page, nextPage }) {
+  return function updatePanel({ key, shift, labels, caption, modeBadge, dialLabel, available, page, nextPage }) {
     pages.hidden = !nextPage;
     for (const item of pages.children) item.setAttribute("aria-current", String(item.textContent === page));
-    readout.hidden = Boolean(nextPage);
-    readout.textContent = caption;
+    const showModeBadge = Boolean(nextPage && modeBadge && !shift);
+    readout.hidden = Boolean(nextPage) && !showModeBadge;
+    readout.classList.toggle("preset-panel-mode", showModeBadge);
+    readout.textContent = showModeBadge ? modeBadge : caption;
     modifier.hidden = !shift;
+    modifier.textContent = key === "MULTI" ? "F+MULTI" : "F HELD";
+    const showDial = key === "MULTI";
+    dialReadout.hidden = !showDial;
+    dialReadout.textContent = showDial ? `MULTI: ${dialLabel || "—"}` : "";
     for (const [name, button] of buttons) {
       const enabled = name === "CLAR" ? Boolean(nextPage) : available.includes(name);
       // Keep focus on an activated control if its availability changes, but skip it on the next tab pass.
@@ -140,10 +149,12 @@ export function setupPanel(container, onSelect, onPreview) {
       button.tabIndex = enabled ? 0 : -1;
       if (name === "F") button.toggleAttribute("data-held", shift);
       else if (name === "CLAR") button.setAttribute("aria-label", nextPage ? `CLAR — Switch preview to ${nextPage}` : "CLAR");
+      else if (name === "MULTI") button.setAttribute("aria-label", dialLabel && dialLabel !== "—" ? `MULTI — ${dialLabel}` : "MULTI");
       else button.setAttribute("aria-pressed", String(name === key));
     }
     SOFT_KEYS.forEach((name, index) => {
       const label = labels[index] ?? "";
+      cells[index].hidden = showDial;
       cells[index].textContent = label;
       cells[index].toggleAttribute("data-selected", name === key);
       buttons.get(name).setAttribute("aria-label", label && label !== "—" ? `${name} — ${label}` : name);

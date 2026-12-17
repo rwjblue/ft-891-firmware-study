@@ -160,7 +160,19 @@ export function setBinding(preset, destination, key, radio, hybrid = false) {
 export function panelStep({ bank, slot, group }, binding, hybrid = false) {
   const action = describe(binding);
   const { type, id, label } = action;
-  if (!offered(bank, action, hybrid)) return `${id} · ${label}. Outside the stock picker for this key. Check support on your build.`;
+  if (!offered(bank, action, hybrid)) {
+    const title = type === "menu" ? `${id} · ${label}` : label;
+    if ((bank === "pages" || (hybrid && bank === "modes")) && (type === "page" || (type === "tool" && (id === "QTUNE" || id === "SWEEP")))) {
+      const letter = slot.at(-1);
+      const select = bank === "pages" ? `Check for ${slot.slice(0, 2)} on receive (F + CLAR to switch).`
+        : `Switch to ${group} on Page 1 (F + CLAR if on P2).`;
+      const bind = type === "page"
+        ? `Tap F to open MODS, tap CLAR to target the grid, then hold ${letter} alone.`
+        : `Tap F to open MODS, highlight ${id}, then hold ${letter} alone.`;
+      return `${title}. Outside the stock picker for this key; check support on your build. ${select} ${bind}`;
+    }
+    return `${title}. Outside the stock picker for this key. Check support on your build.`;
+  }
   const highlight = type === "function" ? `Tap F and highlight ${label} in F-LIST.`
     : `Hold F for 2 seconds. Highlight Menu ${id} (${label}) without entering edit mode.`;
   if (bank === "multi") {
