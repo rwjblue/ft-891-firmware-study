@@ -2,7 +2,7 @@ import { FRAM_SIZE } from "./fram_backup.js";
 import { backupDraft, inspectBackup } from "./preset_backup.js";
 import { example } from "./preset_data.js";
 import { menuSettings, readPreset, serializePreset, withMenuSetting } from "./preset_file.js";
-import { bindingFor, copyConfiguration, labelFor, PresetRadio } from "./preset_radio.js";
+import { bindingFor, copyConfiguration, labelFor, menuLabel, menuValueText, PresetRadio } from "./preset_radio.js";
 import { PRESET_MAX_BYTES, VersionError } from "./preset_json.js";
 import { assigned, buttonConfiguration, editorKeys, keyOf, panelStep, setBinding, withButtons } from "./preset_model.js";
 import { actionText, setupGrid } from "./preset_grid.js";
@@ -47,7 +47,7 @@ function draftTitle() {
   $("draft-title").textContent = `${draftState} · ${draft.name || "Untitled"}`;
   const selected = Object.keys(menuSettings(draft)).length;
   $("preset-format").textContent = draft.protocolVersion === 2
-    ? `Portable v2 JSON · ${selected} menu ${selected === 1 ? "setting" : "settings"} included · Offline use only`
+    ? `Portable v2 JSON · ${selected} menu ${selected === 1 ? "setting" : "settings"} included`
     : "Button-only v1 JSON";
 }
 
@@ -164,7 +164,7 @@ function load(preset, state, message, focus = $("layout-keys")) {
   if (busy) return;
   if (current && preset.protocolVersion === 2) {
     invalidatePreview();
-    status("", "Disconnect to open this portable v2 preset. No part of it can be applied over USB. Your draft is unchanged.");
+    status("", "Disconnect from the live button editor to open this portable v2 preset. Your draft is unchanged.");
     $("preset-error").focus();
     return;
   }
@@ -187,6 +187,7 @@ name.addEventListener("input", () => {
   draft = { ...draft, name: name.value };
   draftState = "Unsaved";
   draftTitle();
+  refreshMenuReview();
   status("Unsaved changes.");
 });
 
@@ -431,6 +432,64 @@ const blank = name => ({ protocolVersion: 1, radio: "FT-891", name, configuratio
 const menuFilter = $("menu-filter");
 const menuResults = $("menu-results");
 const menuStatus = $("menu-status");
+const menuReviewButton = $("menu-preview");
+const menuApply = $("menu-apply");
+const menuReviewStatus = $("menu-review-status");
+let menuReview;
+
+function clearMenuReview(reason = "") {
+  if (menuReview) menuReviewStatus.textContent = reason;
+  menuReview = null;
+  $("menu-review").hidden = true;
+  $("menu-differences").replaceChildren();
+}
+
+function refreshMenuReview() {
+  const count = Object.keys(menuSettings(draft)).length;
+  const buttons = draft.protocolVersion === 2 && assigned(buttonConfiguration(draft)).length;
+  const scope = $("menu-scope");
+  scope.textContent = count ? `${count} ${count === 1 ? "setting" : "settings"} included for Menu review.` : "Include Menu settings to review them here.";
+  if (buttons) scope.textContent += ` Menu only: ${buttons} button ${buttons === 1 ? "assignment" : "assignments"} in this preset will be left untouched.`;
+  if (count && !radio?.canReviewMenu) {
+    scope.textContent += connected ? " Disconnect and reconnect with this preset open to review Menu settings."
+      : " Connect over USB with this preset open to review Menu settings.";
+  }
+  menuReviewButton.disabled = busy || !count || !radio?.canReviewMenu;
+  menuApply.disabled = busy || !menuReview?.changed.length;
+}
+
+menuReviewButton.addEventListener("click", () => {
+  if (menuReviewButton.disabled) return;
+  run("Reading Menu settings…", async () => {
+    for (const id of Object.keys(menuSettings(draft))) menuValues.delete(id);
+    menuReview = await radio.reviewMenus(draft);
+    const list = $("menu-differences");
+    for (const id of menuReview.changed) {
+      const row = element("li", "");
+      row.append(element("strong", menuLabel(id)), element("span", `Radio: ${menuValueText(id, menuReview.current[id])}`),
+        element("span", `Preset: ${menuValueText(id, menuReview.desired[id])}`));
+      if (menuRegistry[id].note) {
+        const note = element("p", menuRegistry[id].note);
+        note.className = "small muted";
+        row.append(note);
+      }
+      list.append(row);
+    }
+    const count = menuReview.changed.length;
+    $("menu-review").hidden = !count;
+    menuApply.textContent = `Write ${count} Menu ${count === 1 ? "setting" : "settings"}…`;
+    const same = Object.keys(menuReview.desired).length - count;
+    return count ? `Review the differences. ${same ? `${same} already ${same === 1 ? "matches" : "match"} and will be skipped. ` : ""}No writes sent.`
+      : "All included Menu settings already match. No writes needed.";
+  }, { statusNode: menuReviewStatus });
+});
+
+menuApply.addEventListener("click", () => {
+  const reviewed = menuReview;
+  if (!reviewed?.changed.length || menuApply.disabled) return;
+  run("Checking, writing and verifying Menu settings…", () => radio.applyMenus(reviewed, () => draft, prompt => window.confirm(prompt)),
+    { statusNode: menuReviewStatus });
+});
 const verifiedMenuRead = row => row.status === "read-candidate" && Boolean(row.read);
 const menuActions = Object.values(menuRegistry).map(row => ({ ...row, type: "menu" }))
   .sort((a, b) => Number(verifiedMenuRead(b)) - Number(verifiedMenuRead(a)));
@@ -444,16 +503,15 @@ function menuEditBlock() {
   if (buttonConfiguration(draft).multi?.NORMAL) {
     return "This v1 preset contains a plain MULTI shortcut. Save or export it to keep the shortcut, then start a new draft for v2.";
   }
-  return "Only checked Menu settings go into the preset. Including a setting creates portable v2 JSON for offline use.";
+  return "Only checked Menu settings go into the preset. Including a setting creates portable v2 JSON.";
 }
 
 function refreshMenuControls() {
   for (const [id, { button, value }] of visibleMenuReads) {
     button.disabled = !connected || busy;
     const read = menuValues.get(id);
-    const unit = menuRegistry[id].value.unit;
     value.textContent = read === undefined ? (connected ? "Not read" : "Connect to read")
-      : read === null ? "Unavailable" : `Last read: ${read}${unit ? ` ${unit}` : ""}`;
+      : read === null ? "Unavailable" : `Last read: ${menuValueText(id, read)}`;
   }
   const blocked = Boolean(current || buttonConfiguration(draft).multi?.NORMAL);
   $("menu-inclusion-note").textContent = menuEditBlock();
@@ -484,27 +542,28 @@ function menuEditor(row) {
   hint.className = "small";
   const fields = element("div", "");
   fields.className = "preset-row";
-  const unit = value.type === "integer" && value.unit ? ` (${value.unit})` : "";
+  const numeric = value.type === "integer";
+  const numberInput = numeric && !value.allowed;
+  const unit = numeric && value.unit ? ` (${value.unit})` : "";
   const caption = element("label", `Desired value${unit}`);
   caption.htmlFor = inputId;
-  const input = document.createElement(value.type === "integer" ? "input" : "select");
+  const input = document.createElement(numberInput ? "input" : "select");
   input.id = inputId;
   input.autocomplete = "off";
   input.setAttribute("aria-label", `${caption.textContent} for Menu ${id}: ${label}`);
   input.setAttribute("aria-describedby", hint.id);
   let requirement;
-  if (value.type === "integer") {
+  if (numberInput) {
     input.type = "number";
     input.className = "flash-text-input";
     input.min = value.min;
     input.max = value.max;
-    input.step = value.allowed ? "any" : value.step;
-    requirement = value.allowed ? "Use the allowed values described below."
-      : `Range: ${value.min}–${value.max}${value.unit ? ` ${value.unit}` : ""}, step ${value.step}.`;
+    input.step = value.step;
+    requirement = `Range: ${value.min}–${value.max}${value.unit ? ` ${value.unit}` : ""}, step ${value.step}.`;
   } else {
     input.className = "flash-select";
     input.add(new Option("Choose a value…", ""));
-    for (const option of value.options) input.add(new Option(option));
+    for (const option of numeric ? value.allowed : value.options) input.add(new Option(String(option)));
     requirement = "";
   }
   input.value = menuDesired.get(id) ?? "";
@@ -517,9 +576,9 @@ function menuEditor(row) {
   include.setAttribute("aria-describedby", hint.id);
   includeLabel.append(include, "Include in preset");
   fields.append(caption, input, includeLabel);
-  input.addEventListener(value.type === "integer" ? "input" : "change", () => {
+  input.addEventListener(numberInput ? "input" : "change", () => {
     if (input.disabled) return;
-    const desired = input.value === "" ? null : value.type === "integer" ? input.valueAsNumber : input.value;
+    const desired = input.value === "" ? null : numberInput ? input.valueAsNumber : numeric ? Number(input.value) : input.value;
     menuDesired.set(id, desired);
     if (include.checked) draft = withMenuSetting(draft, id, desired);
     changedMenuDraft();
@@ -590,7 +649,7 @@ function refresh() {
   $("connection").textContent = connected ? "USB connected" : "Offline";
   $("connect-intro").textContent = current
     ? Object.keys(current).length + " shortcuts read · Stay in idle receive. Don’t use the radio panel."
-    : connected ? "FT-891 connected for Menu reads; edit shortcuts offline below."
+    : connected ? "FT-891 connected. Menu settings and button assignments use separate USB sessions."
       : supported ? "Start with your radio’s shortcuts or design a preset offline below."
         : "USB requires Web Serial and Web Locks in a supported browser. You can edit offline.";
   $("preset-new").hidden = Boolean(current);
@@ -624,12 +683,14 @@ function refresh() {
     apply.textContent = `Write ${count} ${count === 1 ? "shortcut" : "shortcuts"}…`;
   }
   refreshMenuControls();
+  refreshMenuReview();
 }
 
 function invalidatePreview(reason = "Preset changed. Review again before writing.") {
   radio?.invalidate();
   if (plan) message.textContent = reason;
   plan = null;
+  clearMenuReview("Review cleared. Read again to compare.");
   refresh();
 }
 
@@ -638,6 +699,7 @@ async function run(progress, action, { statusNode = message, focusTo } = {}) {
   clearImport();
   busy = true;
   plan = null;
+  clearMenuReview("Review cleared. Read again to compare.");
   statusNode.textContent = progress;
   error.textContent = "";
   refresh();
@@ -657,13 +719,15 @@ async function run(progress, action, { statusNode = message, focusTo } = {}) {
       if (connected) menuStatus.textContent = "Disconnected. Menu values cleared.";
       connected = false;
       menuValues.clear();
+      clearMenuReview();
+      menuReviewStatus.textContent = "";
       message.textContent = "Disconnected.";
     }
     busy = false;
     render();
     if (!picker.open && !compare.open) {
       const result = focusTo?.isConnected && !focusTo.disabled ? focusTo : statusNode;
-      (plan?.changed.length ? $("radio-heading") : error.textContent ? error : result).focus();
+      (plan?.changed.length ? $("radio-heading") : menuReview?.changed.length ? $("menu-review-heading") : error.textContent ? error : result).focus();
     }
   }
 }
@@ -694,8 +758,7 @@ $("radio-setup").addEventListener("click", () => setOptions($("usb-options").hid
 connect.addEventListener("click", () => {
   radio = new PresetRadio(stop);
   run("Select the Enhanced USB CAT port…", async () => {
-    // Portable drafts stay offline in their entirety; a v2 connection only
-    // enables explicit Menu reads, with no button comparison or write plan.
+    // V2 uses a separate Menu session. Never discover or apply FK in it.
     const snapshot = await radio.connect(Number($("radio-baud").value), draft.protocolVersion === 1 ? editorKeys : []);
     setOptions(false);
     connected = true;

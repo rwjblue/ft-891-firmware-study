@@ -1,11 +1,42 @@
-import { decodeMenuReply, menuRegistry } from "./preset_menu_registry.js";
+import { decodeMenuReply, encodeMenuSet, menuRegistry, validMenuPresetValue } from "./preset_menu_registry.js";
 import { acquireRadioLock } from "./radio_lock.js";
+
+// Keep these rows off the wire even if the registry accidentally authorizes them.
+const excludedMenus = new Set(["05-06", "05-07", "05-08", "05-17", "17-01", "18-01", "18-02", "18-03"]);
+const setQuietMs = 500; // A bounded observation window, not an acknowledgment or a USB timing guarantee.
+
+function menuReadCommand(id) {
+  if (typeof id !== "string" || id.length !== 5 || !/^\d{2}-\d{2}$/.test(id)) throw new Error("Invalid menu number.");
+  const row = menuRegistry[id];
+  const command = row?.read?.command;
+  if (excludedMenus.has(id) || row?.status !== "read-candidate" || command !== `EX${id.replace("-", "")};`) {
+    throw new Error(`Menu ${id} is not available for preset CAT reads.`);
+  }
+  return command;
+}
+
+function menuRequests(desired) {
+  return Object.entries(desired).sort(([a], [b]) => a.localeCompare(b)).map(([id, value]) => {
+    const read = menuReadCommand(id);
+    if (!validMenuPresetValue(id, value)) throw new Error(`Invalid value for Menu ${id}.`);
+    const set = encodeMenuSet(id, value);
+    const prefix = read.slice(0, -1);
+    if (typeof set !== "string" || set.length > 46 || !set.startsWith(prefix) || !set.endsWith(";") ||
+        !/^[ -:<-~]+$/.test(set.slice(prefix.length, -1)) || /[^ -~]/.test(set)) {
+      throw new Error(`Menu ${id} value is not available for preset CAT writes.`);
+    }
+    return { id, value, read, set };
+  });
+}
 
 // Unlike the backup transport, this session must never clear or queue input.
 // Accept one bounded reply, including while the serial write is completing.
 export class PresetCat {
   #ready = false;
   #busy = false;
+  #writer;
+  #pending;
+  #interruptSilence;
 
   constructor(onFailure, timeoutMs = 1200) {
     this.onFailure = onFailure;
@@ -18,7 +49,7 @@ export class PresetCat {
     return this.run(async () => {
       await this.#open(baudRate);
       await this.requireIdleReceive();
-      if (await this.request("ID;") !== "ID0650;") throw new Error("Expected an FT-891 on the Enhanced USB CAT port.");
+      await this.#requireFt891();
       this.#ready = true;
     });
   }
@@ -40,22 +71,151 @@ export class PresetCat {
   }
 
   async readMenu(id) {
-    if (typeof id !== "string" || !/^\d{2}-\d{2}$/.test(id)) throw new Error("Invalid menu number.");
-    const row = menuRegistry[id];
-    const command = `EX${id.replace("-", "")};`;
-    // Enforce the read-only wire form even if registry metadata changes.
-    if (row?.status !== "read-candidate" || row.read?.command !== command) throw new Error("Menu is not verified for CAT reads.");
+    const command = menuReadCommand(id);
     if (!this.#ready) throw new Error("Connect to an FT-891 before reading menu settings.");
     return this.run(async () => {
       await this.requireIdleReceive();
-      return decodeMenuReply(id, await this.request(command));
+      return decodeMenuReply(id, await this.#request(command));
     });
   }
 
+  async reviewMenus(desired) {
+    if (!this.#ready) throw new Error("Connect to an FT-891 before reviewing menu settings.");
+    const rows = menuRequests(desired);
+    return this.run(async () => {
+      await this.#requireMenuConditions();
+      const current = {};
+      for (const row of rows) current[row.id] = await this.#readMenuValue(row);
+      await this.#checkPowerLimits(rows.filter(({ id, value }) => current[id] !== value));
+      await this.#requireMenuConditions();
+      return current;
+    });
+  }
+
+  async applyMenus(current, desired, checkSelection, onState) {
+    if (!this.#ready) throw new Error("Connect to an FT-891 before writing menu settings.");
+    const rows = menuRequests(desired);
+    const baseline = { ...current };
+    const changed = rows.filter(({ id, value }) => baseline[id] !== value);
+    const checkBaseline = async row => {
+      const latest = await this.#readMenuValue(row);
+      if (latest !== baseline[row.id]) throw new Error(`Menu ${row.id} changed since review (reviewed ${baseline[row.id]}, now ${latest}).`);
+    };
+    return this.run(async () => {
+      await this.#requireMenuConditions();
+      for (const row of rows) await checkBaseline(row);
+      await this.#checkPowerLimits(changed);
+      checkSelection();
+      for (const row of changed) {
+        await this.#requireMenuConditions();
+        await checkBaseline(row);
+        checkSelection();
+        await this.#sendSilentMenuSet(row, onState);
+        // No reply slot is open for the Set. The two fresh reads are fenced
+        // by distinct queries: one delayed Set echo cannot satisfy both.
+        await this.#requireMenuConditions();
+        for (let i = 0; i < 2; i++) {
+          if (await this.#readMenuValue(row) !== row.value) throw new Error(`Menu ${row.id} read-back did not match.`);
+          await this.#requireFt891();
+        }
+        onState(row.id, "Verified");
+        checkSelection();
+      }
+      if (changed.length && rows.length > 1) {
+        // Check for a later Set affecting another selected setting (including a no-op row).
+        for (const row of rows) {
+          const written = baseline[row.id] !== row.value;
+          if (written) onState(row.id, "Uncertain");
+          if (await this.#readMenuValue(row) !== row.value) throw new Error(`Menu ${row.id} changed during application.`);
+          await this.#requireFt891();
+          if (written) onState(row.id, "Verified");
+        }
+      }
+    });
+  }
+
+  async #readMenuValue({ id, read }) {
+    const value = decodeMenuReply(id, await this.#request(read));
+    if (value === null) throw new Error(`Unexpected Menu ${id} reply. No value assumed.`);
+    return value;
+  }
+
+  async #requireFt891() {
+    if (await this.#request("ID;") !== "ID0650;") throw new Error("Expected an FT-891 on the Enhanced USB CAT port.");
+  }
+
+  async #requireMenuConditions() {
+    await this.#requireFt891();
+    await this.#requireAiOff();
+    if (await this.#request("TS;") !== "TS0;") throw new Error("Turn off TX Watch before applying Menu settings.");
+    if (await this.#request("BY;") !== "BY00;") throw new Error("Expected idle receive with no BUSY indication.");
+    await this.#requireReceive();
+  }
+
+  async #checkPowerLimits(rows) {
+    const needsVariant = rows.filter(({ id, value }) => {
+      if (!/^16-0[1-6]$/.test(id)) return false;
+      const maxima = menuRegistry[id].value.variantMaxima;
+      if (!Array.isArray(maxima) || maxima.length !== 3 || !maxima.every(Number.isFinite)) {
+        throw new Error(`Cannot determine the power limit for Menu ${id}.`);
+      }
+      return value > Math.min(...maxima);
+    });
+    if (!needsVariant.length) return;
+    // Stock JP Read returns a 16-bit configuration word and its complement.
+    // Only the region bits of the low byte matter (docs/studies/menu-items.md).
+    const affected = needsVariant.map(({ id }) => id).join(", ");
+    let reply;
+    try { reply = await this.#request("JP0891;"); } catch (error) {
+      throw new Error(`Cannot determine the power limit for Menu ${affected}. ${error.message}`);
+    }
+    const match = /^JP0891([0-9A-F]{4})([0-9A-F]{4});$/.exec(reply);
+    const config = match ? parseInt(match[1], 16) : 0;
+    if (!match || (config ^ parseInt(match[2], 16)) !== 0xffff) {
+      throw new Error(`Cannot determine the power limit for Menu ${affected}. Unexpected radio variant reply.`);
+    }
+    const bits = config & 0x18;
+    const variant = bits === 0x18 ? 2 : bits === 0 ? 1 : 0;
+    for (const { id, value } of needsVariant) {
+      const maximum = menuRegistry[id].value.variantMaxima[variant];
+      if (value > maximum) throw new Error(`Menu ${id}: ${value} W exceeds this radio’s ${maximum} W limit.`);
+    }
+  }
+
+  async #sendSilentMenuSet({ id, set }, onState) {
+    if (this.stopped) throw this.stopped;
+    const interrupted = Promise.withResolvers();
+    this.#interruptSilence = interrupted.reject;
+    let timer;
+    try {
+      onState(id, "Uncertain");
+      const sent = this.#writer.write(new TextEncoder().encode(set));
+      await Promise.race([sent, interrupted.promise, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Menu ${id} Set did not finish sending.`)), this.timeoutMs);
+      })]);
+      clearTimeout(timer);
+      await Promise.race([interrupted.promise, new Promise(resolve => {
+        timer = setTimeout(resolve, setQuietMs);
+      })]);
+      if (this.stopped) throw this.stopped;
+    } finally {
+      clearTimeout(timer);
+      this.#interruptSilence = undefined;
+    }
+  }
+
   async requireIdleReceive() {
+    await this.#requireAiOff();
+    await this.#requireReceive();
+  }
+
+  async #requireAiOff() {
     // Read Auto Information without toggling it, even temporarily.
-    if (await this.request("AI;") !== "AI0;") throw new Error("Expected AI0. Turn off Auto Information and close other CAT clients first.");
-    if (await this.request("TX;") !== "TX0;") throw new Error("Return to idle receive with TX Watch off.");
+    if (await this.#request("AI;") !== "AI0;") throw new Error("Expected AI0. Turn off Auto Information and close other CAT clients first.");
+  }
+
+  async #requireReceive() {
+    if (await this.#request("TX;") !== "TX0;") throw new Error("Return to idle receive with TX Watch off.");
   }
 
   async #open(baudRate) {
@@ -74,7 +234,7 @@ export class PresetCat {
     await this.opening;
     if (this.stopped) throw this.stopped;
     this.reader = port.readable.getReader();
-    this.writer = port.writable.getWriter();
+    this.#writer = port.writable.getWriter();
     this.pump();
     // Let the reader reject already queued data before sending AI;.
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -87,7 +247,8 @@ export class PresetCat {
         if (this.stopped) return;
         if (done) throw new Error("CAT input closed.");
         for (const byte of value) {
-          const pending = this.pending;
+          const pending = this.#pending;
+          if (this.#interruptSilence) throw new Error("Unexpected CAT bytes during a silent Menu Set.");
           if (!pending || pending.complete) throw new Error("Unsolicited CAT traffic. Close other CAT clients and check Auto Information.");
           if (byte > 127) throw new Error("Non-ASCII CAT reply.");
           pending.frame += String.fromCharCode(byte);
@@ -115,25 +276,34 @@ export class PresetCat {
   }
 
   async request(command) {
+    if (typeof command !== "string" || !/^FK01[ACQRW],[ -:<-~]+;$/.test(command)) {
+      throw new Error("Only FK v1 requests are allowed on this path.");
+    }
+    return this.#request(command);
+  }
+
+  async #request(command) {
     if (this.stopped) throw this.stopped;
-    if (!this.writer || this.pending || command.length > 46) throw new Error("Invalid CAT request.");
+    if (!this.#writer || this.#pending || this.#interruptSilence || command.length > 46 || command.indexOf(";") !== command.length - 1) {
+      throw new Error("Invalid CAT request.");
+    }
     const { promise, resolve } = Promise.withResolvers();
     const deadline = performance.now() + this.timeoutMs;
     const timeout = new Error("CAT timed out. Check the Enhanced port and Menu 05-06 baud rate.");
     let timer;
     const interrupted = new Promise((_, reject) => {
-      this.pending = { frame: "", resolve, reject };
+      this.#pending = { frame: "", resolve, reject };
       timer = setTimeout(() => reject(timeout), this.timeoutMs);
     });
     try {
-      const sent = this.writer.write(new TextEncoder().encode(command));
+      const sent = this.#writer.write(new TextEncoder().encode(command));
       const [frame] = await Promise.race([Promise.all([promise, sent]), interrupted]);
       if (this.stopped) throw this.stopped;
       if (performance.now() > deadline) throw timeout;
       return frame;
     } finally {
       clearTimeout(timer);
-      this.pending = null;
+      this.#pending = null;
     }
   }
 
@@ -141,7 +311,8 @@ export class PresetCat {
     if (!this.stopped) {
       this.#ready = false;
       this.stopped = reason;
-      this.pending?.reject(reason);
+      this.#pending?.reject(reason);
+      this.#interruptSilence?.(reason);
       this.closing = this.cleanup();
     }
     return this.closing;
@@ -152,7 +323,7 @@ export class PresetCat {
       this.port?.removeEventListener("disconnect", this.unplug);
       if (!this.opening) return;
       try { await this.opening; } catch { return; }
-      this.writer?.releaseLock();
+      this.#writer?.releaseLock();
       try { await this.reader?.cancel(); } catch { /* Already disconnected. */ }
       this.reader?.releaseLock();
       await this.port.close();

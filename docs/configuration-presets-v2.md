@@ -10,12 +10,43 @@ choose a **Desired value** (a listed option or a number in the displayed unit)
 and check **Include in preset**. Live Menu readings are separate: reading a
 row never sets its desired value or includes it in the preset.
 
-The browser doesn't compare or apply any part of a v2 preset over USB, even
-if it contains only button assignments. With a v2 draft open, USB is available
-only for individual Menu reads. The [Python reference CLI](configuration-presets.md#shared-test-cases)
-still accepts only v1 preset files. Button writes still use the
-[FK v1 CAT protocol](configuration-protocol.md): `protocolVersion: 2` in a
-file does not mean `FK02` on the wire.
+With a v2 draft open, the browser can read, review and apply Menu values over
+USB on an FT-891 with stock or compatible modified firmware. A v2 session
+never reads or writes button assignments, even in a mixed or button-only
+file. To change buttons, use a separate v1 preset and compatible firmware.
+The [Python reference CLI](configuration-presets.md#shared-test-cases) still
+accepts only v1 preset files, and button writes still use the
+[FK v1 CAT protocol](configuration-protocol.md). File versions don't change
+CAT commands on the wire.
+
+### Review and apply Menu settings
+
+1. Open or create the portable preset and include only the Menu values you
+   want. Connect on the **Enhanced USB CAT** port at the radio's baud rate,
+   with PGM in the normal operating position, Auto Information and TX Watch
+   off, and the radio in idle receive with no BUSY indication. Close other CAT
+   apps. Don't use the radio panel or transmit during review and apply.
+2. Choose **Review included settings**. The browser validates the whole
+   preset and reads the selected rows fresh. Check the **Radio** and **Preset**
+   values in the diff. Matching and omitted settings won't be sent. In a
+   mixed file, button assignments are explicitly outside the scope. An edit
+   or disconnect clears the review.
+3. Choose **Write … Menu settings** and confirm the exact listed changes.
+   The browser checks the reviewed baseline and receive conditions again,
+   then sends only the changed values, one at a time. Silence after a Set
+   isn't success: the browser requires fresh, matching reads of the setting.
+4. If anything disagrees, the browser stops. **Verified** means the setting
+   was read back; **Uncertain** means a Set was attempted but the setting
+   could not be confirmed; **Untouched** means no Set was sent for that row.
+   There is no automatic retry or rollback. If a Set was attempted, read the
+   actual values before deciding what to do. Read-back doesn't prove
+   persistence after restart or account for every operating side effect.
+
+The CAT model response identifies an FT-891, not its firmware or the origin
+of every reply. An exact delayed Set echo can resemble a Read reply. The
+writer rejects bytes during a quiet window and separates two matching Reads
+with distinct queries; this isn't a physical USB timing bound or a substitute
+for exclusive access to the port and keeping the radio idle.
 
 ## File validation
 
@@ -114,11 +145,14 @@ contains a FRAM backup, firmware, memories or CW messages.
 
 See [the vetted menu rows and their value definitions](studies/preset-menu-reads.md#stock-main-01-10-evidence)
 for stock MAIN `01-10` with PANEL `01-01`
-([December 2022 decoded fingerprints](../data/stock-2022-12.toml)). A value
-valid for the file doesn't establish that applying it to a particular radio is
-safe or supported. For example, power ranges span stock variants. An
-application path needs separately verified radio capabilities and constraints;
-use only the vetted encoder rather than constructing a generic CAT write.
+([December 2022 decoded fingerprints](../data/stock-2022-12.toml)). The
+browser uses the vetted encoder, not arbitrary CAT payloads. A valid file
+value may still exceed a particular radio's limit. For a changed transmit
+power setting above the common range, the browser checks the stock `JP0891;`
+variant Read in review and again at confirmation; it does not infer a variant
+from present watts, send a JP Set, or clamp the desired value. A missing or
+unrecognized variant reply blocks that change. These limits concern stored
+settings, not active, tuner-limited or measured RF power.
 
 ## Examples
 

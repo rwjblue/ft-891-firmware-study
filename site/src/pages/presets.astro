@@ -32,7 +32,7 @@ const page = {
           </div>
         </div>
         <div id="usb-options" hidden>
-          <p>Stock and modified FT-891s can connect for <a href="#menu-settings">read-only Menu settings</a>. Reading or changing button shortcuts requires compatible modified firmware.</p>
+          <p>Stock and modified FT-891s can connect for <a href="#menu-settings">Menu settings</a>. Reading or changing button shortcuts requires compatible modified firmware.</p>
           <p class="small">Use normal idle receive (PGM right), TX Watch and Auto Information off. Close other CAT apps, match Menu 05-06 and choose the <strong>Enhanced USB CAT</strong> port. Don’t transmit or use the panel while connected. If you turned Auto Information off, restore it after disconnecting.</p>
           <div class="preset-row">
             <label for="radio-baud">CAT baud rate</label>
@@ -71,7 +71,7 @@ const page = {
           </div>
           <div id="radio-review" hidden>
             <h3 id="radio-heading" tabindex="-1">Review changes</h3>
-            <ul id="radio-keys" aria-labelledby="radio-heading"></ul>
+            <ul id="radio-keys" class="preset-differences" aria-labelledby="radio-heading"></ul>
             <p class="small">Only these shortcuts will change. Writes are separate, without automatic rollback. Read-back checks the current assignment, not persistence after power loss. Disconnecting may not stop a write in progress.</p>
             <button class="btn btn-primary" id="radio-apply" disabled>Write to radio…</button>
           </div>
@@ -87,7 +87,7 @@ const page = {
           <button class="btn btn-secondary" id="preset-export">Export JSON</button>
         </div>
         <p id="preset-format" class="small" role="status"></p>
-        <p class="small muted" id="preset-hint">Save or export all assigned shortcuts and only checked Menu settings. Omitted entries leave settings and buttons alone. <a href="./schemas/ft-891-preset-v1.json">Button-only v1</a> can be compared over USB on supported firmware. <a href="./schemas/ft-891-preset-v2.json">Portable v2</a> is for offline use, not USB application. Neither is a radio backup.</p>
+        <p class="small muted" id="preset-hint">Save or export all assigned shortcuts and only checked Menu settings. Omitted entries leave settings and buttons alone. <a href="./schemas/ft-891-preset-v1.json">Button-only v1</a> can be compared over USB on supported firmware. <a href="./schemas/ft-891-preset-v2.json">Portable v2</a> applies Menu values only; button assignments in v2 files are left alone. Neither format is a radio backup.</p>
         <p id="legacy-multi" class="small" hidden>This preset’s plain MULTI shortcut stays in the v1 file. The editor won’t change it on the radio or remove it to create a v2 file.</p>
         <p id="preset-status" role="status"></p>
         <p id="preset-error" role="alert" tabindex="-1"></p>
@@ -105,9 +105,21 @@ const page = {
       </section>
       <section class="panel flash-section" id="menu-settings" aria-labelledby="menu-title">
         <h2 id="menu-title">Menu settings</h2>
-        <p>Search the FT-891 menu and choose desired values offline. <a href="#preset-radio">Connect over USB</a> to read individual stored values on stock or modified firmware. A read never changes the desired value or includes that setting. Nothing here changes the radio.</p>
-        <p class="small muted">CAT setup, frequency calibration, reset and version information are not included in Menu presets. A shortcut that opens a Menu row does not set its value.</p>
+        <p>Search the FT-891 menu and include the values you want in a preset. A shortcut that opens a Menu row does not set its value.</p>
+        <p><a href="#preset-radio">Connect over USB</a> to read stored values, or review and write the included settings on stock or compatible modified firmware. A read never changes a desired value or includes a setting.</p>
+        <p class="small muted">CAT setup, frequency calibration, reset and version information are not included in Menu presets.</p>
         <p id="menu-inclusion-note" class="small"></p>
+        <div class="preset-row spread">
+          <p id="menu-scope" class="small"></p>
+          <button class="btn btn-secondary" type="button" id="menu-preview" disabled>Review included settings</button>
+        </div>
+        <p id="menu-review-status" role="status" tabindex="-1"></p>
+        <div id="menu-review" hidden>
+          <h3 id="menu-review-heading" tabindex="-1">Review Menu changes</h3>
+          <ul id="menu-differences" class="preset-differences" aria-labelledby="menu-review-heading"></ul>
+          <p class="small">Only these Menu settings will be sent. Keep the radio in idle receive and don’t use the panel. Changes can affect how the radio operates. Read-back checks stored values, not persistence. There is no automatic retry or rollback. A disconnect may not stop a write in progress.</p>
+          <button class="btn btn-primary" type="button" id="menu-apply" disabled>Write to radio…</button>
+        </div>
         <div class="preset-row">
           <label for="menu-filter">Find a menu setting</label>
           <input type="search" id="menu-filter" class="flash-text-input" placeholder="Try 16-03, keyer, or CW power…" autocomplete="off" />

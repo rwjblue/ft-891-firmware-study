@@ -252,19 +252,19 @@
 }
 
 #radio-status { scroll-margin-top: 160px; }
-#radio-status, #radio-keys strong { color: var(--accent); font-weight: 600; }
+#radio-status, .preset-differences strong { color: var(--accent); font-weight: 600; }
 #radio-error, #radio-warning { color: var(--danger); }
 #radio-connected { display: grid; gap: 14px; min-width: 0; }
 #radio-connected h3 { margin: 0; font-size: 1.1rem; }
-#radio-keys { display: grid; gap: 8px; list-style: none; }
-#presets #radio-keys { padding: 0; }
-#radio-keys li { padding: 12px; background: var(--panel-2); border-radius: var(--radius-sm); }
-#radio-keys span { display: block; }
-#radio-keys li { border-left: 4px solid var(--accent); }
+.preset-differences { display: grid; gap: 8px; list-style: none; }
+#presets .preset-differences { padding: 0; }
+.preset-differences li { padding: 12px; background: var(--panel-2); border-radius: var(--radius-sm); }
+.preset-differences span { display: block; }
+.preset-differences li { border-left: 4px solid var(--accent); }
 @media (min-width: 760px) {
-  #radio-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #presets #radio-keys li { margin: 0; }
-  #radio-keys li:only-child { grid-column: 1 / -1; }
+  .preset-differences { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #presets .preset-differences li { margin: 0; }
+  .preset-differences li:only-child { grid-column: 1 / -1; }
 }
 #backup-review { display: grid; gap: 12px; }
 #backup-status { color: var(--accent); font-weight: 600; }
