@@ -12,7 +12,8 @@ until the deployed site works. A website change is not approval to test on a rad
   dependencies, registrations and allocations. Test the behavior alone and with
   other subscribers. Include cancellation, stock controls and upgrade behavior.
 - Update the version, README, bench card and dated changelog. Give operator notes
-  the affected catalog IDs so the [decoder](build-version-spec.md) can match them.
+  the affected catalog IDs, or the `GRID_PROVIDERS` ID for a shared patch, so the
+  [decoder](build-version-spec.md#changelog-inputs) can match them.
   Keep evidence version-specific: simulator results do not qualify a new release
   for hardware, even if an older version passed on a radio.
 - Run the repo checks and relevant dual-MCU acceptance. Get the patch PR reviewed

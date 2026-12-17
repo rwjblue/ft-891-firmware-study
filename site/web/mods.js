@@ -38,8 +38,8 @@ import {
   renderModLcdPreviewDom,
   renderModOperatingGuideDom,
 } from "./mod_previews.js";
-import { computeWhatsNew, encodeBuildCode } from "./build_id.js";
-import { codeFromQuery, decodeVersionCode, recipeTransferError, versionCode } from "./version_report.js";
+import { encodeBuildCode } from "./build_id.js";
+import { codeFromQuery, compareRecipeChangelog, decodeVersionCode, recipeTransferError, versionCode } from "./version_report.js";
 import { groupUpdates, noteText } from "./decoder_changes.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
 
@@ -80,12 +80,10 @@ function isValidChangelogIndex(index) {
  */
 export function summarizeManualBuildChanges({ decoded, changelogIndex } = {}) {
   if ((!decoded?.date && decoded?.version !== 2) || !isValidChangelogIndex(changelogIndex)) return null;
-  const { installedMods, updatesAfterDate, sameDayUpdates, updatesAfterRevision } = computeWhatsNew({
-    decoded,
-    changelogIndex,
-  });
+  const { installedMods, providerConsumers, updatesAfterDate, sameDayUpdates, updatesAfterRevision } =
+    compareRecipeChangelog({ decoded, changelogIndex });
   const flatten = (entries) => {
-    const { groups } = groupUpdates(installedMods, entries);
+    const { groups } = groupUpdates(installedMods, entries, providerConsumers);
     const items = [];
     for (const group of groups) {
       for (const entry of group.entries) {

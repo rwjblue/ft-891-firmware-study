@@ -213,6 +213,8 @@ mods = ["softkey-pages"]
 - **operator**: what to choose, install, change or check. Include upgrade steps
   and simulator-only limits where relevant. Set `mods` to exact [catalog IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/main/site/web/catalog.js),
   `["*"]` for everyone, or `[]` for operator advice outside the Version Decoder.
+  For a change to a shared patch, use its `GRID_PROVIDERS` ID (for example,
+  `mods = ["function-pages"]`) instead of listing its consumers.
 - **developer**: meaningful findings, tooling or testing milestones, not routine
   housekeeping. `mods` is optional. Even with mod IDs, these notes never enter
   the decoder. Use a separate slug (e.g. `softkey-pages-tests.toml`) if a change

@@ -193,7 +193,17 @@ When adding a new catalog mod:
 
 ### Changelog inputs
 
-`mise run build-changelog-index` reads only dated TOML notes from the study and patches. The Markdown changelogs are outputs, never inputs. A note must declare `audience = "operator"` and a nonempty `mods` list to appear in the ignored schema-v1 `site/web/changelog_index.json`. A list matches any installed ID once; `["*"]` matches everyone. Developer notes and operator notes with `mods = []` do not affect the index or its latest date. Unknown IDs fail the build; retired IDs remain valid for historical notes. Same-day updates remain separate from newer updates; new mod discovery still uses catalog `addedDate`.
+`mise run build-changelog-index` reads only dated TOML notes from the study and patches. The Markdown changelogs are outputs, never inputs. A note must declare `audience = "operator"` and a nonempty `mods` list to appear in the ignored schema-v1 `site/web/changelog_index.json`. A note matches any installed catalog ID once; `["*"]` matches everyone. Developer notes and operator notes with `mods = []` do not affect the index or its latest date. Unknown IDs fail the build; retired IDs remain valid for historical notes. Same-day updates remain separate from newer updates; new mod discovery still uses catalog `addedDate`.
+
+A note can also tag a shared patch by its `GRID_PROVIDERS` ID. The index keeps
+that tag; the Version Decoder and Operator Manual match it through manifest
+dependencies, including transitive ones. A note appears once under the affected
+installed mods, even if several use the provider. Providers are not selectable
+mods and do not get guide entries or build-code bits. A v2 code uses the
+manifests in its own frozen distribution and still only compares notes with a
+later `distributionRevision`. A v1 code does not identify the exact manifests,
+so the date-based comparison uses the latest published dependencies and the
+last bundled dependency metadata for retired mods.
 
 `repoVersions` identifies the changelog checkouts. A local sibling revision alone says nothing about which patch bytes shipped. `bundledPatches` records versions and SHA-256s from the actual web files. The download manifest uses the prepared files’ own hashes and source metadata, not the patch notes checkout as a build commit.
 

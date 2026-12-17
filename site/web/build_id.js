@@ -12,7 +12,7 @@ import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js
 import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
 import { BuildCodeV2Error, EMBEDDED_BUILD_CODE_FORMAT, decodeBuildCodeV2, encodeBuildCodeV2 } from "./build_code_v2.js";
-import { recoverDistributionRecipe } from "./distribution_recipe.js";
+import { recoverDistributionRecipe, sharedProviderConsumers } from "./distribution_recipe.js";
 
 export const CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const BUILD_DATE_EPOCH_YEAR = 2026;
@@ -263,6 +263,7 @@ export function decodeBuildCode(rawCode, { catalog = PATCH_CATALOG, lookupDistri
     return {
       version: 2, revision: recipe.revision, choiceIds: recipe.choiceIds, modIds: recipe.catalogIds,
       patchIds: recipe.patchIds, targets: recipe.targets, distributionChoices: snapshot.firmware.choices,
+      providerConsumers: sharedProviderConsumers(recipe.catalogIds, snapshot.firmware),
       unknownBits: [], custom: recipe.custom, commitSuffix, canonicalCode: recipe.word,
     };
   }
@@ -407,11 +408,17 @@ export function computeWhatsNew({
   decoded,
   changelogIndex,
   catalog = PATCH_CATALOG,
+  legacyFirmware = null,
 }) {
   const installedSet = new Set((decoded.modIds || []).map(canonicalModId));
   const buildDate = decoded.date || "";
   const historicalChoices = decoded.version === 2 ? new Set((decoded.distributionChoices || []).map(canonicalModId)) : null;
   const entries = Array.isArray(changelogIndex?.entries) ? changelogIndex.entries : [];
+  // A v1 code has mod bits but no frozen manifest, so infer from the latest
+  // published dependencies plus the last bundled metadata for retired mods.
+  const providerConsumers = historicalChoices ? decoded.providerConsumers : (entries.length && legacyFirmware
+    ? sharedProviderConsumers(installedSet, legacyFirmware, RETIRED_BUILD_MODS)
+    : undefined);
 
   const installedMods = (decoded.modIds || [])
     .map((id) => PATCH_BY_ID[id] || catalog.find((c) => c.id === id) || retiredBuildMods([id])[0] || { id, shortName: id })
@@ -422,8 +429,8 @@ export function computeWhatsNew({
   const updatesAfterRevision = [];
   for (const entry of entries) {
     const entryMods = Array.isArray(entry.mods) ? entry.mods : [];
-    const relevant =
-      entryMods.includes("*") || entryMods.some(id => installedSet.has(canonicalModId(id)));
+    const relevant = entryMods.some(tag =>
+      tag === "*" || installedSet.has(canonicalModId(tag)) || providerConsumers?.has(tag));
     if (!relevant) continue;
     if (historicalChoices) {
       if (Number.isSafeInteger(entry.distributionRevision) && entry.distributionRevision > decoded.revision) {
@@ -451,6 +458,7 @@ export function computeWhatsNew({
   return {
     buildDate,
     installedMods,
+    providerConsumers,
     updatesAfterDate,
     sameDayUpdates,
     updatesAfterRevision: updatesAfterRevision.sort((a, b) => b.distributionRevision - a.distributionRevision),

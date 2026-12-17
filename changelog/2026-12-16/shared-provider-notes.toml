@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Fixed"
+summary = "The changelog accepts shared patch IDs and shows each note once under the installed mods that depend on that patch, using frozen dependencies for v2 build codes."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/162"]

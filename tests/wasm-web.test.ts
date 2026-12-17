@@ -74,6 +74,16 @@ test("renamed mods resolve old links and notes, not immutable v2 identifiers", a
   assert.deepEqual(compareRecommended(parseVersionInput("002GG00006").decoded), { added: [], omitted: [] });
   assert.deepEqual(historical.decoded.modIds, mods);
   assert.deepEqual(historical.decoded.choiceIds, ["menu-favorites"]);
+
+  // A single note can address a renamed mod and a provider of another mod.
+  // Match aliases against today's IDs, but walk the original distribution's graph.
+  const { encodeBuildCodeV2 } = await import(join(dir, "build_code_v2.js"));
+  const mixedCode = encodeBuildCodeV2(lookupFirmwareDistribution(1), ["menu-favorites", "profiles"]);
+  const mixed = { ...later, mods: ["new-menu", "function-pages"] };
+  const changes = computeWhatsNew({ decoded: parseVersionInput(mixedCode).decoded, changelogIndex: { entries: [mixed] } });
+  assert.deepEqual(changes.updatesAfterRevision, [mixed]);
+  assert.deepEqual(groupUpdates(changes.installedMods, changes.updatesAfterRevision, changes.providerConsumers).groups,
+    [{ title: "menu-favorites + Operating Profiles", entries: [mixed] }]);
   assert.deepEqual(recipeLinks(historical, { currentRevision: 2 }), {});
   assert.throws(() => manifestReport({ ...receipt, mods: current }), /doesn’t match/);
   assert.throws(() => parseVersionVsReply(`VS${date},0000000,000GG0008V,key-bus,new-menu;`), /doesn’t match/);
