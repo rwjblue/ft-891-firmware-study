@@ -32,20 +32,54 @@ test("publication-prepare freezes the first-parent integration, not a side commi
   assert.throws(() => selectFrozenPatch(f.source, skew, publicationCutoff(new Date(date(8))).cutoff), /times cross the cutoff/);
 });
 
-test("publication-prepare produces no writes for no-op, unbundled-only, or bad integration", t => {
+test("publication-prepare reports the advisory before unbundled no-ops and real validation failures", t => {
   const f = fixture(t);
-  assert.equal(f.run().outcome, "no-op");
+  assert.equal(f.run({ dryRun: true }).outcome, "no-op");
+  assert.match(f.logs.join("\n"), /Candidate prefix: none\n  First blocker: none; waiting suffix: none/);
   patch(f.source, "unbundled", "1.0.0", "bb");
-  commit(f.source, "Unbundled patch", date(6));
-  assert.equal(f.run().outcome, "no-op");
+  const blocked = commit(f.source, "Unbundled patch", date(6));
+  f.logs.length = 0;
+  assert.equal(f.run({ dryRun: true }).outcome, "no-op");
+  assert.ok(f.logs.some(line => line.includes(`First blocker: ${blocked} [unbundled]`)));
   assert.match(f.logs.join("\n"), /review integration: unbundled/);
   assert.match(f.logs.join("\n"), /firmware inputs are unchanged; pins have not moved/);
   note(f.source, 4, "unknown", "Manually integrate it first.", "operator", "unbundled");
-  commit(f.source, "Unknown operator tag", date(7));
-  assert.throws(() => f.run(), /Candidate validation failed/);
-  assert.match(f.logs.join("\n"), /unknown mod IDs.*unbundled/);
+  const badNote = commit(f.source, "Unknown operator tag", date(7));
+  f.logs.length = 0;
+  assert.throws(() => f.run({ dryRun: true }), /Candidate validation failed/);
+  assert.ok(f.logs.some(line => line.includes(`Waiting suffix: 2 integration(s), ${blocked} through ${badNote}`)));
+  assert.match(f.logs.join("\n"), /Routine integration advisory[\s\S]*unknown mod IDs.*unbundled/);
   assert.deepEqual(f.writes, []);
   assert.equal(git(f.target, "branch", "--list", "publication/*"), "");
+});
+
+test("publication-prepare previews the unchanged frozen tip and both note audiences beyond the advisory prefix", t => {
+  const f = fixture(t);
+  const base = f.first();
+  assert.equal(f.run().outcome, "prepared");
+  assert.doesNotMatch(f.logs.join("\n"), /Routine integration advisory/);
+  const declared = "\n\nStudy-Integration: none";
+  note(f.source, 5, "routine", "Routine note after the prepared predecessor.");
+  const eligible = commit(f.source, "Enrolled notes-only change" + declared, date(8, "13:00:00"));
+  patch(f.source, "new-mod", "1.0.0", "aa");
+  patch(f.source, "atas-tune", "1.2.0", "cc");
+  const blocked = commit(f.source, "Mixed change in one integration" + declared, date(8, "16:00:00"));
+  note(f.source, 5, "later", "Later developer note waits in the advisory.", "developer");
+  const later = commit(f.source, "Later enrolled change" + declared, date(9, "03:55:00"));
+  f.time(date(9));
+  f.logs.length = 0;
+  const result = f.run({ dryRun: true });
+  assert.equal(result.outcome, "dry-run");
+  assert.equal(result.branch, branch(later));
+  const output = f.logs.join("\n");
+  assert.ok(output.includes(`Verified predecessor: ${base}; cutoff tip: ${later}`));
+  assert.ok(output.includes(`Candidate prefix: 1 through ${eligible}`));
+  assert.ok(output.includes(`First blocker: ${blocked}`));
+  assert.ok(output.includes(`Waiting suffix: 2 integration(s), ${blocked} through ${later}`));
+  assert.match(output, /Would prepare distribution 3[\s\S]*Routine note after the prepared predecessor\.[\s\S]*Later developer note waits in the advisory\./);
+  assert.equal(f.writes.length, 1);
+  assert.equal(git(f.target, "rev-parse", "main"), f.main);
+  assert.equal(git(f.target, "branch", "--list", branch(later)), "");
 });
 
 test("publication-prepare dry run and signed root leave main untouched; retry does not duplicate", t => {

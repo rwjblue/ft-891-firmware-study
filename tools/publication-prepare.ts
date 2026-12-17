@@ -1,5 +1,6 @@
 import { homedir, tmpdir } from "node:os";
 import { parseArgs } from "node:util";
+import { logRoutineIntegrations } from "./publication-integration.ts";
 import { discoverPublicationStatus, readPublicationGitHub, type GitHubRead } from "./publication-status.ts";
 import { checkCompetingPublications } from "./update-web-patches.ts";
 
@@ -200,6 +201,7 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
     validateRefs();
     const selected = workspace.select(cutoff.cutoff);
     log(`New York batch ${cutoff.day}; cutoff ${cutoff.cutoff} (exclusive); frozen patches main ${selected ?? "none"}`);
+    if (dryRun) logRoutineIntegrations(workspace, base, selected, log);
     if (selected === null || descendant(selected, base.pin)) {
       log("No publication needed: no new frozen patch commit beyond the published or prepared pin.");
       return { outcome: "no-op" } as const;

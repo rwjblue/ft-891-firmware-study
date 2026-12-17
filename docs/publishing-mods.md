@@ -17,7 +17,9 @@ until the deployed site works. A website change is not approval to test on a rad
   Keep evidence version-specific: simulator results do not qualify a new release
   for hardware, even if an older version passed on a radio.
 - Run the repo checks and relevant dual-MCU acceptance. Get the patch PR reviewed
-  and merged. Use the merged commit, not the reviewed branch SHA, below.
+  and merged. Use the merged commit, not the reviewed branch SHA, below. Put the
+  [integration declaration](#read-the-routine-integration-advisory) at the end
+  of the commit message that lands on patches `main`.
 
 ## 2. Decide what ships
 
@@ -189,6 +191,54 @@ compiler secrets or access to private inputs.
   Generated copy is not approval. A human still reviews the batch and the
   remaining manual, site, simulator, and private verification steps below.
   Preparation does not deploy, run private fixtures, or authorize hardware use.
+
+#### Read the routine integration advisory
+
+In the local dry run and the hosted preparation log, **Routine integration
+advisory** reports the window from the verified published or prepared pin
+through the frozen cutoff tip. It runs before the new batch is built, so it
+can flag integration work even if the build later reports no firmware change
+or fails validation. It does not select a different pin, filter notes, or
+waive the existing validation and manual/private checks.
+
+For a reviewed fix that needs no new study docs, guide, simulator, preset,
+registry, or private work, preserve this final Git trailer in the squash or
+merge commit on patches `main` (with a blank line before the trailer block):
+
+```text
+Study-Integration: none
+```
+
+Use `Study-Integration: required` when someone needs to do that work. A
+missing, repeated, malformed, or non-final trailer means review. The only
+omission exception is a change that just updates the existing generated
+`CHANGELOG.md` and/or `CHANGELOG.development.md` files. A PR label, body, or a
+trailer left only on a branch commit does not count.
+
+`none` is an author declaration for reviewers, not proof of behavior or an
+owner attestation. For example, an edit to an existing patch-local C file
+with a version bump and a dated note tagged `atas-tune` can be a candidate if
+`atas-tune` is already a bundled selectable mod with a study guide. The
+advisory checks committed files: a local selectable ID in the predecessor's
+distribution, its web patch and guide, existing patch-local C/header/assembly
+files, version-only manifest changes, and added or edited notes attributed
+to that same canonical ID. Note edits must keep their audience and tags. It
+does not compile code, infer behavior or check whether the guide's contents
+are still accurate. New mods, shared providers, dependency or action changes,
+renames/deletions, shared tooling, alias/retired/unknown tags, broad or
+untagged notes, and mixed or otherwise unsupported changes need review.
+
+The candidate prefix ends **before** the first blocker. For example, a
+routine fix followed by a new mod and another routine fix yields a prefix of
+one, with the new mod and the later fix both waiting. A fix mixed with a new
+mod in one integration cannot be split. This is not an instruction to
+cherry-pick files or drop notes. To clear a blocker, coordinate any open
+frozen PRs and do the actual enrollment or other integration work. Correct
+upstream note errors in the source, then use the [manual
+batch](#prepare-an-explicitly-requested-batch) at the exact merged pin with
+all notes and required checks. Once that batch lands, the advisory starts
+from the new verified predecessor. Don't rewrite frozen PRs or use a trailer
+to clear missing integration work.
 
 #### Recover an interrupted preparation
 
