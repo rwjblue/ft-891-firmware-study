@@ -199,6 +199,12 @@
     check(!includeMenu("16-03").checked && $("preset-format").textContent.includes("v1"), "typing does not include a row or change file version");
     includeMenu("16-03").click();
     check($("preset-format").textContent.includes("1 menu setting included"), "explicit inclusion updates sparse count and format");
+    set("menu-filter", "");
+    $("menu-only-included").click();
+    check($("menu-count").textContent === "1 match" && Boolean(menuRow("16-03")) && !menuRow("04-01"), "Included only filter shows checked rows");
+    $("menu-only-included").click();
+    check($("menu-count").textContent === "159 matches", "Clearing Included only restores all rows");
+    set("menu-filter", "cw power");
     const menuOnly = { ...v2, configuration: { menuSettings: v2.configuration.menuSettings } };
     check(JSON.stringify(await exported("portable-cw")) === JSON.stringify(menuOnly), "one selected menu row only, no buttons or excluded desired values");
     set("menu-filter", "04-04");
@@ -430,6 +436,7 @@
     await until(() => $("connection").textContent === "USB connected" && !$("preset-editor").inert, "stock CAT connected");
     check(!closed && !$("compare-dialog").open && !$("usb-controls").hidden && $("radio-read").hidden &&
       $("radio-connected").hidden && !$("layout-options").hidden && !$("preset-new").hidden &&
+      !$("connect-menu-cue").hidden &&
       $("connect-intro").textContent.includes("separate USB sessions"), "stock CAT leaves button editing offline");
     layout(width, 19);
     cell("FAV,B").click();
@@ -541,8 +548,8 @@
     click("radio-setup");
     click("radio-connect");
     await until(() => closed && !$("radio-connect").disabled, "invalid radio reply");
-    check($("radio-error").textContent.includes("Expected an FT-891") && commands.slice(beforeInvalid).join() === "AI;,TX;,ID;",
-      "wrong identity fails before FK and releases connection");
+    check($("radio-error").textContent.includes("Expected an FT-891") && !$("radio-status").textContent && commands.slice(beforeInvalid).join() === "AI;,TX;,ID;",
+      "wrong identity fails before FK and releases connection without stale Disconnected status");
     invalid = false;
     closed = false;
     await upload(JSON.stringify(cw));
@@ -704,6 +711,16 @@
       click("picker-close");
       panel("F").click();
       check(page() === "Page 2" && previewed() === "PAGES,P2B", "return from shared Favorites to the same page");
+      click("preset-recommended");
+      const rec = (await exported()).configuration;
+      check(rec.favorites.A.id === "04-01" && rec.favorites.B.id === "16-01" && rec.favorites.C.id === "11-07" &&
+        rec.pages.P2A.id === "WIDTH" && rec.pages.P2B.id === "DNR" && rec.pages.P2C.id === "MONITOR" &&
+        rec.multi.SHIFT.id === "16-01" && !rec.modes, "Recommended Open Firmware defaults template");
+      let copiedText = "";
+      Object.defineProperty(win().navigator, "clipboard", { configurable: true, value: { writeText: async t => { copiedText = t; } } });
+      click("preset-copy");
+      await new Promise(resolve => setTimeout(resolve, 0));
+      check(JSON.parse(copiedText).name === "Recommended Open Firmware defaults", "Copy JSON writes valid preset");
       click("preset-example");
       check(JSON.stringify(await exported()) === JSON.stringify(cw), "F+B only");
       check($("layout-steps").textContent.includes("Hold B alone"), "Menu binding steps");

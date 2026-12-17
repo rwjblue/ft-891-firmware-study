@@ -155,6 +155,7 @@ function showDraft(preset, state, message, focus) {
   layout.value = layoutOf(buttonConfiguration(preset));
   menuDesired.clear();
   for (const [id, value] of Object.entries(menuSettings(preset))) menuDesired.set(id, value);
+  if (!menuDesired.size) menuOnlyIncluded.checked = false;
   status(message);
   renderMenus();
   render();
@@ -202,6 +203,7 @@ function draftProblem() {
     if (validMenuPresetValue(id, value)) continue;
     if (!visibleMenuEditors.has(id)) {
       menuFilter.value = id;
+      menuOnlyIncluded.checked = false;
       renderMenus();
     }
     return { field: visibleMenuEditors.get(id).input, message: `Choose a valid desired value for Menu ${id}, or uncheck its inclusion.` };
@@ -302,6 +304,17 @@ $("preset-export").addEventListener("click", () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   status(`Exported v${draft.protocolVersion} JSON. Saved presets were not changed.`);
+});
+$("preset-copy").addEventListener("click", async () => {
+  const text = output();
+  if (!text) return;
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error();
+    await navigator.clipboard.writeText(text);
+    status(`Copied v${draft.protocolVersion} JSON to clipboard. Saved presets were not changed.`);
+  } catch {
+    status("", "Couldn’t copy to clipboard in this browser. Use Export JSON instead.");
+  }
 });
 // File reads may finish after cancellation, a newer import or an edit. Drop
 // both pending reads and visible backup choices whenever the draft changes.
@@ -415,6 +428,29 @@ fileInput.addEventListener("change", async () => {
 $("preset-new").addEventListener("click", () => {
   load(blank(""), "Draft", "New draft. Choose a shortcut or include a Menu setting, then enter a name.");
 });
+const recommendedDefaults = Object.freeze({
+  protocolVersion: 1,
+  radio: "FT-891",
+  name: "Recommended Open Firmware defaults",
+  configuration: {
+    favorites: {
+      A: { type: "menu", id: "04-01" },
+      B: { type: "menu", id: "16-01" },
+      C: { type: "menu", id: "11-07" },
+    },
+    pages: {
+      P2A: { type: "function", id: "WIDTH" },
+      P2B: { type: "function", id: "DNR" },
+      P2C: { type: "function", id: "MONITOR" },
+    },
+    multi: {
+      SHIFT: { type: "menu", id: "16-01" },
+    },
+  },
+});
+$("preset-recommended").addEventListener("click", () => {
+  load(recommendedDefaults, "Example", "Recommended Open Firmware defaults · Page 2, Favorites, and F + turn MULTI. Per-mode Page 1 slots are left alone.");
+});
 function showExample() {
   load(example, "Example", "Example · Only F+B changes. Menu 16-03 opens HF CW power without changing the watts.");
 }
@@ -430,6 +466,7 @@ const picker = $("shortcut-picker");
 const supported = Boolean(navigator.serial && navigator.locks);
 const blank = name => ({ protocolVersion: 1, radio: "FT-891", name, configuration: {} });
 const menuFilter = $("menu-filter");
+const menuOnlyIncluded = $("menu-only-included");
 const menuResults = $("menu-results");
 const menuStatus = $("menu-status");
 const menuReviewButton = $("menu-preview");
@@ -587,17 +624,26 @@ function menuEditor(row) {
     if (include.disabled) return;
     draft = withMenuSetting(draft, id, include.checked ? menuDesired.get(id) : undefined);
     changedMenuDraft();
+    if (menuOnlyIncluded.checked && !include.checked) renderMenus();
   });
   visibleMenuEditors.set(id, { input, include, hint, requirement });
   return [fields, hint];
 }
 
 function renderMenus() {
-  const results = searchActions(menuActions, menuFilter.value);
+  const included = menuSettings(draft);
+  const pool = menuOnlyIncluded.checked ? menuActions.filter(row => Object.hasOwn(included, row.id)) : menuActions;
+  const results = searchActions(pool, menuFilter.value);
   $("menu-count").textContent = `${results.length} ${results.length === 1 ? "match" : "matches"}`;
   menuResults.replaceChildren();
   visibleMenuReads.clear();
   visibleMenuEditors.clear();
+  if (!results.length) {
+    const empty = element("li", menuOnlyIncluded.checked
+      ? "No included Menu settings match this filter."
+      : "No matching Menu settings.");
+    menuResults.append(empty);
+  }
   for (const row of results) {
     const item = element("li", "");
     item.dataset.menuId = row.id;
@@ -616,9 +662,11 @@ function renderMenus() {
       button.setAttribute("aria-describedby", value.id);
       button.addEventListener("click", () => {
         if (!connected || busy) return;
+        const hadButtonPlan = Boolean(plan);
         radio.invalidate();
         menuValues.delete(row.id);
         run(`Reading Menu ${row.id}…`, async () => {
+          if (hadButtonPlan) message.textContent = "Button review cleared after Menu read. Review changes again before writing.";
           const read = await radio.cat.readMenu(row.id);
           menuValues.set(row.id, read);
           return read === null ? `Menu ${row.id} unavailable. No writes sent.` : `Read Menu ${row.id}. No writes sent.`;
@@ -643,6 +691,7 @@ function renderMenus() {
   refreshMenuControls();
 }
 menuFilter.addEventListener("input", renderMenus);
+menuOnlyIncluded.addEventListener("change", renderMenus);
 
 function refresh() {
   const count = changes().length;
@@ -651,7 +700,8 @@ function refresh() {
     ? Object.keys(current).length + " shortcuts read · Stay in idle receive. Don’t use the radio panel."
     : connected ? "FT-891 connected. Menu settings and button assignments use separate USB sessions."
       : supported ? "Start with your radio’s shortcuts or design a preset offline below."
-        : "USB requires Web Serial and Web Locks in a supported browser. You can edit offline.";
+        : "USB requires Web Serial and Web Locks (Chrome, Edge, or Firefox 151+ on desktop). You can still edit presets offline.";
+  $("connect-menu-cue").hidden = !(connected && !current);
   $("preset-new").hidden = Boolean(current);
   $("radio-setup").hidden = connected || !supported;
   $("radio-setup").disabled = busy;
@@ -663,7 +713,7 @@ function refresh() {
   $("preset-editor").inert = busy;
   $("backup-open").disabled = busy;
   $("radio-warning").hidden = !unknown();
-  $("preset-save").disabled = $("preset-export").disabled = Boolean(unknown());
+  $("preset-save").disabled = $("preset-export").disabled = $("preset-copy").disabled = Boolean(unknown());
   $("diff-count").textContent = count ? `${count} pending ${count === 1 ? "change" : "changes"}` : "No changes from the last read.";
   $("radio-revert").hidden = !count;
   preview.disabled = busy || !count;
@@ -716,12 +766,13 @@ async function run(progress, action, { statusNode = message, focusTo } = {}) {
       picker.close();
       if (unknown()) error.textContent += " Unrecognized shortcuts weren’t copied. This is a partial preset.";
       radio = current = plan = null;
-      if (connected) menuStatus.textContent = "Disconnected. Menu values cleared.";
+      const wasConnected = connected;
+      if (wasConnected) menuStatus.textContent = "Disconnected. Menu values cleared.";
       connected = false;
       menuValues.clear();
       clearMenuReview();
       menuReviewStatus.textContent = "";
-      message.textContent = "Disconnected.";
+      if (wasConnected) message.textContent = "Disconnected.";
     }
     busy = false;
     render();
@@ -752,7 +803,11 @@ function compareDraft() {
 }
 function setOptions(open) {
   $("usb-options").hidden = !open;
-  $("radio-setup").setAttribute("aria-expanded", String(open));
+  const setup = $("radio-setup");
+  setup.setAttribute("aria-expanded", String(open));
+  setup.textContent = open ? "Hide USB options" : "Connect over USB…";
+  setup.classList.toggle("btn-primary", !open);
+  setup.classList.toggle("btn-secondary", open);
 }
 $("radio-setup").addEventListener("click", () => setOptions($("usb-options").hidden));
 connect.addEventListener("click", () => {

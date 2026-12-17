@@ -21,6 +21,7 @@ const page = {
         <h1>Button presets</h1>
         <span class="preset-tag" id="connection">Offline</span>
       </header>
+      <p class="small muted">Plan FT-891 front-panel shortcuts and selected Menu values offline, or connect over USB to read and apply Menu settings (stock or Open Firmware) and button layouts (<a href="./mods.html?feature=programmable-shortcuts">compatible Open Firmware</a>). Doesn’t touch memory channels or calibration. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/configuration-presets.md" target="_blank" rel="noopener">Presets guide ↗</a></p>
       <noscript>Enable JavaScript to edit presets in this browser.</noscript>
       <section class="panel flash-section" id="preset-radio" aria-label="USB connection">
         <div class="preset-row spread">
@@ -31,15 +32,16 @@ const page = {
             <button class="btn btn-ghost" id="radio-disconnect">Disconnect</button>
           </div>
         </div>
+        <p id="connect-menu-cue" class="small" hidden><a href="#menu-settings">Jump to Menu settings ↓</a> to read or apply stored Menu values over this USB session.</p>
         <div id="usb-options" hidden>
-          <p>Stock and modified FT-891s can connect for <a href="#menu-settings">Menu settings</a>. Reading or changing button shortcuts requires compatible modified firmware.</p>
-          <p class="small">Use normal idle receive (PGM right), TX Watch and Auto Information off. Close other CAT apps, match Menu 05-06 and choose the <strong>Enhanced USB CAT</strong> port. Don’t transmit or use the panel while connected. If you turned Auto Information off, restore it after disconnecting.</p>
+          <p>Stock and modified FT-891s can connect for <a href="#menu-settings">Menu settings</a>. Reading or changing button shortcuts requires <a href="./mods.html?feature=programmable-shortcuts">compatible modified firmware</a>.</p>
+          <p class="small">Use normal idle receive (PGM right) with TX Watch off. Close other CAT apps (WSJT-X, flrig, loggers); if an app left Auto Information (<code>AI1</code>) on, power-cycle the radio to return to <code>AI0</code>. Match Menu 05-06 (stock default 4800 bps; 38400 is common for digital modes) and choose the <strong>Enhanced USB CAT</strong> port. Don’t transmit or use the panel while connected.</p>
           <div class="preset-row">
             <label for="radio-baud">CAT baud rate</label>
             <select id="radio-baud" class="flash-select" disabled>
               <option selected>38400</option><option>19200</option><option>9600</option><option>4800</option>
             </select>
-            <button class="btn btn-secondary" id="radio-connect" disabled>Connect</button>
+            <button class="btn btn-primary" id="radio-connect" disabled>Connect</button>
           </div>
         </div>
         <p id="radio-status" role="status" tabindex="-1"></p>
@@ -85,9 +87,10 @@ const page = {
           <input id="preset-name" class="flash-text-input" autocomplete="off" aria-describedby="preset-hint preset-error" />
           <button class="btn btn-primary" id="preset-save">Save locally</button>
           <button class="btn btn-secondary" id="preset-export">Export JSON</button>
+          <button class="btn btn-secondary" type="button" id="preset-copy">Copy JSON</button>
         </div>
         <p id="preset-format" class="small" role="status"></p>
-        <p class="small muted" id="preset-hint">Save or export all assigned shortcuts and only checked Menu settings. Omitted entries leave settings and buttons alone. <a href="./schemas/ft-891-preset-v1.json">Button-only v1</a> can be compared over USB on supported firmware. <a href="./schemas/ft-891-preset-v2.json">Portable v2</a> applies Menu values only; button assignments in v2 files are left alone. Neither format is a radio backup.</p>
+        <p class="small muted" id="preset-hint">Save or export all assigned shortcuts and only checked Menu settings. Omitted entries leave settings and buttons alone. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/configuration-presets.md" target="_blank" rel="noopener">Button-only v1 guide ↗</a> (<a href="./schemas/ft-891-preset-v1.json">v1 schema</a>) can be compared over USB on supported firmware. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/configuration-presets-v2.md" target="_blank" rel="noopener">Portable v2 guide ↗</a> (<a href="./schemas/ft-891-preset-v2.json">v2 schema</a>) applies Menu values only; button assignments in v2 files are left alone. Neither format is a radio backup.</p>
         <p id="legacy-multi" class="small" hidden>This preset’s plain MULTI shortcut stays in the v1 file. The editor won’t change it on the radio or remove it to create a v2 file.</p>
         <p id="preset-status" role="status"></p>
         <p id="preset-error" role="alert" tabindex="-1"></p>
@@ -97,6 +100,7 @@ const page = {
           <button class="btn btn-secondary" id="preset-open" disabled>Open</button>
           <button class="btn btn-ghost" id="preset-delete" disabled>Delete</button>
           <button class="btn btn-ghost" id="preset-new">New</button>
+          <button class="btn btn-ghost" type="button" id="preset-recommended">Recommended defaults</button>
           <button class="btn btn-ghost" id="preset-example">CW example</button>
           <button class="btn btn-secondary" id="preset-import">Import JSON…</button>
           <input type="file" id="preset-file" accept=".json,application/json" hidden />
@@ -123,6 +127,7 @@ const page = {
         <div class="preset-row">
           <label for="menu-filter">Find a menu setting</label>
           <input type="search" id="menu-filter" class="flash-text-input" placeholder="Try 16-03, keyer, or CW power…" autocomplete="off" />
+          <label class="menu-include"><input type="checkbox" id="menu-only-included" autocomplete="off" /> Included only</label>
           <span id="menu-count" class="small" role="status"></span>
         </div>
         <p id="menu-status" role="status" tabindex="-1"></p>
