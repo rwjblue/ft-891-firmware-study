@@ -137,7 +137,7 @@
   width: 100%;
   height: auto;
 }
-.preset-panel-lcd, .preset-panel-cell, .preset-panel-control { position: absolute; }
+.preset-panel-lcd, .preset-panel-cell, .preset-panel-dial, .preset-panel-control { position: absolute; }
 .preset-panel-lcd {
   display: flex;
   align-items: center;
@@ -148,10 +148,19 @@
   font-weight: 700;
   line-height: 1;
 }
-.preset-panel-caption, .preset-panel-cell {
+.preset-panel-caption, .preset-panel-cell, .preset-panel-dial {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.preset-panel-mode {
+  flex: 0 1 auto;
+  min-width: 0;
+  border: 1px solid #4c8ba8;
+  border-radius: 3px;
+  padding: .2em .35em;
+  color: #d2efff;
+  font-size: clamp(.5rem, 2.1cqw, .86rem);
 }
 .preset-panel-pages {
   display: flex;
@@ -182,6 +191,16 @@
   background: #21495e;
   border-color: #68c8fa;
   color: #e2faff;
+}
+.preset-panel-dial {
+  background: #21495e;
+  border: 1px solid #68c8fa;
+  border-radius: 2px;
+  color: #e2faff;
+  font-size: clamp(.52rem, 2.2cqw, .95rem);
+  line-height: 1.65;
+  text-align: center;
+  padding-inline: 4px;
 }
 .preset-panel-control {
   display: grid;
