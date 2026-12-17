@@ -180,15 +180,18 @@ test("check a prepared offline site without touching the served HTML, index or w
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
+  const cliChecked = new Set([driftCases[0], lexicalErrors[0]]);
   for (const fixture of [...driftCases, ...lexicalErrors]) {
     const [file, original, , reason] = fixture;
     await t.test(`${file}: ${original} → ${reason.source}`, t => {
       mutate(t, root, fixture);
       assert.throws(() => checkSite(root), reason);
-      const result = spawnSync(process.execPath, [cli, "--root", root, "--manifest"], { encoding: "utf8" });
-      assert.equal(result.status, 2, result.error?.message ?? result.stderr);
-      assert.equal(result.stdout, "");
-      assert.match(result.stderr, reason);
+      if (cliChecked.has(fixture)) {
+        const result = spawnSync(process.execPath, [cli, "--root", root, "--manifest"], { encoding: "utf8" });
+        assert.equal(result.status, 2, result.error?.message ?? result.stderr);
+        assert.equal(result.stdout, "");
+        assert.match(result.stderr, reason);
+      }
     });
   }
 

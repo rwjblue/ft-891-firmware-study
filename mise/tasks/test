@@ -2,4 +2,106 @@
 #MISE description="Run the offline study tests (synthetic inputs only)"
 #MISE depends=["test-site"]
 set -euo pipefail
-exec python -m unittest discover -s tests -v
+
+if [[ "$#" -gt 0 ]]; then
+  exec python -m unittest "$@"
+fi
+
+exec python - <<'PY'
+import concurrent.futures
+import os
+import re
+import subprocess
+import sys
+import time
+import unittest
+from collections import defaultdict
+
+
+def iter_cases(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            yield from iter_cases(item)
+        else:
+            yield item
+
+
+suite = unittest.TestLoader().discover("tests")
+by_class = defaultdict(list)
+for case in iter_cases(suite):
+    tid = case.id()
+    if tid.startswith("unittest.loader."):
+        raise SystemExit(f"Test discovery failed: {tid}")
+    cls_id = tid.rsplit(".", 1)[0]
+    by_class[cls_id].append(tid)
+
+workers = min(8, max(1, os.cpu_count() or 1))
+# Keep small/normal classes whole so setUpClass runs once per class, and shard
+# very large classes (>=20 methods, e.g. DspReportCatalogTests) across workers.
+work_items = []
+for cls_id, tids in sorted(by_class.items()):
+    if len(tids) >= 20 and workers > 1:
+        shards = min(workers, max(2, len(tids) // 8))
+        for i in range(shards):
+            chunk = tids[i::shards]
+            if chunk:
+                work_items.append((len(chunk), f"{cls_id}[{i + 1}/{shards}]", chunk))
+    else:
+        work_items.append((len(tids), cls_id, [cls_id]))
+
+# Schedule the largest/slowest modules first to minimize tail latency.
+priority = {"test_dsp_report_catalog": 0, "test_update_web_patches": 1, "test_dsp_transport": 2}
+work_items.sort(key=lambda item: (priority.get(item[1].split(".", 1)[0], 10), -item[0], item[1]))
+
+child_env = os.environ.copy()
+extra_path = f".{os.pathsep}tests"
+child_env["PYTHONPATH"] = (
+    f"{extra_path}{os.pathsep}{child_env['PYTHONPATH']}"
+    if child_env.get("PYTHONPATH")
+    else extra_path
+)
+
+
+def run_item(item):
+    _, label, targets = item
+    t0 = time.monotonic()
+    proc = subprocess.run(
+        [sys.executable, "-m", "unittest", *targets],
+        capture_output=True,
+        text=True,
+        env=child_env,
+    )
+    elapsed = time.monotonic() - t0
+    m = re.search(r"Ran (\d+) tests?", proc.stderr)
+    ran = int(m.group(1)) if m else 0
+    return label, proc.returncode, elapsed, ran, proc.stdout, proc.stderr
+
+
+t_start = time.monotonic()
+total_ran = 0
+failed = []
+with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+    for label, rc, elapsed, ran, out, err in pool.map(run_item, work_items):
+        total_ran += ran
+        if rc != 0:
+            failed.append((label, rc, out, err))
+        elif elapsed >= 5.0:
+            print(f"[test] {label}: {ran} tests in {elapsed:.1f}s", flush=True)
+
+wall = time.monotonic() - t_start
+for label, rc, out, err in failed:
+    print(f"=== FAIL {label} (rc={rc}) ===", file=sys.stderr)
+    if out:
+        print(out.rstrip(), file=sys.stderr)
+    if err:
+        print(err.rstrip(), file=sys.stderr)
+
+if failed:
+    print(
+        f"FAILED ({len(failed)}/{len(work_items)} suites failed; {total_ran} tests in {wall:.1f}s, {workers} workers)",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+print(f"Ran {total_ran} tests in {wall:.1f}s ({workers} workers)")
+PY
