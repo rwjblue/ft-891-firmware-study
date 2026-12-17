@@ -10,10 +10,14 @@ permissions:
 
 concurrency: refresh-changelogs
 
+env:
+  CHANGELOG_BRANCH: rwjblue/refresh-changelogs
+
 jobs:
   refresh:
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'rwjblue/ft-891-firmware-study' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment: ft891-automation
     outputs:
       pr: ${{ steps.update.outputs.pull-request-number }}
       sha: ${{ steps.update.outputs.pull-request-head-sha }}
@@ -36,13 +40,25 @@ jobs:
             echo 'changed=true' >> "$GITHUB_OUTPUT"
           fi
       # A PR opened with GITHUB_TOKEN would not trigger the required checks.
+      - name: Mint an App token for the changelog PR
+        id: app-token
+        if: steps.diff.outputs.changed == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FT891_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FT891_APP_PRIVATE_KEY }}
+          repositories: ft-891-firmware-study
+          permission-contents: write
+          permission-pull-requests: write
       - name: Open or update the changelog PR
         id: update
         if: steps.diff.outputs.changed == 'true'
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
-          token: ${{ secrets.CHANGELOG_PR_TOKEN }}
-          branch: rwjblue/refresh-changelogs
+          token: ${{ steps.app-token.outputs.token }}
+          base: main
+          branch: ${{ env.CHANGELOG_BRANCH }}
+          sign-commits: true
           add-paths: |
             CHANGELOG.md
             CHANGELOG.development.md
@@ -52,8 +68,9 @@ jobs:
 
   merge:
     needs: refresh
-    if: needs.refresh.outputs.pr != '' && needs.refresh.outputs.sha != ''
+    if: github.repository == 'rwjblue/ft-891-firmware-study' && github.ref == 'refs/heads/main' && needs.refresh.outputs.pr != '' && needs.refresh.outputs.sha != ''
     runs-on: ubuntu-latest
+    environment: ft891-automation
     timeout-minutes: 60
     defaults:
       run:
@@ -61,20 +78,23 @@ jobs:
     permissions:
       actions: read
       checks: read
-      contents: write
-      pull-requests: write
     env:
-      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       PR: ${{ needs.refresh.outputs.pr }}
       SHA: ${{ needs.refresh.outputs.sha }}
     steps:
       - name: Wait for Check on the generated commit
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ && "$SHA" =~ ^[0-9a-f]{40}$ ]]
           # The PR can exist before GitHub registers its check runs.
           for _ in {1..30}; do
-            run=$(gh run list --workflow check.yml --event pull_request --commit "$SHA" \
-              --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            run=$(gh api --method GET "repos/$GH_REPO/actions/workflows/check.yml/runs" \
+              -f event=pull_request -f branch="$CHANGELOG_BRANCH" -f head_sha="$SHA" | \
+              jq -r --arg repo "$GH_REPO" --arg branch "$CHANGELOG_BRANCH" --arg sha "$SHA" '
+                first(.workflow_runs[] | select(.event == "pull_request" and .head_sha == $sha and
+                  .head_branch == $branch and .head_repository.full_name == $repo) | .id) // empty')
             if [[ -n "$run" ]]; then
               gh run watch "$run" --exit-status --interval 30
               exit 0
@@ -83,11 +103,30 @@ jobs:
           done
           echo '::error::No Check run found for the changelog PR'
           exit 1
+      - name: Mint a fresh App token for the merge
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FT891_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FT891_APP_PRIVATE_KEY }}
+          repositories: ft-891-firmware-study
+          permission-contents: write
+          permission-pull-requests: read
       - name: Squash only the checked changelog update
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
-          gh pr view "$PR" --json baseRefName,headRefName,headRefOid,changedFiles,files | \
-            jq -e --arg sha "$SHA" '
-              .baseRefName == "main" and .headRefName == "rwjblue/refresh-changelogs" and
-              .headRefOid == $sha and .changedFiles > 0 and .changedFiles == (.files | length) and
-              all(.files[]; .path == "CHANGELOG.md" or .path == "CHANGELOG.development.md")'
-          gh pr merge "$PR" --squash --match-head-commit "$SHA"
+          : "${GH_TOKEN:?Missing GitHub App token}"
+          pr="repos/$GH_REPO/pulls/$PR"
+          files=$(gh api "$pr/files?per_page=2" | jq -c '[.[] | {filename, status}]')
+          gh api "$pr" | jq -e --arg repo "$GH_REPO" --arg branch "$CHANGELOG_BRANCH" \
+            --arg sha "$SHA" --argjson files "$files" '
+              .state == "open" and .draft == false and
+              .base.repo.full_name == $repo and .base.ref == "main" and
+              .head.repo.full_name == $repo and .head.ref == $branch and .head.sha == $sha and
+              .changed_files > 0 and .changed_files == ($files | length) and
+              all($files[]; .status == "modified" and
+                (.filename == "CHANGELOG.md" or .filename == "CHANGELOG.development.md"))' >/dev/null
+          # Use the normal merge endpoint with a server-side expected head, not auto-merge.
+          gh api --method PUT "$pr/merge" -f merge_method=squash -f sha="$SHA" | \
+            jq -e '.merged == true' >/dev/null

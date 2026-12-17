@@ -227,10 +227,20 @@ mods = ["softkey-pages"]
 After `mise run setup`, `mise run changelog` validates both audiences and prints operator notes.
 Use `--developer` for development notes, `--all` for both, or `--write` to
 regenerate both Markdown files locally. The [nightly workflow](.github/workflows/changelog.yml)
-opens or updates a PR, waits for Check on that commit, then squash-merges
-only the two generated files. A failed check or changed PR head stops the merge.
-Configure `CHANGELOG_PR_TOKEN` with repository Contents and Pull requests
-read/write access so opening the PR triggers CI. The merge uses the built-in
-Actions token and respects branch protection.
+opens or updates a PR only when a generated file changes. It signs the PR
+commits as the `ft-891-automation` GitHub App and waits for the normal `pull_request`
+Check run on the exact head with the read-only Actions token. It then rechecks
+that the PR targets canonical `main` from this repository's refresh branch and
+changes only the generated Markdown files. A fresh App token squash-merges with
+the checked head SHA; failed checks, a changed head or unmet branch protection
+stop the merge.
+
+Install `ft-891-automation` on `rwjblue/ft-891-firmware-study` with repository
+Contents and Pull requests read/write access and **no branch-protection or
+ruleset bypass**. Keep `FT891_APP_CLIENT_ID` (variable) and `FT891_APP_PRIVATE_KEY`
+(secret) in the `ft891-automation` Actions environment and restrict that
+environment to the `main` branch. Each job requests a short-lived installation
+token for this repository only; the merge token requests only read access to
+Pull requests. No personal access token is needed.
 
 Use `mise run build-changelog-index --study-only` to preview just this checkout. Without that flag it also checks an optional `../ft-891-patches` against the shipping catalog. Specify `--patches-changelog PATH/changelog/` to require a particular source. See the [decoder contract](docs/build-version-spec.md#changelog-inputs).

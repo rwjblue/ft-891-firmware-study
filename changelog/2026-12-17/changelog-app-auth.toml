@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "The nightly changelog workflow signs generated PR commits with the automation GitHub App and uses short-lived, repository-scoped tokens instead of a personal token."
