@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import { serializeDistribution } from "../tools/firmware-distribution.ts";
 import { mergePublication, publicationAgeGate, type PublicationMergeOptions } from "../tools/publication-merge.ts";
-import type { AsyncMergeOptions, MergeState, PushEvent } from "../tools/publication-merge-github.ts";
+import { mergeStateQuery, type AsyncMergeOptions, type MergeState, type PushEvent } from "../tools/publication-merge-github.ts";
 
 const repo = "rwjblue/ft-891-firmware-study";
 const api = `repos/${repo}`;
@@ -203,6 +203,10 @@ function routineFixture({ runDsp = false, runNative = true } = {}) {
   return { ...f, suite, workflow: run, association, jobs, pullLookup, runLookup, jobsLookup,
     preview: () => f.run({ ...routinePolicy, dryRun: true }) };
 }
+
+test("publication:merge omits user-only agentMerge from mergeStateQuery", () => {
+  assert.doesNotMatch(mergeStateQuery, /\bagentMerge\b/);
+});
 
 test("routine merge uses the same guarded write for only the first open root without an owner comment", () => {
   const f = routineFixture();

@@ -1,4 +1,4 @@
 audience = "developer"
 section = "Added"
-summary = "Schedule nightly routine firmware publication (cutoff-gated App-signed preparation and 168-hour guarded routine merges) in GitHub Actions with read-only planning and conditional least-privilege App tokens, moving publication-preview.yml to manual dispatch."
+summary = "Schedule nightly routine firmware publication (cutoff-gated App-signed preparation and 168-hour guarded routine merges) in GitHub Actions with read-only planning and conditional least-privilege App tokens, retiring publication-preview.yml and the temporary pilot metadata preflight."
 links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/.github/workflows/publication-routine.yml"]
