@@ -1265,6 +1265,35 @@ static void panel_write16(void *ctx, uint32_t addr, uint16_t val)
     panel_write8(ctx, (addr + 1u) & 0x00ffffffu, (uint8_t)(val & 0xffu));
 }
 
+static void build_mcu_buses(struct ft891_board *b,
+                            struct h8sx_bus *mbus,
+                            struct h8sx_bus *pbus)
+{
+    zero_mem(mbus, sizeof(*mbus));
+    zero_mem(pbus, sizeof(*pbus));
+    mbus->ctx = b;
+    mbus->read8 = main_read8;
+    mbus->write8 = main_write8;
+    mbus->write16 = main_write16;
+    mbus->fast_flash = b->main_mcu.flash;
+    mbus->fast_flash_size = FT891_FLASH_SIZE;
+    mbus->fast_ram = b->main_mcu.ram;
+    mbus->fast_ram_base = FT891_RAM_BASE;
+    mbus->fast_ram_size = FT891_RAM_SIZE;
+
+    pbus->ctx = b;
+    pbus->read8 = panel_read8;
+    pbus->write8 = panel_write8;
+    pbus->write16 = panel_write16;
+    pbus->fast_flash = b->panel_mcu.flash;
+    pbus->fast_flash_size = FT891_FLASH_SIZE;
+    pbus->fast_ram = b->panel_mcu.ram;
+    pbus->fast_ram_base = FT891_RAM_BASE;
+    pbus->fast_ram_size = FT891_RAM_SIZE;
+    pbus->fast_ram_watch_lo = FT891_LCD_FB_ADDR;
+    pbus->fast_ram_watch_hi = FT891_LCD_FB_ADDR + FT891_LCD_FB_SIZE;
+}
+
 void ft891_board_init(struct ft891_board *b)
 {
     size_t i;
@@ -1319,16 +1348,7 @@ void ft891_board_init(struct ft891_board *b)
     {
         struct h8sx_bus mbus;
         struct h8sx_bus pbus;
-        zero_mem(&mbus, sizeof(mbus));
-        zero_mem(&pbus, sizeof(pbus));
-        mbus.ctx = b;
-        mbus.read8 = main_read8;
-        mbus.write8 = main_write8;
-        mbus.write16 = main_write16;
-        pbus.ctx = b;
-        pbus.read8 = panel_read8;
-        pbus.write8 = panel_write8;
-        pbus.write16 = panel_write16;
+        build_mcu_buses(b, &mbus, &pbus);
         h8sx_init(&b->main_mcu.cpu, mbus);
         h8sx_init(&b->panel_mcu.cpu, pbus);
     }
@@ -1339,16 +1359,7 @@ void ft891_board_rewire_bus(struct ft891_board *b)
     if (b == NULL) {
         return;
     }
-    zero_mem(&b->main_mcu.cpu.bus, sizeof(b->main_mcu.cpu.bus));
-    zero_mem(&b->panel_mcu.cpu.bus, sizeof(b->panel_mcu.cpu.bus));
-    b->main_mcu.cpu.bus.ctx = b;
-    b->main_mcu.cpu.bus.read8 = main_read8;
-    b->main_mcu.cpu.bus.write8 = main_write8;
-    b->main_mcu.cpu.bus.write16 = main_write16;
-    b->panel_mcu.cpu.bus.ctx = b;
-    b->panel_mcu.cpu.bus.read8 = panel_read8;
-    b->panel_mcu.cpu.bus.write8 = panel_write8;
-    b->panel_mcu.cpu.bus.write16 = panel_write16;
+    build_mcu_buses(b, &b->main_mcu.cpu.bus, &b->panel_mcu.cpu.bus);
 }
 
 void ft891_board_load_main_flash(struct ft891_board *b, const uint8_t *buf, size_t len)
@@ -1411,16 +1422,7 @@ void ft891_board_reset(struct ft891_board *b)
     {
         struct h8sx_bus mbus;
         struct h8sx_bus pbus;
-        zero_mem(&mbus, sizeof(mbus));
-        zero_mem(&pbus, sizeof(pbus));
-        mbus.ctx = b;
-        mbus.read8 = main_read8;
-        mbus.write8 = main_write8;
-        mbus.write16 = main_write16;
-        pbus.ctx = b;
-        pbus.read8 = panel_read8;
-        pbus.write8 = panel_write8;
-        pbus.write16 = panel_write16;
+        build_mcu_buses(b, &mbus, &pbus);
         h8sx_init(&b->main_mcu.cpu, mbus);
         h8sx_init(&b->panel_mcu.cpu, pbus);
     }

@@ -49,6 +49,16 @@ struct h8sx_bus {
     /* Optional trap/sleep hooks (return 0 to proceed normally, non-zero to stop). */
     int (*on_trapa)(struct h8sx_cpu *cpu, uint8_t vec);
     int (*on_sleep)(struct h8sx_cpu *cpu);
+    /* Optional direct backing pointers for side-effect-free flash reads and
+     * RAM reads/writes (NULL/0 disables). RAM writes intersecting
+     * [fast_ram_watch_lo, fast_ram_watch_hi) fall back to write8/write16. */
+    const uint8_t *fast_flash;
+    uint32_t fast_flash_size;
+    uint8_t *fast_ram;
+    uint32_t fast_ram_base;
+    uint32_t fast_ram_size;
+    uint32_t fast_ram_watch_lo;
+    uint32_t fast_ram_watch_hi;
 };
 
 struct h8sx_cpu {
