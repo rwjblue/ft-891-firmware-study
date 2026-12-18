@@ -253,7 +253,7 @@ fi
       mergeable: candidates.has(pull.number) ? "MERGEABLE" : "UNKNOWN", mergeStateStatus: candidates.has(pull.number) ? "CLEAN" : "UNKNOWN",
       potentialMergeCommit: candidates.has(pull.number) ? { oid: candidates.get(pull.number) } : null,
       mergeCommit: pull.mergeCommit ? { oid: pull.mergeCommit } : null, reviewDecision: null,
-      isInMergeQueue: !!pull.queued, isMergeQueueEnabled: false, autoMergeRequest: pull.auto_merge, agentMerge: { enrollment: null } } };
+      isInMergeQueue: !!pull.queued, isMergeQueueEnabled: false, autoMergeRequest: pull.auto_merge } };
   };
   const restWrite = (endpoint: string, fields: object, method: "POST" | "PATCH" = "POST") => {
     writes.push({ endpoint, fields });

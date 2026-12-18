@@ -167,13 +167,10 @@ export async function probePublicationMetadata(token, request = fetch) {
     expect(array(stacks, stack => id(stack?.number)));
     return stacks.length > 0;
   });
-  let state;
   await probe("GraphQL merge state", nodeId && (async () => {
     const node = await graph(mergeStateQuery, { id: nodeId });
     expectPilotMergeState(node);
-    state = node;
   }));
-  await probe("GraphQL agent merge enrollment", state && (() => state.agentMerge?.enrollment != null));
   await probe("GraphQL stack-aware auto-merge request", nodeId && (async () => {
     const node = await graph(stackAutoMergeQuery, { id: nodeId });
     expect(autoMerge(node.autoMergeRequest));

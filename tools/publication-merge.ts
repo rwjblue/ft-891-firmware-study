@@ -152,11 +152,10 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
       return state;
     }
     function requireIdle(s: MergeState, p: Pull) {
-      const agentIdle = s.agentMerge === null || s.agentMerge?.enrollment === null || s.agentMerge?.enrollment?.enabled === false;
-      if (s.isInMergeQueue === true || s.autoMergeRequest || p.auto_merge || s.agentMerge?.enrollment?.enabled === true) {
+      if (s.isInMergeQueue === true || s.autoMergeRequest || p.auto_merge) {
         if (!dryRun) writer?.requireRecovery();
       }
-      if (s.isInMergeQueue !== false || s.autoMergeRequest !== null || p.auto_merge !== null || !agentIdle) {
+      if (s.isInMergeQueue !== false || s.autoMergeRequest !== null || p.auto_merge !== null) {
         throw new Error("An existing or unverified merge operation must be reconciled on GitHub before submitting");
       }
       if (hasStackAutoMergeRequest(query, p.node_id)) {

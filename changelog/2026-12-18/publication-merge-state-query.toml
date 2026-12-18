@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Changed"
+summary = "Drop the user-only GraphQL agentMerge field from publication merge-state queries and retire the one-off Agent Merge diagnostic; merge-queue, auto-merge, and stack auto-merge guards remain in place."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/661"]

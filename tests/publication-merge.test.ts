@@ -42,7 +42,7 @@ function fixture(stackAutoMerge: (id: string) => unknown = id => ({ node: { id, 
   const state: MergeState = { id: root.node_id, number: root.number, state: "OPEN", isDraft: false, merged: false,
     headRefName: root.head.ref, baseRefName: "main", headRefOid: head, headRef: { target: { oid: head } }, baseRef: { target: { oid: base } },
     mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", potentialMergeCommit: { oid: candidate }, mergeCommit: null,
-    reviewDecision: null, isInMergeQueue: false, isMergeQueueEnabled: false, autoMergeRequest: null, agentMerge: { enrollment: null },
+    reviewDecision: null, isInMergeQueue: false, isMergeQueueEnabled: false, autoMergeRequest: null,
   };
   const replies = new Map<string, unknown>();
   const writes: { number: number; options: AsyncMergeOptions }[] = [];

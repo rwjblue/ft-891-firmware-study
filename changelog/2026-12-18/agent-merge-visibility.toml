@@ -1,4 +1,0 @@
-audience = "developer"
-section = "Added"
-summary = "Use the isolated manual Agent Merge diagnostic to see what the study's GitHub App can read on the merged changelog pilot, without running a publication preview or changing repository state."
-links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/645"]
