@@ -501,7 +501,7 @@ const recommendedDefaults = Object.freeze({
       P2C: { type: "function", id: "MONITOR" },
     },
     multi: {
-      SHIFT: { type: "menu", id: "16-01" },
+      SHIFT: { type: "tool", id: "PWR" },
     },
   },
 });

@@ -247,6 +247,7 @@ named("tool", "MODS", {
   SWEEP: ["Runs one sweep to measure SWR across frequencies. Using the shortcut can transmit.", "swr sweep", "antenna sweep", "swr scan"],
   PROFL: ["Opens the controls for saving or recalling operating profiles.", "profile", "profile recall", "operation settings"],
   PLOT: ["Opens the manual SWR plotting tool.", "swr plot", "manual swr", "swr graph"],
+  PWR: ["Adjusts transmit power for the active TX band and mode (16-01 through 16-06) automatically.", "tx power", "dynamic power", "rf power", "watts", "hf 50 mhz power"],
 });
 
 function metadataFor(action) {

@@ -1,0 +1,59 @@
+# Operator manual & LCD preview specification for Dynamic TX Power Shortcut (dynamic-power).
+
+[preview]
+caption = "One band- and mode-aware TX power shortcut (MODS → PWR, TOOL:PWR) that resolves the active transmit VFO's stock power register (16-01..16-06) at runtime — including cross-band or cross-mode Split."
+
+[preview.stock]
+topLeft = "CW-U  VFO-A"
+topRight = "6 MENUS"
+freq = "7.032.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "Fixed 16-01 edits HF SSB, not CW"
+softKeys = ["SFT", "SCP", "NB"]
+
+[preview.patched]
+topLeft = "CW-U  VFO-A"
+topRight = "16-03"
+topRightAccent = "cyan"
+freq = "7.032.00"
+banner = "HF PWR"
+bannerAccent = "cyan"
+subLine = "35W"
+subAccent = "cyan"
+softKeys = ["PWR", "SCP", "NB"]
+softKeyAccent = "cyan"
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Band- & mode-aware · 16-01..16-06"
+group = "Controls & Shortcuts"
+tips = [
+  "Resolves the active TX VFO's band (HF vs. 50 MHz) and mode (SSB, AM, or CW/FM/RTTY/DATA) at invocation time, matching RF transmit and CAT PC even in Split.",
+  "Opening PWR never transmits. With Menu Favorites installed it opens the live MULTI overlay; without Menu Favorites it opens stock Menu browse on the resolved row.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "MODS > PWR"
+caption = "Invoke MODS → PWR (or a bound shortcut) to adjust the active TX band and mode's power register live with MULTI."
+controls = [
+  { id = "f", action = "tap", label = "1. MODS" },
+  { id = "multi", action = "push-turn", label = "2. PWR" },
+]
+
+[[guide.use]]
+keys = "F → MODS → PWR (or bound key)"
+text = "Opens the live RX power overlay for the active TX band and mode (HF SSB 16-01, HF AM 16-02, HF CW/FM/DATA 16-03, 50M SSB 16-04, 50M AM 16-05, or 50M CW/FM/DATA 16-06)."
+
+[[guide.use]]
+keys = "Turn MULTI · push or tap [F] to dismiss"
+text = "Every click saves immediately to the resolved power register. Push MULTI, tap [F], or wait ~3 s to dismiss. The resolved register stays latched while the overlay is open."
+
+[[guide.setup]]
+keys = "MODS → PWR → hold [A]/[B]/[C]"
+text = "With Soft-key pages 2.1+, hold [A], [B], or [C] (~1 s) on PWR to bind it to Page 1 (per-mode) or Page 2."
+
+[[guide.setup]]
+keys = "MODS → PWR → [F]+[A]/[B]/[C] or [F]+push MULTI"
+text = "Bind PWR to a Shift favorite with [F]+[A]/[B]/[C] (Menu Favorites 1.10+) or to Shift MULTI with [F]+push MULTI (Shift MULTI 0.5+, where TOOL:PWR is also the default). Also supported over CAT FK v1 as TOOL:PWR."

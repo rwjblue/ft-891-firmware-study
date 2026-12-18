@@ -135,7 +135,7 @@
     await fresh("?code=0CG-00HVWQ");
     check(recommended().includes("This recipe vs. today’s Recommended") && recommended().includes("Adds: Per-Mode Soft Keys") &&
       recommended().includes("Omits: Hybrid Soft Keys"), "recipe compared with current Recommended");
-    manual("0CG-80HZW7");
+    manual("0CG-8GHZW7");
     check(recommended().includes("Same operator-facing catalog mods") && recommended().includes("Custom patches aren’t compared") &&
       !/Adds:|Omits:/.test(recommended()), "custom catalog match only");
     manual("0CG-40HZW7");

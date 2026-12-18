@@ -53,6 +53,7 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "data-wide-default",
     "display-bus",
     "dual-tx-meter",
+    "dynamic-power",
     "function-pages",
     "key-bus",
     "lifecycle-bus",
@@ -70,6 +71,7 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "swr-replay",
     "swr-sweep",
     "tx-bus",
+    "voice-memory-repeat",
 )
 
 

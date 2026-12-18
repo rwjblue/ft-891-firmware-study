@@ -30,13 +30,14 @@ mode = "setup-and-use"
 modeBadge = "Customizable · 3 defaults included"
 group = "Controls & Shortcuts"
 tips = [
-  "Power shortcuts edit the specific menu you bound (for example, 16-01 HF SSB or 16-03 HF CW/FM/DATA), regardless of the current band or mode.",
-  "Menu Favorites 1.9 also offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS), depending on your build. Shift MULTI adds F + turn MULTI on any layout. Check discovery, not the build code.",
+  "Fixed power shortcuts (16-01..16-06) edit the specific menu you bound regardless of band or mode (16-01 previews as HSP); bind MODS → PWR (TOOL:PWR) for automatic active-TX band/mode power.",
+  "Recalled adjustable F-LIST favorites (SPD, PRC, MON, NB, PTC, T/D, TNE, DCS, RPT) keep MULTI focused across repeated turns, and dismissing recalled DSP bars cleanly releases temporary focus.",
+  "Menu Favorites 1.10 offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS, modekeys 1.0/1.1), depending on your build. Shift MULTI adds F + turn MULTI on any layout. Check discovery, not the build code.",
 ]
 
 [guide.panel]
 lcdZone = "banner"
-lcdLabel = "KEY · PWR · BFO"
+lcdLabel = "KEY · HSP · BFO"
 caption = "Hold [F] + tap [A], [B], or [C], then turn MULTI to edit power, keyer type, or BFO live."
 chord = ["f", "b"]
 controls = [
@@ -64,8 +65,8 @@ keys = "Menu browse → hold [A]/[B]/[C] (~1 s)"
 text = "Hold [F] (~2 s) to open Menu, scroll to any item (in browse mode, not editing), and hold [A], [B], or [C] until it beeps."
 
 [[guide.setup]]
-keys = "F-LIST → [F] + [A]/[B]/[C]"
-text = "Tap [F] to open F-LIST, highlight a supported action with MULTI, and press [F] + [A], [B], or [C] to bind it."
+keys = "F-LIST or MODS → PWR → [F] + [A]/[B]/[C]"
+text = "Tap [F] to open F-LIST (or MODS → PWR), highlight a supported action with MULTI, and press [F] + [A], [B], or [C] to bind it."
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"

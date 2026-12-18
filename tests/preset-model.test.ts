@@ -96,7 +96,7 @@ test("the picker resolves all stock IDs, rejects four Favorites and never offers
       eligible++;
     }
   }
-  assert.equal(seen.size, 159 + 43 + 5);
+  assert.equal(seen.size, 159 + 43 + 6);
   assert.equal(eligible, 159 + 39);
   for (const id of ["QTUNE", "SWEEP"]) assert.match(describe({ type: "tool", id }).label, /can transmit/);
   const plot = { ...cw, configuration: { pages: { P1B: { type: "tool", id: "PLOT" } } } };
@@ -105,14 +105,15 @@ test("the picker resolves all stock IDs, rejects four Favorites and never offers
 
 test("the browser ships only the reviewed manifest projection, not the synthetic list", async () => {
   const snapshot = read("data/configuration/mods-actions.json");
-  assert.equal(hash("sha256", snapshot), "c87ed667171cc084c0283c1bfbb5411d5662c3e282504363ecb4388457c30e2f");
+  assert.equal(hash("sha256", snapshot), "d6a2468d53874d2d7f56863b5750504d3026d29d3def07bcaac7b8c8a39214ab");
   const { revision, actions } = JSON.parse(snapshot.toString());
   const { registry } = await import(new URL("../site/.check/preset_data.js", import.meta.url).href);
   assert.deepEqual(registry.actions, actions);
   assert.equal(registry.revision, revision);
-  const entry = { ...actions[0], label: "GRID", callback: "unused" };
+  const pageAction = actions.find((a: { type: string }) => a.type === "page");
+  const entry = { ...pageAction, label: "GRID", callback: "unused" };
   const result = presetActions({ revision, actions: [entry, { ...entry, type: "tool" }] });
-  assert.deepEqual(result.actions[0], { ...actions[0], label: "GRID" });
+  assert.deepEqual(result.actions[0], { ...pageAction, label: "GRID" });
   for (const change of [{}, { id: "lower" }, { id: "A".repeat(19) }, { type: "menu" },
     { id: "SECOND", assignable: undefined }, { id: "SECOND", assignable: "yes" }]) {
     assert.throws(() => presetActions({ revision, actions: [entry, { ...entry, ...change }] }));
@@ -170,6 +171,9 @@ test("panel choices are narrower than the files we preserve", () => {
   }
   assert.match(panelStep(destination("PAGES,P2A"), { type: "page", id: "MODS" }, true), /tap CLAR to target the grid.*hold A alone/);
   assert.match(panelStep(destination("MODEKEYS,CWB"), { type: "tool", id: "QTUNE" }, true), /CW.*highlight QTUNE.*hold B alone/);
+  assert.match(panelStep(destination("MODEKEYS,SSBB"), { type: "tool", id: "PWR" }, true), /SSB.*highlight PWR.*hold B alone/);
+  assert.match(panelStep(destination("FAV,B"), { type: "tool", id: "PWR" }), /highlight PWR.*hold F and tap B/);
+  assert.match(panelStep(destination("MULTI,SHIFT"), { type: "tool", id: "PWR" }), /highlight PWR.*hold F and promptly push MULTI/);
 });
 
 test("only P2 shares a preset with modes; conflicts never remove or translate another binding", () => {

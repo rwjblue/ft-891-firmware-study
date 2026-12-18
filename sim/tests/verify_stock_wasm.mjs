@@ -345,7 +345,10 @@ function verifyMenuFavorites(w, layout) {
     check("FK01A,PAGES,P2B,001;", "FK01A,PAGES,P2B,001,TOOL:QTUNE,Y,002;");
     check("FK01A,PAGES,P2B,002;", "FK01A,PAGES,P2B,002,TOOL:SWEEP,Y,003;");
     check("FK01A,PAGES,P2B,003;", "FK01A,PAGES,P2B,003,TOOL:PROFL,N,004;");
-    check("FK01A,PAGES,P2B,004;", "FK01A,PAGES,P2B,004,END;");
+    check("FK01A,PAGES,P2B,004;", "FK01A,PAGES,P2B,004,TOOL:PWR,Y,005;");
+    check("FK01A,PAGES,P2B,005;", "FK01A,PAGES,P2B,005,END;");
+    check("FK01A,MULTI,SHIFT,000;", "FK01A,MULTI,SHIFT,000,TOOL:PWR,Y,001;");
+    check("FK01A,MULTI,SHIFT,001;", "FK01A,MULTI,SHIFT,001,END;");
     check("FK01W,PAGES,P2B,TOOL:PROFL;", "FK01E,VALUE;");
     check("FK01Q,PAGES,P2B,TOOL:QTUNE;", "FK01Q,PAGES,P2B,TOOL:QTUNE,Y;");
     check("FK01W,PAGES,P2B,TOOL:QTUNE;", "FK01V,PAGES,P2B,TOOL:QTUNE;");
@@ -359,7 +362,8 @@ function verifyMenuFavorites(w, layout) {
     check("FK01Q,KEYS,B,MENU:1603;", "FK01Q,KEYS,B,MENU:1603,N;");
     check("FK01W,KEYS,B,FUNC:00;", "FK01V,KEYS,B,FUNC:00;");
   }
-  check("FK01A,FAV,B,000;", "FK01A,FAV,B,000,END;");
+  check("FK01A,FAV,B,000;", "FK01A,FAV,B,000,TOOL:PWR,Y,001;");
+  check("FK01A,FAV,B,001;", "FK01A,FAV,B,001,END;");
   for (const pair of transport) check(...pair);
   check("FK01Q,FAV,B,FUNC:18;", "FK01Q,FAV,B,FUNC:18,N;");
   check("FK01W,FAV,B,FUNC:18;", "FK01E,VALUE;");

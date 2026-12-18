@@ -21,9 +21,9 @@ topLeft = "USB  [F]-SHIFT"
 topRight = "2.0s→MENU"
 topRightAccent = "cyan"
 freq = "14.230.00"
-subLine = "MLT:HF SSB PWR (with Idle MULTI)"
+subLine = "MLT:HF SSB PWR (with Shift MULTI)"
 subAccent = "cyan"
-softKeys = ["KEY", "PWR", "BFO"]
+softKeys = ["KEY", "HSP", "BFO"]
 softKeyAccent = "cyan"
 clarTag = "PG2"
 

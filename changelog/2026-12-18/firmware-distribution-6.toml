@@ -1,0 +1,13 @@
+audience = "operator"
+section = "Added"
+summary = "Updated bundled web patches to Distribution 6: added Recommended Dynamic TX Power (dynamic-power 0.1.0, MODS -> PWR / TOOL:PWR resolving active TX band and mode 16-01..16-06) and optional SSB Voice-Memory CQ Repeat (voice-memory-repeat 0.1.0); fixed recalled adjustable F-LIST favorites (CW speed, width, NB, monitor, etc.) dropping MULTI focus after the first click in Menu Favorites 1.10.0; defaulted Shift MULTI 0.5.0 to Dynamic TX Power with Soft-key Pages 2.1.0 and Preset Editor TOOL:PWR support; and updated community modekeys to 1.1 and scope to 1.2."
+mods = ["dynamic-power", "voice-memory-repeat", "menu-favorites", "shift-multi", "softkey-pages", "modekeys", "scope"]
+links = [
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/658",
+  "https://github.com/rwjblue/ft-891-patches/pull/185",
+  "https://github.com/rwjblue/ft-891-patches/pull/184",
+  "https://github.com/rwjblue/ft-891-patches/pull/177",
+  "https://github.com/rwjblue/ft-891-patches/pull/180",
+  "https://github.com/rwjblue/ft-891-patches/pull/181",
+]
+distributionRevision = 6

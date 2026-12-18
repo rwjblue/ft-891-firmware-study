@@ -71,7 +71,7 @@ test("renamed mods resolve old links and notes, not immutable v2 identifiers", a
   assert.deepEqual(report.updatesAfterRevision, [later]);
   assert.equal(groupUpdates(report.installedMods, [later]).groups[0].title, "menu-favorites");
   assert.ok(!report.newMods.some((mod: { id: string }) => mod.id === "new-menu"));
-  assert.deepEqual(compareRecommended(parseVersionInput("002GG00006").decoded), { added: [], omitted: [] });
+  assert.deepEqual(compareRecommended(parseVersionInput("002GG00006").decoded), { added: [], omitted: ["Dynamic TX Power"] });
   assert.deepEqual(historical.decoded.modIds, mods);
   assert.deepEqual(historical.decoded.choiceIds, ["menu-favorites"]);
 

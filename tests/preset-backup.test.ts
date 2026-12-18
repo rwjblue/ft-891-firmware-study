@@ -72,14 +72,16 @@ test("inspectBackup keeps shared stock bytes, saved pages and seeded classes sep
 test("typed overrides survive without a page bank; never uncover hidden functions under damaged or future records", async () => {
   const bytes = synthetic();
   for (let slot = 0; slot < 5; slot++) override(bytes, slot, "M", 0xa0 + slot);
-  override(bytes, 5, "K", 10);
+  override(bytes, 5, "M", 0xa5);
   assert.deepEqual(backupDraft((await inspectBackup(bytes)).rows).configuration.pages, {
-    P1A: { type: "page", id: "MODS" }, P1B: tool("QTUNE"), P1C: tool("SWEEP"), P2A: tool("PROFL"), P2B: tool("PLOT"), P2C: menu("03-01"),
+    P1A: { type: "page", id: "MODS" }, P1B: tool("QTUNE"), P1C: tool("SWEEP"), P2A: tool("PROFL"), P2B: tool("PLOT"), P2C: tool("PWR"),
   });
+  override(bytes, 5, "K", 10);
+  assert.deepEqual(backupDraft((await inspectBackup(bytes)).rows).configuration.pages.P2C, menu("03-01"));
   bytes.set([0x50, 0, 0, 1, 2, 3, 4, 5], 0x5807);
   bytes[0x5b83] ^= 1;
   bytes[0x5b85] = 0;
-  override(bytes, 2, "M", 0xa5);
+  override(bytes, 2, "M", 0xa6);
   override(bytes, 3, "K", 159);
   override(bytes, 4, "X", 0x86);
   bytes[0x5b97] ^= 1;
@@ -113,10 +115,22 @@ test("Favorites and MULTI decode distinct complete tagged sets, rejecting prohib
   for (let code = 0; code < 256; code++) {
     bytes.set([0x46, 0x9e, 0xc0, code, 0x4d, code, 0x86], 0x5800);
     const { rows } = await inspectBackup(bytes);
-    const fav = code <= 158 || (code >= 192 && code <= 234 && ![18, 19, 41, 42].includes(code - 192));
+    const fav = code <= 158 || code === 0xa5 || (code >= 192 && code <= 234 && ![18, 19, 41, 42].includes(code - 192));
     assert.equal(from(rows, "favorites").length, fav ? 3 : 0, `Favorite ${code}`);
-    assert.equal(from(rows, "multi").length, code <= 154 || adjustable.includes(code - 192) ? 2 : 0, `MULTI ${code}`);
+    assert.equal(from(rows, "multi").length, code <= 154 || code === 0xa5 || adjustable.includes(code - 192) ? 2 : 0, `MULTI ${code}`);
   }
+  // Shift MULTI 0.5 magic 'S' (0x53) preserves fixed 16-01 (0x84) and decodes TOOL:PWR (0xa5);
+  // legacy magic 'M' (0x4d) upgrades uncustomized default 0x84 on SHIFT (bit 1, 0x5806) to TOOL:PWR.
+  bytes.set([0x46, 0x0c, 0x84, 0xa5, 0x4d, 0x86, 0x84], 0x5800);
+  let migrated = backupDraft((await inspectBackup(bytes)).rows).configuration;
+  assert.deepEqual(migrated.favorites.C, tool("PWR"));
+  assert.deepEqual(migrated.multi.SHIFT, tool("PWR"));
+  bytes.set([0x53, 0x86, 0x84], 0x5804);
+  migrated = backupDraft((await inspectBackup(bytes)).rows).configuration;
+  assert.deepEqual(migrated.multi.SHIFT, menu("16-01"));
+  bytes.set([0x53, 0x86, 0xa5], 0x5804);
+  migrated = backupDraft((await inspectBackup(bytes)).rows).configuration;
+  assert.deepEqual(migrated.multi.SHIFT, tool("PWR"));
   bytes.set([0x4d, 0, 1, 2, 0x46, 3, 4], 0x5800);
   assert.deepEqual((await inspectBackup(bytes)).rows, []);
 });

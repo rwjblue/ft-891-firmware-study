@@ -69,7 +69,8 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasProfiles = hasPatch(selectedPatchIds, "profiles");
   const hasQuickTune = hasPatch(selectedPatchIds, "quick-tune");
   const hasSweep = hasPatch(selectedPatchIds, "swr-sweep");
-  const canBindMods = hasSoftPages && (hasProfiles || hasQuickTune || hasSweep);
+  const hasDynamicPower = hasPatch(selectedPatchIds, "dynamic-power");
+  const canBindMods = hasSoftPages && (hasProfiles || hasQuickTune || hasSweep || hasDynamicPower);
   const hasAtasTune = hasPatch(selectedPatchIds, "atas-tune");
   const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
   const hasPicker = hasPatch(selectedPatchIds, "mode-select");
@@ -121,7 +122,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
       const letter = controlId.toUpperCase();
       const keyId =
         controlId === "a" ? KEY_IDS.A : controlId === "b" ? KEY_IDS.B : KEY_IDS.C;
-      const favLabel = controlId === "a" ? "KEY" : controlId === "b" ? "PWR" : "BFO";
+      const favLabel = controlId === "a" ? "KEY" : controlId === "b" ? "HSP" : "BFO";
       const favDesc =
         controlId === "a"
           ? "Keyer Type (04-01)"
@@ -137,9 +138,10 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
       }
       if (hasSoftPages) parts.push(`Page 1 switches automatically by mode (SSB, CW, DATA, FM/AM); flip to universal Page 2 with [F]+[CLAR]. In Menu browse, tap [${letter}], check the bank, wait at least 0.25 s for the prompt, then tap [${letter}] again to save. Hold in F-LIST to replace.`);
       if (canBindMods) {
-        const tools = [hasQuickTune && "QTUNE", hasSweep && "SWEEP"].filter(Boolean);
+        const txTools = [hasQuickTune && "QTUNE", hasSweep && "SWEEP"].filter(Boolean);
         parts.push(`On MODS, tap [CLAR] then hold [${letter}] to bind the grid.`);
-        if (tools.length) parts.push(`Hold [${letter}] on ${tools.join(" or ")} to bind the tool instead. A fresh press on RX can transmit.`);
+        if (hasDynamicPower) parts.push(`Hold [${letter}] on PWR to bind dynamic TX power (16-01..16-06).`);
+        if (txTools.length) parts.push(`Hold [${letter}] on ${txTools.join(" or ")} to bind the tool instead. A fresh press on RX can transmit.`);
       }
       if (hasModeKeys) parts.push("Per-Mode Soft Keys keeps separate sets for SSB, CW, DATA, and FM/AM.");
       return {
@@ -417,10 +419,11 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           if (hasPicker) notes.push("In MODE or BAND SELECT turn to move, click to accept. " + pickerHelp);
           if (hasMenuFav) notes.push("With a power favorite open on RX, turn to save each change. Push to dismiss, or wait about 3 seconds.");
           if (hasShiftMulti) {
-            notes.push("Hold [F] and turn MULTI on RX to adjust one programmable setting (defaults to HF SSB power 16-01; supports CW SPEED, WIDTH, or any editable Menu row). Plain MULTI stays stock. Check MLT: before turning; [F]+turn saves immediately. Look for the value below the Menu name.");
+            notes.push("Hold [F] and turn MULTI on RX to adjust one programmable setting (defaults to Dynamic TX Power across 16-01..16-06; supports CW SPEED, WIDTH, or any editable Menu row). Plain MULTI stays stock. Check MLT: before turning; [F]+turn saves immediately. Look for the value below the Menu name.");
             const warning = PATCH_BY_ID["shift-multi"].hardwareWarning;
             if (warning) notes.push(warning);
           }
+          if (hasDynamicPower) notes.push("MODS → PWR: opens live TX power editing for the active TX band and mode (16-01–16-06).");
           if (hasSweep) notes.push("MODS → SWEEP: press for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect. Tap F to exit. On hardware this transmits.");
           if (hasProfiles) {
             notes.push("MODS → PROFL: push and release, turn to a slot, tap to load or hold ~1 s to save.");
@@ -429,7 +432,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",
-        modEnhanced: hasPicker || hasMenuFav || hasShiftMulti || hasSweep || hasProfiles || hasQuickTune,
+        modEnhanced: hasPicker || hasMenuFav || hasShiftMulti || hasDynamicPower || hasSweep || hasProfiles || hasQuickTune,
       };
 
     case "cw-dot":

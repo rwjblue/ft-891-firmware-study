@@ -4,7 +4,7 @@
   const recommendedVisible = [
     "voltmeter", "bandupdown", "quickdial_fine", "menu-favorites",
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages",
-    "profiles", "data-wide-default", "quick-tune", "mode-select",
+    "profiles", "data-wide-default", "quick-tune", "mode-select", "dynamic-power",
   ];
   const check = (ok, label) => { if (!ok) throw new Error(label); };
   const frame = document.createElement("iframe");
@@ -71,13 +71,13 @@
     check($("#pack-dock-count").textContent === "Recommended firmware", "Recommended dock title");
     check(!$("#pref-addon-sweep").checked, "Sweep is opt-in");
     $("#pref-addon-sweep").click();
-    selection([...recommendedVisible, "swr-sweep"]);
+    selection([...recommendedVisible.slice(0, -1), "swr-sweep", "dynamic-power"]);
     check($("#pack-dock-boards").textContent.includes("transmits automatically"), "Sweep warning");
     button.click();
     selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["quickdial_fine", "menu-favorites", "shift-multi", "softkey-pages", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune"]) {
+    for (const id of ["quickdial_fine", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "voice-memory-repeat"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
@@ -191,7 +191,7 @@
     check(!$(".manual-version-notice"), "all-mods scope hides build-date notice");
     $("#cheat-scope-selected").click();
     check(Boolean($(".manual-version-notice")), "selected scope restores build-date notice");
-    await load("./mods.html?code=0CD-040000&view=manual", "#cheat-sheet-heading");
+    await load("./mods.html?code=0CD-100000&view=manual", "#cheat-sheet-heading");
     check($("#mods-main").classList.contains("is-manual-view") && $("#cheat-sheet-heading").textContent.includes("Unrecognized Bits"), "unknown-bit manual warning");
 
     const checkRawPdfRedirect = async (href) => {
