@@ -1,5 +1,6 @@
+import { homedir } from "node:os";
 import type { SimScope } from "./ci-sim-scope.ts";
-import { command, digest, manualAttestation, sha, sourceRoot, study, studyApi, studyId } from "./publication-verification.ts";
+import { command, digest, manualAttestation, sha, sourceRoot, study, studyApi, studyId, type CommandEnv } from "./publication-verification.ts";
 import type { GitHubRead } from "./publication-status.ts";
 import { actionsAppId, checkWorkflowId, checkWorkflowPath, codexAppId, codexReceiptPrefix, codexSummaryMarker, codexUserId,
   linuxCheck, mergeStateQuery, pullConnectionQuery, stackAutoMergeQuery } from "./publication-github-metadata.mjs";
@@ -10,16 +11,43 @@ export type AsyncMergeOptions = { sha: string; merge_action: "default"; merge_me
 export type Submit = (number: number, options: AsyncMergeOptions) => unknown;
 
 const ghEnv = () => ({ ...process.env, GH_PROMPT_DISABLED: "1" });
+const tokenEnv = (token: string): CommandEnv => ({ PATH: process.env.PATH, HOME: homedir(), GH_TOKEN: token, GH_PROMPT_DISABLED: "1" });
+
+export function createGitHubQuery(token: string): Query {
+  if (!token) throw new Error("GitHub GraphQL reader requires a non-empty token");
+  const env = tokenEnv(token);
+  return (query, variables) => {
+    let output: string;
+    try {
+      output = command(sourceRoot, env, "gh", ["api", "--hostname", "github.com", "graphql", "--input", "-"],
+        digest({ query, variables })).output;
+    } catch {
+      throw new Error("GitHub GraphQL query failed");
+    }
+    const result = JSON.parse(output);
+    if (result.errors || !result.data) throw new Error("GitHub GraphQL query did not return complete data");
+    return result.data;
+  };
+}
+
 export const queryGitHub: Query = (query, variables) => {
   const result = JSON.parse(command(sourceRoot, ghEnv(), "gh", ["api", "--hostname", "github.com", "graphql",
     "--input", "-"], digest({ query, variables })).output);
   if (result.errors || !result.data) throw new Error("GitHub GraphQL query did not return complete data");
   return result.data;
 };
-export const submitGitHub: Submit = (number, options) => {
-  const { output } = command(sourceRoot, ghEnv(), "gh", ["api", "--hostname", "github.com", "--include",
-    "--method", "PUT", "-H", "X-GitHub-Api-Version: 2026-03-10", "--input", "-", `${studyApi}/pulls/${number}/merge-async`],
-  digest(options), true);
+
+export function submitAsyncMerge(number: number, options: AsyncMergeOptions, env: CommandEnv = ghEnv(), sanitize = false) {
+  if (!Number.isSafeInteger(number) || number <= 0) throw new Error("Invalid pull request number for async merge");
+  let output: string;
+  try {
+    output = command(sourceRoot, env, "gh", ["api", "--hostname", "github.com", "--include",
+      "--method", "PUT", "-H", "X-GitHub-Api-Version: 2026-03-10", "--input", "-", `${studyApi}/pulls/${number}/merge-async`],
+    digest(options), true).output;
+  } catch (error) {
+    if (sanitize) throw new Error(`GitHub App PUT ${studyApi}/pulls/${number}/merge-async failed`);
+    throw error;
+  }
   const response = /^HTTP\/[^ ]+ (\d+) [^\r\n]*\r?\n[\s\S]*?\r?\n\r?\n([\s\S]+)$/.exec(output);
   if (!response) throw new Error("Unverified GitHub merge response");
   const status = Number(response[1]);
@@ -27,7 +55,9 @@ export const submitGitHub: Submit = (number, options) => {
   if ([200, 202].includes(status) || (status === 409 && data?.status === "pending")) return data;
   if ([400, 403, 422].includes(status)) return { status: "failed", details: { message: `HTTP ${status}: ${data?.message ?? "GitHub declined submission"}` } };
   throw new Error(`GitHub async merge returned HTTP ${status}`);
-};
+}
+
+export const submitGitHub: Submit = (number, options) => submitAsyncMerge(number, options);
 
 export function list<T>(value: unknown): T[] {
   if (!Array.isArray(value) || !value.length || !value.every(Array.isArray)) throw new Error("Incomplete GitHub list response");

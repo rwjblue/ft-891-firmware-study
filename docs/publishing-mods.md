@@ -70,14 +70,40 @@ leave the outstanding range unknown and exit nonzero (still printing JSON with
 
 ### Monitor the nightly publication preview
 
-On canonical study `main`, [Preview firmware publication](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-preview.yml)
-is scheduled for 01:00 `America/New_York`, including daylight saving time.
-GitHub can delay or drop scheduled runs. After the workflow is on `main`, use
-**Actions → Preview firmware publication → Run workflow**, select `main` and
-leave the mode at `preview` to get a fresh dry-run report. Forks and other refs
-do not run the preview job.
+On canonical study `main`, [Publish routine firmware updates](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-routine.yml)
+now owns the 01:00 `America/New_York` schedule (including daylight saving time).
+GitHub can delay or drop scheduled runs. It runs read-only planning with
+`github.token` (`contents`, `pull-requests`, `actions`, `checks`, and `statuses`
+read) first, and mints short-lived `ft-891-automation` App tokens from the
+`ft891-automation` environment only when a routine write is actually needed:
 
-The job runs `mise run publication:merge --dry-run` first, then
+1. **Routine merge:** checks whether the oldest open frozen root on `main` is an
+   App-authored routine batch past its 168-hour age cutoff with green canonical
+   `Check` CI, a clean trusted Codex review receipt on the exact head, no
+   unresolved threads or review requests, no `publication-hold`, and a fresh
+   verified merge tree. When eligible, it mints a study-only App token
+   (`contents: write`, `pull-requests: read`), claims
+   `refs/heads/publication-writer-lock`, and submits one head-guarded
+   `merge-async` squash (never GitHub auto-merge or Agent Merge). Held,
+   under-age, or non-routine batches are never merged automatically.
+2. **Routine preparation:** when no pending merge blocks it, checks whether
+   canonical `ft-891-patches` `main` has a consecutive `Study-Integration: none`
+   prefix before the NY midnight cutoff that changes normalized firmware inputs.
+   When eligible, it mints a study-only App token (`contents: write`,
+   `pull-requests: write`), claims `refs/heads/publication-writer-lock`, stages
+   the App-signed commit via the Git Database API, and opens (or natively stacks)
+   the frozen publication PR.
+
+For manual runs of `Publish routine firmware updates`, `workflow_dispatch`
+defaults to `dry-run` (read-only, never mints an App token); select `run` to
+execute the same routine merge/prepare path on demand.
+
+The separate read-only [Preview firmware publication](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-preview.yml)
+workflow remains available on `main` via **Actions → Preview firmware
+publication → Run workflow** (`preview` default, or `metadata-preflight`). Forks
+and other refs do not run either workflow.
+
+The `preview` job runs `mise run publication:merge --dry-run` first, then
 `mise run publication:prepare --dry-run` if the merge preview exits zero. A
 hold, a batch still waiting on age, no work, or an already queued root can be a
 normal result. Prepare reads live GitHub state independently; it does not assume
@@ -87,13 +113,13 @@ A nonzero result fails the job; if merge preview fails, preparation is skipped.
 Check the run's summary and job log for both steps, the exact gate or blocker,
 and any proposed batch. Investigate failures with the log and
 `mise run publication:status`; check the Actions history for missing runs.
-A green run is not authorization to write and does not replace reviews, CI or
-manual/private checks. The job uses a read-only GitHub token and does not claim
-writer refs, change PRs, sign, publish, or use private inputs. The runner
-installs the upstream build tools from a reviewed commit pinned in the
-workflow and uses the existing credential-free candidate compiler path. If
-upstream changes the locked compiler prerequisites, review and update that
-setup pin before expecting hosted previews to rebuild the new inputs.
+A green preview run is not authorization to write and does not replace reviews,
+CI or manual/private checks. The preview job uses a read-only GitHub token and
+does not claim writer refs, change PRs, sign, publish, or use private inputs.
+Both hosted workflows install the upstream build tools from a reviewed commit
+pinned in the workflow and use the existing credential-free candidate compiler
+path. If upstream changes the locked compiler prerequisites, review and update
+that setup pin before expecting hosted runs to rebuild the new inputs.
 
 ### Check hosted metadata visibility
 
@@ -277,12 +303,13 @@ to clear missing integration work.
 
 #### Internal routine preparation (not active)
 
-A future trusted caller on canonical study `main` can explicitly pass
-`selection: "routine"` to `preparePublication`. This is independent of
-`branchBackend: "github-app"`. A write must hold the same local lock and pass
-its remote writer guard; a `dryRun: true` call makes no writes. No CLI flag,
-environment variable or workflow enables this mode. By default, preparation
-still builds the full cutoff and the dry run only reports the advisory.
+The scheduled [Publish routine firmware updates](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-routine.yml)
+workflow on canonical study `main` passes `selection: "routine"` (with
+`branchBackend: "github-app"`) through `tools/publication-routine.ts`. Local
+CLI `publication:prepare` remains full-cutoff manual preparation only; no CLI
+flag or environment variable activates routine selection locally. A write must
+hold the same local lock and pass its remote writer guard; a `dryRun: true`
+call makes no writes.
 
 Routine preparation uses the normal exclusive New York midnight cutoff on
 canonical patches `main`. From the verified published or prepared pin,
@@ -307,16 +334,17 @@ not change any CLI merge requirements or attest to completion of manual checks.
 
 #### Internal GitHub App backend (not active)
 
-The CLI still signs with local `git -S`; collapse remains manual-only. Neither
-setting `GH_TOKEN` nor running the nightly preview selects App signing. A future
-trusted caller can explicitly select `branchBackend: "github-app"` in
-`preparePublication` while holding the same local lock and remote writer claim.
-Keep that caller on canonical study `main` and pass only a short-lived
-`ft-891-automation` installation token in `GH_TOKEN` for this study repository,
-with Contents and Pull requests write access. The preparation process does not
-need the App's private key or a personal signing key. The candidate compiler
-still receives no credentials. Do not grant ruleset bypasses or treat a bot
-signature as review or approval.
+The local CLI still signs with `git -S`; collapse remains manual-only. Neither
+setting `GH_TOKEN` nor running `publication-preview.yml` selects App signing.
+On canonical study `main`, [Publish routine firmware updates](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-routine.yml)
+uses `branchBackend: "github-app"` via `tools/publication-routine.ts` while
+holding the local lock and remote writer claim, passing read-only `github.token`
+for upstream `ft-891-patches` reads and a conditional short-lived
+`ft-891-automation` installation token (`FT891_PUBLICATION_APP_TOKEN`) for
+study repository writes only. The preparation process does not need the App's
+private key or a personal signing key. The candidate compiler still receives no
+credentials. Do not grant ruleset bypasses or treat a bot signature as review
+or approval.
 
 GitHub signs the App commit via the [Git Database API](https://docs.github.com/en/rest/git/commits#create-a-commit)
 without custom author, committer or signature fields. The backend sends only
@@ -409,13 +437,12 @@ not manually retarget or restack it as part of this command.
 
 #### Internal routine merge policy (not active)
 
-A future trusted caller running from canonical study `main` can explicitly
-pass `policy: "routine"` to `mergePublication`. A write must hold the existing
-local lock and pass the remote publication writer guard; `dryRun: true` only
-reads. No CLI flag, environment variable, or workflow selects this policy.
-`publication:merge`, including its nightly preview, still requires the owner
-Comment review. Collapse is manual-only and cannot use this policy or supply
-its age waiver to it.
+On canonical study `main`, [Publish routine firmware updates](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-routine.yml)
+passes `policy: "routine"` to `mergePublication` via `tools/publication-routine.ts`.
+A write holds the local lock and remote publication writer guard; `dryRun: true`
+only reads. Local `publication:merge` and manual `publication-preview.yml`
+still require the owner Comment review. Collapse is manual-only and cannot use
+this policy or supply its age waiver to it.
 
 - Only the first open root on live `main` can qualify, and only when the
   `ft-891-automation[bot]` account opened the PR and the unchanged original

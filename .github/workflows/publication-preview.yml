@@ -1,9 +1,6 @@
 name: Preview firmware publication
 
 on:
-  schedule:
-    - cron: "0 1 * * *"
-      timezone: America/New_York
   workflow_dispatch:
     inputs:
       mode:
@@ -24,7 +21,7 @@ concurrency: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'met
 
 jobs:
   preview:
-    if: github.repository == 'rwjblue/ft-891-firmware-study' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.mode == 'preview')
+    if: github.repository == 'rwjblue/ft-891-firmware-study' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'preview'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:

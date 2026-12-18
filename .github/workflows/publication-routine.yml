@@ -1,0 +1,125 @@
+name: Publish routine firmware updates
+
+on:
+  schedule:
+    - cron: "0 1 * * *"
+      timezone: America/New_York
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Execution mode
+        type: choice
+        default: dry-run
+        options:
+          - dry-run
+          - run
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+  checks: read
+  statuses: read
+
+concurrency:
+  group: firmware-publication-routine
+  cancel-in-progress: false
+
+jobs:
+  routine:
+    if: github.repository == 'rwjblue/ft-891-firmware-study' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: ft891-automation
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: study
+    env:
+      MISE_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: study
+          persist-credentials: false
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        with:
+          version: 2026.12.2
+          working_directory: study
+          install_args: node python
+          cache: false
+          env: false
+          # By default this action exports MISE_GITHUB_TOKEN to subsequent steps.
+          github_token: ""
+      - run: mise run setup
+      - name: Check out reviewed patch toolchain configuration
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: rwjblue/ft-891-patches
+          # Provision tools from this reviewed commit, not from the candidate.
+          ref: 3ba24f6d81c418a1b3630263d146f43f20b99e14
+          path: patch-toolchain
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /mise.toml
+            /mise.lock
+            /mise.h8.toml
+            /mise/install-h8-binutils.sh
+      - name: Install upstream Python and H8 build tools
+        working-directory: patch-toolchain
+        run: mise -E h8 install
+      - name: Write job summary header
+        env:
+          ROUTINE_MODE: ${{ github.event_name == 'schedule' && 'scheduled' || inputs.mode }}
+        run: |
+          case "$ROUTINE_MODE" in
+            scheduled|dry-run|run) ;;
+            *) echo "Unexpected routine mode" >&2; exit 1 ;;
+          esac
+          printf '## Routine firmware publication (%s)\n\n' "$ROUTINE_MODE" >> "$GITHUB_STEP_SUMMARY"
+      - name: Plan routine merge
+        id: plan-merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise exec -- node tools/publication-routine.ts plan-merge
+      - name: Mint a study-only App token for routine merge
+        id: merge-token
+        if: (github.event_name == 'schedule' || inputs.mode == 'run') && steps.plan-merge.outputs.action == 'merge'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FT891_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FT891_APP_PRIVATE_KEY }}
+          repositories: ft-891-firmware-study
+          permission-contents: write
+          permission-pull-requests: read
+      - name: Execute routine merge
+        id: run-merge
+        if: (github.event_name == 'schedule' || inputs.mode == 'run') && steps.plan-merge.outputs.action == 'merge'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FT891_PUBLICATION_APP_TOKEN: ${{ steps.merge-token.outputs.token }}
+        run: mise exec -- python mise/publication-lock.py tools/publication-routine.ts merge
+      - name: Plan routine preparation
+        id: plan-prepare
+        if: steps.plan-merge.outputs.prepare == 'continue' || steps.run-merge.outputs.prepare == 'continue'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: mise exec -- node tools/publication-routine.ts plan-prepare
+      - name: Mint a study-only App token for routine preparation
+        id: prepare-token
+        if: (github.event_name == 'schedule' || inputs.mode == 'run') && steps.plan-prepare.outputs.action == 'prepare'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FT891_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FT891_APP_PRIVATE_KEY }}
+          repositories: ft-891-firmware-study
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Execute routine preparation
+        id: run-prepare
+        if: (github.event_name == 'schedule' || inputs.mode == 'run') && steps.plan-prepare.outputs.action == 'prepare'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FT891_PUBLICATION_APP_TOKEN: ${{ steps.prepare-token.outputs.token }}
+        run: mise exec -- python mise/publication-lock.py tools/publication-routine.ts prepare

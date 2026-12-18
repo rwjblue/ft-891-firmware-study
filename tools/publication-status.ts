@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { computeUpstreamPatchesSha256, parseCatalogUpstreamPins } from "./build-changelog-index.ts";
 import { latestDistributionRevision, parseDistributionSnapshot } from "./firmware-distribution.ts";
@@ -41,6 +42,18 @@ export type PublicationStatus = {
   outstanding: (PatchRange & { commits: { sha: string; subject: string }[] }) | null;
   blockers: Blocker[];
 };
+
+export function createPublicationGitHubReader(token: string): GitHubRead {
+  if (!token) throw new Error("GitHub publication reader requires a non-empty token");
+  const env = { PATH: process.env.PATH, HOME: homedir(), GH_TOKEN: token, GH_PROMPT_DISABLED: "1" };
+  return (endpoint, paginate = false) => {
+    const result = spawnSync("gh", ["api", "--hostname", "github.com", "--method", "GET",
+      "-H", "X-GitHub-Api-Version: 2026-03-10", ...(paginate ? ["--paginate", "--slurp"] : []), endpoint],
+    { env, encoding: "utf8", timeout: 30_000, maxBuffer: 32 * 1024 * 1024 });
+    if (result.error || result.status !== 0) throw new Error(`GitHub GET ${endpoint} failed`);
+    return JSON.parse(result.stdout) as unknown;
+  };
+}
 
 export function readPublicationGitHub(endpoint: string, paginate = false) {
   const result = spawnSync("gh", ["api", "--hostname", "github.com", "--method", "GET",
