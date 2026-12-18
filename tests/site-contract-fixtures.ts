@@ -94,5 +94,5 @@ export const driftCases: Changes = [
   ["firmware_distribution.js", '"revision":', '"stale":', /SHA-256 mismatch: firmware_distribution\.js/],
   ["changelog_index.json", '"repoVersions":', '"stale":', /repoVersions/],
   ["changelog_index.json", '"sources":', '"unexpected":false,"sources":', /unexpected fields/],
-  ["catalog.js", "FLASH_891_REF", "stale", /SHA-256/],
+  ["catalog.js", "FLASH_891_PATCHES_REF", "stale", /SHA-256/],
 ];

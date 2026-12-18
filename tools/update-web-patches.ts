@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { publishedRevision, webBundleSha256 } from "./build-changelog-index.ts";
+import {
+  catalogUpstreamPatchesSha256,
+  parseCatalogUpstreamPins,
+  parseUpstreamFlashPin,
+  publishedRevision,
+  webBundleSha256,
+} from "./build-changelog-index.ts";
 import { readDistributionHistory, serializeDistribution } from "./firmware-distribution.ts";
 import { parseToml } from "./toml.ts";
 
@@ -73,6 +79,15 @@ function patchVersions(repository: string) {
   }));
 }
 
+function remotePatchVersions(repository: string) {
+  const { remotePatches } = parseCatalogUpstreamPins(text(repository, catalogPath), catalogPath);
+  return new Map(remotePatches.map(entry => [entry.id, {
+    name: entry.name ?? entry.id,
+    version: entry.version,
+    sha256: entry.sha256,
+  }] as const));
+}
+
 function workingChanges(repository: string) {
   return paths(git(repository, "--no-optional-locks", "status", "--porcelain=v1", "-z",
     "--no-renames", "--untracked-files=all"));
@@ -123,7 +138,11 @@ export async function prepareWebPatchCandidate({
   const web = join(candidate, webPath);
   const pin = text(candidate, pinPath);
   const current = publishedRevision(join(candidate, pinPath), web);
-  const { bundle_revision: bundleRevision, bundle_sha256: oldBundleDigest } = parseToml(pin);
+  const {
+    bundle_revision: bundleRevision,
+    bundle_sha256: oldBundleDigest,
+    upstream_patches_sha256: oldUpstreamDigest,
+  } = parseToml(pin);
   if (bundleRevision !== current) throw new Error(`${pinPath}: source and notes revisions must agree`);
   requireAncestor(source, current, selected, `Selected patch commit ${selected} does not descend from the current pin ${current}`);
 
@@ -135,12 +154,15 @@ export async function prepareWebPatchCandidate({
     env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: source },
   });
   const configured = sync("--list").trim().split("\n");
-  const changedSource = paths(git(source, "diff", "--no-renames", "--name-only", "-z", range, "--", "patches/", "changelog/"));
+  const changedSource = paths(git(source, "diff", "--no-renames", "--name-only", "-z", range, "--", "patches/", "changelog/", "data/891flash.toml"));
   const outsideBundle = new Set(changedSource.flatMap(path => {
     const id = path.match(/^patches\/([^/]+)\//)?.[1];
     return id && !configured.includes(id) ? [id] : [];
   }));
   if (outsideBundle.size) log(`Not in the configured bundle; review integration: ${[...outsideBundle].join(", ")}`);
+  if (changedSource.includes("data/891flash.toml")) {
+    log("Upstream 891flash patch pin changed: data/891flash.toml");
+  }
   const notes = changedSource.filter(path => path.startsWith("changelog/"));
   if (notes.length) log(`Upstream changelog files changed:\n  ${notes.join("\n  ")}`);
   log("Follow-ups: review operator notes and distributionRevision, guides and simulator behavior, " +
@@ -151,11 +173,13 @@ export async function prepareWebPatchCandidate({
     throw new Error(`Missing configured patch manifests: ${missing.join(", ")}; review bundle integration or choose an earlier merged --rev`);
   }
   const before = patchVersions(candidate);
+  const beforeRemote = remotePatchVersions(candidate);
   for (const args of [[], ["--check"]]) {
     log(sync("--patches-dir", source, ...args).trimEnd());
     if (workingChanges(source).length) throw new Error("Patch build modified its source checkout");
   }
   const after = patchVersions(candidate);
+  const afterRemote = remotePatchVersions(candidate);
   if (after.size !== configured.length || configured.some(id => !after.has(id))) {
     throw new Error("Web patch inventory does not match the configured sync list; review bundle integration");
   }
@@ -164,17 +188,49 @@ export async function prepareWebPatchCandidate({
     return next.raw === previous?.raw ? [] : [`${id}: ${previous?.version ?? "(new)"} -> ${next.version}`];
   });
   log(changes.length ? `Changed bundled patches:\n  ${changes.join("\n  ")}` : "No bundled patch JSON changes.");
+  const remoteChanges = [...afterRemote].flatMap(([id, next]) => {
+    const previous = beforeRemote.get(id);
+    return previous && next.version === previous.version && next.sha256 === previous.sha256
+      ? [] : [`${id}: ${previous?.version ?? "(new)"} -> ${next.version}`];
+  });
+  if (remoteChanges.length) {
+    log(`Changed upstream 891flash patches:\n  ${remoteChanges.join("\n  ")}`);
+  }
+  const upstreamPinPath = join(source, "data/891flash.toml");
+  if (afterRemote.size && lstatSync(upstreamPinPath, { throwIfNoEntry: false })?.isFile()) {
+    const upstreamPin = parseUpstreamFlashPin(readFileSync(upstreamPinPath, "utf8"), upstreamPinPath);
+    if (upstreamPin.schema === "v2") {
+      const unenrolledRemote = Object.keys(upstreamPin.patches).filter(id => !afterRemote.has(id)).sort();
+      if (unenrolledRemote.length) {
+        log(`Upstream 891flash patches not enrolled in catalog.js; review integration: ${unenrolledRemote.join(", ")}`);
+      }
+    }
+  }
 
   const bundleDigest = webBundleSha256(web);
-  const updatedPin = [["bundle_revision", current, selected], ["revision", current, selected],
+  const upstreamDigest = catalogUpstreamPatchesSha256(join(candidate, catalogPath));
+  let updatedPin = [["bundle_revision", current, selected], ["revision", current, selected],
     ["bundle_sha256", String(oldBundleDigest), bundleDigest]].reduce((content, [key, oldValue, newValue]) =>
     replacePin(content, new RegExp(`^(${key} = ")([0-9a-f]+)(")$`, "gm"), oldValue, newValue, pinPath), pin);
+  if (upstreamDigest !== null) {
+    if (typeof oldUpstreamDigest === "string") {
+      updatedPin = replacePin(updatedPin, /^(upstream_patches_sha256 = ")([0-9a-f]{64})(")$/gm,
+        oldUpstreamDigest, upstreamDigest, pinPath);
+    } else {
+      updatedPin = updatedPin.trimEnd() +
+        "\n# Canonical SHA-256 of upstream 891flash patch pins synced from ft-891-patches data/891flash.toml.\n" +
+        `upstream_patches_sha256 = "${upstreamDigest}"\n`;
+    }
+  }
   writeFileSync(join(candidate, pinPath), updatedPin);
   const catalog = text(candidate, catalogPath);
   writeFileSync(join(candidate, catalogPath), replacePin(catalog,
     /^(export const PATCHES_REPO_BASE = "https:\/\/github\.com\/rwjblue\/ft-891-patches\/blob\/)([0-9a-f]{40})(";)$/gm,
     current, selected, catalogPath));
   log(`Bundle SHA-256: ${bundleDigest}${bundleDigest === oldBundleDigest ? " (unchanged)" : ""}`);
+  if (upstreamDigest !== null) {
+    log(`Upstream patches SHA-256: ${upstreamDigest}${upstreamDigest === oldUpstreamDigest ? " (unchanged)" : ""}`);
+  }
 
   node(candidate, "tools/build-mod-guides.ts");
   const distribution: typeof import("./firmware-distribution.ts") = await import(
@@ -204,7 +260,7 @@ export async function prepareWebPatchCandidate({
       log(node(candidate, "tools/firmware-distribution.ts", "--write").trimEnd());
     }
   }
-  log(node(candidate, "tools/firmware-distribution.ts", "--check-base", base).trimEnd());
+  log(node(candidate, "tools/firmware-distribution.ts", "--check-base", base, "--published-patches", source).trimEnd());
   log(`Distribution ${needsRevision ? next.revision : previous.revision} ` +
     `${needsRevision ? "proposed" : "unchanged"}: ${needsRevision ? next.snapshotSha256 : previous.snapshotSha256}`);
   const outputs = [...bundleMetadata, ...configured.map(id => `${patchesPath}/${id}.patch.json`)];
@@ -215,11 +271,15 @@ export async function prepareWebPatchCandidate({
   }
   log(node(candidate, "tools/build-changelog-index.ts", "--published-patches", source).trimEnd());
 
-  const versions = [...new Set([...before.keys(), ...after.keys()])].map(id => ({
+  const localVersions = [...new Set([...before.keys(), ...after.keys()])].map(id => ({
     id, name: after.get(id)?.name ?? before.get(id)!.name,
     before: before.get(id)?.version, after: after.get(id)?.version,
   }));
-  return { outputs, snapshot: needsRevision ? next : null, bundleDigest, versions };
+  const remoteVersions = [...new Set([...beforeRemote.keys(), ...afterRemote.keys()])].map(id => ({
+    id, name: afterRemote.get(id)?.name ?? beforeRemote.get(id)!.name,
+    before: beforeRemote.get(id)?.version, after: afterRemote.get(id)?.version,
+  }));
+  return { outputs, snapshot: needsRevision ? next : null, bundleDigest, versions: [...localVersions, ...remoteVersions] };
 }
 
 export async function updateWebPatches({

@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
+import { computeUpstreamPatchesSha256, parseCatalogUpstreamPins } from "./build-changelog-index.ts";
 import { latestDistributionRevision, parseDistributionSnapshot } from "./firmware-distribution.ts";
 import { parseToml } from "./toml.ts";
 
@@ -137,17 +138,34 @@ export function discoverPublicationStatus(read: GitHubRead = readPublicationGitH
     }
     return Buffer.from(data.content, "base64").toString("utf8");
   };
-  const catalogPin = (ref: string) => {
-    const definitions = file(ref, catalogPath).match(/^export const PATCHES_REPO_BASE\s*=.*$/gm);
+  const catalogPins = (ref: string, allowLegacyRef = false) => {
+    const text = file(ref, catalogPath);
+    const definitions = text.match(/^export const PATCHES_REPO_BASE\s*=.*$/gm);
     const sha = definitions?.[0].match(/^export const PATCHES_REPO_BASE = "https:\/\/github\.com\/rwjblue\/ft-891-patches\/blob\/([0-9a-f]{40})";$/)?.[1];
     if (definitions?.length !== 1 || !sha) throw new Error(`${catalogPath} at ${ref}: ambiguous patch source link`);
-    return sha;
+    const parsed = parseCatalogUpstreamPins(text, `${catalogPath} at ${ref}`, { allowLegacyRef });
+    const upstreamPatchesSha256 = parsed.patchesRef && parsed.remotePatches.length
+      ? computeUpstreamPatchesSha256("rwjblue/891flash", parsed.patchesRef, parsed.remotePatches)
+      : null;
+    return { patchesRepoPin: sha, patchesRef: parsed.patchesRef, legacyRef: parsed.legacyRef, upstreamPatchesSha256 };
   };
   const stateAt = (studySha: string) => {
-    const { bundle_revision: patchSourcePin, revision: patchNotesPin, bundle_sha256: bundleDigest } = parseToml(file(studySha, pinPath));
-    if (!isSha(patchSourcePin) || patchSourcePin !== patchNotesPin || patchSourcePin !== catalogPin(studySha) ||
+    const {
+      bundle_revision: patchSourcePin,
+      revision: patchNotesPin,
+      bundle_sha256: bundleDigest,
+      upstream_patches_sha256: upstreamDigest,
+    } = parseToml(file(studySha, pinPath));
+    const cat = catalogPins(studySha, true);
+    if (!isSha(patchSourcePin) || patchSourcePin !== patchNotesPin || patchSourcePin !== cat.patchesRepoPin ||
         typeof bundleDigest !== "string" || !/^[0-9a-f]{64}$/.test(bundleDigest)) {
       throw new Error(`${pinPath} at ${studySha}: invalid or uncoupled patch source and notes pins`);
+    }
+    if ((!cat.legacyRef && cat.upstreamPatchesSha256 !== null) || upstreamDigest !== undefined) {
+      if (typeof upstreamDigest !== "string" || !/^[0-9a-f]{64}$/.test(upstreamDigest) ||
+          upstreamDigest !== cat.upstreamPatchesSha256) {
+        throw new Error(`${pinPath} at ${studySha}: invalid or uncoupled upstream_patches_sha256`);
+      }
     }
     const data = read(`${study}/git/trees/${encodeURIComponent(`${studySha}:${historyPath}`)}`) as {
       truncated: boolean; tree: { path: string; mode: string; type: string; sha: string }[];
@@ -224,8 +242,14 @@ export function discoverPublicationStatus(read: GitHubRead = readPublicationGitH
       }
       const changed = new Set(files.flatMap(f => [f.filename, f.previous_filename]));
       const touchesHistory = [...changed].some(path => path === historyPath || path?.startsWith(`${historyPath}/`));
-      if (!touchesHistory && !changed.has(pinPath) &&
-          !(changed.has(catalogPath) && catalogPin(pull.head.sha) !== catalogPin(pull.base.sha))) {
+      const touchesCatalogPins = changed.has(catalogPath) && (() => {
+        const baseCat = catalogPins(pull.base.sha, true);
+        const headCat = catalogPins(pull.head.sha, true);
+        return headCat.patchesRepoPin !== baseCat.patchesRepoPin ||
+          headCat.patchesRef !== baseCat.patchesRef ||
+          headCat.upstreamPatchesSha256 !== baseCat.upstreamPatchesSha256;
+      })();
+      if (!touchesHistory && !changed.has(pinPath) && !touchesCatalogPins) {
         report.unrelatedPullRequests.push(number);
         continue;
       }

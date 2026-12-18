@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync,
+  appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync,
   symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -158,7 +158,23 @@ test("publishedRevision verifies raw bytes, file names, automatic components and
   const changed = () => assert.throws(() => publishedRevision(undefined, root), /web bundle changed/);
   changed();
   cpSync(join(web, "patches"), dir, { recursive: true });
+  assert.throws(() => publishedRevision(undefined, root), /missing catalog\.js/);
+  copyFileSync(join(web, "catalog.js"), join(root, "catalog.js"));
   assert.equal(publishedRevision(undefined, root), revision);
+  // Manual drift in FLASH_891_PATCHES_REF or a remote patch sha256 fails closed offline.
+  const catalogCopy = join(root, "catalog.js");
+  const originalCatalog = readFileSync(catalogCopy, "utf8");
+  writeFileSync(catalogCopy, originalCatalog.replace(
+    /export const FLASH_891_PATCHES_REF = "[0-9a-f]{40}";/,
+    `export const FLASH_891_PATCHES_REF = "${"0".repeat(40)}";`,
+  ));
+  assert.throws(() => publishedRevision(undefined, root), /upstream 891flash patch pins changed/);
+  writeFileSync(catalogCopy, originalCatalog.replace(
+    'sha256: "a00d6ea01db681387289392b431cc6f679bbafa2241b7311e92fbb76ce388929"',
+    `sha256: "${"1".repeat(64)}"`,
+  ));
+  assert.throws(() => publishedRevision(undefined, root), /upstream 891flash patch pins changed/);
+  writeFileSync(catalogCopy, originalCatalog);
   const component = join(dir, "panel-relay.patch.json");
   const other = join(dir, "other.patch.json");
   renameSync(component, other);
@@ -209,6 +225,11 @@ test("publishedNotes requires a matching checkout and clean TOML inputs, not a p
     assert.throws(() => publishedNotes(root, revision), /clean patches notes/);
     git("restore", "--staged", "--worktree", "--", input);
   }
+  const upstreamPin = join(root, "data/891flash.toml");
+  mkdirSync(join(root, "data"), { recursive: true });
+  writeFileSync(upstreamPin, 'revision = "a"\n');
+  assert.throws(() => publishedNotes(root, revision), /clean patches notes/);
+  rmSync(upstreamPin);
 });
 
 test("CLI emits only the verified revision or a diagnostic; failed requests never write an index", t => {

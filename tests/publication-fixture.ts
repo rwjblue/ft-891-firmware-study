@@ -84,7 +84,7 @@ export function publicationFixture(t: { after: (fn: () => void) => void }) {
   symlinkSync(join(root, "node_modules"), join(target, "node_modules"), "dir");
   // Use real validation on a deliberately small curated bundle; only the compiler is stubbed.
   for (const path of ["tools/build-changelog-index.ts", "tools/build-mod-guides.ts", "tools/changelog.ts", "tools/firmware-distribution.ts",
-    "tools/toml.ts", `${web}/distribution_recipe.js`, `${web}/build_code_v2.js`, "data/mods/atas-tune.toml"]) {
+    "tools/toml.ts", "tools/upstream-flash-pin.ts", `${web}/distribution_recipe.js`, `${web}/build_code_v2.js`, "data/mods/atas-tune.toml"]) {
     mkdirSync(dirname(join(target, path)), { recursive: true });
     copyFileSync(join(root, path), join(target, path));
   }

@@ -5,6 +5,15 @@ import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { loadChangelogTagIds, readFragments, readText, render, sections } from "./changelog.ts";
 import { parseToml } from "./toml.ts";
+import { catalogUpstreamPatchesSha256 } from "./upstream-flash-pin.ts";
+
+export {
+  catalogUpstreamPatchesSha256,
+  computeUpstreamPatchesSha256,
+  parseCatalogUpstreamPins,
+  parseUpstreamFlashPin,
+  verifyUpstreamFlashPinMatchesCatalog,
+} from "./upstream-flash-pin.ts";
 
 const repoRoot = join(import.meta.dirname, "..");
 const web = join(repoRoot, "site/web");
@@ -65,6 +74,20 @@ export function publishedRevision(pin = patchesPin, webDir = web): string {
     throw new Error(`${pin}: web bundle changed; verify with mise run sync-web-patches --check ` +
       "and refresh the patches pin (see docs/build-version-spec.md)");
   }
+  const catalogPath = join(webDir, "catalog.js");
+  if (existsSync(catalogPath)) {
+    const expectedUpstream = catalogUpstreamPatchesSha256(catalogPath);
+    if (expectedUpstream !== null) {
+      if (config.upstream_patches_sha256 !== expectedUpstream) {
+        throw new Error(`${pin}: upstream 891flash patch pins changed; verify with mise run sync-web-patches --check ` +
+          "and refresh upstream_patches_sha256 (see docs/publishing-mods.md)");
+      }
+    } else if (config.upstream_patches_sha256 !== undefined) {
+      throw new Error(`${pin}: unexpected upstream_patches_sha256 without remote catalog entries`);
+    }
+  } else if (config.upstream_patches_sha256 !== undefined) {
+    throw new Error(`${pin}: missing catalog.js to verify upstream_patches_sha256`);
+  }
   return revision;
 }
 
@@ -74,7 +97,7 @@ export function publishedNotes(root: string, revision: string): string {
     throw new Error(`${root}: expected changelog/`);
   }
   const status = spawnSync("git", [
-    "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", "changelog",
+    "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", "changelog", "data/891flash.toml",
   ], { cwd: root });
   if (status.status !== 0 || status.stdout.length) throw new Error(`${root}: expected clean patches notes`);
   return root;

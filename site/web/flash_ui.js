@@ -19,7 +19,8 @@ import {
   visibleConflicts,
   selectionRebuildError,
   simulatorSelection,
-  FLASH_891_REF,
+  FLASH_891_ENGINE_REF,
+  FLASH_891_PATCHES_REF,
   PATCH_BY_ID,
   PATCH_CATALOG,
   canonicalOrderPatchIds,
@@ -1025,7 +1026,7 @@ export function panelWriteResult(report, intent, board) {
 }
 
 function requirePanelEngine(engine, { pageRef, moduleRef, meta }) {
-  if (pageRef !== FLASH_891_REF || moduleRef !== FLASH_891_REF || meta?.ref !== FLASH_891_REF ||
+  if (pageRef !== FLASH_891_ENGINE_REF || moduleRef !== FLASH_891_ENGINE_REF || meta?.ref !== FLASH_891_ENGINE_REF ||
       meta.repo !== "rwjblue/891flash" || meta.unpinned !== false || meta.files_sha256?.["flash.js"] !== PANEL_ENGINE_SHA256 ||
       meta.files_sha256["transport.js"] !== PANEL_TRANSPORT_SHA256 ||
       typeof engine.flashPanelChecksum !== "function" || typeof engine.inspectPanelMap !== "function" ||
@@ -1623,8 +1624,8 @@ function initFlashUi() {
     if (!flasherEnginePromise) {
       flasherEnginePromise = Promise.all([
         // Do not reuse a cached writer after a safety pin change.
-        import(`./vendor/891flash/transport.js?ref=${FLASH_891_REF}`),
-        import(`./vendor/891flash/flash.js?ref=${FLASH_891_REF}`),
+        import(`./vendor/891flash/transport.js?ref=${FLASH_891_ENGINE_REF}`),
+        import(`./vendor/891flash/flash.js?ref=${FLASH_891_ENGINE_REF}`),
       ])
         .then(([transportMod, flashMod]) => ({
           WebSerialTransport: transportMod.WebSerialTransport,
@@ -3381,7 +3382,7 @@ function initFlashUi() {
         const transport = new engine.WebSerialTransport(port);
         try {
           const report = await engine.inspectPanelMap(transport, { ui: buildSafeFlashUi(appendLog, null, data => {
-            state.lastDiagnostics = { ...data, catalogRef: FLASH_891_REF,
+            state.lastDiagnostics = { ...data, engineRef: FLASH_891_ENGINE_REF, catalogRef: FLASH_891_PATCHES_REF,
               engineSha256: state.vendorMeta.files_sha256?.["flash.js"] };
           }) });
           if (state.port !== port || report?.outcome !== "inquiries-complete" || !report.mapValidated)
@@ -3488,7 +3489,7 @@ function initFlashUi() {
         // No console text, port identity, backup data or raw responses.
         const digest = state.vendorMeta?.files_sha256?.["flash.js"];
         state.lastDiagnostics = { ...report, normalModeCatVerified: verifiedPort, normalModeCatSkipped: skipCat,
-          catalogRef: FLASH_891_REF,
+          engineRef: FLASH_891_ENGINE_REF, catalogRef: FLASH_891_PATCHES_REF,
           engineSha256: /^[a-f0-9]{64}$/.test(digest) ? digest : undefined };
       });
       const record = {
@@ -3920,12 +3921,14 @@ function initFlashUi() {
         ? {
             repo: state.vendorMeta.repo,
             ref: state.vendorMeta.ref,
-            catalogRef: FLASH_891_REF,
+            engineRef: FLASH_891_ENGINE_REF,
+            catalogRef: FLASH_891_PATCHES_REF,
             filesSha256: state.vendorMeta.files_sha256 || {},
           }
         : {
             repo: "rwjblue/891flash",
-            catalogRef: FLASH_891_REF,
+            engineRef: FLASH_891_ENGINE_REF,
+            catalogRef: FLASH_891_PATCHES_REF,
           },
     };
     if (repoVersions["ft-891-firmware-study"]?.commit) {
@@ -4239,7 +4242,7 @@ function initFlashUi() {
       const r = await fetch("./vendor/891flash/meta.json", { cache: "no-cache" });
       if (r.ok) {
         const meta = await r.json();
-        if (meta.repo === "rwjblue/891flash" && meta.ref === FLASH_891_REF) state.vendorMeta = meta;
+        if (meta.repo === "rwjblue/891flash" && meta.ref === FLASH_891_ENGINE_REF) state.vendorMeta = meta;
       }
     } catch {
       /* Record only the catalog ref, not an unverified engine revision. */

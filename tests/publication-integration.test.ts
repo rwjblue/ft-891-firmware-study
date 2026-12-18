@@ -69,6 +69,7 @@ test("publication integration advisory isolates structural blockers even with a 
     ["requires", () => write(f.source, manifest, 'version = "1.0.1"\nrequires = ["shared"]\n'), /manifest change beyond version/],
     ["actions", () => write(f.source, manifest, 'version = "1.0.1"\n[[actions]]\nid = "new-action"\n'), /manifest change beyond version/],
     ["shared tooling", () => write(f.source, "tools/build.sh", "exit 42\n"), /tools\/build.sh.*outside supported/],
+    ["upstream 891flash pin", () => write(f.source, "data/891flash.toml", 'repo = "rwjblue/891flash"\n'), /data\/891flash\.toml.*outside supported/],
     ["retired tag", () => note(f.source, 5, "update", "Old mod.", "operator", "swr-plot"), /swr-plot.*not an enrolled local selectable mod/],
     ["unknown developer tag", () => note(f.source, 5, "update", "Unknown developer tag.", "developer", "other-mod"),
       /other-mod.*not an enrolled local selectable mod/],

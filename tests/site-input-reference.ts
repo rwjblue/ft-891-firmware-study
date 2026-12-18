@@ -97,8 +97,8 @@ function checkImports(root: string, entry: string, paths: string[]) {
   }
   assert.deepEqual([...found].sort(), paths.sort(), `${entry}: missing dependency`);
   assert.deepEqual(lazy.sort(), entry === "./flash_ui.js" ? [
-    '`./vendor/891flash/flash.js?ref=${FLASH_891_REF}`',
-    '`./vendor/891flash/transport.js?ref=${FLASH_891_REF}`',
+    '`./vendor/891flash/flash.js?ref=${FLASH_891_ENGINE_REF}`',
+    '`./vendor/891flash/transport.js?ref=${FLASH_891_ENGINE_REF}`',
   ] : [], `${entry}: unexpected lazy writer imports`);
 }
 

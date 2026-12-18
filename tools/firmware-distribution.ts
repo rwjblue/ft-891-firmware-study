@@ -21,11 +21,12 @@ interface PatchSource {
 
 interface PinnedPatch {
   id: string;
+  version?: string;
   source: PatchSource;
 }
 
 interface DistributionInputs {
-  catalog: readonly (PinnedPatch & CatalogMember)[];
+  catalog: readonly (PinnedPatch & CatalogMember & { version: string })[];
   presets: readonly { id: string; patchIds: readonly string[] }[];
   providers: readonly PinnedPatch[];
   automaticMain: readonly PinnedPatch[];
@@ -147,7 +148,7 @@ function hex(value: string | undefined): string {
 
 // Project only inputs read by the patch stack. Do not persist this projection:
 // upstream `expect` values can contain stock bytes and must stay in memory.
-export function identifyDistributionPatch({ id, source }: PinnedPatch, raw: Uint8Array) {
+export function identifyDistributionPatch({ id, version, source }: PinnedPatch, raw: Uint8Array) {
   const rawSha256 = sha256(raw);
   if (!isDigest(source.sha256) || rawSha256 !== source.sha256) throw new Error(`${id}: raw patch SHA-256 mismatch`);
   const doc = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)) as PatchDocument;
@@ -155,6 +156,9 @@ export function identifyDistributionPatch({ id, source }: PinnedPatch, raw: Uint
     throw new Error(`${id}: unexpected patch ID ${doc.id}`);
   }
   if (typeof doc.version !== "string" || !doc.version) throw new Error(`${id}: missing patch version`);
+  if (version !== undefined && doc.version !== version) {
+    throw new Error(`${id}: patch version mismatch (catalog has ${version}, patch JSON has ${doc.version})`);
+  }
   const requires = doc.requires ?? [];
   const conflicts = [...new Set(doc.conflicts ?? [])].sort();
   const compareSpans = (a: { start: number; end: number }, b: { start: number; end: number }) =>
@@ -222,9 +226,77 @@ export async function loadDistributionInputs(): Promise<DistributionInputs> {
 
 async function loadPatchSource(source: PatchSource): Promise<Uint8Array> {
   if (source.type === "local") return readFileSync(join(web, source.url));
-  const response = await fetch(source.url, { signal: AbortSignal.timeout(30_000) });
+  const response = await fetch(source.url, { signal: AbortSignal.timeout(30_000), redirect: "error" });
   if (!response.ok) throw new Error(`${source.url}: HTTP ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
+}
+
+export async function fetchUpstreamFlashPin(bundleRevision: string): Promise<string> {
+  if (!/^[0-9a-f]{40}$/.test(bundleRevision)) {
+    throw new Error(`invalid bundle_revision for upstream 891flash pin fetch: ${bundleRevision}`);
+  }
+  const url = `https://raw.githubusercontent.com/rwjblue/ft-891-patches/${bundleRevision}/data/891flash.toml`;
+  const response = await fetch(url, {
+    headers: { "User-Agent": "ft-891-firmware-study/firmware-distribution" },
+    signal: AbortSignal.timeout(30_000),
+    redirect: "error",
+  });
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  return await response.text();
+}
+
+export async function verifyUpstreamFlashPinForRepo(
+  repository: string,
+  {
+    publishedPatches,
+    fetchPin = fetchUpstreamFlashPin,
+  }: {
+    publishedPatches?: string;
+    fetchPin?: (bundleRevision: string) => Promise<string>;
+  } = {},
+): Promise<void> {
+  const catalogPath = join(repository, "site/web/catalog.js");
+  if (!existsSync(catalogPath)) return;
+  const {
+    catalogUpstreamPatchesSha256,
+    parseCatalogUpstreamPins,
+    verifyUpstreamFlashPinMatchesCatalog,
+  } = await import("./upstream-flash-pin.ts");
+  const { parseToml } = await import("./toml.ts");
+  const catalog = parseCatalogUpstreamPins(readFileSync(catalogPath, "utf8"), catalogPath);
+  if (!catalog.remotePatches.length) return;
+
+  const pinPath = join(repository, "data/patches-web.toml");
+  if (!existsSync(pinPath)) throw new Error(`${pinPath}: missing patches-web.toml for remote catalog entries`);
+  const pin = parseToml(readFileSync(pinPath, "utf8"));
+  const bundleRevision = pin.bundle_revision;
+  const expectedDigest = pin.upstream_patches_sha256;
+  if (typeof bundleRevision !== "string" || !/^[0-9a-f]{40}$/.test(bundleRevision)) {
+    throw new Error(`${pinPath}: invalid bundle_revision`);
+  }
+  if (typeof expectedDigest !== "string" || expectedDigest !== catalogUpstreamPatchesSha256(catalogPath)) {
+    throw new Error(`${pinPath}: upstream_patches_sha256 does not match site/web/catalog.js`);
+  }
+
+  let tomlText: string;
+  let sourceLabel: string;
+  if (publishedPatches !== undefined) {
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: publishedPatches, encoding: "utf8" }).trim();
+    if (head !== bundleRevision) {
+      throw new Error(`${publishedPatches}: expected patches checkout at ${bundleRevision}, got ${head}`);
+    }
+    const localPin = join(publishedPatches, "data/891flash.toml");
+    if (!existsSync(localPin)) throw new Error(`${localPin}: missing data/891flash.toml`);
+    tomlText = readFileSync(localPin, "utf8");
+    sourceLabel = localPin;
+  } else {
+    tomlText = await fetchPin(bundleRevision);
+    sourceLabel = `rwjblue/ft-891-patches@${bundleRevision}:data/891flash.toml`;
+  }
+  verifyUpstreamFlashPinMatchesCatalog(tomlText, sourceLabel, catalogPath, {
+    bundleRevision,
+    expectedDigest,
+  });
 }
 
 export async function generateDistribution(
@@ -243,7 +315,8 @@ export async function generateDistribution(
     // A published receipt binds the normalized identity to exact remote bytes.
     // Checking an unchanged pin offline needs no upstream checkout or download.
     const { identity, provenance: receipt } = entry.source.type === "remote" && prior && priorIdentity &&
-      prior.sha256 === entry.source.sha256 && isDigest(prior.sha256) && isDigest(priorIdentity.sha256)
+      prior.sha256 === entry.source.sha256 && isDigest(prior.sha256) && isDigest(priorIdentity.sha256) &&
+      (entry.version === undefined || prior.version === entry.version)
       ? { identity: priorIdentity, provenance: { ...prior, url: entry.source.url } }
       : identifyDistributionPatch(entry, await loadSource(entry.source));
     patches.set(entry.id, identity);
@@ -341,10 +414,14 @@ export function checkV2DistributionCapacity(revision: number): string | undefine
 }
 
 export async function checkDistributionPublication(
-  { repository, base, prHead }: { repository: string; base: string; prHead?: string },
+  { repository, base, prHead, publishedPatches }: {
+    repository: string; base: string; prHead?: string; publishedPatches?: string;
+  },
   inputs: DistributionInputs,
   loadSource = loadPatchSource,
+  fetchPin = fetchUpstreamFlashPin,
 ) {
+  await verifyUpstreamFlashPinForRepo(repository, { publishedPatches, fetchPin });
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repository, encoding: "utf8" });
   const commit = (ref: string) => git("rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`).trim();
   const paths = (output: string) => output.split("\0").filter(Boolean);
@@ -402,10 +479,10 @@ function reportCapacity(revision: number) {
 async function main() {
   const { values } = parseArgs({ options: {
     write: { type: "boolean" }, "check-base": { type: "string" }, "pr-head": { type: "string" },
-    "emit-module": { type: "boolean" }, help: { type: "boolean", short: "h" },
+    "published-patches": { type: "string" }, "emit-module": { type: "boolean" }, help: { type: "boolean", short: "h" },
   } });
   if (values.help) {
-    console.log("Usage: mise run firmware-distribution [--write | --check-base REF [--pr-head REF] | --emit-module]\n" +
+    console.log("Usage: mise run firmware-distribution [--write | --check-base REF [--pr-head REF] [--published-patches DIR] | --emit-module]\n" +
       "Compare current firmware inputs with the latest snapshot; --write appends a revision only for changed inputs.\n" +
       "--check-base verifies the current tree against a target commit. Provide --pr-head for a PR test merge.\n" +
       "--emit-module writes site/web/firmware_distribution.js from validated published history without checking live inputs.");
@@ -413,21 +490,25 @@ async function main() {
   }
   const base = values["check-base"];
   const prHead = values["pr-head"];
+  const publishedPatches = values["published-patches"];
   if (values["emit-module"]) {
-    if (values.write || base !== undefined || prHead !== undefined) {
-      throw new Error("--emit-module cannot be combined with --write, --check-base or --pr-head");
+    if (values.write || base !== undefined || prHead !== undefined || publishedPatches !== undefined) {
+      throw new Error("--emit-module cannot be combined with --write, --check-base, --pr-head or --published-patches");
     }
     writeFirmwareDistributionModule();
     return;
   }
   if (base !== undefined) {
     if (values.write) throw new Error("--check-base cannot be combined with --write");
-    const verified = await checkDistributionPublication({ repository: root, base, prHead }, await loadDistributionInputs());
+    const verified = await checkDistributionPublication(
+      { repository: root, base, prHead, publishedPatches },
+      await loadDistributionInputs(),
+    );
     reportCapacity(verified.revision);
     console.log(`Verified firmware distribution ${verified.revision} (${verified.snapshotSha256}) against ${base}`);
     return;
   }
-  if (prHead !== undefined) throw new Error("--pr-head requires --check-base");
+  if (prHead !== undefined || publishedPatches !== undefined) throw new Error("--pr-head and --published-patches require --check-base");
   const latest = latestDistributionRevision(distributionFiles(history));
   const previous = latest ? readNumberedDistribution(history, latest) : undefined;
   const next = await generateDistribution(latest + 1, await loadDistributionInputs(), previous);

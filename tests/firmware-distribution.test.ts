@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { recoverDistributionRecipe } from "../site/web/distribution_recipe.js";
-import { buildChangelogIndex } from "../tools/build-changelog-index.ts";
+import { buildChangelogIndex, catalogUpstreamPatchesSha256 } from "../tools/build-changelog-index.ts";
 import {
-  checkDistributionPublication, checkV2DistributionCapacity, generateDistribution, readDistribution,
-  renderFirmwareDistributionModule, serializeDistribution,
+  checkDistributionPublication, checkV2DistributionCapacity, generateDistribution, identifyDistributionPatch,
+  readDistribution, renderFirmwareDistributionModule, serializeDistribution, verifyUpstreamFlashPinForRepo,
 } from "../tools/firmware-distribution.ts";
 
 type Inputs = Parameters<typeof generateDistribution>[1];
@@ -26,9 +26,10 @@ function fixture({ formatOnly = false, byte = "ab", target = "main", providers =
         base_size: 32,
       } }, ...fields, version: "1.1", aliases: [`old-${id}`], note: "Documentation", testing: { status: "cpu" } }, null, 2)
       : JSON.stringify({ ...fields, targets: { [board]: { base_size: 32, regions: [{ offset: "0x10", hex: id === "a" ? byte : "ab" }] } } });
+    const version = formatOnly ? "1.1" : "1.0";
     const url = `./patches/${id}.patch.json`;
     files.set(url, Buffer.from(raw));
-    return { id, source: { type: "local" as const, url, sha256: createHash("sha256").update(raw).digest("hex") } };
+    return { id, version, source: { type: "local" as const, url, sha256: createHash("sha256").update(raw).digest("hex") } };
   }
   const catalog: Inputs["catalog"][number][] = [
     { ...patch("key-bus"), bitIndex: 0, internal: true, requires: [], conflicts: [] },
@@ -370,4 +371,77 @@ test("v2 warns at 75% and rejects wire overflow without limiting registry record
   const larger = await generate(2049);
   record(larger);
   assert.deepEqual(readDistribution(join(repository, recordPath(2049))), larger);
+});
+
+test("identifyDistributionPatch rejects doc.version mismatch against catalog version", () => {
+  const raw = Buffer.from(JSON.stringify({
+    version: "1.1",
+    targets: { main: { base_size: 32, regions: [{ offset: "0x10", hex: "ab" }] } },
+  }));
+  const sha = createHash("sha256").update(raw).digest("hex");
+  assert.throws(
+    () => identifyDistributionPatch({ id: "modekeys", version: "1.0", source: { type: "remote", url: "https://example.invalid/ft891_modekeys.patch.json", sha256: sha } }, raw),
+    /modekeys: patch version mismatch/,
+  );
+  const ok = identifyDistributionPatch({ id: "modekeys", version: "1.1", source: { type: "remote", url: "https://example.invalid/ft891_modekeys.patch.json", sha256: sha } }, raw);
+  assert.equal(ok.provenance.version, "1.1");
+});
+
+test("verifyUpstreamFlashPinForRepo checks cross-repo data/891flash.toml agreement offline via injected fetcher", async t => {
+  const { repository, write } = await publicationFixture(t);
+  const bundleRev = "b".repeat(40);
+  const flashRev = "c".repeat(40);
+  const modekeysSha = "d".repeat(64);
+  write("site/web/catalog.js", `
+export const FLASH_891_PATCHES_REF = "${flashRev}";
+export const FLASH_891_RAW_BASE = \`https://raw.githubusercontent.com/rwjblue/891flash/\${FLASH_891_PATCHES_REF}/patches\`;
+export const PATCH_CATALOG = Object.freeze([
+  {
+    id: "modekeys",
+    bitIndex: 4,
+    version: "1.1",
+    source: {
+      type: "remote",
+      url: \`\${FLASH_891_RAW_BASE}/ft891_modekeys.patch.json\`,
+      sha256: "${modekeysSha}",
+    },
+  },
+]);
+`);
+  const upstreamDigest = catalogUpstreamPatchesSha256(join(repository, "site/web/catalog.js"))!;
+  write("data/patches-web.toml",
+    `bundle_revision = "${bundleRev}"\nrevision = "${bundleRev}"\nbundle_sha256 = "${"e".repeat(64)}"\nupstream_patches_sha256 = "${upstreamDigest}"\n`);
+
+  const matchingToml = `
+repo = "rwjblue/891flash"
+revision = "${flashRev}"
+recommended = ["modekeys"]
+[patches.modekeys]
+file = "ft891_modekeys.patch.json"
+version = "1.1"
+sha256 = "${modekeysSha}"
+`;
+  const fetched: string[] = [];
+  await verifyUpstreamFlashPinForRepo(repository, {
+    fetchPin: async rev => {
+      fetched.push(rev);
+      return matchingToml;
+    },
+  });
+  assert.deepEqual(fetched, [bundleRev]);
+
+  // Mismatched sha256 or version in upstream data/891flash.toml must fail closed.
+  await assert.rejects(
+    verifyUpstreamFlashPinForRepo(repository, {
+      fetchPin: async () => matchingToml.replace('version = "1.1"', 'version = "1.0"'),
+    }),
+    /version \(1\.1\) differs/,
+  );
+  // Legacy [recommended_sha256] schema is rejected for non-frozen revisions.
+  await assert.rejects(
+    verifyUpstreamFlashPinForRepo(repository, {
+      fetchPin: async () => `revision = "${flashRev}"\n[recommended_sha256]\nft891_modekeys = "${modekeysSha}"\n`,
+    }),
+    /legacy \[recommended_sha256\] schema is not supported/,
+  );
 });

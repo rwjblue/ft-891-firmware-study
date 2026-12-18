@@ -7,7 +7,7 @@
  * Clean-room MIT implementation.
  */
 
-import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, canonicalModId, catalogChoiceIds, catalogSelectionQuery, isDiscoverable, retiredBuildMods } from "./catalog.js";
+import { FLASH_891_ENGINE_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, canonicalModId, catalogChoiceIds, catalogSelectionQuery, isDiscoverable, retiredBuildMods } from "./catalog.js";
 import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
 import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
@@ -913,7 +913,7 @@ export function buildFirmwareBundleFiles({
           "",
           "CONNECTION CHECK (FRANCO VENTURI'S ft891flash CLI)",
           "--------------------------------------------------",
-          `Build the pinned CLI from source: ${FLASH_891_TREE_BASE}`,
+          `Build the pinned CLI from source: ${FLASH_891_ENGINE_TREE_BASE}`,
           "Extract this ZIP first and run from the extracted folder. Replace PORT with",
           "your FT-891 Enhanced USB CAT port (e.g. /dev/ttyUSB0, /dev/cu.SLAB_USBtoUART, COM3).",
           "Always confirm a verified 2-pass backup for THIS radio before erasing flash.",

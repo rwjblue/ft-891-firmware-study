@@ -31,8 +31,8 @@ function dependencies(source: string, path: string, flash: boolean): string[] {
     } else {
       const code = source.slice(specifier.start, specifier.end);
       if (flash && path === "./flash_ui.js" && [
-        '`./vendor/891flash/transport.js?ref=${FLASH_891_REF}`',
-        '`./vendor/891flash/flash.js?ref=${FLASH_891_REF}`',
+        '`./vendor/891flash/transport.js?ref=${FLASH_891_ENGINE_REF}`',
+        '`./vendor/891flash/flash.js?ref=${FLASH_891_ENGINE_REF}`',
       ].includes(code)) return;
       throw new Error(`${path}: expected a literal import`);
     }

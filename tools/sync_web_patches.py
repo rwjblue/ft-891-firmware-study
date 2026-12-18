@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from collections.abc import Iterable
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -23,6 +24,25 @@ PATCH_EVIDENCE_PATH = REPO_ROOT / "site" / "web" / "patch_evidence.js"
 CATALOG_PATH = REPO_ROOT / "site" / "web" / "catalog.js"
 PATCHER_PATH = REPO_ROOT / "site" / "web" / "patcher.js"
 MAJOR_MINOR_RE = re.compile(r"^(\d+\.\d+)(?:\.\d+)?$")
+_FLASH_PIN_REPO = "rwjblue/891flash"
+_FLASH_PIN_TOP_KEYS = frozenset({"repo", "revision", "recommended", "patches"})
+_FLASH_PIN_PATCH_KEYS = frozenset({"file", "version", "sha256"})
+_FLASH_PIN_REV_RE = re.compile(r"^[0-9a-f]{40}$")
+_FLASH_PIN_ID_RE = re.compile(r"^[a-z0-9_-]+$")
+_FLASH_PIN_FILE_RE = re.compile(r"^ft891_[a-z0-9_-]+\.patch\.json$")
+_FLASH_PIN_VERSION_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
+_FLASH_PIN_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+_FLASH_PATCHES_REF_RE = re.compile(
+    r'^(export const FLASH_891_PATCHES_REF = ")([0-9a-f]{40})(";)$', re.MULTILINE
+)
+_REMOTE_CATALOG_ENTRY_RE = re.compile(
+    r'(id:\s*"([a-z0-9_-]+)",\n'
+    r'(?:(?!\bid:\s*")[\s\S])*?'
+    r'\bversion:\s*")([^"]*)("'
+    r'(?:(?!\bid:\s*")[\s\S])*?'
+    r'source:\s*\{\s*type:\s*"remote",\s*url:\s*`\$\{FLASH_891_RAW_BASE\}/([^`/\s]+)`'
+    r',\s*sha256:\s*")([0-9a-f]{64})(")'
+)
 
 BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "atas-tune",
@@ -258,6 +278,193 @@ def sync_catalog_metadata(
     return True
 
 
+def load_upstream_flash_pin(patches_dir: Path) -> dict:
+    """Load and strictly validate <patches_dir>/data/891flash.toml (new schema only)."""
+    pin_path = patches_dir / "data" / "891flash.toml"
+    if not pin_path.is_file():
+        raise FileNotFoundError(f"missing upstream 891flash pin manifest: {pin_path}")
+    raw = tomllib.loads(pin_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{pin_path}: expected TOML table")
+    missing_top = _FLASH_PIN_TOP_KEYS - set(raw)
+    extra_top = set(raw) - _FLASH_PIN_TOP_KEYS
+    if missing_top:
+        raise ValueError(
+            f"{pin_path}: missing required keys (legacy schema is not supported): "
+            f"{', '.join(sorted(missing_top))}"
+        )
+    if extra_top:
+        raise ValueError(f"{pin_path}: unexpected keys: {', '.join(sorted(extra_top))}")
+    repo = raw["repo"]
+    if repo != _FLASH_PIN_REPO:
+        raise ValueError(f"{pin_path}: repo must be {_FLASH_PIN_REPO!r}, got {repo!r}")
+    revision = raw["revision"]
+    if not isinstance(revision, str) or not _FLASH_PIN_REV_RE.fullmatch(revision):
+        raise ValueError(
+            f"{pin_path}: revision must be 40 lowercase hex chars, got {revision!r}"
+        )
+    patches_raw = raw["patches"]
+    if not isinstance(patches_raw, dict) or not patches_raw:
+        raise ValueError(f"{pin_path}: [patches] must be a non-empty table")
+
+    patches: dict[str, dict[str, str]] = {}
+    seen_files: set[str] = set()
+    for patch_id, entry in patches_raw.items():
+        if (
+            not isinstance(patch_id, str)
+            or not _FLASH_PIN_ID_RE.fullmatch(patch_id)
+            or patch_id.startswith("ft891_")
+        ):
+            raise ValueError(
+                f"{pin_path}: invalid patch ID {patch_id!r} (expected catalog ID without 'ft891_' prefix)"
+            )
+        if not isinstance(entry, dict):
+            raise ValueError(f"{pin_path}: [patches.{patch_id}] must be a table")
+        missing_keys = _FLASH_PIN_PATCH_KEYS - set(entry)
+        extra_keys = set(entry) - _FLASH_PIN_PATCH_KEYS
+        if missing_keys:
+            raise ValueError(
+                f"{pin_path}: [patches.{patch_id}] missing keys: {', '.join(sorted(missing_keys))}"
+            )
+        if extra_keys:
+            raise ValueError(
+                f"{pin_path}: [patches.{patch_id}] unexpected keys: {', '.join(sorted(extra_keys))}"
+            )
+        filename = entry["file"]
+        if not isinstance(filename, str) or not _FLASH_PIN_FILE_RE.fullmatch(filename):
+            raise ValueError(
+                f"{pin_path}: [patches.{patch_id}].file invalid: {filename!r}"
+            )
+        if filename in seen_files:
+            raise ValueError(
+                f"{pin_path}: duplicate patch file {filename!r} in [patches.{patch_id}]"
+            )
+        seen_files.add(filename)
+        version = entry["version"]
+        if not isinstance(version, str) or not _FLASH_PIN_VERSION_RE.fullmatch(version):
+            raise ValueError(
+                f"{pin_path}: [patches.{patch_id}].version invalid: {version!r}"
+            )
+        sha256 = entry["sha256"]
+        if not isinstance(sha256, str) or not _FLASH_PIN_SHA256_RE.fullmatch(sha256):
+            raise ValueError(
+                f"{pin_path}: [patches.{patch_id}].sha256 must be 64 lowercase hex chars"
+            )
+        patches[patch_id] = {
+            "file": filename,
+            "version": version,
+            "sha256": sha256,
+        }
+
+    recommended_raw = raw["recommended"]
+    if not isinstance(recommended_raw, list) or not recommended_raw:
+        raise ValueError(
+            f"{pin_path}: recommended must be a non-empty array of patch IDs"
+        )
+    seen_recommended: set[str] = set()
+    recommended: list[str] = []
+    for item in recommended_raw:
+        if not isinstance(item, str) or item not in patches:
+            raise ValueError(
+                f"{pin_path}: recommended entry {item!r} must reference a key in [patches]"
+            )
+        if item in seen_recommended:
+            raise ValueError(f"{pin_path}: duplicate recommended entry {item!r}")
+        seen_recommended.add(item)
+        recommended.append(item)
+
+    return {
+        "repo": repo,
+        "revision": revision,
+        "recommended": recommended,
+        "patches": patches,
+    }
+
+
+def upstream_patches_sha256(pin: dict, remote_ids: Iterable[str]) -> str:
+    """Compute canonical SHA-256 of upstream 891flash patch pins for the given remote IDs."""
+    ids = list(remote_ids)
+    if not ids:
+        raise ValueError("remote_ids must be non-empty")
+    if len(ids) != len(set(ids)):
+        raise ValueError("duplicate patch ID in remote_ids")
+    patches = pin["patches"]
+    lines = [f"repo {pin['repo']}\n", f"revision {pin['revision']}\n"]
+    for patch_id in sorted(ids):
+        if patch_id not in patches:
+            raise ValueError(
+                f"remote patch ID {patch_id!r} missing from upstream 891flash pin"
+            )
+        entry = patches[patch_id]
+        lines.append(
+            f"{patch_id} {entry['file']} {entry['version']} {entry['sha256']}\n"
+        )
+    return hashlib.sha256("".join(lines).encode("utf-8")).hexdigest()
+
+
+def sync_upstream_catalog_metadata(
+    patches_dir: Path,
+    catalog_path: Path = CATALOG_PATH,
+    *,
+    check_only: bool = False,
+) -> bool:
+    """Sync FLASH_891_PATCHES_REF and remote patch version/sha256 one-way from data/891flash.toml."""
+    if not catalog_path.is_file():
+        return False
+    text = catalog_path.read_text(encoding="utf-8")
+    ref_matches = list(_FLASH_PATCHES_REF_RE.finditer(text))
+    remote_markers = re.findall(r'type:\s*"remote"', text)
+    if not ref_matches and not remote_markers:
+        return False
+    if len(ref_matches) != 1 or not remote_markers:
+        raise ValueError(
+            f"{catalog_path}: expected one FLASH_891_PATCHES_REF alongside remote catalog entries"
+        )
+
+    pin = load_upstream_flash_pin(patches_dir)
+    updated = _FLASH_PATCHES_REF_RE.sub(rf"\g<1>{pin['revision']}\g<3>", text, count=1)
+
+    seen_ids: set[str] = set()
+    matched_count = 0
+
+    def _replace_remote(match: re.Match[str]) -> str:
+        nonlocal matched_count
+        matched_count += 1
+        patch_id = match.group(2)
+        catalog_file = match.group(5)
+        if patch_id in seen_ids:
+            raise ValueError(
+                f"{catalog_path}: duplicate remote catalog entry {patch_id!r}"
+            )
+        seen_ids.add(patch_id)
+        entry = pin["patches"].get(patch_id)
+        if entry is None:
+            raise ValueError(
+                f"{catalog_path}: remote catalog entry {patch_id!r} is missing from "
+                f"{patches_dir / 'data' / '891flash.toml'}"
+            )
+        if catalog_file != entry["file"]:
+            raise ValueError(
+                f"{catalog_path}: remote catalog entry {patch_id!r} filename mismatch "
+                f"(catalog has {catalog_file!r}, pin has {entry['file']!r})"
+            )
+        return (
+            f"{match.group(1)}{entry['version']}{match.group(4)}"
+            f"{entry['sha256']}{match.group(7)}"
+        )
+
+    updated = _REMOTE_CATALOG_ENTRY_RE.sub(_replace_remote, updated)
+    if matched_count != len(remote_markers):
+        raise ValueError(
+            f"{catalog_path}: parsed {matched_count} of {len(remote_markers)} remote catalog entries"
+        )
+    if updated == text:
+        return False
+    if not check_only:
+        catalog_path.write_text(updated, encoding="utf-8")
+    return True
+
+
 def sync_patcher_pins(
     rendered_jsons: dict[str, str],
     patcher_path: Path = PATCHER_PATH,
@@ -316,7 +523,13 @@ def sync_web_patches(
     if dest_dir.resolve() == WEB_PATCHES_DIR.resolve():
         if sync_patch_evidence(built, check_only=check_only):
             changed.append("patch_evidence.js")
-        if sync_catalog_metadata(built, rendered_jsons, check_only=check_only):
+        local_catalog_changed = sync_catalog_metadata(
+            built, rendered_jsons, check_only=check_only
+        )
+        upstream_catalog_changed = sync_upstream_catalog_metadata(
+            patches_dir, check_only=check_only
+        )
+        if local_catalog_changed or upstream_catalog_changed:
             changed.append("catalog.js")
         if sync_patcher_pins(rendered_jsons, check_only=check_only):
             changed.append("patcher.js")
