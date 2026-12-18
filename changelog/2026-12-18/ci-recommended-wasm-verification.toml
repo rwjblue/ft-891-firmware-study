@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Sparse-checkout pinned rwjblue/891flash patches in CI sim-acceptance-native, pass them to verify_relay_build.mjs, add sim/tests/verify_recommended_wasm.mjs to boot and verify the current distribution's full recommended and recommended-modekeys prepareFlashingImages() images in ft891sim.wasm, and update sim_script_bundled_stack / bundled_stack_smoke.sim.toml to the full 15-patch Recommended local stack with multi-detent overlay checks."
