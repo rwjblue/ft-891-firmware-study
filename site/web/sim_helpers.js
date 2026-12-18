@@ -32,8 +32,15 @@ export function seedSweepBench(wasm, slot) {
 
 // The stock boot frequency (7.000 MHz) is outside the sweep windows.
 // Set up both virtual radios identically via their simulated CAT ports.
+// Step briefly between the two writes so the second command's ';' cannot
+// interrupt stock MAIN cat_command_poll while it copies the first slot.
 export function tuneSweepBench(wasm, slot) {
-  for (const ch of "FA014200000;MD02;") wasm.wasm_cat_write_byte(slot, ch.charCodeAt(0));
+  for (const ch of "FA014200000;") wasm.wasm_cat_write_byte(slot, ch.charCodeAt(0));
+  if (typeof wasm.wasm_step_ms === "function") {
+    const rc = wasm.wasm_step_ms(slot, 25);
+    if (rc !== 0) throw new Error(`slot ${slot} faulted during Sweep setup (${rc})`);
+  }
+  for (const ch of "MD02;") wasm.wasm_cat_write_byte(slot, ch.charCodeAt(0));
 }
 
 // MAIN 01-10 synth_tx_effective_hz. The CAT work record at 0xff20ba
