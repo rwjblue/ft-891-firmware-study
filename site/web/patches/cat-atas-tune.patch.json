@@ -1,0 +1,32 @@
+{
+  "id": "cat-atas-tune",
+  "name": "FT-891 CAT ATAS-120A Tune (AC)",
+  "version": "0.1.0",
+  "note": "With Menu 16-15 TUNER SELECT = ATAS, stock FT-891 CAT AC can start, abort and report an ATAS-120A tune like the front-panel TNR key: AC002;/AC012; (P3='2', as sent by Hamlib and flrig) queue the stock start request on idle receive, AC000;/AC010; (P3='0') abort through the stock TNR abort, and AC; answers AC002; while tuning or AC000; when idle. Every other tuner selection, length and P3 value goes to the stock AC handler unchanged, so FC-50 behavior is byte-for-byte stock. Replaces only cat_handler_table[1] (0x0193B8). Uses 0 B RAM and 0 B FRAM. Simulator tested only.",
+  "testing": {
+    "status": "cpu"
+  },
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x193b8",
+          "hex": "0004e200"
+        },
+        {
+          "offset": "0x4e200",
+          "hex": "5e01df984618ab0058700070ab03460e6a2800ff81cca832470ca830473c5a01990e5a0193586a3000ff2055737046f26a2800ff2054e8a0461e6a2800ff8b7f46e06a3000ff2023737046d66a2800ff23fc46ce5e01df5654706a3000ff2055737046be6a3000ff2054735047045a01e2d86a3800ff205472705470f8306a3000ff20557370460c6a2000ff2054e0a04702f8326aa800ff81cc790030306ba000ff81caf83b6aa800ff81cdf8065a01936a0000"
+        }
+      ]
+    }
+  }
+}

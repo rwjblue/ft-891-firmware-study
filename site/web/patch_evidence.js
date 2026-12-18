@@ -68,6 +68,7 @@ const LOCAL_TESTED = [
   { id: "badge-bus", version: "0.1", status: "cpu" },
   { id: "band-filters", version: "1.0", status: "bench" },
   { id: "build-version", version: "1.0", status: "bench" },
+  { id: "cat-atas-tune", version: "0.1", status: "cpu" },
   { id: "data-wide-default", version: "0.1", status: "cpu" },
   { id: "display-bus", version: "0.2", status: "cpu" },
   { id: "dual-tx-meter", version: "1.0", status: "bench" },

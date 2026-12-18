@@ -77,7 +77,7 @@
     selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["quickdial_fine", "menu-favorites", "shift-multi", "softkey-pages", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold"]) {
+    for (const id of ["quickdial_fine", "menu-favorites", "shift-multi", "softkey-pages", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
