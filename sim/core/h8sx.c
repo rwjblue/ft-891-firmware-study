@@ -10,57 +10,182 @@
 
 /* --- Bus access --- */
 
-uint8_t h8sx_read8(struct h8sx_cpu *c, uint32_t addr)
+static inline int fast_ram_unwatched(const struct h8sx_bus *bus, uint32_t addr, uint32_t width)
 {
-    return c->bus.read8(c->bus.ctx, addr & ADDR_MASK);
+    return bus->fast_ram_watch_lo >= bus->fast_ram_watch_hi
+        || addr + width <= bus->fast_ram_watch_lo
+        || addr >= bus->fast_ram_watch_hi;
 }
 
-void h8sx_write8(struct h8sx_cpu *c, uint32_t addr, uint8_t val)
-{
-    c->bus.write8(c->bus.ctx, addr & ADDR_MASK, val);
-}
-
-uint16_t h8sx_read16(struct h8sx_cpu *c, uint32_t addr)
+static inline uint8_t fast_read8(struct h8sx_cpu *c, uint32_t addr)
 {
     addr &= ADDR_MASK;
+    if (c->bus.fast_flash != NULL && addr < c->bus.fast_flash_size) {
+        return c->bus.fast_flash[addr];
+    }
+    if (c->bus.fast_ram != NULL
+        && addr >= c->bus.fast_ram_base
+        && (addr - c->bus.fast_ram_base) < c->bus.fast_ram_size) {
+        return c->bus.fast_ram[addr - c->bus.fast_ram_base];
+    }
+    return c->bus.read8(c->bus.ctx, addr);
+}
+
+static inline void fast_write8(struct h8sx_cpu *c, uint32_t addr, uint8_t val)
+{
+    addr &= ADDR_MASK;
+    if (c->bus.fast_ram != NULL
+        && addr >= c->bus.fast_ram_base
+        && (addr - c->bus.fast_ram_base) < c->bus.fast_ram_size
+        && fast_ram_unwatched(&c->bus, addr, 1u)) {
+        c->bus.fast_ram[addr - c->bus.fast_ram_base] = val;
+        return;
+    }
+    c->bus.write8(c->bus.ctx, addr, val);
+}
+
+static inline uint16_t fast_read16(struct h8sx_cpu *c, uint32_t addr)
+{
+    addr &= ADDR_MASK;
+    if (c->bus.fast_flash != NULL
+        && c->bus.fast_flash_size >= 2u
+        && addr <= c->bus.fast_flash_size - 2u) {
+        const uint8_t *p = c->bus.fast_flash + addr;
+        return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+    }
+    if (c->bus.fast_ram != NULL
+        && addr >= c->bus.fast_ram_base
+        && c->bus.fast_ram_size >= 2u
+        && (addr - c->bus.fast_ram_base) <= c->bus.fast_ram_size - 2u) {
+        const uint8_t *p = c->bus.fast_ram + (addr - c->bus.fast_ram_base);
+        return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+    }
     if (c->bus.read16) {
         return c->bus.read16(c->bus.ctx, addr);
     }
     {
-        uint16_t hi = h8sx_read8(c, addr);
-        uint16_t lo = h8sx_read8(c, addr + 1u);
+        uint16_t hi = fast_read8(c, addr);
+        uint16_t lo = fast_read8(c, addr + 1u);
         return (uint16_t)((hi << 8) | lo);
     }
 }
 
-void h8sx_write16(struct h8sx_cpu *c, uint32_t addr, uint16_t val)
+static inline void fast_write16(struct h8sx_cpu *c, uint32_t addr, uint16_t val)
 {
     addr &= ADDR_MASK;
+    if (c->bus.fast_ram != NULL
+        && addr >= c->bus.fast_ram_base
+        && c->bus.fast_ram_size >= 2u
+        && (addr - c->bus.fast_ram_base) <= c->bus.fast_ram_size - 2u
+        && fast_ram_unwatched(&c->bus, addr, 2u)) {
+        uint8_t *p = c->bus.fast_ram + (addr - c->bus.fast_ram_base);
+        p[0] = (uint8_t)(val >> 8);
+        p[1] = (uint8_t)(val & 0xffu);
+        return;
+    }
     if (c->bus.write16) {
         c->bus.write16(c->bus.ctx, addr, val);
         return;
     }
-    h8sx_write8(c, addr, (uint8_t)(val >> 8));
-    h8sx_write8(c, addr + 1u, (uint8_t)(val & 0xffu));
+    fast_write8(c, addr, (uint8_t)(val >> 8));
+    fast_write8(c, addr + 1u, (uint8_t)(val & 0xffu));
+}
+
+static inline uint32_t fast_read32(struct h8sx_cpu *c, uint32_t addr)
+{
+    addr &= ADDR_MASK;
+    if (c->bus.fast_flash != NULL
+        && c->bus.fast_flash_size >= 4u
+        && addr <= c->bus.fast_flash_size - 4u) {
+        const uint8_t *p = c->bus.fast_flash + addr;
+        return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16)
+             | ((uint32_t)p[2] << 8) | p[3];
+    }
+    if (c->bus.fast_ram != NULL
+        && addr >= c->bus.fast_ram_base
+        && c->bus.fast_ram_size >= 4u
+        && (addr - c->bus.fast_ram_base) <= c->bus.fast_ram_size - 4u) {
+        const uint8_t *p = c->bus.fast_ram + (addr - c->bus.fast_ram_base);
+        return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16)
+             | ((uint32_t)p[2] << 8) | p[3];
+    }
+    {
+        uint32_t hi = fast_read16(c, addr);
+        uint32_t lo = fast_read16(c, addr + 2u);
+        return (hi << 16) | lo;
+    }
+}
+
+static inline void fast_write32(struct h8sx_cpu *c, uint32_t addr, uint32_t val)
+{
+    addr &= ADDR_MASK;
+    if (c->bus.fast_ram != NULL
+        && addr >= c->bus.fast_ram_base
+        && c->bus.fast_ram_size >= 4u
+        && (addr - c->bus.fast_ram_base) <= c->bus.fast_ram_size - 4u
+        && fast_ram_unwatched(&c->bus, addr, 4u)) {
+        uint8_t *p = c->bus.fast_ram + (addr - c->bus.fast_ram_base);
+        p[0] = (uint8_t)(val >> 24);
+        p[1] = (uint8_t)(val >> 16);
+        p[2] = (uint8_t)(val >> 8);
+        p[3] = (uint8_t)(val & 0xffu);
+        return;
+    }
+    fast_write16(c, addr, (uint16_t)(val >> 16));
+    fast_write16(c, addr + 2u, (uint16_t)(val & 0xffffu));
+}
+
+uint8_t h8sx_read8(struct h8sx_cpu *c, uint32_t addr)
+{
+    return fast_read8(c, addr);
+}
+
+void h8sx_write8(struct h8sx_cpu *c, uint32_t addr, uint8_t val)
+{
+    fast_write8(c, addr, val);
+}
+
+uint16_t h8sx_read16(struct h8sx_cpu *c, uint32_t addr)
+{
+    return fast_read16(c, addr);
+}
+
+void h8sx_write16(struct h8sx_cpu *c, uint32_t addr, uint16_t val)
+{
+    fast_write16(c, addr, val);
 }
 
 uint32_t h8sx_read32(struct h8sx_cpu *c, uint32_t addr)
 {
-    uint32_t hi = h8sx_read16(c, addr);
-    uint32_t lo = h8sx_read16(c, addr + 2u);
-    return (hi << 16) | lo;
+    return fast_read32(c, addr);
 }
 
 void h8sx_write32(struct h8sx_cpu *c, uint32_t addr, uint32_t val)
 {
-    h8sx_write16(c, addr, (uint16_t)(val >> 16));
-    h8sx_write16(c, addr + 2u, (uint16_t)(val & 0xffffu));
+    fast_write32(c, addr, val);
 }
+
+/* Inline internal bus accesses inside this TU (avoids ELF PLT calls in -fPIC .so). */
+#define h8sx_read8 fast_read8
+#define h8sx_write8 fast_write8
+#define h8sx_read16 fast_read16
+#define h8sx_write16 fast_write16
+#define h8sx_read32 fast_read32
+#define h8sx_write32 fast_write32
 
 static inline uint16_t fetch16(struct h8sx_cpu *c)
 {
-    uint16_t w = h8sx_read16(c, c->pc);
-    c->pc = (c->pc + 2u) & ADDR_MASK;
+    uint32_t pc = c->pc;
+    uint16_t w;
+    if (c->bus.fast_flash != NULL
+        && c->bus.fast_flash_size >= 2u
+        && pc <= c->bus.fast_flash_size - 2u) {
+        const uint8_t *p = c->bus.fast_flash + pc;
+        w = (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
+    } else {
+        w = fast_read16(c, pc);
+    }
+    c->pc = (pc + 2u) & ADDR_MASK;
     return w;
 }
 

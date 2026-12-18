@@ -1400,6 +1400,117 @@ static void test_dsp_mock_dvs_playback(void)
     }
 }
 
+static void test_fast_bus_equivalence(void)
+{
+    static struct ft891_board fast_b;
+    static struct ft891_board slow_b;
+    static struct ft891_board restored_b;
+    static uint8_t main_rom[FT891_FLASH_SIZE];
+    static uint8_t panel_rom[FT891_FLASH_SIZE];
+
+    memset(main_rom, 0xff, sizeof(main_rom));
+    memset(panel_rom, 0xff, sizeof(panel_rom));
+
+    /* Vector 0: reset PC = 0x000100; put sentinel bytes at flash end (0x5ffff). */
+    main_rom[0] = 0x00; main_rom[1] = 0x00; main_rom[2] = 0x01; main_rom[3] = 0x00;
+    panel_rom[0] = 0x00; panel_rom[1] = 0x00; panel_rom[2] = 0x01; panel_rom[3] = 0x00;
+    main_rom[FT891_FLASH_SIZE - 2u] = 0xde;
+    main_rom[FT891_FLASH_SIZE - 1u] = 0xad;
+    panel_rom[FT891_FLASH_SIZE - 2u] = 0xbe;
+    panel_rom[FT891_FLASH_SIZE - 1u] = 0xef;
+
+    /* Shared small H8SX program: init SP, exercise flash reads, 8/16/32-bit RAM
+     * reads/writes, LCD boundary-straddling writes, and rejected flash writes. */
+    static const uint8_t prog[] = {
+        /* 0x100: MOV.L #0x00ffbf00, ER7 */
+        0x7a, 0x07, 0x00, 0xff, 0xbf, 0x00,
+        /* 0x106: MOV.L #0x00ff24f5, ER0 (1 byte before LCD FB start 0xff24f6) */
+        0x7a, 0x00, 0x00, 0xff, 0x24, 0xf5,
+        /* 0x10c: MOV.W #0x1234, R1 */
+        0x79, 0x01, 0x12, 0x34,
+        /* 0x110: MOV.W R1, @ER0 (straddles 0xff24f5..0xff24f6 -> 1 LCD byte write) */
+        0x69, 0x81,
+        /* 0x112: MOV.L #0x00ff28b5, ER0 (last byte of LCD FB + 1 byte past) */
+        0x7a, 0x00, 0x00, 0xff, 0x28, 0xb5,
+        /* 0x118: MOV.W #0x5678, R2 */
+        0x79, 0x02, 0x56, 0x78,
+        /* 0x11c: MOV.W R2, @ER0 (straddles 0xff28b5..0xff28b6 -> 1 LCD byte write) */
+        0x69, 0x82,
+        /* 0x11e: MOV.L #0x00ff3000, ER0 (normal RAM) */
+        0x7a, 0x00, 0x00, 0xff, 0x30, 0x00,
+        /* 0x124: MOV.L #0x11223344, ER3 */
+        0x7a, 0x03, 0x11, 0x22, 0x33, 0x44,
+        /* 0x12a: MOV.L ER3, @ER0 */
+        0x01, 0x00, 0x69, 0x83,
+        /* 0x12e: MOV.L @ER0, ER4 */
+        0x01, 0x00, 0x69, 0x04,
+        /* 0x132: MOV.L #0x00000100, ER5 (flash address -> rejected write) */
+        0x7a, 0x05, 0x00, 0x00, 0x01, 0x00,
+        /* 0x138: MOV.W R1, @ER5 (2 rejected byte writes) */
+        0x69, 0xd1,
+        /* 0x13a: MOV.L #0x0005ffff, ER6 (straddles end of flash) */
+        0x7a, 0x06, 0x00, 0x05, 0xff, 0xff,
+        /* 0x140: MOV.W @ER6, R5 (high byte = flash[0x5ffff], low byte = 0xff) */
+        0x69, 0x65,
+        /* 0x142: BRA . (tight loop) */
+        0x40, 0xfe,
+    };
+    memcpy(main_rom + 0x100u, prog, sizeof(prog));
+    memcpy(panel_rom + 0x100u, prog, sizeof(prog));
+
+    ft891_board_init(&fast_b);
+    ft891_board_load_main_flash(&fast_b, main_rom, sizeof(main_rom));
+    ft891_board_load_panel_flash(&fast_b, panel_rom, sizeof(panel_rom));
+    ft891_board_reset(&fast_b);
+
+    ft891_board_init(&slow_b);
+    ft891_board_load_main_flash(&slow_b, main_rom, sizeof(main_rom));
+    ft891_board_load_panel_flash(&slow_b, panel_rom, sizeof(panel_rom));
+    ft891_board_reset(&slow_b);
+    /* Disable fast pointers on slow_b to exercise pure callback fallback. */
+    slow_b.main_mcu.cpu.bus.fast_flash = NULL;
+    slow_b.main_mcu.cpu.bus.fast_flash_size = 0u;
+    slow_b.main_mcu.cpu.bus.fast_ram = NULL;
+    slow_b.main_mcu.cpu.bus.fast_ram_size = 0u;
+    slow_b.panel_mcu.cpu.bus.fast_flash = NULL;
+    slow_b.panel_mcu.cpu.bus.fast_flash_size = 0u;
+    slow_b.panel_mcu.cpu.bus.fast_ram = NULL;
+    slow_b.panel_mcu.cpu.bus.fast_ram_size = 0u;
+
+    CHECK(ft891_board_step_ms(&fast_b, 2u) == 0);
+    CHECK(ft891_board_step_ms(&slow_b, 2u) == 0);
+
+    /* Both boards must match bit-for-bit on registers, RAM, counters, and LCD writes. */
+    CHECK(fast_b.lcd_write_count == 2u);
+    CHECK(fast_b.lcd_write_count == slow_b.lcd_write_count);
+    CHECK(fast_b.main_mcu.invalid_writes == 2u);
+    CHECK(fast_b.panel_mcu.invalid_writes == 2u);
+    CHECK(fast_b.main_mcu.invalid_writes == slow_b.main_mcu.invalid_writes);
+    CHECK(fast_b.panel_mcu.invalid_writes == slow_b.panel_mcu.invalid_writes);
+    CHECK(fast_b.main_mcu.cpu.er[4] == 0x11223344u);
+    CHECK((fast_b.main_mcu.cpu.er[5] & 0xffffu) == 0xadffu);
+    CHECK((fast_b.panel_mcu.cpu.er[5] & 0xffffu) == 0xefffu);
+    CHECK(memcmp(fast_b.main_mcu.cpu.er, slow_b.main_mcu.cpu.er, sizeof(fast_b.main_mcu.cpu.er)) == 0);
+    CHECK(memcmp(fast_b.panel_mcu.cpu.er, slow_b.panel_mcu.cpu.er, sizeof(fast_b.panel_mcu.cpu.er)) == 0);
+    CHECK(fast_b.main_mcu.cpu.pc == slow_b.main_mcu.cpu.pc);
+    CHECK(fast_b.panel_mcu.cpu.pc == slow_b.panel_mcu.cpu.pc);
+    CHECK(fast_b.main_mcu.cpu.insns == slow_b.main_mcu.cpu.insns);
+    CHECK(fast_b.panel_mcu.cpu.insns == slow_b.panel_mcu.cpu.insns);
+    CHECK(memcmp(fast_b.main_mcu.ram, slow_b.main_mcu.ram, sizeof(fast_b.main_mcu.ram)) == 0);
+    CHECK(memcmp(fast_b.panel_mcu.ram, slow_b.panel_mcu.ram, sizeof(fast_b.panel_mcu.ram)) == 0);
+
+    /* Verify ft891_board_rewire_bus points fast_flash/fast_ram at the restored board. */
+    restored_b = fast_b;
+    ft891_board_rewire_bus(&restored_b);
+    CHECK(restored_b.main_mcu.cpu.bus.fast_flash == restored_b.main_mcu.flash);
+    CHECK(restored_b.main_mcu.cpu.bus.fast_ram == restored_b.main_mcu.ram);
+    CHECK(restored_b.panel_mcu.cpu.bus.fast_flash == restored_b.panel_mcu.flash);
+    CHECK(restored_b.panel_mcu.cpu.bus.fast_ram == restored_b.panel_mcu.ram);
+    CHECK(restored_b.panel_mcu.cpu.bus.fast_ram_watch_lo == FT891_LCD_FB_ADDR);
+    CHECK(restored_b.panel_mcu.cpu.bus.fast_ram_watch_hi == FT891_LCD_FB_ADDR + FT891_LCD_FB_SIZE);
+    CHECK(ft891_board_step_ms(&restored_b, 1u) == 0);
+}
+
 int main(void)
 {
     test_fram_spi();
@@ -1415,6 +1526,7 @@ int main(void)
     test_sci5_tx_burst_cannot_starve_sci4_rx();
     test_wdt_cw_enc3_and_fc50();
     test_virtual_atas_and_fc50_load();
+    test_fast_bus_equivalence();
     puts("FT-891 virtual board: FRAM, DSP mock, peripherals, ATAS/FC-50, and dual-MCU integration tests passed");
     return 0;
 }

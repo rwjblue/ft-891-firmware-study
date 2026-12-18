@@ -318,6 +318,7 @@ def _core_sources_digest() -> str:
         h.update(b"\0")
         h.update(path.read_bytes())
     h.update(sys.platform.encode("ascii"))
+    h.update(b"\0-O3")
     return h.hexdigest()[:16]
 
 
@@ -340,7 +341,7 @@ def build_shared_library(cache_dir: Path | None = None) -> Path:
         "-Wextra",
         "-Werror",
         "-pedantic",
-        "-O2",
+        "-O3",
         "-fPIC",
         "-shared",
         f"-I{SIM_CORE_DIR}",
