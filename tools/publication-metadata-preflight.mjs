@@ -6,7 +6,7 @@ const study = "rwjblue/ft-891-firmware-study";
 const studyId = 1489335830;
 // Historical fixture for the manual probe only. It is not a publication candidate.
 const pilot = { number: 645, head: "440d278b77be6b9515c3cae9bff0e829b1db36cf", ref: "rwjblue/refresh-changelogs",
-  run: 50285746246, bot: 370475290 };
+  landingSha: "4cdc966651f3698018696134898d870031352014", run: 50285746246, bot: 370475290 };
 const pullPath = `pulls/${pilot.number}`;
 const sha = value => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 const text = value => typeof value === "string" && value.length > 0;
@@ -77,11 +77,12 @@ export async function probePublicationMetadata(token, request = fetch) {
   let nodeId;
   await probe("Pilot PR identity", async () => {
     const data = await rest(pullPath);
+    // REST 2026-03-10 omits merge_commit_sha; GraphQL verifies the landing SHA.
     expect(data?.number === pilot.number && text(data.node_id) && /^PR_[\w-]{1,96}$/.test(data.node_id) &&
       data.user?.id === pilot.bot && data.user.type === "Bot" &&
       data.head?.sha === pilot.head && data.head.ref === pilot.ref && data.head.repo?.id === studyId &&
       data.base?.ref === "main" && sha(data.base.sha) && data.base.repo?.id === studyId &&
-      data.state === "closed" && data.merged === true && bool(data.draft) && text(data.created_at) && sha(data.merge_commit_sha));
+      data.state === "closed" && data.merged === true && bool(data.draft) && text(data.created_at));
     nodeId = data.node_id;
   });
   await probe("Signed head commit metadata", async () => {
@@ -181,7 +182,7 @@ export async function probePublicationMetadata(token, request = fetch) {
     expect(node.number === pilot.number && node.state === "MERGED" && node.merged === true && bool(node.isDraft) &&
       node.headRefName === pilot.ref && node.headRefOid === pilot.head && node.baseRefName === "main" &&
       nullable(node.headRef, ref => commit(ref?.target)) && nullable(node.baseRef, ref => commit(ref?.target)) &&
-      nullable(node.potentialMergeCommit, commit) && commit(node.mergeCommit) && text(node.mergeable) && text(node.mergeStateStatus) &&
+      nullable(node.potentialMergeCommit, commit) && node.mergeCommit?.oid === pilot.landingSha && text(node.mergeable) && text(node.mergeStateStatus) &&
       nullable(node.reviewDecision, text) && bool(node.isInMergeQueue) && bool(node.isMergeQueueEnabled) && autoMerge(node.autoMergeRequest) &&
       nullable(node.agentMerge, agent => object(agent) && nullable(agent.enrollment, enrollment => bool(enrollment?.enabled))));
     state = node;

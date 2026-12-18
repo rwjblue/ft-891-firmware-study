@@ -104,16 +104,19 @@ about the merged [changelog pilot #645](https://github.com/rwjblue/ft-891-firmwa
 and its [Check PR run](https://github.com/rwjblue/ft-891-firmware-study/actions/runs/50285746246).
 The fixture is not used by the scheduled preview or by publication gates.
 
-Read the job summary, not the check color. `readable` means the expected
-metadata was visible and shaped as expected, not that any gate passed.
+Read the job summary or the same report in the job log (`gh run view RUN_ID --log`),
+not the check color. `readable` means the expected metadata was visible and
+shaped as expected, not that any gate passed.
 `absent` means a valid empty result or nullable field; `denied-or-hidden`
 means GitHub refused the request or did not expose the target (including
 404, which cannot establish why). `incomplete` covers invalid or partial
 responses, pagination beyond the one-page limit, or missing expected links.
 `request-failed` covers transport or other HTTP failures, including rate
 limits. `not-exercised` means the operation was out of scope or its
-prerequisite metadata was unavailable. The report does not print raw
-responses or use an App token.
+prerequisite metadata was unavailable. The pilot's REST identity must match
+before GraphQL probes run; its landing SHA is checked in the GraphQL merge
+state because the pinned REST version omits it. The report does not print
+raw responses or use an App token.
 
 The pilot reused its branch, was not a native stack member, had no Codex
 receipt and contained no distribution changes. Empty reviews or stack

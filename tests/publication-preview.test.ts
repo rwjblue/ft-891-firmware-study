@@ -24,7 +24,8 @@ test("metadata preflight runs in isolation only on explicit canonical dispatch w
   const steps = preflightJob.split(/^      - /m).slice(1).map(step => step.trimEnd());
   assert.equal(steps.length, 2);
   assert.match(steps[0], /^uses: actions\/checkout@[a-f0-9]{40} .+\n        with:\n          persist-credentials: false\n          sparse-checkout-cone-mode: false\n          sparse-checkout: \|\n            \/tools\/publication-metadata-preflight\.mjs\n            \/tools\/publication-github-metadata\.mjs$/);
-  assert.match(steps[1], /^name: Report GitHub metadata visibility\n        env:\n          GH_TOKEN: \$\{\{ github\.token \}\}\n        run: node tools\/publication-metadata-preflight\.mjs >> "\$GITHUB_STEP_SUMMARY"$/);
+  // Explicit `shell: bash` enables pipefail on GitHub Actions.
+  assert.match(steps[1], /^name: Report GitHub metadata visibility\n        shell: bash\n        env:\n          GH_TOKEN: \$\{\{ github\.token \}\}\n        run: node tools\/publication-metadata-preflight\.mjs \| tee -a "\$GITHUB_STEP_SUMMARY"$/);
   assert.doesNotMatch(workflow, /\bsecrets\./);
 });
 
