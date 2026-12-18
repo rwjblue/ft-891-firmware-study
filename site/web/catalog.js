@@ -1425,7 +1425,9 @@ export async function sharedProvidersFor(patches, load = fetchCatalogPatchJson) 
   const visiting = new Set();
   async function visit(patch) {
     if (!Array.isArray(patch.requires)) return; // metadata validation reports malformed input
-    for (const id of patch.requires) {
+    for (const rawId of patch.requires) {
+      if (typeof rawId !== "string") continue;
+      const id = rawId.trim().replaceAll("_", "-");
       if (!GRID_PROVIDERS.some(p => p.id === id) || providers.has(id)) continue;
       if (visiting.has(id)) throw new Error("Cyclic provider dependency: " + id);
       visiting.add(id);

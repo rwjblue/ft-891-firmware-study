@@ -11,6 +11,7 @@
 
 import {
   ACTIVE_PRESETS,
+  GRID_PROVIDERS,
   RECOMMENDED_PATCH_IDS,
   catalogChoices,
   isPlumbingPatch,
@@ -25,6 +26,7 @@ import {
   fetchCatalogPatchEntry,
   parseCatalogSelection,
   retiredBuildMods,
+  sharedProvidersFor,
   catalogSelectionQuery,
   togglePatchSelection,
 } from "./catalog.js";
@@ -215,7 +217,7 @@ function preparedUserPatches(prepared, board) {
   const ids = applied.filter(userPatch);
   if (board === "panel" && applied.includes("swr-replay") &&
       prepared.boards.main?.appliedPatches?.includes("swr-sweep")) ids.push("swr-sweep");
-  return ids;
+  return ids.length ? ids : applied.filter(id => GRID_PROVIDERS.some(p => p.id === id));
 }
 
 function extractBoardRadioState(radioVersions, byId) {
@@ -2455,7 +2457,8 @@ function initFlashUi() {
       prepared: state.prepared,
       queryError,
       patchesMain: activeIds.some(id => modTouchesBoard(PATCH_BY_ID[id], "main")) ||
-        (isPatched && state.customPatches.some(cp => patchTargetsBoard(cp.doc, "main"))),
+        (isPatched && state.customPatches.some(cp => patchTargetsBoard(cp.doc, "main"))) ||
+        Boolean(state.prepared?.boards?.main?.modified),
     });
     state.buildInfo = preview.buildInfo;
     state.buildCodeError = preview.error;
@@ -2647,7 +2650,12 @@ function initFlashUi() {
         buildVersion: buildInfoSnapshot,
         distributionSnapshot: lookupFirmwareDistribution(buildInfoSnapshot.distribution.revision),
       } : {};
-      if (state.stockMain && patchDocs.some(doc => patchTargetsBoard(doc, "main"))) {
+      const needsMainAuto = state.stockMain && (
+        patchDocs.some(doc => patchTargetsBoard(doc, "main")) ||
+        (state.mode === "patched" && (await sharedProvidersFor(patchDocs)).some(doc => patchTargetsBoard(doc, "main")))
+      );
+      if (seq !== prepareSeq) return;
+      if (needsMainAuto) {
         const [templateBytes, relayBytes] = await Promise.all([
           fetchMainPatch("build-version"), fetchMainPatch("panel-relay"),
         ]);

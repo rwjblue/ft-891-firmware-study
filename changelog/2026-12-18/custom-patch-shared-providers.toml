@@ -1,0 +1,6 @@
+audience = "operator"
+section = "Changed"
+summary = "Web Flasher now auto-resolves pinned internal shared providers required by uploaded custom .patch.json files without requiring unrelated catalog mods. Custom uploads still cannot impersonate providers or pull in unselected catalog mods."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/648"]
+distributionRevision = 5
