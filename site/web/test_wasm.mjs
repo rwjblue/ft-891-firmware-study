@@ -340,6 +340,9 @@ async function testWasmDualSlot() {
   w.wasm_set_cw_key(0, 0, 0, 0);
   w.wasm_turn_enc3(0, 3);
   w.wasm_set_wdt_timeout(0, 0, 0);
+  w.wasm_set_dvs_playback(0, 100, 0x02);
+  w.wasm_set_dvs_channel(0, 1, 50, 0);
+  w.wasm_set_dvs_playback(0, 0, 0);
   assert.equal(w.wasm_step_ms(0, 2), 0);
   assert.ok(w.wasm_get_board_field(0, 11) >= 0); // main_kinsns
   assert.ok(w.wasm_get_board_field(0, 12) >= 0); // panel_kinsns

@@ -153,6 +153,13 @@ FT891_API void ft891_sim_set_meters(struct ft891_sim *sim,
                                     uint8_t alc_adc,
                                     uint8_t id_adc,
                                     uint8_t tx_comp_raw);
+FT891_API void ft891_sim_set_dvs_playback(struct ft891_sim *sim,
+                                          uint32_t duration_ms,
+                                          uint8_t empty_mask);
+FT891_API void ft891_sim_set_dvs_channel(struct ft891_sim *sim,
+                                         uint8_t ch,
+                                         uint32_t duration_ms,
+                                         int empty);
 
 FT891_API size_t ft891_sim_cat_write(struct ft891_sim *sim, const uint8_t *data, size_t len);
 FT891_API size_t ft891_sim_cat_read(struct ft891_sim *sim, uint8_t *out, size_t max_len);

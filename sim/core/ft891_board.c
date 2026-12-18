@@ -1388,7 +1388,7 @@ void ft891_board_reset(struct ft891_board *b)
     /* Idle SPI Port F lines high (CS=1, SCK=1) */
     b->main_mcu.io[IO_PFDR - FT891_IO_BASE] = (uint8_t)(FT891_FRAM_PIN_CS | FT891_FRAM_PIN_SCK);
     ft891_fram_reset_bus(&b->fram);
-    ft891_dsp_init(&b->dsp);
+    ft891_dsp_reset_runtime(&b->dsp);
 
     sci_reset(&b->main_sci5);
     sci_reset(&b->panel_sci4);
@@ -1443,6 +1443,21 @@ static void pump_wires(struct ft891_board *b)
     /* MAIN SCI2 <-> DSP mock */
     while (sci_pop_tx(&b->main_sci2, &byte_val)) {
         ft891_dsp_rx_byte(&b->dsp, byte_val);
+    }
+    if (b->dsp.dvs_pending_valid
+        && (b->main_sci2.scr & SCI_SCR_RE) != 0u
+        && b->main_sci2.tx_count == 0u
+        && !b->main_sci2.tx_busy
+        && !b->main_sci2.tdr_written
+        && b->main_sci2.rx_count == 0u
+        && (b->main_sci2.ssr & SCI_SSR_RDRF) == 0u) {
+        /* Avoid colliding with MAIN's expected 1-byte poll replies (0xff2d43)
+         * or in-flight ACK / 2-byte receive state (0xff202c bits 4..3). */
+        uint8_t expect_mode = b->main_mcu.ram[0xff2d43u - FT891_RAM_BASE];
+        uint8_t link_flags = b->main_mcu.ram[0xff202cu - FT891_RAM_BASE];
+        if (expect_mode == 0u && (link_flags & 0x18u) == 0u) {
+            (void)ft891_dsp_try_emit_async(&b->dsp);
+        }
     }
     while (ft891_dsp_pop_tx(&b->dsp, &byte_val)) {
         (void)sci_push_rx(&b->main_sci2, byte_val);
@@ -1605,6 +1620,7 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
 
         b->sim_ms++;
         fc50_tick_ms(&b->fc50);
+        ft891_dsp_tick_ms(&b->dsp);
         atas_tick_ms(b);
     }
 
@@ -1748,6 +1764,21 @@ void ft891_board_set_meters(struct ft891_board *b,
     b->adc_rev_power = rev_power_adc;
     b->adc_alc = alc_adc;
     b->adc_id_current = id_adc;
+}
+
+void ft891_board_set_dvs_playback(struct ft891_board *b,
+                                  uint32_t duration_ms,
+                                  uint8_t empty_mask)
+{
+    ft891_dsp_set_dvs_playback(&b->dsp, duration_ms, empty_mask);
+}
+
+void ft891_board_set_dvs_channel(struct ft891_board *b,
+                                 uint8_t ch,
+                                 uint32_t duration_ms,
+                                 int empty)
+{
+    ft891_dsp_set_dvs_channel(&b->dsp, ch, duration_ms, empty);
 }
 
 size_t ft891_board_cat_write(struct ft891_board *b, const uint8_t *data, size_t len)

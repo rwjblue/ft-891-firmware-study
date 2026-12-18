@@ -424,6 +424,15 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
         ctypes.c_uint8,
     ]
     lib.ft891_sim_set_meters.restype = None
+    lib.ft891_sim_set_dvs_playback.argtypes = [vp, ctypes.c_uint32, ctypes.c_uint8]
+    lib.ft891_sim_set_dvs_playback.restype = None
+    lib.ft891_sim_set_dvs_channel.argtypes = [
+        vp,
+        ctypes.c_uint8,
+        ctypes.c_uint32,
+        ctypes.c_int,
+    ]
+    lib.ft891_sim_set_dvs_channel.restype = None
 
     lib.ft891_sim_cat_write.argtypes = [vp, u8p, ctypes.c_size_t]
     lib.ft891_sim_cat_write.restype = ctypes.c_size_t
@@ -761,6 +770,41 @@ class RadioSim:
             id_current & 0xFF,
             tx_comp & 0xFF,
         )
+
+    def set_dvs_playback(
+        self,
+        duration_ms: int,
+        empty_mask: int = 0,
+        *,
+        channel_durations_ms: Mapping[int, int] | None = None,
+    ) -> None:
+        """Configure opt-in virtual DVS 0x47 playback and async 0xC7 notifications.
+
+        Setting ``duration_ms=0`` and ``empty_mask=0`` (with no per-channel
+        overrides) disables virtual DVS simulation (the default).
+        ``empty_mask`` bits 0..4 mark channels CH1..CH5 as empty/error slots
+        that reply with ``[0xC7, ch | 0x40]``; non-empty slots with duration > 0
+        reply with ``[0xC7, ch | 0x20]`` after ``duration_ms`` virtual ms.
+        """
+        if duration_ms < 0:
+            raise ValueError(f"DVS duration_ms {duration_ms} must be >= 0")
+        if not (0 <= empty_mask <= 0x1F):
+            raise ValueError(f"DVS empty_mask {empty_mask:#x} out of range 0..0x1f")
+        if channel_durations_ms is not None:
+            for ch, ch_ms in channel_durations_ms.items():
+                if not (0 <= ch < 5):
+                    raise ValueError(f"DVS channel {ch} out of range 0..4")
+                if ch_ms < 0:
+                    raise ValueError(
+                        f"DVS channel {ch} duration_ms {ch_ms} must be >= 0"
+                    )
+        h = self._check_open()
+        self._lib.ft891_sim_set_dvs_playback(h, int(duration_ms), int(empty_mask))
+        if channel_durations_ms is not None:
+            for ch, ch_ms in channel_durations_ms.items():
+                self._lib.ft891_sim_set_dvs_channel(
+                    h, int(ch), int(ch_ms), int(bool(empty_mask & (1 << ch)))
+                )
 
     def cat_write(self, data: bytes | str) -> int:
         raw = data.encode("ascii") if isinstance(data, str) else data

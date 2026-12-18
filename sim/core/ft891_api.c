@@ -182,6 +182,27 @@ void ft891_sim_set_meters(struct ft891_sim *sim,
                            rev_power_adc, alc_adc, id_adc, tx_comp_raw);
 }
 
+void ft891_sim_set_dvs_playback(struct ft891_sim *sim,
+                                uint32_t duration_ms,
+                                uint8_t empty_mask)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_dvs_playback(&sim->board, duration_ms, empty_mask);
+}
+
+void ft891_sim_set_dvs_channel(struct ft891_sim *sim,
+                               uint8_t ch,
+                               uint32_t duration_ms,
+                               int empty)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_dvs_channel(&sim->board, ch, duration_ms, empty);
+}
+
 size_t ft891_sim_cat_write(struct ft891_sim *sim, const uint8_t *data, size_t len)
 {
     if (sim == NULL) {

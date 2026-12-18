@@ -252,6 +252,27 @@ WASM_EXPORT void wasm_set_meters(uint32_t slot,
     }
 }
 
+WASM_EXPORT void wasm_set_dvs_playback(uint32_t slot,
+                                       uint32_t duration_ms,
+                                       uint32_t empty_mask)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_dvs_playback(b, duration_ms, (uint8_t)(empty_mask & 0x1fu));
+    }
+}
+
+WASM_EXPORT void wasm_set_dvs_channel(uint32_t slot,
+                                      uint32_t ch,
+                                      uint32_t duration_ms,
+                                      int32_t empty)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_dvs_channel(b, (uint8_t)(ch & 0xffu), duration_ms, empty ? 1 : 0);
+    }
+}
+
 WASM_EXPORT int32_t wasm_cat_write_byte(uint32_t slot, uint32_t byte_val)
 {
     struct ft891_board *b = slot_board(slot);

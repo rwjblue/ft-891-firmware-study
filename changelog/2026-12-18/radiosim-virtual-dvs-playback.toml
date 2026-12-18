@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Add opt-in virtual DVS 0x47 playback timing and delayed async 0xC7 EOF/empty-slot notifications to RadioSim's DSP mock (with stop cancellation, idle-SCI2 framing, C/WASM/Python/scriptsim bindings, snapshot/restore support, and stock MAIN 01-10 acceptance coverage). Models simulator control-plane replies only, not physical NOR audio or on-radio hardware behavior."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/649"]

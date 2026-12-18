@@ -33,6 +33,72 @@ void ft891_dsp_init(struct ft891_dsp_mock *d)
     d->state.zerobeat_status = 0x0000u;
 }
 
+static void dvs_update_enabled(struct ft891_dsp_mock *d)
+{
+    unsigned i;
+    uint8_t enabled = (d->dvs_empty_mask != 0u) ? 1u : 0u;
+    for (i = 0u; i < FT891_DSP_DVS_CHANNELS; ++i) {
+        if (d->dvs_duration_ms[i] > 0u) {
+            enabled = 1u;
+            break;
+        }
+    }
+    d->dvs_enabled = enabled;
+    if (!enabled) {
+        d->dvs_active = 0u;
+        d->dvs_remaining_ms = 0u;
+        d->dvs_pending_valid = 0u;
+    }
+}
+
+void ft891_dsp_reset_runtime(struct ft891_dsp_mock *d)
+{
+    uint8_t dvs_enabled = d->dvs_enabled;
+    uint8_t dvs_empty_mask = d->dvs_empty_mask;
+    uint32_t dvs_error_delay_ms = d->dvs_error_delay_ms;
+    uint32_t dvs_duration_ms[FT891_DSP_DVS_CHANNELS];
+    unsigned i;
+    for (i = 0u; i < FT891_DSP_DVS_CHANNELS; ++i) {
+        dvs_duration_ms[i] = d->dvs_duration_ms[i];
+    }
+    ft891_dsp_init(d);
+    d->dvs_enabled = dvs_enabled;
+    d->dvs_empty_mask = dvs_empty_mask;
+    d->dvs_error_delay_ms = dvs_error_delay_ms;
+    for (i = 0u; i < FT891_DSP_DVS_CHANNELS; ++i) {
+        d->dvs_duration_ms[i] = dvs_duration_ms[i];
+    }
+}
+
+void ft891_dsp_set_dvs_playback(struct ft891_dsp_mock *d,
+                                uint32_t duration_ms,
+                                uint8_t empty_mask)
+{
+    unsigned i;
+    for (i = 0u; i < FT891_DSP_DVS_CHANNELS; ++i) {
+        d->dvs_duration_ms[i] = duration_ms;
+    }
+    d->dvs_empty_mask = (uint8_t)(empty_mask & 0x1fu);
+    dvs_update_enabled(d);
+}
+
+void ft891_dsp_set_dvs_channel(struct ft891_dsp_mock *d,
+                               uint8_t ch,
+                               uint32_t duration_ms,
+                               int empty)
+{
+    if (ch >= FT891_DSP_DVS_CHANNELS) {
+        return;
+    }
+    d->dvs_duration_ms[ch] = duration_ms;
+    if (empty) {
+        d->dvs_empty_mask |= (uint8_t)(1u << ch);
+    } else {
+        d->dvs_empty_mask &= (uint8_t)~(1u << ch);
+    }
+    dvs_update_enabled(d);
+}
+
 /* DSP 02-05: dsp_cmd_table_init (0x1180ef84) sets these 53 halfwords
  * in dsp_reg_valid_mask (0x1183210c), tested by the receiver at 0x1180eba8. */
 static int dsp_write_enabled(uint8_t op)
@@ -125,6 +191,36 @@ static void apply_3byte_cmd(struct ft891_dsp_mock *d, uint8_t op, uint8_t lo, ui
     case 0x42u: s->cw_pitch_10hz = arg; break;
     case 0x45u: s->dnr_level = arg; break;
     case 0x46u: s->auto_notch = arg; break;
+    case 0x47u:
+        if (d->dvs_enabled) {
+            if (lo == 0x64u && (hi & 0xf0u) == 0x20u) {
+                uint8_t ch = (uint8_t)(hi & 0x0fu);
+                d->dvs_active = 0u;
+                d->dvs_remaining_ms = 0u;
+                d->dvs_pending_valid = 0u;
+                if (ch < FT891_DSP_DVS_CHANNELS) {
+                    if ((d->dvs_empty_mask & (uint8_t)(1u << ch)) != 0u) {
+                        uint32_t delay = d->dvs_error_delay_ms
+                            ? d->dvs_error_delay_ms
+                            : FT891_DSP_DVS_DEFAULT_ERROR_DELAY_MS;
+                        d->dvs_active = 1u;
+                        d->dvs_active_ch = ch;
+                        d->dvs_active_status = (uint8_t)(ch | 0x40u);
+                        d->dvs_remaining_ms = delay;
+                    } else if (d->dvs_duration_ms[ch] > 0u) {
+                        d->dvs_active = 1u;
+                        d->dvs_active_ch = ch;
+                        d->dvs_active_status = (uint8_t)(ch | 0x20u);
+                        d->dvs_remaining_ms = d->dvs_duration_ms[ch];
+                    }
+                }
+            } else if (arg == 0x0000u || (hi & 0xf0u) == 0x00u) {
+                d->dvs_active = 0u;
+                d->dvs_remaining_ms = 0u;
+                d->dvs_pending_valid = 0u;
+            }
+        }
+        break;
     case 0x4au: s->contour_freq = arg; break;
     case 0x4bu: s->contour_level = arg; break;
     case 0x4cu: s->contour_width = arg; break;
@@ -190,6 +286,37 @@ void ft891_dsp_rx_byte(struct ft891_dsp_mock *d, uint8_t b)
         d->rx_pos = 0u;
         apply_3byte_cmd(d, d->rx_buf[0], d->rx_buf[1], d->rx_buf[2]);
     }
+}
+
+void ft891_dsp_tick_ms(struct ft891_dsp_mock *d)
+{
+    if (!d->dvs_enabled || !d->dvs_active) {
+        return;
+    }
+    if (d->dvs_remaining_ms > 0u) {
+        d->dvs_remaining_ms--;
+    }
+    if (d->dvs_remaining_ms == 0u) {
+        d->dvs_active = 0u;
+        d->dvs_pending_valid = 1u;
+        d->dvs_pending_status = d->dvs_active_status;
+    }
+}
+
+int ft891_dsp_try_emit_async(struct ft891_dsp_mock *d)
+{
+    if (!d->dvs_pending_valid) {
+        return 0;
+    }
+    /* Wait until no ACK/poll-reply bytes are queued and no 3-byte command is
+     * mid-frame before emitting an async [0xC7, status] notification. */
+    if (d->tx_count != 0u || d->rx_pos != 0u) {
+        return 0;
+    }
+    push_tx(d, 0xc7u);
+    push_tx(d, d->dvs_pending_status);
+    d->dvs_pending_valid = 0u;
+    return 1;
 }
 
 int ft891_dsp_pop_tx(struct ft891_dsp_mock *d, uint8_t *out)
