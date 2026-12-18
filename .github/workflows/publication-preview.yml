@@ -5,6 +5,14 @@ on:
     - cron: "0 1 * * *"
       timezone: America/New_York
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Report to run
+        type: choice
+        default: preview
+        options:
+          - preview
+          - metadata-preflight
 
 permissions:
   contents: read
@@ -12,11 +20,11 @@ permissions:
   checks: read
   statuses: read
 
-concurrency: firmware-publication-preview
+concurrency: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'metadata-preflight' && 'firmware-publication-metadata-preflight' || 'firmware-publication-preview' }}
 
 jobs:
   preview:
-    if: github.repository == 'rwjblue/ft-891-firmware-study' && github.ref == 'refs/heads/main'
+    if: github.repository == 'rwjblue/ft-891-firmware-study' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.mode == 'preview')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -60,3 +68,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash tools/publication-preview.sh
+
+  metadata-preflight:
+    if: github.repository == 'rwjblue/ft-891-firmware-study' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'metadata-preflight'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+      checks: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/publication-metadata-preflight.mjs
+            /tools/publication-github-metadata.mjs
+      - name: Report GitHub metadata visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/publication-metadata-preflight.mjs >> "$GITHUB_STEP_SUMMARY"

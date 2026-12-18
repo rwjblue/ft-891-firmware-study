@@ -7,17 +7,29 @@ import { test } from "node:test";
 import { readDocument, root } from "./docs.ts";
 
 const workflow = readDocument(join(root, ".github/workflows/publication-preview.yml"));
+const [, previewJob, preflightJob] = workflow.split(/^  (?:preview|metadata-preflight):\n/m);
+const canonicalMain = "github.repository == 'rwjblue/ft-891-firmware-study' && github.ref == 'refs/heads/main'";
 
-test("publication preview schedules and dispatches without inputs or write permissions, only on canonical main", () => {
-  assert.match(workflow, /^on:\n  schedule:\n    - cron: "0 1 \* \* \*"\n      timezone: America\/New_York\n  workflow_dispatch:\n\npermissions:/m);
+test("publication preview keeps its schedule and is the default manual choice on canonical main", () => {
+  assert.match(workflow, /^on:\n  schedule:\n    - cron: "0 1 \* \* \*"\n      timezone: America\/New_York\n  workflow_dispatch:\n    inputs:\n      mode:\n        description: Report to run\n        type: choice\n        default: preview\n        options:\n          - preview\n          - metadata-preflight\n\npermissions:/m);
   assert.match(workflow, /^permissions:\n  contents: read\n  pull-requests: read\n  checks: read\n  statuses: read\n\n/m);
-  assert.equal(workflow.match(/^\s*permissions:/gm)?.length, 1);
-  assert.match(workflow, /^    if: github\.repository == 'rwjblue\/ft-891-firmware-study' && github\.ref == 'refs\/heads\/main'\n    runs-on: ubuntu-latest$/m);
+  assert.ok(previewJob.startsWith(`    if: ${canonicalMain} && (github.event_name == 'schedule' || inputs.mode == 'preview')\n    runs-on: ubuntu-latest\n`));
+  assert.doesNotMatch(previewJob, /\bpermissions:/);
+});
+
+test("metadata preflight runs in isolation only on explicit canonical dispatch with a read-only token", () => {
+  assert.ok(preflightJob.startsWith(`    if: ${canonicalMain} && github.event_name == 'workflow_dispatch' && inputs.mode == 'metadata-preflight'\n`));
+  assert.match(workflow, /^concurrency: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.mode == 'metadata-preflight' && 'firmware-publication-metadata-preflight' \|\| 'firmware-publication-preview' \}\}$/m);
+  assert.match(preflightJob, /\n    permissions:\n      contents: read\n      pull-requests: read\n      actions: read\n      checks: read\n      statuses: read\n    steps:\n/);
+  const steps = preflightJob.split(/^      - /m).slice(1).map(step => step.trimEnd());
+  assert.equal(steps.length, 2);
+  assert.match(steps[0], /^uses: actions\/checkout@[a-f0-9]{40} .+\n        with:\n          persist-credentials: false\n          sparse-checkout-cone-mode: false\n          sparse-checkout: \|\n            \/tools\/publication-metadata-preflight\.mjs\n            \/tools\/publication-github-metadata\.mjs$/);
+  assert.match(steps[1], /^name: Report GitHub metadata visibility\n        env:\n          GH_TOKEN: \$\{\{ github\.token \}\}\n        run: node tools\/publication-metadata-preflight\.mjs >> "\$GITHUB_STEP_SUMMARY"$/);
   assert.doesNotMatch(workflow, /\bsecrets\./);
 });
 
 test("publication preview provisions pinned upstream tools before giving only the preview step a token", () => {
-  const steps = workflow.split(/^      - /m).slice(1).map(step => step.trimEnd());
+  const steps = previewJob.split(/^      - /m).slice(1).map(step => step.trimEnd());
   assert.equal(steps.length, 6);
   const [checkout, mise, setup, upstream, provision, preview] = steps;
   assert.match(checkout, /^uses: actions\/checkout@[a-f0-9]{40} .+\n        with:\n          path: study\n          persist-credentials: false$/);
@@ -31,7 +43,7 @@ test("publication preview provisions pinned upstream tools before giving only th
   assert.match(upstream, /^          sparse-checkout: \|\n            \/mise\.toml\n            \/mise\.lock\n            \/mise\.h8\.toml\n            \/mise\/install-h8-binutils\.sh$/m);
   assert.match(provision, /^        working-directory: patch-toolchain\n        run: mise -E h8 install$/m);
   assert.match(preview, /^        env:\n          GH_TOKEN: \$\{\{ github\.token \}\}\n        run: bash tools\/publication-preview\.sh$/m);
-  assert.equal(workflow.match(/\bgithub\.token\b/g)?.length, 1);
+  assert.equal(previewJob.match(/\bgithub\.token\b/g)?.length, 1);
 });
 
 test("publication preview forwards dry-run flags, honors task exits and protects logs and summary", async t => {
