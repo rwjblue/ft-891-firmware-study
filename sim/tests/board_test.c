@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ft891_api.h"
 #include "ft891_board.h"
 
 #define CHECK(cond) do { \
@@ -1190,6 +1191,215 @@ static void test_sci5_tx_burst_cannot_starve_sci4_rx(void)
     free(b);
 }
 
+static void test_sci2_send_frame(struct ft891_board *b, uint8_t b0, uint8_t b1, uint8_t b2)
+{
+    uint8_t bytes[3];
+    unsigned i;
+    bytes[0] = b0;
+    bytes[1] = b1;
+    bytes[2] = b2;
+    for (i = 0u; i < 3u; ++i) {
+        b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff63u, bytes[i]); /* TDR_2 */
+        b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff64u, 0x00u);    /* clear TDRE */
+    }
+}
+
+static void test_dsp_mock_dvs_playback(void)
+{
+    struct ft891_dsp_mock d;
+    uint8_t b0 = 0u, b1 = 0u;
+    unsigned ch;
+    unsigned i;
+
+    /* 1. Default-disabled mode: 0x47 play/stop ACKs normally and emits no 0xC7. */
+    ft891_dsp_init(&d);
+    CHECK(d.dvs_enabled == 0u);
+    dsp_write(&d, 0x47u, 0x2064u); /* play ch 0 */
+    for (i = 0u; i < 200u; ++i) {
+        ft891_dsp_tick_ms(&d);
+        CHECK(ft891_dsp_try_emit_async(&d) == 0);
+    }
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 0);
+
+    /* 2. Opt-in playback: 0x47 play -> delayed [0xC7, ch | 0x20] for all ch 0..4. */
+    ft891_dsp_set_dvs_playback(&d, 50u, 0u);
+    CHECK(d.dvs_enabled == 1u);
+    for (ch = 0u; ch < FT891_DSP_DVS_CHANNELS; ++ch) {
+        dsp_write(&d, 0x47u, (uint16_t)(((0x20u | ch) << 8) | 0x64u));
+        CHECK(d.dvs_active == 1u && d.dvs_active_ch == ch && d.dvs_remaining_ms == 50u);
+        for (i = 0u; i < 49u; ++i) {
+            ft891_dsp_tick_ms(&d);
+            CHECK(ft891_dsp_try_emit_async(&d) == 0);
+        }
+        ft891_dsp_tick_ms(&d);
+        CHECK(d.dvs_active == 0u && d.dvs_pending_valid == 1u);
+        CHECK(ft891_dsp_try_emit_async(&d) == 1);
+        CHECK(d.dvs_pending_valid == 0u);
+        CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+        CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == (uint8_t)(ch | 0x20u));
+        CHECK(ft891_dsp_pop_tx(&d, &b0) == 0);
+    }
+
+    /* 3. Empty/error slot mask: ch 2 emits [0xC7, 0x42] after error delay; ch 1 plays normally. */
+    ft891_dsp_set_dvs_playback(&d, 40u, (uint8_t)(1u << 2));
+    dsp_write(&d, 0x47u, 0x2264u);
+    for (i = 0u; i < FT891_DSP_DVS_DEFAULT_ERROR_DELAY_MS - 1u; ++i) {
+        ft891_dsp_tick_ms(&d);
+        CHECK(ft891_dsp_try_emit_async(&d) == 0);
+    }
+    ft891_dsp_tick_ms(&d);
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x42u);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 0);
+
+    dsp_write(&d, 0x47u, 0x2164u);
+    for (i = 0u; i < 40u; ++i) {
+        ft891_dsp_tick_ms(&d);
+    }
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x21u);
+
+    /* 4. Per-channel duration override. */
+    ft891_dsp_set_dvs_channel(&d, 3u, 15u, 0);
+    dsp_write(&d, 0x47u, 0x2364u);
+    for (i = 0u; i < 14u; ++i) {
+        ft891_dsp_tick_ms(&d);
+        CHECK(ft891_dsp_try_emit_async(&d) == 0);
+    }
+    ft891_dsp_tick_ms(&d);
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x23u);
+
+    /* 5. 0x47 stop (both 0x0000 and ch<<8) cancels active countdown AND pending EOF. */
+    dsp_write(&d, 0x47u, 0x2064u);
+    for (i = 0u; i < 10u; ++i) {
+        ft891_dsp_tick_ms(&d);
+    }
+    CHECK(d.dvs_active == 1u);
+    dsp_write(&d, 0x47u, 0x0000u); /* stop 0x0000 */
+    CHECK(d.dvs_active == 0u && d.dvs_pending_valid == 0u);
+    for (i = 0u; i < 60u; ++i) {
+        ft891_dsp_tick_ms(&d);
+        CHECK(ft891_dsp_try_emit_async(&d) == 0);
+    }
+
+    dsp_write(&d, 0x47u, 0x2164u);
+    for (i = 0u; i < 40u; ++i) {
+        ft891_dsp_tick_ms(&d);
+    }
+    CHECK(d.dvs_pending_valid == 1u);
+    dsp_write(&d, 0x47u, 0x0100u); /* stop ch<<8 before idle emit */
+    CHECK(d.dvs_pending_valid == 0u);
+    CHECK(ft891_dsp_try_emit_async(&d) == 0);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 0);
+
+    /* 6. SCI2 non-collision: defer [0xC7, status] while tx_q or partial rx_buf is active. */
+    dsp_write(&d, 0x47u, 0x2064u);
+    for (i = 0u; i < 40u; ++i) {
+        ft891_dsp_tick_ms(&d);
+    }
+    CHECK(d.dvs_pending_valid == 1u);
+    /* Queue a 1-byte poll reply first: async 0xC7 must wait until tx_q is empty. */
+    ft891_dsp_rx_byte(&d, 0xa1u);
+    CHECK(d.tx_count == 2u);
+    CHECK(ft891_dsp_try_emit_async(&d) == 0);
+    CHECK(d.dvs_pending_valid == 1u);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == d.state.smeter_raw);
+    CHECK(ft891_dsp_try_emit_async(&d) == 0); /* still 1 poll reply byte queued */
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x00u);
+
+    /* Partial 3-byte command in flight: async 0xC7 must wait until command + ACK finish. */
+    ft891_dsp_rx_byte(&d, 0x10u);
+    CHECK(ft891_dsp_try_emit_async(&d) == 0);
+    ft891_dsp_rx_byte(&d, 0x01u);
+    CHECK(ft891_dsp_try_emit_async(&d) == 0);
+    ft891_dsp_rx_byte(&d, 0x00u);
+    CHECK(d.tx_count == 1u);
+    CHECK(ft891_dsp_try_emit_async(&d) == 0);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0x06u);
+
+    /* Now completely idle: [0xC7, 0x20] emits cleanly. */
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x20u);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 0);
+
+    /* 7. Reset runtime preserves DVS config while clearing active countdown. */
+    dsp_write(&d, 0x47u, 0x2064u);
+    CHECK(d.dvs_active == 1u);
+    ft891_dsp_reset_runtime(&d);
+    CHECK(d.dvs_enabled == 1u && d.dvs_duration_ms[0] == 40u && d.dvs_empty_mask == (1u << 2));
+    CHECK(d.dvs_active == 0u && d.dvs_pending_valid == 0u);
+
+    /* 8. Disabling clears state and returns to inert behavior. */
+    ft891_dsp_set_dvs_playback(&d, 0u, 0u);
+    CHECK(d.dvs_enabled == 0u);
+
+    /* 9. Board-level SCI2 gating + snapshot/restore round-trip. */
+    {
+        struct ft891_board *b = (struct ft891_board *)calloc(1u, sizeof(*b));
+        uint8_t rom[0x0500];
+        uint8_t *snap;
+        size_t snap_sz = sizeof(*b);
+        CHECK(b != NULL);
+        snap = (uint8_t *)malloc(snap_sz);
+        CHECK(snap != NULL);
+
+        memset(rom, 0xff, sizeof(rom));
+        put_be32(rom, 0x0000u, 0x00000400u);
+        rom[0x0400u] = 0x01u; /* sleep */
+        rom[0x0401u] = 0x80u;
+
+        ft891_board_init(b);
+        ft891_board_load_main_flash(b, rom, sizeof(rom));
+        ft891_board_load_panel_flash(b, rom, sizeof(rom));
+        ft891_board_set_dvs_playback(b, 20u, 0u);
+        ft891_board_reset(b);
+        CHECK(b->dsp.dvs_enabled == 1u && b->dsp.dvs_duration_ms[0] == 20u);
+
+        /* Enable SCI2 TE|RE and send 0x47 play ch 1. */
+        b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff62u, 0x30u); /* SCR_2 */
+        test_sci2_send_frame(b, 0x47u, 0x64u, 0x21u);
+        CHECK(ft891_board_step_ms(b, 5u) == 0);
+        /* Drain the 0x06 ACK from RDR2 and clear RDRF. */
+        CHECK((b->main_sci2.ssr & 0x40u) != 0u && b->main_sci2.rdr == 0x06u);
+        b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff64u, 0x80u); /* clear RDRF */
+        CHECK(b->dsp.dvs_active == 1u && b->dsp.dvs_remaining_ms == 15u);
+
+        /* Snapshot mid-playback (15 ms remaining). */
+        memcpy(snap, b, snap_sz);
+
+        /* Simulate MAIN expecting a poll reply (0xff2d43 = 1): [0xC7, 0x21] must wait! */
+        b->main_mcu.ram[0xff2d43u - FT891_RAM_BASE] = 1u;
+        CHECK(ft891_board_step_ms(b, 20u) == 0);
+        CHECK(b->dsp.dvs_pending_valid == 1u);
+        CHECK((b->main_sci2.ssr & 0x40u) == 0u); /* nothing delivered while poll expected */
+
+        /* Clear expect_mode -> next ms delivers [0xC7, 0x21]. */
+        b->main_mcu.ram[0xff2d43u - FT891_RAM_BASE] = 0u;
+        CHECK(ft891_board_step_ms(b, 1u) == 0);
+        CHECK(b->dsp.dvs_pending_valid == 0u);
+        CHECK((b->main_sci2.ssr & 0x40u) != 0u && b->main_sci2.rdr == 0xc7u);
+        CHECK(b->main_sci2.rx_count == 1u && b->main_sci2.rx_fifo[b->main_sci2.rx_head] == 0x21u);
+
+        /* Restore mid-playback snapshot and verify remaining 15 ms delivers [0xC7, 0x21]. */
+        memcpy(b, snap, snap_sz);
+        ft891_board_rewire_bus(b);
+        CHECK(b->dsp.dvs_active == 1u && b->dsp.dvs_remaining_ms == 15u);
+        CHECK(ft891_board_step_ms(b, 14u) == 0);
+        CHECK((b->main_sci2.ssr & 0x40u) == 0u);
+        CHECK(ft891_board_step_ms(b, 2u) == 0);
+        CHECK((b->main_sci2.ssr & 0x40u) != 0u && b->main_sci2.rdr == 0xc7u);
+        CHECK(b->main_sci2.rx_count == 1u && b->main_sci2.rx_fifo[b->main_sci2.rx_head] == 0x21u);
+
+        free(snap);
+        free(b);
+    }
+}
+
 int main(void)
 {
     test_fram_spi();
@@ -1198,6 +1408,7 @@ int main(void)
     test_dsp_mock();
     test_dsp_write_mask();
     test_rx_filter();
+    test_dsp_mock_dvs_playback();
     test_synthetic_dual_mcu_board();
     test_tx_adc_select_and_masked_timer_latch();
     test_critical_section_loop_cannot_starve_timer_irq();

@@ -19,6 +19,8 @@ extern "C" {
 
 #define FT891_DSP_TX_QUEUE_SIZE 64u
 #define FT891_DSP_LOG_SIZE      64u
+#define FT891_DSP_DVS_CHANNELS  5u
+#define FT891_DSP_DVS_DEFAULT_ERROR_DELAY_MS 10u
 
 struct ft891_dsp_cmd_entry {
     uint8_t op;
@@ -105,10 +107,33 @@ struct ft891_dsp_mock {
     uint8_t filter_op;        /* 0 until the active width is known */
     uint16_t filter_code;
     uint32_t filter_rebuilds;
+
+    /* Opt-in virtual DVS 0x47 playback model (disabled when dvs_enabled == 0). */
+    uint8_t dvs_enabled;
+    uint8_t dvs_empty_mask;      /* Bit ch (0..4): empty/error -> [0xC7, ch|0x40] */
+    uint8_t dvs_active;          /* 1 while playback/error countdown is running */
+    uint8_t dvs_active_ch;       /* Active DVS channel (0..4) */
+    uint8_t dvs_active_status;   /* Status byte armed for emission on countdown expiry */
+    uint8_t dvs_pending_valid;   /* 1 while [0xC7, dvs_pending_status] waits for idle SCI2 */
+    uint8_t dvs_pending_status;
+    uint8_t _dvs_pad;
+    uint32_t dvs_duration_ms[FT891_DSP_DVS_CHANNELS];
+    uint32_t dvs_error_delay_ms; /* 0 => FT891_DSP_DVS_DEFAULT_ERROR_DELAY_MS */
+    uint32_t dvs_remaining_ms;
 };
 
 void ft891_dsp_init(struct ft891_dsp_mock *d);
+void ft891_dsp_reset_runtime(struct ft891_dsp_mock *d);
+void ft891_dsp_set_dvs_playback(struct ft891_dsp_mock *d,
+                                uint32_t duration_ms,
+                                uint8_t empty_mask);
+void ft891_dsp_set_dvs_channel(struct ft891_dsp_mock *d,
+                               uint8_t ch,
+                               uint32_t duration_ms,
+                               int empty);
 void ft891_dsp_rx_byte(struct ft891_dsp_mock *d, uint8_t b);
+void ft891_dsp_tick_ms(struct ft891_dsp_mock *d);
+int ft891_dsp_try_emit_async(struct ft891_dsp_mock *d);
 int ft891_dsp_pop_tx(struct ft891_dsp_mock *d, uint8_t *out);
 
 #ifdef __cplusplus

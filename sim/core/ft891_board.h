@@ -279,6 +279,13 @@ void ft891_board_set_meters(struct ft891_board *b,
                             uint8_t alc_adc,
                             uint8_t id_adc,
                             uint8_t tx_comp_raw);
+void ft891_board_set_dvs_playback(struct ft891_board *b,
+                                  uint32_t duration_ms,
+                                  uint8_t empty_mask);
+void ft891_board_set_dvs_channel(struct ft891_board *b,
+                                 uint8_t ch,
+                                 uint32_t duration_ms,
+                                 int empty);
 
 /* Virtual CAT UART (MAIN SCI4) */
 size_t ft891_board_cat_write(struct ft891_board *b, const uint8_t *data, size_t len);

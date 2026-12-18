@@ -439,6 +439,11 @@ def run_script(
                         meter_state[mk] = _require_int(raw_step, mk, where)
                 sim.set_meters(**meter_state)
                 detail = "meters updated"
+            elif action == "set_dvs_playback":
+                duration_ms = _optional_int(raw_step, "duration_ms", 0, where)
+                empty_mask = _optional_int(raw_step, "empty_mask", 0, where)
+                sim.set_dvs_playback(duration_ms, empty_mask)
+                detail = f"dvs duration_ms={duration_ms} empty_mask={empty_mask:#x}"
             elif action == "cat":
                 cmd = _require_str(raw_step, "cmd", where)
                 wait_ms = _optional_int(raw_step, "wait_ms", 80, where)

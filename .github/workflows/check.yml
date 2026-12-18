@@ -334,6 +334,7 @@ jobs:
               ("verify_ssb_bfo_cat", ["python", "-m", "sim.tests.verify_ssb_bfo_cat", str(decoded)]),
               ("verify_qmb_fram", ["python", "-m", "sim.tests.verify_qmb_fram", str(decoded)]),
               ("verify_swr_samples", ["python", "-m", "sim.tests.verify_swr_samples", str(decoded)]),
+              ("verify_dvs_playback", ["python", "-m", "sim.tests.verify_dvs_playback", str(decoded)]),
               ("verify_relay_build", ["node", "sim/tests/verify_relay_build.mjs", zip_path]),
               ("study_dsp_check_models", ["mise", "run", "study", "dsp", dsp_dat, "--check-models", main_bin]),
           ]

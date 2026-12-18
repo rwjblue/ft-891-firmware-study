@@ -885,6 +885,313 @@ class RadioSimTests(unittest.TestCase):
             self.assertEqual(ctx.exception.status.main_status, 5)
             self.assertEqual(ctx.exception.status.main_wdt_overflows, 1)
 
+    def test_dvs_playback_wrapper_and_snapshot(self) -> None:
+        """Opt-in DVS 0x47 playback wrapper, validation, stop, and snapshot/restore."""
+        main_rom = bytearray(b"\xff" * 0x1000)
+        panel_rom = bytearray(b"\xff" * 0x1000)
+        struct.pack_into(">I", main_rom, 0, 0x000400)
+        struct.pack_into(">I", main_rom, 88 * 4, 0x000500)
+        struct.pack_into(">I", panel_rom, 0, 0x000400)
+
+        # MAIN: enable TPU0 1ms IRQ + SCI2 polled TX/RX, send 0x47 [0x64, 0x21] (play ch 1),
+        # then loop logging received SCI2 bytes to 0xff2110+[0xff2100]; if CAT writes 'S',
+        # send 0x47 [0x00, 0x01] (stop ch 1).
+        mcode = bytes(
+            [
+                0x7A,
+                0x07,
+                0x00,
+                0xFF,
+                0xBF,
+                0x00,  # mov.l #0xffbf00, er7
+                0x01,
+                0x7D,
+                0x48,
+                0x20,
+                0x00,
+                0xFF,
+                0xFF,
+                0x32,  # io_intcr = 0x20
+                0x01,
+                0x7D,
+                0x48,
+                0x50,
+                0x00,
+                0xFF,
+                0xFD,
+                0x4B,  # io_iprf = 0x50
+                0x01,
+                0x7D,
+                0x48,
+                0x01,
+                0x00,
+                0xFF,
+                0xFF,
+                0xC4,  # io_tier_0 = 1
+                0x01,
+                0x7D,
+                0x48,
+                0x01,
+                0x00,
+                0xFF,
+                0xFF,
+                0xBC,  # io_tstr = 1
+                0x01,
+                0x7D,
+                0x48,
+                0x30,
+                0x00,
+                0xFF,
+                0xFF,
+                0x62,  # io_scr_2 = TE|RE
+                0x01,
+                0x7D,
+                0x48,
+                0x30,
+                0x00,
+                0xFF,
+                0xFE,
+                0x92,  # io_scr_4 = TE|RE
+                # Send 0x47, 0x64, 0x21 on SCI2
+                0x01,
+                0x7D,
+                0x48,
+                0x47,
+                0x00,
+                0xFF,
+                0xFF,
+                0x63,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xFF,
+                0x64,
+                0x01,
+                0x7D,
+                0x48,
+                0x64,
+                0x00,
+                0xFF,
+                0xFF,
+                0x63,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xFF,
+                0x64,
+                0x01,
+                0x7D,
+                0x48,
+                0x21,
+                0x00,
+                0xFF,
+                0xFF,
+                0x63,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xFF,
+                0x64,
+                0x7A,
+                0x01,
+                0x00,
+                0xFF,
+                0x21,
+                0x10,  # mov.l #0xff2110, er1
+                0x01,
+                0x41,
+                0x07,
+                0x00,  # ldc #0, exr
+                # loop_top (0x0400 + 6 + 12*8 + 6 + 4 = 0x0470):
+                0x6A,
+                0x28,
+                0x00,
+                0xFF,
+                0xFF,
+                0x64,  # mov.b @io_ssr_2:32, r0l
+                0x73,
+                0x68,  # btst #6, r0l (RDRF)
+                0x47,
+                0x20,  # beq skip_rx (+32)
+                0x6A,
+                0x28,
+                0x00,
+                0xFF,
+                0xFF,
+                0x65,  # mov.b @io_rdr_2:32, r0l
+                0x01,
+                0x7D,
+                0x48,
+                0x80,
+                0x00,
+                0xFF,
+                0xFF,
+                0x64,  # clear RDRF
+                0x68,
+                0x98,  # mov.b r0l, @er1
+                0x0B,
+                0x01,  # inc.l #1, er1
+                0x6A,
+                0x28,
+                0x00,
+                0xFF,
+                0x21,
+                0x00,  # count -> r0l
+                0x0A,
+                0x08,  # inc.b r0l
+                0x6A,
+                0xA8,
+                0x00,
+                0xFF,
+                0x21,
+                0x00,  # store count
+                # skip_rx: check CAT RX for stop trigger
+                0x6A,
+                0x28,
+                0x00,
+                0xFF,
+                0xFE,
+                0x94,  # mov.b @io_ssr_4:32, r0l
+                0x73,
+                0x68,  # btst #6, r0l
+                0x47,
+                0x3E,  # beq skip_cat (+62)
+                0x6A,
+                0x28,
+                0x00,
+                0xFF,
+                0xFE,
+                0x95,  # read RDR4
+                0x01,
+                0x7D,
+                0x48,
+                0x80,
+                0x00,
+                0xFF,
+                0xFE,
+                0x94,  # clear RDRF4
+                # Send 0x47, 0x00, 0x01 (stop ch 1) on SCI2
+                0x01,
+                0x7D,
+                0x48,
+                0x47,
+                0x00,
+                0xFF,
+                0xFF,
+                0x63,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xFF,
+                0x64,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xFF,
+                0x63,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xFF,
+                0x64,
+                0x01,
+                0x7D,
+                0x48,
+                0x01,
+                0x00,
+                0xFF,
+                0xFF,
+                0x63,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xFF,
+                0x64,
+                # skip_cat:
+                0x01,
+                0x80,  # sleep
+                0x5A,
+                0x00,
+                0x04,
+                0x70,  # jmp @0x0470
+            ]
+        )
+        main_rom[0x0400 : 0x0400 + len(mcode)] = mcode
+        main_rom[0x0500:0x0502] = bytes([0x56, 0x70])
+        panel_rom[0x0400:0x0402] = bytes([0x01, 0x80])
+
+        with RadioSim(bytes(main_rom), bytes(panel_rom)) as sim:
+            with self.assertRaises(ValueError):
+                sim.set_dvs_playback(-1)
+            with self.assertRaises(ValueError):
+                sim.set_dvs_playback(100, empty_mask=0x20)
+            with self.assertRaises(ValueError):
+                sim.set_dvs_playback(100, channel_durations_ms={5: 100})
+            with self.assertRaises(ValueError):
+                sim.set_dvs_playback(100, channel_durations_ms={0: -5})
+
+            # Default-disabled: only 0x06 ACK received even after 100 ms.
+            sim.step_ms(100)
+            self.assertEqual(sim.read_main_ram(0xFF2100), 1)
+            self.assertEqual(sim.read_main_ram(0xFF2110), 0x06)
+
+            # Opt-in playback (30 ms): ACK at start, [0xC7, 0x21] after 30 ms.
+            sim.set_dvs_playback(30)
+            sim.reset()
+            sim.step_ms(10)
+            self.assertEqual(sim.read_main_ram(0xFF2100), 1)
+            snap = sim.snapshot()
+            sim.step_ms(25)
+            self.assertEqual(sim.read_main_ram(0xFF2100), 3)
+            self.assertEqual(
+                sim.read_main_ram_bytes(0xFF2110, 3), bytes([0x06, 0xC7, 0x21])
+            )
+
+            # Snapshot/restore mid-playback replays the remaining countdown cleanly.
+            sim.restore(snap)
+            self.assertEqual(sim.read_main_ram(0xFF2100), 1)
+            sim.step_ms(25)
+            self.assertEqual(
+                sim.read_main_ram_bytes(0xFF2110, 3), bytes([0x06, 0xC7, 0x21])
+            )
+
+            # Early 0x47 stop cancels pending EOF (only original ACK + stop ACK).
+            sim.restore(snap)
+            sim.cat_write("S")
+            sim.step_ms(40)
+            self.assertEqual(sim.read_main_ram(0xFF2100), 2)
+            self.assertEqual(sim.read_main_ram_bytes(0xFF2110, 2), bytes([0x06, 0x06]))
+
+            # Empty slot mask for ch 1 emits [0xC7, 0x41] after error delay.
+            sim.set_dvs_playback(30, empty_mask=1 << 1)
+            sim.reset()
+            sim.step_ms(20)
+            self.assertEqual(sim.read_main_ram(0xFF2100), 3)
+            self.assertEqual(
+                sim.read_main_ram_bytes(0xFF2110, 3), bytes([0x06, 0xC7, 0x41])
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
