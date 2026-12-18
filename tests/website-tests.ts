@@ -85,6 +85,7 @@ const rootOnly = [
   "dsp/epwm-compare.test.ts",
   "dsp/rts-tangent.test.ts",
   "publication-copy.test.ts", "publication-prepare.test.ts", "publication-integration.test.ts", "publication-prepare-app.test.ts",
+  "publication-routine.test.ts",
   "publication-merge.test.ts", "publication-collapse.test.ts", "publication-preview.test.ts", "publication-writer.test.ts",
 ];
 await init();

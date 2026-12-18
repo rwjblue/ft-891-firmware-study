@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { preparePublication } from "../tools/publication-prepare.ts";
 import { stageAppPublicationBranch, writePublicationAppGitHub } from "../tools/publication-prepare-app.ts";
-import { branch, studyApi } from "../tools/publication-verification.ts";
+import { branch, parseReceipt, studyApi } from "../tools/publication-verification.ts";
 
 const api = `${studyApi}/git`;
 const bot = "ft-891-automation[bot]";
@@ -51,7 +51,7 @@ function stagedCandidate(t: TestContext) {
   return { baseTree, parent, tree, workspace: { candidate, env, git }, put, runGit };
 }
 
-function mockedGitHub({ parent, tree, workspace }: ReturnType<typeof stagedCandidate>) {
+function mockedGitHub({ parent, tree, workspace }: ReturnType<typeof stagedCandidate>, commitBody = body) {
   let retained = false;
   let created = false;
   let alter = (_endpoint: string, value: object): unknown => value;
@@ -61,7 +61,7 @@ function mockedGitHub({ parent, tree, workspace }: ReturnType<typeof stagedCandi
   };
   const writes: { endpoint: string; fields: object }[] = [];
   const reads: string[] = [];
-  const commit = { sha: head, tree: { sha: tree }, parents: [{ sha: parent }], message: body.slice(0, -1),
+  const commit = { sha: head, tree: { sha: tree }, parents: [{ sha: parent }], message: commitBody.slice(0, -1),
     author: identity, committer: { name: "GitHub", email: "noreply@github.com" },
     verification: { verified: true, reason: "valid", signature: "mock signature", payload: "mock signed payload" } };
   const match = { ref, object: { type: "commit", sha: head } };
@@ -87,7 +87,7 @@ function mockedGitHub({ parent, tree, workspace }: ReturnType<typeof stagedCandi
   };
   return { reads, writes, retained: () => retained, alterResponse: (next: typeof alter) => { alter = next; },
     stage: (nextTree = tree, outputs = [...contents.keys(), unchanged]) => stageAppPublicationBranch(workspace,
-      { parent, tree: nextTree, body, cut, revision: 2, outputs, read, write, writer }) };
+      { parent, tree: nextTree, body: commitBody, cut: parseReceipt(commitBody.trimEnd(), selected), revision: 2, outputs, read, write, writer }) };
 }
 
 test("publication-prepare App backend uploads only the staged delta and creates a ref directly at the verified commit", t => {
@@ -107,6 +107,19 @@ test("publication-prepare App backend uploads only the staged delta and creates 
   assert.deepEqual(github.writes.at(-1), { endpoint: `${api}/refs`, fields: { ref, sha: head } });
   assert.equal(github.reads.at(-1), `${api}/ref/${ref.slice("refs/".length)}`);
   assert.equal(github.retained(), true, "keep the claim until the surrounding PR/stack workflow is settled");
+});
+
+test("publication-prepare App backend signs the exact routine receipt and creates only the selected ref", t => {
+  const candidate = stagedCandidate(t);
+  const cutoffTip = "c".repeat(40);
+  const message = body.replace(`Observed patches main: ${selected}`, `Observed patches main: ${cutoffTip}`) +
+    `Publication routine: ${JSON.stringify({ version: 1, predecessor: "d".repeat(40), cutoffTip, selected })}\n`;
+  const github = mockedGitHub(candidate, message);
+  github.stage().create();
+  assert.deepEqual(github.writes.slice(-2), [
+    { endpoint: `${api}/commits`, fields: { message, tree: candidate.tree, parents: [candidate.parent] } },
+    { endpoint: `${api}/refs`, fields: { ref, sha: head } },
+  ]);
 });
 
 test("publication-prepare App backend rejects arbitrary output paths and changes to file modes before any write", t => {

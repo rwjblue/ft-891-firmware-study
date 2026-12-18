@@ -54,6 +54,12 @@ export function note(cwd: string, day: number, slug: string, summary: string, au
     `audience = "${audience}"\nsection = "Changed"\nsummary = "${summary}"\nmods = ["${id}"]\n`);
 }
 
+export function routineBump(cwd: string, version: string, byte: string, when: string) {
+  write(cwd, "patches/atas-tune/patch.toml", `version = "${version}"\n`);
+  write(cwd, "patches/atas-tune/fixture-region.h", `#define FIXTURE_HEX 0x${byte}\n`);
+  return commit(cwd, `Update ATAS Tune to ${version}\n\nStudy-Integration: none`, when);
+}
+
 type Ref = { ref: string; sha: string; repo: { full_name: string; id: number } };
 type Pull = { number: number; node_id: string; head: Ref; base: Ref; state: string; draft: boolean; created_at: string;
   merged: boolean; auto_merge: object | null; queued?: boolean; mergeCommit?: string;
@@ -70,6 +76,7 @@ export function publicationFixture(t: { after: (fn: () => void) => void }) {
     git(repo, "init", "-q", "--template=", "--initial-branch=main");
   }
   const raw = new Map(patchIds.map(id => [id, patch(source, id, "1.0.0", "aa")]));
+  write(source, "patches/atas-tune/fixture-region.h", "/* Default to the precomputed fixture region. */\n");
   note(source, 1, "published", "Already published.");
   const pin = commit(source, "Previously published", date(1));
   write(target, ".gitignore", "/node_modules\n/site/web/mod_guides_data.js\n/site/web/changelog_index.json\n");
@@ -119,7 +126,15 @@ set -eu
 [ "$1 $2 $3 $4 $6" = "-E h8 run build-patch --out" ]
 [ -z "\${GH_TOKEN:-}\${GITHUB_TOKEN:-}\${SSH_AUTH_SOCK:-}" ]
 [ ! -f "$HOME/.config/gh/hosts.yml" ]
-cp "$5.json" "$7"
+region=\${5%/*}/fixture-region.h
+hex=
+if [ -f "$region" ]; then hex=$(sed -n 's/^#define FIXTURE_HEX 0x//p' "$region"); fi
+if [ -n "$hex" ]; then
+  version=$(sed -n 's/^version = "//p' "$5" | tr -d '"')
+  sed -e 's/"version": "[^"]*"/"version": "'"$version"'"/' -e 's/"hex": "[^"]*"/"hex": "'"$hex"'"/' "$5.json" > "$7"
+else
+  cp "$5.json" "$7"
+fi
 `, 0o755);
   const secret = "offline-test-not-a-real-token";
   const key = join(tmp, "signing");

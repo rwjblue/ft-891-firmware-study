@@ -125,13 +125,13 @@ export function collapsePublication({ dryRun = false, autoMerge = false, wait = 
         if (git(candidate, "merge-base", signedParent, studyHead) !== signedParent) throw new Error("Replacement parent is not on canonical main");
         // Do not exclude any originals from discovery before authenticating the signed plan.
         signature(branchRef.head);
-        const { collapse, ...frozen } = verifyPreparedLayer(workspace, studyRemote, {
+        const frozen = verifyPreparedLayer(workspace, studyRemote, {
           ...branchRef, parent: signedParent, predecessor: published.patchSourcePin, selected, revision: published.revision + 1,
           createdAt: replacement.created_at,
         });
-        if (!collapse) throw new Error("Missing signed collapse plan");
-        receipt = collapse;
-        cut = { ...frozen, collapse };
+        if (!frozen.collapse) throw new Error("Missing signed collapse plan");
+        receipt = frozen.collapse;
+        cut = frozen;
         const replacementOnly = complete(discover(new Map(receipt.layers.map(entry => [entry.number, entry.head]))));
         if (replacementOnly.published.studySha !== studyHead || replacementOnly.pending.length !== 1 || replacementOnly.stackNumber !== null ||
             replacementOnly.pending[0].number !== replacement.number || replacementOnly.pending[0].headSha !== branchRef.head ||
@@ -171,9 +171,15 @@ export function collapsePublication({ dryRun = false, autoMerge = false, wait = 
           predecessorCut = frozen;
           layers.push(entry);
         }
-        selected = predecessorCut!.selected;
+        const top = predecessorCut!;
+        selected = top.selected;
+        if (top.routine && selected !== top.routine.cutoffTip) {
+          throw new Error("Cannot collapse a truncated routine top: its selected pin is before the full frozen cutoff. " +
+            "Leave the stack intact for normal layer-by-layer review and landing.");
+        }
         receipt = { stack: stackNumber, layers, inherited };
-        cut = { ...predecessorCut!, collapse: receipt };
+        // Collapse attests the manual replacement, never routine eligibility across the combined range.
+        cut = { day: top.day, cutoff: top.cutoff, upstream: top.upstream, selected, collapse: receipt };
       }
       const name = branch(selected, true);
       const originalNumbers = new Set(receipt.layers.map(entry => entry.number));
