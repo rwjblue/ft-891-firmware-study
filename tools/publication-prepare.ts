@@ -7,6 +7,7 @@ import { checkCompetingPublications } from "./update-web-patches.ts";
 import { branch, branchPin, branchPrefix, command, digest, holdLabel, main, manualAttestation, message, parseReceipt, patches, publicationCutoff,
   sha, sourceRoot, study, studyApi, withPublicationWorkspace, type CommandEnv, type PublicationRef, type PublicationWorkspace } from "./publication-verification.ts";
 import { checkRetiredRefs, retiredRefs } from "./publication-refs.ts";
+import { readPublicationAppGitHub, stageAppPublicationBranch, writePublicationAppGitHub } from "./publication-prepare-app.ts";
 import { withPublicationWriter, type PublicationWriteGuard } from "./publication-writer.ts";
 
 export { publicationCutoff, selectFrozenPatch } from "./publication-verification.ts";
@@ -108,11 +109,16 @@ export interface PublicationPrepareOptions {
   sign?: typeof signCommit;
   push?: typeof pushBranch;
   writer?: PublicationWriteGuard;
+  branchBackend?: "github-app";
 }
 
-export function preparePublication({ dryRun = false, clock = () => new Date(), log = console.log,
-  read = readPublicationGitHub, write = writePublicationGitHub, studyRemote = `https://github.com/${study}.git`,
-  patchesRemote = `https://github.com/${patches}.git`, sign = signCommit, push = pushBranch, writer }: PublicationPrepareOptions = {}) {
+export function preparePublication({ dryRun = false, clock = () => new Date(), log = console.log, branchBackend,
+  read = branchBackend === "github-app" && !dryRun ? readPublicationAppGitHub : readPublicationGitHub,
+  write = branchBackend === "github-app" && !dryRun ? writePublicationAppGitHub : writePublicationGitHub,
+  studyRemote = `https://github.com/${study}.git`, patchesRemote = `https://github.com/${patches}.git`,
+  sign = signCommit, push = pushBranch, writer }: PublicationPrepareOptions = {}) {
+  const appWrite = branchBackend === "github-app" && !dryRun;
+  if (appWrite && !writer) throw new Error("GitHub App publication requires the publication writer claim");
   const cutoff = publicationCutoff(clock());
   function observe(hidden?: Pull) {
     const reader: GitHubRead = (endpoint, paginate) => {
@@ -261,15 +267,26 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
       return { outcome: "dry-run", branch: name, base: baseDescription } as const;
     }
 
-    const head = sign(candidate, tree, base.sha, commitText(plan, cut), env);
-    if (!sha(head) || !/^gpgsig /m.test(git(candidate, "cat-file", "-p", head))) {
+    const text = commitText(plan, cut);
+    let appBranch: ReturnType<typeof stageAppPublicationBranch> | undefined;
+    if (appWrite && writer) {
+      recovery = "GitHub may have received unreferenced objects, but no publication branch or PR write was attempted.";
+      appBranch = stageAppPublicationBranch(workspace, { tree, parent: base.sha, body: text, cut,
+        revision: batch.snapshot.revision, outputs: batch.outputs, read, write, writer });
+      recovery = "";
+    }
+    const head = appBranch?.head ?? sign(candidate, tree, base.sha, text, env);
+    if (!appBranch && (!sha(head) || !/^gpgsig /m.test(git(candidate, "cat-file", "-p", head)))) {
       throw new Error("signing-required: no signed candidate commit; no publication branch or PR write was attempted");
     }
     assertFresh();
     verifyMissing();
     recovery = `Check ${ref} at ${head} and its exact-head PR before retrying; see manual recovery.`;
-    writer?.requireRecovery();
-    push(candidate, studyRemote, head, ref, env);
+    if (appBranch) appBranch.create();
+    else {
+      writer?.requireRecovery();
+      push(candidate, studyRemote, head, ref, env);
+    }
     const created = { ref, head };
     signature(head);
     assertFresh(created);
