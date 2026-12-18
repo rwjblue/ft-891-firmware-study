@@ -2,6 +2,22 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-18
+
+### Added
+
+- Updated bundled web patches to Distribution 4: added optional CAT ATAS-120A tune (cat-atas-tune 0.1.0, allowing Hamlib and flrig Tune buttons via stock FT-891 CAT AC when Menu 16-15 = ATAS) and shipped the idle-ATAS busy-mask fix across Menu Favorites 1.9.1, TX Bus 0.4.1, SWR Hold 0.1.1, and SWR Sweep 0.4.1. [ft-891-patches#174](https://github.com/rwjblue/ft-891-patches/pull/174) [ft-891-patches#176](https://github.com/rwjblue/ft-891-patches/pull/176)
+
+## 2026-12-17
+
+### Added
+
+- Added an FAQ guide covering saved menu settings, memory channels, MARS-modded radios, plain-English internal settings memory (FRAM) explanations, read-only backups vs. restore, and returning to stock; surfaced a collapsible pre-flash summary on Install; and tightened top-level navigation to Features, Install, Tools (My Firmware, Presets), Guides (FAQ, Recovery, How the radio works, How we studied it), and Live Simulator. <https://ft891.n1rwj.com/faq.html>
+
+### Changed
+
+- Improved Presets usability for FT-891 owners: search now accepts unpadded menu numbers (such as 05-6 or 16-1), Yaesu panel terms (pc keying, cat tot, ft8), and ranks TX power, mic gain, and SSB BFO cleanly; the Hybrid front-panel preview shows the active mode bank and F + turn MULTI binding; connected MODS discovery has a dedicated button and search hints; FRAM backup imports group shortcuts by owner with one-click Select all / Clear group controls; and Presets now includes Recommended defaults, Copy JSON, an Included only Menu filter, clearer USB/Auto Information guidance, and cross-links from Overview, Install, My Firmware, and the Simulator. <https://ft891.n1rwj.com/presets.html>
+
 ## 2026-12-16
 
 ### Added

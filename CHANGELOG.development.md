@@ -8,9 +8,21 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 
 - Generate firmware publication commit and PR copy from frozen patch pins, including net version transitions and new or corrected notes for both audiences.
 - Use mise run publication:prepare to preview or open one signed firmware publication PR for the frozen New York daily patch batch, extending the verified native stack when needed.
+- Add an opt-in internal GitHub App backend for signed, create-only frozen publication branches; the CLI and nightly preview are unchanged.
 - Manually collapse verified frozen publication layers into one distribution for fresh review with publication:collapse. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md#collapse-a-frozen-publication-stack>
 - Preview frozen firmware merge eligibility and batch preparation nightly or on demand in GitHub Actions without changing refs or pull requests. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md#monitor-the-nightly-publication-preview>
 - Use mise run publication:status to inspect the published distribution, pending publication PRs and their holds, and upstream patch commits still to review without changing files or GitHub state.
+- The frozen publication dry run reports the consecutive routine integration candidates and the first blocker before validating the unchanged frozen batch.
+- Add an inactive internal merge policy for independently verified routine publication PRs from the trusted GitHub App, requiring clean exact-head review and Check pull-request CI without changing the manual workflow. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md#internal-routine-merge-policy-not-active>
+- Let trusted internal callers prepare the consecutive routine patch prefix and verify its signed cutoff receipt without changing the CLI, preview workflow or merge gates.
+
+### Changed
+
+- The nightly changelog workflow signs generated PR commits with the automation GitHub App and uses short-lived, repository-scoped tokens instead of a personal token.
+
+### Fixed
+
+- Rotate MAIN SCI interrupt arbitration across SCI5, SCI2, SCI4, and SCI6 in RadioSim so sustained 184-byte MAIN-to-PANEL frames on SCI5 no longer starve CAT RX interrupts on SCI4 past stock's 10 ms default CAT TOT.
 
 ## 2026-12-16
 
