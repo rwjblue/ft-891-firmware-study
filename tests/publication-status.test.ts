@@ -197,3 +197,50 @@ test("publication-status fails closed on file or membership discovery and incomp
   clean.replies.set(endpoint, pages.slice(0, 1));
   assert.deepEqual(discoverPublicationStatus(clean.read).blockers.map(b => b.code), ["outstanding"]);
 });
+
+test("publication-status treats WebSerial-engine-only PRs as unrelated and flags manual remote patch pin edits", () => {
+  const f = fixture();
+  const flashPatchesRef = sha(20);
+  const oldEngineRef = sha(21);
+  const newEngineRef = sha(22);
+  const remoteSha = "a".repeat(64);
+  const catalogWithRefs = (source: string, patchesRef: string, engineRef: string, sha256 = remoteSha) =>
+    `export const FLASH_891_PATCHES_REF = "${patchesRef}";\n` +
+    `export const FLASH_891_RAW_BASE = \`https://raw.githubusercontent.com/rwjblue/891flash/\${FLASH_891_PATCHES_REF}/patches\`;\n` +
+    `export const FLASH_891_ENGINE_REF = "${engineRef}";\n` +
+    `export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/${source}";\n` +
+    `export const PATCH_CATALOG = [{ id: "modekeys", version: "1.1", source: { type: "remote", url: \`\${FLASH_891_RAW_BASE}/ft891_modekeys.patch.json\`, sha256: "${sha256}" } }];\n`;
+  const upstreamDigest = createHash("sha256").update(
+    `repo rwjblue/891flash\nrevision ${flashPatchesRef}\nmodekeys ft891_modekeys.patch.json 1.1 ${remoteSha}\n`,
+  ).digest("hex");
+
+  f.file(main, pin, `bundle_revision = "${a}"\nrevision = "${a}"\nbundle_sha256 = "${"f".repeat(64)}"\nupstream_patches_sha256 = "${upstreamDigest}"\n`);
+  f.file(main, catalog, catalogWithRefs(a, flashPatchesRef, oldEngineRef));
+
+  // WebSerial-engine-only PR (data/891flash-web.toml + FLASH_891_ENGINE_REF + flash_ui.js) must be unrelated.
+  const enginePr = f.addPull(77, sha(5), { paths: ["data/891flash-web.toml", catalog, "site/web/flash_ui.js"] });
+  f.file(enginePr.head.sha, catalog, catalogWithRefs(a, flashPatchesRef, newEngineRef));
+  // Pre-migration PR touching catalog.js prose on legacy FLASH_891_REF must also be unrelated.
+  const legacyBase = sha(7);
+  const legacyCatalog = (summary: string) =>
+    `export const FLASH_891_REF = "${flashPatchesRef}";\n` +
+    `export const FLASH_891_RAW_BASE = \`https://raw.githubusercontent.com/rwjblue/891flash/\${FLASH_891_REF}/patches\`;\n` +
+    `export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/${a}";\n` +
+    `export const PATCH_CATALOG = [{ id: "modekeys", version: "1.1", summary: "${summary}", source: { type: "remote", url: \`\${FLASH_891_RAW_BASE}/ft891_modekeys.patch.json\`, sha256: "${remoteSha}" } }];\n`;
+  f.file(legacyBase, catalog, legacyCatalog("Old prose"));
+  const legacyPr = f.addPull(76, sha(8), { base: ref("main", legacyBase), paths: [catalog] });
+  f.file(legacyPr.head.sha, catalog, legacyCatalog("Updated prose"));
+  const okStatus = discoverPublicationStatus(f.read);
+  assert.deepEqual(okStatus.blockers, []);
+  assert.deepEqual(okStatus.pending, []);
+  assert.deepEqual(okStatus.unrelatedPullRequests, [76, 77]);
+
+  // Manual edit to FLASH_891_PATCHES_REF in catalog.js must be caught (not treated as unrelated).
+  const roguePr = f.addPull(78, sha(6), { paths: [catalog] });
+  f.state(roguePr.head.sha, 2, a);
+  f.file(roguePr.head.sha, pin, `bundle_revision = "${a}"\nrevision = "${a}"\nbundle_sha256 = "${"f".repeat(64)}"\nupstream_patches_sha256 = "${upstreamDigest}"\n`);
+  f.file(roguePr.head.sha, catalog, catalogWithRefs(a, sha(23), oldEngineRef));
+  const blocked = discoverPublicationStatus(f.read);
+  assert.equal(blocked.pending.some(row => row.number === 78), true);
+  assert.ok(blocked.blockers.some(b => b.pullRequest === 78 && /upstream_patches_sha256/.test(b.message)));
+});

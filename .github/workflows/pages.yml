@@ -16,6 +16,7 @@ on:
       - "mise/tasks/build-site"
       - "mise/require-node-tools.sh"
       - "tools/toml.ts"
+      - "tools/upstream-flash-pin.ts"
       - "tools/sync-web-modules.ts"
       - "tools/site-contract.ts"
       - "tools/site-html.ts"
@@ -83,6 +84,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /changelog/
+            /data/891flash.toml
       - run: mise run build-site --force --published-patches patch-notes
         env:
           FT891_CF_WEB_ANALYTICS_TOKEN: "73c2d79fa2114ea3b06ee88ecd40a86f"

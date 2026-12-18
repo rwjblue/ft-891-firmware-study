@@ -552,8 +552,14 @@ preparation and merge. Do not work around the blocker by landing one side.
    `--rev <sha>` on both commands to hold the previewed full SHA (or an
    unambiguous short SHA) or to stop at an earlier merged commit after the
    current pin. It validates the configured bundle, evidence, catalog and
-   automatic pins, coupled source/notes pins and the decoder index in temporary
-   checkouts before applying an unstaged diff. It never stages, commits, pushes,
+   automatic pins, syncs upstream `891flash` community patch pins
+   (`FLASH_891_PATCHES_REF` plus each remote entry's `version` and `sha256`)
+   one-way from `ft-891-patches/data/891flash.toml`, updates coupled source/notes
+   pins (`bundle_sha256` and `upstream_patches_sha256` in `data/patches-web.toml`),
+   and validates the decoder index in temporary checkouts before applying an
+   unstaged diff. The WebSerial flasher engine pin (`data/891flash-web.toml` and
+   `FLASH_891_ENGINE_REF`) is owned separately by this repo and is never touched
+   by patch publication batches. It never stages, commits, pushes,
    opens a PR or deploys. A validation failure leaves the checkout untouched;
    rerunning the same prepared batch leaves it as-is.
 

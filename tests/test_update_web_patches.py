@@ -3,15 +3,23 @@
 from __future__ import annotations
 
 import hashlib
+import http.server
 import json
 import os
 import subprocess
 import tempfile
+import threading
 import tomllib
 import unittest
 from pathlib import Path
 
-from tools.sync_web_patches import BUNDLED_PATCH_IDS, format_patch_json
+from tools.sync_web_patches import (
+    BUNDLED_PATCH_IDS,
+    format_patch_json,
+    load_upstream_flash_pin,
+    sync_upstream_catalog_metadata,
+    upstream_patches_sha256,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = "data/patches-web.toml"
@@ -95,6 +103,7 @@ class UpdateWebPatchesTests(unittest.TestCase):
             "tools/firmware-distribution.ts",
             "tools/sync_web_patches.py",
             "tools/toml.ts",
+            "tools/upstream-flash-pin.ts",
             f"{WEB}/distribution_recipe.js",
             f"{WEB}/build_code_v2.js",
             *(f"data/mods/{patch_id}.toml" for patch_id in SELECTABLE),
@@ -424,3 +433,257 @@ class UpdateWebPatchesTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("behind origin/main", result.stderr)
         self.assert_clean()
+
+    def test_sync_upstream_catalog_metadata_and_fail_closed_checks(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="ft891-upstream-sync-") as tmp:
+            root = Path(tmp)
+            patches_dir = root / "patches-repo"
+            catalog_path = root / "catalog.js"
+            old_ref = "a" * 40
+            new_ref = "b" * 40
+            engine_ref = "e" * 40
+            old_sha = "1" * 64
+            new_sha = "2" * 64
+            catalog_template = (
+                f'export const FLASH_891_PATCHES_REF = "{old_ref}";\n'
+                "export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches`;\n"
+                f'export const FLASH_891_ENGINE_REF = "{engine_ref}";\n'
+                "export const PATCH_CATALOG = Object.freeze([\n"
+                "  {\n"
+                '    id: "modekeys",\n'
+                "    bitIndex: 4,\n"
+                '    version: "1.0",\n'
+                "    source: {\n"
+                '      type: "remote",\n'
+                "      url: `${FLASH_891_RAW_BASE}/ft891_modekeys.patch.json`,\n"
+                f'      sha256: "{old_sha}",\n'
+                "    },\n"
+                "  },\n"
+                "]);\n"
+            )
+            catalog_path.write_text(catalog_template, encoding="utf-8")
+
+            # Missing data/891flash.toml fails closed.
+            with self.assertRaises(FileNotFoundError):
+                sync_upstream_catalog_metadata(patches_dir, catalog_path)
+
+            # Legacy [recommended_sha256] schema fails closed.
+            write(
+                patches_dir,
+                "data/891flash.toml",
+                f'revision = "{new_ref}"\n[recommended_sha256]\nft891_modekeys = "{new_sha}"\n',
+            )
+            with self.assertRaisesRegex(ValueError, "legacy schema"):
+                load_upstream_flash_pin(patches_dir)
+
+            # Missing remote catalog ID fails closed.
+            write(
+                patches_dir,
+                "data/891flash.toml",
+                f'repo = "rwjblue/891flash"\nrevision = "{new_ref}"\nrecommended = ["voltmeter"]\n'
+                '[patches.voltmeter]\nfile = "ft891_voltmeter.patch.json"\nversion = "1.0"\n'
+                f'sha256 = "{new_sha}"\n',
+            )
+            with self.assertRaisesRegex(ValueError, "missing from"):
+                sync_upstream_catalog_metadata(patches_dir, catalog_path)
+
+            # Mismatched filename fails closed.
+            write(
+                patches_dir,
+                "data/891flash.toml",
+                f'repo = "rwjblue/891flash"\nrevision = "{new_ref}"\nrecommended = ["modekeys"]\n'
+                '[patches.modekeys]\nfile = "ft891_other.patch.json"\nversion = "1.1"\n'
+                f'sha256 = "{new_sha}"\n',
+            )
+            with self.assertRaisesRegex(ValueError, "filename mismatch"):
+                sync_upstream_catalog_metadata(patches_dir, catalog_path)
+
+            # Valid sync updates FLASH_891_PATCHES_REF + remote version/sha256 and leaves FLASH_891_ENGINE_REF untouched.
+            write(
+                patches_dir,
+                "data/891flash.toml",
+                f'repo = "rwjblue/891flash"\nrevision = "{new_ref}"\nrecommended = ["modekeys"]\n'
+                '[patches.modekeys]\nfile = "ft891_modekeys.patch.json"\nversion = "1.1"\n'
+                f'sha256 = "{new_sha}"\n',
+            )
+            self.assertTrue(
+                sync_upstream_catalog_metadata(
+                    patches_dir, catalog_path, check_only=True
+                )
+            )
+            self.assertIn(old_ref, catalog_path.read_text(encoding="utf-8"))
+            self.assertTrue(sync_upstream_catalog_metadata(patches_dir, catalog_path))
+            updated = catalog_path.read_text(encoding="utf-8")
+            self.assertIn(f'export const FLASH_891_PATCHES_REF = "{new_ref}";', updated)
+            self.assertIn(
+                f'export const FLASH_891_ENGINE_REF = "{engine_ref}";', updated
+            )
+            self.assertIn('version: "1.1"', updated)
+            self.assertIn(f'sha256: "{new_sha}"', updated)
+            self.assertFalse(
+                sync_upstream_catalog_metadata(
+                    patches_dir, catalog_path, check_only=True
+                )
+            )
+
+    def test_remote_patch_sync_allocates_revision_on_digest_change_only(self) -> None:
+        rev1 = "1" * 40
+        rev2 = "2" * 40
+        rev3 = "3" * 40
+        engine_ref = "e" * 40
+        remote_v1 = format_patch_json(
+            {
+                "version": "1.0",
+                "targets": {"main": {"regions": [{"offset": 200, "hex": "11"}]}},
+            }
+        )
+        remote_v2 = format_patch_json(
+            {
+                "version": "1.1",
+                "targets": {"main": {"regions": [{"offset": 200, "hex": "22"}]}},
+            }
+        )
+        sha_v1 = sha256(remote_v1)
+        sha_v2 = sha256(remote_v2)
+
+        files = {
+            f"/{rev1}/patches/ft891_modekeys.patch.json": remote_v1.encode("utf-8"),
+            f"/{rev2}/patches/ft891_modekeys.patch.json": remote_v1.encode("utf-8"),
+            f"/{rev3}/patches/ft891_modekeys.patch.json": remote_v2.encode("utf-8"),
+        }
+
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                payload = files.get(self.path)
+                if payload is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+                return
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+        port = server.server_address[1]
+
+        # Seed initial upstream data/891flash.toml + remote catalog entry at rev1.
+        write(
+            self.patches,
+            "data/891flash.toml",
+            f'repo = "rwjblue/891flash"\nrevision = "{rev1}"\nrecommended = ["modekeys"]\n'
+            '[patches.modekeys]\nfile = "ft891_modekeys.patch.json"\nversion = "1.0"\n'
+            f'sha256 = "{sha_v1}"\n',
+        )
+        pin1 = commit(self.patches, "Add upstream 891flash pin at rev1")
+        upstream_digest_1 = upstream_patches_sha256(
+            load_upstream_flash_pin(self.patches), ["modekeys"]
+        )
+        catalog_text = (self.base / WEB / "catalog.js").read_text(encoding="utf-8")
+        catalog_with_remote = (
+            f'export const FLASH_891_PATCHES_REF = "{rev1}";\n'
+            f"export const FLASH_891_RAW_BASE = `http://127.0.0.1:{port}/${{FLASH_891_PATCHES_REF}}/patches`;\n"
+            f'export const FLASH_891_ENGINE_REF = "{engine_ref}";\n'
+            + catalog_text.replace(self.pin, pin1).replace(
+                "export const PATCH_CATALOG = [\n",
+                "export const PATCH_CATALOG = [\n"
+                "  {\n"
+                '    id: "modekeys",\n'
+                '    name: "Per-Mode Soft Keys",\n'
+                "    bitIndex: 99,\n"
+                '    version: "1.0",\n'
+                "    requires: [], conflicts: [],\n"
+                "    source: {\n"
+                '      type: "remote",\n'
+                "      url: `${FLASH_891_RAW_BASE}/ft891_modekeys.patch.json`,\n"
+                f'      sha256: "{sha_v1}",\n'
+                "    },\n"
+                "  },\n",
+                1,
+            )
+        )
+        write(
+            self.base,
+            "data/mods/modekeys.toml",
+            (ROOT / "data/mods/modekeys.toml").read_text(),
+        )
+        write(self.base, f"{WEB}/catalog.js", catalog_with_remote)
+        write(
+            self.base,
+            PINS,
+            f'bundle_revision = "{pin1}"\nrevision = "{pin1}"\n'
+            f'bundle_sha256 = "{bundle_sha256(self.base)}"\n'
+            f'upstream_patches_sha256 = "{upstream_digest_1}"\n',
+        )
+        (self.base / HISTORY / "1.json").unlink()
+        subprocess.run(
+            ["node", "tools/firmware-distribution.ts", "--write"],
+            cwd=self.base,
+            check=True,
+            capture_output=True,
+        )
+        self.base_head = commit(self.base, "Seed remote catalog entry at rev1")
+        git(self.study, "fetch", "-q", "origin", "main")
+        git(self.study, "reset", "--hard", "-q", "origin/main")
+
+        # 1. Revision-only bump with identical remote bytes: no new distribution revision.
+        write(
+            self.patches,
+            "data/891flash.toml",
+            f'repo = "rwjblue/891flash"\nrevision = "{rev2}"\nrecommended = ["modekeys"]\n'
+            '[patches.modekeys]\nfile = "ft891_modekeys.patch.json"\nversion = "1.0"\n'
+            f'sha256 = "{sha_v1}"\n',
+        )
+        commit(self.patches, "Bump 891flash revision with unchanged modekeys bytes")
+        report_rev_only = self.batch_ok(coordination="conflict")
+        self.assertIn("Distribution 1 unchanged", report_rev_only)
+        self.assertFalse((self.study / HISTORY / "2.json").exists())
+        study_catalog = (self.study / WEB / "catalog.js").read_text(encoding="utf-8")
+        self.assertIn(f'export const FLASH_891_PATCHES_REF = "{rev2}";', study_catalog)
+        self.assertIn(
+            f'export const FLASH_891_ENGINE_REF = "{engine_ref}";', study_catalog
+        )
+        commit(self.study, "Apply rev-only remote pin update")
+        git(self.base, "fetch", "-q", str(self.study), "HEAD")
+        git(self.base, "reset", "--hard", "-q", "FETCH_HEAD")
+        git(self.study, "fetch", "-q", "origin", "main")
+
+        # 2. Remote patch digest change + unenrolled patch ID: allocates Distribution 2.
+        write(
+            self.patches,
+            "data/891flash.toml",
+            f'repo = "rwjblue/891flash"\nrevision = "{rev3}"\nrecommended = ["modekeys"]\n'
+            '[patches.modekeys]\nfile = "ft891_modekeys.patch.json"\nversion = "1.1"\n'
+            f'sha256 = "{sha_v2}"\n'
+            '[patches.waitdefer]\nfile = "ft891_waitdefer.patch.json"\nversion = "1.3"\n'
+            f'sha256 = "{sha_v1}"\n',
+        )
+        commit(self.patches, "Bump modekeys to 1.1 and add unenrolled waitdefer")
+        report_bump = self.batch_ok()
+        self.assertIn("modekeys: 1.0 -> 1.1", report_bump)
+        self.assertIn(
+            "not enrolled in catalog.js; review integration: waitdefer", report_bump
+        )
+        self.assertIn("Distribution 2 proposed", report_bump)
+        self.assertTrue((self.study / HISTORY / "2.json").exists())
+        snapshot2 = json.loads(
+            (self.study / HISTORY / "2.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(snapshot2["provenance"]["modekeys"]["sha256"], sha_v2)
+        self.assertEqual(snapshot2["provenance"]["modekeys"]["version"], "1.1")
+        study_catalog_2 = (self.study / WEB / "catalog.js").read_text(encoding="utf-8")
+        self.assertIn(
+            f'export const FLASH_891_PATCHES_REF = "{rev3}";', study_catalog_2
+        )
+        self.assertIn(
+            f'export const FLASH_891_ENGINE_REF = "{engine_ref}";', study_catalog_2
+        )
+        self.assertNotIn("waitdefer", study_catalog_2)

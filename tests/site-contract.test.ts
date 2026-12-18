@@ -222,6 +222,23 @@ test("check a prepared offline site without touching the served HTML, index or w
     assert.throws(() => checkSite(root), /extra .*meta.json/);
   });
 
+  await t.test("verifyUpstreamFlashPinMatchesCatalog checks cross-repo data/891flash.toml agreement", async () => {
+    const { verifyUpstreamFlashPinMatchesCatalog } = await import("../tools/build-changelog-index.ts");
+    const catalogPath = join(root, "catalog.js");
+    const legacyRev = "967e252d96a0a0040f6e74b0156662c04ce94417";
+    const patchesRef = "977e5398ef8e97736430d80d1122eb4036328c5a";
+    const legacyToml = `revision = "${patchesRef}"\n[recommended_sha256]\nft891_voltmeter = "a00d6ea01db681387289392b431cc6f679bbafa2241b7311e92fbb76ce388929"\n`;
+    verifyUpstreamFlashPinMatchesCatalog(legacyToml, "legacy-pin", catalogPath, { bundleRevision: legacyRev });
+    assert.throws(
+      () => verifyUpstreamFlashPinMatchesCatalog(legacyToml.replace(patchesRef, "0".repeat(40)), "legacy-pin", catalogPath, { bundleRevision: legacyRev }),
+      /FLASH_891_PATCHES_REF/,
+    );
+    assert.throws(
+      () => verifyUpstreamFlashPinMatchesCatalog(legacyToml, "legacy-pin", catalogPath, { bundleRevision: "1".repeat(40) }),
+      /legacy \[recommended_sha256\] schema is not supported/,
+    );
+  });
+
   await t.test("reject symlinks at the root or in any subdirectory", t => {
     const alias = join(temporaryRoot(t), "site");
     symlinkSync(root, alias);

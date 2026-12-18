@@ -32,7 +32,7 @@ test("published pin matches the catalog and both controller digests", () => {
   const web = join(import.meta.dirname, "../site/web");
   const catalog = readFileSync(join(web, "catalog.js"), "utf8");
   const ui = readFileSync(join(web, "flash_ui.js"), "utf8");
-  assert.ok(catalog.includes(`export const FLASH_891_REF = "${pin.ref}";`));
+  assert.ok(catalog.includes(`export const FLASH_891_ENGINE_REF = "${pin.ref}";`));
   assert.ok(ui.includes(`PANEL_ENGINE_SHA256 = "${pin.files_sha256["flash.js"]}"`));
   assert.ok(ui.includes(`PANEL_TRANSPORT_SHA256 = "${pin.files_sha256["transport.js"]}"`));
 });

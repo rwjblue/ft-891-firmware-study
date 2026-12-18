@@ -5,7 +5,13 @@ import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual as equal, parseArgs } from "node:util";
 import { renderPresetData } from "../site/preset-data.ts";
-import { buildChangelogIndex, publishedNotes, publishedRevision } from "./build-changelog-index.ts";
+import {
+  buildChangelogIndex,
+  publishedNotes,
+  publishedRevision,
+  verifyUpstreamFlashPinMatchesCatalog,
+} from "./build-changelog-index.ts";
+import { parseToml } from "./toml.ts";
 import { loadModGuides, renderModGuidesModule } from "./build-mod-guides.ts";
 import { guides, renderArticle } from "./build-web-guides.ts";
 import { loadManifest } from "./fetch-web-flasher.ts";
@@ -134,9 +140,29 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
     "stale or mismatched firmware_distribution.js");
 
   const revision = publishedRevision(undefined, root);
+  const catalogText = readText(join(root, "catalog.js"));
+  const flashUiText = readText(join(root, "flash_ui.js"));
+  assert(catalogText.includes(`export const FLASH_891_ENGINE_REF = "${pin.ref}";`),
+    "catalog.js FLASH_891_ENGINE_REF mismatch with data/891flash-web.toml");
+  assert(flashUiText.includes(`PANEL_ENGINE_SHA256 = "${pin.files_sha256["flash.js"]}"`),
+    "flash_ui.js PANEL_ENGINE_SHA256 mismatch with data/891flash-web.toml");
+  assert(flashUiText.includes(`PANEL_TRANSPORT_SHA256 = "${pin.files_sha256["transport.js"]}"`),
+    "flash_ui.js PANEL_TRANSPORT_SHA256 mismatch with data/891flash-web.toml");
+
   const sources: [string, string][] = [["ft-891-firmware-study", repo]];
   if (publishedPatches !== undefined) {
     sources.push(["ft-891-patches", publishedNotes(publishedPatches, revision)]);
+    const upstreamPinPath = join(publishedPatches, "data/891flash.toml");
+    const patchesWeb = parseToml(readText(join(repo, "data/patches-web.toml")));
+    verifyUpstreamFlashPinMatchesCatalog(
+      readText(upstreamPinPath),
+      upstreamPinPath,
+      join(root, "catalog.js"),
+      {
+        bundleRevision: typeof patchesWeb.bundle_revision === "string" ? patchesWeb.bundle_revision : revision,
+        expectedDigest: typeof patchesWeb.upstream_patches_sha256 === "string" ? patchesWeb.upstream_patches_sha256 : undefined,
+      },
+    );
     for (const [name, digest] of checkWriter(root, pin)) hashes.set(name, digest);
   }
   const expectedIndex = buildChangelogIndex(sources);

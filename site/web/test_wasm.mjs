@@ -35,7 +35,8 @@ import {
   FEATURE_BY_ID,
   FEATURE_CATALOG,
   FEATURE_TASK_ORDER,
-  FLASH_891_REF,
+  FLASH_891_ENGINE_REF,
+  FLASH_891_PATCHES_REF,
   MOD_CATEGORY_ORDER,
   PATCH_CATALOG,
   RETIRED_BUILD_MODS,
@@ -766,8 +767,9 @@ async function testCatalogAndBundledPatches() {
   assert.equal(band.statusLabel, "Radio tested");
   assert.equal(band.version, "1.1");
   assert.match(band.gesture, /MODE SELECT/);
-  assert.match(FLASH_891_REF, /^[0-9a-f]{40}$/);
-  assert.equal(band.source.url, `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches/ft891_bandupdown.patch.json`);
+  assert.match(FLASH_891_PATCHES_REF, /^[0-9a-f]{40}$/);
+  assert.match(FLASH_891_ENGINE_REF, /^[0-9a-f]{40}$/);
+  assert.equal(band.source.url, `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches/ft891_bandupdown.patch.json`);
   assert.match(band.source.sha256, /^[0-9a-f]{64}$/);
   assert.equal(parseFlashPageQuery("").selectedIds.has(band.id), true);
 
@@ -2206,8 +2208,8 @@ async function testFlashUiGateAndHelpers() {
   const pairedPlan = computeFlashingPlan({ ...resume, radioVersions: { ver: { main: "01-10" } } });
   assert.deepEqual(pairedPlan.requiredBoards, ["main", "panel"]);
   assert.equal(resolveBoardRunStatus(null, "main-digest"), "");
-  const loaded = { pageRef: FLASH_891_REF, moduleRef: FLASH_891_REF,
-    meta: { repo: "rwjblue/891flash", ref: FLASH_891_REF, unpinned: false, files_sha256: { "flash.js": PANEL_ENGINE_SHA256, "transport.js": PANEL_TRANSPORT_SHA256 } } };
+  const loaded = { pageRef: FLASH_891_ENGINE_REF, moduleRef: FLASH_891_ENGINE_REF,
+    meta: { repo: "rwjblue/891flash", ref: FLASH_891_ENGINE_REF, unpinned: false, files_sha256: { "flash.js": PANEL_ENGINE_SHA256, "transport.js": PANEL_TRANSPORT_SHA256 } } };
   const engine = { WebSerialTransport: class { assertNoInput() {} closeChecked() {} },
     flashPanelVerified() {},
     inspectPanelMap() {}, flashPanelChecksum() {}, flashFirmware() {}, flashDsp() {} };
@@ -3694,7 +3696,7 @@ async function testZipWriterAndBundle() {
     date: "2026-12-11",
     commits: {
       "ft-891-firmware-study": "1cd07128ef8c3cd352eb66fdb38e22712ce7d0bb",
-      "891flash": { repo: "rwjblue/891flash", ref: FLASH_891_REF },
+      "891flash": { repo: "rwjblue/891flash", ref: FLASH_891_ENGINE_REF, engineRef: FLASH_891_ENGINE_REF, catalogRef: FLASH_891_PATCHES_REF },
     },
     modIds: ["voltmeter", "bandupdown"],
     patchMetas: {
@@ -3756,7 +3758,7 @@ async function testZipWriterAndBundle() {
   const dryRunIdx = readmeEntry.data.indexOf("ft891flash --main --dry-run PORT firmware/ft891-main-0CB-000003.bin");
   assert.ok(stopIdx > 0 && backupIdx > stopIdx && dryRunIdx > backupIdx);
   assert.match(readmeEntry.data, /STOP after the dry run/);
-  assert.ok(readmeEntry.data.includes(`https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`));
+  assert.ok(readmeEntry.data.includes(`https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`));
   assert.doesNotMatch(readmeEntry.data, /ft891flash --\w+ (?!--dry-run )/);
   assert.doesNotMatch(readmeEntry.data, /\b891flash --main\b/);
   assert.match(readmeEntry.data, /CHEAT_SHEET\.txt/);

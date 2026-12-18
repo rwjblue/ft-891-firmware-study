@@ -20,7 +20,7 @@ test("Pages can be dispatched and rebuilds when its inputs change", () => {
     ".npmrc", "package.json", "package-lock.json", "tsconfig.json", "mise.toml", "mise.lock",
     "mise/require-node-tools.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",
     "mise/tasks/build-mod-guides", "mise/tasks/build-changelog-index", "mise/tasks/fetch-web-flasher",
-    "tools/toml.ts", "tools/changelog.ts", "tools/build-changelog-index.ts", "tools/build-mod-guides.ts",
+    "tools/toml.ts", "tools/upstream-flash-pin.ts", "tools/changelog.ts", "tools/build-changelog-index.ts", "tools/build-mod-guides.ts",
     "tools/fetch-web-flasher.ts", "tools/firmware-distribution.ts", "tools/build-web-guides.ts", "tools/sync-web-modules.ts",
     "tools/site-contract.ts", "tools/site-html.ts",
   ]) assert(paths[1].includes(`      - "${path}"\n`), path);
@@ -68,7 +68,8 @@ test("Pages verifies the pin before sparse checkout, then builds and uploads onl
           path: patch-notes
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /changelog/`),
+            /changelog/
+            /data/891flash.toml`),
     "Pages must check out only the pinned patch notes in patch-notes without persisting credentials");
   const build = one(/^run: mise run build-site --force --published-patches patch-notes\n        env:\n          FT891_CF_WEB_ANALYTICS_TOKEN: "[0-9a-f]{32}"$/);
   const upload = one(/^uses: actions\/upload-pages-artifact@/);

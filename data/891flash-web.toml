@@ -1,5 +1,5 @@
-# Pin the same combined-fixes commit as site/web/catalog.js. Verify each
-# WebSerial engine file separately from the catalog patch digests.
+# Governs FLASH_891_ENGINE_REF and vendored WebSerial engine JS independently of
+# FLASH_891_PATCHES_REF (which is synced one-way from ft-891-patches/data/891flash.toml).
 repo = "rwjblue/891flash"
 ref = "977e5398ef8e97736430d80d1122eb4036328c5a"
 

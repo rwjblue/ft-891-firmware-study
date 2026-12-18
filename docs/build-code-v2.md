@@ -240,9 +240,17 @@ the same batch; CI compares those rules, not hashes of whole source files.
 version for each ID. `snapshotSha256` identifies the record including the
 revision and those receipts, excluding only the `snapshotSha256` field itself.
 Both digests use compact UTF-8 JSON with sorted object keys, preserved array
-order and a final newline. New or changed remote pins are fetched from the
-catalog and verified; unchanged ones reuse their previously published identity
-by raw hash. Patch bytes are not copied into the registry.
+order and a final newline. Remote community patch pins (`FLASH_891_PATCHES_REF`
+and each remote `version`/`sha256` in `site/web/catalog.js`) flow strictly
+one-way from `rwjblue/ft-891-patches/data/891flash.toml` and are guarded by
+`upstream_patches_sha256` in `data/patches-web.toml` plus cross-repo CI checks.
+New or changed remote pins are fetched without redirects and verified against
+both raw SHA-256 and JSON `version`; unchanged remote bytes (including
+revision-only ref moves) reuse their previously published identity offline
+without consuming a distribution revision. WebSerial engine updates
+(`data/891flash-web.toml` and `FLASH_891_ENGINE_REF`) are decoupled from
+firmware patch pins and do not consume a firmware distribution revision. Patch
+bytes are not copied into the registry.
 
 The site build derives the Web Flasher's distribution metadata from the latest
 validated snapshot. It stops if history is missing or the current firmware

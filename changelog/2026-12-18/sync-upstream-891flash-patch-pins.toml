@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Changed"
+summary = "Decouple FLASH_891_ENGINE_REF (WebSerial engine, data/891flash-web.toml) from FLASH_891_PATCHES_REF (remote community patches), sync upstream 891flash patch pins one-way from ft-891-patches/data/891flash.toml, and guard against drift offline and across repos via upstream_patches_sha256."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/655"]

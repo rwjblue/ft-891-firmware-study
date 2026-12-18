@@ -61,14 +61,14 @@ test("the independent guide reference rejects unsafe URLs and escapes query sepa
 test("the independent lexer rejects missing, unexpected and incorrectly lazy edges", async t => {
   const root = copyStudySite(t);
   referenceScripts(root);
-  const writer = 'import(`./vendor/891flash/transport.js?ref=${FLASH_891_REF}`)';
+  const writer = 'import(`./vendor/891flash/transport.js?ref=${FLASH_891_ENGINE_REF}`)';
   for (const fixture of [
     ["catalog.js", 'import { sha256Hex } from "./sha256.js";', "", /missing dependency/],
     ["home.js", '"./catalog.js";', '"./catalog.js"; export * from "./extra.js";', /unexpected import/],
     ["home.js", '"./catalog.js";', '"./catalog.js"; import(variable);', /unexpected import/],
     ["home.js", '"./catalog.js";', `"./catalog.js"; ${writer};`, /unexpected import/],
     ["flash_ui.js", writer, "null", /unexpected lazy writer/],
-    ["flash_ui.js", writer, writer.replace("FLASH_891_REF", "other"), /unexpected lazy writer/],
+    ["flash_ui.js", writer, writer.replace("FLASH_891_ENGINE_REF", "other"), /unexpected lazy writer/],
     ["flash_ui.js", writer, 'import("./vendor/891flash/transport.js")', /unexpected import/],
   ] as const) {
     await t.test(`${fixture[0]}: ${fixture[2] || "removed import"}`, t => {

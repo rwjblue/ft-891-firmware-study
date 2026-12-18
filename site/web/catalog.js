@@ -11,10 +11,13 @@
 import { patchEvidence } from "./patch_evidence.js";
 import { sha256Hex } from "./sha256.js";
 
-export const FLASH_891_REF = "977e5398ef8e97736430d80d1122eb4036328c5a";
-export const FLASH_891_COMMIT = FLASH_891_REF;
-export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
-export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
+// Upstream 891flash community patch pin — synced one-way from rwjblue/ft-891-patches/data/891flash.toml.
+export const FLASH_891_PATCHES_REF = "977e5398ef8e97736430d80d1122eb4036328c5a";
+export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches`;
+export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_PATCHES_REF}`;
+// WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
+export const FLASH_891_ENGINE_REF = "977e5398ef8e97736430d80d1122eb4036328c5a";
+export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
 export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/967e252d96a0a0040f6e74b0156662c04ce94417";
 
 export const PATCH_CATALOG = Object.freeze([
@@ -28,7 +31,7 @@ export const PATCH_CATALOG = Object.freeze([
     shortName: "Voltmeter",
     author: "Franco Venturi (K4VZ)",
     repo: "fventuri/891flash",
-    docUrl: `${FLASH_891_TREE_BASE}/patch-src/voltmeter`,
+    docUrl: `${FLASH_891_PATCHES_TREE_BASE}/patch-src/voltmeter`,
     boards: ["Main", "Panel"],
     category: "Display & Metering",
     simulatable: true,
@@ -56,7 +59,7 @@ export const PATCH_CATALOG = Object.freeze([
     shortName: "Band Up/Down",
     author: "Franco Venturi (K4VZ)",
     repo: "rwjblue/891flash",
-    docUrl: `${FLASH_891_TREE_BASE}/patch-src/bandupdown`,
+    docUrl: `${FLASH_891_PATCHES_TREE_BASE}/patch-src/bandupdown`,
     boards: ["Main"],
     category: "Tuning & Filters",
     simulatable: true,
@@ -84,7 +87,7 @@ export const PATCH_CATALOG = Object.freeze([
     shortName: "Fine Quick Dial",
     author: "Franco Venturi (K4VZ)",
     repo: "rwjblue/891flash",
-    docUrl: `${FLASH_891_TREE_BASE}/patch-src/quickdial`,
+    docUrl: `${FLASH_891_PATCHES_TREE_BASE}/patch-src/quickdial`,
     boards: ["Main"],
     category: "Tuning & Filters",
     simulatable: true,
@@ -111,7 +114,7 @@ export const PATCH_CATALOG = Object.freeze([
     shortName: "WAIT Defer (opt-in)",
     author: "Franco Venturi (K4VZ)",
     repo: "rwjblue/891flash",
-    docUrl: `${FLASH_891_TREE_BASE}/patch-src/waitdefer`,
+    docUrl: `${FLASH_891_PATCHES_TREE_BASE}/patch-src/waitdefer`,
     boards: ["Main"],
     category: "Display & Metering",
     simulatable: true,
@@ -140,7 +143,7 @@ export const PATCH_CATALOG = Object.freeze([
     shortName: "Per-Mode Soft Keys",
     author: "Franco Venturi (K4VZ)",
     repo: "fventuri/891flash",
-    docUrl: `${FLASH_891_TREE_BASE}/patch-src/modekeys`,
+    docUrl: `${FLASH_891_PATCHES_TREE_BASE}/patch-src/modekeys`,
     boards: ["Main"],
     category: "Front-Panel Controls",
     simulatable: true,
@@ -168,7 +171,7 @@ export const PATCH_CATALOG = Object.freeze([
     shortName: "IF-SHIFT Preserve",
     author: "Franco Venturi (K4VZ)",
     repo: "fventuri/891flash",
-    docUrl: `${FLASH_891_TREE_BASE}/patch-src/ifshift`,
+    docUrl: `${FLASH_891_PATCHES_TREE_BASE}/patch-src/ifshift`,
     boards: ["Main"],
     category: "Tuning & Filters",
     simulatable: true,
@@ -197,7 +200,7 @@ export const PATCH_CATALOG = Object.freeze([
     shortName: "DSP-FFT Panadapter",
     author: "Franco Venturi (K4VZ)",
     repo: "rwjblue/891flash",
-    docUrl: `${FLASH_891_TREE_BASE}/patch-src/scope`,
+    docUrl: `${FLASH_891_PATCHES_TREE_BASE}/patch-src/scope`,
     boards: ["Main", "DSP"],
     category: "Panadapter",
     simulatable: false,

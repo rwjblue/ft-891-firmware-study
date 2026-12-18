@@ -23,7 +23,7 @@ function keyed(root: string, path: string, ref = "") {
 test("moduleScripts reproduces all six blocks exactly; every URL keys its own bytes", () => {
   assert.deepEqual(Object.keys(pages), ["index", "mods", "simulator", "flash", "decoder", "presets"]);
   const catalog = readFileSync(join(web, "catalog.js"), "utf8");
-  const ref = catalog.match(/FLASH_891_REF = "([0-9a-f]{40})"/)![1];
+  const ref = catalog.match(/FLASH_891_ENGINE_REF = "([0-9a-f]{40})"/)![1];
   for (const [page, entry] of Object.entries(pages)) {
     const html = readFileSync(new URL(`../site/.check/${page}.html`, import.meta.url), "utf8");
     const block = html.match(/<script type="importmap">[^<]*<\/script>\s*<script type="module" [^>]*><\/script>/);
@@ -83,8 +83,8 @@ test("moduleGraph follows imports, re-exports, cycles and dynamic literals witho
 
 test("moduleGraph keeps only the two computed Flash writer imports lazy", t => {
   const root = fixture(t);
-  const code = 'import(`./vendor/891flash/transport.js?ref=${FLASH_891_REF}`);' +
-    'import(`./vendor/891flash/flash.js?ref=${FLASH_891_REF}`);';
+  const code = 'import(`./vendor/891flash/transport.js?ref=${FLASH_891_ENGINE_REF}`);' +
+    'import(`./vendor/891flash/flash.js?ref=${FLASH_891_ENGINE_REF}`);';
   writeFileSync(join(root, "flash_ui.js"), code);
   const { imports } = moduleGraph(root, "flash_ui");
   assert.deepEqual(Object.keys(imports), ["./vendor/891flash/patch.js", "./vendor/891flash/util.js"]);
