@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { mergePublication, publicationAgeGate, type PublicationMergeOptions } from "./publication-merge.ts";
-import { list, publicationHeadHistory, queryGitHub, readMergeState } from "./publication-merge-github.ts";
+import { hasStackAutoMergeRequest, list, publicationHeadHistory, queryGitHub, readMergeState } from "./publication-merge-github.ts";
 import { pushBranch, signCommit, verifyPreparedLayer, writePublicationGitHub } from "./publication-prepare.ts";
 import { checkPublicationRef, checkRetiredRefs, held, openPublicationPulls, publicationRef, pullUrl, readPublicationRefs, readStudyPull,
   retiredRefs, type StudyPull } from "./publication-refs.ts";
@@ -74,6 +74,7 @@ export function collapsePublication({ dryRun = false, autoMerge = false, wait = 
         state.baseRefName !== pull.base.ref || state.baseRef?.target.oid !== pull.base.sha || held(pull) || pull.draft || pull.merged ||
         pull.auto_merge !== null || state.autoMergeRequest !== null || state.agentMerge?.enrollment?.enabled === true ||
         (!queued && state.isInMergeQueue !== false)) throw new Error(`#${pull.number} changed, is held, or has a merge operation`);
+    if (hasStackAutoMergeRequest(query, pull.node_id)) throw new Error(`A stack-wide GitHub auto-merge request covers #${pull.number}`);
   };
 
   try {

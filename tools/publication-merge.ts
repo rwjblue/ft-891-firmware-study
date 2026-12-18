@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { ciGates, publicationHeadHistory, queryGitHub, readMergeState, reviewBlockers, submitGitHub,
+import { ciGates, hasStackAutoMergeRequest, publicationHeadHistory, queryGitHub, readMergeState, reviewBlockers, submitGitHub,
   type AsyncMergeOptions, type MergeState, type Query, type Submit } from "./publication-merge-github.ts";
 import { discoverPublicationStatus, publicationAgeMs, readPublicationGitHub, type GitHubRead, type PendingPublication } from "./publication-status.ts";
 import { branchPin, collapsedBranch, digest, holdLabel, message, patches, publicationAppBot, publicationAppBotId,
@@ -159,6 +159,10 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
       if (s.isInMergeQueue !== false || s.autoMergeRequest !== null || p.auto_merge !== null || !agentIdle) {
         throw new Error("An existing or unverified merge operation must be reconciled on GitHub before submitting");
       }
+      if (hasStackAutoMergeRequest(query, p.node_id)) {
+        if (!dryRun) writer?.requireRecovery();
+        throw new Error("A stack-wide GitHub auto-merge request covers this PR; reconcile it on GitHub before submitting");
+      }
     }
     const state = live(pull);
     if (state.isInMergeQueue === true) {
@@ -184,8 +188,7 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
       read(`${studyApi}/stacks/${stack}`);
     const initialMembership = digest(membership());
     if (stack === null && initialMembership !== "[]") throw new Error("Standalone root acquired stack membership; rerun");
-    const ready = (s: MergeState, p: Pull) => {
-      requireIdle(s, p);
+    const ready = (s: MergeState) => {
       if (!sha(s.potentialMergeCommit?.oid) || s.mergeable !== "MERGEABLE" ||
           !["CLEAN", "UNSTABLE", "HAS_HOOKS", "BLOCKED"].includes(s.mergeStateStatus)) {
         throw new Error(`GitHub merge candidate is not ready (${s.mergeStateStatus}); inspect mergeability, required rules and checks.`);
@@ -193,7 +196,7 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
       return s.potentialMergeCommit.oid;
     };
     const computing = replacement && state.mergeable === "UNKNOWN" && state.potentialMergeCommit === null;
-    const candidate = computing ? null : ready(state, pull);
+    const candidate = computing ? null : ready(state);
     const heads = publicationHeadHistory(query, pull.node_id, root.headSha, pull.created_at);
     if (routine && heads.length !== 1) throw new Error("Routine merge refuses rewritten publication heads");
     if (replacement) {
@@ -245,7 +248,8 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     const freshPull = readRoot(read, root, stack);
     requireRoutineRoot(freshPull);
     const fresh = live(freshPull);
-    if (ready(fresh, freshPull) !== candidate || digest(publicationHeadHistory(query, pull.node_id, root.headSha, pull.created_at)) !== digest(heads)) {
+    requireIdle(fresh, freshPull);
+    if (ready(fresh) !== candidate || digest(publicationHeadHistory(query, pull.node_id, root.headSha, pull.created_at)) !== digest(heads)) {
       throw new Error("Merge candidate or batch history changed; rerun");
     }
     const lastGates = gates(fresh);
@@ -258,7 +262,7 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
       return report("blocked", "GitHub still blocks this PR after the publication gates passed; inspect the branch rules and merge box.");
     }
     const finalAge = publicationAgeGate(root.createdAt, clock(), root.publicationHold).outcome;
-    if (ready(finalState, finalPull) !== candidate || finalPull.head.ref !== pull.head.ref || finalAge === "hold" ||
+    if (ready(finalState) !== candidate || finalPull.head.ref !== pull.head.ref || finalAge === "hold" ||
         (!replacement && finalAge !== "eligible") || lastGates.queued !== firstGates.queued || lastGates.routineRun !== firstGates.routineRun ||
         (routine && publicationHeadHistory(query, pull.node_id, root.headSha, pull.created_at).length !== 1) ||
         finalState.isMergeQueueEnabled !== fresh.isMergeQueueEnabled || finalState.reviewDecision !== fresh.reviewDecision ||

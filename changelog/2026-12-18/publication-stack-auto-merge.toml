@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Fixed"
+summary = "Block publication merge and collapse when a GitHub auto-merge request covers the PR through its stack, even when that PR has no direct request."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/646"]
