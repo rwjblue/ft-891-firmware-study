@@ -176,7 +176,7 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
     assert(equal(received[field], value), `${index}: stale or missing ${field}`);
   }
   assert(equal(Object.keys(received).sort(), Object.keys(expectedIndex).sort()), `${index}: unexpected fields`);
-  return hashes;
+  return { hashes, studyCommit: expectedIndex.repoVersions["ft-891-firmware-study"]?.commit ?? "" };
 }
 
 function checkGuide(page: string, body: SiteElement) {
@@ -227,7 +227,7 @@ function checkAttribution(page: string, doc: SiteElement, nav: SiteElement, foot
   assert(alt && alt === meta.get("twitter:image:alt") && !alt.includes("K4VZ × N1RWJ"), "social alt text");
 }
 
-function checkShell(page: string, doc: SiteElement) {
+function checkShell(page: string, doc: SiteElement, studyCommit: string) {
   const canonical = page === "index.html" ? site.href : site.href + page;
   const head = doc.children.find(el => el.tag === "head");
   const body = doc.children.find(el => el.tag === "body");
@@ -253,6 +253,7 @@ function checkShell(page: string, doc: SiteElement) {
     for (const name of entries.keys()) assert(names.has("./" + name), "navigation links or names");
   }
   const meta = new Map(tags.map(({ attrs }) => [attrs.property || attrs.name, attrs.content]));
+  if (studyCommit) assert.equal(meta.get("ft891-site-build"), studyCommit, "stale site build metadata");
   const expectedImage = ogImages[page];
   assert(expectedImage && meta.get("og:url") === canonical && meta.get("twitter:card") === "summary_large_image"
     && meta.get("og:image") === site.href + expectedImage && meta.get("twitter:image") === meta.get("og:image"),
@@ -392,7 +393,7 @@ export function checkSite(
   root = resolve(root);
   // Only the default manifest enforces the published repo, immutable ref and four-file set.
   const pin = loadManifest();
-  const hashes = checkAssets(root, pin, publishedPatches);
+  const { hashes, studyCommit } = checkAssets(root, pin, publishedPatches);
   const pages = new Map<string, SiteElement>();
   for (const name of [...routes].sort()) {
     const html = readText(join(root, name));
@@ -401,7 +402,7 @@ export function checkSite(
   }
   for (const [name, doc] of pages) {
     try {
-      const { head, body } = checkShell(name, doc);
+      const { head, body } = checkShell(name, doc, studyCommit);
       const ids = checkLinks(name, doc, pages);
       checkControls(name, body, pin.ref);
       checkScripts(name, doc, head, root, ids, analyticsToken);

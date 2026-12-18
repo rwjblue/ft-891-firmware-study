@@ -1610,6 +1610,9 @@ function initFlashUi() {
   document.addEventListener("click", event => {
     if (decoderBlocked() && event.target.closest('a[href^="./decoder.html"]')) event.preventDefault();
   });
+  globalThis.addEventListener?.("ft891:site-reload-guard", event => {
+    if (decoderBlocked()) event.preventDefault();
+  });
 
   function maybeScrollToBackupAnchor(hash = "") {
     const clean = String(hash || "").trim().toLowerCase();
@@ -4234,7 +4237,12 @@ function initFlashUi() {
     // Load generated changelog index + vendor/891flash metadata (for manifest provenance)
     try {
       const r = await fetch("./changelog_index.json", { cache: "no-cache" });
-      if (r.ok) state.changelogIndex = await r.json();
+      if (r.ok) {
+        state.changelogIndex = await r.json();
+        if (typeof CustomEvent === "function") {
+          globalThis.dispatchEvent?.(new CustomEvent("ft891:changelog-index", { detail: state.changelogIndex }));
+        }
+      }
     } catch {
       /* offline or not generated yet */
     }

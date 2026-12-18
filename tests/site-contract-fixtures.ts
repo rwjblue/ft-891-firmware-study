@@ -69,6 +69,7 @@ export const driftCases: Changes = [
   ["mods.html", 'href="https://github.com/rwjblue/ft-891-firmware-study"', 'href="./"', /footer credit order/],
   ["mods.html", 'property="og:image:alt"', 'property="missing"', /social alt text/],
   ["decoder.html", 'name="twitter:card"', 'name="missing"', /social metadata/],
+  ["flash.html", '<meta name="ft891-site-build" content="', '<meta name="ft891-site-build" content="0', /stale site build metadata/],
   ["simulator.html", 'rel="canonical"', 'rel="alternate"', /canonical URL/],
   ["simulator.html", 'class="sim-page"', 'class="mods-page"', /body class/],
   ["mods.html", 'aria-current="page"', 'aria-current="false"', /active route/],

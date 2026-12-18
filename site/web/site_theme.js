@@ -11,6 +11,244 @@
     // With storage blocked, CSS follows the system until a choice is made.
   }
 
+  const BUILD_COMMIT_RE = /^[0-9a-f]{40}$/i;
+  const RADIO_LOCK_NAME = "ft891-flash-uncertain-write";
+  const UPDATE_POLL_INTERVAL_MS = 3 * 60 * 1000;
+  const UPDATE_MIN_CHECK_GAP_MS = 30 * 1000;
+  let pendingChangelog = null;
+  let handleChangelogIndex = (data) => {
+    pendingChangelog = data;
+  };
+  globalThis.addEventListener?.("ft891:changelog-index", (event) => {
+    handleChangelogIndex(event?.detail);
+  });
+
+  function setupSiteUpdateMonitor() {
+    const buildMeta = document.querySelector?.('meta[name="ft891-site-build"]');
+    const rawLoaded = buildMeta?.getAttribute?.("content") || buildMeta?.content || "";
+    const loadedBuild = String(rawLoaded).trim().toLowerCase();
+    if (!BUILD_COMMIT_RE.test(loadedBuild)) return;
+
+    let detectedBuild = "";
+    let dismissedBuild = "";
+    let lastCheckAt = Date.now();
+    let inFlight = false;
+    let bannerEl = null;
+    let textEl = null;
+    let resizeObserver = null;
+
+    function isFlashPage() {
+      if (document.body?.classList?.contains?.("flash-page")) return true;
+      const pathname = typeof location !== "undefined" ? String(location.pathname || "") : "";
+      return pathname.endsWith("/flash.html") || pathname === "/flash";
+    }
+
+    function isRadioPage() {
+      if (isFlashPage()) return true;
+      const pathname = typeof location !== "undefined" ? String(location.pathname || "") : "";
+      return /\/(?:presets|decoder)(?:\.html)?$/.test(pathname);
+    }
+
+    function defaultUpdateCopy() {
+      return isFlashPage()
+        ? "A newer version of FT-891 Open Firmware rolled out. Reload before preparing or flashing firmware to get the latest fixes."
+        : "A newer version of FT-891 Open Firmware rolled out. Reload this page to get the latest updates and fixes.";
+    }
+
+    function syncBannerOffset() {
+      if (!bannerEl) {
+        root.style?.removeProperty?.("--site-banner-offset");
+        return;
+      }
+      const height = Number(bannerEl.offsetHeight) || 0;
+      root.style?.setProperty?.("--site-banner-offset", `${height}px`);
+    }
+
+    async function isRadioBusy() {
+      if (typeof CustomEvent === "function" && typeof globalThis.dispatchEvent === "function") {
+        const guard = new CustomEvent("ft891:site-reload-guard", { cancelable: true });
+        if (!globalThis.dispatchEvent(guard)) return true;
+      }
+      if (isRadioPage() && typeof navigator !== "undefined" && typeof navigator.locks?.query === "function") {
+        try {
+          const lockState = await navigator.locks.query();
+          if (Array.isArray(lockState?.held) && lockState.held.some((lock) => lock?.name === RADIO_LOCK_NAME)) {
+            return true;
+          }
+        } catch {
+          // Ignore restricted lock query environments.
+        }
+      }
+      return false;
+    }
+
+    function removeUpdateBanner() {
+      if (resizeObserver) {
+        resizeObserver.disconnect?.();
+        resizeObserver = null;
+      }
+      if (bannerEl) {
+        bannerEl.remove?.();
+        bannerEl = null;
+        textEl = null;
+      }
+      syncBannerOffset();
+    }
+
+    function showUpdateBanner() {
+      if (!bannerEl) {
+        const banner = document.createElement("div");
+        banner.id = "site-update-banner";
+        banner.className = "site-update-banner";
+        banner.setAttribute("role", "region");
+        banner.setAttribute("aria-label", "Site update available");
+
+        const inner = document.createElement("div");
+        inner.className = "site-update-banner-inner";
+
+        const copy = document.createElement("div");
+        copy.className = "site-update-banner-copy";
+
+        const badge = document.createElement("span");
+        badge.className = "site-update-badge";
+        badge.textContent = "Update available";
+
+        const text = document.createElement("span");
+        text.className = "site-update-text";
+        text.setAttribute("role", "status");
+        text.textContent = defaultUpdateCopy();
+
+        copy.append(badge, text);
+
+        const actions = document.createElement("div");
+        actions.className = "site-update-banner-actions";
+
+        const reloadBtn = document.createElement("button");
+        reloadBtn.type = "button";
+        reloadBtn.className = "site-update-reload";
+        reloadBtn.textContent = "Reload page";
+        reloadBtn.addEventListener("click", async () => {
+          if (await isRadioBusy()) {
+            if (textEl) {
+              textEl.textContent = "A radio operation is currently in progress. Finish it first, then reload this page.";
+              syncBannerOffset();
+            }
+            return;
+          }
+          if (typeof location !== "undefined" && typeof location.reload === "function") {
+            location.reload();
+          }
+        });
+
+        const dismissBtn = document.createElement("button");
+        dismissBtn.type = "button";
+        dismissBtn.className = "site-update-dismiss";
+        dismissBtn.textContent = "Dismiss";
+        dismissBtn.setAttribute("aria-label", "Dismiss update notice");
+        dismissBtn.addEventListener("click", () => {
+          dismissedBuild = detectedBuild;
+          removeUpdateBanner();
+        });
+
+        actions.append(reloadBtn, dismissBtn);
+        inner.append(copy, actions);
+        banner.append(inner);
+
+        const nav = document.querySelector?.("nav.site-nav");
+        if (nav?.parentNode?.insertBefore) {
+          nav.parentNode.insertBefore(banner, nav);
+        } else if (document.body?.prepend) {
+          document.body.prepend(banner);
+        } else if (document.body?.append) {
+          document.body.append(banner);
+        } else {
+          return;
+        }
+
+        bannerEl = banner;
+        textEl = text;
+        syncBannerOffset();
+        if (typeof ResizeObserver === "function") {
+          resizeObserver = new ResizeObserver(() => syncBannerOffset());
+          resizeObserver.observe(banner);
+        }
+      } else if (textEl) {
+        textEl.textContent = defaultUpdateCopy();
+        syncBannerOffset();
+      }
+
+      void isRadioBusy().then((busy) => {
+        if (!busy || !textEl) return;
+        textEl.textContent = "A newer version of FT-891 Open Firmware rolled out. Finish the active radio operation first, then reload.";
+        syncBannerOffset();
+      });
+    }
+
+    function evaluateChangelogIndex(data) {
+      const raw = data?.repoVersions?.["ft-891-firmware-study"]?.commit;
+      const liveCommit = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+      if (!BUILD_COMMIT_RE.test(liveCommit)) return false;
+      if (liveCommit === loadedBuild) {
+        detectedBuild = "";
+        if (bannerEl) removeUpdateBanner();
+        return false;
+      }
+      detectedBuild = liveCommit;
+      if (liveCommit !== dismissedBuild) showUpdateBanner();
+      return true;
+    }
+
+    handleChangelogIndex = evaluateChangelogIndex;
+    if (pendingChangelog) {
+      const initial = pendingChangelog;
+      pendingChangelog = null;
+      evaluateChangelogIndex(initial);
+    }
+
+    const canFetch = typeof fetch === "function"
+      && typeof location !== "undefined"
+      && (location.protocol === "http:" || location.protocol === "https:");
+    if (!canFetch) return;
+
+    async function checkForSiteUpdate({ force = false } = {}) {
+      if (inFlight) return;
+      const now = Date.now();
+      if (!force && now - lastCheckAt < UPDATE_MIN_CHECK_GAP_MS) return;
+      inFlight = true;
+      lastCheckAt = now;
+      try {
+        const response = await fetch("./changelog_index.json", { cache: "no-cache", redirect: "error" });
+        if (!response || !response.ok) return;
+        evaluateChangelogIndex(await response.json());
+      } catch {
+        // Offline or transient network error; retry on the next check.
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") void checkForSiteUpdate();
+    });
+    globalThis.addEventListener?.("focus", () => {
+      void checkForSiteUpdate();
+    });
+    globalThis.addEventListener?.("online", () => {
+      void checkForSiteUpdate();
+    });
+    globalThis.addEventListener?.("pageshow", (event) => {
+      if (event?.persisted) void checkForSiteUpdate({ force: true });
+    });
+    globalThis.addEventListener?.("resize", () => {
+      if (bannerEl) syncBannerOffset();
+    });
+    if (typeof setInterval === "function") {
+      setInterval(() => {
+        if (document.visibilityState !== "hidden") void checkForSiteUpdate();
+      }, UPDATE_POLL_INTERVAL_MS);
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     const themes = {
       system: {
@@ -65,6 +303,7 @@
       }
     });
     document.querySelector(".nav-inner").append(button);
+    setupSiteUpdateMonitor();
   });
 
   function extractBuildCode(raw) {
@@ -157,11 +396,11 @@
       closeNavMenus();
       return;
     }
-    if (event?.key === " " && event?.target?.closest?.("[data-feedback-email], .nav-menu summary")) {
+    if (event?.key === " " && event?.target?.closest?.("[data-feedback-email], .nav-menu summary, .site-update-banner button")) {
       event.stopPropagation?.();
       return;
     }
-    if (event?.key === "Enter" && event?.target?.closest?.(".nav-menu summary, .nav-dropdown a")) {
+    if (event?.key === "Enter" && event?.target?.closest?.(".nav-menu summary, .nav-dropdown a, .site-update-banner button")) {
       event.stopPropagation?.();
     }
   });

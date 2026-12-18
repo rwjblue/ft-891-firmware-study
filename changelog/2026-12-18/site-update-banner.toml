@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Show a sticky top-of-page update banner when a newer rollout of ft891.n1rwj.com deploys while a tab is open, with a one-click reload action that waits for active radio USB operations to finish."
+mods = []
+links = ["https://ft891.n1rwj.com/flash.html"]
