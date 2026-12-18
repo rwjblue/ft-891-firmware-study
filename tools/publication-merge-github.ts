@@ -47,7 +47,7 @@ export type MergeState = {
   mergeable: string; mergeStateStatus: string; potentialMergeCommit: { oid: string } | null;
   mergeCommit: { oid: string } | null; reviewDecision: string | null;
   isInMergeQueue: boolean; isMergeQueueEnabled: boolean;
-  autoMergeRequest: object | null; agentMerge: { enrollment: { enabled: boolean } | null } | null;
+  autoMergeRequest: object | null;
 };
 
 export function readMergeState(query: Query, id: string) {

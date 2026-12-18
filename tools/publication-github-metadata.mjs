@@ -11,7 +11,7 @@ export const codexReceiptPrefix = "<!-- codex-review-state:";
 export const mergeStateQuery = `query($id: ID!) { node(id: $id) { ... on PullRequest {
     id number state isDraft merged headRefName baseRefName headRefOid headRef { target { oid } } baseRef { target { oid } }
     mergeable mergeStateStatus potentialMergeCommit { oid } mergeCommit { oid } reviewDecision
-    isInMergeQueue isMergeQueueEnabled autoMergeRequest { enabledAt } agentMerge { enrollment { enabled } }
+    isInMergeQueue isMergeQueueEnabled autoMergeRequest { enabledAt }
   } } }`;
 
 // Historical fixture for manual visibility probes only, not a publication candidate.
@@ -38,8 +38,7 @@ const mergeStateErrorClasses = [...deniedGraphErrors, "undefinedField"];
 const mergeStateErrorPaths = ["id", "number", "state", "merged", "isDraft", "headRefName", "headRefOid", "baseRefName",
   "headRef", "headRef.target", "headRef.target.oid", "baseRef", "baseRef.target", "baseRef.target.oid",
   "potentialMergeCommit", "potentialMergeCommit.oid", "mergeCommit", "mergeCommit.oid", "mergeable", "mergeStateStatus",
-  "reviewDecision", "isInMergeQueue", "isMergeQueueEnabled", "autoMergeRequest", "autoMergeRequest.enabledAt",
-  "agentMerge", "agentMerge.enrollment", "agentMerge.enrollment.enabled"].map(field => field.split("."));
+  "reviewDecision", "isInMergeQueue", "isMergeQueueEnabled", "autoMergeRequest", "autoMergeRequest.enabledAt"].map(field => field.split("."));
 const graphErrorClass = error => error?.type ?? error?.extensions?.code;
 
 function mergeStateErrorReason(error) {
@@ -100,13 +99,6 @@ export function expectPilotMergeState(node) {
   if (node.autoMergeRequest !== null) {
     field("autoMergeRequest", node.autoMergeRequest, "object");
     field("autoMergeRequest.enabledAt", node.autoMergeRequest.enabledAt, "string", text);
-  }
-  if (node.agentMerge !== null) {
-    field("agentMerge", node.agentMerge, "object");
-    if (node.agentMerge.enrollment !== null) {
-      field("agentMerge.enrollment", node.agentMerge.enrollment, "object");
-      field("agentMerge.enrollment.enabled", node.agentMerge.enrollment.enabled, "boolean");
-    }
   }
 }
 

@@ -50,7 +50,7 @@ function responses() {
   const mergeState = { id: nodeId, number: 645, state: "MERGED", isDraft: false, merged: true, headRefName: ref, baseRefName: "main",
     headRefOid: head, headRef: null, baseRef: { target: { oid: head } }, mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN",
     potentialMergeCommit: null, mergeCommit: { oid: landingSha }, reviewDecision: null, isInMergeQueue: false, isMergeQueueEnabled: false,
-    autoMergeRequest: null, agentMerge: { enrollment: null } };
+    autoMergeRequest: null };
   const graph = new Map<string, unknown>([
     [mergeStateQuery, mergeState],
     [stackAutoMergeQuery, { id: nodeId, autoMergeRequest: null }],
@@ -90,6 +90,7 @@ test("publication metadata preflight reads the pilot's fixed metadata without ap
   const { calls, request, rest, graph } = responses();
   const rows = await probePublicationMetadata("fake-read-token", request);
   const statuses = Object.fromEntries(rows.map(({ name, status }) => [name, status]));
+  assert.doesNotMatch(mergeStateQuery, /\bagentMerge\b/);
   assert.equal(calls.length, rest.size + graph.size);
   assert.equal(calls.filter(path => path === "/graphql").length, graph.size);
   for (const name of ["Pilot PR identity", "Signed head commit metadata", "PRs on the reused pilot ref (not a uniqueness check)",
@@ -98,7 +99,7 @@ test("publication metadata preflight reads the pilot's fixed metadata without ap
     assert.equal(statuses[name], "readable", name);
   }
   for (const name of ["Combined statuses on the exact head", "Classic required-status metadata", "Submitted review metadata",
-    "Issue comments / Codex receipt visibility", "Native stack membership lookup", "GraphQL agent merge enrollment",
+    "Issue comments / Codex receipt visibility", "Native stack membership lookup",
     "GraphQL stack-aware auto-merge request", "GraphQL reviewThreads"]) {
     assert.equal(statuses[name], "absent", name);
   }
@@ -115,7 +116,7 @@ test("publication metadata preflight skips GraphQL when REST pilot identity is m
   assert.equal(rows.find(({ name }) => name === "Pilot PR identity")?.status, "incomplete");
   assert.ok(!calls.includes("/graphql"));
   const graphRows = rows.filter(({ name }) => name.startsWith("GraphQL "));
-  assert.equal(graphRows.length, 5);
+  assert.equal(graphRows.length, 4);
   assert.ok(graphRows.every(({ status }) => status === "not-exercised"));
 });
 
@@ -131,7 +132,6 @@ test("publication metadata preflight distinguishes invalid GraphQL merge respons
     graph.set(mergeStateQuery, body);
     const rows = await probePublicationMetadata("fake-read-token", request);
     assert.deepEqual(rows.find(({ name }) => name === "GraphQL merge state"), { name: "GraphQL merge state", status: "incomplete", reason });
-    assert.equal(rows.find(({ name }) => name === "GraphQL agent merge enrollment")?.status, "not-exercised");
     assert.equal(rows.find(({ name }) => name === "GraphQL timelineItems")?.status, "readable");
   }
 });
@@ -142,7 +142,7 @@ test("publication metadata preflight reports only the first failed merge-state p
     [{ mergeCommit: null }, "mergeCommit null"],
     [{ baseRef: { target: { oid: [] } } }, "baseRef.target.oid type"],
     [{ mergeCommit: { oid: head } }, "mergeCommit.oid value"],
-    [{ agentMerge: { enrollment: {} } }, "agentMerge.enrollment.enabled missing"],
+    [{ autoMergeRequest: {} }, "autoMergeRequest.enabledAt missing"],
   ] as const) {
     const { request, graph, mergeState } = responses();
     graph.set(mergeStateQuery, { ...mergeState, ...patch });
@@ -150,7 +150,6 @@ test("publication metadata preflight reports only the first failed merge-state p
     assert.equal(rows.find(({ name }) => name === "Pilot PR identity")?.status, "readable");
     assert.deepEqual(rows.find(({ name }) => name === "GraphQL merge state"),
       { name: "GraphQL merge state", status: "incomplete", reason: `merge-state: ${reason}` });
-    assert.equal(rows.find(({ name }) => name === "GraphQL agent merge enrollment")?.status, "not-exercised");
   }
 });
 
@@ -158,8 +157,8 @@ test("publication metadata preflight allowlists GraphQL merge error classes and 
   const hostile = "::error::private payload | fake-read-token\nunsafe summary";
   for (const [errors, result] of [
     [[{ message: hostile, type: hostile },
-      { message: hostile, type: "FORBIDDEN", path: ["node", "agentMerge", "enrollment", "enabled"], extensions: { fieldName: hostile } }],
-      "denied-or-hidden (graphql-error: FORBIDDEN, agentMerge.enrollment.enabled)"],
+      { message: hostile, type: "FORBIDDEN", path: ["node", "autoMergeRequest", "enabledAt"], extensions: { fieldName: hostile } }],
+      "denied-or-hidden (graphql-error: FORBIDDEN, autoMergeRequest.enabledAt)"],
     [[{ message: hostile, extensions: { code: "undefinedField", fieldName: "isMergeQueueEnabled" } }],
       "incomplete (graphql-error: undefinedField, isMergeQueueEnabled)"],
     [[{ message: hostile, type: hostile, path: ["node", hostile, "enabled"], extensions: { fieldName: hostile } }],
@@ -170,7 +169,6 @@ test("publication metadata preflight allowlists GraphQL merge error classes and 
     graph.set(mergeStateQuery, Response.json({ data: { node: mergeState }, errors }));
     const report = formatPublicationMetadata(await probePublicationMetadata("fake-read-token", request));
     assert.ok(report.includes(`| GraphQL merge state | ${result} |`));
-    assert.ok(report.includes("| GraphQL agent merge enrollment | not-exercised |"));
     assert.doesNotMatch(report, /::error::|private payload|fake-read-token|unsafe summary|Resource not accessible/);
   }
 });

@@ -72,7 +72,7 @@ export function collapsePublication({ dryRun = false, autoMerge = false, wait = 
     if (state.number !== pull.number || state.state !== "OPEN" || state.merged !== false || state.isDraft !== false ||
         state.headRefName !== pull.head.ref || state.headRefOid !== pull.head.sha || state.headRef?.target.oid !== pull.head.sha ||
         state.baseRefName !== pull.base.ref || state.baseRef?.target.oid !== pull.base.sha || held(pull) || pull.draft || pull.merged ||
-        pull.auto_merge !== null || state.autoMergeRequest !== null || state.agentMerge?.enrollment?.enabled === true ||
+        pull.auto_merge !== null || state.autoMergeRequest !== null ||
         (!queued && state.isInMergeQueue !== false)) throw new Error(`#${pull.number} changed, is held, or has a merge operation`);
     if (hasStackAutoMergeRequest(query, pull.node_id)) throw new Error(`A stack-wide GitHub auto-merge request covers #${pull.number}`);
   };
