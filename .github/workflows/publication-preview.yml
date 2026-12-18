@@ -88,6 +88,7 @@ jobs:
             /tools/publication-metadata-preflight.mjs
             /tools/publication-github-metadata.mjs
       - name: Report GitHub metadata visibility
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node tools/publication-metadata-preflight.mjs >> "$GITHUB_STEP_SUMMARY"
+        run: node tools/publication-metadata-preflight.mjs | tee -a "$GITHUB_STEP_SUMMARY"

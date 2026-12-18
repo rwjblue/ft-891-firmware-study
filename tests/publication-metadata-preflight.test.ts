@@ -8,6 +8,7 @@ import { mergeStateQuery, pullConnectionQuery, stackAutoMergeQuery } from "../to
 
 const repo = "/repos/rwjblue/ft-891-firmware-study";
 const head = "440d278b77be6b9515c3cae9bff0e829b1db36cf";
+const landingSha = "4cdc966651f3698018696134898d870031352014";
 const ref = "rwjblue/refresh-changelogs";
 const run = 50285746246, workflow = 446408129, attempt = 2, suite = 42, check = 57;
 const nodeId = "PR_pilot";
@@ -24,11 +25,13 @@ const checkRuns = `/commits/${head}/check-runs?filter=latest&per_page=100`;
 const page = <T>(key: string, entry: T) => ({ total_count: 1, [key]: [entry] });
 const connection = <T>(...nodes: T[]) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
 
+// The 2026-03-10 REST response omits merge_commit_sha entirely.
+const pilotPull = { number: 645, node_id: nodeId, user: { id: 370475290, type: "Bot" }, merged: true, draft: false, state: "closed",
+  created_at: "2026-12-18T12:00:00Z", head: { sha: head, ref, repo: repoId }, base: { sha: head, ref: "main", repo: repoId } };
+
 function responses() {
   const rest = new Map<string, unknown>([
-    [pr, { number: 645, node_id: nodeId, user: { id: 370475290, type: "Bot" }, merged: true, draft: false, state: "closed",
-      merge_commit_sha: head, created_at: "2026-12-18T12:00:00Z", head: { sha: head, ref, repo: repoId },
-      base: { sha: head, ref: "main", repo: repoId } }],
+    [pr, pilotPull],
     [`/git/commits/${head}`, { sha: head, tree: { sha: head }, parents: [{ sha: head }],
       verification: { verified: true, reason: "valid", signature: "signature", payload: "payload" } }],
     ["/pulls?state=all&head=rwjblue%3Arwjblue%2Frefresh-changelogs&per_page=100", [{ number: 645 }, { number: 611 }]],
@@ -44,11 +47,12 @@ function responses() {
     ["/rules/branches/main?per_page=100", [{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "Check" }] } }]],
     [reviews, []], [comments, []], [membership, []],
   ]);
+  const mergeState = { id: nodeId, number: 645, state: "MERGED", isDraft: false, merged: true, headRefName: ref, baseRefName: "main",
+    headRefOid: head, headRef: null, baseRef: { target: { oid: head } }, mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN",
+    potentialMergeCommit: null, mergeCommit: { oid: landingSha }, reviewDecision: null, isInMergeQueue: false, isMergeQueueEnabled: false,
+    autoMergeRequest: null, agentMerge: { enrollment: null } };
   const graph = new Map<string, unknown>([
-    [mergeStateQuery, { id: nodeId, number: 645, state: "MERGED", isDraft: false, merged: true, headRefName: ref, baseRefName: "main",
-      headRefOid: head, headRef: null, baseRef: { target: { oid: head } }, mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN",
-      potentialMergeCommit: null, mergeCommit: { oid: head }, reviewDecision: null, isInMergeQueue: false, isMergeQueueEnabled: false,
-      autoMergeRequest: null, agentMerge: { enrollment: null } }],
+    [mergeStateQuery, mergeState],
     [stackAutoMergeQuery, { id: nodeId, autoMergeRequest: null }],
     [pullConnectionQuery("reviewThreads"), { id: nodeId, reviewThreads: connection() }],
     [pullConnectionQuery("timelineItems"), { id: nodeId, timelineItems: connection({ __typename: "HeadRefDeletedEvent" }) }],
@@ -60,7 +64,9 @@ function responses() {
     calls.push(path);
     assert.equal(target.origin, "https://api.github.com");
     assert.equal(init?.redirect, "manual");
-    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer fake-read-token");
+    const headers = new Headers(init?.headers);
+    assert.equal(headers.get("authorization"), "Bearer fake-read-token");
+    assert.equal(headers.get("x-github-api-version"), "2026-03-10");
     if (path === "/graphql") {
       assert.equal(init?.method, "POST");
       const { query, variables } = JSON.parse(String(init?.body));
@@ -77,7 +83,7 @@ function responses() {
     const body = rest.get(path.slice(repo.length));
     return body instanceof Response ? body : Response.json(body);
   };
-  return { rest, graph, calls, request };
+  return { rest, graph, mergeState, calls, request };
 }
 
 test("publication metadata preflight reads the pilot's fixed metadata without applying publication gates", async () => {
@@ -85,6 +91,7 @@ test("publication metadata preflight reads the pilot's fixed metadata without ap
   const rows = await probePublicationMetadata("fake-read-token", request);
   const statuses = Object.fromEntries(rows.map(({ name, status }) => [name, status]));
   assert.equal(calls.length, rest.size + graph.size);
+  assert.equal(calls.filter(path => path === "/graphql").length, graph.size);
   for (const name of ["Pilot PR identity", "Signed head commit metadata", "PRs on the reused pilot ref (not a uniqueness check)",
     "Check pull_request workflow run", "Jobs from the exact run attempt", "GitHub Actions check suite", "Check runs on the exact head",
     "Linux job to head check-run and suite linkage", "Main branch", "Rules applying to main", "GraphQL merge state", "GraphQL timelineItems"]) {
@@ -97,6 +104,26 @@ test("publication metadata preflight reads the pilot's fixed metadata without ap
   }
   assert.equal(rows.filter(({ status }) => status === "not-exercised").length, 2);
   assert.match(formatPublicationMetadata(rows), /not eligible for firmware publication/);
+});
+
+test("publication metadata preflight skips GraphQL when REST pilot identity is malformed", async () => {
+  const { calls, request, rest } = responses();
+  rest.set(pr, { ...pilotPull, head: { ...pilotPull.head, repo: { id: repoId.id + 1 } } });
+  const rows = await probePublicationMetadata("fake-read-token", request);
+  assert.equal(rows.find(({ name }) => name === "Pilot PR identity")?.status, "incomplete");
+  assert.ok(!calls.includes("/graphql"));
+  const graphRows = rows.filter(({ name }) => name.startsWith("GraphQL "));
+  assert.equal(graphRows.length, 5);
+  assert.ok(graphRows.every(({ status }) => status === "not-exercised"));
+});
+
+test("publication metadata preflight rejects a GraphQL merge commit other than the pilot landing SHA", async () => {
+  const { request, graph, mergeState } = responses();
+  graph.set(mergeStateQuery, { ...mergeState, mergeCommit: { oid: head } });
+  const rows = await probePublicationMetadata("fake-read-token", request);
+  assert.equal(rows.find(({ name }) => name === "Pilot PR identity")?.status, "readable");
+  assert.equal(rows.find(({ name }) => name === "GraphQL merge state")?.status, "incomplete");
+  assert.equal(rows.find(({ name }) => name === "GraphQL agent merge enrollment")?.status, "not-exercised");
 });
 
 test("publication metadata preflight separates access failures, incomplete metadata and unexercised dependencies", async () => {
