@@ -20,20 +20,88 @@ const result = value => text(value?.status) && nullable(value.conclusion, text);
 const count = (page, key) => Array.isArray(page?.[key]) && page.total_count === page[key].length;
 const autoMerge = value => nullable(value, value => text(value?.enabledAt));
 
-class ProbeFailure extends Error {}
-function expect(condition) {
-  if (!condition) throw new ProbeFailure("incomplete");
+class ProbeFailure extends Error {
+  constructor(status, reason = undefined) {
+    super(status);
+    this.reason = reason;
+  }
+}
+function expect(condition, reason = undefined) {
+  if (!condition) throw new ProbeFailure("incomplete", reason);
 }
 
-/** @typedef {{name: string, status: string}} EvidenceRow */
+const deniedGraphErrors = ["FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND", "INSUFFICIENT_SCOPES"];
+const mergeStateErrorClasses = [...deniedGraphErrors, "undefinedField"];
+const mergeStateErrorPaths = ["id", "number", "state", "merged", "isDraft", "headRefName", "headRefOid", "baseRefName",
+  "headRef", "headRef.target", "headRef.target.oid", "baseRef", "baseRef.target", "baseRef.target.oid",
+  "potentialMergeCommit", "potentialMergeCommit.oid", "mergeCommit", "mergeCommit.oid", "mergeable", "mergeStateStatus",
+  "reviewDecision", "isInMergeQueue", "isMergeQueueEnabled", "autoMergeRequest", "autoMergeRequest.enabledAt",
+  "agentMerge", "agentMerge.enrollment", "agentMerge.enrollment.enabled"].map(field => field.split("."));
+const graphErrorClass = error => error?.type ?? error?.extensions?.code;
 
-/** Run only fixed evidence reads; return statuses, never payloads or error details.
+function mergeStateErrorReason(error) {
+  const kind = mergeStateErrorClasses.find(kind => kind === graphErrorClass(error)) ?? "unknown";
+  const path = error?.path;
+  const field = Array.isArray(path) && path[0] === "node" && mergeStateErrorPaths.find(parts =>
+    path.length === parts.length + 1 && parts.every((part, i) => part === path[i + 1]));
+  const fieldName = field ? field.join(".") : mergeStateErrorPaths.find(parts =>
+    parts.at(-1) === error?.extensions?.fieldName)?.at(-1) ?? "unknown";
+  return `graphql-error: ${kind}, ${fieldName}`;
+}
+
+function expectMergeState(node) {
+  function field(name, value, type, valid) {
+    const category = value === undefined ? "missing" : value === null ? "null" :
+      (type === "object" ? !object(value) : typeof value !== type) ? "type" : valid && !valid(value) ? "value" : undefined;
+    if (category) throw new ProbeFailure("incomplete", `merge-state: ${name} ${category}`);
+  }
+  function commit(name, value, valid = sha) {
+    field(name, value, "object");
+    field(`${name}.oid`, value.oid, "string", valid);
+  }
+  function ref(name, value) {
+    if (value === null) return;
+    field(name, value, "object");
+    commit(`${name}.target`, value.target);
+  }
+  field("number", node.number, "number", value => value === pilot.number);
+  field("state", node.state, "string", value => value === "MERGED");
+  field("merged", node.merged, "boolean", value => value === true);
+  field("isDraft", node.isDraft, "boolean");
+  field("headRefName", node.headRefName, "string", value => value === pilot.ref);
+  field("headRefOid", node.headRefOid, "string", value => value === pilot.head);
+  field("baseRefName", node.baseRefName, "string", value => value === "main");
+  ref("headRef", node.headRef);
+  ref("baseRef", node.baseRef);
+  if (node.potentialMergeCommit !== null) commit("potentialMergeCommit", node.potentialMergeCommit);
+  commit("mergeCommit", node.mergeCommit, value => value === pilot.landingSha);
+  field("mergeable", node.mergeable, "string", text);
+  field("mergeStateStatus", node.mergeStateStatus, "string", text);
+  if (node.reviewDecision !== null) field("reviewDecision", node.reviewDecision, "string", text);
+  field("isInMergeQueue", node.isInMergeQueue, "boolean");
+  field("isMergeQueueEnabled", node.isMergeQueueEnabled, "boolean");
+  if (node.autoMergeRequest !== null) {
+    field("autoMergeRequest", node.autoMergeRequest, "object");
+    field("autoMergeRequest.enabledAt", node.autoMergeRequest.enabledAt, "string", text);
+  }
+  if (node.agentMerge !== null) {
+    field("agentMerge", node.agentMerge, "object");
+    if (node.agentMerge.enrollment !== null) {
+      field("agentMerge.enrollment", node.agentMerge.enrollment, "object");
+      field("agentMerge.enrollment.enabled", node.agentMerge.enrollment.enabled, "boolean");
+    }
+  }
+}
+
+/** @typedef {{name: string, status: string, reason?: string}} EvidenceRow */
+
+/** Run only fixed evidence reads; return statuses and fixed reasons, never payloads or raw errors.
  * @param {string} token
  * @returns {Promise<EvidenceRow[]>}
  */
 export async function probePublicationMetadata(token, request = fetch) {
   const rows = [];
-  async function read(url, body) {
+  async function read(url, body, invalidResponse = undefined) {
     let response;
     try {
       response = await request(`https://api.github.com/${url}`, {
@@ -50,28 +118,37 @@ export async function probePublicationMetadata(token, request = fetch) {
       throw new ProbeFailure(!rateLimited && denied ? "denied-or-hidden" : "request-failed");
     }
     // One page only. Do not trust Link targets, returned URLs, or cursors.
-    expect(!/\brel="next"/.test(response.headers.get("link") ?? ""));
-    try { return await response.json(); } catch { throw new ProbeFailure("incomplete"); }
+    expect(!/\brel="next"/.test(response.headers.get("link") ?? ""), invalidResponse);
+    try { return await response.json(); } catch { throw new ProbeFailure("incomplete", invalidResponse); }
   }
   const rest = path => read(`repos/${study}/${path}`);
   async function graph(query, variables) {
-    const response = await read("graphql", { query, variables });
-    expect(object(response) && (response.errors === undefined || Array.isArray(response.errors)));
+    const diagnose = query === mergeStateQuery;
+    const response = await read("graphql", { query, variables }, diagnose ? "invalid-response" : undefined);
+    const invalidEnvelope = diagnose ? "invalid-envelope" : undefined;
+    expect(object(response) && (response.errors === undefined || Array.isArray(response.errors)), invalidEnvelope);
     if (response.errors?.length) {
-      const denied = response.errors.some(error => ["FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND", "INSUFFICIENT_SCOPES"]
-        .includes(error?.type ?? error?.extensions?.code) || error?.message === "Resource not accessible by integration");
-      throw new ProbeFailure(denied ? "denied-or-hidden" : "incomplete");
+      const denied = response.errors.find(error => deniedGraphErrors.includes(graphErrorClass(error)) ||
+        error?.message === "Resource not accessible by integration");
+      throw new ProbeFailure(denied ? "denied-or-hidden" : "incomplete",
+        diagnose ? mergeStateErrorReason(denied ?? response.errors[0]) : undefined);
     }
-    expect(response.data?.node?.id === variables.id);
+    if (diagnose) expect(object(response.data), invalidEnvelope);
+    expect(response.data?.node?.id === variables.id, diagnose ? "node-mismatch" : undefined);
     return response.data.node;
   }
   async function probe(name, check) {
     let status = "not-exercised";
+    let reason;
     if (check) {
       try { status = await check() === false ? "absent" : "readable"; }
-      catch (error) { status = error instanceof ProbeFailure ? error.message : "incomplete"; }
+      catch (error) {
+        const failure = error instanceof ProbeFailure ? error : undefined;
+        status = failure?.message ?? "incomplete";
+        reason = failure?.reason;
+      }
     }
-    rows.push({ name, status });
+    rows.push(reason ? { name, status, reason } : { name, status });
   }
 
   let nodeId;
@@ -178,13 +255,7 @@ export async function probePublicationMetadata(token, request = fetch) {
   let state;
   await probe("GraphQL merge state", nodeId && (async () => {
     const node = await graph(mergeStateQuery, { id: nodeId });
-    const commit = value => sha(value?.oid);
-    expect(node.number === pilot.number && node.state === "MERGED" && node.merged === true && bool(node.isDraft) &&
-      node.headRefName === pilot.ref && node.headRefOid === pilot.head && node.baseRefName === "main" &&
-      nullable(node.headRef, ref => commit(ref?.target)) && nullable(node.baseRef, ref => commit(ref?.target)) &&
-      nullable(node.potentialMergeCommit, commit) && node.mergeCommit?.oid === pilot.landingSha && text(node.mergeable) && text(node.mergeStateStatus) &&
-      nullable(node.reviewDecision, text) && bool(node.isInMergeQueue) && bool(node.isMergeQueueEnabled) && autoMerge(node.autoMergeRequest) &&
-      nullable(node.agentMerge, agent => object(agent) && nullable(agent.enrollment, enrollment => bool(enrollment?.enabled))));
+    expectMergeState(node);
     state = node;
   }));
   await probe("GraphQL agent merge enrollment", state && (() => state.agentMerge?.enrollment != null));
@@ -211,7 +282,8 @@ export async function probePublicationMetadata(token, request = fetch) {
 export function formatPublicationMetadata(rows) {
   return ["## Publication metadata preflight — pilot #645", "",
     "Read-only visibility report. This merged changelog PR is not eligible for firmware publication.", "",
-    "| Evidence | Result |", "| --- | --- |", ...rows.map(({ name, status }) => `| ${name} | ${status} |`), ""].join("\n");
+    "| Evidence | Result |", "| --- | --- |",
+    ...rows.map(({ name, status, reason }) => `| ${name} | ${status}${reason ? ` (${reason})` : ""} |`), ""].join("\n");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
