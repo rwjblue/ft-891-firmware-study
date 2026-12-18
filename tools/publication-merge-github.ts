@@ -2,7 +2,7 @@ import type { SimScope } from "./ci-sim-scope.ts";
 import { command, digest, manualAttestation, sha, sourceRoot, study, studyApi, studyId } from "./publication-verification.ts";
 import type { GitHubRead } from "./publication-status.ts";
 import { actionsAppId, checkWorkflowId, checkWorkflowPath, codexAppId, codexReceiptPrefix, codexSummaryMarker, codexUserId,
-  linuxCheck, mergeStateQuery, pullConnectionQuery } from "./publication-github-metadata.mjs";
+  linuxCheck, mergeStateQuery, pullConnectionQuery, stackAutoMergeQuery } from "./publication-github-metadata.mjs";
 const ownerId = 12637;
 
 export type Query = (query: string, variables: object) => unknown;
@@ -57,6 +57,17 @@ export function readMergeState(query: Query, id: string) {
     throw new Error("Unverified GitHub pull request node or merge policy state");
   }
   return data.node;
+}
+
+export function hasStackAutoMergeRequest(query: Query, id: string) {
+  const data = query(stackAutoMergeQuery, { id }) as { node?: { id: string; autoMergeRequest?: { enabledAt?: unknown } | null } };
+  if (data?.node?.id !== id) throw new Error("Unverified GitHub stack-aware auto-merge pull request");
+  const request = data.node.autoMergeRequest;
+  if (request === null) return false;
+  if (typeof request?.enabledAt !== "string" || !Number.isFinite(Date.parse(request.enabledAt))) {
+    throw new Error("Unverified GitHub stack-aware auto-merge state");
+  }
+  return true;
 }
 
 function readConnection<T>(query: Query, id: string, name: Parameters<typeof pullConnectionQuery>[0]) {

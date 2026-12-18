@@ -280,6 +280,40 @@ test("publication:collapse rejects holds at any position, merge operations, hand
   assert.equal(git(f.target, "rev-parse", `refs/heads/${f.pulls[0].head.ref}`), heads[0]);
 });
 
+test("publication:collapse blocks a covering stack auto-merge request before writes and rechecks before closure", t => {
+  const f = publicationFixture(t);
+  prepareTwo(f);
+  const [root, top] = f.pulls;
+  const heads = f.pulls.map(pr => pr.head.sha);
+  const writes = f.writes.length;
+  let covering = true;
+  const options: Parameters<typeof collapse>[1] = { query(query, variables) {
+    const { id } = variables as { id: string };
+    if (covering && id === root.node_id && query.includes("autoMergeRequest(includeStack: true)")) {
+      return { node: { id, autoMergeRequest: { enabledAt: date(10) } } };
+    }
+    return f.query(query, variables);
+  } };
+  const blocked = new RegExp(`stack-wide GitHub auto-merge request covers #${root.number}`);
+  assert.throws(() => collapse(f, options), blocked);
+  assert.equal(f.writes.length, writes);
+  assert.equal(git(f.target, "branch", "--list", "*-collapsed"), "");
+  assert.deepEqual(f.pulls.map(pr => pr.state), ["open", "open"]);
+  assertOriginalRefs(f, heads);
+
+  covering = false;
+  f.afterWrite(endpoint => { if (endpoint === `${api}/issues/${top.number}/comments`) covering = true; });
+  assert.throws(() => collapse(f, options), blocked);
+  assert.deepEqual(f.writes.slice(writes).map(({ endpoint }) => endpoint), [`${api}/pulls`, `${api}/issues/${top.number}/comments`]);
+  assert.deepEqual(f.pulls.map(pr => pr.state), ["open", "open", "open"]);
+  assertOriginalRefs(f, heads);
+
+  covering = false;
+  assert.equal(collapse(f, options).outcome, "open");
+  assert.deepEqual(f.pulls.map(pr => pr.state), ["closed", "closed", "open"]);
+  assertOriginalRefs(f, heads);
+});
+
 test("publication:collapse leaves originals intact on uncertain create, resumes partial closures, and stops on drift", t => {
   const f = publicationFixture(t);
   const [, topPin] = prepareTwo(f);

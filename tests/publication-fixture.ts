@@ -246,6 +246,7 @@ fi
     const connection = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
     if (query.includes("timelineItems")) return { node: { id, timelineItems: connection } };
     if (query.includes("reviewThreads")) return { node: { id, reviewThreads: connection } };
+    if (query.includes("autoMergeRequest(includeStack: true)")) return { node: { id, autoMergeRequest: null } };
     return { node: { id, number: pull.number, state: pull.merged ? "MERGED" : pull.state.toUpperCase(), isDraft: pull.draft, merged: pull.merged,
       headRefName: pull.head.ref, headRefOid: pull.head.sha, headRef: { target: { oid: pull.head.sha } },
       baseRefName: pull.base.ref, baseRef: { target: { oid: pull.base.sha } },

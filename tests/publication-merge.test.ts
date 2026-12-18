@@ -35,7 +35,7 @@ const pendingReply = (opts: AsyncMergeOptions) => ({ status: "pending", details:
   uuid, merge_action: opts.merge_action, merge_method: opts.merge_method ?? "default", expected_head_sha: opts.sha,
 } });
 
-function fixture() {
+function fixture(stackAutoMerge: (id: string) => unknown = id => ({ node: { id, autoMergeRequest: null } })) {
   const root = makePull(24, ref("main", base), head, selected);
   const follower = makePull(21, root.head, upperHead, upperPin, "2026-12-12T12:00:00Z");
   const pulls = [root];
@@ -131,7 +131,9 @@ function fixture() {
   function run(options: PublicationMergeOptions = {}) {
     return mergePublication({ read, clock: () => new Date(now), log: line => trace.push(line), wait() {},
       query(query, variables) {
-        assert.equal((variables as { id: string }).id, root.node_id);
+        const { id } = variables as { id: string };
+        assert.equal(id, root.node_id);
+        if (query.includes("autoMergeRequest(includeStack: true)")) return stackAutoMerge(id);
         const connection = (nodes: unknown[]) => ({ nodes, pageInfo: { hasNextPage: false, endCursor: null } });
         const fields = query.includes("timelineItems") ? { timelineItems: connection(rewrites) } :
           query.includes("reviewThreads") ? { reviewThreads: connection(threads) } : state;
@@ -413,6 +415,40 @@ test("publication:merge rereads holds, candidate, reviews and topology before su
   f.onRead(endpoint => { if (endpoint === f.reviews && ++reads === 2) f.replies.set(f.reviews, [[]]); });
   assert.match(f.run().message, /manual and private checks/);
   assert.deepEqual(f.writes, []);
+});
+
+test("publication:merge blocks a covering stack auto-merge request initially and on the final recheck", () => {
+  for (const late of [false, true]) {
+    let covering = !late;
+    const f = fixture(id => ({ node: { id, autoMergeRequest: covering ? { enabledAt: eligible } : null } }));
+    f.native();
+    let reviews = 0;
+    if (late) f.onRead(endpoint => { if (endpoint === f.reviews && ++reviews === 2) covering = true; });
+    const events: string[] = [];
+    const result = f.run({ writer: { requireRecovery: () => events.push("retain"), confirmSettled: () => events.push("settled") } });
+    assert.equal(result.outcome, "blocked");
+    assert.equal(result.preparation, "defer");
+    assert.match(result.message, /#24: .*stack-wide GitHub auto-merge request covers this PR/);
+    assert.equal(f.verifyCalls.length, late ? 1 : 0);
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(events, ["retain"]);
+  }
+});
+
+test("publication:merge fails closed on unverified stack-aware auto-merge metadata", () => {
+  for (const response of [
+    (id: string) => ({ node: { id } }),
+    () => ({ node: { id: "PR_wrong", autoMergeRequest: null } }),
+    (id: string) => ({ node: { id, autoMergeRequest: { enabledAt: "unknown" } } }),
+  ]) {
+    const f = fixture(response);
+    f.native();
+    const result = f.run();
+    assert.equal(result.outcome, "blocked");
+    assert.equal(result.preparation, "defer");
+    assert.match(result.message, /Unverified GitHub stack-aware auto-merge/);
+    assert.deepEqual(f.writes, []);
+  }
 });
 
 test("publication:merge honors a squash queue without asking GitHub to bypass rules", () => {
