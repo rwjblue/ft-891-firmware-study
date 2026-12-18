@@ -3189,6 +3189,149 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
   assert.deepEqual(readVs(mixedVs).modIds, [wide.id]);
   assert.equal(readVs(mixedVs).custom, true);
 
+  // Custom .patch.json requiring pinned GRID_PROVIDERS (e.g. lifecycle-bus + badge-bus)
+  // auto-resolves those providers (and transitive display-bus) when catalog dependencies
+  // like key-bus are selected, without needing unrelated mods (swr-hold / s-meter-hold)
+  // or altering buildInfo.modIds / build codes.
+  const keyBusDoc = JSON.parse(fs.readFileSync(path.join(__dirname, "patches/key-bus.patch.json")));
+  const menuFavDoc = JSON.parse(fs.readFileSync(path.join(__dirname, "patches/menu-favorites.patch.json")));
+  const swrHoldDoc = JSON.parse(fs.readFileSync(path.join(__dirname, "patches/swr-hold.patch.json")));
+  const customWithProviders = {
+    id: "voice-memory-repeat",
+    requires: ["key-bus", "lifecycle-bus", "badge-bus"],
+    targets: { main: { regions: [{ offset: 10, hex: "42" }] } },
+  };
+  const keyBusModIds = canonicalOrderPatchIds(["key-bus", "menu-favorites"], { includeNonSimulatable: true });
+  const keyBusBuild = encode({ date, modIds: keyBusModIds, custom: true, commit: "b3c4" });
+  const keyBusOpts = {
+    distributionSnapshot,
+    buildVersion: { ...keyBusBuild, commit: "b3c4", templateBytes },
+    relayBytes,
+  };
+  const customProvRes = await prepareFlashingImages(
+    stock,
+    [keyBusDoc, menuFavDoc, customWithProviders],
+    keyBusOpts
+  );
+  // menu-favorites pulls display-bus; custom pulls lifecycle-bus + badge-bus (deduping display-bus).
+  assert.deepEqual(customProvRes.boards.main.appliedPatches, [
+    "display-bus",
+    "lifecycle-bus",
+    "badge-bus",
+    "key-bus",
+    "menu-favorites",
+    "voice-memory-repeat",
+    "build-version",
+    "panel-relay",
+  ]);
+  assert.equal(customProvRes.boards.main.bytes[10], 0x42);
+  const badgeBusDoc = JSON.parse(fs.readFileSync(path.join(__dirname, "patches/badge-bus.patch.json")));
+  for (const { offset, hex } of badgeBusDoc.targets.main.regions) {
+    const start = Number(offset);
+    assert.equal(
+      Buffer.from(customProvRes.boards.main.bytes.subarray(start, start + hex.length / 2)).toString("hex"),
+      hex
+    );
+  }
+  const customProvReport = readVs(customProvRes.boards.main.embeddedBuildVersion.vsReply);
+  assert.equal(customProvReport.code, keyBusBuild.code);
+  assert.deepEqual(customProvReport.modIds, keyBusModIds);
+  assert.equal(customProvReport.custom, true);
+
+  // Duplicate provider resolution: both catalog (swr-hold) and custom require badge-bus,
+  // including underscore/whitespace variant, must deduplicate cleanly.
+  const dupModIds = canonicalOrderPatchIds(["key-bus", "menu-favorites", "swr-hold"], { includeNonSimulatable: true });
+  const dupBuild = encode({ date, modIds: dupModIds, custom: true });
+  const customDupProv = {
+    ...customWithProviders,
+    requires: ["key-bus", " badge_bus ", "badge-bus", "lifecycle_bus"],
+  };
+  const dupRes = await prepareFlashingImages(
+    stock,
+    [keyBusDoc, menuFavDoc, swrHoldDoc, customDupProv],
+    { distributionSnapshot, buildVersion: { ...dupBuild, templateBytes }, relayBytes }
+  );
+  assert.deepEqual(dupRes.boards.main.appliedPatches, [
+    "display-bus",
+    "badge-bus",
+    "swr-meter",
+    "lifecycle-bus",
+    "key-bus",
+    "menu-favorites",
+    "swr-hold",
+    "voice-memory-repeat",
+    "build-version",
+    "panel-relay",
+  ]);
+  assert.equal(new Set(dupRes.boards.main.appliedPatches).size, dupRes.boards.main.appliedPatches.length);
+
+  // Custom attempting to impersonate any GRID_PROVIDERS ID is still rejected.
+  for (const spoof of [
+    { id: "badge-bus" },
+    { id: " Badge_Bus " },
+    { name: "LIFECYCLE-BUS" },
+    { id: "display-bus" },
+    { id: "swr-replay" },
+  ]) {
+    await assert.rejects(
+      prepareFlashingImages(stock, [{ ...custom, ...spoof }], options),
+      /reserved/
+    );
+  }
+
+  // Custom requiring an unselected catalog mod (key-bus / voltmeter), a provider whose
+  // catalog dependency (key-bus via function-pages) is unselected, or an unknown ID
+  // must fail validation cleanly without altering buildInfo.modIds / build codes.
+  const snapshotBefore = structuredClone(buildVersion);
+  await assert.rejects(
+    prepareFlashingImages(stock, [customWithProviders], options),
+    /voice-memory-repeat: requires missing patch "key-bus"/
+  );
+  await assert.rejects(
+    prepareFlashingImages(stock, [{ ...custom, requires: ["voltmeter"] }], options),
+    /local: requires missing patch "voltmeter"/
+  );
+  await assert.rejects(
+    prepareFlashingImages(stock, [{ ...custom, requires: ["function-pages"] }], options),
+    /function-pages: requires missing patch "key-bus"/
+  );
+  await assert.rejects(
+    prepareFlashingImages(stock, [{ ...custom, requires: ["nonexistent-provider"] }], options),
+    /local: requires missing patch "nonexistent-provider"/
+  );
+  await assert.rejects(
+    prepareFlashingImages(
+      stock,
+      [keyBusDoc, menuFavDoc, { ...customWithProviders, conflicts: ["display-bus"] }],
+      keyBusOpts
+    ),
+    /conflicts with patch "display-bus"/
+  );
+  assert.deepEqual(buildVersion.modIds, snapshotBefore.modIds);
+  assert.equal(buildVersion.code, snapshotBefore.code);
+  assert.equal(buildVersion.extendedCode, snapshotBefore.extendedCode);
+  assert.equal(buildVersion.custom, snapshotBefore.custom);
+
+  // Custom MAIN patch requiring PANEL provider swr-replay patches PANEL and surfaces in flashing plan.
+  const customNeedPanelProv = {
+    id: "custom-sweep",
+    requires: ["swr-replay"],
+    targets: { main: { regions: [{ offset: 12, hex: "55" }] } },
+  };
+  const panelProvPrep = await prepareFlashingImages(
+    { ...stock, stockPanel: syntheticPanel },
+    [customNeedPanelProv],
+    options
+  );
+  assert.deepEqual(panelProvPrep.boards.panel.appliedPatches, ["swr-replay"]);
+  assert.equal(panelProvPrep.boards.panel.modified, true);
+  const panelProvPlan = computeFlashingPlan({
+    customPatches: [{ name: "custom-sweep.patch.json", doc: customNeedPanelProv }],
+    prepared: panelProvPrep,
+  });
+  assert.deepEqual(panelProvPlan.requiredBoards, ["main", "panel"]);
+  assert.match(panelProvPlan.steps.find(s => s.board === "panel").reason, /swr-replay/);
+
   // Direct spliceBuildVersionSlots smoke test
   const modEnc = encodeBuildCode({ date: "2026-12-11", modIds: ["data-wide-default"], commit: "a7f2" });
   const buf = new Uint8Array(FLASH_SIZE).fill(0xff);

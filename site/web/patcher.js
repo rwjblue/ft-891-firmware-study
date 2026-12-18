@@ -576,10 +576,11 @@ export async function prepareFlashingImages(
   const checkedBuild = selected.length && (buildVersion || distributionSnapshot)
     ? verifiedFirmwareBuildCode(buildVersion, selected, distributionSnapshot) : null;
 
-  // Include only pinned dependencies of catalog selections. Custom files
-  // cannot impersonate providers or turn a dependency into a build-code choice.
-  const catalog = selected.slice(0, checkedBuild?.modIds.length ?? 0);
-  const shared = await sharedProvidersFor(catalog);
+  // Resolve pinned internal shared providers (GRID_PROVIDERS) for catalog
+  // selections and uploaded custom patches alike. Custom files still cannot
+  // impersonate providers, bypass SHA-256 pinning, or turn an unselected
+  // catalog mod into a hidden selection or build-code change.
+  const shared = await sharedProvidersFor(selected);
   const validatedPatches = validatePatchStackMetadata([...shared, ...selected]);
   const patchIdsFor = board => validatedPatches
     .filter(p => patchTargetsBoard(p, board))
