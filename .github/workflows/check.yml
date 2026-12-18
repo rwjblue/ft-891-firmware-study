@@ -178,6 +178,29 @@ jobs:
             --pattern "FT-891_Firmware_Update_2022_12.zip" \
             --output "$RUNNER_TEMP/ft891-stock.zip"
 
+      - name: Sparse-checkout pinned rwjblue/891flash patches into RUNNER_TEMP
+        env:
+          MISE_AUTO_INSTALL: "false"
+        run: |
+          patches_ref=$(node --input-type=module -e 'import { FLASH_891_PATCHES_REF } from "./site/web/catalog.js"; process.stdout.write(FLASH_891_PATCHES_REF);')
+          if [[ ! "$patches_ref" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid FLASH_891_PATCHES_REF: $patches_ref" >&2
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/891flash"
+          git init -q "$RUNNER_TEMP/891flash"
+          git -C "$RUNNER_TEMP/891flash" remote add origin https://github.com/rwjblue/891flash.git
+          git -C "$RUNNER_TEMP/891flash" sparse-checkout init --cone
+          git -C "$RUNNER_TEMP/891flash" sparse-checkout set patches
+          git -C "$RUNNER_TEMP/891flash" fetch -q --depth=1 --filter=blob:none origin "$patches_ref"
+          git -C "$RUNNER_TEMP/891flash" checkout -q --detach FETCH_HEAD
+          actual_ref=$(git -C "$RUNNER_TEMP/891flash" rev-parse HEAD)
+          if [ "$actual_ref" != "$patches_ref" ]; then
+            echo "891flash checkout mismatch: got $actual_ref, expected $patches_ref" >&2
+            exit 1
+          fi
+          echo "Checked out rwjblue/891flash/patches at $actual_ref"
+
       - name: Verify stock archive SHA-256 and run DSP execution group ${{ matrix.group }}
         env:
           DSP_GROUP: ${{ matrix.group }}
@@ -211,7 +234,7 @@ jobs:
 
       - name: Clean up stock firmware files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/ft891-stock.zip" "$RUNNER_TEMP/decoded"
+        run: rm -rf "$RUNNER_TEMP/ft891-stock.zip" "$RUNNER_TEMP/decoded" "$RUNNER_TEMP/891flash"
 
   sim-acceptance-native:
     name: Sim Acceptance Native & WASM (ubuntu-latest)
@@ -244,6 +267,29 @@ jobs:
             --repo rwjblue/ft-891-private-fixtures \
             --pattern "FT-891_Firmware_Update_2022_12.zip" \
             --output "$RUNNER_TEMP/ft891-stock.zip"
+
+      - name: Sparse-checkout pinned rwjblue/891flash patches into RUNNER_TEMP
+        env:
+          MISE_AUTO_INSTALL: "false"
+        run: |
+          patches_ref=$(node --input-type=module -e 'import { FLASH_891_PATCHES_REF } from "./site/web/catalog.js"; process.stdout.write(FLASH_891_PATCHES_REF);')
+          if [[ ! "$patches_ref" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Invalid FLASH_891_PATCHES_REF: $patches_ref" >&2
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/891flash"
+          git init -q "$RUNNER_TEMP/891flash"
+          git -C "$RUNNER_TEMP/891flash" remote add origin https://github.com/rwjblue/891flash.git
+          git -C "$RUNNER_TEMP/891flash" sparse-checkout init --cone
+          git -C "$RUNNER_TEMP/891flash" sparse-checkout set patches
+          git -C "$RUNNER_TEMP/891flash" fetch -q --depth=1 --filter=blob:none origin "$patches_ref"
+          git -C "$RUNNER_TEMP/891flash" checkout -q --detach FETCH_HEAD
+          actual_ref=$(git -C "$RUNNER_TEMP/891flash" rev-parse HEAD)
+          if [ "$actual_ref" != "$patches_ref" ]; then
+            echo "891flash checkout mismatch: got $actual_ref, expected $patches_ref" >&2
+            exit 1
+          fi
+          echo "Checked out rwjblue/891flash/patches at $actual_ref"
 
       - name: Verify stock archive SHA-256 and run native + WASM simulator acceptance checks
         id: verify
@@ -278,6 +324,7 @@ jobs:
 
           temp = Path(os.environ["RUNNER_TEMP"])
           zip_path = str(temp / "ft891-stock.zip")
+          community_patches = str(temp / "891flash" / "patches")
           decoded = temp / "decoded"
           main_bin = str(decoded / "AH065_M_V0110.bin")
           panel_bin = str(decoded / "AH065_P_V0101.bin")
@@ -320,22 +367,28 @@ jobs:
                       "--patch", "site/web/patches/lifecycle-bus.patch.json",
                       "--patch", "site/web/patches/function-pages.patch.json",
                       "--patch", "site/web/patches/display-bus.patch.json",
+                      "--patch", "site/web/patches/tx-bus.patch.json",
                       "--patch", "site/web/patches/menu-favorites.patch.json",
                       "--patch", "site/web/patches/softkey-pages.patch.json",
                       "--patch", "site/web/patches/shift-multi.patch.json",
                       "--patch", "site/web/patches/profiles.patch.json",
                       "--patch", "site/web/patches/dual-tx-meter.patch.json",
                       "--patch", "site/web/patches/band-filters.patch.json",
+                      "--patch", "site/web/patches/data-wide-default.patch.json",
+                      "--patch", "site/web/patches/quick-tune.patch.json",
+                      "--patch", "site/web/patches/mode-select.patch.json",
+                      "--patch", "site/web/patches/dynamic-power.patch.json",
                       "--script", "sim/script/examples/bundled_stack_smoke.sim.toml",
                   ],
               ),
+              ("verify_relay_build", ["node", "sim/tests/verify_relay_build.mjs", zip_path, community_patches]),
+              ("verify_recommended_wasm", ["node", "sim/tests/verify_recommended_wasm.mjs", zip_path, community_patches]),
               ("verify_panel_bridge", ["python", "-m", "sim.tests.verify_panel_bridge", str(decoded)]),
               ("verify_mode_selection", ["python", "-m", "sim.tests.verify_mode_selection", str(decoded)]),
               ("verify_ssb_bfo_cat", ["python", "-m", "sim.tests.verify_ssb_bfo_cat", str(decoded)]),
               ("verify_qmb_fram", ["python", "-m", "sim.tests.verify_qmb_fram", str(decoded)]),
               ("verify_swr_samples", ["python", "-m", "sim.tests.verify_swr_samples", str(decoded)]),
               ("verify_dvs_playback", ["python", "-m", "sim.tests.verify_dvs_playback", str(decoded)]),
-              ("verify_relay_build", ["node", "sim/tests/verify_relay_build.mjs", zip_path]),
               ("study_dsp_check_models", ["mise", "run", "study", "dsp", dsp_dat, "--check-models", main_bin]),
           ]
 
@@ -367,7 +420,7 @@ jobs:
 
       - name: Clean up stock firmware files
         if: always()
-        run: rm -rf "$RUNNER_TEMP/ft891-stock.zip" "$RUNNER_TEMP/decoded"
+        run: rm -rf "$RUNNER_TEMP/ft891-stock.zip" "$RUNNER_TEMP/decoded" "$RUNNER_TEMP/891flash"
 
   sim-acceptance:
     name: Sim Acceptance (ubuntu-latest)

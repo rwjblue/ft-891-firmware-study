@@ -1,5 +1,5 @@
-# Real stock archive and the public JSONs listed in the acceptance job.
-name = "Bundled MODS stack (Shift, favorites, soft keys, Shift MULTI, Profiles, filters, dual meter)"
+# Real stock archive and the Recommended local patch stack listed in the acceptance job.
+name = "Recommended local stack (Shift, favorites, soft keys, Shift MULTI, Profiles, Quick Tune, Mode Select, Dynamic Power, DATA 3 kHz, filters, dual meter)"
 
 [[step]]
 label = "cold boot patched dual-MCU radio"
@@ -479,14 +479,44 @@ against = "power_before"
 rect = [36, 28, 124, 37]
 
 [[step]]
-label = "restore 50 W before testing the separate shifted dial"
+label = "two more detents stay focused in the live power overlay (multi-turn check)"
 action = "turn_multi"
-detents = 1
+detents = -2
 step_ms = 50
 
 [[step]]
 action = "step_ms"
-ms = 180
+ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8dcc
+equals = 47
+
+[[step]]
+action = "assert_panel_ram"
+addr = 0xff29e5
+equals = 0x34 # 4
+
+[[step]]
+action = "assert_panel_ram"
+addr = 0xff29e6
+equals = 0x37 # 7
+
+[[step]]
+label = "restore 50 W before testing the separate shifted dial"
+action = "turn_multi"
+detents = 3
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8dcc
+equals = 50
 
 [[step]]
 action = "key_tap"
@@ -625,9 +655,24 @@ hold_ms = 80
 settle_ms = 200
 
 [[step]]
-label = "the shared grid owns MULTI"
+label = "the shared grid owns MULTI (cursor 0 = QTUNE)"
 action = "assert_main_ram"
 addr = 0xff9050
+equals = 1
+
+[[step]]
+label = "turn MULTI one detent from QTUNE to PROFL"
+action = "turn_multi"
+detents = 1
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff9051
 equals = 1
 
 [[step]]
@@ -661,15 +706,49 @@ addr = 0xff9050
 equals = 1
 
 [[step]]
-label = "hold F to close the grid"
-action = "key_hold"
-key = "F"
-hold_ms = 1300
+label = "turn MULTI one detent from PROFL to PWR (dynamic-power)"
+action = "turn_multi"
+detents = 1
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff9051
+equals = 2
+
+[[step]]
+label = "open MODS -> PWR live TX power overlay for active HF SSB VFO"
+action = "key_tap"
+key = "MULTI"
+hold_ms = 80
 settle_ms = 250
 
 [[step]]
 action = "assert_main_ram"
 addr = 0xff9050
+equals = 0
+
+[[step]]
+action = "assert_panel_ram"
+addr = 0xff2962
+mask = 1
+equals = 1
+
+[[step]]
+label = "dismiss MODS -> PWR overlay cleanly"
+action = "key_tap"
+key = "MULTI"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
+action = "assert_panel_ram"
+addr = 0xff2962
+mask = 1
 equals = 0
 
 [[step]]
