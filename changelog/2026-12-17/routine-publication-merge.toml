@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Add an inactive internal merge policy for independently verified routine publication PRs from the trusted GitHub App, requiring clean exact-head review and Check pull-request CI without changing the manual workflow."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/publishing-mods.md#internal-routine-merge-policy-not-active"]

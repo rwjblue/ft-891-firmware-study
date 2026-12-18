@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
-import { branch, command, digest, sha, sourceRoot, studyApi, type Cut, type PublicationWorkspace } from "./publication-verification.ts";
+import { branch, command, digest, isVerifiedPublicationAppCommit, publicationAppBot as bot, sha, sourceRoot, studyApi,
+  type Cut, type PublicationWorkspace } from "./publication-verification.ts";
 import type { GitHubRead } from "./publication-status.ts";
 import type { PublicationWriteGuard } from "./publication-writer.ts";
 
 const gitApi = `${studyApi}/git`;
-const bot = "ft-891-automation[bot]";
 
 function appApi(method: "GET" | "POST", endpoint: string, fields?: object, paginate = false) {
   const token = process.env.GH_TOKEN;
@@ -30,9 +30,9 @@ export function writePublicationAppGitHub(endpoint: string, fields: object) {
   return appApi("POST", endpoint, fields);
 }
 
-type Identity = { name?: string; email?: string };
-type GitCommit = { sha?: string; tree?: { sha?: string }; parents?: { sha?: string }[]; message?: string;
-  author?: Identity; committer?: Identity; verification?: { verified?: boolean; reason?: string; signature?: string; payload?: string } };
+type GitCommit = Parameters<typeof isVerifiedPublicationAppCommit>[0] & {
+  sha?: string; tree?: { sha?: string }; parents?: { sha?: string }[]; message?: string;
+};
 
 export function stageAppPublicationBranch({ candidate, git, env }: Pick<PublicationWorkspace, "candidate" | "git" | "env">, {
   tree, parent, body, cut, revision, outputs, read, write, writer,
@@ -70,18 +70,14 @@ export function stageAppPublicationBranch({ candidate, git, env }: Pick<Publicat
   if (user?.login !== bot || user.type !== "Bot" || typeof user.id !== "number" || !Number.isSafeInteger(user.id) || user.id <= 0) {
     throw new Error("Could not verify the GitHub App bot account");
   }
-  const botEmail = `${user.id}+${bot}@users.noreply.github.com`;
-  const isBot = (identity?: Identity) => identity?.name === bot && identity.email === botEmail;
+  const botId = user.id;
   function verifyCommit(commit: GitCommit, head: string) {
     if (commit?.sha !== head || commit.tree?.sha !== tree || !Array.isArray(commit.parents) ||
         commit.parents.length !== 1 || commit.parents[0]?.sha !== parent ||
         (commit.message !== body && commit.message !== body.slice(0, -1))) {
       throw new Error("GitHub App commit does not match the expected SHA, tree, parent and message");
     }
-    if (commit.verification?.verified !== true || commit.verification.reason !== "valid" ||
-        typeof commit.verification.signature !== "string" || !commit.verification.signature ||
-        typeof commit.verification.payload !== "string" || !commit.verification.payload || !isBot(commit.author) ||
-        !(isBot(commit.committer) || (commit.committer?.name === "GitHub" && commit.committer.email === "noreply@github.com"))) {
+    if (!isVerifiedPublicationAppCommit(commit, botId)) {
       throw new Error("GitHub did not verify the expected App bot commit");
     }
   }

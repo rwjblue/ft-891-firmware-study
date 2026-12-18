@@ -2,7 +2,8 @@ import { parseArgs } from "node:util";
 import { ciGates, publicationHeadHistory, queryGitHub, readMergeState, reviewBlockers, submitGitHub,
   type AsyncMergeOptions, type MergeState, type Query, type Submit } from "./publication-merge-github.ts";
 import { discoverPublicationStatus, publicationAgeMs, readPublicationGitHub, type GitHubRead, type PendingPublication } from "./publication-status.ts";
-import { branchPin, collapsedBranch, digest, holdLabel, message, patches, sha, study, studyApi, studyId, verifyFrozenPublicationMerge } from "./publication-verification.ts";
+import { branchPin, collapsedBranch, digest, holdLabel, message, patches, publicationAppBot, publicationAppBotId,
+  sha, study, studyApi, studyId, verifyFrozenPublicationMerge } from "./publication-verification.ts";
 import { checkRetiredRefs, readPublicationRefs, retiredRefs } from "./publication-refs.ts";
 import { withPublicationWriter, type PublicationWriteGuard } from "./publication-writer.ts";
 
@@ -11,6 +12,8 @@ interface Pull {
   number: number; node_id: string; state: string; merged: boolean; draft: boolean; created_at: string; html_url: string;
   base: Ref; head: Ref; labels: { name: string }[]; auto_merge: object | null;
   stack?: { number: number; position: number; size: number } | null;
+  user?: { login: string; id: number; type: string };
+  requested_reviewers?: unknown[]; requested_teams?: unknown[];
 }
 interface GitCommit { sha: string; tree: { sha: string }; parents: { sha: string }[] }
 type Outcome = "no-op" | "hold" | "age" | "blocked" | "waiting" | "dry-run" | "pending" | "landed" | "failed" | "unknown";
@@ -29,6 +32,8 @@ export interface PublicationMergeOptions {
   verify?: typeof verifyFrozenPublicationMerge;
   wait?: () => void;
   writer?: PublicationWriteGuard;
+  // Internal opt-in; the CLI and manual collapse never select this policy.
+  policy?: "routine";
   // Only the manual collapse command supplies this exact standalone replacement.
   replacement?: { number: number; head: string; base: string; upstream: string };
 }
@@ -65,17 +70,20 @@ export function publicationAgeGate(createdAt: string, now: Date, held: boolean) 
 }
 
 /** Read-only gates for an independently verified batch. No PR selection or write. */
-export function evaluatePublicationEligibility({ read, query, state, base, candidate, reviewedHeads }: {
+function evaluatePublicationEligibility({ read, query, state, base, candidate, reviewedHeads, routine }: {
   read: GitHubRead; query: Query; state: MergeState; base: string; candidate: string | null; reviewedHeads: readonly string[];
+  routine?: NonNullable<Parameters<typeof ciGates>[4]>;
 }) {
-  if (reviewedHeads[0] !== state.headRefOid || !reviewedHeads.every(sha)) throw new Error("Eligibility needs the verified head and its proven equivalents");
-  const ci = ciGates(read, state, base, candidate);
-  return { ...ci, blockers: [...reviewBlockers(read, query, state, reviewedHeads), ...ci.blockers] };
+  if (reviewedHeads[0] !== state.headRefOid || !reviewedHeads.every(sha) || (routine && reviewedHeads.length !== 1)) {
+    throw new Error("Eligibility needs the verified head and its proven equivalents, or only the current routine head");
+  }
+  const ci = ciGates(read, state, base, candidate, routine);
+  return { ...ci, blockers: [...reviewBlockers(read, query, state, reviewedHeads, routine ? "routine" : undefined), ...ci.blockers] };
 }
 
 export function mergePublication({ dryRun = false, clock = () => new Date(), log = console.log,
   read = readPublicationGitHub, query = queryGitHub, submit = submitGitHub, verify = verifyFrozenPublicationMerge,
-  replacement, writer, wait = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000); },
+  policy, replacement, writer, wait = () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000); },
 }: PublicationMergeOptions = {}): Result {
   let selected: PendingPublication | undefined;
   let overdue = false;
@@ -99,6 +107,10 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     return { published: status.published, pending: status.pending, stack: status.stackNumber, upstream: status.outstanding.to };
   };
   try {
+    if (policy !== undefined && policy !== "routine") throw new Error("Unknown publication merge policy");
+    const routine = policy === "routine";
+    if (routine && replacement) throw new Error("Routine merge cannot use a collapse replacement or an age waiver");
+    if (routine && !dryRun && !writer) throw new Error("Routine merge requires the publication writer claim");
     const initial = observe();
     selected = initial.pending[0];
     if (!selected) return replacement ? report("blocked", "The exact replacement is no longer pending; inspect GitHub.") :
@@ -116,6 +128,7 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     const age = publicationAgeGate(pull.created_at, clock(), root.publicationHold);
     const followers = initial.pending.length > 1 ? ` Successors ${initial.pending.slice(1).map(layer => `#${layer.number}`).join(", ")} wait for this root.` : "";
     const isCollapse = collapsedBranch(pull.head.ref);
+    if (routine && isCollapse) throw new Error("Routine merge does not accept a collapsed batch");
     if (replacement && (!isCollapse || replacement.number !== root.number || replacement.head !== root.headSha || stack !== null || initial.pending.length !== 1)) {
       throw new Error("Age waiver requires the exact standalone collapse replacement");
     }
@@ -156,6 +169,16 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     if (age.outcome === "hold") return report("hold", `Held by ${holdLabel}; not submitted.${followers}`, "continue");
     if (age.outcome === "age" && !replacement) return report("age", `Not old enough; earliest ${age.eligibleAt}.${followers}`, "continue");
     if (pull.draft) return report("blocked", "Mark the frozen publication ready after completing the publishing review.");
+    function requireRoutineRoot(p: Pull) {
+      if (!routine) return;
+      if (p.user?.id !== publicationAppBotId || p.user.login !== publicationAppBot || p.user.type !== "Bot") {
+        throw new Error("Routine merge requires a PR opened by the trusted publication App bot");
+      }
+      if (!Array.isArray(p.requested_reviewers) || !Array.isArray(p.requested_teams) || p.requested_reviewers.length || p.requested_teams.length) {
+        throw new Error("Routine merge requires no outstanding GitHub review requests");
+      }
+    }
+    requireRoutineRoot(pull);
     repo();
     const membership = () => stack === null ? read(`${studyApi}/stacks?pull_request=${root.number}`) :
       read(`${studyApi}/stacks/${stack}`);
@@ -172,6 +195,7 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     const computing = replacement && state.mergeable === "UNKNOWN" && state.potentialMergeCommit === null;
     const candidate = computing ? null : ready(state, pull);
     const heads = publicationHeadHistory(query, pull.node_id, root.headSha, pull.created_at);
+    if (routine && heads.length !== 1) throw new Error("Routine merge refuses rewritten publication heads");
     if (replacement) {
       if (heads.length !== 1) throw new Error("Collapse replacement was rewritten; coordinate recovery");
       const pending = evaluatePublicationEligibility({ read, query, state, base, candidate, reviewedHeads: [root.headSha] });
@@ -182,8 +206,10 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     }
     if (candidate === null) throw new Error("Missing verified merge candidate");
     const verified = verify({ number: root.number, head: root.headSha, createdAt: pull.created_at, base, candidate,
-      predecessor: range.from, selected: range.to, revision, upstream, heads, headRef: pull.head.ref }, { read, log });
+      predecessor: range.from, selected: range.to, revision, upstream, heads, headRef: pull.head.ref, ...(routine && { policy }) }, { read, log });
     if (isCollapse !== !!verified.collapse) throw new Error("Collapse receipt and verified publication branch disagree");
+    const routineCI = routine && verified.routineScope ? { createdAt: pull.created_at, scope: verified.routineScope } : undefined;
+    if (routine && !routineCI) throw new Error("Missing independently verified routine receipt and CI scope");
     const verifyRefs = () => {
       const refs = readPublicationRefs(read);
       if (refs.get(pull.head.ref) !== root.headSha) throw new Error("Frozen root ref changed");
@@ -205,7 +231,7 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     };
     const refsBefore = verifyRefs();
     const gates = (current: MergeState) => evaluatePublicationEligibility({ read, query, state: current,
-      base, candidate, reviewedHeads: isCollapse ? [root.headSha] : verified.reviewedHeads });
+      base, candidate, routine: routineCI, reviewedHeads: routine || isCollapse ? [root.headSha] : verified.reviewedHeads });
     const firstGates = gates(state);
     if (firstGates.blockers.length) {
       const latest = readRoot(read, root, stack);
@@ -217,12 +243,14 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     if (digest(observe()) !== digest(initial)) throw new Error("Publication inputs or stack changed; rerun");
     repo();
     const freshPull = readRoot(read, root, stack);
+    requireRoutineRoot(freshPull);
     const fresh = live(freshPull);
     if (ready(fresh, freshPull) !== candidate || digest(publicationHeadHistory(query, pull.node_id, root.headSha, pull.created_at)) !== digest(heads)) {
       throw new Error("Merge candidate or batch history changed; rerun");
     }
     const lastGates = gates(fresh);
     const finalPull = readRoot(read, root, stack);
+    requireRoutineRoot(finalPull);
     const finalState = live(finalPull);
     requireIdle(finalState, finalPull);
     if (lastGates.blockers.length) return report("blocked", lastGates.blockers.join("\n"), lastGates.policyVerified ? "continue" : "defer");
@@ -231,7 +259,8 @@ export function mergePublication({ dryRun = false, clock = () => new Date(), log
     }
     const finalAge = publicationAgeGate(root.createdAt, clock(), root.publicationHold).outcome;
     if (ready(finalState, finalPull) !== candidate || finalPull.head.ref !== pull.head.ref || finalAge === "hold" ||
-        (!replacement && finalAge !== "eligible") || lastGates.queued !== firstGates.queued ||
+        (!replacement && finalAge !== "eligible") || lastGates.queued !== firstGates.queued || lastGates.routineRun !== firstGates.routineRun ||
+        (routine && publicationHeadHistory(query, pull.node_id, root.headSha, pull.created_at).length !== 1) ||
         finalState.isMergeQueueEnabled !== fresh.isMergeQueueEnabled || finalState.reviewDecision !== fresh.reviewDecision ||
         digest(finalPull.stack ?? null) !== digest(pull.stack ?? null) || digest(membership()) !== initialMembership || verifyRefs() !== refsBefore) {
       throw new Error("GitHub merge or review state changed; rerun");

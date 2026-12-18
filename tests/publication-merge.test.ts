@@ -29,6 +29,7 @@ const makePull = (number: number, parent: ReturnType<typeof ref>, oid: string, p
   created_at, html_url: `https://github.com/${repo}/pull/${number}`, head: ref(`publication/patches-${pin}`, oid), base: parent,
   changed_files: 1, stack: null as { number: number; position: number; size: number } | null,
   labels: [] as { name: string }[], body: "Publication manual verification complete. This PR claims to be green.",
+  user: { id: 12637, login: "rwjblue", type: "User" }, requested_reviewers: [] as object[], requested_teams: [] as object[],
 });
 const pendingReply = (opts: AsyncMergeOptions) => ({ status: "pending", details: {
   uuid, merge_action: opts.merge_action, merge_method: opts.merge_method ?? "default", expected_head_sha: opts.sha,
@@ -50,13 +51,14 @@ function fixture() {
   const threads: { isResolved: boolean }[] = [];
   const rewrites: PushEvent[] = [];
   const checks = ["Check (ubuntu-latest)", "Check (macos-latest)", "Compare static sites (ubuntu-latest)",
-    "Sim Acceptance Scope (ubuntu-latest)", "Sim Acceptance (ubuntu-latest)"].map(name => ({ name, head_sha: head,
-    app: { id: 15368 }, status: "completed", conclusion: "success" }));
+    "Sim Acceptance Scope (ubuntu-latest)", "Sim Acceptance (ubuntu-latest)"].map((name, i) => ({ name, head_sha: head,
+    id: 100 + i, check_suite: { id: 42 }, app: { id: 15368 }, status: "completed", conclusion: "success" }));
   let now = eligible;
   let result: (opts: AsyncMergeOptions) => unknown = pendingReply;
   let onRead: (endpoint: string) => void = () => {};
   let onVerify: () => void = () => {};
   let equivalent = [head];
+  let routineScope: ReturnType<NonNullable<PublicationMergeOptions["verify"]>>["routineScope"];
   function file(oid: string, path: string, text: string) {
     replies.set(`${api}/contents/${path}?ref=${oid}`, { type: "file", encoding: "base64", content: Buffer.from(text).toString("base64") });
   }
@@ -142,7 +144,7 @@ function fixture() {
         assert.equal(input.selected, selected);
         verifyCalls.push(input.heads);
         onVerify();
-        return { tree, reviewedHeads: equivalent };
+        return { tree, reviewedHeads: equivalent, routineScope };
       },
       submit(number, options) {
         writes.push({ number, options });
@@ -163,9 +165,125 @@ function fixture() {
   return { root, follower, pulls, state, read, replies, writes, checks, threads, trace, rewrites, verifyCalls, comments, reviews, async,
     run, native, land, distribution, compare, time: (time: string) => { now = time; }, reply: (fn: typeof result) => { result = fn; },
     onRead: (fn: typeof onRead) => { onRead = fn; }, onVerify: (fn: typeof onVerify) => { onVerify = fn; },
-    equivalent: (heads: string[]) => { equivalent = heads; },
+    equivalent: (heads: string[]) => { equivalent = heads; }, scope: (scope: typeof routineScope) => { routineScope = scope; },
   };
 }
+
+const routinePolicy = { policy: "routine" } as const;
+
+function routineFixture({ runDsp = false, runNative = true } = {}) {
+  const f = fixture();
+  f.root.user = { id: 370475290, login: "ft-891-automation[bot]", type: "Bot" };
+  f.replies.set(f.reviews, [[]]);
+  f.root.body = "Editable copy doesn't verify this batch.";
+  f.scope({ runDsp, runNative, dspTrigger: null, nativeTrigger: "site/web/patches/mod.patch.json" });
+  const pullLookup = `${api}/pulls?state=all&head=${encodeURIComponent(`rwjblue:${f.root.head.ref}`)}&per_page=100`;
+  const runLookup = `${api}/actions/workflows/446408129/runs?event=pull_request&head_sha=${head}&per_page=100`;
+  const jobsLookup = (attempt: number) => `${api}/actions/runs/1000/attempts/${attempt}/jobs?per_page=100`;
+  const association = { number: f.root.number, head: f.root.head, base: f.root.base };
+  const suite = { id: 42, head_sha: head, head_branch: f.root.head.ref, app: { id: 15368 }, status: "completed", conclusion: "success",
+    pull_requests: [] as typeof association[] };
+  const run = { id: 1000, check_suite_id: suite.id, run_attempt: 1, workflow_id: 446408129, path: ".github/workflows/check.yml",
+    event: "pull_request", head_sha: head, head_branch: f.root.head.ref, repository: { id: 1489335830 }, head_repository: { id: 1489335830 },
+    created_at: created, status: "completed", conclusion: "success", pull_requests: [] as typeof association[] };
+  const extra = [...(runDsp ? ["core", "io", "rx", "tx"].map(group => `Sim Acceptance DSP ${group} (ubuntu-latest)`) : []),
+    ...(runNative ? ["Sim Acceptance Native & WASM (ubuntu-latest)"] : [])];
+  for (const name of extra) f.checks.push({ ...f.checks[0], id: 100 + f.checks.length, name });
+  f.replies.set(`${api}/commits/${head}/check-runs?filter=latest&per_page=100`, [{ total_count: f.checks.length, check_runs: f.checks }]);
+  const jobs = f.checks.map(check => ({ name: check.name, head_sha: check.head_sha, run_id: run.id, run_attempt: 1,
+    check_run_url: `https://api.github.com/repos/${repo}/check-runs/${check.id}`, status: "completed", conclusion: "success",
+    steps: check.name === "Check (ubuntu-latest)" ? [{ name: "Check firmware distribution publication", status: "completed", conclusion: "success" }] : [],
+  }));
+  f.replies.set(pullLookup, [[{ number: f.root.number }]]);
+  f.replies.set(runLookup, [{ total_count: 1, workflow_runs: [run] }]);
+  f.replies.set(`${api}/check-suites/${suite.id}`, suite);
+  f.replies.set(jobsLookup(1), [{ total_count: jobs.length, jobs }]);
+  return { ...f, suite, workflow: run, association, jobs, pullLookup, runLookup, jobsLookup,
+    preview: () => f.run({ ...routinePolicy, dryRun: true }) };
+}
+
+test("routine merge uses the same guarded write for only the first open root without an owner comment", () => {
+  const f = routineFixture();
+  f.native();
+  assert.match(f.run({ dryRun: true }).message, /manual and private checks/);
+  assert.equal(f.preview().outcome, "dry-run");
+  assert.match(f.run(routinePolicy).message, /requires the publication writer claim/);
+  assert.deepEqual(f.writes, []);
+  const events: string[] = [];
+  const writer = { requireRecovery: () => events.push("retain"), confirmSettled: () => events.push("settled") };
+  f.reply(f.land);
+  assert.equal(f.run({ ...routinePolicy, writer }).outcome, "landed");
+  assert.deepEqual(events, ["retain", "settled"]);
+  assert.deepEqual(f.writes, [{ number: f.root.number, options: { sha: head, merge_action: "default", merge_method: "squash" } }]);
+});
+
+test("routine merge refuses manual and collapse batches, rewritten heads and stale review", () => {
+  for (const [mutate, reason] of [
+    [(f: ReturnType<typeof routineFixture>) => { f.root.user.id = 12637; }, /opened by the trusted publication App/],
+    [f => f.scope(undefined), /Missing independently verified routine receipt/],
+    [f => { f.root.head.ref += "-collapsed"; }, /does not accept a collapsed batch/],
+    [f => f.rewrites.push({ __typename: "HeadRefForcePushedEvent", createdAt: eligible, beforeCommit: { oid: old }, afterCommit: { oid: head } }), /refuses rewritten/],
+    [f => f.replies.set(f.comments, [[codex(old)]]), /no matching trusted receipt/],
+    [f => f.root.requested_reviewers.push({ login: "reviewer" }), /outstanding GitHub review requests/],
+    [f => f.threads.push({ isResolved: false }), /Resolve all GitHub review threads/],
+  ] as const satisfies readonly (readonly [(f: ReturnType<typeof routineFixture>) => void, RegExp])[]) {
+    const f = routineFixture();
+    mutate(f);
+    assert.match(f.preview().message, reason);
+    assert.deepEqual(f.writes, []);
+  }
+  const f = routineFixture();
+  const replacement = { number: f.root.number, head, base, upstream: selected };
+  assert.match(f.run({ ...routinePolicy, dryRun: true, replacement }).message, /cannot use a collapse replacement or an age waiver/);
+  f.time("2026-12-15T03:44:59.999Z");
+  assert.equal(f.preview().outcome, "age");
+  f.root.labels.push({ name: "publication-hold" });
+  assert.equal(f.preview().outcome, "hold");
+  assert.deepEqual(f.writes, []);
+});
+
+test("routine merge links the exact-head pull_request run, its attempt, suite and jobs", () => {
+  const green = routineFixture({ runDsp: true });
+  green.workflow.pull_requests.push(green.association);
+  green.suite.pull_requests.push(green.association);
+  assert.equal(green.preview().outcome, "dry-run");
+  for (const [mutate, reason] of [
+    [(f: ReturnType<typeof routineFixture>) => { f.workflow.event = "workflow_dispatch"; }, /green Check pull_request run/],
+    [f => { f.workflow.workflow_id++; }, /green Check pull_request run/],
+    [f => { f.workflow.head_sha = old; }, /exact current head/],
+    [f => { f.workflow.created_at = "2026-12-07T03:45:00Z"; }, /exact current head/],
+    [f => f.workflow.pull_requests.push({ ...f.association, number: 25 }), /exact current head/],
+    [f => f.suite.pull_requests.push({ ...f.association, base: f.follower.base }), /GitHub Actions check suite/],
+    [f => f.replies.set(f.runLookup, [{ total_count: 2, workflow_runs: [f.workflow, { ...f.workflow, id: 2000 }] }]), /unambiguous green Check/],
+    [f => f.replies.set(f.pullLookup, [[{ number: 24 }, { number: 25 }]]), /uniquely associate/],
+    [f => { f.checks[0].check_suite.id++; }, /latest Check pull_request attempt/],
+    [f => { f.jobs[0].run_attempt = 0; }, /latest Check pull_request attempt/],
+    [f => { f.jobs[0].steps[0].conclusion = "skipped"; }, /distribution publication step/],
+    [f => { f.jobs.find(job => job.name.includes("Native & WASM"))!.conclusion = "skipped"; }, /green Sim Acceptance Native & WASM/],
+    [f => { f.jobs.find(job => job.name.includes("DSP core"))!.conclusion = "skipped"; }, /green Sim Acceptance DSP core/],
+  ] as const satisfies readonly (readonly [(f: ReturnType<typeof routineFixture>) => void, RegExp])[]) {
+    const f = routineFixture({ runDsp: true });
+    mutate(f);
+    assert.match(f.preview().message, reason);
+    assert.deepEqual(f.writes, []);
+  }
+});
+
+test("routine merge rechecks CI before writing and retains the writer claim on uncertainty", () => {
+  const f = routineFixture();
+  let reads = 0;
+  f.onRead(endpoint => { if (endpoint === f.runLookup && ++reads === 2) f.workflow.status = "in_progress"; });
+  const events: string[] = [];
+  const writer = { requireRecovery: () => events.push("retain"), confirmSettled: () => events.push("settled") };
+  assert.match(f.run({ ...routinePolicy, writer }).message, /green Check pull_request run/);
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(events, []);
+  f.workflow.status = "completed";
+  f.reply(() => { throw new Error("lost response"); });
+  assert.equal(f.run({ ...routinePolicy, writer }).outcome, "unknown");
+  assert.equal(f.writes.length, 1);
+  assert.deepEqual(events, ["retain"]);
+});
 
 test("publication:merge distinguishes no-op, hold and the exact seven-day age boundary", () => {
   const f = fixture();

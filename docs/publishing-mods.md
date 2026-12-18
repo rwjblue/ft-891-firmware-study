@@ -267,8 +267,8 @@ cutoff time and observed patches `main` SHA. Verification recomputes the full
 cutoff using both the recorded observation and current canonical history,
 then replays eligibility against the signed parent. A shorter or inconsistent
 selection cannot be verified; editable PR text is not evidence. Receipts
-without that field keep the existing selection rules. This changes no age,
-hold, CI, review, manual/private verification, recovery or merge requirements.
+without that field keep the existing selection rules. The receipt alone does
+not change any CLI merge requirements or attest to completion of manual checks.
 
 #### Internal GitHub App backend (not active)
 
@@ -371,6 +371,55 @@ failed, or uncertain submission; the command never retries an ambiguous write.
 After a verified squash it reports whether GitHub retargeted the next layer.
 If retargeting is still pending, inspect `mise run publication:status` and do
 not manually retarget or restack it as part of this command.
+
+#### Internal routine merge policy (not active)
+
+A future trusted caller running from canonical study `main` can explicitly
+pass `policy: "routine"` to `mergePublication`. A write must hold the existing
+local lock and pass the remote publication writer guard; `dryRun: true` only
+reads. No CLI flag, environment variable, or workflow selects this policy.
+`publication:merge`, including its nightly preview, still requires the owner
+Comment review. Collapse is manual-only and cannot use this policy or supply
+its age waiver to it.
+
+- Only the first open root on live `main` can qualify, and only when the
+  `ft-891-automation[bot]` account opened the PR and the unchanged original
+  head has the expected GitHub-verified App commit and versioned routine
+  receipt. The command rejects legacy/manual/collapse batches, rewritten
+  heads, and ambiguous or changed evidence. It replays the routine selection
+  against canonical patches history and the signed predecessor, checks that
+  it still qualifies on live study `main`, and independently rebuilds the exact
+  frozen delta and fresh test-merge tree without executing PR code.
+- A verified routine batch can proceed **without** the owner completion
+  comment. This is a separate policy decision, not a claim that an owner
+  reviewed the batch or that manual/private checks were run. The integration
+  declaration alone cannot qualify a change. Held, nonroutine, or ambiguous
+  work stays pending; there is no fallback merge. Use the manual publication
+  process for work that needs guide, simulator, registry, or other manual or
+  private integration. The routine path does not use local private inputs,
+  deploy, approve a hardware test, or post any review or attestation.
+- The root still waits 168 hours from its own PR creation and needs a trusted
+  clean Codex receipt on its exact current head, no outstanding review
+  requests or changes requested, and no unresolved threads. The command also
+  requires the canonical **Check** workflow's `pull_request` run, not a
+  dispatch or identically named check. It ties the latest attempt and linked
+  Actions check suite and jobs to the canonical repository, exact current head
+  SHA and branch, and a run created no earlier than the PR. If GitHub
+  explicitly reports no PR association, the branch must still identify one
+  unique PR; missing or conflicting evidence blocks. All expected jobs must
+  pass, including the Linux distribution check step and the Native & WASM or
+  DSP lanes required by canonical changed-path scope. The aggregate simulator
+  check alone is not proof those lanes ran. This is head-bound CI, not direct
+  proof that Actions tested the current base; fresh reconstruction and the
+  live GitHub test-merge check remain separate requirements.
+- The same branch rules, merge queue, final rechecks, write guard and recovery
+  apply. No bypass, resubmission after an uncertain write, or automatic stack
+  retargeting is added. The caller must be able to read Actions runs/jobs,
+  Checks, PRs/reviews and their GraphQL state, commits/refs, stacks, and branch
+  rules, as well as the canonical public sources. Future scheduler and token
+  work must verify those reads and the existing head-guarded merge, queue and
+  writer-branch permissions under the intended installation token, without
+  granting bypasses. This policy installs or configures nothing.
 
 ### Collapse a frozen publication stack
 

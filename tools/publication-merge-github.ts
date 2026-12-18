@@ -1,4 +1,5 @@
-import { command, digest, manualAttestation, sha, sourceRoot, studyApi } from "./publication-verification.ts";
+import type { SimScope } from "./ci-sim-scope.ts";
+import { command, digest, manualAttestation, sha, sourceRoot, study, studyApi, studyId } from "./publication-verification.ts";
 import type { GitHubRead } from "./publication-status.ts";
 const ownerId = 12637;
 const codexUserId = 199175422;
@@ -114,7 +115,7 @@ function hasManualAttestation(reviews: Review[], heads: readonly string[]) {
     Number.isFinite(Date.parse(review.submitted_at ?? "")) && heads.includes(review.commit_id) && review.body?.trim() === manualAttestation);
 }
 
-export function reviewBlockers(read: GitHubRead, query: Query, state: MergeState, heads: readonly string[]) {
+export function reviewBlockers(read: GitHubRead, query: Query, state: MergeState, heads: readonly string[], policy?: "routine") {
   const { number, id } = state;
   const reviews = list<Review>(read(`${studyApi}/pulls/${number}/reviews?per_page=100`, true));
   const comments = list<IssueComment>(read(`${studyApi}/issues/${number}/comments?per_page=100`, true));
@@ -146,7 +147,7 @@ export function reviewBlockers(read: GitHubRead, query: Query, state: MergeState
     } catch { return false; }
   })();
   if (!clean) blockers.push("Request a clean Codex code review for the verified head (`@codex review`); no matching trusted receipt.");
-  if (!hasManualAttestation(reviews, heads)) {
+  if (policy !== "routine" && !hasManualAttestation(reviews, heads)) {
     blockers.push(`Complete the manual and private checks in Publishing a mod, then submit the owner review as a Comment on the verified head: ${manualAttestation}`);
   }
   return blockers;
@@ -156,13 +157,88 @@ type RequiredCheck = { context: string; app: number | null };
 type Rule = { type: string; parameters?: { merge_method?: string; required_status_checks?: { context: string; integration_id?: number }[] } };
 type Branch = { name: string; commit: { sha: string }; protected: boolean;
   protection?: { required_status_checks?: { contexts: string[]; checks: { context: string; app_id: number }[] } } };
-type Run = { name: string; head_sha: string; status: string; conclusion: string | null; app: { id: number } | null };
+type JobResult = { status: string; conclusion: string | null };
+type Run = JobResult & { id?: number; check_suite?: { id: number }; name: string; head_sha: string; app: { id: number } | null };
 type Status = { context: string; state: string };
-const routineChecks = ["Check (ubuntu-latest)", "Check (macos-latest)", "Compare static sites (ubuntu-latest)",
+const linuxCheck = "Check (ubuntu-latest)";
+const checkWorkflowJobs = [linuxCheck, "Check (macos-latest)", "Compare static sites (ubuntu-latest)",
   "Sim Acceptance Scope (ubuntu-latest)", "Sim Acceptance (ubuntu-latest)"];
 const conditionalJobs = /^Sim Acceptance (?:DSP (?:core|io|rx|tx)|Native & WASM) \(ubuntu-latest\)$/;
+const checkWorkflowId = 446408129;
+const checkWorkflowPath = ".github/workflows/check.yml";
+const positiveId = (id: number) => Number.isSafeInteger(id) && id > 0;
+const green = (result: JobResult) => result.status === "completed" && result.conclusion === "success";
 
-export function ciGates(read: GitHubRead, state: MergeState, base: string, candidate: string | null) {
+type RoutineCI = { createdAt: string; scope: SimScope };
+type Association = { number: number; head: { ref: string; sha: string; repo: { id: number } }; base: Association["head"] };
+type WorkflowRun = JobResult & {
+  id: number; run_attempt: number; workflow_id: number; path: string; event: string; created_at: string;
+  head_sha: string; head_branch: string; repository: { id: number }; head_repository: { id: number };
+  check_suite_id: number; pull_requests: Association[];
+};
+type Suite = JobResult & { id: number; head_sha: string; head_branch: string; app: { id: number }; pull_requests: Association[] };
+type Job = JobResult & { name: string; head_sha: string; run_id: number; run_attempt: number; check_run_url: string;
+  steps: (JobResult & { name: string })[] };
+
+function actionsPages<T>(read: GitHubRead, endpoint: string, key: "workflow_runs" | "jobs") {
+  const pages = read(`${studyApi}/actions/${endpoint}`, true) as ({ total_count: number } & Record<typeof key, T[]>)[];
+  if (!Array.isArray(pages) || !pages.length || !pages.every(page => Array.isArray(page?.[key]))) {
+    throw new Error("Incomplete publication Actions response");
+  }
+  const entries = pages.flatMap(page => page[key]);
+  if (entries.some(entry => !entry) || !pages.every(page => page.total_count === entries.length)) {
+    throw new Error("Incomplete publication Actions pagination");
+  }
+  return entries;
+}
+
+function verifyRoutineCI(read: GitHubRead, state: MergeState, { createdAt, scope }: RoutineCI, checks: Run[]) {
+  const { headRefOid: head, headRefName: branch, number } = state;
+  const pulls = list<{ number: number }>(read(`${studyApi}/pulls?state=all&head=${encodeURIComponent(`rwjblue:${branch}`)}&per_page=100`, true));
+  if (pulls.length !== 1 || pulls[0]?.number !== number) throw new Error("Cannot uniquely associate the routine head branch with this PR");
+  // GitHub can return [] even for a same-repository pull_request run. In that
+  // case the unique PR/ref and canonical repository, exact head and run time
+  // corroborate the event. Nonempty associations must not contradict them.
+  const associated = (prs: Association[]) => Array.isArray(prs) && (prs.length === 0 || (prs.length === 1 &&
+    prs[0]?.number === number && prs[0].head?.ref === branch && prs[0].head.sha === head && prs[0].head.repo?.id === studyId &&
+    prs[0].base?.ref === "main" && sha(prs[0].base.sha) && prs[0].base.repo?.id === studyId));
+  const runs = actionsPages<WorkflowRun>(read,
+    `workflows/${checkWorkflowId}/runs?event=pull_request&head_sha=${head}&per_page=100`, "workflow_runs");
+  const [run] = runs;
+  if (runs.length !== 1 || !positiveId(run.id) || !positiveId(run.run_attempt) || !positiveId(run.check_suite_id) ||
+      run.workflow_id !== checkWorkflowId || run.path !== checkWorkflowPath || run.event !== "pull_request" || run.head_sha !== head ||
+      run.head_branch !== branch || run.repository?.id !== studyId || run.head_repository?.id !== studyId || !associated(run.pull_requests) ||
+      !Number.isFinite(Date.parse(run.created_at)) || Date.parse(run.created_at) < Date.parse(createdAt) || !green(run)) {
+    throw new Error("Routine merge requires an unambiguous green Check pull_request run for the exact current head");
+  }
+  const suite = read(`${studyApi}/check-suites/${run.check_suite_id}`) as Suite;
+  if (suite?.id !== run.check_suite_id || suite.app?.id !== actionsAppId || suite.head_sha !== head || suite.head_branch !== branch ||
+      !associated(suite.pull_requests) || !green(suite)) throw new Error("Cannot verify the routine run's GitHub Actions check suite");
+  const jobs = actionsPages<Job>(read, `runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`, "jobs");
+  const required = [...checkWorkflowJobs];
+  if (scope.runDsp) for (const group of ["core", "io", "rx", "tx"]) required.push(`Sim Acceptance DSP ${group} (ubuntu-latest)`);
+  if (scope.runNative) required.push("Sim Acceptance Native & WASM (ubuntu-latest)");
+  for (const name of required) {
+    const matching = jobs.filter(job => job.name === name);
+    const matchingChecks = checks.filter(check => check.name === name);
+    const [job] = matching;
+    const [check] = matchingChecks;
+    if (matching.length !== 1 || !green(job) || job.head_sha !== head || job.run_id !== run.id || job.run_attempt !== run.run_attempt ||
+        matchingChecks.length !== 1 || !green(check) || check.app?.id !== actionsAppId || check.check_suite?.id !== suite.id ||
+        !check.id || !positiveId(check.id) || job.check_run_url !== `https://api.github.com/repos/${study}/check-runs/${check.id}`) {
+      throw new Error(`Routine merge requires a green ${name} from the latest Check pull_request attempt on the current head`);
+    }
+    if (name === linuxCheck) {
+      const distribution = job.steps?.filter(step => step.name === "Check firmware distribution publication");
+      if (distribution?.length !== 1 || !green(distribution[0])) {
+        throw new Error("Routine merge requires the Linux firmware distribution publication step to pass");
+      }
+    }
+  }
+  return `${run.id}/${run.run_attempt}/${suite.id}`;
+}
+
+export function ciGates(read: GitHubRead, state: MergeState, base: string, candidate: string | null, routine?: RoutineCI) {
   const branch = read(`${studyApi}/branches/main`) as Branch;
   const rules = list<Rule>(read(`${studyApi}/rules/branches/main?per_page=100`, true));
   if (branch.name !== "main" || branch.commit?.sha !== base || typeof branch.protected !== "boolean" ||
@@ -224,9 +300,10 @@ export function ciGates(read: GitHubRead, state: MergeState, base: string, candi
     runs.some(run => run.name === context && (app == null || app === -1 || app === run.app?.id) &&
       run.status === "completed" && run.conclusion === "success") ||
     ((app === null || app === -1) && statuses.some(status => status.context === context && status.state === "success"));
-  for (const name of routineChecks) if (!passed({ context: name, app: actionsAppId }, head)) blockers.push(`Missing green study CI: ${name}.`);
+  for (const name of checkWorkflowJobs) if (!passed({ context: name, app: actionsAppId }, head)) blockers.push(`Missing green study CI: ${name}.`);
   for (const check of new Map(required.map(check => [digest(check), check])).values()) {
     if (!passed(check, applicable)) blockers.push(`Required CI is not green: ${check.context}${check.app && check.app > 0 ? ` (app ${check.app})` : ""}.`);
   }
-  return { blockers: [...new Set(blockers)], queued: queue.length > 0, canWait, policyVerified };
+  const routineRun = routine && verifyRoutineCI(read, state, routine, head.runs);
+  return { blockers: [...new Set(blockers)], queued: queue.length > 0, canWait, policyVerified, routineRun };
 }

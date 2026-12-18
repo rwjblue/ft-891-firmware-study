@@ -131,6 +131,44 @@ test("routine receipts reject replayed predecessors, forged cutoffs and a signed
   assert.throws(() => f.run({ dryRun: true }), /invalid frozen pin or receipt/);
 });
 
+test("routine merge independently verifies App provenance, the routine receipt and the exact test-merge delta", t => {
+  const f = publicationFixture(t);
+  const selected = routineBump(f.source, "1.1.0", "bb", date(5));
+  assert.equal(prepare(f).outcome, "prepared");
+  const pr = f.pulls[0];
+  const original = pr.head.sha;
+  const tree = git(f.target, "rev-parse", `${original}^{tree}`);
+  const body = git(f.target, "show", "-s", "--format=%B", original);
+  const app = { name: "ft-891-automation[bot]", email: "370475290+ft-891-automation[bot]@users.noreply.github.com" };
+  const verify = ({ head = original, author = app, candidateTree = tree, base = f.main } = {}) => {
+    const candidate = git(f.target, "commit-tree", candidateTree, "-p", base, "-p", head, "-m", "GitHub test merge");
+    git(f.target, "update-ref", `refs/heads/${pr.head.ref}`, head);
+    git(f.target, "update-ref", `refs/pull/${pr.number}/merge`, candidate);
+    const read: typeof f.read = (endpoint, paginate) => {
+      const response = f.read(endpoint, paginate);
+      if (endpoint !== `${api}/git/commits/${head}`) return response;
+      const signed = response as { verification: { verified: boolean; reason: string } };
+      return { ...signed, author, committer: { name: "GitHub", email: "noreply@github.com" },
+        verification: { ...signed.verification, signature: "fixture-signature", payload: "fixture-payload" } };
+    };
+    return f.compilerEnvironment(() => verifyFrozenPublicationMerge({ number: pr.number, head, createdAt: pr.created_at,
+      base, candidate, predecessor: f.pin, selected, revision: 2, upstream: selected, heads: [head], policy: "routine" }, {
+      studyRemote: f.target, patchesRemote: f.source, read, log: line => f.logs.push(line),
+    }));
+  };
+  assert.deepEqual(verify(), { tree, reviewedHeads: [original], routineScope: {
+    runDsp: true, runNative: true, dspTrigger: "data/firmware-distributions/2.json", nativeTrigger: "data/firmware-distributions/2.json",
+  } });
+  assert.throws(() => verify({ author: { ...app, email: "fixture@example.invalid" } }), /original, GitHub-verified publication App commit/);
+  const sign = (text: string) => f.sign(f.target, tree, f.main, `${text}\n`, process.env);
+  assert.throws(() => verify({ head: sign(body.replace(/\nPublication routine: .+$/, "")) }), /with a routine receipt/);
+  assert.throws(() => verify({ head: sign(body.replace(`"predecessor":"${f.pin}"`, `"predecessor":"${selected}"`)) }), /upstream pin cannot be verified|Invalid signed routine receipt/);
+  assert.throws(() => verify({ candidateTree: git(f.target, "rev-parse", `${f.main}^{tree}`) }), /candidate changes the frozen layer's diff/);
+  git(f.target, "rm", "data/mods/atas-tune.toml");
+  const base = commit(f.target, "Remove enrollment guide from current main", date(9));
+  assert.throws(() => verify({ base }), /eligibility no longer holds on live study main/);
+});
+
 function commitWithBlocker(f: Fixture, day: number) {
   write(f.source, "README.md", "Not patch-local.\n");
   return commit(f.source, "Integration needs manual work", date(day));

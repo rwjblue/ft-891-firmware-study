@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { classifySimScope } from "./ci-sim-scope.ts";
 import type { PublicationCandidate } from "./publication-candidate.ts";
 import { readPublicationNoteDelta, renderPublicationCopy } from "./publication-copy.ts";
 import { assessRoutineIntegrations, type RoutinePredecessor } from "./publication-integration.ts";
@@ -20,6 +21,21 @@ const sha40 = /^[0-9a-f]{40}$/;
 export const sha = (value: unknown): value is string => typeof value === "string" && sha40.test(value);
 export const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 export const studyId = 1489335830;
+export const publicationAppBot = "ft-891-automation[bot]";
+export const publicationAppBotId = 370475290;
+type Identity = { name?: string; email?: string };
+type CommitSignature = { verified?: boolean; reason?: string; signature?: string; payload?: string };
+
+export function isVerifiedPublicationAppCommit(commit: {
+  author?: Identity; committer?: Identity; verification?: CommitSignature;
+}, botId: number) {
+  const botEmail = `${botId}+${publicationAppBot}@users.noreply.github.com`;
+  const isBot = (identity?: Identity) => identity?.name === publicationAppBot && identity.email === botEmail;
+  const v = commit.verification;
+  return v?.verified === true && v.reason === "valid" && typeof v.signature === "string" && !!v.signature &&
+    typeof v.payload === "string" && !!v.payload && isBot(commit.author) &&
+    (isBot(commit.committer) || (commit.committer?.name === "GitHub" && commit.committer.email === "noreply@github.com"));
+}
 export const branch = (pin: string, collapsed = false) => branchPrefix + pin + (collapsed ? "-collapsed" : "");
 export const branchPin = (ref: string) => /^publication\/patches-([0-9a-f]{40})(?:-collapsed)?$/.exec(ref)?.[1];
 export const collapsedBranch = (ref: string) => branchPin(ref) !== undefined && ref.endsWith("-collapsed");
@@ -192,10 +208,13 @@ export function withPublicationWorkspace<T>(
       return { batch, tree: git(candidate, "write-tree") };
     };
     const signature = (head: string) => {
-      const data = read(`${studyApi}/git/commits/${head}`) as { sha: string; verification?: { verified: boolean; reason: string } };
+      const data = read(`${studyApi}/git/commits/${head}`) as {
+        sha: string; verification?: CommitSignature; author?: Identity; committer?: Identity;
+      };
       if (data?.sha !== head || data.verification?.verified !== true || data.verification.reason !== "valid") {
         throw new Error(`GitHub has not verified the publication signature at ${head}`);
       }
+      return data;
     };
     const copy = (predecessor: string, cut: Cut, batch: PublicationCandidate, createdAt: Date) => {
       const snapshot = batch.snapshot!;
@@ -236,7 +255,7 @@ export interface PublicationWorkspace {
   firstParentIndex: Map<string, number>;
   descendant: (before: string, after: string) => boolean;
   stage: (base: string, predecessor: string, cut: Cut) => Staged;
-  signature: (head: string) => void;
+  signature: (head: string) => { sha: string; verification?: CommitSignature; author?: Identity; committer?: Identity };
   copy: (predecessor: string, cut: Cut, batch: PublicationCandidate, createdAt: Date) => Copy;
   commitText: (rendered: Copy, cut: Cut) => string;
   selects: (cut: Cut, predecessor: RoutinePredecessor) => boolean;
@@ -246,6 +265,7 @@ export interface PublicationWorkspace {
 export type FrozenMergeInput = {
   number: number; head: string; createdAt: string; base: string; candidate: string;
   predecessor: string; selected: string; revision: number; upstream: string; heads: string[]; headRef?: string;
+  policy?: "routine";
 };
 
 export function verifyFrozenPublicationMerge(input: FrozenMergeInput,
@@ -269,15 +289,23 @@ export function verifyFrozenPublicationMerge(input: FrozenMergeInput,
         digest(parents(input.candidate)) !== digest([input.base, input.head])) {
       throw new Error("Expected a single frozen commit and a fresh GitHub merge candidate with live main and that head as parents");
     }
-    signature(input.head);
+    const signed = signature(input.head);
     const text = body(input.head);
     const cut = parseReceipt(text, input.selected, headRef);
+    const routine = input.policy === "routine";
+    if (routine && (!cut.routine || input.heads.length !== 1 || !isVerifiedPublicationAppCommit(signed, publicationAppBotId))) {
+      throw new Error("Routine merge requires the original, GitHub-verified publication App commit with a routine receipt");
+    }
     const created = Date.parse(input.createdAt);
     // The signed parent binds the enrollment used at selection time. Rebuild
     // on live main below, just as with a legacy receipt.
     if (Date.parse(cut.cutoff) > created || !workspace.selects(cut, { sha: parent, pin: input.predecessor, revision: input.revision - 1 }) ||
         !workspace.firstParentIndex.has(input.predecessor) || !workspace.descendant(input.predecessor, cut.selected)) {
       throw new Error("Frozen cutoff and upstream pin cannot be verified");
+    }
+    if (routine && parent !== input.base &&
+        !workspace.selects(cut, { sha: input.base, pin: input.predecessor, revision: input.revision - 1 })) {
+      throw new Error("Frozen routine eligibility no longer holds on live study main");
     }
     const patch = diff(parent, input.head);
     if (input.heads[0] !== input.head || !patch || patch !== diff(input.base, input.candidate)) {
@@ -301,7 +329,9 @@ export function verifyFrozenPublicationMerge(input: FrozenMergeInput,
         text !== workspace.commitText(workspace.copy(input.predecessor, cut, staged.batch, new Date(created)), cut).trimEnd()) {
       throw new Error("Frozen publication does not reproduce the verified merge tree on current main");
     }
+    const paths = routine ? inStudy("diff-tree", "-r", "--no-commit-id", "--name-only", "--no-renames", "-z", input.base,
+      input.candidate, "--").split("\0").filter(Boolean) : [];
     return { tree: staged.tree!, reviewedHeads: !cut.collapse && tree(parent) === tree(input.base) ? input.heads : [input.head],
-      ...(cut.collapse && { collapse: cut.collapse }) };
+      ...(cut.collapse && { collapse: cut.collapse }), ...(routine && { routineScope: classifySimScope(paths) }) };
   });
 }
