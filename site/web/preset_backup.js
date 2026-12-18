@@ -9,10 +9,12 @@ import { actions, destinations, keyOf, offered } from "./preset_model.js";
 const menus = actions.filter(action => action.type === "menu");
 const functions = new Map(actions.filter(action => action.type === "function")
   .map(action => [registry.stock.functions[action.id], action]));
-const tagged = code => code >= 0xc0 ? functions.get(code - 0xc0) : menus[code];
 const mods = new Map([
-  [0xa0, "page:MODS"], [0xa1, "tool:QTUNE"], [0xa2, "tool:SWEEP"], [0xa3, "tool:PROFL"], [0xa4, "tool:PLOT"],
+  [0xa0, "page:MODS"], [0xa1, "tool:QTUNE"], [0xa2, "tool:SWEEP"], [0xa3, "tool:PROFL"], [0xa4, "tool:PLOT"], [0xa5, "tool:PWR"],
 ]);
+const modAction = code => actions.find(item => keyOf(item) === mods.get(code));
+const tagged = code => code >= 0xc0 ? functions.get(code - 0xc0) : code === 0xa5 ? modAction(code) : menus[code];
+const backupAllowed = (bank, action) => offered(bank, action) || ((bank === "favorites" || bank === "multi") && keyOf(action) === "tool:PWR");
 const blank = record => record.every(byte => byte === 0) || record.every(byte => byte === 0xff);
 const keys = bank => destinations.filter(key => key.bank === bank);
 
@@ -31,12 +33,22 @@ export async function inspectBackup(bytes) {
   }
 
   // The owner validates each entire record, not just the requested slot.
-  for (const [bank, offset, magic] of [["favorites", 0x5800, 0x46], ["multi", 0x5804, 0x4d]]) {
+  // Shift MULTI 0.5 writes magic 'S' (0x53); legacy 'M' (0x4d) + 0x84 migrates to tool:PWR.
+  for (const [bank, offset, magics] of [["favorites", 0x5800, [0x46]], ["multi", 0x5804, [0x53, 0x4d]]]) {
     const group = keys(bank);
     const label = group[0].group;
-    if (!marked(label, bytes.subarray(offset, offset + 1 + group.length), magic)) continue;
-    const values = group.map(key => tagged(bytes[offset + 1 + key.bit]));
-    if (values.every(action => action && offered(bank, action))) {
+    const record = bytes.subarray(offset, offset + 1 + group.length);
+    if (!magics.includes(record[0])) {
+      notes.push(`${label} omitted: ${blank(record) ? "no saved record" : "damaged or unsupported record"}.`);
+      continue;
+    }
+    const legacyMulti = bank === "multi" && record[0] === 0x4d;
+    const values = group.map(key => {
+      const code = bytes[offset + 1 + key.bit];
+      if (legacyMulti && key.slot === "SHIFT" && code === 0x84) return modAction(0xa5);
+      return tagged(code);
+    });
+    if (values.every(action => action && backupAllowed(bank, action))) {
       group.forEach((key, i) => add(key, values[i], label));
     } else notes.push(`${label} omitted: invalid or prohibited shortcut in the set.`);
   }

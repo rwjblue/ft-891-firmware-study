@@ -651,6 +651,8 @@ const providerCases = [
   [["quick-tune", "swr-sweep"], [...gridProviders, "tx-bus", "display-bus", ...sweepProviders]],
   [["menu-favorites", "profiles", "quick-tune", "swr-sweep"],
     ["display-bus", ...gridProviders, "tx-bus", ...sweepProviders]],
+  [["dynamic-power"], gridProviders],
+  [["voice-memory-repeat"], ["lifecycle-bus", "display-bus", "badge-bus"]],
 ];
 
 async function testCatalogAndBundledPatches() {
@@ -709,7 +711,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 23);
+  assert.equal(localPatches.length, 25);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -761,7 +763,7 @@ async function testCatalogAndBundledPatches() {
   for (const preset of DISTRIBUTION_PRESETS) assert.ok(!preset.patchIds.includes("waitdefer"));
   const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
   assert.ok(proven.patchIds.every((id) => PATCH_CATALOG.find((p) => p.id === id).status === "bench"));
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 13);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 14);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "bench");
   assert.equal(band.statusLabel, "Radio tested");
@@ -996,7 +998,7 @@ function testControlsMetaAndKeyboard() {
 
   const multiPatched = getControlInfo("multi", rec);
   assert.equal(multiPatched.shiftSublabel, "RF PWR");
-  assert.match(multiPatched.patched, /HF SSB power 16-01.*Plain MULTI stays stock.*MLT:.*\[F\]\+turn saves immediately/);
+  assert.match(multiPatched.patched, /Dynamic TX Power across 16-01\.\.16-06.*Plain MULTI stays stock.*MLT:.*\[F\]\+turn saves immediately/);
 
   const qmbPatched = getControlInfo("qmb", rec);
   assert.equal(qmbPatched.shiftSublabel, "");
@@ -1006,7 +1008,7 @@ function testControlsMetaAndKeyboard() {
   assert.equal(clarPatched.shiftSublabel, "PAGE");
   assert.match(clarPatched.patched, /P1\/P2.*current page.*PG2\/PG1/);
   assert.equal(getControlInfo("a", rec).shiftSublabel, "KEY");
-  assert.equal(getControlInfo("b", rec).shiftSublabel, "PWR");
+  assert.equal(getControlInfo("b", rec).shiftSublabel, "HSP");
   assert.equal(getControlInfo("c", rec).shiftSublabel, "BFO");
   for (const id of ["a", "b", "c"]) {
     assert.match(getControlInfo(id, rec).patched, /release F.*Turn MULTI to adjust and save/);
@@ -1580,6 +1582,8 @@ function testBuildVersionSpecAndDecoder() {
     "swr-hold": 20,
     "s-meter-hold": 21,
     "cat-atas-tune": 22,
+    "voice-memory-repeat": 23,
+    "dynamic-power": 24,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -2323,13 +2327,19 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   for (const [id, version] of Object.entries({
-    "cat-atas-tune": "0.1.0", "menu-favorites": "1.9.1", "softkey-pages": "2.0.0",
-    "shift-multi": "0.4.0", "mode-select": "0.2.0", "swr-hold": "0.1.1",
-    "swr-sweep": "0.4.1", profiles: "0.3.1",
+    "cat-atas-tune": "0.1.0", "dynamic-power": "0.1.0", "voice-memory-repeat": "0.1.0",
+    "menu-favorites": "1.10.0", "softkey-pages": "2.1.0", "shift-multi": "0.5.0",
+    "mode-select": "0.2.0", "swr-hold": "0.1.1", "swr-sweep": "0.4.1", profiles: "0.3.1",
   })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
+  assert.equal(patchEvidence("softkey-pages", "2.0").status, "cpu");
   assert.equal(patchEvidence("softkey-pages", "1.0").status, "bench");
   assert.equal(patchEvidence("softkey-pages", "1.3").status, "cpu");
+  assert.equal(patchEvidence("menu-favorites", "1.9").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.7").status, "cpu");
+  assert.equal(patchEvidence("shift-multi", "0.4").status, "cpu");
+  assert.equal(patchEvidence("function-pages", "0.6").status, "cpu");
+  assert.equal(patchEvidence("modekeys", "1.1").status, "bench");
+  assert.equal(patchEvidence("scope", "1.2").status, "untested");
   assert.equal(patchEvidence("menu-favorites", "1.2").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.1").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.0").status, "bench");
@@ -2405,7 +2415,7 @@ async function testFlashUiGateAndHelpers() {
   }
   const sheet = formatCheatSheetText(["key-bus", "menu-favorites", "softkey-pages", "shift-multi"]).replace(/\s+/g, " ");
   assert.match(sheet, /P1.*P2.*PG2\/PG1/);
-  assert.match(sheet, /MLT:.*16-01 HF SSB PWR/);
+  assert.match(sheet, /MLT:.*Dynamic TX Power.*MLT:HF SSB PWR/);
   assert.match(sheet, /CW SPEED/);
   assert.match(sheet, /MULTI offers SHIFT/);
   assert.match(sheet, /BIND MODS: A B C.*PROFL is grid-only/);
@@ -2576,8 +2586,8 @@ async function testFlashUiGateAndHelpers() {
   const badPreset = parseFlashPageQuery("?preset=unknown_preset");
   assert.ok(badPreset.queryError.length > 0);
 
-  // Unknown catalog bit (bit 23 -> 0CB-080000) must surface queryError instead of silently falling back to stock
-  const unknownBitQuery = parseFlashPageQuery("?code=0CB-080000");
+  // Unknown catalog bit (bit 25 -> 0CB-100000) must surface queryError instead of silently falling back to stock
+  const unknownBitQuery = parseFlashPageQuery("?code=0CB-100000");
   assert.ok(unknownBitQuery.queryError.length > 0);
   assert.match(unknownBitQuery.queryError, /unrecognized mod bit/i);
 
@@ -3922,7 +3932,7 @@ function testModsRecommendation() {
   const expected = [
     "voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
-    "data-wide-default", "quick-tune", "mode-select",
+    "data-wide-default", "quick-tune", "mode-select", "dynamic-power",
   ];
   assert.deepEqual(RECOMMENDED_PATCH_IDS, expected);
   assert.deepEqual(MODS_RECOMMENDED_IDS, RECOMMENDED_PATCH_IDS);
@@ -4016,7 +4026,7 @@ function testModsRecommendation() {
   assert.deepEqual(parseModsPageQuery(simQuery).selectedIds, new Set(withSweep));
   assert.deepEqual(resolveSelectionFromQuery(simQuery).patchIds, new Set(withSweep));
   assert.deepEqual(parseFlashPageQuery(simQuery).selectedIds, new Set(withSweep));
-  assert.deepEqual(buildOperatorCheatSheet(withSweep).modIds, withSweep);
+  assert.deepEqual(buildOperatorCheatSheet(withSweep).modIds, canonicalOrderPatchIds(withSweep));
   assert.deepEqual(summarizeSelectedBoards(expected), ["MAIN", "PANEL"]);
   const presetRec = parseModsPageQuery("?preset=recommended");
   assert.deepEqual(presetRec.selectedIds, new Set(expected));
@@ -4268,7 +4278,7 @@ function testModsPackBuilderAndPreviews() {
   assert.match(favoritePdf, /FK01C,00;/);
   assert.equal(favorite.patched.banner, "HF SSB PWR");
   assert.equal(favorite.patched.subLine, "50W");
-  assert.match(MOD_PREVIEW_SPECS["shift-multi"].caption, /16-01 HF SSB Power/);
+  assert.match(MOD_PREVIEW_SPECS["shift-multi"].caption, /Dynamic TX Power/);
   assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.pageBadge, "P1");
   assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.softKeys[0], "HFP");
   assert.match(formatCheatSheetText(["softkey-pages"]).replace(/\s+/g, " "), /SSB A\?A=OK.*F-LIST/);

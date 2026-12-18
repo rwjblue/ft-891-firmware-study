@@ -51,6 +51,7 @@ const dynamic = {
   "tool:SWEEP": "One SWR sweep (can transmit when used)",
   "tool:PROFL": "Operating profiles",
   "tool:PLOT": "Manual SWR plot",
+  "tool:PWR": "Dynamic TX power (active TX band & mode)",
 };
 
 export const keyOf = action => `${action.type}:${action.id}`;
@@ -162,7 +163,7 @@ export function panelStep({ bank, slot, group }, binding, hybrid = false) {
   const { type, id, label } = action;
   if (!offered(bank, action, hybrid)) {
     const title = type === "menu" ? `${id} · ${label}` : label;
-    if ((bank === "pages" || (hybrid && bank === "modes")) && (type === "page" || (type === "tool" && (id === "QTUNE" || id === "SWEEP")))) {
+    if ((bank === "pages" || (hybrid && bank === "modes")) && (type === "page" || (type === "tool" && (id === "QTUNE" || id === "SWEEP" || id === "PWR")))) {
       const letter = slot.at(-1);
       const select = bank === "pages" ? `Check for ${slot.slice(0, 2)} on receive (F + CLAR to switch).`
         : `Switch to ${group} on Page 1 (F + CLAR if on P2).`;
@@ -170,6 +171,12 @@ export function panelStep({ bank, slot, group }, binding, hybrid = false) {
         ? `Tap F to open MODS, tap CLAR to target the grid, then hold ${letter} alone.`
         : `Tap F to open MODS, highlight ${id}, then hold ${letter} alone.`;
       return `${title}. Outside the stock picker for this key; check support on your build. ${select} ${bind}`;
+    }
+    if (bank === "favorites" && type === "tool" && id === "PWR") {
+      return `${title}. Outside the stock picker for this key; check support on your build. Tap F to open MODS, highlight PWR, then hold F and tap ${slot} within 1 second until the beep.`;
+    }
+    if (bank === "multi" && slot === "SHIFT" && type === "tool" && id === "PWR") {
+      return `${title}. Outside the stock picker for this key; check support on your build. Tap F to open MODS, highlight PWR, then hold F and promptly push MULTI until the beep.`;
     }
     return `${title}. Outside the stock picker for this key. Check support on your build.`;
   }

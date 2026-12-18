@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Shift MULTI shortcut (shift-multi).
 
 [preview]
-caption = "Hold [F] + turn MULTI to adjust 16-01 HF SSB Power (default), CW SPEED, WIDTH, or any editable Menu row (01-01..16-23) while leaving plain MULTI completely stock."
+caption = "Hold [F] + turn MULTI to adjust Dynamic TX Power (default, resolving active TX band/mode 16-01..16-06), CW SPEED, WIDTH, or any editable Menu row (01-01..16-23) while leaving plain MULTI completely stock."
 
 [preview.stock]
 topLeft = "USB  VFO-A"
@@ -44,7 +44,7 @@ controls = [
 
 [[guide.use]]
 keys = "Hold [F] + turn MULTI"
-text = "Check the MLT: preview label (defaults to 16-01 HF SSB PWR), then turn MULTI while holding [F]. Each click saves immediately."
+text = "Check the MLT: preview label (defaults to Dynamic TX Power, showing the active TX band/mode such as MLT:HF SSB PWR or MLT:50M PWR), then turn MULTI while holding [F]. Each click saves immediately."
 
 [[guide.use]]
 keys = "Plain MULTI"
@@ -55,8 +55,8 @@ keys = "From F-LIST (e.g. CW SPEED)"
 text = "Tap [F] to the grid (such as CW SETTING → SPEED). Short-push MULTI to activate it if needed, then tap [F] once to dismiss the value bar so the cursor is back on the grid cell."
 
 [[guide.setup]]
-keys = "From Menu (e.g. 16-03 HF PWR)"
-text = "Hold [F] (~2 s) to open Menu and scroll to any editable row (01-01 through 16-23) in browse mode."
+keys = "From Menu or MODS → PWR"
+text = "Hold [F] (~2 s) to open Menu and scroll to any editable row (01-01 through 16-23) in browse mode, or tap [F] to MODS and highlight PWR for band/mode-aware TX power."
 
 [[guide.setup]]
 keys = "Hold [F] + push MULTI"
@@ -64,4 +64,4 @@ text = "Saves the highlighted item to [F] + turn MULTI and returns to the operat
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "With Menu Favorites 1.9, MULTI offers SHIFT on any key layout. Changing the binding does not adjust the setting."
+text = "With Menu Favorites 1.10, MULTI offers SHIFT on any key layout (including TOOL:PWR). Changing the binding does not adjust the setting."

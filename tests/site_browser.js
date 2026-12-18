@@ -367,7 +367,7 @@
     const previous = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
       "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default"];
     const recommended = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
-      "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select"];
+      "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select", "dynamic-power"];
     const saved = `?mods=${encodeURIComponent(previous.join(","))}`;
     const normalized = `?mods=${encodeURIComponent(previous.filter(id => id !== "key-bus").join(","))}`;
     await open(`mods.html${saved}`);
@@ -463,10 +463,11 @@
     // A fresh Flash visit defaults to the canonical Recommended firmware (with key-bus automatic).
     const named = ["voltmeter", "modekeys", "ifshift_preserve"];
     const recVisibleFlash = recommended.filter(id => id !== "key-bus");
-    const previousFlash = recVisibleFlash.filter(id => id !== "mode-select");
+    const dist5Flash = recVisibleFlash.filter(id => id !== "dynamic-power");
+    const previousFlash = dist5Flash.filter(id => id !== "mode-select");
     for (const [query, ids] of [
       ["", recVisibleFlash], ["?preset=franco-proven", named],
-      ["?code=0CF-00HZW7", recVisibleFlash],
+      ["?code=0CF-00HZW7", dist5Flash],
       ["?code=0CF-001ZW7", previousFlash],
       ["?code=0CF-009ZW7", [...previousFlash, "swr-sweep"]],
       ["?code=0CC-00001K", ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]],

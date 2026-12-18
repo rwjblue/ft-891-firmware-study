@@ -1,6 +1,13 @@
 {
-  "revision": "fb092942d76a5a899b2f7d1986802759510d4e0c",
+  "revision": "275c3e5ba9ed53307b1936731cde289623945228",
   "actions": [
+    {
+      "path": "patches/dynamic-power/patch.toml",
+      "type": "tool",
+      "id": "PWR",
+      "label": "PWR",
+      "assignable": true
+    },
     {
       "path": "patches/function-pages/patch.toml",
       "type": "page",

@@ -13,6 +13,7 @@ const UPSTREAM_TESTED = [
     status: "issue",
     note: "Quick stepping worked, but a two-second BAND hold stepped up on release instead of opening MODE SELECT (#73).",
   },
+  { id: "modekeys", version: "1.1", status: "bench" },
   { id: "modekeys", version: "1.0", status: "bench" },
   { id: "ifshift_preserve", version: "3.1", status: "bench" },
   {
@@ -22,11 +23,16 @@ const UPSTREAM_TESTED = [
     note: "Menu 14-01 options confirmed on radio; Quick Dial tuning step behavior pending.",
   },
   { id: "waitdefer", version: "1.3", status: "cpu" },
+  { id: "scope", version: "1.2", status: "untested" },
   { id: "scope", version: "1.1", status: "untested" },
 ];
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "function-pages", version: "0.6", status: "cpu" },
+  { id: "menu-favorites", version: "1.9", status: "cpu" },
+  { id: "shift-multi", version: "0.4", status: "cpu" },
+  { id: "softkey-pages", version: "2.0", status: "cpu" },
   { id: "function-pages", version: "0.5", status: "cpu" },
   { id: "idle-multi", version: "0.3", status: "cpu" },
   { id: "menu-favorites", version: "1.7", status: "cpu" },
@@ -72,18 +78,19 @@ const LOCAL_TESTED = [
   { id: "data-wide-default", version: "0.1", status: "cpu" },
   { id: "display-bus", version: "0.2", status: "cpu" },
   { id: "dual-tx-meter", version: "1.0", status: "bench" },
-  { id: "function-pages", version: "0.6", status: "cpu" },
+  { id: "dynamic-power", version: "0.1", status: "cpu" },
+  { id: "function-pages", version: "0.7", status: "cpu" },
   { id: "key-bus", version: "1.1", status: "cpu" },
   { id: "lifecycle-bus", version: "0.1", status: "cpu" },
-  { id: "menu-favorites", version: "1.9", status: "cpu" },
+  { id: "menu-favorites", version: "1.10", status: "cpu" },
   { id: "mode-select", version: "0.2", status: "cpu" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "0.3", status: "cpu" },
   { id: "quick-tune", version: "2.3", status: "cpu" },
   { id: "s-meter-hold", version: "0.1", status: "cpu" },
   { id: "scratch-bus", version: "0.1", status: "cpu" },
-  { id: "shift-multi", version: "0.4", status: "cpu" },
-  { id: "softkey-pages", version: "2.0", status: "cpu" },
+  { id: "shift-multi", version: "0.5", status: "cpu" },
+  { id: "softkey-pages", version: "2.1", status: "cpu" },
   { id: "swr-hold", version: "0.1", status: "cpu" },
   {
     id: "swr-meter",
@@ -99,6 +106,12 @@ const LOCAL_TESTED = [
   },
   { id: "swr-sweep", version: "0.4", status: "cpu" },
   { id: "tx-bus", version: "0.4", status: "cpu" },
+  {
+    id: "voice-memory-repeat",
+    version: "0.1",
+    status: "cpu",
+    note: "Simulator-verified end-to-end (including multi-cycle DVS 0xC7 EOF/empty-slot RadioSim acceptance); requires physical dummy-load bench qualification before on-air use.",
+  },
 ];
 // local-evidence:end
 

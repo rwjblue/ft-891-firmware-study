@@ -12,13 +12,13 @@ import { patchEvidence } from "./patch_evidence.js";
 import { sha256Hex } from "./sha256.js";
 
 // Upstream 891flash community patch pin — synced one-way from rwjblue/ft-891-patches/data/891flash.toml.
-export const FLASH_891_PATCHES_REF = "977e5398ef8e97736430d80d1122eb4036328c5a";
+export const FLASH_891_PATCHES_REF = "e0cc5c8e1636eb0aa4453fdbc99e3900e5b0dc6e";
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches`;
 export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_PATCHES_REF}`;
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "977e5398ef8e97736430d80d1122eb4036328c5a";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/967e252d96a0a0040f6e74b0156662c04ce94417";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/275c3e5ba9ed53307b1936731cde289623945228";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -137,7 +137,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "modekeys",
     bitIndex: 4,
-    version: "1.0",
+    version: "1.1",
     addedDate: "2026-11-29",
     name: "Per-Mode Soft Keys",
     shortName: "Per-Mode Soft Keys",
@@ -154,12 +154,12 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · 4 mode sets saved across power-off",
     summary: "Switches the three soft keys automatically when you change modes.",
     stock: "The same [A], [B] and [C] assignments apply to every mode.",
-    solution: "SSB, CW, DATA/RTTY and FM/AM each get their own set of assignments. With Menu Favorites, CAT FK v1 can change functions without switching modes (simulator tested only).",
+    solution: "SSB, CW, DATA/RTTY and FM/AM each get their own set of assignments (v1.1 saves in-mode edits immediately across power-off). With Menu Favorites, CAT FK v1 can change functions without switching modes (simulator tested only).",
     gesture: "Change modes (SSB ↔ CW ↔ DATA) and assign [A]/[B]/[C] normally for each mode.",
     source: {
       type: "remote",
       url: `${FLASH_891_RAW_BASE}/ft891_modekeys.patch.json`,
-      sha256: "9022dd356db94a89a3f5262aec332da8c115b346105c98ff1df569bb739f426a",
+      sha256: "fa23f0e3a45d2681364d66c55d0798fa97335902ee4e25903c06a01f23970cb4",
     },
   },
   {
@@ -194,7 +194,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "scope",
     bitIndex: 6,
-    version: "1.1",
+    version: "1.2",
     addedDate: "2026-12-08",
     name: "Live ±24 kHz Panadapter (DSP-FFT)",
     shortName: "DSP-FFT Panadapter",
@@ -217,7 +217,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "remote",
       url: `${FLASH_891_RAW_BASE}/ft891_scope.patch.json`,
-      sha256: "d3cf30e08302a36b897b13a05209b2b19b15077a1ac0302317909ff47fcec816",
+      sha256: "e7e349ca2c31bcf911fa98c873068c64407b298a3e7d7ac35f7329d4005289d3",
     },
   },
 
@@ -254,7 +254,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "menu-favorites",
     bitIndex: 8,
-    version: "1.9.1",
+    version: "1.10.0",
     addedDate: "2026-12-10",
     name: "3 Programmable Menu Favorites",
     shortName: "Menu Favorites",
@@ -270,20 +270,20 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves 3 custom slots across power-off",
     summary: "Choose a Menu item or supported F-LIST action for each of [F]+[A], [F]+[B] and [F]+[C].",
     stock: "Changing power, keyer type, or BFO means diving into the numbered menu.",
-    solution: "Instant overlay editing for Keyer Type (04-01), SSB BFO (11-07), and all six TX power settings (16-01 to 16-06). Other menu items jump straight to the highlighted row. On idle receive, CAT FK v1 can read and rebind favorites, plain keys, Hybrid Soft Keys (15 slots), community modekeys, or Shift MULTI without running them. Simulator tested only.",
-    gesture: "Hold [F] + tap [A]/[B]/[C] to use; hold [A]/[B]/[C] in Menu browse or [F]+[A]/[B]/[C] in F-LIST to rebind.",
+    solution: "Instant overlay editing for Keyer Type (04-01), SSB BFO (11-07), all six TX power settings (16-01 to 16-06, with 16-01 previewing HSP), and Dynamic TX Power (TOOL:PWR). Recalled adjustable F-LIST functions keep MULTI focused across repeated turns. On idle receive, CAT FK v1 can read and rebind favorites, plain keys, Hybrid Soft Keys (15 slots), community modekeys (1.0/1.1), or Shift MULTI without running them. Simulator tested only.",
+    gesture: "Hold [F] + tap [A]/[B]/[C] to use; hold [A]/[B]/[C] in Menu browse or [F]+[A]/[B]/[C] in F-LIST or MODS → PWR to rebind.",
     demoId: "shift-preview",
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "f1176e7e175f7ce6dc4dc7260da573bba45f90c09c324f68e443b67bb8a3226f",
+      sha256: "ac468f31fa50e68a5029f7541a81f60e6a23a73d55b106bdb245590d1aa07b9b",
     },
   },
   {
     id: "shift-multi",
     bitIndex: 9,
     aliases: ["idle-multi"],
-    version: "0.4.0",
+    version: "0.5.0",
     addedDate: "2026-12-10",
     name: "Shift MULTI ([F] + turn MULTI)",
     shortName: "Shift MULTI",
@@ -299,13 +299,13 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves Shift MULTI across power-off",
     summary: "Hold [F] and turn MULTI on RX to adjust TX power, CW speed, WIDTH, or any editable Menu item.",
     stock: "Holding [F] while turning MULTI does nothing; plain MULTI adjusts whatever function is focused.",
-    solution: "[F] + turn MULTI defaults to HF SSB Power (16-01) and leaves plain MULTI completely stock. Choose an adjustable F-LIST function or editable Menu row. With Menu Favorites, CAT FK v1 can rebind Shift MULTI without turning it (simulator tested only).",
-    gesture: "Hold [F] + turn MULTI on RX. Rebind with [F] + push MULTI on an adjustable F-LIST function or editable Menu row.",
+    solution: "[F] + turn MULTI defaults to Dynamic TX Power (TOOL:PWR, resolving active TX band/mode 16-01..16-06) and leaves plain MULTI completely stock. Choose MODS → PWR, an adjustable F-LIST function, or any editable Menu row. With Menu Favorites, CAT FK v1 can rebind Shift MULTI without turning it (simulator tested only).",
+    gesture: "Hold [F] + turn MULTI on RX. Rebind with [F] + push MULTI on MODS → PWR, an adjustable F-LIST function, or an editable Menu row.",
     demoId: "multi-power",
     source: {
       type: "local",
       url: "./patches/shift-multi.patch.json",
-      sha256: "58bbc27459962378369c241282d501d989ee811e1a0b4176c1a506cfff6a5024",
+      sha256: "caecf20fe164eed20169bb48ab1539ed402bdf7025b2078823ac907ac6d3c5dc",
     },
   },
   {
@@ -366,7 +366,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "softkey-pages",
     bitIndex: 12,
-    version: "2.0.0",
+    version: "2.1.0",
     addedDate: "2026-12-10",
     name: "Hybrid Per-Mode & Two-Page Soft Keys",
     shortName: "Hybrid Soft Keys",
@@ -389,7 +389,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "ac18f5da3aec192faedbb5b9ac2887428e86f4d9ae73da09cf145ec03271891b",
+      sha256: "910ff5c36be0358fd0b23a343d92d775a4672feaea4be1053882101ea809e2eb",
     },
   },
   {
@@ -643,6 +643,61 @@ export const PATCH_CATALOG = Object.freeze([
       sha256: "05df4ef06ad84daa2c317eef6eb02474df3fba3d8cc920e05b40a2c15d68a5ef",
     },
   },
+  {
+    id: "voice-memory-repeat",
+    bitIndex: 23,
+    version: "0.1.0",
+    addedDate: "2026-12-18",
+    name: "SSB Voice-Memory CQ Repeat",
+    shortName: "Voice CQ Repeat",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/voice-memory-repeat/README.md`,
+    boards: ["Main"],
+    category: "Front-Panel Controls",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional. Transmits automatically. Simulator tested only.",
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "MAIN · 22 bytes of volatile RAM · no saved settings",
+    summary: "Long-hold a CH1–CH5 soft key on SSB simplex (PB on, Menu 04-04 set) to repeat voice CQ up to 5 times.",
+    stock: "Tapping a CH1–CH5 soft key plays the recorded voice memory once with no repeat timer.",
+    solution: "Short press stays one-shot; long hold (~1 s) repeats up to 5 times using Menu 04-04 interval with RP1–RP5 / countdown badge, canceling immediately on any key, knob, PTT, mode, or frequency change.",
+    gesture: "Assign CH1–CH5 to [A]/[B]/[C], turn F-LIST PB on and set Menu 04-04, then long-hold (~1 s) to repeat or tap any control to stop.",
+    source: {
+      type: "local",
+      url: "./patches/voice-memory-repeat.patch.json",
+      sha256: "e2002d81261a4970740c2a623057d47a10c1acf39725c38dfb0e25825885ee50",
+    },
+  },
+  {
+    id: "dynamic-power",
+    bitIndex: 24,
+    version: "0.1.0",
+    addedDate: "2026-12-18",
+    name: "Dynamic TX Power (MODS → PWR)",
+    shortName: "Dynamic TX Power",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/dynamic-power/README.md`,
+    boards: ["Main"],
+    category: "Front-Panel Controls",
+    simulatable: true,
+    inRecommended: true,
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "MAIN · 248 B cave · 0 B RAM/FRAM · zero stock hooks",
+    summary: "One band- and mode-aware TX power shortcut (MODS → PWR) for the active TX VFO’s power setting (16-01–16-06).",
+    stock: "TX power is split across six separate Menu rows (HF/50 MHz × SSB/AM/other), so a fixed shortcut edits the wrong setting when you change bands or modes.",
+    solution: "Resolves the active transmit band and mode at runtime (including cross-band/cross-mode Split) and opens live RX MULTI editing via Menu Favorites or stock Menu browse fallback. Assignable to P1/P2 keys, Shift favorites, and Shift MULTI.",
+    gesture: "Tap [F] → MODS → PWR, or bind PWR to a plain key (hold A/B/C), Shift favorite ([F]+A/B/C), or Shift MULTI ([F]+push MULTI).",
+    source: {
+      type: "local",
+      url: "./patches/dynamic-power.patch.json",
+      sha256: "e2d82df6505c44dab97318224b8df6c0a0a4a7ae00fe07d2c39c693f99ea7d98",
+    },
+  },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
 
 export const PATCH_BY_ID = Object.freeze(
@@ -725,6 +780,7 @@ export const RECOMMENDED_PATCH_IDS = Object.freeze([...expandInternalDependencie
   "data-wide-default",
   "quick-tune",
   "mode-select",
+  "dynamic-power",
 ])]);
 
 export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([...expandInternalDependencies([
@@ -740,6 +796,7 @@ export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([...expandInternalDe
   "data-wide-default",
   "quick-tune",
   "mode-select",
+  "dynamic-power",
 ])]);
 
 // Internal shared plumbing patches (like key-bus) keep their build-code bitIndex
@@ -760,7 +817,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     name: "FT-891 Open Firmware (Recommended)",
     shortLabel: "Recommended",
     badge: "Recommended",
-    description: "The complete everyday upgrade: live voltage, dual TX meters, per-band USB/LSB in MODE SELECT, power shortcuts, per-mode + Page 2 soft keys, per-band filters, profiles, 3 kHz DATA width, and 5 W Quick Tune.",
+    description: "The complete everyday upgrade: live voltage, dual TX meters, per-band USB/LSB in MODE SELECT, dynamic TX power shortcuts, per-mode + Page 2 soft keys, per-band filters, profiles, 3 kHz DATA width, and 5 W Quick Tune.",
     patchIds: [...RECOMMENDED_PATCH_IDS],
   },
   {
@@ -840,7 +897,7 @@ export const FEATURE_CATALOG = Object.freeze([
     extraModIds: ["shift-multi"],
     gesture: "Hold [F] + [A]/[B]/[C] · defaults: Keyer, TX Power, USB/LSB",
     summary: "Assign Menu items or supported F-LIST actions. The defaults are [F]+[A] Keyer Type (04-01), [F]+[B] HF SSB Power (16-01) and [F]+[C] SSB BFO (11-07, USB/LSB/AUTO).",
-    howTo: "To edit a default, hold [F], tap [A], [B] or [C], then release [F] and turn MULTI. Rebind by holding [A]/[B]/[C] in Menu browse, pressing [F]+[A/B/C] in F-LIST, or connecting over USB in the browser Presets editor (presets.html).",
+    howTo: "To edit a default, hold [F], tap [A], [B] or [C], then release [F] and turn MULTI (16-01 previews as HSP). Rebind by holding [A]/[B]/[C] in Menu browse, pressing [F]+[A/B/C] in F-LIST or MODS → PWR, or connecting over USB in the browser Presets editor (presets.html).",
     keywords: [
       "usb", "lsb", "sideband", "bfo", "11-07", "ssb", "voice", "flip", "toggle", "phone", "jacco",
       "power", "watts", "qrp", "tx power", "16-01", "16-03", "rf power", "pota",
@@ -856,7 +913,7 @@ export const FEATURE_CATALOG = Object.freeze([
     modId: "softkey-pages",
     gesture: "Per-mode [A]/[B]/[C] on P1 · universal P2 via [F]+[CLAR]",
     summary: "Keep 15 plain soft-key shortcuts: separate SSB, CW, DATA, and FM/AM sets on Page 1 plus a shared Page 2. Bind F-LIST functions, numbered Menu items, the MODS grid, or eligible tools. A tool key can transmit.",
-    howTo: "Change modes to switch Page 1 automatically, or flip to Page 2 with [F]+[CLAR]. Hold a letter on an F-LIST function or on QTUNE or SWEEP in MODS. Tap CLAR first on MODS to assign the grid instead. In Menu browse, tap a letter, wait at least 0.25 s for the prompt, then tap it again.",
+    howTo: "Change modes to switch Page 1 automatically, or flip to Page 2 with [F]+[CLAR]. Hold a letter on an F-LIST function or on PWR, QTUNE, or SWEEP in MODS. Tap CLAR first on MODS to assign the grid instead. In Menu browse, tap a letter, wait at least 0.25 s for the prompt, then tap it again.",
     keywords: ["soft keys", "softkeys", "a b c", "pages", "p1", "p2", "clar", "per-mode", "hybrid", "ssb", "cw", "data", "fm", "shortcuts", "buttons", "programmable", "menu", "f-list"],
   },
   {
@@ -867,8 +924,19 @@ export const FEATURE_CATALOG = Object.freeze([
     modId: "shift-multi",
     gesture: "Hold [F] + turn MULTI on RX",
     summary: "Turn MULTI while holding [F] to adjust TX power, CW speed, filter WIDTH, or any editable Menu row while leaving plain MULTI stock.",
-    howTo: "Hold [F] and turn MULTI on the RX screen (defaults to HF SSB TX power, 16-01). To rebind, press [F] + push MULTI on an adjustable F-LIST function or editable Menu row.",
+    howTo: "Hold [F] and turn MULTI on the RX screen (defaults to Dynamic TX Power, resolving your active TX band and mode across 16-01–16-06). To rebind, press [F] + push MULTI on MODS → PWR, an adjustable F-LIST function, or any editable Menu row.",
     keywords: ["multi", "knob", "shift multi", "width", "wdh", "cw speed", "wpm", "rf gain", "dnr", "dial", "idle", "power", "watts"],
+  },
+  {
+    id: "dynamic-power",
+    title: "Dynamic TX Power (Active TX Band & Mode)",
+    taskGroup: "Shortcuts & Profiles",
+    tier: "recommended",
+    modId: "dynamic-power",
+    gesture: "Tap [F] → MODS → PWR (or bind to any shortcut)",
+    summary: "Adjust the active transmit VFO’s power register (16-01 through 16-06) automatically across HF/50 MHz and SSB/AM/CW/DATA/FM — including cross-band or cross-mode Split.",
+    howTo: "Tap [F] to MODS and choose PWR to open live RX MULTI editing for the current TX band/mode (or hold [A]/[B]/[C] for P1/P2, [F]+[A/B/C] for Favorites, or [F]+push MULTI for Shift MULTI).",
+    keywords: ["power", "tx power", "dynamic power", "watts", "pwr", "16-01", "16-03", "16-06", "hf", "6m", "50 mhz", "split", "qrp", "pota"],
   },
   {
     id: "operating-profiles",
@@ -970,6 +1038,17 @@ export const FEATURE_CATALOG = Object.freeze([
     summary: "Community alternative to Hybrid Soft Keys: keeps separate F-LIST [A]/[B]/[C] assignments for SSB, CW, DATA/RTTY, and FM/AM (no Page 2 or Menu bindings).",
     howTo: "Click “Add to build” below or choose Per-Mode Only (Community) under Customize (replaces Hybrid Soft Keys).",
     keywords: ["modekeys", "per-mode", "soft keys", "automatic", "ssb", "cw", "data", "fm"],
+  },
+  {
+    id: "voice-memory-repeat",
+    title: "SSB Voice-Memory CQ Repeat",
+    taskGroup: "Shortcuts & Profiles",
+    tier: "optional",
+    modId: "voice-memory-repeat",
+    gesture: "Long-hold CH1–CH5 on [A]/[B]/[C] (~1 s)",
+    summary: "Repeat a recorded SSB voice CQ up to 5 times using F-LIST PB and Menu 04-04 interval, with RP1–RP5 / countdown readout and instant cancel on any control. Simulator tested only; transmits.",
+    howTo: "Assign CH1–CH5 to [A], [B], or [C], turn F-LIST PB on, set Menu 04-04 BEACON INTERVAL, then long-hold (~1 s) on USB/LSB simplex. Short press stays one-shot.",
+    keywords: ["voice", "cq", "repeat", "dvs", "ch1", "ch2", "ch3", "ch4", "ch5", "beacon", "04-04", "ssb", "parrot", "keyer"],
   },
   {
     id: "fc50-wait-defer",
@@ -1411,12 +1490,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "function-pages",
-    version: "0.6.0",
+    version: "0.7.0",
     shortName: "function-pages",
     source: {
       type: "local",
       url: "./patches/function-pages.patch.json",
-      sha256: "5f51b99727aa2476ae707a06b8eae4d2b29c8eb6e1b2444dafcbad17ea4d249a",
+      sha256: "38c633129de4e5269c14beb730f8a83fecf844ff1acb3c6efce151d9e757cbf7",
     },
   },
 ];

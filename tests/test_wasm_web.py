@@ -37,6 +37,8 @@ BUNDLED_PATCHES = (
     "dual-tx-meter.patch.json",
     "band-filters.patch.json",
     "data-wide-default.patch.json",
+    "dynamic-power.patch.json",
+    "voice-memory-repeat.patch.json",
 )
 
 

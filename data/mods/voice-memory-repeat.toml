@@ -1,0 +1,63 @@
+# Operator manual & LCD preview specification for SSB Voice-Memory CQ Repeat (voice-memory-repeat).
+
+[preview]
+caption = "Assign CH1–CH5 to [A]/[B]/[C] (with F-LIST PB on and Menu 04-04 set). Short-press plays once (stock); long-hold (~1 s) on USB/LSB simplex repeats up to 5 times with RP1–RP5 / countdown badge."
+
+[preview.stock]
+topLeft = "USB  VFO-A"
+topRight = "1-SHOT"
+freq = "14.285.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "Manual re-tap needed for each CQ"
+softKeys = ["CH1", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  VFO-A"
+topRight = "RP1 05s"
+topRightAccent = "cyan"
+freq = "14.285.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "Long-hold CH1 · up to 5 repeats"
+subAccent = "cyan"
+softKeys = ["CH1", "SFT", "DNR"]
+softKeyAccent = "cyan"
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Optional · Transmits · Simulator tested"
+group = "Controls & Shortcuts"
+tips = [
+  "Check the frequency first and remain at the controls. Requires physical dummy-load bench qualification before on-air use.",
+  "Caps each session at 5 repeats (6 total plays) with a 25 s per-play watchdog; never arms on boot or restart.",
+  "F-LIST stays 100% stock, and CH1–CH5 bound to Shift favorites ([F]+[A]/[B]/[C]) stay one-shot only.",
+]
+
+[guide.panel]
+lcdZone = "softkeys"
+lcdLabel = "RP1 · TX / 05s"
+caption = "Short-press CH1–CH5 on [A]/[B]/[C] for stock one-shot; long-hold (~1 s) to repeat on USB/LSB simplex."
+controls = [
+  { id = "a", action = "hold", label = "HOLD 1s" },
+]
+
+[[guide.use]]
+keys = "Short-press [A]/[B]/[C] (CH1–CH5)"
+text = "Plays the recorded voice memory once using stock behavior (local speaker review with PB off; single transmit with PB on)."
+
+[[guide.use]]
+keys = "Long-hold [A]/[B]/[C] (~1 s)"
+text = "On idle USB/LSB simplex RX with F-LIST PB on and Menu 04-04 non-zero, beeps and repeats up to 5 times, showing RP1–RP5 / TX and the RX listening countdown (for example, 05s)."
+
+[[guide.use]]
+keys = "Cancel immediately"
+text = "Tap any key (including the arming key or MULTI), turn MULTI or the VFO dial, press PTT, or change frequency, mode, split, or PB. Stops immediately without re-triggering one-shot."
+
+[[guide.setup]]
+keys = "Assign CH1–CH5 to [A]/[B]/[C]"
+text = "Enable Menu 05-11 (REC SETTING) if needed, open F-LIST → MESSAGE, and hold [A], [B], or [C] on CH1–CH5 (works on stock keys, Soft-key pages P1/P2, and modekeys)."
+
+[[guide.setup]]
+keys = "Enable PB & Menu 04-04"
+text = "Turn F-LIST PB on for transmit playback and set Menu 04-04 BEACON INTERVAL to your desired listening gap. Long-hold refuses with an error tone and zero RF if PB or 04-04 is off."

@@ -43,10 +43,10 @@ test("preset_search recognizes menu numbers, bands and panel abbreviations", () 
     ["wpm", "function:SPEED"], ["bki", "function:BREAKIN"], ["T/D", "function:TONEDCS"],
     ["td", "function:TONEDCS"], ["rit", "menu:05-18"], ["noiseblanker", "function:NOISEBLANKER"],
     ["pc keying", "menu:07-12"], ["cat tot", "menu:05-07"], ["bfo", "menu:11-07"],
-    ["pwr", "menu:16-01"], ["mic gain", "menu:16-07"],
+    ["pwr", "tool:PWR"], ["dynamic power", "tool:PWR"], ["tx power", "tool:PWR"], ["mic gain", "menu:16-07"],
   ]) assert.equal(keys(query)[0], first, query);
   assert.deepEqual(keys("mic gain").slice(0, 4), ["menu:16-07", "menu:16-08", "menu:16-09", "menu:16-10"]);
-  assert.deepEqual(keys("pwr").slice(0, 6), ["menu:16-01", "menu:16-02", "menu:16-03", "menu:16-04", "menu:16-05", "menu:16-06"]);
+  assert.deepEqual(keys("pwr").slice(0, 7), ["tool:PWR", "menu:16-01", "menu:16-02", "menu:16-03", "menu:16-04", "menu:16-05", "menu:16-06"]);
   for (const id of ["menu:08-01", "menu:08-09", "menu:08-10", "menu:08-12", "menu:16-14"]) {
     assert(keys("ft8").includes(id), id);
   }

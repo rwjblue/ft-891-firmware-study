@@ -20,7 +20,7 @@ alone. For the file format that can also describe menu values, see
 Read it from the outside in: **where** to put the shortcut (`favorites.B`),
 then **what** it should do (`menu`, `16-03`). On the wire that's
 `FK01W,FAV,B,MENU:1603;`. See [the exchange](configuration-protocol.md)
-for the read, write and verification replies. Menu Favorites 1.7+ (1.9 bundled)
+for the read, write and verification replies. Menu Favorites 1.7+ (1.10 bundled)
 supports this exchange in simulation. No radio connection is needed to try the files.
 
 ## Edit a layout in the browser
@@ -128,15 +128,15 @@ Screenshots with simulated USB: [Recommended layout](presets/grid.webp),
 The stock picker follows these panel choices, not a particular installed build:
 
 - [Favorites and global or community per-mode keys](https://github.com/rwjblue/ft-891-patches/blob/main/patches/menu-favorites/README.md):
-  Favorites take any Menu row or one of 39 functions. Global and community
-  `modekeys` 1.0 A/B/C take all 43 F-LIST functions, not Menu items.
-- [Hybrid Soft-key pages 2.0 (and legacy 1.x)](https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/README.md):
-  each key (all 12 per-mode Page 1 slots and 3 universal Page 2 slots in 2.0,
+  Favorites take any Menu row, one of 39 functions, or `TOOL:PWR` (`0xA5`). Global and community
+  `modekeys` 1.0/1.1 A/B/C take all 43 F-LIST functions, not Menu items.
+- [Hybrid Soft-key pages 2.1 (and legacy 1.x)](https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/README.md):
+  each key (all 12 per-mode Page 1 slots and 3 universal Page 2 slots in 2.x,
   or 6 global page slots in 1.x) can take any Menu row, F-LIST function, or
-  eligible MODS shortcut. Soft-key pages 2.0 conflicts with community
+  eligible MODS shortcut (`MODS`, `PWR`, `QTUNE`, `SWEEP`). Soft-key pages conflicts with community
   `modekeys`; do not install both together.
 - [Shift MULTI](https://github.com/rwjblue/ft-891-patches/blob/main/patches/shift-multi/README.md):
-  F + turn takes one of 17 adjustable functions
+  F + turn takes `TOOL:PWR` (the 0.5 default), one of 17 adjustable functions,
   or an editable Menu row (01-01 through 16-23). Binding doesn't turn the
   dial. A later turn can change and save a setting immediately.
 
@@ -177,12 +177,12 @@ records. For MAIN 01-10, the editor interprets these sources:
   without it. A suspect override omits that slot rather than exposing a hidden
   function. A known tool ID doesn’t prove the tool is present or assignable.
   Quick Tune and SWR Sweep can transmit when used later.
-- [Community per-mode snapshots (`0x5600`)](https://github.com/rwjblue/891flash/blob/977e5398ef8e97736430d80d1122eb4036328c5a/patch-src/modekeys/README.md)
-  can lag panel changes until you leave the mode group. A bad triple omits
+- [Community per-mode snapshots (`0x5600`)](https://github.com/rwjblue/891flash/blob/e0cc5c8e1636eb0aa4453fdbc99e3900e5b0dc6e/patch-src/modekeys/README.md)
+  in 1.0 can lag panel changes until you leave the mode group (1.1 saves in-mode edits immediately). A bad triple omits
   that group. No current mode or installed mod is inferred.
-- [Favorites](https://github.com/rwjblue/ft-891-patches/blob/ea7e5314df7758d93a2ef568225a059e664f3b69/patches/menu-favorites/README.md)
+- [Favorites](https://github.com/rwjblue/ft-891-patches/blob/main/patches/menu-favorites/README.md)
   and [Shift MULTI](https://github.com/rwjblue/ft-891-patches/blob/main/patches/shift-multi/README.md)
-  each need a complete, valid set. Missing or damaged records don’t supply
+  each need a complete, valid set (Shift MULTI 0.5 writes magic `'S'` `0x53`; legacy `'M'` `0x4D` with `16-01` decodes as `TOOL:PWR`). Missing or damaged records don’t supply
   defaults. A damaged value that still names a legal shortcut can’t be detected.
 
 ### Choose a MODS shortcut
@@ -193,7 +193,7 @@ This [read-only check](configuration-protocol.md#discover-a-destination)
 asks about just that key. Choose **MODS** to open the grid or a
 **tool** for a direct shortcut. Only recognized, assignable entries appear. No USB choices doesn’t mean the panel grid
 is empty. In the [web bundle](../data/patches-web.toml), choose Menu Favorites
-1.9, Hybrid Soft-Key Pages 2.0 and at least one grid tool for dynamic choices
+1.10, Hybrid Soft-Key Pages 2.1 and at least one grid tool for dynamic choices
 across all 12 per-mode Page 1 slots and 3 universal Page 2 slots. Profiles appears on the grid but can't be
 assigned directly. [Other layouts and the MULTI dials](configuration-protocol.md)
 use their own choices. Check each connection, not the build code.

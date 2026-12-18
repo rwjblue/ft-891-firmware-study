@@ -1,0 +1,39 @@
+{
+  "id": "dynamic-power",
+  "name": "FT-891 Dynamic TX Power Shortcut (TOOL:PWR)",
+  "version": "0.1.0",
+  "note": "Band- and mode-aware TX power shortcut (MODS -> PWR, TOOL:PWR, code 0xa5). Resolves the active TX VFO's stock power register (16-01..16-06) at runtime and opens live RX power editing via Menu Favorites (FPW1) or stock Menu browse fallback. Requires Function Pages.",
+  "requires": [
+    "function-pages"
+  ],
+  "testing": {
+    "status": "cpu"
+  },
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x49014",
+          "hex": "0004ed00"
+        },
+        {
+          "offset": "0x49e28",
+          "hex": "a501035057522020"
+        },
+        {
+          "offset": "0x4ed00",
+          "hex": "a80046147a020004edf1f8066c2001736c901a0846f65470a8014606790052585470a8074704a808464a554c474601206df45e004024556201006b2100043ffc7a214650573146065e044000401e6aa800ff8cd618886aa800ff8cd76a2800ff2023e8fbc8086aa800ff20235e01e83a01206d76190054707a020004edbc6828471401006d237a6300ffffff6830168047ec18885470f8015470f8846a2000ff23afa004450288036a2000ff23aba00245080a08a00447020a08547080ff2011ffff23fcf8ff201802ff201980ff203404fffba402ff202b40ff201a8fff2023f0ff203190ff203282ff204580ff20240003505752202000"
+        }
+      ]
+    }
+  }
+}

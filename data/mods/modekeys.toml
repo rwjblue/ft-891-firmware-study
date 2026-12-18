@@ -48,4 +48,4 @@ text = "Switch to the mode you want to customize, tap [F] to open F-LIST, highli
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "Use Per-Mode Soft Keys instead of Hybrid Soft-Key Pages if you only want four F-LIST sets without Page 2 or Menu/MODS shortcuts. With Menu Favorites 1.9, MODEKEYS can change a function in any of the four sets without switching modes."
+text = "Use Per-Mode Soft Keys instead of Hybrid Soft-Key Pages if you only want four F-LIST sets without Page 2 or Menu/MODS shortcuts. Version 1.1 saves in-mode soft-key edits immediately across power-off. With Menu Favorites 1.9+, MODEKEYS can change a function in any of the four sets without switching modes."

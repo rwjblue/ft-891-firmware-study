@@ -727,7 +727,7 @@
       const rec = (await exported()).configuration;
       check(rec.favorites.A.id === "04-01" && rec.favorites.B.id === "16-01" && rec.favorites.C.id === "11-07" &&
         rec.pages.P2A.id === "WIDTH" && rec.pages.P2B.id === "DNR" && rec.pages.P2C.id === "MONITOR" &&
-        rec.multi.SHIFT.id === "16-01" && !rec.modes, "Recommended Open Firmware defaults template");
+        rec.multi.SHIFT.type === "tool" && rec.multi.SHIFT.id === "PWR" && !rec.modes, "Recommended Open Firmware defaults template");
       let copiedText = "";
       Object.defineProperty(win().navigator, "clipboard", { configurable: true, value: { writeText: async t => { copiedText = t; } } });
       click("preset-copy");
