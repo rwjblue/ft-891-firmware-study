@@ -97,9 +97,9 @@ setup pin before expecting hosted previews to rebuild the new inputs.
 
 ### Coordinate publication writers
 
-Use the `publication:prepare`, `publication:merge`, and `publication:collapse`
-Mise tasks, not the Node scripts as a library or direct GitHub writes. The tasks
-keep the local Linux/macOS lock at
+For operator-driven publication, use the `publication:prepare`,
+`publication:merge`, and `publication:collapse` Mise tasks, not the Node scripts
+as a library or direct GitHub writes. The tasks keep the local Linux/macOS lock at
 `$XDG_STATE_HOME/ft891-publication/writer.lock` (default
 `~/.local/state/ft891-publication/writer.lock`). Do not delete that file. Status
 and `--dry-run` do not claim or change any remote ref.
@@ -240,6 +240,36 @@ all notes and required checks. Once that batch lands, the advisory starts
 from the new verified predecessor. Don't rewrite frozen PRs or use a trailer
 to clear missing integration work.
 
+#### Internal routine preparation (not active)
+
+A future trusted caller on canonical study `main` can explicitly pass
+`selection: "routine"` to `preparePublication`. This is independent of
+`branchBackend: "github-app"`. A write must hold the same local lock and pass
+its remote writer guard; a `dryRun: true` call makes no writes. No CLI flag,
+environment variable or workflow enables this mode. By default, preparation
+still builds the full cutoff and the dry run only reports the advisory.
+
+Routine preparation uses the normal exclusive New York midnight cutoff on
+canonical patches `main`. From the verified published or prepared pin,
+it selects the **longest consecutive routine prefix** of first-parent
+integrations before the first blocker, using the advisory's rules against
+that predecessor's distribution, bundled assets and guides. It never skips
+or splits an integration. It builds and pins exactly the selected endpoint
+and renders the full operator and developer note delta for that range.
+The preview and PR distinguish the selected pin from the assessed cutoff tip
+and identify any waiting suffix within the cutoff. Without an eligible prefix
+or a normalized firmware change, it creates no publication PR and moves no
+pins. An unprovable window or stale inputs stop the operation.
+
+The signed commit records a versioned `Publication routine` receipt with the
+predecessor, assessed cutoff tip and selected endpoint, alongside the frozen
+cutoff time and observed patches `main` SHA. Verification recomputes the full
+cutoff using both the recorded observation and current canonical history,
+then replays eligibility against the signed parent. A shorter or inconsistent
+selection cannot be verified; editable PR text is not evidence. Receipts
+without that field keep the existing selection rules. This changes no age,
+hold, CI, review, manual/private verification, recovery or merge requirements.
+
 #### Internal GitHub App backend (not active)
 
 The CLI still signs with local `git -S`; collapse remains manual-only. Neither
@@ -360,7 +390,11 @@ requested `--auto-merge` wait and submission.
   patch pin**, not the latest patches `main`. The replacement contains the next
   immutable snapshot, coupled source and notes pins, one study operator note and
   the net versions and upstream notes for the whole range. With fewer than two
-  layers or no net firmware change, it changes neither PRs nor refs.
+  layers or no net firmware change, it changes neither PRs nor refs. If a
+  routine top stopped before the full cutoff, collapse refuses the stack:
+  leave it intact for normal layer-by-layer review and landing. A top that
+  reached the full cutoff can still be collapsed, but the combined replacement
+  has a manual collapse receipt, not a routine attestation.
 - A fresh standalone `publication/patches-<pin>-collapsed` PR targets `main`.
   Keeping the original root would reuse the old PR's age and replace its reviewed
   head inside a native GitHub stack. Instead, collapse confirms the signed

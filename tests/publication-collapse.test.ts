@@ -4,7 +4,7 @@ import { collapsePublication } from "../tools/publication-collapse.ts";
 import { mergePublication } from "../tools/publication-merge.ts";
 import { branch as publicationBranch, manualAttestation, parseReceipt } from "../tools/publication-verification.ts";
 import { publicationWriterRef, withPublicationWriter } from "../tools/publication-writer.ts";
-import { api, commit, date, git, history, note, patch, publicationFixture, write } from "./publication-fixture.ts";
+import { api, commit, date, git, history, note, patch, publicationFixture, routineBump, write } from "./publication-fixture.ts";
 
 type Fixture = ReturnType<typeof publicationFixture>;
 const collapse = (f: Fixture, options: Parameters<typeof collapsePublication>[0] = {}) => f.compilerEnvironment(() => collapsePublication({
@@ -187,6 +187,48 @@ test("publication:collapse needs fresh Codex, CI and exact-head owner attestatio
   assert.deepEqual(submissions, [{ id: number, options: { sha: head, merge_action: "default", merge_method: "squash" } }]);
   assert.equal(f.writes.length, writes);
   assert.equal(collapse(f, { autoMerge: true }).outcome, "no-op");
+});
+
+test("publication:collapse preserves the stack when a verified routine top stops before the cutoff", t => {
+  const f = publicationFixture(t);
+  f.first();
+  assert.equal(f.run().outcome, "prepared");
+  f.time(date(9));
+  routineBump(f.source, "1.2.0", "cc", date(8, "13:00:00"));
+  write(f.source, "README.md", "Shared change needs integration review.\n");
+  commit(f.source, "Block the rest of the routine window", date(8, "14:00:00"));
+  const options = { remote: f.target, log() {} };
+  assert.equal(withPublicationWriter("prepare", false, writer => f.run({ selection: "routine", writer }), options).outcome, "prepared");
+  const writes = f.writes.length;
+  const originals = structuredClone(f.pulls);
+  const heads = originals.map(pull => pull.head.sha);
+  for (const dryRun of [true, false]) {
+    const noWrite = () => assert.fail("truncated collapse must not sign, push or write");
+    assert.throws(() => withPublicationWriter("collapse", dryRun,
+      writer => collapse(f, { dryRun, writer, sign: noWrite, push: noWrite, write: noWrite }), options),
+    /Cannot collapse a truncated routine top.*Leave the stack intact/);
+  }
+  assert.equal(f.writes.length, writes);
+  assert.deepEqual(f.pulls, originals);
+  assertOriginalRefs(f, heads);
+  assert.equal(git(f.target, "branch", "--list", "*-collapsed"), "");
+  assert.equal(git(f.target, "for-each-ref", publicationWriterRef), "");
+});
+
+test("publication:collapse accepts a full-cutoff routine top but signs only a manual collapse receipt", t => {
+  const f = publicationFixture(t);
+  f.first();
+  assert.equal(f.run().outcome, "prepared");
+  f.time(date(9));
+  const top = routineBump(f.source, "1.2.0", "cc", date(8));
+  const options = { remote: f.target, log() {} };
+  assert.equal(withPublicationWriter("prepare", false, writer => f.run({ selection: "routine", writer }), options).outcome, "prepared");
+  assert.equal(collapse(f).outcome, "open");
+  const { sha: head, ref } = f.pulls[2].head;
+  const cut = parseReceipt(git(f.target, "show", "-s", "--format=%B", head), top, ref);
+  assert.deepEqual(cut.collapse?.layers.map(layer => layer.head), f.pulls.slice(0, 2).map(pull => pull.head.sha));
+  assert.equal(cut.routine, undefined);
+  assert.equal(collapse(f).outcome, "open");
 });
 
 test("publication:collapse has no destructive action for no stack or a net-zero distribution", t => {

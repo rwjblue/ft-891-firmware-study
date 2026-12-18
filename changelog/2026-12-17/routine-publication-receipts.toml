@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Let trusted internal callers prepare the consecutive routine patch prefix and verify its signed cutoff receipt without changing the CLI, preview workflow or merge gates."

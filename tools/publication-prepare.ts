@@ -5,7 +5,7 @@ import { discoverPublicationStatus, readPublicationGitHub, type GitHubRead } fro
 import { checkCompetingPublications } from "./update-web-patches.ts";
 
 import { branch, branchPin, branchPrefix, command, digest, holdLabel, main, manualAttestation, message, parseReceipt, patches, publicationCutoff,
-  sha, sourceRoot, study, studyApi, withPublicationWorkspace, type CommandEnv, type PublicationRef, type PublicationWorkspace } from "./publication-verification.ts";
+  sha, sourceRoot, study, studyApi, withPublicationWorkspace, type CommandEnv, type Cut, type PublicationRef, type PublicationWorkspace } from "./publication-verification.ts";
 import { checkRetiredRefs, retiredRefs } from "./publication-refs.ts";
 import { readPublicationAppGitHub, stageAppPublicationBranch, writePublicationAppGitHub } from "./publication-prepare-app.ts";
 import { withPublicationWriter, type PublicationWriteGuard } from "./publication-writer.ts";
@@ -60,7 +60,8 @@ export function verifyPreparedLayer(workspace: PublicationWorkspace, studyRemote
   }
   const body = git(candidate, "show", "-s", "--format=%B", layer.head, "--");
   const cut = parseReceipt(body, layer.selected, layer.ref);
-  if (Date.parse(cut.cutoff) > Date.parse(layer.createdAt) || !workspace.selects(cut)) {
+  if (Date.parse(cut.cutoff) > Date.parse(layer.createdAt) ||
+      !workspace.selects(cut, { sha: layer.parent, pin: layer.predecessor, revision: layer.revision - 1 })) {
     throw new Error(`#${layer.number} has an invalid frozen pin or receipt`);
   }
   const verified = stage(layer.parent, layer.predecessor, cut);
@@ -110,15 +111,18 @@ export interface PublicationPrepareOptions {
   push?: typeof pushBranch;
   writer?: PublicationWriteGuard;
   branchBackend?: "github-app";
+  selection?: "routine";
 }
 
-export function preparePublication({ dryRun = false, clock = () => new Date(), log = console.log, branchBackend,
+export function preparePublication({ dryRun = false, clock = () => new Date(), log = console.log, branchBackend, selection,
   read = branchBackend === "github-app" && !dryRun ? readPublicationAppGitHub : readPublicationGitHub,
   write = branchBackend === "github-app" && !dryRun ? writePublicationAppGitHub : writePublicationGitHub,
   studyRemote = `https://github.com/${study}.git`, patchesRemote = `https://github.com/${patches}.git`,
   sign = signCommit, push = pushBranch, writer }: PublicationPrepareOptions = {}) {
   const appWrite = branchBackend === "github-app" && !dryRun;
+  if (selection !== undefined && selection !== "routine") throw new Error("Unexpected publication selection mode");
   if (appWrite && !writer) throw new Error("GitHub App publication requires the publication writer claim");
+  if (selection === "routine" && !dryRun && !writer) throw new Error("Routine publication requires the publication writer claim");
   const cutoff = publicationCutoff(clock());
   function observe(hidden?: Pull) {
     const reader: GitHubRead = (endpoint, paginate) => {
@@ -205,17 +209,31 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
       }
     };
     validateRefs();
-    const selected = workspace.select(cutoff.cutoff);
-    log(`New York batch ${cutoff.day}; cutoff ${cutoff.cutoff} (exclusive); frozen patches main ${selected ?? "none"}`);
-    if (dryRun) logRoutineIntegrations(workspace, base, selected, log);
-    if (selected === null || descendant(selected, base.pin)) {
+    const cutoffTip = workspace.select(cutoff.cutoff);
+    log(`New York batch ${cutoff.day}; cutoff ${cutoff.cutoff} (exclusive); frozen patches main ${cutoffTip ?? "none"}`);
+    const assessment = dryRun || selection === "routine" ? logRoutineIntegrations(workspace, base, cutoffTip, log, selection) : null;
+    if (selection === "routine" && (!assessment || !firstParentIndex.has(base.pin) || assessment.waiting?.blocker.unreadable)) {
+      throw new Error("Cannot verify the routine integration window or predecessor enrollment");
+    }
+    if (cutoffTip === null || descendant(cutoffTip, base.pin)) {
       log("No publication needed: no new frozen patch commit beyond the published or prepared pin.");
+      return { outcome: "no-op" } as const;
+    }
+    const selected = selection === "routine" ? assessment?.selected : cutoffTip;
+    if (!selected) {
+      log("No publication needed: no eligible routine prefix; pins have not moved.");
       return { outcome: "no-op" } as const;
     }
     if (!descendant(base.pin, selected) || cutoff.cutoff <= lastCutoff) {
       throw new Error("Frozen cutoff and predecessor disagree; will not move an existing pin");
     }
-    const cut = { ...cutoff, selected, upstream };
+    const frozen = { ...cutoff, selected, upstream };
+    const cut: Cut = selection === "routine" ? { ...frozen, routine: { version: 1, predecessor: base.pin, cutoffTip, selected } } : frozen;
+    const waiting = assessment?.waiting;
+    const routineSummary = cut.routine ? `Routine selection ends at ${selected}; assessed cutoff tip: ${cutoffTip}. ` +
+      (waiting ? `Waiting: ${waiting.count} integration(s) starting at ${waiting.from}; not assessed past the first blocker.` :
+        "No integrations waiting within this cutoff.") : "";
+    if (routineSummary) log(routineSummary);
     const { batch, tree } = stage(base.sha, base.pin, cut);
     if (!tree || !batch.snapshot) {
       log("No publication needed: frozen firmware inputs are unchanged; pins have not moved. Review integration messages above.");
@@ -243,7 +261,8 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
     };
     const plan = copy(base.pin, cut, batch, clock());
     const held = initial.pending.filter(layer => layer.publicationHold).map(layer => `#${layer.number}`);
-    const prBody = (rendered: ReturnType<typeof copy>) => rendered.pr.body + `\nFrozen at New York midnight (${cut.cutoff}, exclusive). ` +
+    const prBody = (rendered: ReturnType<typeof copy>) => rendered.pr.body +
+      (routineSummary ? `\n${routineSummary}\n` : "") + `\nFrozen at New York midnight (${cut.cutoff}, exclusive). ` +
       `Age above is an estimate; the actual gate is 168 hours after GitHub creates this PR.\n\n` +
       (last ? `Depends on #${last.number} in the native publication stack.${held.length ? ` Held below by ${held.join(", ")}.` : ""}\n\n` : "") +
       "Before landing: review unbundled changes, operator note association, guides, simulator, presets and action registry; " +
@@ -278,6 +297,10 @@ export function preparePublication({ dryRun = false, clock = () => new Date(), l
     const head = appBranch?.head ?? sign(candidate, tree, base.sha, text, env);
     if (!appBranch && (!sha(head) || !/^gpgsig /m.test(git(candidate, "cat-file", "-p", head)))) {
       throw new Error("signing-required: no signed candidate commit; no publication branch or PR write was attempted");
+    }
+    if (!appBranch && cut.routine && (git(candidate, "rev-list", "--parents", "-n1", head) !== `${head} ${base.sha}` ||
+        git(candidate, "rev-parse", `${head}^{tree}`) !== tree || git(candidate, "show", "-s", "--format=%B", head) !== text.trimEnd())) {
+      throw new Error("Signed commit did not match the generated routine candidate; no publication branch or PR write was attempted");
     }
     assertFresh();
     verifyMissing();

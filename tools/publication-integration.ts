@@ -33,7 +33,8 @@ function gitObjects(repository: string, env: PublicationWorkspace["env"]) {
 }
 
 type ReadGit = ReturnType<typeof gitObjects>;
-type Blocker = { reason: string; path?: string; id?: string };
+type Blocker = { reason: string; path?: string; id?: string; unreadable?: true };
+export type RoutinePredecessor = { sha: string; pin: string; revision: number };
 
 function regularFile(git: ReadGit, tree: string, path: string) {
   return /^100644 blob [0-9a-f]{40}\t/.test(git("ls-tree", "-z", "--full-tree", tree, "--", path));
@@ -62,9 +63,11 @@ function classifyIntegration(git: ReadGit, parent: string, head: string, enrollm
       if (!modified) return { id, path, reason: "new patch file or possible rename" };
       scope.set(id, path);
       if (file === "patch.toml") {
+        const oldManifest = git("cat-file", "blob", before);
+        const newManifest = git("cat-file", "blob", after);
         try {
-          const { version: oldVersion, ...oldSpec } = parseToml(git("cat-file", "blob", before));
-          const { version: newVersion, ...newSpec } = parseToml(git("cat-file", "blob", after));
+          const { version: oldVersion, ...oldSpec } = parseToml(oldManifest);
+          const { version: newVersion, ...newSpec } = parseToml(newManifest);
           if (typeof oldVersion !== "string" || !version.test(oldVersion) || typeof newVersion !== "string" ||
               !version.test(newVersion) || !isDeepStrictEqual(oldSpec, newSpec)) {
             return { id, path, reason: "manifest change beyond version (review dependencies, targets, actions and other integration fields)" };
@@ -74,25 +77,28 @@ function classifyIntegration(git: ReadGit, parent: string, head: string, enrollm
         }
       }
     } else if (notePath.test(path)) {
-      try {
-        const readNote = (oid: string) => parseFragment(path, git("cat-file", "blob", oid).replace(/\r\n?/g, "\n"));
-        const note = readNote(after);
-        const [id, ...other] = note.mods ?? [];
-        if (!id || id === "*" || other.length) {
-          return { path, reason: `note must tag exactly one canonical enrolled selectable mod (tags: ${JSON.stringify(note.mods ?? [])})` };
-        }
-        const blocker = enrollment(id);
-        if (blocker) return { path, ...blocker };
-        if (modified) {
-          const oldNote = readNote(before);
-          if (note.audience !== oldNote.audience || !isDeepStrictEqual(note.mods, oldNote.mods)) {
-            return { id, path, reason: "note audience or mod attribution changed" };
-          }
-        }
-        scope.set(id, path);
-      } catch {
-        return { path, reason: "could not read dated changelog fragment or its prior version" };
+      const readNote = (oid: string) => {
+        const text = git("cat-file", "blob", oid);
+        try { return parseFragment(path, text.replace(/\r\n?/g, "\n")); }
+        catch { return null; }
+      };
+      const invalidNote = { path, reason: "could not read dated changelog fragment or its prior version" };
+      const note = readNote(after);
+      if (!note) return invalidNote;
+      const [id, ...other] = note.mods ?? [];
+      if (!id || id === "*" || other.length) {
+        return { path, reason: `note must tag exactly one canonical enrolled selectable mod (tags: ${JSON.stringify(note.mods ?? [])})` };
       }
+      const blocker = enrollment(id);
+      if (blocker) return { path, ...blocker };
+      if (modified) {
+        const oldNote = readNote(before);
+        if (!oldNote) return invalidNote;
+        if (note.audience !== oldNote.audience || !isDeepStrictEqual(note.mods, oldNote.mods)) {
+          return { id, path, reason: "note audience or mod attribution changed" };
+        }
+      }
+      scope.set(id, path);
     } else {
       return { path, reason: "outside supported patch-local source and changelog paths" };
     }
@@ -110,17 +116,12 @@ function classifyIntegration(git: ReadGit, parent: string, head: string, enrollm
     declared === "missing" ? "missing Study-Integration trailer" : "duplicate, malformed, or non-final Study-Integration trailer" };
 }
 
-/** Report the contiguous routine candidate prefix; never feed it back into preparation. */
-export function logRoutineIntegrations({ candidate, source, env, firstParentIndex }: PublicationWorkspace,
-  { sha, pin, revision }: { sha: string; pin: string; revision: number }, cutoffTip: string | null, log: (line: string) => void) {
-  log("Routine integration advisory only (does not select a pin or authorize publication):");
-  log(`  Verified predecessor: ${pin}; cutoff tip: ${cutoffTip ?? "none"}`);
+export function assessRoutineIntegrations({ candidate, source, env, firstParentIndex }:
+  Pick<PublicationWorkspace, "candidate" | "source" | "env" | "firstParentIndex">,
+  { sha, pin, revision }: RoutinePredecessor, cutoffTip: string | null) {
   const from = firstParentIndex.get(pin);
   const to = cutoffTip === null ? undefined : firstParentIndex.get(cutoffTip);
-  if ((from === undefined || to === undefined) && cutoffTip !== null) {
-    log("  Candidate prefix: unproven; first blocker and waiting suffix unknown (predecessor and cutoff must be on the same first-parent chain).");
-    return;
-  }
+  if (cutoffTip !== null && (from === undefined || to === undefined)) return null;
   // firstParentIndex is ordered newest first. Do not inspect the waiting suffix.
   const window = to !== undefined && from !== undefined && to < from ?
     [...firstParentIndex.keys()].slice(to, from).reverse() : [];
@@ -152,16 +153,33 @@ export function logRoutineIntegrations({ candidate, source, env, firstParentInde
     try {
       blocker = classifyIntegration(patches, window[i - 1] ?? pin, window[i], enrollment);
     } catch {
-      blocker = { reason: "could not read committed integration or predecessor enrollment data" };
+      blocker = { reason: "could not read committed integration or predecessor enrollment data", unreadable: true };
     }
     if (blocker) break;
   }
-  log(`  Candidate prefix: ${i ? `${i} through ${window[i - 1]}` : "none"}`);
-  if (blocker) {
+  return { selected: window[i - 1] ?? null, eligibleCount: i,
+    waiting: blocker ? { from: window[i], count: window.length - i, blocker } : null };
+}
+
+export function logRoutineIntegrations(workspace: PublicationWorkspace,
+  base: RoutinePredecessor, cutoffTip: string | null, log: (line: string) => void, selection?: "routine") {
+  log(selection === "routine" ? "Routine integration assessment (selection only; not approval):" :
+    "Routine integration advisory only (does not select a pin or authorize publication):");
+  log(`  Verified predecessor: ${base.pin}; cutoff tip: ${cutoffTip ?? "none"}`);
+  const assessment = assessRoutineIntegrations(workspace, base, cutoffTip);
+  if (!assessment) {
+    log("  Candidate prefix: unproven; first blocker and waiting suffix unknown (predecessor and cutoff must be on the same first-parent chain).");
+    return null;
+  }
+  const { selected, eligibleCount, waiting } = assessment;
+  log(`  Candidate prefix: ${selected ? `${eligibleCount} through ${selected}` : "none"}`);
+  if (waiting) {
+    const { from, count, blocker } = waiting;
     const path = blocker.path === undefined ? "" : ` ${JSON.stringify(blocker.path).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?")}`;
-    log(`  First blocker: ${window[i]}${blocker.id ? ` [${blocker.id}]` : ""}${path}: ${blocker.reason}`);
-    log(`  Waiting suffix: ${window.length - i} integration(s), ${window[i]} through ${cutoffTip} inclusive (not assessed past the blocker).`);
+    log(`  First blocker: ${from}${blocker.id ? ` [${blocker.id}]` : ""}${path}: ${blocker.reason}`);
+    log(`  Waiting suffix: ${count} integration(s), ${from} through ${cutoffTip} inclusive (not assessed past the blocker).`);
   } else {
     log("  First blocker: none; waiting suffix: none.");
   }
+  return assessment;
 }

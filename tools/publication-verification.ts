@@ -4,6 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PublicationCandidate } from "./publication-candidate.ts";
 import { readPublicationNoteDelta, renderPublicationCopy } from "./publication-copy.ts";
+import { assessRoutineIntegrations, type RoutinePredecessor } from "./publication-integration.ts";
 import { publicationAgeMs, type GitHubRead } from "./publication-status.ts";
 
 export const study = "rwjblue/ft-891-firmware-study";
@@ -26,7 +27,9 @@ export const digest = (value: unknown) => JSON.stringify(value);
 
 export type PublicationRef = { number: number; ref: string; head: string };
 export type CollapseReceipt = { stack: number; layers: PublicationRef[]; inherited: PublicationRef[] };
-export type Cut = { day: string; cutoff: string; upstream: string; selected: string; collapse?: CollapseReceipt };
+type RoutineReceipt = { version: 1; predecessor: string; cutoffTip: string; selected: string };
+export type Cut = { day: string; cutoff: string; upstream: string; selected: string } &
+  ({ collapse?: CollapseReceipt; routine?: never } | { collapse?: never; routine: RoutineReceipt });
 
 export type CommandEnv = NodeJS.ProcessEnv;
 
@@ -84,17 +87,28 @@ export function selectFrozenPatch(source: string, upstream: string, cutoff: stri
 
 function receipt(cut: Cut) {
   return `Publication cutoff: ${cut.cutoff}\nObserved patches main: ${cut.upstream}` +
-    (cut.collapse ? `\nPublication collapse: ${digest(cut.collapse)}` : "");
+    (cut.collapse ? `\nPublication collapse: ${digest(cut.collapse)}` : cut.routine ? `\nPublication routine: ${digest(cut.routine)}` : "");
 }
 
 export function parseReceipt(body: string, selected: string, headRef = branch(selected)): Cut {
-  const fields = /\n\nPublication cutoff: (\S+)\nObserved patches main: ([0-9a-f]{40})(?:\nPublication collapse: (.+))?$/.exec(body);
+  const fields = /\n\nPublication cutoff: (\S+)\nObserved patches main: ([0-9a-f]{40})(?:\nPublication (collapse|routine): (.+))?$/.exec(body);
   if (!fields || !Number.isFinite(Date.parse(fields[1]))) throw new Error("Missing frozen publication commit receipt");
   const cut = publicationCutoff(new Date(fields[1]));
   if (cut.cutoff !== fields[1]) throw new Error("Frozen receipt does not use New York midnight");
-  const collapse = fields[3] === undefined ? undefined : parseCollapseReceipt(fields[3], selected);
-  if (headRef !== branch(selected, !!collapse)) throw new Error("Publication branch does not match its signed receipt");
-  return { ...cut, upstream: fields[2], selected, ...(collapse && { collapse }) };
+  if (headRef !== branch(selected, fields[3] === "collapse")) throw new Error("Publication branch does not match its signed receipt");
+  const frozen = { ...cut, upstream: fields[2], selected };
+  if (fields[3] === "routine") return { ...frozen, routine: parseRoutineReceipt(fields[4], selected) };
+  if (fields[3] === "collapse") return { ...frozen, collapse: parseCollapseReceipt(fields[4], selected) };
+  return frozen;
+}
+
+function parseRoutineReceipt(raw: string, selected: string): RoutineReceipt {
+  const parsed = JSON.parse(raw) as RoutineReceipt;
+  if (parsed?.version !== 1 || !sha(parsed.predecessor) || !sha(parsed.cutoffTip) || !sha(parsed.selected) ||
+      parsed.selected !== selected || parsed.predecessor === selected) throw new Error("Invalid signed routine receipt");
+  const canonical: RoutineReceipt = { version: 1, predecessor: parsed.predecessor, cutoffTip: parsed.cutoffTip, selected };
+  if (digest(canonical) !== raw) throw new Error("Noncanonical signed routine receipt");
+  return canonical;
 }
 
 function parseCollapseReceipt(raw: string, selected: string): CollapseReceipt {
@@ -193,10 +207,15 @@ export function withPublicationWorkspace<T>(
     const commitText = (rendered: ReturnType<typeof copy>, cut: Cut) =>
       `${rendered.commit.subject}\n\n${rendered.commit.body.trimEnd()}\n\n${receipt(cut)}\n`;
     return use({ temp, candidate, source, env, git, fetch, firstParentIndex, descendant, stage, signature, copy, commitText,
-      selects(cut) {
+      selects(cut, predecessor) {
         const index = firstParentIndex.get(cut.upstream);
-        return index !== undefined && selectAtCutoff(firstParents.slice(index), cut.cutoff) === cut.selected &&
-          selectAtCutoff(firstParents, cut.cutoff) === cut.selected;
+        const cutoffTip = cut.routine?.cutoffTip ?? cut.selected;
+        if (index === undefined || selectAtCutoff(firstParents.slice(index), cut.cutoff) !== cutoffTip ||
+            selectAtCutoff(firstParents, cut.cutoff) !== cutoffTip) return false;
+        if (!cut.routine) return true;
+        if (cut.routine.predecessor !== predecessor.pin) return false;
+        const assessment = assessRoutineIntegrations({ candidate, source, env, firstParentIndex }, predecessor, cutoffTip);
+        return assessment?.selected === cut.selected && !assessment.waiting?.blocker.unreadable;
       },
       select(cutoff) { return selectAtCutoff(firstParents, cutoff); },
     });
@@ -220,7 +239,7 @@ export interface PublicationWorkspace {
   signature: (head: string) => void;
   copy: (predecessor: string, cut: Cut, batch: PublicationCandidate, createdAt: Date) => Copy;
   commitText: (rendered: Copy, cut: Cut) => string;
-  selects: (cut: Cut) => boolean;
+  selects: (cut: Cut, predecessor: RoutinePredecessor) => boolean;
   select: (cutoff: string) => string | null;
 }
 
@@ -254,8 +273,12 @@ export function verifyFrozenPublicationMerge(input: FrozenMergeInput,
     const text = body(input.head);
     const cut = parseReceipt(text, input.selected, headRef);
     const created = Date.parse(input.createdAt);
-    if (Date.parse(cut.cutoff) > created || !workspace.selects(cut) || !workspace.firstParentIndex.has(input.predecessor) ||
-        !workspace.descendant(input.predecessor, cut.selected)) throw new Error("Frozen cutoff and upstream pin cannot be verified");
+    // The signed parent binds the enrollment used at selection time. Rebuild
+    // on live main below, just as with a legacy receipt.
+    if (Date.parse(cut.cutoff) > created || !workspace.selects(cut, { sha: parent, pin: input.predecessor, revision: input.revision - 1 }) ||
+        !workspace.firstParentIndex.has(input.predecessor) || !workspace.descendant(input.predecessor, cut.selected)) {
+      throw new Error("Frozen cutoff and upstream pin cannot be verified");
+    }
     const patch = diff(parent, input.head);
     if (input.heads[0] !== input.head || !patch || patch !== diff(input.base, input.candidate)) {
       throw new Error("The actual merge candidate changes the frozen layer's diff");
