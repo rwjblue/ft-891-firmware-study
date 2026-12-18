@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Added keyboard CW paddles ([ / ] and opt-in Vail/VBand Left/Right Ctrl mode) plus opt-in Web MIDI support for HaliKey MIDI, HaliKey Pro, Vail Adapter, and custom MIDI note mappings in the browser simulator's Bench & Developer Tools."
+mods = []
+links = ["https://ft891.n1rwj.com/simulator.html"]

@@ -31,6 +31,19 @@ import {
   mapKeyboardEvent,
 } from "./controls_meta.js";
 import {
+  CW_MIDI_PRESETS,
+  assignCustomMidiNote,
+  createKeyerInputState,
+  loadKeyerSettings,
+  saveKeyerSettings,
+  resolveEffectiveMidiConfig,
+  shouldAutoSuggestPreset,
+  suggestPresetForPortName,
+  parseMidiNoteEvent,
+  parseMidiKeyMessage,
+  sanitizeMidiChannel,
+} from "./cw_input.js";
+import {
   SIGNAL_PRESETS,
   formatSMeter,
   formatTxPower,
@@ -116,6 +129,14 @@ const state = {
   pendingSimMs: 0,
   cwDot: false,
   cwDash: false,
+  cwInput: createKeyerInputState(),
+  cwSettings: loadKeyerSettings(),
+  keyboardPaddleRoles: new Map(),
+  midiAccess: null,
+  midiPortId: "",
+  midiPort: null,
+  midiLearnRole: null,
+  cwKyrMismatchDismissed: false,
   audioEnabled: false,
   audioCtx: null,
   audioOsc: null,
@@ -136,6 +157,7 @@ const state = {
       ptt: false,
       pttLatched: false,
       keyboardPtt: false,
+      midiPtt: false,
       oneShotKeyId: null,
       latchGen: new Map(),
       latched: new Set(),
@@ -149,6 +171,7 @@ const state = {
       ptt: false,
       pttLatched: false,
       keyboardPtt: false,
+      midiPtt: false,
       oneShotKeyId: null,
       latchGen: new Map(),
       latched: new Set(),
@@ -318,12 +341,14 @@ function syncKeyState(slot, keyId) {
 
 function syncPttState(slot) {
   const st = state.slots[slot];
-  if (!st || !st.active) return;
-  const active = Boolean(st.pttLatched || st.keyboardPtt);
+  if (!st || !st.active) return false;
+  const active = Boolean(st.pttLatched || st.keyboardPtt || st.midiPtt);
   if (st.ptt !== active) {
     st.ptt = active;
     state.wasm?.wasm_set_ptt(slot, active ? 1 : 0, 0);
+    return true;
   }
+  return false;
 }
 
 function bumpLatchGen(st, keyId) {
@@ -352,6 +377,7 @@ function clearSlotInputs(slot) {
   st.ptt = false;
   st.pttLatched = false;
   st.keyboardPtt = false;
+  st.midiPtt = false;
   if (state.wasm) {
     for (const k of keysToRelease) {
       state.wasm.wasm_set_key(slot, k, 0);
@@ -361,26 +387,67 @@ function clearSlotInputs(slot) {
   }
 }
 
+function isSlotInCwMode(slot) {
+  if (!state.wasm || !state.slots[slot]?.active) return false;
+  const rxMode = state.wasm.wasm_get_dsp_field(slot, 4);
+  return rxMode === 2 || rxMode === 7;
+}
+
+function isSlotKyrEnabled(slot) {
+  if (!state.wasm || !state.slots[slot]?.active) return false;
+  return (state.wasm.wasm_read_main_ram(slot, 0xff8cd4) & 0x40) !== 0;
+}
+
 function syncCwKeyToActiveSlots() {
+  const snap = state.cwInput.snapshot();
+  state.cwDot = snap.cwDot;
+  state.cwDash = snap.cwDash;
+  const dotBtn = $("btn-cw-dot");
+  const dashBtn = $("btn-cw-dash");
+  if (dotBtn) dotBtn.classList.toggle("ptt-on", snap.cwDot);
+  if (dashBtn) dashBtn.classList.toggle("ptt-on", snap.cwDash);
   if (!state.wasm) return;
   const targets = targetSlots("shared");
+  let pttChanged = false;
+  let patchedPttTurnedOn = false;
   for (let s = 0; s < 2; s++) {
     if (!state.slots[s].active) continue;
     const activeTarget = targets.includes(s);
     state.wasm.wasm_set_cw_key(
       s,
-      activeTarget && state.cwDot ? 1 : 0,
-      activeTarget && state.cwDash ? 1 : 0,
+      activeTarget && snap.cwDot ? 1 : 0,
+      activeTarget && snap.cwDash ? 1 : 0,
       0
     );
+    const nextMidiPtt = Boolean(activeTarget && snap.midiPtt);
+    const wasPtt = state.slots[s].ptt;
+    state.slots[s].midiPtt = nextMidiPtt;
+    if (syncPttState(s)) {
+      pttChanged = true;
+      if (s === 1 && !wasPtt && state.slots[s].ptt) {
+        patchedPttTurnedOn = true;
+      }
+    }
   }
-  const dotBtn = $("btn-cw-dot");
-  const dashBtn = $("btn-cw-dash");
-  if (dotBtn) dotBtn.classList.toggle("ptt-on", state.cwDot);
-  if (dashBtn) dashBtn.classList.toggle("ptt-on", state.cwDash);
+  if (patchedPttTurnedOn) {
+    recordUserInteraction({ type: "ptt-on" });
+  }
+  if (pttChanged) {
+    refreshButtonHighlights();
+  }
+}
+
+function clearKeyboardCwPaddles() {
+  state.keyboardPaddleRoles.clear();
+  const prev = state.cwInput.snapshot().sources.keyboard;
+  if (prev.dit || prev.dah || prev.straight || prev.ptt) {
+    state.cwInput.clearSource("keyboard");
+    syncCwKeyToActiveSlots();
+  }
 }
 
 function releaseAllChordsAndLatches({ clearPtt = false } = {}) {
+  state.keyboardPaddleRoles.clear();
   for (let s = 0; s < 2; s++) {
     if (!state.slots[s].active) continue;
     const st = state.slots[s];
@@ -396,15 +463,21 @@ function releaseAllChordsAndLatches({ clearPtt = false } = {}) {
     }
     if (clearPtt) {
       st.pttLatched = false;
+      st.midiPtt = false;
     }
     st.keyboardPtt = false;
     syncPttState(s);
   }
   if (clearPtt) {
-    state.cwDot = false;
-    state.cwDash = false;
-    syncCwKeyToActiveSlots();
+    state.cwInput.clearAll();
+    if (state.midiLearnRole) {
+      state.midiLearnRole = null;
+      renderCwKeyerSettingsUi();
+    }
+  } else {
+    state.cwInput.clearSource("keyboard");
   }
+  syncCwKeyToActiveSlots();
   refreshButtonHighlights();
 }
 
@@ -1912,7 +1985,7 @@ function syncControlButtons() {
   $("btn-fram-copy").disabled = !interactive;
   $("btn-fw-forget").disabled = Boolean(state.booting);
   $("select-quick-pack").disabled = Boolean(state.booting);
-  for (const id of ["btn-cw-dot", "btn-cw-dash", "btn-rfsql-down", "btn-rfsql-up"]) {
+  for (const id of ["btn-cw-dot", "btn-cw-dash", "btn-rfsql-down", "btn-rfsql-up", "btn-cw-kyr-off"]) {
     if ($(id)) $(id).disabled = !interactive;
   }
   for (const b of document.querySelectorAll(".fp-rfsql-step")) b.disabled = !interactive;
@@ -2072,8 +2145,10 @@ async function bootRecipe(recipe) {
   const sweepBench = installed?.has("swr-sweep");
   loadSlotFlash(0, stockMain, stockPanel, installed);
   loadSlotFlash(1, patchedMain, patchedPanel, installed);
-  state.cwDot = false;
-  state.cwDash = false;
+  state.keyboardPaddleRoles.clear();
+  state.cwInput.clearAll();
+  state.cwKyrMismatchDismissed = false;
+  hideKyrMismatchHint();
   state.hasPatched = hasPatched;
   state.fc50Booted = Boolean($("chk-fc50")?.checked);
   $("badge-1").textContent = patchedBadge;
@@ -2481,8 +2556,10 @@ async function powerCycleRadios(
   silenceSidetoneAudio();
   syncControlButtons();
   const active = [0, 1].filter((s) => state.slots[s].active);
-  state.cwDot = false;
-  state.cwDash = false;
+  state.keyboardPaddleRoles.clear();
+  state.cwInput.clearAll();
+  state.cwKyrMismatchDismissed = false;
+  hideKyrMismatchHint();
   applyMetersToActiveSlots();
   for (const s of active) {
     clearSlotInputs(s);
@@ -2749,11 +2826,421 @@ async function runGuidedDemo(demoId) {
   }
 }
 
-/* ── Physical Keyboard Shortcuts ───────────────────────────────────────── */
+/* ── Physical Keyboard Shortcuts & Web MIDI Keyer ──────────────────────── */
+
+const MIDI_ROLE_LABELS = {
+  dit: "Left / Dit",
+  dah: "Right / Dah",
+  straight: "Straight Key",
+  ptt: "PTT",
+};
+
+const MIDI_PRESET_NOTES = {
+  "halikey-midi":
+    "MoMIDI defaults: Note 20 (Left/Dit), Note 21 (Right/Dah), Note 30 (Straight), Note 31 (PTT — ignored in CW mode so shared Tip/PTT does not fight break-in).",
+  "halikey-pro":
+    "MoMIDI defaults: Note 30 (hardware keyer / 4 top msg buttons — turn FT-891 KYR off via KR0;), Notes 20/21 (Software keyer mode), Note 31 (dedicated PTT in all modes). Tip: leave Audio: Off if listening via HaliKey Pro’s ~2 ms hardware sidetone.",
+  "vail-midi":
+    "MIDI Channel 1: Notes 1/2 (Dit/Dah paddle passthrough), Note 0 (Vail internal keyer / straight key — turn FT-891 KYR off via KR0;).",
+  custom:
+    "Custom note mapping (0–127, blank = disabled). Click Learn and press a paddle or PTT switch on your connected MIDI adapter to capture its note.",
+};
+
+function persistCwSettings() {
+  saveKeyerSettings(undefined, state.cwSettings);
+}
+
+function setMidiStatus(msg, cls = "") {
+  const el = $("midi-status");
+  if (!el) return;
+  el.textContent = msg;
+  el.className = "status-line cw-midi-status" + (cls ? ` ${cls}` : "");
+}
+
+function hideKyrMismatchHint({ dismiss = false } = {}) {
+  if (dismiss) state.cwKyrMismatchDismissed = true;
+  $("cw-kyr-mismatch")?.classList.add("hidden");
+}
+
+function maybeShowKyrMismatchHint(noteLabel) {
+  if (!state.running || state.booting) return;
+  const targets = targetSlots("shared");
+  const conflict = targets.some((s) => isSlotInCwMode(s) && isSlotKyrEnabled(s));
+  if (!conflict) {
+    hideKyrMismatchHint();
+    return;
+  }
+  if (state.cwKyrMismatchDismissed) return;
+  const banner = $("cw-kyr-mismatch");
+  const text = $("cw-kyr-mismatch-text");
+  if (!banner || !text) return;
+  const extra =
+    state.cwSettings.preset === "halikey-pro"
+      ? " Or switch HaliKey Pro to Software keyer mode (Notes 20/21)."
+      : "";
+  text.textContent =
+    `Straight-key input (${noteLabel}) received while FT-891 internal keyer (KYR) is ON — turn KYR off (KR0;) so the radio doesn’t re-key elements as dits.${extra}`;
+  banner.classList.remove("hidden");
+}
+
+function renderCwKeyerSettingsUi() {
+  const s = state.cwSettings;
+  const ctrlChk = $("chk-cw-ctrl-paddles");
+  const swapChk = $("chk-cw-swap-paddles");
+  const presetSel = $("select-midi-preset");
+  const customBox = $("cw-midi-custom");
+  const noteEl = $("cw-midi-preset-note");
+  const chSel = $("select-midi-channel");
+  const ignChk = $("chk-midi-ignore-ptt-cw");
+
+  if (ctrlChk) ctrlChk.checked = Boolean(s.ctrlPaddles);
+  if (swapChk) swapChk.checked = Boolean(s.swapPaddles);
+  if (presetSel) presetSel.value = s.preset;
+  if (customBox) customBox.classList.toggle("hidden", s.preset !== "custom");
+  if (noteEl) noteEl.textContent = MIDI_PRESET_NOTES[s.preset] || "";
+  if (chSel) chSel.value = s.customChannel === null ? "" : String(s.customChannel);
+  if (ignChk) ignChk.checked = Boolean(s.customIgnorePttInCw);
+
+  for (const role of ["dit", "dah", "straight", "ptt"]) {
+    const inp = $(`input-midi-note-${role}`);
+    if (inp) {
+      const val = s.customNotes[role];
+      inp.value = val === null || val === undefined ? "" : String(val);
+    }
+    const learnBtn = document.querySelector(`[data-midi-learn="${role}"]`);
+    if (learnBtn) {
+      const learning = state.midiLearnRole === role;
+      learnBtn.classList.toggle("learning", learning);
+      learnBtn.setAttribute("aria-pressed", learning ? "true" : "false");
+      learnBtn.textContent = learning ? "Press key…" : "Learn";
+    }
+  }
+}
+
+function unbindActiveMidiPort({ clearInput = true } = {}) {
+  const hadLearn = state.midiLearnRole !== null;
+  state.midiLearnRole = null;
+  if (state.midiPort) {
+    state.midiPort.onmidimessage = null;
+    state.midiPort = null;
+  }
+  if (clearInput) {
+    state.cwInput.clearSource("midi");
+    syncCwKeyToActiveSlots();
+  }
+  if (hadLearn) {
+    renderCwKeyerSettingsUi();
+  }
+}
+
+function handleMidiMessage(ev) {
+  if (!ev || !ev.data) return;
+  const portName = state.midiPort?.name || "MIDI";
+
+  if (state.midiLearnRole) {
+    const noteEv = parseMidiNoteEvent(ev.data);
+    if (noteEv && noteEv.pressed) {
+      const role = state.midiLearnRole;
+      state.midiLearnRole = null;
+      state.cwSettings.preset = "custom";
+      const { customNotes, displacedRoles } = assignCustomMidiNote(
+        state.cwSettings.customNotes,
+        role,
+        noteEv.note
+      );
+      state.cwSettings.customNotes = customNotes;
+      state.cwInput.clearSource("midi");
+      syncCwKeyToActiveSlots();
+      persistCwSettings();
+      renderCwKeyerSettingsUi();
+      const clearedSuffix =
+        displacedRoles.length > 0
+          ? ` (cleared ${displacedRoles.map((r) => MIDI_ROLE_LABELS[r]).join(", ")})`
+          : "";
+      setMidiStatus(
+        `Learned Note ${noteEv.note} (Ch ${noteEv.channel}) for ${MIDI_ROLE_LABELS[role]}${clearedSuffix}.`,
+        "ok"
+      );
+    }
+    return;
+  }
+
+  if (!state.running || state.booting) return;
+
+  const cfg = resolveEffectiveMidiConfig(state.cwSettings);
+  const targets = targetSlots("shared");
+  const isCwMode = targets.some((s) => isSlotInCwMode(s));
+  const parsed = parseMidiKeyMessage(ev.data, cfg, { isCwMode });
+  if (!parsed) return;
+
+  if (parsed.ignored) {
+    setMidiStatus(`${portName} · Note ${parsed.note} (PTT ignored in CW mode)`);
+    return;
+  }
+
+  const wasMidiPtt = state.cwInput.snapshot().sources.midi.ptt;
+  state.cwInput.setSource("midi", parsed.role, parsed.pressed);
+  syncCwKeyToActiveSlots();
+  if (!(parsed.role === "ptt" && !parsed.pressed && !wasMidiPtt)) {
+    setMidiStatus(
+      `${portName} · Note ${parsed.note} (${MIDI_ROLE_LABELS[parsed.role]} ${parsed.pressed ? "DOWN" : "UP"})`,
+      "ok"
+    );
+  }
+
+  if (parsed.role === "straight" && parsed.pressed) {
+    maybeShowKyrMismatchHint(`Note ${parsed.note}`);
+  }
+}
+
+function attachMidiPortById(portId, { persistPreferred = false } = {}) {
+  unbindActiveMidiPort({ clearInput: true });
+  state.midiPortId = "";
+  if (!state.midiAccess || !portId) return false;
+  const port = state.midiAccess.inputs.get(portId);
+  if (!port || port.state !== "connected") return false;
+  state.midiPort = port;
+  state.midiPortId = port.id;
+  port.onmidimessage = handleMidiMessage;
+
+  if (port.name) {
+    const suggested = suggestPresetForPortName(port.name);
+    let settingsChanged = false;
+    const isNewPortName = port.name !== state.cwSettings.preferredPortName;
+    if (
+      shouldAutoSuggestPreset({
+        portName: port.name,
+        preferredPortName: state.cwSettings.preferredPortName,
+        currentPreset: state.cwSettings.preset,
+      })
+    ) {
+      if (suggested && suggested !== state.cwSettings.preset) {
+        state.cwSettings.preset = suggested;
+        renderCwKeyerSettingsUi();
+        settingsChanged = true;
+      }
+    }
+    if ((persistPreferred || suggested !== null) && isNewPortName) {
+      state.cwSettings.preferredPortName = port.name;
+      settingsChanged = true;
+    }
+    if (settingsChanged) {
+      persistCwSettings();
+    }
+  }
+  const presetLabel = CW_MIDI_PRESETS[state.cwSettings.preset]?.label || state.cwSettings.preset;
+  setMidiStatus(`Connected: ${port.name || "MIDI Input"} (${presetLabel})`, "ok");
+  return true;
+}
+
+function refreshMidiPorts() {
+  const sel = $("select-midi-port");
+  if (!sel) return;
+  if (!state.midiAccess) {
+    sel.innerHTML = '<option value="">Not connected</option>';
+    sel.disabled = true;
+    return;
+  }
+
+  const inputs = Array.from(state.midiAccess.inputs.values()).filter((p) => p.state === "connected");
+  sel.innerHTML = "";
+  if (inputs.length === 0) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = "No MIDI inputs found";
+    sel.appendChild(opt);
+    sel.disabled = true;
+    unbindActiveMidiPort({ clearInput: true });
+    state.midiPortId = "";
+    setMidiStatus("MIDI connected — plug in a HaliKey MIDI, HaliKey Pro, or Vail adapter.", "");
+    return;
+  }
+
+  sel.disabled = false;
+  for (const p of inputs) {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.name || p.manufacturer || `MIDI Input (${p.id})`;
+    sel.appendChild(opt);
+  }
+
+  // Keep current port if still connected
+  if (state.midiPortId && inputs.some((p) => p.id === state.midiPortId)) {
+    sel.value = state.midiPortId;
+    return;
+  }
+
+  // Try to reconnect preferred port by name, then auto-detect HaliKey/Vail, else first port
+  let chosen = null;
+  if (state.cwSettings.preferredPortName) {
+    chosen = inputs.find((p) => p.name === state.cwSettings.preferredPortName) || null;
+  }
+  if (!chosen) {
+    chosen = inputs.find((p) => suggestPresetForPortName(p.name) !== null) || inputs[0];
+  }
+  if (chosen) {
+    sel.value = chosen.id;
+    attachMidiPortById(chosen.id, { persistPreferred: false });
+  }
+}
+
+function disconnectMidi() {
+  state.midiLearnRole = null;
+  unbindActiveMidiPort({ clearInput: true });
+  state.midiPortId = "";
+  if (state.midiAccess) {
+    state.midiAccess.onstatechange = null;
+    state.midiAccess = null;
+  }
+  const btn = $("btn-midi-connect");
+  if (btn) btn.textContent = "Connect MIDI";
+  refreshMidiPorts();
+  renderCwKeyerSettingsUi();
+  setMidiStatus("MIDI disconnected.");
+}
+
+async function connectMidi() {
+  if (typeof navigator === "undefined" || typeof navigator.requestMIDIAccess !== "function") {
+    setMidiStatus("Web MIDI is unavailable in this browser. Keyboard [ / ] paddles remain available.", "err");
+    return;
+  }
+  if (state.midiAccess) {
+    disconnectMidi();
+    return;
+  }
+  const btn = $("btn-midi-connect");
+  if (btn) btn.disabled = true;
+  setMidiStatus("Requesting Web MIDI access…");
+  try {
+    const access = await navigator.requestMIDIAccess({ sysex: false });
+    state.midiAccess = access;
+    access.onstatechange = () => {
+      refreshMidiPorts();
+    };
+    if (btn) btn.textContent = "Disconnect MIDI";
+    refreshMidiPorts();
+  } catch (err) {
+    setMidiStatus(`Web MIDI access denied or unavailable (${err?.message || "blocked"}). Keyboard [ / ] paddles remain available.`, "err");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function setupCwMidiControls() {
+  renderCwKeyerSettingsUi();
+
+  const midiAvailable = typeof navigator !== "undefined" && typeof navigator.requestMIDIAccess === "function";
+  const connectBtn = $("btn-midi-connect");
+  if (!midiAvailable) {
+    if (connectBtn) connectBtn.disabled = true;
+    setMidiStatus("Web MIDI is unavailable in this browser (use Chrome/Edge/Brave desktop). Keyboard [ / ] paddles remain available.");
+  }
+
+  connectBtn?.addEventListener("click", () => {
+    connectMidi();
+  });
+
+  $("select-midi-port")?.addEventListener("change", (ev) => {
+    const portId = ev.target.value;
+    attachMidiPortById(portId, { persistPreferred: true });
+  });
+
+  $("select-midi-preset")?.addEventListener("change", (ev) => {
+    const nextPreset = ev.target.value;
+    state.midiLearnRole = null;
+    state.cwSettings.preset = nextPreset;
+    state.cwInput.clearSource("midi");
+    syncCwKeyToActiveSlots();
+    persistCwSettings();
+    renderCwKeyerSettingsUi();
+    if (state.midiPort) {
+      const label = CW_MIDI_PRESETS[nextPreset]?.label || nextPreset;
+      setMidiStatus(`Connected: ${state.midiPort.name || "MIDI Input"} (${label})`, "ok");
+    }
+  });
+
+  $("chk-cw-ctrl-paddles")?.addEventListener("change", (ev) => {
+    state.cwSettings.ctrlPaddles = Boolean(ev.target.checked);
+    clearKeyboardCwPaddles();
+    persistCwSettings();
+  });
+
+  $("chk-cw-swap-paddles")?.addEventListener("change", (ev) => {
+    state.cwSettings.swapPaddles = Boolean(ev.target.checked);
+    clearKeyboardCwPaddles();
+    state.cwInput.clearSource("midi");
+    syncCwKeyToActiveSlots();
+    persistCwSettings();
+  });
+
+  for (const role of ["dit", "dah", "straight", "ptt"]) {
+    $(`input-midi-note-${role}`)?.addEventListener("change", (ev) => {
+      const raw = ev.target.value.trim();
+      const { customNotes, displacedRoles } = assignCustomMidiNote(
+        state.cwSettings.customNotes,
+        role,
+        raw === "" ? null : raw
+      );
+      state.cwSettings.customNotes = customNotes;
+      state.cwInput.clearSource("midi");
+      syncCwKeyToActiveSlots();
+      persistCwSettings();
+      renderCwKeyerSettingsUi();
+      if (displacedRoles.length > 0) {
+        setMidiStatus(
+          `Assigned Note ${customNotes[role]} to ${MIDI_ROLE_LABELS[role]} (cleared ${displacedRoles.map((r) => MIDI_ROLE_LABELS[r]).join(", ")}).`
+        );
+      }
+    });
+    document.querySelector(`[data-midi-learn="${role}"]`)?.addEventListener("click", () => {
+      if (!state.midiPort) {
+        setMidiStatus("Connect a MIDI input first to use Learn.", "err");
+        return;
+      }
+      state.midiLearnRole = state.midiLearnRole === role ? null : role;
+      state.cwInput.clearSource("midi");
+      syncCwKeyToActiveSlots();
+      renderCwKeyerSettingsUi();
+      if (state.midiLearnRole) {
+        setMidiStatus(`Listening for ${MIDI_ROLE_LABELS[role]} — press a paddle or switch on ${state.midiPort.name || "MIDI"}…`);
+      } else {
+        setMidiStatus(`Connected: ${state.midiPort.name || "MIDI Input"} (Custom)`, "ok");
+      }
+    });
+  }
+
+  $("select-midi-channel")?.addEventListener("change", (ev) => {
+    state.cwSettings.customChannel = sanitizeMidiChannel(ev.target.value);
+    state.cwInput.clearSource("midi");
+    syncCwKeyToActiveSlots();
+    persistCwSettings();
+  });
+
+  $("chk-midi-ignore-ptt-cw")?.addEventListener("change", (ev) => {
+    state.cwSettings.customIgnorePttInCw = Boolean(ev.target.checked);
+    state.cwInput.clearSource("midi");
+    syncCwKeyToActiveSlots();
+    persistCwSettings();
+  });
+
+  $("btn-cw-kyr-off")?.addEventListener("click", () => {
+    sendCatCommand("KR0;");
+    hideKyrMismatchHint();
+  });
+  $("btn-cw-kyr-dismiss")?.addEventListener("click", () => {
+    hideKyrMismatchHint({ dismiss: true });
+  });
+}
 
 function setupKeyboardShortcuts() {
   window.addEventListener("keydown", (ev) => {
-    const action = mapKeyboardEvent(ev);
+    // If a non-Ctrl key is pressed while Ctrl is held (e.g. Ctrl+C/Ctrl+R),
+    // release any Ctrl-paddle state and never block the browser shortcut.
+    if (ev.ctrlKey && ev.code !== "ControlLeft" && ev.code !== "ControlRight") {
+      clearKeyboardCwPaddles();
+    }
+
+    const action = mapKeyboardEvent(ev, { ctrlPaddles: state.cwSettings.ctrlPaddles });
     if (!action) return;
 
     if (action.type === "release-all") {
@@ -2764,6 +3251,19 @@ function setupKeyboardShortcuts() {
 
     if (!state.running || state.booting) return;
     ev.preventDefault();
+
+    if (action.type === "cw-paddle") {
+      if (ev.repeat) return;
+      const role = state.cwSettings.swapPaddles
+        ? (action.paddle === "dit" ? "dah" : "dit")
+        : action.paddle;
+      const keyCode = ev.code || (action.paddle === "dit" ? "BracketLeft" : "BracketRight");
+      state.keyboardPaddleRoles.set(keyCode, role);
+      showInspector(role === "dit" ? "cw-dot" : "cw-dash");
+      state.cwInput.setSource("keyboard", role, true);
+      syncCwKeyToActiveSlots();
+      return;
+    }
 
     if (action.type === "vfo") {
       showInspector("vfo");
@@ -2819,8 +3319,22 @@ function setupKeyboardShortcuts() {
   });
 
   window.addEventListener("keyup", (ev) => {
-    const action = mapKeyboardEvent(ev, { ignoreContext: true });
+    const action = mapKeyboardEvent(ev, { ignoreContext: true, ctrlPaddles: state.cwSettings.ctrlPaddles });
     if (!action) return;
+
+    if (action.type === "cw-paddle") {
+      const keyCode = ev.code || (action.paddle === "dit" ? "BracketLeft" : "BracketRight");
+      const heldRole = state.keyboardPaddleRoles.get(keyCode);
+      if (heldRole) {
+        state.keyboardPaddleRoles.delete(keyCode);
+        const stillHeld = Array.from(state.keyboardPaddleRoles.values()).includes(heldRole);
+        if (!stillHeld) {
+          state.cwInput.setSource("keyboard", heldRole, false);
+          syncCwKeyToActiveSlots();
+        }
+      }
+      return;
+    }
 
     if (action.type === "ptt") {
       let changed = false;
@@ -2851,8 +3365,11 @@ function setupKeyboardShortcuts() {
   });
 
   window.addEventListener("blur", () => {
-    // Prevent stuck keys if user switches tabs/windows while holding F or Space
+    // Prevent stuck keys, paddles, or PTT if user switches tabs/windows
     cancelFHoldMissionTimer();
+    state.keyboardPaddleRoles.clear();
+    state.cwInput.clearAll();
+    syncCwKeyToActiveSlots();
     let changed = false;
     for (let s = 0; s < 2; s++) {
       if (state.slots[s].active && state.slots[s].keyboardPtt) {
@@ -3375,7 +3892,12 @@ async function init() {
     setAudioEnabled(!state.audioEnabled);
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) silenceSidetoneAudio();
+    if (document.hidden) {
+      silenceSidetoneAudio();
+      state.keyboardPaddleRoles.clear();
+      state.cwInput.clearAll();
+      syncCwKeyToActiveSlots();
+    }
   });
 
   $("btn-power-cycle").addEventListener("click", () => {
@@ -3438,27 +3960,29 @@ async function init() {
   $("btn-rfsql-down").addEventListener("click", () => stepRfSqlForScope("shared", -1));
   $("btn-rfsql-up").addEventListener("click", () => stepRfSqlForScope("shared", 1));
 
-  const bindCwPaddle = (btnId, field) => {
+  const bindCwPaddle = (btnId, role) => {
     const btn = $(btnId);
     let activePointerId = null;
     const setDown = (ev) => {
       ev.preventDefault();
       if (!state.running || state.booting) return;
       if (ev.shiftKey) {
-        state[field] = !state[field];
+        activePointerId = null;
+        const cur = state.cwInput.snapshot().sources.pointer[role];
+        state.cwInput.setSource("pointer", role, !cur);
         syncCwKeyToActiveSlots();
         return;
       }
-      if (activePointerId !== null) return;
+      if (activePointerId !== null && state.cwInput.snapshot().sources.pointer[role]) return;
       activePointerId = ev.pointerId;
-      state[field] = true;
+      state.cwInput.setSource("pointer", role, true);
       syncCwKeyToActiveSlots();
     };
     const setUp = (ev) => {
       if (activePointerId === null || ev.pointerId !== activePointerId) return;
       ev.preventDefault();
       activePointerId = null;
-      state[field] = false;
+      state.cwInput.setSource("pointer", role, false);
       syncCwKeyToActiveSlots();
     };
     btn.addEventListener("pointerdown", setDown);
@@ -3466,8 +3990,9 @@ async function init() {
     btn.addEventListener("pointerleave", setUp);
     btn.addEventListener("pointercancel", setUp);
   };
-  bindCwPaddle("btn-cw-dot", "cwDot");
-  bindCwPaddle("btn-cw-dash", "cwDash");
+  bindCwPaddle("btn-cw-dot", "dit");
+  bindCwPaddle("btn-cw-dash", "dah");
+  setupCwMidiControls();
 
   for (const btn of document.querySelectorAll(".btn-demo")) {
     btn.addEventListener("click", () => runGuidedDemo(btn.dataset.demo));
@@ -3514,8 +4039,10 @@ async function init() {
     const dst = new Uint8Array(state.memory.buffer, state.wasm.wasm_fram_ptr(1), len);
     dst.set(src);
     clearSlotInputs(1);
-    state.cwDot = false;
-    state.cwDash = false;
+    state.keyboardPaddleRoles.clear();
+    state.cwInput.clearAll();
+    state.cwKyrMismatchDismissed = false;
+    hideKyrMismatchHint();
     state.wasm.wasm_power_cycle(1);
     applyMetersToActiveSlots();
     syncCwKeyToActiveSlots();

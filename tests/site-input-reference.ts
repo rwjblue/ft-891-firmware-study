@@ -67,7 +67,7 @@ const common = ["catalog", "patch_evidence", "sha256"];
 export const apps = [
   ["index", "home", ["walkthrough"]],
   ["mods", "mods", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "manual_pdf", "mod_guides_data", "mod_previews", "supersession", "version_report"]],
-  ["simulator", "app", ["build_code_v2", "build_id", "controls_meta", "distribution_recipe", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher",
+  ["simulator", "app", ["build_code_v2", "build_id", "controls_meta", "cw_input", "distribution_recipe", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher",
     "sfl_zip", "sim_helpers", "supersession", "walkthrough"]],
   ["flash", "flash_ui", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher", "radio_lock",
     "sfl_zip", "supersession", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],

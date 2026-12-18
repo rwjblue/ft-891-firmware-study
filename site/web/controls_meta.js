@@ -438,12 +438,12 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         id: controlId,
         keyId: null,
         label: controlId === "cw-dot" ? "CW Dot / Straight Key" : "CW Dash Paddle",
-        keycap: "",
+        keycap: controlId === "cw-dot" ? "[" : "]",
         sublabel: "IO_PORT2",
         shiftSublabel: "",
         stock: "Keys the internal CW keyer (enable CW mode + Break-In BI1; to transmit and hear 700 Hz sidetone).",
-        patched: "Same real-firmware CW keyer input · Turn on Audio: On above to hear live 700 Hz CW sidetone.",
-        gesture: "Press & hold to send CW elements, or Shift+Click to latch.",
+        patched: "Same real-firmware CW keyer input · Turn on Audio: On above for live sidetone, or connect a USB MIDI keyer (HaliKey MIDI/Pro, Vail) in Bench & Developer Tools.",
+        gesture: "Press & hold (or use [ / ] keys), Shift+Click to latch, or enable Vail Ctrl paddles / Web MIDI in Bench Tools.",
         modEnhanced: false,
       };
 
@@ -545,26 +545,52 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
  * unless `ignoreContext` is true (used on keyup so already-held inputs always release
  * even if focus moved or a modifier key was pressed before keyup).
  */
-export function mapKeyboardEvent(ev, { ignoreContext = false } = {}) {
+export function mapKeyboardEvent(ev, { ignoreContext = false, ctrlPaddles = false } = {}) {
   if (!ev) return null;
   const target = ev.target;
-  if (!ignoreContext) {
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return null;
-    if (target) {
-      const tag = String(target.tagName || "").toUpperCase();
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        target.isContentEditable
-      ) {
-        return null;
+  const code = ev.code || "";
+  const key = ev.key || "";
+
+  let isTextEditableTarget = false;
+  let isAnyFormInputTarget = false;
+  if (!ignoreContext && target) {
+    const tag = String(target.tagName || "").toUpperCase();
+    const inputType = tag === "INPUT" ? String(target.type || "").toLowerCase() : "";
+    const isNonTextInput =
+      tag === "INPUT" &&
+      (inputType === "checkbox" || inputType === "radio" || inputType === "range" || inputType === "button");
+    isAnyFormInputTarget =
+      tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target.isContentEditable);
+    isTextEditableTarget = isAnyFormInputTarget && !isNonTextInput;
+  }
+
+  if (ctrlPaddles || ignoreContext) {
+    if (!isTextEditableTarget) {
+      if (code === "ControlLeft" && (ignoreContext || (!ev.metaKey && !ev.altKey))) {
+        return { type: "cw-paddle", paddle: "dit", isCtrl: true };
+      }
+      if (code === "ControlRight" && (ignoreContext || (!ev.metaKey && !ev.altKey))) {
+        return { type: "cw-paddle", paddle: "dah", isCtrl: true };
       }
     }
   }
 
-  const code = ev.code || "";
-  const key = ev.key || "";
+  if (!ignoreContext && (ev.ctrlKey || ev.metaKey || ev.altKey)) {
+    return null;
+  }
+
+  if (!isTextEditableTarget) {
+    if (code === "BracketLeft" || (!code && key === "[")) {
+      return { type: "cw-paddle", paddle: "dit", isCtrl: false };
+    }
+    if (code === "BracketRight" || (!code && key === "]")) {
+      return { type: "cw-paddle", paddle: "dah", isCtrl: false };
+    }
+  }
+
+  if (isAnyFormInputTarget) {
+    return null;
+  }
 
   if (code === "Escape" || key === "Escape") {
     return { type: "release-all" };
