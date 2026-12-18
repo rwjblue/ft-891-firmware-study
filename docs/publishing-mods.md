@@ -130,6 +130,37 @@ firmware PR (including a live test merge and routine evidence), or whether
 queueing, async merge, or any write would work. Do not use it to authorize
 publication or to relax any guard.
 
+### Diagnose GitHub App Agent Merge visibility
+
+The broader preflight cannot establish what the App can read: GitHub returned
+`undefinedField` for `agentMerge` to the built-in token in
+[run 50367849137](https://github.com/rwjblue/ft-891-firmware-study/actions/runs/50367849137).
+After the diagnostic is on `main`, the authorized operator can select `main`
+in [Diagnose GitHub App Agent Merge visibility](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/agent-merge-visibility.yml)
+and run it manually. There are no inputs. The `ft891-automation` environment
+provides the existing `ft-891-automation` App, scoped to this study installation
+with Contents and Pull requests write permissions, as in the changelog PR job.
+The token is revoked by the action after the job. The diagnostic makes only one
+read-only GraphQL query for the same merged pilot, #645. It neither runs a
+preview nor changes publication or firmware state.
+
+Read the result in the job log or summary, not from the job color:
+
+- `enrollment-null`, `enrollment-disabled`, and `enrollment-enabled` report an
+  explicit null, false, and true, respectively, for the verified pilot's
+  enrollment or its `enabled` flag. `agent-merge-null` reports an explicit null
+  parent; no enrollment value was returned.
+- `incomplete` reports missing fields, a mismatched pilot, an invalid or
+  partial response, or a GraphQL error such as `undefinedField`. Its bounded
+  reason identifies the first failed field check or the GraphQL error class and
+  field when known. `denied-or-hidden` means the request or target was denied
+  or not exposed. `request-failed` covers transport and other HTTP failures,
+  including redirects and rate limits. None means idle or disabled.
+
+Even a readable value only describes this historical merged PR for this App
+and its scoped token. It is not evidence about open PRs, repository-wide
+configuration, write access, or permission to publish.
+
 ### Coordinate publication writers
 
 For operator-driven publication, use the `publication:prepare`,
