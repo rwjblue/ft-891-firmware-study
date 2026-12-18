@@ -57,10 +57,10 @@
   </div>
 </section>
 
-<!-- Collapsible Bench & Dev Tools (DSP Telemetry, CAT Console, FRAM Settings) -->
+<!-- Collapsible Bench & Dev Tools (DSP Telemetry, CAT Console, CW/MIDI Keyer, FRAM Settings) -->
 <details id="bench-tools-drawer" class="panel bench-drawer">
   <summary class="bench-summary">
-    <span><strong>Bench &amp; Developer Tools</strong> <span class="muted small">· CAT Console (38400 8N1) · Live DSP Telemetry · FRAM Settings Export</span></span>
+    <span><strong>Bench &amp; Developer Tools</strong> <span class="muted small">· CAT Console (38400 8N1) · Live DSP Telemetry · CW / MIDI Keyer · FRAM Settings Export</span></span>
   </summary>
   <div class="bench-body">
     <div class="bench-dsp-grid">
@@ -103,6 +103,114 @@
           <li>Pink pixels in <strong>Compare vs. Stock</strong> highlight everything drawn differently on the Patched LCD.</li>
           <li>Hold <code>Shift</code> while clicking any button to persistently latch it, or use the one-shot <code>Hold [F]</code> / <code>Hold [FAST]</code> buttons.</li>
         </ul>
+      </div>
+    </div>
+
+    <div class="tool-block cw-keyer-panel">
+      <h3>CW &amp; MIDI Keyer Input</h3>
+      <div class="cw-keyer-kb-row">
+        <span class="muted small">Keyboard paddles: <code>[</code> Dit / <code>]</code> Dah</span>
+        <label class="toggle small" title="Map standalone Left Ctrl (Dit) and Right Ctrl (Dah) for Vail / VBand USB keyboard adapters; Ctrl+letter browser shortcuts stay intact">
+          <input id="chk-cw-ctrl-paddles" type="checkbox" />
+          Vail / VBand Ctrl paddles (Left / Right Ctrl)
+        </label>
+        <label class="toggle small" title="Swap Dit and Dah inputs from keyboard and USB MIDI paddles">
+          <input id="chk-cw-swap-paddles" type="checkbox" />
+          Swap Dit / Dah
+        </label>
+      </div>
+
+      <div class="cw-midi-controls">
+        <button type="button" id="btn-midi-connect" class="btn btn-secondary btn-sm">Connect MIDI</button>
+        <label class="select-wrap small">
+          <span>MIDI Input</span>
+          <select id="select-midi-port" disabled>
+            <option value="">Not connected</option>
+          </select>
+        </label>
+        <label class="select-wrap small">
+          <span>Preset</span>
+          <select id="select-midi-preset">
+            <option value="halikey-midi">HaliKey MIDI (MoMIDI)</option>
+            <option value="halikey-pro">HaliKey Pro (MoMIDI)</option>
+            <option value="vail-midi">Vail Adapter (MIDI Ch 1)</option>
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="midi-status" class="status-line cw-midi-status">
+        Click Connect MIDI to use HaliKey MIDI, HaliKey Pro, or Vail MIDI.
+      </div>
+      <p id="cw-midi-preset-note" class="muted small cw-midi-note"></p>
+
+      <div id="cw-midi-custom" class="cw-midi-custom hidden">
+        <div class="cw-midi-notes-grid">
+          <div class="cw-midi-note-field">
+            <label for="input-midi-note-dit">Left / Dit</label>
+            <div class="cw-midi-note-input-row">
+              <input id="input-midi-note-dit" type="number" min="0" max="127" placeholder="Off" />
+              <button type="button" class="btn btn-tiny" data-midi-learn="dit" aria-label="Learn Left / Dit MIDI note" aria-pressed="false">Learn</button>
+            </div>
+          </div>
+          <div class="cw-midi-note-field">
+            <label for="input-midi-note-dah">Right / Dah</label>
+            <div class="cw-midi-note-input-row">
+              <input id="input-midi-note-dah" type="number" min="0" max="127" placeholder="Off" />
+              <button type="button" class="btn btn-tiny" data-midi-learn="dah" aria-label="Learn Right / Dah MIDI note" aria-pressed="false">Learn</button>
+            </div>
+          </div>
+          <div class="cw-midi-note-field">
+            <label for="input-midi-note-straight">Straight Key</label>
+            <div class="cw-midi-note-input-row">
+              <input id="input-midi-note-straight" type="number" min="0" max="127" placeholder="Off" />
+              <button type="button" class="btn btn-tiny" data-midi-learn="straight" aria-label="Learn Straight Key MIDI note" aria-pressed="false">Learn</button>
+            </div>
+          </div>
+          <div class="cw-midi-note-field">
+            <label for="input-midi-note-ptt">PTT</label>
+            <div class="cw-midi-note-input-row">
+              <input id="input-midi-note-ptt" type="number" min="0" max="127" placeholder="Off" />
+              <button type="button" class="btn btn-tiny" data-midi-learn="ptt" aria-label="Learn PTT MIDI note" aria-pressed="false">Learn</button>
+            </div>
+          </div>
+        </div>
+        <div class="cw-midi-custom-opts">
+          <label class="select-wrap small">
+            <span>Channel</span>
+            <select id="select-midi-channel">
+              <option value="">Any</option>
+              <option value="1">Ch 1</option>
+              <option value="2">Ch 2</option>
+              <option value="3">Ch 3</option>
+              <option value="4">Ch 4</option>
+              <option value="5">Ch 5</option>
+              <option value="6">Ch 6</option>
+              <option value="7">Ch 7</option>
+              <option value="8">Ch 8</option>
+              <option value="9">Ch 9</option>
+              <option value="10">Ch 10</option>
+              <option value="11">Ch 11</option>
+              <option value="12">Ch 12</option>
+              <option value="13">Ch 13</option>
+              <option value="14">Ch 14</option>
+              <option value="15">Ch 15</option>
+              <option value="16">Ch 16</option>
+            </select>
+          </label>
+          <label class="toggle small" title="Ignore the PTT MIDI note while the simulated radio is in CW mode (recommended for HaliKey MIDI with shared Tip/PTT)">
+            <input id="chk-midi-ignore-ptt-cw" type="checkbox" />
+            Ignore PTT note in CW mode
+          </label>
+        </div>
+      </div>
+
+      <div id="cw-kyr-mismatch" class="cw-kyr-mismatch hidden" role="status">
+        <span id="cw-kyr-mismatch-text"></span>
+        <div class="cw-kyr-mismatch-actions">
+          <button type="button" id="btn-cw-kyr-off" class="btn btn-secondary btn-sm">Turn KYR Off (KR0;)</button>
+          <button type="button" id="btn-cw-kyr-dismiss" class="btn btn-tiny">Dismiss</button>
+        </div>
       </div>
     </div>
   </div>

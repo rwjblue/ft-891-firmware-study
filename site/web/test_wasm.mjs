@@ -86,6 +86,22 @@ import {
   mapKeyboardEvent,
 } from "./controls_meta.js";
 import {
+  CW_INPUT_STORAGE_KEY,
+  CW_MIDI_PRESETS,
+  DEFAULT_KEYER_SETTINGS,
+  assignCustomMidiNote,
+  createKeyerInputState,
+  loadKeyerSettings,
+  saveKeyerSettings,
+  resolveEffectiveMidiConfig,
+  shouldAutoSuggestPreset,
+  suggestPresetForPortName,
+  parseMidiNoteEvent,
+  parseMidiKeyMessage,
+  sanitizeMidiNote,
+  sanitizeMidiChannel,
+} from "./cw_input.js";
+import {
   BUILD_VERSION_SLOTS,
   V1_MAX_BIT_INDEX,
   buildArtifactManifest,
@@ -1052,6 +1068,305 @@ function testControlsMetaAndKeyboard() {
     mapKeyboardEvent({ code: "Space", metaKey: true, target: { tagName: "INPUT" } }, { ignoreContext: true }),
     { type: "ptt" }
   );
+
+  // CW keyboard paddles: [ / ] always active, opt-in Left/Right Ctrl for Vail/VBand adapters
+  assert.equal(getControlInfo("cw-dot", rec).keycap, "[");
+  assert.equal(getControlInfo("cw-dash", rec).keycap, "]");
+  assert.deepEqual(mapKeyboardEvent({ code: "BracketLeft" }), { type: "cw-paddle", paddle: "dit", isCtrl: false });
+  assert.deepEqual(mapKeyboardEvent({ code: "BracketRight" }), { type: "cw-paddle", paddle: "dah", isCtrl: false });
+  assert.equal(mapKeyboardEvent({ code: "BracketLeft", target: { tagName: "INPUT" } }), null);
+  assert.equal(mapKeyboardEvent({ code: "BracketRight", target: { isContentEditable: true } }), null);
+  assert.equal(mapKeyboardEvent({ code: "BracketLeft", ctrlKey: true }), null);
+  // Ctrl paddles disabled by default
+  assert.equal(mapKeyboardEvent({ code: "ControlLeft", ctrlKey: true }), null);
+  assert.equal(mapKeyboardEvent({ code: "ControlRight", ctrlKey: true }), null);
+  // Ctrl paddles opt-in: standalone Left/Right Ctrl map to dit/dah, Ctrl+<letter> is never stolen
+  assert.deepEqual(
+    mapKeyboardEvent({ code: "ControlLeft", ctrlKey: true }, { ctrlPaddles: true }),
+    { type: "cw-paddle", paddle: "dit", isCtrl: true }
+  );
+  assert.deepEqual(
+    mapKeyboardEvent({ code: "ControlRight", ctrlKey: true }, { ctrlPaddles: true }),
+    { type: "cw-paddle", paddle: "dah", isCtrl: true }
+  );
+  assert.equal(mapKeyboardEvent({ code: "KeyC", ctrlKey: true }, { ctrlPaddles: true }), null);
+  assert.equal(mapKeyboardEvent({ code: "KeyR", ctrlKey: true }, { ctrlPaddles: true }), null);
+  assert.equal(
+    mapKeyboardEvent({ code: "ControlLeft", ctrlKey: true, target: { tagName: "INPUT" } }, { ctrlPaddles: true }),
+    null
+  );
+  // Checkbox/range focus must not trap CW paddles (e.g. right after clicking the Ctrl-paddles toggle),
+  // while text/number inputs and non-paddle keys on checkboxes remain blocked.
+  assert.deepEqual(
+    mapKeyboardEvent({ code: "ControlLeft", ctrlKey: true, target: { tagName: "INPUT", type: "checkbox" } }, { ctrlPaddles: true }),
+    { type: "cw-paddle", paddle: "dit", isCtrl: true }
+  );
+  assert.deepEqual(
+    mapKeyboardEvent({ code: "BracketLeft", target: { tagName: "INPUT", type: "checkbox" } }),
+    { type: "cw-paddle", paddle: "dit", isCtrl: false }
+  );
+  assert.equal(
+    mapKeyboardEvent({ code: "KeyF", target: { tagName: "INPUT", type: "checkbox" } }),
+    null
+  );
+  assert.equal(
+    mapKeyboardEvent({ code: "BracketLeft", target: { tagName: "INPUT", type: "number" } }),
+    null
+  );
+  assert.equal(
+    mapKeyboardEvent({ code: "ControlLeft", ctrlKey: true, metaKey: true }, { ctrlPaddles: true }),
+    null
+  );
+  assert.deepEqual(
+    mapKeyboardEvent({ code: "ControlLeft", target: { tagName: "INPUT" } }, { ignoreContext: true }),
+    { type: "cw-paddle", paddle: "dit", isCtrl: true }
+  );
+}
+
+function testCwInputAndMidi() {
+  // Port name preset heuristics
+  assert.equal(suggestPresetForPortName("HaliKey Pro"), "halikey-pro");
+  assert.equal(suggestPresetForPortName("HaliKey-Pro MIDI"), "halikey-pro");
+  assert.equal(suggestPresetForPortName("HaliKey MIDI"), "halikey-midi");
+  assert.equal(suggestPresetForPortName("CTR2-MIDI"), "halikey-midi");
+  assert.equal(suggestPresetForPortName("Vail Adapter"), "vail-midi");
+  assert.equal(suggestPresetForPortName("Generic USB Keyboard"), null);
+
+  // Reconnecting the saved preferred port must preserve an explicitly chosen non-Custom preset
+  assert.equal(
+    shouldAutoSuggestPreset({
+      portName: "HaliKey MIDI",
+      preferredPortName: "HaliKey MIDI",
+      currentPreset: "halikey-pro",
+    }),
+    false
+  );
+  // First connect (no preferred port) or switching to a different keyer still auto-suggests
+  assert.equal(
+    shouldAutoSuggestPreset({
+      portName: "HaliKey Pro",
+      preferredPortName: "",
+      currentPreset: "halikey-midi",
+    }),
+    true
+  );
+  assert.equal(
+    shouldAutoSuggestPreset({
+      portName: "Vail Adapter",
+      preferredPortName: "HaliKey MIDI",
+      currentPreset: "halikey-pro",
+    }),
+    true
+  );
+  // Custom preset is never overwritten by auto-suggest
+  assert.equal(
+    shouldAutoSuggestPreset({
+      portName: "HaliKey Pro",
+      preferredPortName: "",
+      currentPreset: "custom",
+    }),
+    false
+  );
+
+  // Raw note parsing + MoMIDI v0.1 non-note message filtering
+  assert.deepEqual(parseMidiNoteEvent(new Uint8Array([0x90, 20, 127])), {
+    channel: 1,
+    note: 20,
+    velocity: 127,
+    pressed: true,
+  });
+  assert.deepEqual(parseMidiNoteEvent(new Uint8Array([0x90, 20, 42])), {
+    channel: 1,
+    note: 20,
+    velocity: 42,
+    pressed: true,
+  });
+  assert.deepEqual(parseMidiNoteEvent(new Uint8Array([0x90, 20, 0])), {
+    channel: 1,
+    note: 20,
+    velocity: 0,
+    pressed: false,
+  });
+  assert.deepEqual(parseMidiNoteEvent(new Uint8Array([0x80, 20, 64])), {
+    channel: 1,
+    note: 20,
+    velocity: 64,
+    pressed: false,
+  });
+  assert.equal(parseMidiNoteEvent(new Uint8Array([0xa0, 20, 5])), null); // Polyphonic Aftertouch
+  assert.equal(parseMidiNoteEvent(new Uint8Array([0xb0, 0, 1])), null); // Control Change
+  assert.equal(parseMidiNoteEvent(new Uint8Array([0xf3, 1])), null); // Song Select
+  assert.equal(parseMidiNoteEvent(new Uint8Array([0xf0, 0x02, 0xf7])), null); // SysEx
+  assert.equal(parseMidiNoteEvent(new Uint8Array([0xf8])), null); // Timing Clock
+
+  // HaliKey MIDI preset: MoMIDI timed/untimed notes + shared-Tip PTT ignored in CW mode
+  const hkMidi = resolveEffectiveMidiConfig({ preset: "halikey-midi" });
+  assert.equal(hkMidi.ignorePttInCw, true);
+  assert.deepEqual(parseMidiKeyMessage([0x90, 20, 35], hkMidi, { isCwMode: true }), {
+    role: "dit",
+    pressed: true,
+    ignored: false,
+    note: 20,
+    channel: 1,
+    velocity: 35,
+  });
+  assert.equal(parseMidiKeyMessage([0x90, 21, 127], hkMidi, { isCwMode: true }).role, "dah");
+  assert.equal(parseMidiKeyMessage([0x90, 30, 127], hkMidi, { isCwMode: true }).role, "straight");
+  assert.deepEqual(parseMidiKeyMessage([0x90, 31, 127], hkMidi, { isCwMode: false }), {
+    role: "ptt",
+    pressed: true,
+    ignored: false,
+    note: 31,
+    channel: 1,
+    velocity: 127,
+  });
+  assert.deepEqual(parseMidiKeyMessage([0x90, 31, 127], hkMidi, { isCwMode: true }), {
+    role: "ptt",
+    pressed: false,
+    ignored: true,
+    ignoredReason: "cw-mode-ptt",
+    note: 31,
+    channel: 1,
+    velocity: 127,
+  });
+  // Releasing PTT in CW mode still delivers release so PTT cannot stick across a mode change
+  assert.deepEqual(parseMidiKeyMessage([0x80, 31, 0], hkMidi, { isCwMode: true }), {
+    role: "ptt",
+    pressed: false,
+    ignored: false,
+    note: 31,
+    channel: 1,
+    velocity: 0,
+  });
+
+  // HaliKey Pro preset: dedicated Note 30 straight key, Note 31 PTT active in all modes, paddle swap
+  const hkProSwap = resolveEffectiveMidiConfig({ preset: "halikey-pro", swapPaddles: true });
+  assert.equal(hkProSwap.ignorePttInCw, false);
+  assert.equal(parseMidiKeyMessage([0x90, 20, 127], hkProSwap, { isCwMode: true }).role, "dah");
+  assert.equal(parseMidiKeyMessage([0x90, 21, 127], hkProSwap, { isCwMode: true }).role, "dit");
+  assert.equal(parseMidiKeyMessage([0x90, 30, 127], hkProSwap, { isCwMode: true }).role, "straight");
+  assert.deepEqual(parseMidiKeyMessage([0x90, 31, 127], hkProSwap, { isCwMode: true }), {
+    role: "ptt",
+    pressed: true,
+    ignored: false,
+    note: 31,
+    channel: 1,
+    velocity: 127,
+  });
+
+  // Vail MIDI preset: Channel 1 Notes 0/1/2, other channels ignored
+  const vail = resolveEffectiveMidiConfig({ preset: "vail-midi" });
+  assert.equal(parseMidiKeyMessage([0x90, 1, 127], vail).role, "dit");
+  assert.equal(parseMidiKeyMessage([0x90, 2, 127], vail).role, "dah");
+  assert.equal(parseMidiKeyMessage([0x90, 0, 127], vail).role, "straight");
+  assert.equal(parseMidiKeyMessage([0x91, 1, 127], vail), null); // Channel 2 ignored
+
+  // Custom preset: remapped notes, disabled notes, channel filter
+  const custom = resolveEffectiveMidiConfig({
+    preset: "custom",
+    customNotes: { dit: 60, dah: 62, straight: null, ptt: 64 },
+    customChannel: 4,
+    customIgnorePttInCw: true,
+  });
+  assert.equal(parseMidiKeyMessage([0x93, 60, 100], custom).role, "dit");
+  assert.equal(parseMidiKeyMessage([0x90, 60, 100], custom), null); // Wrong channel
+  assert.equal(parseMidiKeyMessage([0x93, 30, 100], custom), null); // Straight disabled
+  assert.equal(parseMidiKeyMessage([0x93, 64, 100], custom, { isCwMode: true }).ignored, true);
+
+  // Multi-source state merging & disconnect/blur cleanup
+  const st = createKeyerInputState();
+  st.setSource("pointer", "dit", true);
+  st.setSource("keyboard", "dit", true);
+  assert.equal(st.snapshot().cwDot, true);
+  st.setSource("pointer", "dit", false);
+  assert.equal(st.snapshot().cwDot, true); // Keyboard still holds dit
+  st.setSource("keyboard", "dit", false);
+  assert.equal(st.snapshot().cwDot, false);
+
+  st.setSource("midi", "straight", true);
+  st.setSource("midi", "ptt", true);
+  st.setSource("keyboard", "dah", true);
+  let snap = st.snapshot();
+  assert.equal(snap.cwDot, true);
+  assert.equal(snap.cwDash, true);
+  assert.equal(snap.midiPtt, true);
+  st.clearSource("midi");
+  snap = st.snapshot();
+  assert.equal(snap.cwDot, false);
+  assert.equal(snap.midiPtt, false);
+  assert.equal(snap.cwDash, true); // Keyboard preserved across MIDI disconnect
+  st.clearAll();
+  snap = st.snapshot();
+  assert.equal(snap.cwDot, false);
+  assert.equal(snap.cwDash, false);
+  assert.equal(snap.midiPtt, false);
+
+  // Storage round-trip, sanitization, malformed JSON, and throwing storage resilience
+  const mem = new Map();
+  const fakeStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+  };
+  assert.equal(
+    saveKeyerSettings(fakeStorage, {
+      preset: "halikey-pro",
+      ctrlPaddles: true,
+      swapPaddles: true,
+      customNotes: { dit: 40, dah: null, straight: 999, ptt: 45 },
+      customChannel: 7,
+      customIgnorePttInCw: true,
+      preferredPortName: "HaliKey Pro",
+    }),
+    true
+  );
+  const loaded = loadKeyerSettings(fakeStorage);
+  assert.equal(loaded.preset, "halikey-pro");
+  assert.equal(loaded.ctrlPaddles, true);
+  assert.equal(loaded.swapPaddles, true);
+  assert.equal(loaded.customNotes.dit, 40);
+  assert.equal(loaded.customNotes.dah, null);
+  assert.equal(loaded.customNotes.straight, DEFAULT_KEYER_SETTINGS.customNotes.straight);
+  assert.equal(loaded.customNotes.ptt, 45);
+  assert.equal(loaded.customChannel, 7);
+  assert.equal(loaded.preferredPortName, "HaliKey Pro");
+
+  mem.set(CW_INPUT_STORAGE_KEY, "{not-json");
+  assert.equal(loadKeyerSettings(fakeStorage).preset, CW_MIDI_PRESETS["halikey-midi"].id);
+
+  // Whitespace-only note/channel strings sanitize to null (never 0)
+  assert.equal(sanitizeMidiNote("   "), null);
+  assert.equal(sanitizeMidiNote(" 0 "), 0);
+  assert.equal(sanitizeMidiChannel("   "), null);
+  assert.equal(sanitizeMidiChannel(" 12 "), 12);
+
+  // Custom note reassignment clears any conflicting role so Learn never creates shadowed duplicates
+  const reassigned = assignCustomMidiNote({ dit: 20, dah: 21, straight: 30, ptt: 31 }, "straight", 20);
+  assert.deepEqual(reassigned.customNotes, { dit: null, dah: 21, straight: 20, ptt: 31 });
+  assert.deepEqual(reassigned.displacedRoles, ["dit"]);
+  const cleared = assignCustomMidiNote(reassigned.customNotes, "straight", "");
+  assert.equal(cleared.customNotes.straight, null);
+  assert.deepEqual(cleared.displacedRoles, []);
+
+  // Throwing globalThis.localStorage getter resilience (default-arg resolution)
+  const origDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  try {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() { throw new Error("SecurityError: storage disabled"); },
+    });
+    assert.equal(loadKeyerSettings().preset, "halikey-midi");
+    assert.equal(saveKeyerSettings(undefined, loaded), false);
+  } finally {
+    if (origDesc) Object.defineProperty(globalThis, "localStorage", origDesc);
+    else delete globalThis.localStorage;
+  }
+
+  const brokenStorage = {
+    getItem() { throw new Error("blocked"); },
+    setItem() { throw new Error("blocked"); },
+  };
+  assert.equal(loadKeyerSettings(brokenStorage).preset, "halikey-midi");
+  assert.equal(saveKeyerSettings(brokenStorage, loaded), false);
 }
 
 function testSimHelpersMissionsAndSignals() {
@@ -3987,6 +4302,7 @@ await testSflAndZip();
 await testCatalogAndBundledPatches();
 await testFwCache();
 testControlsMetaAndKeyboard();
+testCwInputAndMidi();
 testSimHelpersMissionsAndSignals();
 testWalkthroughChapters();
 testBuildVersionSpecAndDecoder();
@@ -3998,4 +4314,4 @@ await testZipWriterAndBundle();
 await testBuildVersionDynamicEmbedding();
 testModsRecommendation();
 testModsPackBuilderAndPreviews();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, build-version embedding, bundle ZIP, and mods pack/previews tests passed");
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, cw_input, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, build-version embedding, bundle ZIP, and mods pack/previews tests passed");
