@@ -74,8 +74,8 @@ On canonical study `main`, [Preview firmware publication](https://github.com/rwj
 is scheduled for 01:00 `America/New_York`, including daylight saving time.
 GitHub can delay or drop scheduled runs. After the workflow is on `main`, use
 **Actions → Preview firmware publication → Run workflow**, select `main` and
-run it with no inputs to get a fresh dry-run report. Forks and other refs do
-not run the preview job.
+leave the mode at `preview` to get a fresh dry-run report. Forks and other refs
+do not run the preview job.
 
 The job runs `mise run publication:merge --dry-run` first, then
 `mise run publication:prepare --dry-run` if the merge preview exits zero. A
@@ -94,6 +94,34 @@ installs the upstream build tools from a reviewed commit pinned in the
 workflow and uses the existing credential-free candidate compiler path. If
 upstream changes the locked compiler prerequisites, review and update that
 setup pin before expecting hosted previews to rebuild the new inputs.
+
+### Check hosted metadata visibility
+
+For a separate, manual-only report, select `metadata-preflight` instead of
+`preview` on canonical `main`. It runs neither preview step and installs no
+build tools. It uses only the job's read-only `github.token` to query GitHub
+about the merged [changelog pilot #645](https://github.com/rwjblue/ft-891-firmware-study/pull/645)
+and its [Check PR run](https://github.com/rwjblue/ft-891-firmware-study/actions/runs/50285746246).
+The fixture is not used by the scheduled preview or by publication gates.
+
+Read the job summary, not the check color. `readable` means the expected
+metadata was visible and shaped as expected, not that any gate passed.
+`absent` means a valid empty result or nullable field; `denied-or-hidden`
+means GitHub refused the request or did not expose the target (including
+404, which cannot establish why). `incomplete` covers invalid or partial
+responses, pagination beyond the one-page limit, or missing expected links.
+`request-failed` covers transport or other HTTP failures, including rate
+limits. `not-exercised` means the operation was out of scope or its
+prerequisite metadata was unavailable. The report does not print raw
+responses or use an App token.
+
+The pilot reused its branch, was not a native stack member, had no Codex
+receipt and contained no distribution changes. Empty reviews or stack
+membership are not failures. The probe cannot establish visibility of a
+populated native stack or a real review receipt, eligibility of an open
+firmware PR (including a live test merge and routine evidence), or whether
+queueing, async merge, or any write would work. Do not use it to authorize
+publication or to relax any guard.
 
 ### Coordinate publication writers
 

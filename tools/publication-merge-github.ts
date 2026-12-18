@@ -1,10 +1,9 @@
 import type { SimScope } from "./ci-sim-scope.ts";
 import { command, digest, manualAttestation, sha, sourceRoot, study, studyApi, studyId } from "./publication-verification.ts";
 import type { GitHubRead } from "./publication-status.ts";
+import { actionsAppId, checkWorkflowId, checkWorkflowPath, codexAppId, codexReceiptPrefix, codexSummaryMarker, codexUserId,
+  linuxCheck, mergeStateQuery, pullConnectionQuery } from "./publication-github-metadata.mjs";
 const ownerId = 12637;
-const codexUserId = 199175422;
-const codexAppId = 1144995;
-const actionsAppId = 15368;
 
 export type Query = (query: string, variables: object) => unknown;
 export type AsyncMergeOptions = { sha: string; merge_action: "default"; merge_method?: "squash" };
@@ -52,11 +51,7 @@ export type MergeState = {
 };
 
 export function readMergeState(query: Query, id: string) {
-  const data = query(`query($id: ID!) { node(id: $id) { ... on PullRequest {
-    id number state isDraft merged headRefName baseRefName headRefOid headRef { target { oid } } baseRef { target { oid } }
-    mergeable mergeStateStatus potentialMergeCommit { oid } mergeCommit { oid } reviewDecision
-    isInMergeQueue isMergeQueueEnabled autoMergeRequest { enabledAt } agentMerge { enrollment { enabled } }
-  } } }`, { id }) as { node?: MergeState };
+  const data = query(mergeStateQuery, { id }) as { node?: MergeState };
   if (data.node?.id !== id || typeof data.node.isInMergeQueue !== "boolean" || typeof data.node.isMergeQueueEnabled !== "boolean" ||
       ![null, "REVIEW_REQUIRED", "CHANGES_REQUESTED", "APPROVED"].includes(data.node.reviewDecision)) {
     throw new Error("Unverified GitHub pull request node or merge policy state");
@@ -64,15 +59,13 @@ export function readMergeState(query: Query, id: string) {
   return data.node;
 }
 
-function readConnection<T>(query: Query, id: string, name: string, args: string, fields: string) {
+function readConnection<T>(query: Query, id: string, name: Parameters<typeof pullConnectionQuery>[0]) {
   const result: T[] = [];
   let cursor: string | null = null;
   const seen = new Set<string>();
   do {
-    const data: { node?: { id: string } & Record<string, Parameters<typeof checkedConnection<T>>[0]> } = query(
-      `query($id: ID!, $cursor: String) { node(id: $id) { ... on PullRequest { id
-        ${name}(first: 100, after: $cursor${args}) { nodes { ${fields} } pageInfo { hasNextPage endCursor } }
-      } } }`, { id, cursor }) as typeof data;
+    const data: { node?: { id: string } & Record<string, Parameters<typeof checkedConnection<T>>[0]> } =
+      query(pullConnectionQuery(name), { id, cursor }) as typeof data;
     if (data.node?.id !== id) throw new Error(`Unverified ${name} pull request`);
     const page = checkedConnection(data.node[name]);
     result.push(...page.nodes);
@@ -86,9 +79,7 @@ function readConnection<T>(query: Query, id: string, name: string, args: string,
 
 export type PushEvent = { __typename: string; createdAt?: string; beforeCommit?: { oid: string }; afterCommit?: { oid: string } };
 export function publicationHeadHistory(query: Query, id: string, head: string, createdAt: string) {
-  const events = readConnection<PushEvent>(query, id, "timelineItems",
-    ", itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT, HEAD_REF_DELETED_EVENT, HEAD_REF_RESTORED_EVENT, CLOSED_EVENT, REOPENED_EVENT]",
-    "__typename ... on HeadRefForcePushedEvent { createdAt beforeCommit { oid } afterCommit { oid } }");
+  const events = readConnection<PushEvent>(query, id, "timelineItems");
   const heads = [head];
   let latest = Infinity;
   for (const event of events.reverse()) {
@@ -119,7 +110,7 @@ export function reviewBlockers(read: GitHubRead, query: Query, state: MergeState
   const { number, id } = state;
   const reviews = list<Review>(read(`${studyApi}/pulls/${number}/reviews?per_page=100`, true));
   const comments = list<IssueComment>(read(`${studyApi}/issues/${number}/comments?per_page=100`, true));
-  const threads = readConnection<{ isResolved: boolean }>(query, id, "reviewThreads", "", "isResolved");
+  const threads = readConnection<{ isResolved: boolean }>(query, id, "reviewThreads");
   const latest = new Map<number, Review>();
   for (const review of reviews) {
     if (review.state === "PENDING") continue;
@@ -135,12 +126,12 @@ export function reviewBlockers(read: GitHubRead, query: Query, state: MergeState
   if (state.reviewDecision === "REVIEW_REQUIRED") blockers.push("Obtain the approvals required by GitHub.");
   const summaries = comments.filter(comment => comment.user?.login === "chatgpt-codex-connector[bot]" &&
     comment.user.id === codexUserId && comment.user.type === "Bot" && comment.performed_via_github_app?.id === codexAppId &&
-    comment.body?.includes("<!-- codex-pull-request-review-summary -->"));
+    comment.body?.includes(codexSummaryMarker));
   const clean = summaries.length === 1 && (() => {
     const lines = summaries[0].body.split(/\r?\n/);
-    const receipts = lines.filter(line => line.startsWith("<!-- codex-review-state:"));
+    const receipts = lines.filter(line => line.startsWith(codexReceiptPrefix));
     const match = /^<!-- codex-review-state:v1 (\{.*\}) -->$/.exec(receipts[0] ?? "");
-    if (lines[0] !== "<!-- codex-pull-request-review-summary -->" || receipts.length !== 1 || !match) return false;
+    if (lines[0] !== codexSummaryMarker || receipts.length !== 1 || !match) return false;
     try {
       const code = JSON.parse(match[1]).code_review;
       return code?.status === "completed" && code.has_any_findings === false && code.has_unresolved_findings === false && heads.includes(code.commit_sha);
@@ -160,12 +151,9 @@ type Branch = { name: string; commit: { sha: string }; protected: boolean;
 type JobResult = { status: string; conclusion: string | null };
 type Run = JobResult & { id?: number; check_suite?: { id: number }; name: string; head_sha: string; app: { id: number } | null };
 type Status = { context: string; state: string };
-const linuxCheck = "Check (ubuntu-latest)";
 const checkWorkflowJobs = [linuxCheck, "Check (macos-latest)", "Compare static sites (ubuntu-latest)",
   "Sim Acceptance Scope (ubuntu-latest)", "Sim Acceptance (ubuntu-latest)"];
 const conditionalJobs = /^Sim Acceptance (?:DSP (?:core|io|rx|tx)|Native & WASM) \(ubuntu-latest\)$/;
-const checkWorkflowId = 446408129;
-const checkWorkflowPath = ".github/workflows/check.yml";
 const positiveId = (id: number) => Number.isSafeInteger(id) && id > 0;
 const green = (result: JobResult) => result.status === "completed" && result.conclusion === "success";
 
