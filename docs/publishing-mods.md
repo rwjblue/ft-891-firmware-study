@@ -115,8 +115,12 @@ responses, pagination beyond the one-page limit, or missing expected links.
 limits. `not-exercised` means the operation was out of scope or its
 prerequisite metadata was unavailable. The pilot's REST identity must match
 before GraphQL probes run; its landing SHA is checked in the GraphQL merge
-state because the pinned REST version omits it. The report does not print
-raw responses or use an App token.
+state because the pinned REST version omits it. That row distinguishes an
+invalid response or envelope, a GraphQL error (allowlisted class and field,
+or `unknown`), a node mismatch, and the first failed merge-state check
+(fixed field and `missing`, `null`, `type` or `value`). The reason does not
+change the result or any gate. The report does not print raw responses or
+use an App token.
 
 The pilot reused its branch, was not a native stack member, had no Codex
 receipt and contained no distribution changes. Empty reviews or stack

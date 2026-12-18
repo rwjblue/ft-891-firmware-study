@@ -103,7 +103,9 @@ test("publication metadata preflight reads the pilot's fixed metadata without ap
     assert.equal(statuses[name], "absent", name);
   }
   assert.equal(rows.filter(({ status }) => status === "not-exercised").length, 2);
-  assert.match(formatPublicationMetadata(rows), /not eligible for firmware publication/);
+  const report = formatPublicationMetadata(rows);
+  assert.match(report, /not eligible for firmware publication/);
+  assert.ok(report.includes("| GraphQL merge state | readable |"));
 });
 
 test("publication metadata preflight skips GraphQL when REST pilot identity is malformed", async () => {
@@ -117,13 +119,60 @@ test("publication metadata preflight skips GraphQL when REST pilot identity is m
   assert.ok(graphRows.every(({ status }) => status === "not-exercised"));
 });
 
-test("publication metadata preflight rejects a GraphQL merge commit other than the pilot landing SHA", async () => {
-  const { request, graph, mergeState } = responses();
-  graph.set(mergeStateQuery, { ...mergeState, mergeCommit: { oid: head } });
-  const rows = await probePublicationMetadata("fake-read-token", request);
-  assert.equal(rows.find(({ name }) => name === "Pilot PR identity")?.status, "readable");
-  assert.equal(rows.find(({ name }) => name === "GraphQL merge state")?.status, "incomplete");
-  assert.equal(rows.find(({ name }) => name === "GraphQL agent merge enrollment")?.status, "not-exercised");
+test("publication metadata preflight distinguishes invalid GraphQL merge responses and a mismatched node", async () => {
+  for (const [body, reason] of [
+    [new Response("not JSON"), "invalid-response"],
+    [Response.json({ errors: {} }), "invalid-envelope"],
+    [Response.json({ data: null }), "invalid-envelope"],
+    [Response.json({ data: { node: null } }), "node-mismatch"],
+    [Response.json({ data: { node: { id: "PR_wrong" } } }), "node-mismatch"],
+  ] as const) {
+    const { request, graph } = responses();
+    graph.set(mergeStateQuery, body);
+    const rows = await probePublicationMetadata("fake-read-token", request);
+    assert.deepEqual(rows.find(({ name }) => name === "GraphQL merge state"), { name: "GraphQL merge state", status: "incomplete", reason });
+    assert.equal(rows.find(({ name }) => name === "GraphQL agent merge enrollment")?.status, "not-exercised");
+    assert.equal(rows.find(({ name }) => name === "GraphQL timelineItems")?.status, "readable");
+  }
+});
+
+test("publication metadata preflight reports only the first failed merge-state predicate", async () => {
+  for (const [patch, reason] of [
+    [{ isDraft: undefined, mergeCommit: null }, "isDraft missing"],
+    [{ mergeCommit: null }, "mergeCommit null"],
+    [{ baseRef: { target: { oid: [] } } }, "baseRef.target.oid type"],
+    [{ mergeCommit: { oid: head } }, "mergeCommit.oid value"],
+    [{ agentMerge: { enrollment: {} } }, "agentMerge.enrollment.enabled missing"],
+  ] as const) {
+    const { request, graph, mergeState } = responses();
+    graph.set(mergeStateQuery, { ...mergeState, ...patch });
+    const rows = await probePublicationMetadata("fake-read-token", request);
+    assert.equal(rows.find(({ name }) => name === "Pilot PR identity")?.status, "readable");
+    assert.deepEqual(rows.find(({ name }) => name === "GraphQL merge state"),
+      { name: "GraphQL merge state", status: "incomplete", reason: `merge-state: ${reason}` });
+    assert.equal(rows.find(({ name }) => name === "GraphQL agent merge enrollment")?.status, "not-exercised");
+  }
+});
+
+test("publication metadata preflight allowlists GraphQL merge error classes and fields", async () => {
+  const hostile = "::error::private payload | fake-read-token\nunsafe summary";
+  for (const [errors, result] of [
+    [[{ message: hostile, type: hostile },
+      { message: hostile, type: "FORBIDDEN", path: ["node", "agentMerge", "enrollment", "enabled"], extensions: { fieldName: hostile } }],
+      "denied-or-hidden (graphql-error: FORBIDDEN, agentMerge.enrollment.enabled)"],
+    [[{ message: hostile, extensions: { code: "undefinedField", fieldName: "isMergeQueueEnabled" } }],
+      "incomplete (graphql-error: undefinedField, isMergeQueueEnabled)"],
+    [[{ message: hostile, type: hostile, path: ["node", hostile, "enabled"], extensions: { fieldName: hostile } }],
+      "incomplete (graphql-error: unknown, unknown)"],
+    [[{ message: "Resource not accessible by integration" }], "denied-or-hidden (graphql-error: unknown, unknown)"],
+  ] as const) {
+    const { request, graph, mergeState } = responses();
+    graph.set(mergeStateQuery, Response.json({ data: { node: mergeState }, errors }));
+    const report = formatPublicationMetadata(await probePublicationMetadata("fake-read-token", request));
+    assert.ok(report.includes(`| GraphQL merge state | ${result} |`));
+    assert.ok(report.includes("| GraphQL agent merge enrollment | not-exercised |"));
+    assert.doesNotMatch(report, /::error::|private payload|fake-read-token|unsafe summary|Resource not accessible/);
+  }
 });
 
 test("publication metadata preflight separates access failures, incomplete metadata and unexercised dependencies", async () => {
@@ -138,7 +187,7 @@ test("publication metadata preflight separates access failures, incomplete metad
   graph.set(stackAutoMergeQuery, { id: nodeId }); // Omission is not an explicit null.
   const report = formatPublicationMetadata(await probePublicationMetadata("fake-read-token", request));
   for (const [name, status] of [["Check pull_request workflow run", "denied-or-hidden"], ["Native stack membership lookup", "denied-or-hidden"],
-    ["GraphQL merge state", "denied-or-hidden"], ["GraphQL stack-aware auto-merge request", "incomplete"],
+    ["GraphQL merge state", "denied-or-hidden (graphql-error: FORBIDDEN, unknown)"], ["GraphQL stack-aware auto-merge request", "incomplete"],
     ["Submitted review metadata", "incomplete"], ["Issue comments / Codex receipt visibility", "incomplete"],
     ["Main branch", "request-failed"], ["Jobs from the exact run attempt", "not-exercised"], ["GraphQL reviewThreads", "absent"]]) {
     assert.ok(report.includes(`| ${name} | ${status} |`), report);
