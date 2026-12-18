@@ -174,6 +174,7 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `19` | `mode-select` | `2026-12-15` |
 | `20` | `swr-hold` | `2026-12-16` |
 | `21` | `s-meter-hold` | `2026-12-16` |
+| `22` | `cat-atas-tune` | `2026-12-17` |
 
 A rename keeps the same v1 bit. The catalog carries former IDs from the patch
 manifest as `aliases`. Named links, v1 receipts and historical changelog tags

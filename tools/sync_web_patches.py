@@ -29,6 +29,7 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "badge-bus",
     "band-filters",
     "build-version",
+    "cat-atas-tune",
     "data-wide-default",
     "display-bus",
     "dual-tx-meter",

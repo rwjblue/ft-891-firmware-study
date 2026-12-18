@@ -689,7 +689,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 22);
+  assert.equal(localPatches.length, 23);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -1259,6 +1259,7 @@ function testBuildVersionSpecAndDecoder() {
     "mode-select": 19,
     "swr-hold": 20,
     "s-meter-hold": 21,
+    "cat-atas-tune": 22,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -2002,8 +2003,9 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   for (const [id, version] of Object.entries({
-    "menu-favorites": "1.9.0", "softkey-pages": "2.0.0", "shift-multi": "0.4.0",
-    "mode-select": "0.2.0", "swr-sweep": "0.4.0", profiles: "0.3.1",
+    "cat-atas-tune": "0.1.0", "menu-favorites": "1.9.1", "softkey-pages": "2.0.0",
+    "shift-multi": "0.4.0", "mode-select": "0.2.0", "swr-hold": "0.1.1",
+    "swr-sweep": "0.4.1", profiles: "0.3.1",
   })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
   assert.equal(patchEvidence("softkey-pages", "1.0").status, "bench");
   assert.equal(patchEvidence("softkey-pages", "1.3").status, "cpu");
@@ -2254,8 +2256,8 @@ async function testFlashUiGateAndHelpers() {
   const badPreset = parseFlashPageQuery("?preset=unknown_preset");
   assert.ok(badPreset.queryError.length > 0);
 
-  // Unknown catalog bit (bit 22 -> 0CB-040000) must surface queryError instead of silently falling back to stock
-  const unknownBitQuery = parseFlashPageQuery("?code=0CB-040000");
+  // Unknown catalog bit (bit 23 -> 0CB-080000) must surface queryError instead of silently falling back to stock
+  const unknownBitQuery = parseFlashPageQuery("?code=0CB-080000");
   assert.ok(unknownBitQuery.queryError.length > 0);
   assert.match(unknownBitQuery.queryError, /unrecognized mod bit/i);
 

@@ -32,6 +32,7 @@ BUNDLED_PATCHES = (
     "profiles.patch.json",
     "quick-tune.patch.json",
     "atas-tune.patch.json",
+    "cat-atas-tune.patch.json",
     "build-version.patch.json",
     "dual-tx-meter.patch.json",
     "band-filters.patch.json",

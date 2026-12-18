@@ -1,0 +1,49 @@
+# Operator manual & LCD preview specification for CAT ATAS-120A tune (cat-atas-tune).
+
+[preview]
+caption = "With Menu 16-15 TUNER SELECT = ATAS, Hamlib and flrig Tune buttons (AC002;/AC012;) start the stock ATAS-120A tune cycle over CAT, AC000; stops it, and AC; reports status."
+
+[preview.stock]
+topLeft = "CAT  AC002;"
+topRight = "REPLY ?;"
+topRightAccent = "amber"
+freq = "14.200.00"
+meterLabel = "S"
+meterPercent = 30
+subLine = "Stock rejects CAT AC when 16-15=ATAS"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "CAT  AC002;"
+topRight = "AC002;"
+topRightAccent = "cyan"
+freq = "14.200.00"
+meterLabel = "SWR"
+meterPercent = 28
+meterAccent = "cyan"
+subLine = "Hamlib / flrig Tune starts ATAS"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "CAT control · ATAS-120A"
+group = "Controls & Shortcuts"
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "CAT AC -> ATAS"
+caption = "Requires Menu 16-15 = ATAS. Starts the same tune cycle as the panel TNR key; a CAT start transmits."
+controls = []
+
+[[guide.use]]
+keys = "CAT AC002; / AC012;"
+text = "Starts an ATAS-120A tune on idle receive (matches Hamlib and flrig Tune). A CAT start transmits."
+
+[[guide.use]]
+keys = "CAT AC000; / AC;"
+text = "AC000; stops an active tune cleanly; AC; replies AC002; while tuning or AC000; when idle."
+
+[[guide.setup]]
+keys = "Menu 16-15 TUNER SELECT"
+text = "Set 16-15 to ATAS. Other tuner selections keep stock AC behavior unchanged."

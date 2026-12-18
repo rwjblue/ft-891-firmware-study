@@ -31,7 +31,7 @@ const guideRoutes = new Set(["faq.html", "recovery.html", "how-the-radio-works.h
 export const routes = new Set([...entries.keys(), ...guideRoutes]);
 // Match sync_web_patches.BUNDLED_PATCH_IDS, never a glob of the candidate.
 const bundledPatchIds = [
-  "atas-tune", "badge-bus", "band-filters", "build-version", "data-wide-default", "display-bus", "dual-tx-meter", "function-pages",
+  "atas-tune", "badge-bus", "band-filters", "build-version", "cat-atas-tune", "data-wide-default", "display-bus", "dual-tx-meter", "function-pages",
   "key-bus", "lifecycle-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scratch-bus", "shift-multi", "softkey-pages",
   "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "tx-bus",
 ];

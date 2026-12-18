@@ -15,7 +15,7 @@ export const FLASH_891_REF = "977e5398ef8e97736430d80d1122eb4036328c5a";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/3ba24f6d81c418a1b3630263d146f43f20b99e14";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/967e252d96a0a0040f6e74b0156662c04ce94417";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -251,7 +251,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "menu-favorites",
     bitIndex: 8,
-    version: "1.9.0",
+    version: "1.9.1",
     addedDate: "2026-12-10",
     name: "3 Programmable Menu Favorites",
     shortName: "Menu Favorites",
@@ -273,7 +273,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "56c78e12e2ec0283c3b6ea49169b5410ef123b1b9511b1059754fe90315485d5",
+      sha256: "f1176e7e175f7ce6dc4dc7260da573bba45f90c09c324f68e443b67bb8a3226f",
     },
   },
   {
@@ -502,6 +502,34 @@ export const PATCH_CATALOG = Object.freeze([
     },
   },
   {
+    id: "cat-atas-tune",
+    bitIndex: 22,
+    version: "0.1.0",
+    addedDate: "2026-12-17",
+    name: "CAT ATAS-120A tune",
+    shortName: "CAT ATAS Tune",
+    author: "N9UEL & Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/cat-atas-tune/README.md`,
+    boards: ["Main"],
+    category: "Front-Panel Controls",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional. Starts ATAS TX over CAT. Simulator tested only.",
+    requires: [],
+    conflicts: [],
+    footprint: "Main · 180 B cave · 0 B RAM/FRAM · stock FC-50 AC unchanged",
+    summary: "Start or stop an ATAS-120A tune from Hamlib, flrig, or other CAT software using stock FT-891 AC commands.",
+    stock: "With Menu 16-15 set to ATAS, stock firmware rejects every CAT AC write with ?;, so the Tune button in Hamlib and flrig does nothing.",
+    solution: "Accepts stock FT-891 AC002;/AC012; to start a tune and AC000; to stop it on idle receive, and answers AC; with AC002; while tuning or AC000; when idle. Other tuner settings stay stock.",
+    gesture: "Set Menu 16-15 TUNER SELECT to ATAS, then use Tune in Hamlib or flrig (or send AC002; / AC000; / AC; over CAT).",
+    source: {
+      type: "local",
+      url: "./patches/cat-atas-tune.patch.json",
+      sha256: "e86923183282a82c3939a6c2274515cf7765d23ec81570ce93612749e35ecb0e",
+    },
+  },
+  {
     id: "mode-select",
     bitIndex: 19,
     version: "0.2.0",
@@ -531,7 +559,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "swr-hold",
     bitIndex: 20,
-    version: "0.1.0",
+    version: "0.1.1",
     addedDate: "2026-12-16",
     name: "SWR Hold",
     shortName: "SWR Hold",
@@ -553,7 +581,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/swr-hold.patch.json",
-      sha256: "f03051dc9bbc32889d44bcbb829291f31d0e664d5f3a970f015fa7f878fd9bf8",
+      sha256: "d4215002a26ec1b4d70d9653c314446a2a9f481eb3363103d7da2c7cf035fdb8",
     },
   },
   {
@@ -587,7 +615,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "swr-sweep",
     bitIndex: 18,
-    version: "0.4.0",
+    version: "0.4.1",
     addedDate: "2026-12-15",
     name: "SWR Sweep",
     shortName: "SWR Sweep",
@@ -609,7 +637,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/swr-sweep.patch.json",
-      sha256: "22df978795aedd3598446066b54be2ff7b90804db2fdd2c843b3b53bf8acf635",
+      sha256: "05df4ef06ad84daa2c317eef6eb02474df3fba3d8cc920e05b40a2c15d68a5ef",
     },
   },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
@@ -1350,12 +1378,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "tx-bus",
-    version: "0.4.0",
+    version: "0.4.1",
     shortName: "TX Bus",
     source: {
       type: "local",
       url: "./patches/tx-bus.patch.json",
-      sha256: "2398400c9cdaa75eea12ac1042cb4f6e8fcf728c5bea492e86b6c4760dc0fc02",
+      sha256: "d941a9baa5601d81645369bf846048d390c00b5bbe55cf964c9449f82f56b4bc",
     },
   },
   {
