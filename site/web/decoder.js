@@ -14,9 +14,14 @@ const catButton = $("btn-decode-cat");
 const baud = $("decode-baud");
 const changelog = fetch("./changelog_index.json", { cache: "no-cache" })
   .then(response => response.ok ? response.json() : null)
-  .then(index => Array.isArray(index?.entries) && index.entries.every(entry =>
-    Array.isArray(entry?.mods) && typeof entry.date === "string" && typeof entry.summary === "string" &&
-    typeof entry.source === "string") ? index : null)
+  .then(index => {
+    if (index && typeof CustomEvent === "function") {
+      globalThis.dispatchEvent?.(new CustomEvent("ft891:changelog-index", { detail: index }));
+    }
+    return Array.isArray(index?.entries) && index.entries.every(entry =>
+      Array.isArray(entry?.mods) && typeof entry.date === "string" && typeof entry.summary === "string" &&
+      typeof entry.source === "string") ? index : null;
+  })
   .catch(() => null);
 
 function element(tag, text, className = "") {

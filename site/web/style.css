@@ -108,11 +108,11 @@
 
 @media print {
   :root { color-scheme: light !important; }
-  .site-nav { display: none; }
+  .site-nav, .site-update-banner { display: none; }
 }
 
 @media (max-height: 520px) {
-  body .site-nav { position: static; }
+  body .site-nav, body .site-update-banner { position: static; }
 }
 
 * {
@@ -168,10 +168,122 @@ code {
   padding: 0 22px;
 }
 
+/* ── Site Rollout Update Banner ─────────────────────────────────────────── */
+.site-update-banner {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  background: light-dark(#e3f2fb, #0c2233);
+  border-bottom: 1px solid light-dark(#7ab8d9, #1f5476);
+  color: var(--text);
+}
+
+.site-update-banner-inner {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 10px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  flex-wrap: wrap;
+}
+
+.site-update-banner-copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 320px;
+  min-width: 0;
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.site-update-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.site-update-text {
+  min-width: 0;
+}
+
+.site-update-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.site-update-reload,
+.site-update-dismiss {
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.site-update-reload {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.site-update-reload:hover {
+  filter: brightness(1.08);
+}
+
+.site-update-dismiss {
+  border: 1px solid var(--border-hi);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.site-update-dismiss:hover {
+  background: var(--panel-2);
+}
+
+@media (max-width: 640px) {
+  .site-update-banner-inner {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+
+  .site-update-banner-copy {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 0.84rem;
+  }
+
+  .site-update-banner-actions {
+    width: 100%;
+  }
+
+  .site-update-reload,
+  .site-update-dismiss {
+    min-height: 36px;
+  }
+}
+
 /* ── Sticky Navigation ─────────────────────────────────────────────────── */
 .site-nav {
   position: sticky;
-  top: 0;
+  top: var(--site-banner-offset, 0px);
   z-index: 40;
   background: var(--bg);
   backdrop-filter: blur(14px);

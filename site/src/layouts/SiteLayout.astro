@@ -1,4 +1,5 @@
 ---
+import siteBuild from "../../.stage/site-build.json";
 import PageHead from "../components/PageHead.astro";
 import PrimaryNav from "../components/PrimaryNav.astro";
 import SiteFooter from "../components/SiteFooter.astro";
@@ -12,6 +13,7 @@ const cfAnalyticsToken = process.env.FT891_CF_WEB_ANALYTICS_TOKEN?.trim() || "";
 <html lang="en">
 <head>
   <slot name="head"><PageHead page={page} /></slot>
+  {siteBuild.commit && <meta name="ft891-site-build" content={siteBuild.commit} />}
   {cfAnalyticsToken && (
     <script
       is:inline

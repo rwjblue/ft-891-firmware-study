@@ -295,3 +295,241 @@ test("heading IDs include formatted text and count duplicates within one article
   assert.deepEqual(renderArticle(text).match(/id="[^"]*"/g), ids);
   assert.equal(renderArticle("# A CPU test"), '<h1 id="a-cpu-test">A CPU test</h1>\n');
 });
+
+test("rollout banner appears on newer site commit, guards active radio ops, and dismisses per build", async () => {
+  const loadedCommit = "a".repeat(40);
+  const nextCommit = "b".repeat(40);
+  const thirdCommit = "c".repeat(40);
+
+  class BannerNode {
+    tag: string;
+    id = "";
+    className = "";
+    type = "";
+    title = "";
+    textContent = "";
+    offsetHeight = 46;
+    children: BannerNode[] = [];
+    parentNode: BannerNode | null = null;
+    attributes: Record<string, string> = {};
+    listeners: Record<string, ((event?: unknown) => unknown)[]> = {};
+
+    constructor(tag: string) { this.tag = tag; }
+    append(...nodes: BannerNode[]) {
+      for (const node of nodes) {
+        node.parentNode = this;
+        this.children.push(node);
+      }
+    }
+    insertBefore(node: BannerNode, before: BannerNode) {
+      node.parentNode = this;
+      const idx = this.children.indexOf(before);
+      if (idx === -1) this.children.push(node);
+      else this.children.splice(idx, 0, node);
+    }
+    remove() {
+      if (!this.parentNode) return;
+      const idx = this.parentNode.children.indexOf(this);
+      if (idx !== -1) this.parentNode.children.splice(idx, 1);
+      this.parentNode = null;
+    }
+    setAttribute(name: string, value: string) { this.attributes[name] = value; }
+    getAttribute(name: string) { return this.attributes[name] ?? null; }
+    addEventListener(name: string, fn: (event?: unknown) => unknown) {
+      (this.listeners[name] ??= []).push(fn);
+    }
+    find(predicate: (node: BannerNode) => boolean): BannerNode | null {
+      if (predicate(this)) return this;
+      for (const child of this.children) {
+        const hit = child.find(predicate);
+        if (hit) return hit;
+      }
+      return null;
+    }
+  }
+
+  const body = new BannerNode("body");
+  const nav = new BannerNode("nav");
+  nav.className = "site-nav";
+  const navInner = new BannerNode("div");
+  nav.append(navInner);
+  body.append(nav);
+  const meta = new BannerNode("meta");
+  meta.setAttribute("content", loadedCommit);
+
+  const cssVars = new Map<string, string>();
+  const style = {
+    colorScheme: "",
+    setProperty: (k: string, v: string) => cssVars.set(k, v),
+    removeProperty: (k: string) => cssVars.delete(k),
+  };
+
+  let visibilityState = "visible";
+  let now = 1_000_000;
+  let reloadCount = 0;
+  let remoteCommit = loadedCommit;
+  let fetchCount = 0;
+  let radioGuardActive = false;
+  let lockHeld = false;
+  const intervalFns: (() => void)[] = [];
+  const docListeners: Record<string, ((event?: unknown) => unknown)[]> = {};
+  const globalListeners: Record<string, ((event?: unknown) => unknown)[]> = {};
+
+  class FakeCustomEvent {
+    type: string;
+    detail: unknown;
+    cancelable: boolean;
+    defaultPrevented = false;
+    constructor(type: string, init?: { detail?: unknown; cancelable?: boolean }) {
+      this.type = type;
+      this.detail = init?.detail;
+      this.cancelable = Boolean(init?.cancelable);
+    }
+    preventDefault() {
+      if (this.cancelable) this.defaultPrevented = true;
+    }
+  }
+
+  const document = {
+    documentElement: { style },
+    body: Object.assign(body, { classList: { contains: (cls: string) => cls === "flash-page" } }),
+    get visibilityState() { return visibilityState; },
+    createElement: (tag: string) => new BannerNode(tag),
+    createElementNS: (_ns: string, tag: string) => new BannerNode(tag),
+    querySelector: (selector: string) => {
+      if (selector === ".nav-inner") return navInner;
+      if (selector === "nav.site-nav") return nav;
+      if (selector === 'meta[name="ft891-site-build"]') return meta;
+      return null;
+    },
+    addEventListener: (name: string, fn: (event?: unknown) => unknown) => {
+      (docListeners[name] ??= []).push(fn);
+    },
+  };
+
+  const sandbox: Record<string, unknown> = {
+    document,
+    CustomEvent: FakeCustomEvent,
+    Date: { now: () => now },
+    location: {
+      protocol: "https:",
+      pathname: "/flash.html",
+      search: "",
+      reload: () => { reloadCount++; },
+    },
+    navigator: {
+      locks: {
+        query: async () => ({ held: lockHeld ? [{ name: "ft891-flash-uncertain-write" }] : [] }),
+      },
+    },
+    fetch: async (url: string, init?: { cache?: string; redirect?: string }) => {
+      assert.equal(url, "./changelog_index.json");
+      assert.equal(init?.cache, "no-cache");
+      assert.equal(init?.redirect, "error");
+      fetchCount++;
+      return {
+        ok: true,
+        json: async () => ({
+          repoVersions: { "ft-891-firmware-study": { commit: remoteCommit, short: remoteCommit.slice(0, 8) } },
+        }),
+      };
+    },
+    setInterval: (fn: () => void) => {
+      intervalFns.push(fn);
+      return intervalFns.length;
+    },
+    addEventListener: (name: string, fn: (event?: unknown) => unknown) => {
+      (globalListeners[name] ??= []).push(fn);
+    },
+    dispatchEvent: (event: FakeCustomEvent) => {
+      for (const fn of globalListeners[event.type] ?? []) fn(event);
+      return !event.defaultPrevented;
+    },
+  };
+  sandbox.globalThis = sandbox;
+
+  // Register a flash_ui-style reload guard.
+  (globalListeners["ft891:site-reload-guard"] ??= []).push((event) => {
+    if (radioGuardActive) (event as FakeCustomEvent).preventDefault();
+  });
+
+  runInNewContext(read("site/web/site_theme.js"), sandbox);
+  for (const fn of docListeners.DOMContentLoaded ?? []) fn();
+
+  // Cold load makes zero unsolicited fetches and shows no banner.
+  assert.equal(fetchCount, 0);
+  assert.equal(body.children[0], nav);
+
+  // Same commit from shared changelog event shows no banner.
+  (sandbox.dispatchEvent as (e: FakeCustomEvent) => boolean)(new FakeCustomEvent("ft891:changelog-index", {
+    detail: { repoVersions: { "ft-891-firmware-study": { commit: loadedCommit } } },
+  }));
+  assert.equal(body.children.length, 1);
+
+  // Simulate rollout on server and periodic check firing after cooldown.
+  remoteCommit = nextCommit;
+  now += 60_000;
+  assert.equal(intervalFns.length, 1);
+  intervalFns[0]();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fetchCount, 1);
+  assert.equal(body.children.length, 2);
+  const banner = body.children[0];
+  assert.equal(banner.id, "site-update-banner");
+  assert.equal(cssVars.get("--site-banner-offset"), "46px");
+  const status = banner.find(n => n.className === "site-update-text");
+  assert.ok(status?.textContent.includes("Reload before preparing or flashing firmware"));
+
+  // Space/Enter on banner buttons stop propagation (simulator PTT safety).
+  for (const key of [" ", "Enter"]) {
+    let stopped = false;
+    for (const fn of docListeners.keydown ?? []) {
+      fn({
+        key,
+        target: { closest: (s: string) => s.includes(".site-update-banner button") ? {} : null },
+        stopPropagation() { stopped = true; },
+      });
+    }
+    assert.equal(stopped, true, `${key} on banner button`);
+  }
+
+  // Active radio operation (via reload guard OR Web Lock) blocks reload cleanly.
+  const reloadBtn = banner.find(n => n.className === "site-update-reload");
+  assert.ok(reloadBtn);
+  radioGuardActive = true;
+  await reloadBtn.listeners.click[0]();
+  assert.equal(reloadCount, 0);
+  assert.ok(status?.textContent.includes("radio operation is currently in progress"));
+
+  radioGuardActive = false;
+  lockHeld = true;
+  await reloadBtn.listeners.click[0]();
+  assert.equal(reloadCount, 0);
+
+  // Once idle, clicking Reload reloads the page.
+  lockHeld = false;
+  await reloadBtn.listeners.click[0]();
+  assert.equal(reloadCount, 1);
+
+  // Dismiss removes banner and clears sticky offset; same commit does not re-show.
+  const dismissBtn = banner.find(n => n.className === "site-update-dismiss");
+  assert.ok(dismissBtn);
+  dismissBtn.listeners.click[0]();
+  assert.equal(body.children.length, 1);
+  assert.equal(cssVars.has("--site-banner-offset"), false);
+
+  now += 60_000;
+  for (const fn of docListeners.visibilitychange ?? []) fn();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fetchCount, 2);
+  assert.equal(body.children.length, 1);
+
+  // A newer rollout re-shows the banner even after dismissing the earlier one.
+  remoteCommit = thirdCommit;
+  now += 60_000;
+  for (const fn of globalListeners.pageshow ?? []) fn({ persisted: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fetchCount, 3);
+  assert.equal(body.children.length, 2);
+  assert.equal(body.children[0].id, "site-update-banner");
+});

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { publishedRevision } from "../tools/build-changelog-index.ts";
@@ -70,6 +70,11 @@ function build(notes?: string) {
   mkdirSync(stage);
   writeFileSync(`${stage}/scripts.json`, JSON.stringify(scripts));
   writeFileSync(`${stage}/guides.json`, JSON.stringify(buildGuides()));
+  const changelog = JSON.parse(readFileSync(`${web}/changelog_index.json`, "utf8")) as {
+    repoVersions?: Record<string, { commit?: string }>;
+  };
+  const studyCommit = changelog.repoVersions?.["ft-891-firmware-study"]?.commit ?? "";
+  writeFileSync(`${stage}/site-build.json`, JSON.stringify({ commit: studyCommit }));
 
   const paths = assetPaths(notes ? loadManifest() : undefined);
   checkAssetPaths(paths);
