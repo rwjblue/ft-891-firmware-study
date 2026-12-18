@@ -1118,6 +1118,78 @@ static void test_memory_and_watchdog(void)
     free(b);
 }
 
+static void test_sci5_tx_burst_cannot_starve_sci4_rx(void)
+{
+    struct ft891_board *b = calloc(1, sizeof(*b));
+    uint8_t main_rom[0x1000];
+    uint8_t panel_rom[0x0200];
+    CHECK(b);
+    memset(main_rom, 0xff, sizeof(main_rom));
+    memset(panel_rom, 0xff, sizeof(panel_rom));
+
+    put_be32(main_rom, 0u * 4u, 0x0400u);   /* Reset */
+    put_be32(main_rom, 221u * 4u, 0x0500u); /* TXI5 */
+    put_be32(main_rom, 161u * 4u, 0x0540u); /* RXI4 */
+    put_be32(panel_rom, 0u * 4u, 0x0100u);
+    panel_rom[0x0100u] = 0x01u;
+    panel_rom[0x0101u] = 0x80u; /* sleep */
+
+    {
+        static const uint8_t mcode[] = {
+            0x7a, 0x07, 0x00, 0xff, 0xbf, 0x00,             /* mov.l #0x00ffbf00, er7 */
+            0x01, 0x7d, 0x48, 0x20, 0x00, 0xff, 0xff, 0x32, /* INTCR = INTM=2 */
+            0x01, 0x7d, 0x48, 0x03, 0x00, 0xff, 0xfd, 0x61, /* IPR_SCI5 = 3 */
+            0x01, 0x7d, 0x48, 0x30, 0x00, 0xff, 0xfd, 0x57, /* IPR_SCI4 = 3 */
+            0x01, 0x7d, 0x48, 0xa0, 0x00, 0xff, 0xf6, 0x02, /* SCR_5 = TIE|TE */
+            0x01, 0x7d, 0x48, 0x50, 0x00, 0xff, 0xfe, 0x92, /* SCR_4 = RIE|RE */
+            0x01, 0x41, 0x07, 0x00,                         /* ldc #0, exr */
+            /* loop at 0x0432 */
+            0x01, 0x80,                                     /* sleep */
+            0x5a, 0x00, 0x04, 0x32                          /* jmp @0x0432 */
+        };
+        /* TXI5 ISR > IRQ_UNMASK_RETRY_STEPS (8) instructions, continuously
+         * refilling TDR5 like a 184-byte PANEL operating-payload burst. */
+        static const uint8_t txi5[] = {
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,                         /* 10 x nop */
+            0x01, 0x7d, 0x48, 0x55, 0x00, 0xff, 0xf6, 0x03, /* TDR_5 = 0x55 */
+            0x01, 0x7d, 0x48, 0x00, 0x00, 0xff, 0xf6, 0x04, /* SSR_5 = 0 (clear TDRE) */
+            0x56, 0x70                                      /* rte */
+        };
+        static const uint8_t rxi4[] = {
+            0x6a, 0x28, 0x00, 0xff, 0xfe, 0x95,             /* mov.b @RDR_4:32, r0l */
+            0x01, 0x7d, 0x48, 0x00, 0x00, 0xff, 0xfe, 0x94, /* SSR_4 = 0 (clear RDRF) */
+            0x6a, 0x28, 0x00, 0xff, 0x20, 0x00,             /* mov.b @0xff2000:32, r0l */
+            0x0a, 0x08,                                     /* inc.b r0l */
+            0x6a, 0xa8, 0x00, 0xff, 0x20, 0x00,             /* mov.b r0l, @0xff2000:32 */
+            0x56, 0x70                                      /* rte */
+        };
+        memcpy(main_rom + 0x0400u, mcode, sizeof(mcode));
+        memcpy(main_rom + 0x0500u, txi5, sizeof(txi5));
+        memcpy(main_rom + 0x0540u, rxi4, sizeof(rxi4));
+    }
+
+    ft891_board_init(b);
+    ft891_board_load_main_flash(b, main_rom, sizeof(main_rom));
+    ft891_board_load_panel_flash(b, panel_rom, sizeof(panel_rom));
+    ft891_board_reset(b);
+
+    CHECK(ft891_board_cat_write(b, (const uint8_t *)"AC;", 3u) == 3u);
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+    CHECK(ft891_board_read_main_ram(b, 0xff2000u) == 3u);
+    CHECK(b->main_sci5.tx_total >= 10u);
+
+    /* Rotation also holds when slices_per_ms == 1. */
+    b->slices_per_ms = 1u;
+    b->main_insns_per_slice = 16u * FT891_SLICE_INSNS;
+    CHECK(ft891_board_cat_write(b, (const uint8_t *)"ID;", 3u) == 3u);
+    CHECK(ft891_board_step_ms(b, 12u) == 0);
+    CHECK(ft891_board_read_main_ram(b, 0xff2000u) == 6u);
+
+    free(b);
+}
+
 int main(void)
 {
     test_fram_spi();
@@ -1129,6 +1201,7 @@ int main(void)
     test_synthetic_dual_mcu_board();
     test_tx_adc_select_and_masked_timer_latch();
     test_critical_section_loop_cannot_starve_timer_irq();
+    test_sci5_tx_burst_cannot_starve_sci4_rx();
     test_wdt_cw_enc3_and_fc50();
     test_virtual_atas_and_fc50_load();
     puts("FT-891 virtual board: FRAM, DSP mock, peripherals, ATAS/FC-50, and dual-MCU integration tests passed");

@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Fixed"
+summary = "Rotate MAIN SCI interrupt arbitration across SCI5, SCI2, SCI4, and SCI6 in RadioSim so sustained 184-byte MAIN-to-PANEL frames on SCI5 no longer starve CAT RX interrupts on SCI4 past stock's 10 ms default CAT TOT."

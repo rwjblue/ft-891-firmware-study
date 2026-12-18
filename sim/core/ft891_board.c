@@ -761,14 +761,8 @@ static int cpu_faulted(const struct h8sx_cpu *c)
     return (c->status != H8SX_OK && c->status != H8SX_SLEEP) ? 1 : 0;
 }
 
-static void sci_service(struct ft891_mcu *m, struct ft891_sci *s)
+static void sci_advance_hw(struct ft891_sci *s)
 {
-    uint8_t prio;
-    if (cpu_faulted(&m->cpu)) {
-        return;
-    }
-    prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
-
     /* Complete in-flight TX byte shift-out -> set TDRE=1 and TEND=1 */
     if (s->tx_busy != 0u) {
         s->tx_busy = 0u;
@@ -785,24 +779,33 @@ static void sci_service(struct ft891_mcu *m, struct ft891_sci *s)
         s->rx_total++;
         s->ssr |= SCI_SSR_RDRF;
     }
+}
+
+static int sci_try_irq(struct ft891_mcu *m, struct ft891_sci *s)
+{
+    uint8_t prio;
+    if (cpu_faulted(&m->cpu)) {
+        return 0;
+    }
+    prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
 
     /* Raise RXI if enabled and RDRF is set */
     if ((s->scr & SCI_SCR_RIE) != 0u && (s->ssr & SCI_SSR_RDRF) != 0u) {
         if (h8sx_irq(&m->cpu, s->vec_rxi, prio)) {
-            return;
+            return 1;
         }
         if (m->cpu.status == H8SX_OK) {
             uint32_t i;
             for (i = 0u; i < IRQ_UNMASK_RETRY_STEPS; ++i) {
                 if (h8sx_step(&m->cpu) != H8SX_OK) {
-                    return;
+                    return 0;
                 }
                 if ((s->scr & SCI_SCR_RIE) == 0u || (s->ssr & SCI_SSR_RDRF) == 0u) {
                     break;
                 }
                 prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
                 if (h8sx_irq(&m->cpu, s->vec_rxi, prio)) {
-                    return;
+                    return 1;
                 }
             }
         }
@@ -812,24 +815,34 @@ static void sci_service(struct ft891_mcu *m, struct ft891_sci *s)
     if ((s->scr & SCI_SCR_TIE) != 0u && (s->ssr & SCI_SSR_TDRE) != 0u) {
         prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
         if (h8sx_irq(&m->cpu, s->vec_txi, prio)) {
-            return;
+            return 1;
         }
         if (m->cpu.status == H8SX_OK) {
             uint32_t i;
             for (i = 0u; i < IRQ_UNMASK_RETRY_STEPS; ++i) {
                 if (h8sx_step(&m->cpu) != H8SX_OK) {
-                    return;
+                    return 0;
                 }
                 if ((s->scr & SCI_SCR_TIE) == 0u || (s->ssr & SCI_SSR_TDRE) == 0u) {
                     break;
                 }
                 prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
                 if (h8sx_irq(&m->cpu, s->vec_txi, prio)) {
-                    return;
+                    return 1;
                 }
             }
         }
     }
+    return 0;
+}
+
+static void sci_service(struct ft891_mcu *m, struct ft891_sci *s)
+{
+    if (cpu_faulted(&m->cpu)) {
+        return;
+    }
+    sci_advance_hw(s);
+    (void)sci_try_irq(m, s);
 }
 
 static struct ft891_sci *find_main_sci(struct ft891_board *b, uint32_t addr, uint32_t *off)
@@ -1561,10 +1574,26 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
             }
 
             pump_wires(b);
-            sci_service(&b->main_mcu, &b->main_sci5);
-            sci_service(&b->main_mcu, &b->main_sci2);
-            sci_service(&b->main_mcu, &b->main_sci4);
-            sci_service(&b->main_mcu, &b->main_sci6);
+            {
+                /* Advance all MAIN UARTs first, then rotate IRQ arbitration
+                 * across slices so a multi-byte SCI5 PANEL burst (e.g. 184 B
+                 * 0x20 frame) cannot starve SCI4 CAT RX past the 10 ms TOT. */
+                struct ft891_sci *const main_scis[4] = {
+                    &b->main_sci5, &b->main_sci2, &b->main_sci4, &b->main_sci6
+                };
+                uint32_t k;
+                if (!cpu_faulted(&b->main_mcu.cpu)) {
+                    for (k = 0u; k < 4u; ++k) {
+                        sci_advance_hw(main_scis[k]);
+                    }
+                    for (k = 0u; k < 4u; ++k) {
+                        if (sci_try_irq(&b->main_mcu,
+                                        main_scis[(b->sim_ms + s + k) & 3u])) {
+                            break;
+                        }
+                    }
+                }
+            }
             sci_service(&b->panel_mcu, &b->panel_sci4);
             if (cpu_faulted(&b->main_mcu.cpu) || cpu_faulted(&b->panel_mcu.cpu)) {
                 return -1;
