@@ -1,4 +1,0 @@
-audience = "developer"
-section = "Added"
-summary = "Use the manual publication metadata preflight to see which GitHub evidence the hosted read-only token can access, without running a publication preview or authorizing a write. The job log and summary show the same report, with a bounded reason for an incomplete or GraphQL-denied merge-state read."
-links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/645"]

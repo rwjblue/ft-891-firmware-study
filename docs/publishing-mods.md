@@ -68,14 +68,15 @@ batch. Competing or unverifiable chains and incomplete reads produce blockers,
 leave the outstanding range unknown and exit nonzero (still printing JSON with
 `--json`). A reported hold or dependency alone does not change the exit code.
 
-### Monitor the nightly publication preview
+### Monitor scheduled routine publication
 
 On canonical study `main`, [Publish routine firmware updates](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-routine.yml)
-now owns the 01:00 `America/New_York` schedule (including daylight saving time).
-GitHub can delay or drop scheduled runs. It runs read-only planning with
-`github.token` (`contents`, `pull-requests`, `actions`, `checks`, and `statuses`
-read) first, and mints short-lived `ft-891-automation` App tokens from the
-`ft891-automation` environment only when a routine write is actually needed:
+runs at 01:00 `America/New_York` (including daylight saving time). GitHub can
+delay or drop scheduled runs. Forks and other refs do not run the workflow. It
+runs read-only planning with `github.token` (`contents`, `pull-requests`,
+`actions`, `checks`, and `statuses` read) first, and mints short-lived
+`ft-891-automation` App tokens from the `ft891-automation` environment only
+when a routine write is actually needed:
 
 1. **Routine merge:** checks whether the oldest open frozen root on `main` is an
    App-authored routine batch past its 168-hour age cutoff with green canonical
@@ -98,63 +99,13 @@ For manual runs of `Publish routine firmware updates`, `workflow_dispatch`
 defaults to `dry-run` (read-only, never mints an App token); select `run` to
 execute the same routine merge/prepare path on demand.
 
-The separate read-only [Preview firmware publication](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-preview.yml)
-workflow remains available on `main` via **Actions → Preview firmware
-publication → Run workflow** (`preview` default, or `metadata-preflight`). Forks
-and other refs do not run either workflow.
-
-The `preview` job runs `mise run publication:merge --dry-run` first, then
-`mise run publication:prepare --dry-run` if the merge preview exits zero. A
-hold, a batch still waiting on age, no work, or an already queued root can be a
-normal result. Prepare reads live GitHub state independently; it does not assume
-that a proposed merge happened, and a pending merge is not a verified landing.
-A nonzero result fails the job; if merge preview fails, preparation is skipped.
-
 Check the run's summary and job log for both steps, the exact gate or blocker,
 and any proposed batch. Investigate failures with the log and
 `mise run publication:status`; check the Actions history for missing runs.
-A green preview run is not authorization to write and does not replace reviews,
-CI or manual/private checks. The preview job uses a read-only GitHub token and
-does not claim writer refs, change PRs, sign, publish, or use private inputs.
-Both hosted workflows install the upstream build tools from a reviewed commit
-pinned in the workflow and use the existing credential-free candidate compiler
-path. If upstream changes the locked compiler prerequisites, review and update
-that setup pin before expecting hosted runs to rebuild the new inputs.
-
-### Check hosted metadata visibility
-
-For a separate, manual-only report, select `metadata-preflight` instead of
-`preview` on canonical `main`. It runs neither preview step and installs no
-build tools. It uses only the job's read-only `github.token` to query GitHub
-about the merged [changelog pilot #645](https://github.com/rwjblue/ft-891-firmware-study/pull/645)
-and its [Check PR run](https://github.com/rwjblue/ft-891-firmware-study/actions/runs/50285746246).
-The fixture is not used by the scheduled preview or by publication gates.
-
-Read the job summary or the same report in the job log (`gh run view RUN_ID --log`),
-not the check color. `readable` means the expected metadata was visible and
-shaped as expected, not that any gate passed.
-`absent` means a valid empty result or nullable field; `denied-or-hidden`
-means GitHub refused the request or did not expose the target (including
-404, which cannot establish why). `incomplete` covers invalid or partial
-responses, pagination beyond the one-page limit, or missing expected links.
-`request-failed` covers transport or other HTTP failures, including rate
-limits. `not-exercised` means the operation was out of scope or its
-prerequisite metadata was unavailable. The pilot's REST identity must match
-before GraphQL probes run; its landing SHA is checked in the GraphQL merge
-state because the pinned REST version omits it. That row distinguishes an
-invalid response or envelope, a GraphQL error (allowlisted class and field,
-or `unknown`), a node mismatch, and the first failed merge-state check
-(fixed field and `missing`, `null`, `type` or `value`). The reason does not
-change the result or any gate. The report does not print raw responses or
-use an App token.
-
-The pilot reused its branch, was not a native stack member, had no Codex
-receipt and contained no distribution changes. Empty reviews or stack
-membership are not failures. The probe cannot establish visibility of a
-populated native stack or a real review receipt, eligibility of an open
-firmware PR (including a live test merge and routine evidence), or whether
-queueing, async merge, or any write would work. Do not use it to authorize
-publication or to relax any guard.
+The workflow installs the upstream build tools from a reviewed commit pinned in
+the workflow and uses the existing credential-free candidate compiler path. If
+upstream changes the locked compiler prerequisites, review and update that
+setup pin before expecting hosted runs to rebuild the new inputs.
 
 ### Coordinate publication writers
 
@@ -301,7 +252,7 @@ all notes and required checks. Once that batch lands, the advisory starts
 from the new verified predecessor. Don't rewrite frozen PRs or use a trailer
 to clear missing integration work.
 
-#### Internal routine preparation (not active)
+#### Routine preparation
 
 The scheduled [Publish routine firmware updates](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-routine.yml)
 workflow on canonical study `main` passes `selection: "routine"` (with
@@ -332,10 +283,10 @@ selection cannot be verified; editable PR text is not evidence. Receipts
 without that field keep the existing selection rules. The receipt alone does
 not change any CLI merge requirements or attest to completion of manual checks.
 
-#### Internal GitHub App backend (not active)
+#### GitHub App branch backend
 
-The local CLI still signs with `git -S`; collapse remains manual-only. Neither
-setting `GH_TOKEN` nor running `publication-preview.yml` selects App signing.
+The local CLI still signs with `git -S`; collapse remains manual-only. Setting
+`GH_TOKEN` locally does not select App signing.
 On canonical study `main`, [Publish routine firmware updates](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-routine.yml)
 uses `branchBackend: "github-app"` via `tools/publication-routine.ts` while
 holding the local lock and remote writer claim, passing read-only `github.token`
@@ -435,14 +386,13 @@ After a verified squash it reports whether GitHub retargeted the next layer.
 If retargeting is still pending, inspect `mise run publication:status` and do
 not manually retarget or restack it as part of this command.
 
-#### Internal routine merge policy (not active)
+#### Routine merge policy
 
 On canonical study `main`, [Publish routine firmware updates](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/publication-routine.yml)
 passes `policy: "routine"` to `mergePublication` via `tools/publication-routine.ts`.
 A write holds the local lock and remote publication writer guard; `dryRun: true`
-only reads. Local `publication:merge` and manual `publication-preview.yml`
-still require the owner Comment review. Collapse is manual-only and cannot use
-this policy or supply its age waiver to it.
+only reads. Local `publication:merge` still requires the owner Comment review.
+Collapse is manual-only and cannot use this policy or supply its age waiver to it.
 
 - Only the first open root on live `main` can qualify, and only when the
   `ft-891-automation[bot]` account opened the PR and the unchanged original

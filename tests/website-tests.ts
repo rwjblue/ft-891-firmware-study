@@ -86,8 +86,7 @@ const rootOnly = [
   "dsp/rts-tangent.test.ts",
   "publication-copy.test.ts", "publication-prepare.test.ts", "publication-integration.test.ts", "publication-prepare-app.test.ts",
   "publication-routine.test.ts", "publication-routine-workflow.test.ts",
-  "publication-merge.test.ts", "publication-collapse.test.ts", "publication-preview.test.ts", "publication-writer.test.ts",
-  "publication-metadata-preflight.test.ts",
+  "publication-merge.test.ts", "publication-collapse.test.ts", "publication-writer.test.ts",
 ];
 await init();
 const [imports] = parse(readFileSync(import.meta.filename, "utf8"));

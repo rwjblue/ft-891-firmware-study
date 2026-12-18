@@ -2,9 +2,35 @@ import { homedir } from "node:os";
 import type { SimScope } from "./ci-sim-scope.ts";
 import { command, digest, manualAttestation, sha, sourceRoot, study, studyApi, studyId, type CommandEnv } from "./publication-verification.ts";
 import type { GitHubRead } from "./publication-status.ts";
-import { actionsAppId, checkWorkflowId, checkWorkflowPath, codexAppId, codexReceiptPrefix, codexSummaryMarker, codexUserId,
-  linuxCheck, mergeStateQuery, pullConnectionQuery, stackAutoMergeQuery } from "./publication-github-metadata.mjs";
 const ownerId = 12637;
+const actionsAppId = 15368;
+const checkWorkflowId = 446408129;
+const checkWorkflowPath = ".github/workflows/check.yml";
+const linuxCheck = "Check (ubuntu-latest)";
+const codexUserId = 199175422;
+const codexAppId = 1144995;
+const codexSummaryMarker = "<!-- codex-pull-request-review-summary -->";
+const codexReceiptPrefix = "<!-- codex-review-state:";
+
+export const mergeStateQuery = `query($id: ID!) { node(id: $id) { ... on PullRequest {
+    id number state isDraft merged headRefName baseRefName headRefOid headRef { target { oid } } baseRef { target { oid } }
+    mergeable mergeStateStatus potentialMergeCommit { oid } mergeCommit { oid } reviewDecision
+    isInMergeQueue isMergeQueueEnabled autoMergeRequest { enabledAt }
+  } } }`;
+
+const stackAutoMergeQuery = `query($id: ID!) { node(id: $id) { ... on PullRequest {
+    id autoMergeRequest(includeStack: true) { enabledAt }
+  } } }`;
+
+function pullConnectionQuery(name: "timelineItems" | "reviewThreads") {
+  const [args, fields] = name === "timelineItems"
+    ? [", itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT, HEAD_REF_DELETED_EVENT, HEAD_REF_RESTORED_EVENT, CLOSED_EVENT, REOPENED_EVENT]",
+        "__typename ... on HeadRefForcePushedEvent { createdAt beforeCommit { oid } afterCommit { oid } }"]
+    : ["", "isResolved"];
+  return `query($id: ID!, $cursor: String) { node(id: $id) { ... on PullRequest { id
+        ${name}(first: 100, after: $cursor${args}) { nodes { ${fields} } pageInfo { hasNextPage endCursor } }
+      } } }`;
+}
 
 export type Query = (query: string, variables: object) => unknown;
 export type AsyncMergeOptions = { sha: string; merge_action: "default"; merge_method?: "squash" };
