@@ -101,3 +101,16 @@ test("publication writer does not release or run when acknowledgement of a creat
   assert.equal(f.claims(), `${f.owner()} ${publicationWriterRef}`);
   assert.throws(() => withPublicationWriter("merge", false, () => assert.fail("unconfirmed claim was bypassed"), f.options), /could not be acquired/);
 });
+
+test("publication writer enforces non-empty explicit tokens and sanitizes credentialed push errors", t => {
+  const f = remoteFixture(t);
+  assert.throws(() => withPublicationWriter("prepare", false, () => assert.fail("empty token ran"), { ...f.options, token: "" }),
+    /requires a non-empty token/);
+  const missing = { ...f.options, remote: join(f.root, "missing.git"), token: "synthetic-app-token" };
+  assert.throws(() => withPublicationWriter("prepare", false, () => assert.fail("missing remote ran"), missing), error => {
+    const text = error instanceof Error ? error.message : String(error);
+    assert.match(text, /could not be acquired: git push failed/);
+    assert.doesNotMatch(text, /missing\.git|synthetic-app-token/);
+    return true;
+  });
+});

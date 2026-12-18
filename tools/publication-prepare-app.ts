@@ -1,17 +1,20 @@
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
+import { submitAsyncMerge, type AsyncMergeOptions, type Submit } from "./publication-merge-github.ts";
 import { branch, command, digest, isVerifiedPublicationAppCommit, publicationAppBot as bot, sha, sourceRoot, studyApi,
   type Cut, type PublicationWorkspace } from "./publication-verification.ts";
 import type { GitHubRead } from "./publication-status.ts";
 import type { PublicationWriteGuard } from "./publication-writer.ts";
 
 const gitApi = `${studyApi}/git`;
+const appWriteEndpoint = /^(?:git\/(?:blobs|trees|commits|refs)|pulls|stacks(?:\/[1-9]\d*\/add)?)$/;
+const appEnv = (token: string) => ({ PATH: process.env.PATH, HOME: homedir(), GH_TOKEN: token, GH_PROMPT_DISABLED: "1" });
 
-function appApi(method: "GET" | "POST", endpoint: string, fields?: object, paginate = false) {
-  const token = process.env.GH_TOKEN;
+function appApi(method: "GET" | "POST", endpoint: string, fields?: object, paginate = false, explicitToken?: string) {
+  const token = explicitToken ?? process.env.GH_TOKEN;
   if (!token) throw new Error("GitHub App publication requires a job-scoped installation token in GH_TOKEN");
   try {
-    return JSON.parse(command(sourceRoot, { PATH: process.env.PATH, HOME: homedir(), GH_TOKEN: token, GH_PROMPT_DISABLED: "1" }, "gh",
+    return JSON.parse(command(sourceRoot, appEnv(token), "gh",
       ["api", "--hostname", "github.com", "--method", method, "-H", "X-GitHub-Api-Version: 2026-03-10",
         ...(fields ? ["--input", "-"] : []), ...(paginate ? ["--paginate", "--slurp"] : []), endpoint],
       fields && digest(fields)).output) as unknown;
@@ -21,13 +24,24 @@ function appApi(method: "GET" | "POST", endpoint: string, fields?: object, pagin
   }
 }
 
-export const readPublicationAppGitHub: GitHubRead = (endpoint, paginate) => appApi("GET", endpoint, undefined, paginate);
-export function writePublicationAppGitHub(endpoint: string, fields: object) {
-  if (!endpoint.startsWith(`${studyApi}/`) ||
-      !/^(?:git\/(?:blobs|trees|commits|refs)|pulls|stacks(?:\/[1-9]\d*\/add)?)$/.test(endpoint.slice(studyApi.length + 1))) {
+function checkedAppWrite(endpoint: string, fields: object, token?: string) {
+  if (!endpoint.startsWith(`${studyApi}/`) || !appWriteEndpoint.test(endpoint.slice(studyApi.length + 1))) {
     throw new Error("Unexpected GitHub App publication write endpoint");
   }
-  return appApi("POST", endpoint, fields);
+  return appApi("POST", endpoint, fields, false, token);
+}
+
+export function createPublicationAppClient(token: string) {
+  if (!token) throw new Error("GitHub App publication requires a non-empty installation token");
+  const read: GitHubRead = (endpoint, paginate = false) => appApi("GET", endpoint, undefined, paginate, token);
+  const write = (endpoint: string, fields: object) => checkedAppWrite(endpoint, fields, token);
+  const submitMerge: Submit = (number: number, options: AsyncMergeOptions) => submitAsyncMerge(number, options, appEnv(token), true);
+  return { read, write, submitMerge };
+}
+
+export const readPublicationAppGitHub: GitHubRead = (endpoint, paginate) => appApi("GET", endpoint, undefined, paginate);
+export function writePublicationAppGitHub(endpoint: string, fields: object) {
+  return checkedAppWrite(endpoint, fields);
 }
 
 type GitCommit = Parameters<typeof isVerifiedPublicationAppCommit>[0] & {

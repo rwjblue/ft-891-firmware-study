@@ -10,10 +10,10 @@ const workflow = readDocument(join(root, ".github/workflows/publication-preview.
 const [, previewJob, preflightJob] = workflow.split(/^  (?:preview|metadata-preflight):\n/m);
 const canonicalMain = "github.repository == 'rwjblue/ft-891-firmware-study' && github.ref == 'refs/heads/main'";
 
-test("publication preview keeps its schedule and is the default manual choice on canonical main", () => {
-  assert.match(workflow, /^on:\n  schedule:\n    - cron: "0 1 \* \* \*"\n      timezone: America\/New_York\n  workflow_dispatch:\n    inputs:\n      mode:\n        description: Report to run\n        type: choice\n        default: preview\n        options:\n          - preview\n          - metadata-preflight\n\npermissions:/m);
+test("publication preview is manual-only on canonical main and keeps preview as the default choice", () => {
+  assert.match(workflow, /^on:\n  workflow_dispatch:\n    inputs:\n      mode:\n        description: Report to run\n        type: choice\n        default: preview\n        options:\n          - preview\n          - metadata-preflight\n\npermissions:/m);
   assert.match(workflow, /^permissions:\n  contents: read\n  pull-requests: read\n  checks: read\n  statuses: read\n\n/m);
-  assert.ok(previewJob.startsWith(`    if: ${canonicalMain} && (github.event_name == 'schedule' || inputs.mode == 'preview')\n    runs-on: ubuntu-latest\n`));
+  assert.ok(previewJob.startsWith(`    if: ${canonicalMain} && github.event_name == 'workflow_dispatch' && inputs.mode == 'preview'\n    runs-on: ubuntu-latest\n`));
   assert.doesNotMatch(previewJob, /\bpermissions:/);
 });
 
