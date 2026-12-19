@@ -2391,7 +2391,24 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(newerDsp.length, 1);
     assert.equal(newerDsp[0].board, "dsp");
     assert.equal(newerDsp[0].installedVersion, "02-08");
-    assert.match(formatNewerFactoryWarning(newerDsp), /DSP V02-08.*Do NOT downgrade DSP to V02-05/);
+    assert.match(formatNewerFactoryWarning(newerDsp), /DSP V02-08.*Standard MAIN \+ PANEL Open Firmware works normally.*do not downgrade it to V02-05/);
+    // Policy guard: Recommended presets must stay MAIN + PANEL only (no DSP patches) while factory V02-06+ radios cannot be downgraded.
+    for (const preset of DISTRIBUTION_PRESETS.filter((p) => p.id.startsWith("recommended"))) {
+      for (const id of preset.patchIds) {
+        const boards = (PATCH_CATALOG.find((m) => m.id === id)?.boards || []).map((b) => String(b).toLowerCase());
+        assert.ok(
+          !boards.includes("dsp"),
+          `Recommended preset "${preset.id}" must not include DSP patch "${id}" (keep DSP mods opt-in for factory V02-06+ radios)`
+        );
+      }
+    }
+    for (const id of RECOMMENDED_PATCH_IDS) {
+      const boards = (PATCH_CATALOG.find((m) => m.id === id)?.boards || []).map((b) => String(b).toLowerCase());
+      assert.ok(
+        !boards.includes("dsp"),
+        `RECOMMENDED_PATCH_IDS must not include DSP patch "${id}"`
+      );
+    }
     const pastedVer = parseVersionInput("VER MV01-10 DSP02-08 LCD01-01;");
     assert.deepEqual(pastedVer.versions, { main: "01-10", dsp: "02-08", panel: "01-01" });
     const storeMap = new Map();
@@ -3210,10 +3227,11 @@ async function testFlashUiGateAndHelpers() {
     const newerDspStep = planNewerDsp.steps.find((s) => s.board === "dsp");
     assert.equal(newerDspStep.action, "downgrade-blocked");
     assert.equal(newerDspStep.downgradeBlocked, true);
+    assert.equal(newerDspStep.modifiedByStack, false);
     assert.equal(newerDspStep.unneededBlocked, false);
     assert.equal(newerDspStep.required, false);
     assert.equal(newerDspStep.versionInspected, true);
-    assert.match(newerDspStep.reason, new RegExp(`V${newerDspVer}.*V02-05.*lock up`, "i"));
+    assert.match(newerDspStep.reason, new RegExp(`V${newerDspVer}.*left untouched.*never touch DSP`, "i"));
   }
 
   // Selecting a multi-board mod targeting a downgrade-blocked board (e.g. scope on factory DSP V02-08)
@@ -3227,10 +3245,13 @@ async function testFlashUiGateAndHelpers() {
   assert.deepEqual(planNewerDspWithScope.blockedBoards, ["dsp"]);
   assert.deepEqual(planNewerDspWithScope.selectionBlockedBoards, ["main", "panel"]);
   assert.deepEqual(planNewerDspWithScope.unneededBlockedBoards, []);
-  assert.equal(planNewerDspWithScope.steps.find((s) => s.board === "dsp").action, "downgrade-blocked");
-  assert.equal(planNewerDspWithScope.steps.find((s) => s.board === "dsp").downgradeBlocked, true);
-  assert.equal(planNewerDspWithScope.steps.find((s) => s.board === "dsp").unneededBlocked, false);
-  assert.equal(planNewerDspWithScope.steps.find((s) => s.board === "dsp").required, false);
+  const conflictDspStep = planNewerDspWithScope.steps.find((s) => s.board === "dsp");
+  assert.equal(conflictDspStep.action, "downgrade-blocked");
+  assert.equal(conflictDspStep.downgradeBlocked, true);
+  assert.equal(conflictDspStep.modifiedByStack, true);
+  assert.equal(conflictDspStep.unneededBlocked, false);
+  assert.equal(conflictDspStep.required, false);
+  assert.match(conflictDspStep.reason, /V02-08.*V02-05.*lock up/i);
   for (const companion of ["main", "panel"]) {
     const step = planNewerDspWithScope.steps.find((s) => s.board === companion);
     assert.equal(step.action, "incompatible-selection");
@@ -3261,8 +3282,15 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(planNewerDspStock.steps.find((s) => s.board === "dsp").canForceStockReinstall, false);
   assert.equal(planNewerDspStock.steps.find((s) => s.board === "main").canForceStockReinstall, true);
   assert.equal(planNewerDspStock.steps.find((s) => s.board === "panel").canForceStockReinstall, true);
-  const blockedJourney = computeJourneyStages({
+  const untouchedStockJourney = computeJourneyStages({
     plan: planNewerDspStock,
+    stockLoaded: { main: true, panel: true, dsp: true },
+    catVerified: true,
+  });
+  assert.equal(untouchedStockJourney.stages.find((s) => s.id === "boards-none").badge, "0 needed");
+  assert.equal(untouchedStockJourney.stages.find((s) => s.id === "boards-none").hint, "Up to date");
+  const blockedJourney = computeJourneyStages({
+    plan: planNewerDspWithScope,
     stockLoaded: { main: true, panel: true, dsp: true },
     catVerified: true,
   });

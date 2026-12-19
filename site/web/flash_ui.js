@@ -517,11 +517,11 @@ export function computeFlashingPlan({
       if (board === "dsp") {
         reason = modifiedByStack
           ? `Downgrade blocked — radio reports factory DSP V${currentVersion}, which is newer than the V${targetVersion} image (needed by ${preview}). Downgrading DSP can lock up the radio until Yaesu restores V${currentVersion}.`
-          : `Downgrade blocked — radio reports factory DSP V${currentVersion}, which is newer than the V${targetVersion} image. Downgrading DSP can lock up the radio until Yaesu restores V${currentVersion}.`;
+          : `Newer factory DSP V${currentVersion} — left untouched (standard MAIN + PANEL mods never touch DSP).`;
       } else {
         reason = modifiedByStack
           ? `Downgrade blocked — radio reports ${board.toUpperCase()} V${currentVersion}, which is newer than bundled V${targetVersion} (needed by ${preview}). Live flashing is blocked to prevent a firmware downgrade.`
-          : `Downgrade blocked — radio reports ${board.toUpperCase()} V${currentVersion}, which is newer than bundled V${targetVersion}. Live flashing is blocked to prevent a firmware downgrade.`;
+          : `Newer factory ${board.toUpperCase()} V${currentVersion} — left untouched (newer than Dec 2022 V${targetVersion}).`;
       }
     } else if (selectionBlocked) {
       required = false;
@@ -585,6 +585,7 @@ export function computeFlashingPlan({
       downgradeBlocked,
       selectionBlocked,
       unneededBlocked,
+      modifiedByStack,
       canForceStockReinstall,
       versionInspected: Boolean(currentVersion),
       installedVersion: currentVersion,
@@ -760,10 +761,12 @@ export function computeJourneyStages({
     scrollTarget: "fram-backup-card",
   });
 
-  const blockedBoards = Array.isArray(plan?.blockedBoards)
-    ? plan.blockedBoards
-    : Array.isArray(plan?.steps)
-      ? plan.steps.filter((s) => s.downgradeBlocked).map((s) => s.board)
+  const conflictBoards = Array.isArray(plan?.steps)
+    ? plan.steps
+        .filter((s) => s.selectionBlocked || (s.downgradeBlocked && s.modifiedByStack))
+        .map((s) => s.board)
+    : Array.isArray(plan?.blockedBoards)
+      ? plan.blockedBoards
       : [];
 
   if (requiredBoards.length === 0) {
@@ -771,9 +774,9 @@ export function computeJourneyStages({
       id: "boards-none",
       num: num++,
       title: "Flash Boards",
-      hint: blockedBoards.length ? "Downgrade blocked" : "Up to date",
-      status: blockedBoards.length ? "current" : "done",
-      badge: blockedBoards.length ? "Blocked" : "0 needed",
+      hint: conflictBoards.length ? "Downgrade blocked" : "Up to date",
+      status: conflictBoards.length ? "current" : "done",
+      badge: conflictBoards.length ? "Blocked" : "0 needed",
       scrollTarget: "connect-card",
     });
   } else {
@@ -809,8 +812,8 @@ export function computeJourneyStages({
   if (!allStockLoaded) {
     summary = "Step 1: Load Yaesu’s December 2022 ZIP below to prepare your firmware images.";
   } else if (requiredBoards.length === 0) {
-    summary = blockedBoards.length
-      ? `Downgrade blocked for ${blockedBoards.map((b) => b.toUpperCase()).join(", ")} — your radio reports newer firmware than the bundled image.`
+    summary = conflictBoards.length
+      ? `Downgrade blocked for ${conflictBoards.map((b) => b.toUpperCase()).join(", ")} — remove incompatible mods targeting newer factory firmware.`
       : "Your selection requires no board writes — pick mods above or switch to Stock Only to restore.";
   } else if (allBoardsFlashed) {
     summary = "All required boards flashed — turn power off, confirm rear PGM is RIGHT, boot normally, and check Menu 18-01.";
@@ -2258,17 +2261,26 @@ function initFlashUi() {
     const mainNewer = Boolean(rv.ver?.main && compareBoardVersion(rv.ver.main, STOCK_BOARD_VERSIONS.main) > 0);
     const panelNewer = Boolean(rv.ver?.panel && compareBoardVersion(rv.ver.panel, STOCK_BOARD_VERSIONS.panel) > 0);
     const dspNewer = Boolean(rv.ver?.dsp && compareBoardVersion(rv.ver.dsp, STOCK_BOARD_VERSIONS.dsp) > 0);
+    const planSteps = (state.lastPlan || currentFlashingPlan()).steps || [];
+    const boardConflict = (b) => Boolean(planSteps.find((s) => s.board === b && s.downgradeBlocked && s.modifiedByStack));
+    const mainConflict = mainNewer && boardConflict("main");
+    const panelConflict = panelNewer && boardConflict("panel");
+    const dspConflict = dspNewer && boardConflict("dsp");
     if (mainNewer && !rv.boardStates?.main?.writtenThisSession) {
-      mainText = `MAIN: V${rv.ver.main} (newer than V${STOCK_BOARD_VERSIONS.main} — downgrade blocked)`;
+      mainText = mainConflict
+        ? `MAIN: V${rv.ver.main} (newer than V${STOCK_BOARD_VERSIONS.main} — incompatible with selection)`
+        : `MAIN: V${rv.ver.main} (newer factory — untouched)`;
     }
     const items = [
-      { text: mainText, tone: mainNewer ? "err" : !rv.boardStates?.main?.writtenThisSession ? "ok" : "" },
+      { text: mainText, tone: mainConflict ? "err" : mainNewer ? "" : !rv.boardStates?.main?.writtenThisSession ? "ok" : "" },
       ...(rv.ver?.panel
         ? [{
             text: panelNewer
-              ? `PANEL: V${rv.ver.panel} (newer than V${STOCK_BOARD_VERSIONS.panel} — downgrade blocked)`
+              ? panelConflict
+                ? `PANEL: V${rv.ver.panel} (newer than V${STOCK_BOARD_VERSIONS.panel} — incompatible with selection)`
+                : `PANEL: V${rv.ver.panel} (newer factory — untouched)`
               : `PANEL: V${rv.ver.panel}`,
-            tone: panelNewer ? "err" : rv.ver.panel === STOCK_BOARD_VERSIONS.panel ? "ok" : "",
+            tone: panelConflict ? "err" : panelNewer ? "" : rv.ver.panel === STOCK_BOARD_VERSIONS.panel ? "ok" : "",
           }]
         : rv.boardStates?.panel?.writtenThisSession
           ? [{ text: "PANEL: modified in this session", tone: "" }]
@@ -2276,9 +2288,11 @@ function initFlashUi() {
       ...(rv.ver?.dsp
         ? [{
             text: dspNewer
-              ? `DSP: V${rv.ver.dsp} (factory newer than V${STOCK_BOARD_VERSIONS.dsp} — do not downgrade)`
+              ? dspConflict
+                ? `DSP: V${rv.ver.dsp} (factory newer than V${STOCK_BOARD_VERSIONS.dsp} — incompatible with selection)`
+                : `DSP: V${rv.ver.dsp} (newer factory — untouched)`
               : `DSP: V${rv.ver.dsp}`,
-            tone: dspNewer ? "err" : rv.ver.dsp === STOCK_BOARD_VERSIONS.dsp ? "ok" : "",
+            tone: dspConflict ? "err" : dspNewer ? "" : rv.ver.dsp === STOCK_BOARD_VERSIONS.dsp ? "ok" : "",
           }]
         : rv.boardStates?.dsp?.writtenThisSession
           ? [{ text: "DSP: modified in this session", tone: "" }]
@@ -2422,6 +2436,7 @@ function initFlashUi() {
   function renderFlashingPlan() {
     const plan = currentFlashingPlan();
     state.lastPlan = plan;
+    if (state.radioVersions) renderRadioSnapshotBar();
 
     const prevTarget = state.target;
     if (
@@ -2446,15 +2461,17 @@ function initFlashUi() {
     const doneFlashed = plan.requiredBoards.filter(isBoardFlashed).length;
     const doneDryRun = plan.requiredBoards.filter((b) => Boolean(dryRunStatusFor(b))).length;
     const summaryEl = $("flash-plan-summary");
-    const blockedBoards = plan.blockedBoards || [];
-    const blockedSuffix = blockedBoards.length
-      ? ` · Downgrade blocked: ${blockedBoards.map((b) => b.toUpperCase()).join(", ")}`
+    const conflictingBoards = plan.steps
+      .filter((s) => s.downgradeBlocked && s.modifiedByStack)
+      .map((s) => s.board);
+    const conflictSuffix = conflictingBoards.length
+      ? ` · Downgrade blocked: ${conflictingBoards.map((b) => b.toUpperCase()).join(", ")}`
       : "";
     if (totalReq === 0) {
-      summaryEl.textContent = blockedBoards.length
-        ? `Downgrade blocked: ${blockedBoards.map((b) => b.toUpperCase()).join(", ")}`
+      summaryEl.textContent = conflictingBoards.length
+        ? `Downgrade blocked: ${conflictingBoards.map((b) => b.toUpperCase()).join(", ")}`
         : "No board writes planned";
-      summaryEl.className = blockedBoards.length ? "fw-pill err" : "fw-pill ok";
+      summaryEl.className = conflictingBoards.length ? "fw-pill err" : "fw-pill ok";
     } else {
       const seq = plan.requiredBoards.map((b) => b.toUpperCase()).join(paired ? " + " : " → ");
       summaryEl.textContent =
@@ -2463,7 +2480,7 @@ function initFlashUi() {
           : doneDryRun > 0
             ? `${doneDryRun}/${totalReq} dry-run handshake(s) passed · 0 flashed (${seq})`
             : paired ? `Boards in this build: ${seq}`
-            : `${totalReq} ${totalReq === 1 ? "board" : "boards"} to flash: ${seq}`) + blockedSuffix;
+            : `${totalReq} ${totalReq === 1 ? "board" : "boards"} to flash: ${seq}`) + conflictSuffix;
       summaryEl.className = doneFlashed === totalReq ? "fw-pill ok" : "fw-pill";
     }
 
@@ -2473,24 +2490,28 @@ function initFlashUi() {
       const active = state.target === t;
       const writeState = writeStatusFor(t);
       const dryState = dryRunStatusFor(t);
-      const stepBlocked = Boolean(step.downgradeBlocked || step.selectionBlocked);
+      const stepConflict = Boolean(step.selectionBlocked || (step.downgradeBlocked && step.modifiedByStack));
+      const stepUntouchedNewer = Boolean(step.downgradeBlocked && !step.modifiedByStack);
       btn.classList.toggle("active", active);
-      btn.classList.toggle("is-optional", !step.required && !stepBlocked);
-      btn.classList.toggle("is-blocked", stepBlocked);
+      btn.classList.toggle("is-optional", (!step.required && !stepConflict) || stepUntouchedNewer);
+      btn.classList.toggle("is-blocked", stepConflict);
       btn.classList.toggle("is-done", writeState === "flashed");
       btn.setAttribute("aria-pressed", String(active));
 
       const numEl = $(`plan-step-num-${t}`);
-      numEl.textContent = stepBlocked
+      numEl.textContent = stepConflict
         ? "Blocked"
         : step.required
           ? `Step ${step.stepIndex} of ${totalReq}`
           : "Not needed";
 
       const badge = $(`target-badge-${t}`);
-      if (step.downgradeBlocked) {
+      if (step.downgradeBlocked && step.modifiedByStack) {
         badge.textContent = "Downgrade blocked";
         badge.className = "flash-plan-status is-blocked";
+      } else if (stepUntouchedNewer) {
+        badge.textContent = step.installedVersion ? `Kept at V${step.installedVersion}` : "Kept as-is";
+        badge.className = "flash-plan-status";
       } else if (step.selectionBlocked) {
         badge.textContent = "Incompatible mod";
         badge.className = "flash-plan-status is-blocked";
@@ -3093,6 +3114,7 @@ function initFlashUi() {
       downgradeReason,
       unneededReason,
       planAction: planStep?.action || "",
+      planModifiedByStack: Boolean(planStep?.modifiedByStack),
       installedVersion: planStep?.installedVersion || "",
       busy: state.busy, activeOp: state.activeOp, serialBusy: state.serialBusy,
       hasUncertainWrite, returningToNormal: state.returningToNormal,
@@ -3108,7 +3130,7 @@ function initFlashUi() {
       dryRun, verifiedPort: verified, skipCat, labMode, allowSkipCat, hasPort, hasPreparedBoard,
       hasUncertainWrite, heldSessionActive, downgradeBlocked, selectionBlocked,
       planUnneeded, unneededBlocked, canForceStockReinstall, forceStockReinstall,
-      downgradeReason, planAction, boardVersionInspected, boardVersionConfirmed, dspVersionInspected, installedVersion,
+      downgradeReason, planAction, planModifiedByStack, boardVersionInspected, boardVersionConfirmed, dspVersionInspected, installedVersion,
     } = inputs;
     syncSelectedBoardArtifactUi();
     renderBundleSummaryHint();
@@ -3122,16 +3144,30 @@ function initFlashUi() {
       state.busy || state.serialBusy || hasUncertainWrite || !navigator.locks;
 
     const showDowngradeBanner = hardBlocked && !locked && !hasUncertainWrite && !state.returningToNormal;
-    $("board-downgrade-banner").classList.toggle("hidden", !showDowngradeBanner);
+    const downgradeBanner = $("board-downgrade-banner");
+    downgradeBanner.classList.toggle("hidden", !showDowngradeBanner);
     if (showDowngradeBanner) {
-      $("board-downgrade-heading").textContent = downgradeBlocked
-        ? "Downgrade blocked — newer firmware is already installed on this radio."
-        : "Selection blocked — remove incompatible mod(s) before flashing.";
-      $("board-downgrade-msg").textContent = downgradeBlocked && state.target === "dsp"
-        ? `${downgradeReason} Do not flash DSP V${STOCK_BOARD_VERSIONS.dsp} with this installer or Yaesu’s December 2022 updater. Standard MAIN + PANEL mods never touch DSP.`
+      const untouchedNewer = downgradeBlocked && !planModifiedByStack;
+      downgradeBanner.classList.toggle("flash-alert-warn", untouchedNewer);
+      downgradeBanner.classList.toggle("flash-alert-danger", !untouchedNewer);
+      downgradeBanner.setAttribute("role", untouchedNewer ? "status" : "alert");
+      const boardLabel = state.target.toUpperCase();
+      const verLabel = installedVersion ? `V${installedVersion}` : "newer factory firmware";
+      const targetVer = STOCK_BOARD_VERSIONS[state.target];
+      $("board-downgrade-heading").textContent = untouchedNewer
+        ? `${boardLabel} left untouched — newer factory firmware${installedVersion ? ` (${verLabel})` : ""} is installed.`
         : downgradeBlocked
-          ? `${downgradeReason} Live flashing is disabled for this board to prevent a downgrade.`
-          : downgradeReason;
+          ? `Downgrade blocked — remove incompatible mod(s) targeting ${boardLabel}.`
+          : "Selection blocked — remove incompatible mod(s) before flashing.";
+      $("board-downgrade-msg").textContent = untouchedNewer && state.target === "dsp"
+        ? `Your radio reports factory DSP ${verLabel}, which is newer than the public December 2022 V${targetVer} image, so DSP flashing and downloads are disabled to protect your radio. Standard MAIN + PANEL mods work normally and never touch DSP — just avoid running Yaesu’s December 2022 DSP updater.`
+        : untouchedNewer
+          ? `Your radio reports ${boardLabel} ${verLabel}, which is newer than the public December 2022 V${targetVer} image, so flashing and downloading this board are disabled to prevent a downgrade.`
+          : downgradeBlocked && state.target === "dsp"
+            ? `${downgradeReason} Do not flash DSP V${targetVer} with this installer or Yaesu’s December 2022 updater. Standard MAIN + PANEL mods never touch DSP.`
+            : downgradeBlocked
+              ? `${downgradeReason} Live flashing is disabled for this board to prevent a downgrade.`
+              : downgradeReason;
     }
 
     const showUnneededBanner = planUnneeded && !locked && !hasUncertainWrite && !state.returningToNormal;
@@ -4299,8 +4335,9 @@ function initFlashUi() {
         .map((b) => `${b.board.toUpperCase()} V${b.installedVersion}`)
         .join(", ");
       $("newer-radio-sticky-msg").textContent =
-        `Reminder: this browser previously connected to an FT-891 with newer factory firmware (${list}). ` +
-        "Run Step 2 Connect & Verify in normal mode to confirm which radio is connected before flashing — never downgrade newer factory firmware.";
+        `Note: this browser previously connected to an FT-891 with newer factory firmware (${list}). ` +
+        "Standard MAIN + PANEL Open Firmware works normally and leaves newer factory boards untouched — " +
+        "run Step 2 Connect & Verify in normal mode so the installer detects your board versions and skips them automatically.";
     }
     $("btn-dismiss-newer-radio").disabled = Boolean(state.activeOp);
   }

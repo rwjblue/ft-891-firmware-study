@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Changed"
-summary = "Hardened downgrade protection across the site: Web Flasher now requires a live CAT version check before any DSP write outside Lab Mode (?lab=1), requires explicit Menu 18-01/18-03 confirmation before uninspected MAIN or PANEL writes, omits unneeded and downgrade-blocked boards from offline ZIP downloads, shows a persistent browser warning after seeing newer factory firmware (such as DSP V02-08), and surfaces the same warning on My Firmware and Button Presets."
+summary = "Hardened downgrade protection across the site: Web Flasher now requires a live CAT version check before any DSP write outside Lab Mode (?lab=1), requires explicit Menu 18-01/18-03 confirmation before uninspected MAIN or PANEL writes, omits unneeded and downgrade-blocked boards from offline ZIP downloads, shows a calm reassuring notice on My Firmware, Button Presets, and Web Flasher when newer factory DSP firmware (such as V02-08) is left untouched by MAIN + PANEL builds, and escalates to a red downgrade block only when a selection targets a newer board."
 mods = ["*"]
 links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/675"]

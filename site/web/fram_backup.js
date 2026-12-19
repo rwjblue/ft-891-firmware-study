@@ -245,14 +245,15 @@ export function formatNewerFactoryWarning(newerBoards) {
   const hasDsp = newerBoards.some((b) => b.board === "dsp");
   if (hasDsp) {
     return (
-      `Newer factory firmware detected: ${labels}. Do NOT downgrade DSP to V${STOCK_BOARD_VERSIONS.dsp} ` +
-      "(via Yaesu’s December 2022 updater or any flasher) — downgrading locks front-panel controls and RX/TX " +
-      "until Yaesu Technical Support restores the factory DSP version. Standard MAIN + PANEL mods never touch DSP."
+      `Newer factory firmware detected: ${labels}. Standard MAIN + PANEL Open Firmware works normally and never touches DSP. ` +
+      `Leave DSP untouched — do not downgrade it to V${STOCK_BOARD_VERSIONS.dsp} ` +
+      "(via Yaesu’s December 2022 updater or any flasher), which can lock front-panel controls and RX/TX " +
+      "until Yaesu Technical Support restores the factory DSP version."
     );
   }
   return (
-    `Newer factory firmware detected: ${labels}. Do NOT downgrade these boards to Yaesu’s older December 2022 ` +
-    "public release — Web Flasher blocks downgrading any board reporting a newer installed version."
+    `Newer factory firmware detected: ${labels}. Web Flasher automatically leaves newer boards untouched ` +
+    "so they are not downgraded to Yaesu’s older December 2022 public release."
   );
 }
 

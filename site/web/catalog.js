@@ -875,6 +875,9 @@ export function visibleConflicts(mod, selectedIds) {
   return mod.conflicts.filter(id => isDiscoverable(PATCH_BY_ID[id]) || selectedIds.has(id));
 }
 
+// Keep DSP patches out of Recommended presets for now: late-production FT-891
+// units ship with newer factory DSP firmware (e.g. V02-08 vs. Dec 2022 V02-05),
+// so Recommended must stay MAIN + PANEL only (DSP mods remain opt-in).
 export const RECOMMENDED_PATCH_IDS = Object.freeze([...expandInternalDependencies([
   "voltmeter",
   "bandupdown",

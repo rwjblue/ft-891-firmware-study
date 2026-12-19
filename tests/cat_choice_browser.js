@@ -92,18 +92,30 @@
     selected = fakePort("VER MV01-10 DSP02-08 LCD01-01;");
     verify.click();
     await until(verified, "reconnect failed");
-    // Factory DSP V02-08 must immediately hard-block DSP in Step 3 (with no stock-reinstall override).
+    // Factory DSP V02-08 must immediately hard-block DSP in Step 3 (with no stock-reinstall override),
+    // while using calm non-alarmist styling when the current selection does not target DSP.
     $("target-dsp").click();
     check(visible($("board-downgrade-banner")), "missing DSP V02-08 downgrade block banner");
+    check($("board-downgrade-banner").classList.contains("flash-alert-warn") && !$("board-downgrade-banner").classList.contains("flash-alert-danger"), "untouched DSP V02-08 banner should be calm warning, not danger");
     check(!visible($("board-unneeded-banner")), "downgrade-blocked DSP should not show unneeded banner");
     check($("chk-force-stock-reinstall").disabled && !visible($("force-stock-reinstall-wrap")), "downgrade-blocked DSP offered stock reinstall");
-    check($("target-badge-dsp").textContent === "Downgrade blocked", "missing Downgrade blocked badge");
+    check($("target-badge-dsp").textContent === "Kept at V02-08" && !$("target-dsp").classList.contains("is-blocked"), "untouched DSP tile should show calm Kept at V02-08 badge");
     check($("btn-run-flash").disabled && /Downgrade Prevented/i.test($("btn-run-flash").textContent), "DSP downgrade button not blocked");
     check($("btn-download-bin").disabled, "downgrade-blocked DSP single-board download was not disabled");
     check($("chk-confirm-erase").disabled && $("chk-confirm-board-version").disabled && $("chk-skip-cat").disabled, "downgrade checkboxes not disabled");
     check(!visible($("board-setup")) && !visible($("live-write-danger")), "downgrade setup or erase box still visible");
     // Sticky localStorage record must have been persisted after seeing factory DSP V02-08.
     check(Boolean(localStorage.getItem("ft891-newer-factory-radio")), "DSP V02-08 was not saved to sticky localStorage warning");
+    // Selecting a DSP mod (scope) on a DSP V02-08 radio must escalate to red danger styling on the tile & banner.
+    $("flash-mode-patched").click();
+    const scopeBox = win.document.querySelector('.flash-mod-checkbox[data-mod-id="scope"]');
+    check(Boolean(scopeBox), "missing scope mod checkbox");
+    if (!scopeBox.checked) scopeBox.click();
+    $("target-dsp").click();
+    check($("target-badge-dsp").textContent === "Downgrade blocked" && $("target-dsp").classList.contains("is-blocked"), "conflicting DSP mod did not escalate DSP tile to Downgrade blocked");
+    check($("board-downgrade-banner").classList.contains("flash-alert-danger"), "conflicting DSP mod did not escalate downgrade banner to danger");
+    scopeBox.click();
+    $("flash-mode-stock").click();
     // On an already-stock MAIN V01-10 radio in Restore Stock, MAIN is unneeded by default,
     // with an explicit same-version stock-reinstall opt-in (since VER alone cannot prove stock bytes).
     $("target-main").click();
