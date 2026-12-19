@@ -1979,7 +1979,7 @@ function updateViewLayout() {
   if (guidedSub) {
     guidedSub.textContent =
       mode === "both"
-        ? "One-click animated demos comparing Stock (left) vs. Patched (right):"
+        ? "One-click animated demos comparing Stock (top) vs. Patched (bottom):"
         : "One-click animated demos — watch the buttons and knobs move as each mod runs:";
   }
 
@@ -2225,7 +2225,7 @@ async function bootRecipe(recipe) {
   );
   setGuidedNote(
     state.viewMode === "both"
-      ? "Ready! Click any numbered demo button above to watch Stock vs. Patched respond side-by-side."
+      ? "Ready! Click any numbered demo button above to watch Stock vs. Patched respond together."
       : "Ready! Click any numbered demo button above to watch the controls animate live, or flip to Compare vs. Stock.",
     "ok"
   );

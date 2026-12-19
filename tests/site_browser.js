@@ -232,7 +232,11 @@
     for (const unit of [0, 1]) {
       const topBox = $(`#controls-${unit} .fp-top-edge`).getBoundingClientRect();
       const uLcdBox = $(`#lcd-${unit}`).getBoundingClientRect();
+      const uMultiBox = $(`#controls-${unit} .rotary-multi`).getBoundingClientRect();
+      const uVfoBox = $(`#controls-${unit} .rotary-vfo`).getBoundingClientRect();
       check(topBox.bottom <= uLcdBox.top, `Compare top-edge buttons stay above LCD (${unit})`);
+      check(uMultiBox.right < uLcdBox.left && uLcdBox.right < uVfoBox.left,
+        `Compare keeps FT-891 left-to-right order: MULTI | LCD | VFO (${unit})`);
     }
 
     // Verify authentic FT-891 faceplate geometry in single-radio mode (MULTI left,

@@ -1827,13 +1827,14 @@ select {
 /* Dual Radio Units */
 .radios-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: minmax(0, 1080px);
+  justify-content: center;
+  gap: 12px;
   margin-bottom: 16px;
 }
 
 .radios-grid.single {
-  grid-template-columns: minmax(0, 760px);
+  grid-template-columns: minmax(0, 1080px);
   justify-content: center;
 }
 
@@ -3068,7 +3069,7 @@ select {
   border-color: var(--border-hi);
 }
 
-.radios-grid.single + .shared-deck {
+.radios-grid + .shared-deck {
   max-width: 1080px;
 }
 
@@ -4183,16 +4184,24 @@ select {
   flex-shrink: 0;
 }
 
-/* Side-by-Side Compare Mode: both radios keep their complete FT-891 faceplate
-   with top-edge buttons on top, LCD + aligned soft keys in center, and MULTI left / MAIN DIAL right. */
-.radios-grid:not(.single) .fp-model-mark {
-  display: none;
+/* Stacked Compare Mode: both radios keep the full 3-column horizontal FT-891 faceplate
+   (RF/SQL + MULTI left, LED + LCD + aligned soft keys center, MAIN DIAL right) stacked
+   directly above/below each other for column-aligned LCD comparison. */
+.radios-grid:not(.single) {
+  gap: 10px;
+}
+
+.radios-grid:not(.single) .radio-unit {
+  padding: 8px 12px 10px;
+}
+
+.radios-grid:not(.single) .unit-header {
+  margin-bottom: 6px;
 }
 
 .radios-grid:not(.single) .fp-top-edge {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  padding: 8px 10px;
+  padding: 6px 14px 7px;
+  gap: 12px;
 }
 
 .radios-grid:not(.single) .fp-top-keys {
@@ -4200,70 +4209,72 @@ select {
 }
 
 .radios-grid:not(.single) .fp-top-key {
-  min-height: 34px;
-  padding: 3px 2px;
-  font-size: 0.66rem;
+  min-height: 30px;
+  padding: 3px 3px;
+  font-size: 0.68rem;
 }
 
 .radios-grid:not(.single) .fp-top-key .fp-sub {
-  font-size: 0.5rem;
-}
-
-.radios-grid:not(.single) .fp-key-power {
-  min-width: 56px;
-  padding: 3px 7px;
+  font-size: 0.54rem;
 }
 
 .radios-grid:not(.single) .fp-chassis-body {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 10px;
+  padding: 9px 14px 10px;
+  gap: 12px;
+}
+
+.radios-grid:not(.single) .fp-wing-left {
+  gap: 6px;
+}
+
+.radios-grid:not(.single) .fp-af-sql {
+  padding: 6px 8px;
+  gap: 4px;
 }
 
 .radios-grid:not(.single) .fp-center-bay {
-  grid-column: 1 / -1;
-  order: -1;
-}
-
-.radios-grid:not(.single) .fp-center-top,
-.radios-grid:not(.single) .fp-under-lcd-row {
-  grid-template-columns: 52px minmax(0, 1fr);
-  gap: 8px;
+  gap: 6px;
 }
 
 .radios-grid:not(.single) .fp-led-bar {
-  height: 62px;
+  height: 60px;
 }
 
-.radios-grid:not(.single) .fp-key-f {
-  padding: 5px 4px;
+.radios-grid:not(.single) .fp-lcd-mount .lcd-bezel {
+  padding: 6px;
 }
 
-.radios-grid:not(.single) .fp-lcd-aligned-keys {
-  padding-inline: 10px;
+.radios-grid:not(.single) .fp-under-lcd-row .fp-btn {
+  min-height: 34px;
+  padding: 4px 6px;
+}
+
+.radios-grid:not(.single) .rotary-widget {
+  padding: 6px;
+  gap: 4px;
 }
 
 .radios-grid:not(.single) .rotary-dial {
-  width: 58px;
-  height: 58px;
+  width: 54px;
+  height: 54px;
 }
 
 .radios-grid:not(.single) .rotary-vfo .rotary-dial {
-  width: 78px;
-  height: 78px;
+  width: 86px;
+  height: 86px;
 }
 
 .radios-grid:not(.single) .rotary-dimple {
-  top: 12px;
-  right: 12px;
+  top: 13px;
+  right: 13px;
   width: 18px;
   height: 18px;
 }
 
 .radios-grid:not(.single) .rotary-push-btn,
 .radios-grid:not(.single) .rotary-cap {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   font-size: 0.54rem;
 }
 
@@ -4272,12 +4283,19 @@ select {
 }
 
 .radios-grid:not(.single) .fp-helper-rail {
-  margin-top: 8px;
-  padding: 7px 10px;
-  gap: 6px 10px;
+  margin-top: 7px;
+  padding: 6px 10px;
+  gap: 6px 12px;
 }
 
-.radios-grid:not(.single) .fp-helper-tag {
+.radios-grid:not(.single) .fp-helper-rail .fp-btn {
+  min-height: 32px;
+  padding: 3px 9px;
+}
+
+/* When controls are synced in Compare mode, keep a single shared Simulator & Mic rail
+   under the Patched radio so both faceplates sit tightly stacked for LCD comparison. */
+.radios-grid.synced #unit-0 .fp-helper-rail {
   display: none;
 }
 
@@ -4662,18 +4680,18 @@ select {
     min-width: 0;
     padding: 4px 3px;
   }
-  .fp-chassis-body {
+  .fp-chassis-body,
+  .radios-grid:not(.single) .fp-chassis-body {
     padding: 10px;
     gap: 10px;
   }
   .fp-center-top,
-  .fp-under-lcd-row,
-  .radios-grid:not(.single) .fp-center-top,
-  .radios-grid:not(.single) .fp-under-lcd-row {
+  .fp-under-lcd-row {
     grid-template-columns: 44px minmax(0, 1fr);
     gap: 6px;
   }
-  .fp-led-bar {
+  .fp-led-bar,
+  .radios-grid:not(.single) .fp-led-bar {
     height: 44px;
     width: 8px;
   }
@@ -4690,7 +4708,8 @@ select {
   .fp-under-lcd-row .fp-sub {
     font-size: 0.52rem;
   }
-  .fp-helper-rail {
+  .fp-helper-rail,
+  .radios-grid:not(.single) .fp-helper-rail {
     padding: 8px 10px;
     gap: 8px 12px;
   }
