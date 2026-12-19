@@ -1,0 +1,58 @@
+# Operator manual & LCD preview specification for SWR Audio Tone (swr-tone).
+
+[preview]
+caption = "Opt-in falling-pitch local audio cue (480 Hz at 1.0:1 up to 1040 Hz at 4.0:1+) shared across Quick Tune and SWR Sweep. Hold [F] + tap [A→M] on normal RX to toggle ON/OFF (default OFF)."
+
+[preview.stock]
+topLeft = "USB  TX"
+topRight = "QTUNE 8s"
+freq = "14.230.00"
+meterLabel = "SWR"
+meterPercent = 35
+subLine = "Visual SWR meter only"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  TX"
+topRight = "TONE ON"
+topRightAccent = "cyan"
+freq = "14.230.00"
+meterLabel = "SWR"
+meterPercent = 35
+subLine = "480 Hz (1.0:1) .. 1040 Hz (4.0:1+)"
+subAccent = "cyan"
+banner = "SWR TONE ON"
+bannerAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "controls"
+modeBadge = "Default OFF · Hold [F] + [A→M]"
+group = "Display & Metering"
+tips = [
+  "Simulator tested only — verify zero TX modulation leakage on a 50 Ω dummy load with a second receiver or SDR across CW, USB, LSB, FM, AM, and DATA-U before enabling for on-air use.",
+  "Volume follows stock Menu 05-04 GENERAL BEEP LEVEL across all modes even when MONI = OFF. Set Menu 05-04 to 0 to silence it.",
+  "Stops immediately on weak forward power, clipped ADC, invalid/overrange SWR, stale ticks, warnings/faults, cancel, timeout, pause, competing PTT, or stock beep/sidetone preemption.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "SWR TONE ON/OFF"
+caption = "Hold [F] + tap [A→M] in normal RX to toggle SWR Audio Tone ON or OFF (persisted across power cycles, default OFF)."
+chord = ["f", "vm_write"]
+controls = [
+  { id = "f", action = "hold", label = "1. HOLD [F]" },
+  { id = "vm_write", action = "tap", label = "2. TAP [A→M]" },
+]
+
+[[guide.use]]
+keys = "Hold [F] + tap [A→M] (normal RX)"
+text = "Toggles SWR Audio Tone ON or OFF (default OFF), persists the setting across power cycles, and shows a 1.5 s SWR TONE ON / OFF banner."
+
+[[guide.use]]
+keys = "With Quick Tune (MODS → QTUNE)"
+text = "After the initial 30 ms carrier settle, plays a continuous falling pitch from 1040 Hz (4.0:1+) down to 480 Hz (1.0:1) as you adjust your manual tuner."
+
+[[guide.use]]
+keys = "With SWR Sweep (MODS → SWEEP)"
+text = "Plays a short falling-pitch chirp per valid settled frequency point during a live pass; gaps, out-of-range readings (>= 3.0:1), and frozen review scrolling stay silent."

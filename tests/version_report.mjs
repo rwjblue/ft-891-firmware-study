@@ -118,16 +118,24 @@ const recommendedCustom = encodeBuildCodeV2(currentDist, currentDist.firmware.pr
 assert.deepEqual(compare(recommendedCode), match);
 assert.deepEqual(compareRecommended({ modIds: RECOMMENDED_PATCH_IDS.filter(id => id !== "key-bus"), unknownBits: [] }), match); // Recommended without internal key-bus
 assert.deepEqual(compare(recommendedCustom), match); // custom files aren't catalog mods
-const newInDist6And7 = ["Voice CQ Repeat", "Dynamic TX Power", "Smart Quick Dial", "VFO Dial Steps", "Clarifier XIT Toggle"];
-assert.deepEqual(compare("0CG-00HZR7"), { added: ["Fine Quick Dial"], omitted: newInDist6And7 }); // historical Recommended before Distribution 6/7
-assert.deepEqual(compare("0CG-80HZW7"), { added: ["Fine Quick Dial"], omitted: newInDist6And7 }); // custom files aren't catalog mods
-assert.deepEqual(compare("0CG-00HVWQ"), { added: ["Fine Quick Dial", "Per-Mode Soft Keys"], omitted: ["Hybrid Soft Keys", ...newInDist6And7] });
+const newSinceDist5 = [
+  "Voice CQ Repeat",
+  "Dynamic TX Power",
+  "Smart Quick Dial",
+  "VFO Dial Steps",
+  "Clarifier XIT Toggle",
+  "Band Scope Auto Level",
+  "SWR Audio Tone",
+];
+assert.deepEqual(compare("0CG-00HZR7"), { added: ["Fine Quick Dial"], omitted: newSinceDist5 }); // historical Recommended before Distribution 6/7/9
+assert.deepEqual(compare("0CG-80HZW7"), { added: ["Fine Quick Dial"], omitted: newSinceDist5 }); // custom files aren't catalog mods
+assert.deepEqual(compare("0CG-00HVWQ"), { added: ["Fine Quick Dial", "Per-Mode Soft Keys"], omitted: ["Hybrid Soft Keys", ...newSinceDist5] });
 assert.deepEqual(compare("0CB-003ZWF+F3CA"), {
-  added: ["Fine Quick Dial", "WAIT Defer (opt-in)", "Smart ATAS Tune"], omitted: ["Mode & Sideband Select", ...newInDist6And7],
+  added: ["Fine Quick Dial", "WAIT Defer (opt-in)", "Smart ATAS Tune"], omitted: ["Mode & Sideband Select", ...newSinceDist5],
 });
 const empty = compare("0CG-000000");
 assert.deepEqual(empty.added, []);
-assert.equal(empty.omitted.length, 16);
+assert.equal(empty.omitted.length, 18);
 assert.ok(empty.omitted.includes("Voltmeter") && !empty.omitted.includes("[F]-Shift Layer"));
 assert.deepEqual(compare("0CF-004040"), { added: ["Manual SWR Plot (retired)"], omitted: empty.omitted });
 assert.deepEqual(compare("0CB-000010"), { added: ["IF-SHIFT Preserve (retired)"], omitted: empty.omitted });
@@ -259,7 +267,7 @@ const advanced = { currentRevision: second.revision, lookupDistribution: rev => 
 const old = parseVersionInput("002GG00006", advanced);
 assert.deepEqual(old.decoded.choiceIds, first.firmware.presets.recommended);
 assert.ok(old.decoded.modIds.includes("key-bus"));
-assert.deepEqual(compareRecommended(old.decoded), { added: ["Fine Quick Dial"], omitted: newInDist6And7 });
+assert.deepEqual(compareRecommended(old.decoded), { added: ["Fine Quick Dial"], omitted: newSinceDist5 });
 assert.deepEqual(recipeLinks(old, advanced), {});
 for (const parse of [q => parseFlashPageQuery(q, advanced), q => parseModsPageQuery(q, "", advanced)]) {
   const stale = parse("?code=002GG00006");

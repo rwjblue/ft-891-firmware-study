@@ -1,0 +1,52 @@
+# Operator manual & LCD preview specification for Band Scope Auto Level (scope-auto-level).
+
+[preview]
+caption = "Adds AUT as a 4th [C] softkey mode on the built-in LCD band scope (LV1 -> LV2 -> LV3 -> AUT -> LV1), tracking each sweep's noise floor and stretching real signals across all 25 bar pixels while clamping quiet bands."
+
+[preview.stock]
+topLeft = "7.074.00  SCOPE"
+topRight = "LV3"
+freq = "7.074.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "Fixed LV1 / LV2 / LV3 shift"
+softKeys = ["SPAN", "SWP", "LV3"]
+
+[preview.patched]
+topLeft = "7.074.00  SCOPE"
+topRight = "AUTO LVL"
+topRightAccent = "cyan"
+freq = "7.074.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "p25 floor + p98 peak · 25 px stretch"
+subAccent = "cyan"
+softKeys = ["SPAN", "SWP", "AUT"]
+softKeyAccent = "cyan"
+spectrum = true
+
+[guide]
+mode = "always-on"
+modeBadge = "Default ON · Tap [C] on Scope"
+group = "Display & Metering"
+tips = [
+  "Rescaling runs non-destructively on outgoing scope frames without changing the raw sweep buffer, so tapping [C] A/B compares AUT against LV1/LV2/LV3 immediately on a frozen trace.",
+  "Stock scope level flags remain strictly within LV1–LV3 (LV3 fallback while AUT is active), so flashing back to stock firmware leaves the band scope on a valid manual level.",
+  "Standalone MAIN 01-10 mod (0 B PANEL flash, DSP untouched) and completely disjoint from the experimental USB DSP-FFT Panadapter.",
+]
+
+[guide.panel]
+lcdZone = "softkeys"
+lcdLabel = "[C] LV1-3 / AUT"
+caption = "On the built-in Band Scope screen, tap [C] to cycle LV1 -> LV2 -> LV3 -> AUT -> LV1. Inverted AUT indicates automatic scaling is active."
+controls = [
+  { id = "c", action = "tap", label = "CYCLE LEVEL" },
+]
+
+[[guide.use]]
+keys = "Band Scope → tap [C]"
+text = "Cycles LV1 -> LV2 -> LV3 -> AUT -> LV1. When AUT is active, [C] renders inverted so you can tell at a glance that automatic noise-floor tracking is engaged."
+
+[[guide.use]]
+keys = "Default & persistence"
+text = "Defaults to AUT on a fresh flash and persists your choice across power cycles. Quiet bands (10 m / 6 m) are clamped so receiver noise is not blown up into full-height bars."

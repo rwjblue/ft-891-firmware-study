@@ -1,0 +1,59 @@
+{
+  "id": "swr-tone",
+  "name": "FT-891 SWR Audio Tone",
+  "version": "0.1.0",
+  "note": "Optional local falling-pitch SWR audio cue (480 Hz at 1.0:1 up to 1040 Hz at 4.0:1+) shared across Quick Tune and SWR Sweep with zero private-RAM coupling and zero stock audio DAC or mute hooks. Defaults OFF; hold [F] + tap [A>M] in normal RX to toggle ON/OFF (persisted in 2 B FRAM 0x5B64..0x5B65 with a 1.5 s Display Bus Slot 3 toast). Volume follows stock Menu 05-04 GENERAL BEEP LEVEL across all VFO modes even with MONI = OFF. Stops immediately on weak forward, clipped ADC, invalid scale, overrange, stale ticks, warnings/faults, cancel, timeout, pause, TX drop, or competing PTT, and yields cleanly to stock TPU3 tones. MAIN 01-10 only (0 B PANEL/DSP). Simulator tested only; dummy-load + second-receiver RF isolation bench check required before on-air use.",
+  "requires": [
+    "key-bus",
+    "tx-bus",
+    "swr-meter",
+    "display-bus"
+  ],
+  "testing": {
+    "status": "cpu",
+    "note": "Simulator-verified in host C, H8SX CPU sim, and dual-MCU RadioSim (default-OFF FRAM persistence, [F]+[A>M] toggle/toast, Quick Tune USB MONI=OFF falling-pitch curve 3.0->2.0->1.5->1.0:1, Menu 05-04 volume tracking & mute, SWR Sweep live chirps/gaps/pause/abort/frozen-review silence, every fault/qualification gate, stock key-beep & CW sidetone non-interference, and full-stack Recommended Pack compatibility). Physical dummy-load + second-receiver RF isolation bench check required before on-air use."
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748556,
+        "end": 16748564,
+        "note": "8 B SWR Tone state (2 B cold-boot magic 0x5354, enabled, toast_ticks, state, timer_ms, 2 B cur_step)"
+      }
+    ],
+    "fram": [
+      {
+        "start": 23396,
+        "end": 23398,
+        "note": "2 B persisted SWR Tone enable (magic 0x53 + enabled 0|1; defaults OFF when uninitialized)"
+      }
+    ],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x15ca",
+          "hex": "5e05014a"
+        },
+        {
+          "offset": "0x40220",
+          "hex": "000503de"
+        },
+        {
+          "offset": "0x4430c",
+          "hex": "00050426"
+        },
+        {
+          "offset": "0x50000",
+          "hex": "6b2000ff900c79205354474401006df21acf79015b640f220ff35e00379c6878a85346086e780001a802450218886aa800ff900e0acf01006d7218886aa800ff900f5c00002e790053546ba000ff900c547001006df21acff95368f96ef8000179015b640f220ff35e00387c0acf01006d72547019006aa800ff90106aa800ff90116ba000ff901254706a2800ff90116a2000ff23c608084402f8ff6aa800ff901154706a2800ff2044e8c046126a2800ff2042e8db46086a2800ff2043e83854706a2800ff2044e8c0463e6a2800ff2043e83846346a2800ff2042e85b462a6a2800ff2042e8a0471c6a2800ff2471a80246166a2800ff2472a82d460c6a3800ff20427270f8015470188854706b2000042500792054014624790001005e042504a803471c6b200004250279205301460c790002005e042504a803470818885470f8015470f80254705e0295e001306df002086df001206df45c00000e01206d766d70030801306d7354705c00fe906a2800ff900f47286a3000ff2011737046166a2000ff23fc460e6a3000ff200d7300470c1a08400218886aa800ff900f6a2800ff9010a8035860006e5c00fef4586000606a3000ff20427350587000546a2800ff2471a802586000485c00febaa808585000426a2800ff2472a82d586000366a3800fffff472006a3800ff2042725018886aa800ff24716aa800ff24727900001f6ba000fffffa6aa800ff24735e02c06e5c00fe5c5470a80246105c00fe8246f06a3000ff2042735047e66a2800ff900e5870017c5c00fed20c8c587001726a2800ff23fca803586001666a3000ff201173705870015a6a3000fffba473205870014e7a02000505445c000218587001406a2800ff23c6a896584001346a2800ff9010a800461af8016aa800ff901018886aa800ff901119006ba000ff90125470a80146125c00fddea81e5850ff66f81e6aa800ff90115c0001e6587000e4aa00587000deaaff587000d86a2800ff243ba80a585000cca8ff587000c66a2900ff243ca9ff587000baac024606a900587000b00c9b50a37373586000a6f2015e048600a0fe5840009aa00a58500094ac024606a01e5840008aa0284302f0281a910c0989f610117a02000505040a9269256a2800ff9010a802472e5c00fd805870fed26ba500ff901219006ba000ff24606ba500ff24625e01ea305e02c06ef8026aa800ff901054706a3000ff200d73005870fea06b2000ff90120d5119015870fe921f11470c7921ffff47061191091040020d506ba000ff90126ba000ff246254706a2800ff9010a8025860fe66400c6a2800ff9010a8025860fe545e01ea62f8036aa800ff901018886aa800ff901119006ba000ff9012547001106df27a02000505645c00009c01106d730c88472e5c0000d846285c00fc026a2800ff900ed801e8016aa800ff900e5c00fc40f8966aa800ff900f5e01e7f4f8015470188854706b2000ff900c7920535446546a2800ff900f474c6e180008e86746446a2800ff2013e858463a6a3000ff2011737046307a02000505c16a2800ff900e47067a02000505a50f937a1b007df01c6c2801736cb81a0046f66e180008c8016e98000854706828471401006d237a6300ffffff6830168047ec18885470f80154706a2800ff23af470ea804421c47106a2a00ff8c7b400e6a2a00ff8c7740066a2a00ff8c7ff8015470188854706b2000042500792054014624790001005e0425040c88461a6b200004250279205301460c790002005e0425040c885470188854700b560ba20bef0c3f0c910ce50d3b0d940dee0e4c0eab0f0d0f720fd9104310b0111f11921207127f12fb137a13fc1482150b1597162816bc175417f01890000058ff20131cff2017f8ff201880ff2034b0ff2054c0ff202780ff20230000000080ff2011ffff23fcf8ff201802ff201980ff203404fffba482ff204590ff203280ff202402ff202b40ff201a8fff2023f8ff203108ff2033b0ff2054c0ff20270020202053575220544f4e452020202020202020204f4e20202020202020202053575220544f4e4520202020202020204f4646202020202020000000"
+        }
+      ]
+    }
+  }
+}

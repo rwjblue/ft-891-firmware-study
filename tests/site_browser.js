@@ -372,7 +372,7 @@
       "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default"];
     const recommended = ["voltmeter", "bandupdown", "key-bus", "menu-favorites",
       "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select",
-      "voice-memory-repeat", "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit"];
+      "voice-memory-repeat", "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone"];
     const saved = `?mods=${encodeURIComponent(previous.join(","))}`;
     const normalized = `?mods=${encodeURIComponent(previous.filter(id => id !== "key-bus").join(","))}`;
     await open(`mods.html${saved}`);

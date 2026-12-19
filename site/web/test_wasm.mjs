@@ -746,7 +746,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 29);
+  assert.equal(localPatches.length, 31);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -801,7 +801,7 @@ async function testCatalogAndBundledPatches() {
   const proven = HISTORICAL_PRESETS.find((p) => p.id === "franco-proven");
   assert.deepEqual(proven.patchIds, ["voltmeter", "modekeys", "ifshift_preserve"]);
   assert.equal(patchEvidence("ifshift_preserve", "3.1").status, "bench");
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 17);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 19);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "bench");
   assert.equal(band.statusLabel, "Radio tested");
@@ -1026,7 +1026,7 @@ function testControlsMetaAndKeyboard() {
   for (const control of ["band", "mode", "multi", "vfo"]) {
     const picker = getControlInfo(control, new Set(["mode-select"]));
     assert.equal(picker.modEnhanced, true);
-    assert.match(picker.patched, /click MULTI or wait/i);
+    assert.match(picker.patched, /click MULTI or press BAND/i);
     assert.doesNotMatch(getControlInfo(control, empty).patched, /LSB \/ AUTO/);
   }
 
@@ -1053,6 +1053,11 @@ function testControlsMetaAndKeyboard() {
   }
   assert.match(getControlInfo("b", rec).patched, /16-01 through 16-06/);
   assert.match(getControlInfo("c", rec).patched, /global, not per VFO/);
+  assert.match(getControlInfo("c", rec).patched, /LV1 → LV2 → LV3 → AUT/);
+  const amPatched = getControlInfo("am", rec);
+  assert.equal(amPatched.modEnhanced, true);
+  assert.equal(amPatched.shiftSublabel, "TONE");
+  assert.match(amPatched.patched, /SWR Audio Tone/);
 
   // Peripheral control inspector metadata (CW, RF/SQL, AF, FC-50, Audio)
   assert.equal(getControlInfo("fc50", rec).modEnhanced, false);
@@ -1627,6 +1632,8 @@ function testBuildVersionSpecAndDecoder() {
     "smart-quick-dial": 26,
     "vfo-dial-steps": 27,
     "clar-xit": 28,
+    "scope-auto-level": 29,
+    "swr-tone": 30,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -2587,11 +2594,12 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   for (const [id, version] of Object.entries({
-    "cat-atas-tune": "0.1.0", "dynamic-power": "0.1.0", "voice-memory-repeat": "0.1.0",
+    "cat-atas-tune": "0.1.0",
     "menu-favorites": "1.11.1", "softkey-pages": "2.1.1", "shift-multi": "0.6.2",
-    "mode-select": "0.2.1", "swr-hold": "0.1.2", "swr-sweep": "0.4.2", profiles: "0.3.2",
+    "mode-select": "0.3.0", "swr-hold": "0.1.2", "swr-sweep": "0.4.3", profiles: "0.3.2",
     "dynamic-power": "0.2.1", "smart-quick-dial": "0.1.0", "vfo-dial-steps": "0.1.0",
     "clar-xit": "0.1.0", "us-60m-vfo": "0.1.0", "voice-memory-repeat": "0.1.1",
+    "scope-auto-level": "0.1.0", "swr-tone": "0.1.0",
   })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
   assert.equal(patchEvidence("dynamic-power", "0.1").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.10").status, "cpu");
@@ -4447,6 +4455,7 @@ function testModsRecommendation() {
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
     "data-wide-default", "quick-tune", "mode-select", "voice-memory-repeat",
     "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
+    "scope-auto-level", "swr-tone",
   ];
   assert.deepEqual(RECOMMENDED_PATCH_IDS, expected);
   assert.deepEqual(MODS_RECOMMENDED_IDS, RECOMMENDED_PATCH_IDS);
@@ -4479,6 +4488,8 @@ function testModsRecommendation() {
   assert.ok(sidebandHits.some((f) => f.id === "programmable-shortcuts" && f.modId === "menu-favorites"));
   assert.ok(searchFeatures("keyer straight key").some((f) => f.id === "programmable-shortcuts"));
   assert.ok(searchFeatures("ft8 waterfall").some((f) => f.id === "data-wide-default"));
+  assert.ok(searchFeatures("band scope auto level").some((f) => f.id === "scope-auto-level" && f.tier === "recommended"));
+  assert.ok(searchFeatures("swr tone").some((f) => f.id === "swr-tone" && f.tier === "recommended"));
   assert.ok(searchFeatures("swr sweep").some((f) => f.id === "swr-sweep" && f.tier === "optional"));
   const extras = searchFeatures("", { taskGroup: "extras" });
   assert.ok(extras.length >= 4 && extras.every((f) => f.tier === "optional" || f.tier === "lab"));
