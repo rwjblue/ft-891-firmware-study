@@ -5314,6 +5314,17 @@ select {
   border-color: rgba(52, 211, 153, 0.45);
 }
 
+.flash-plan-step.is-blocked {
+  border-color: rgba(248, 113, 113, 0.6);
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.flash-plan-step.is-blocked.active {
+  border-color: rgba(248, 113, 113, 0.85);
+  background: rgba(248, 113, 113, 0.14);
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.3);
+}
+
 .flash-plan-step-top {
   width: 100%;
   display: flex;
@@ -5332,6 +5343,10 @@ select {
 
 .flash-plan-step.is-optional .flash-plan-num {
   color: var(--muted);
+}
+
+.flash-plan-step.is-blocked .flash-plan-num {
+  color: var(--danger);
 }
 
 .flash-plan-status {
@@ -5357,6 +5372,11 @@ select {
 .flash-plan-status.is-ok {
   background: rgba(52, 211, 153, 0.18);
   color: var(--emerald);
+}
+
+.flash-plan-status.is-blocked {
+  background: rgba(248, 113, 113, 0.2);
+  color: var(--danger);
 }
 
 .flash-plan-reason {
@@ -6886,6 +6906,16 @@ ul.mod-guide-list {
   background: var(--bg-alt);
   border: 1px solid var(--border);
   border-left: 3px solid var(--accent);
+}
+
+.flash-stage-banner.is-blocked {
+  border-color: rgba(248, 113, 113, 0.55);
+  border-left-color: var(--danger);
+  background: rgba(248, 113, 113, 0.1);
+}
+
+.flash-stage-banner.is-blocked .flash-stage-kicker {
+  color: var(--danger);
 }
 
 .flash-stage-kicker {

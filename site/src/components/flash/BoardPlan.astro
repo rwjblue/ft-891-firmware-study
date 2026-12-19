@@ -43,7 +43,7 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
         <strong class="mono">DSP</strong>
         <span id="target-badge-dsp" class="flash-plan-status">Skip</span>
       </div>
-      <div id="plan-reason-dsp" class="small muted flash-plan-reason">Unchanged by your mods</div>
+      <div id="plan-reason-dsp" class="small muted flash-plan-reason">Unchanged by standard MAIN/PANEL mods — leave untouched</div>
     </button>
   </div>
 
@@ -51,6 +51,19 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
   <div id="flash-stage-banner" class="flash-stage-banner">
     <span id="flash-stage-kicker" class="flash-stage-kicker mono"></span>
     <span id="flash-stage-desc" class="small"></span>
+  </div>
+
+  <!-- Hard Downgrade Block Alert (versionCmp > 0 on selected board or incompatible multi-board selection) -->
+  <div id="board-downgrade-banner" class="flash-alert flash-alert-danger hidden" role="alert">
+    <strong id="board-downgrade-heading">Downgrade blocked — newer firmware is already installed on this radio.</strong>
+    <div id="board-downgrade-msg" class="small"></div>
+    <a href="./recovery.html#do-not-downgrade-factory-dsp-v02-06" target="_blank" rel="noopener">Why board downgrades are blocked ↗</a>
+  </div>
+
+  <!-- DSP Safety Notice (shown when DSP target is selected and not already downgrade-blocked) -->
+  <div id="dsp-safety-banner" class="flash-alert flash-alert-warn hidden">
+    <strong>DSP flashing caution:</strong>
+    <span id="dsp-safety-msg" class="small"></span>
   </div>
 
   <!-- Transition / Next-Board Guidance -->
@@ -162,6 +175,19 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
       <span>Skip CAT check — radio is already in programming mode</span>
     </label>
     <div class="small" id="skip-cat-help"></div>
+  </div>
+  <div id="dsp-version-gate" class="flash-alert flash-alert-danger hidden">
+    <strong>DSP version not verified over CAT — confirm before flashing V02-05.</strong>
+    <div class="small">
+      Late-production FT-891 radios ship with factory <strong>DSP V02-06</strong>, which locks up if downgraded to <code>V02-05</code> (and requires Yaesu Technical Support to restore <code>V02-06</code>).
+      Only continue if you already verified Menu <code>18-02 DSP VERSION</code> on this radio.
+    </div>
+    <label class="flash-check-label flash-confirm-check">
+      <input type="checkbox" id="chk-confirm-dsp-version" autocomplete="off" disabled />
+      <span>
+        I verified Menu <code>18-02 DSP VERSION</code> on this radio was <code>V02-05</code> or older (never flash <code>V02-05</code> onto a factory <code>V02-06+</code> radio).
+      </span>
+    </label>
   </div>
   <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
     <strong id="live-write-heading">Ready to erase and flash the selected board.</strong>

@@ -76,6 +76,7 @@ import {
   parseSprReply,
   parseVerReply,
   queryRadioVersionsOverCat,
+  verifyCatAndInspect,
   verifyCatConnection,
   verifyFramBackupPair,
 } from "./fram_backup.js";
@@ -2033,6 +2034,38 @@ async function testDspPatchingAndFramBackup() {
     assert.deepEqual(events.slice(-3), [19200, "ID;", "closed"]);
   }
 
+  // verifyCatAndInspect checks ID0650; first, then reads VERAH065H; and VS; on the same connection.
+  {
+    const events = [];
+    const replies = ["ID0650;", "VER MV01-10 DSP02-06 LCD01-01;", "?;"];
+    const probe = {
+      async open(rate) { events.push(rate); },
+      clearInput() {},
+      async send(bytes) { events.push(new TextDecoder().decode(bytes)); },
+      async readAsciiReply() { return replies.shift() ?? null; },
+      async close() { events.push("closed"); },
+    };
+    const res = await verifyCatAndInspect(probe, 38400);
+    assert.equal(res.verified, true);
+    assert.equal(res.radioVersions.ver.dsp, "02-06");
+    assert.equal(res.radioVersions.vsReply, "");
+    assert.deepEqual(events, [38400, "ID;", "VERAH065H;", "VS;", "closed"]);
+  }
+  {
+    const events = [];
+    const probe = {
+      async open(rate) { events.push(rate); },
+      clearInput() {},
+      async send(bytes) { events.push(new TextDecoder().decode(bytes)); },
+      async readAsciiReply() { return "ID0000;"; },
+      async close() { events.push("closed"); },
+    };
+    const res = await verifyCatAndInspect(probe, 9600);
+    assert.equal(res.verified, false);
+    assert.equal(res.radioVersions, null);
+    assert.deepEqual(events, [9600, "ID;", "closed"]);
+  }
+
   // Stock FT-891 CAT uses 8-N-2 (stopBits: 2)
   const catTx = new WebSerialCatTransport({});
   assert.equal(catTx.stopBits, 2);
@@ -2152,6 +2185,7 @@ async function testFlashUiGateAndHelpers() {
       dryRun: false,
       liveConfirm: true,
       verifiedPort: true,
+      dspVersionInspected: target === "dsp",
     };
     const dryState = resolveFlashButtonState({ ...ready, dryRun: true });
     assert.equal(dryState.disabled, target !== "main");
@@ -2160,13 +2194,47 @@ async function testFlashUiGateAndHelpers() {
     const unverified = resolveFlashButtonState({ ...ready, verifiedPort: false });
     assert.equal(unverified.disabled, true);
     assert.match(unverified.reason, /Connect & Verify/);
-    for (const choice of [ready, { ...ready, verifiedPort: false, skipCat: true }]) {
+    const downgradedLive = resolveFlashButtonState({
+      ...ready,
+      downgradeBlocked: true,
+      downgradeReason: `Newer ${target.toUpperCase()} installed`,
+    });
+    assert.equal(downgradedLive.disabled, true);
+    assert.equal(downgradedLive.isLiveWrite, true);
+    assert.match(downgradedLive.label, /Downgrade Prevented/i);
+    assert.match(downgradedLive.reason, /Newer/);
+    const downgradedDry = resolveFlashButtonState({
+      ...ready,
+      dryRun: true,
+      downgradeBlocked: true,
+    });
+    assert.equal(downgradedDry.disabled, true);
+    const skipChoice = {
+      ...ready,
+      verifiedPort: false,
+      skipCat: true,
+      dspVersionInspected: false,
+      dspVersionConfirmed: target === "dsp",
+    };
+    for (const choice of [ready, skipChoice]) {
       assert.equal(resolveFlashButtonState(choice).disabled, false);
       for (const blocked of [{ liveConfirm: false }, { hasPort: false }, { hasPreparedBoard: false },
-        { hasUncertainWrite: true }, { serialBusy: true }, { returningToNormal: true }]) {
+        { hasUncertainWrite: true }, { downgradeBlocked: true }, { selectionBlocked: true }, { serialBusy: true }, { returningToNormal: true }]) {
         assert.equal(resolveFlashButtonState({ ...choice, ...blocked }).disabled, true);
       }
     }
+  }
+  // Uninspected DSP writes must stay disabled until DSP version is either CAT-inspected or explicitly confirmed.
+  for (const base of [
+    { target: "dsp", hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true, verifiedPort: true },
+    { target: "dsp", hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true, verifiedPort: false, skipCat: true },
+  ]) {
+    const gated = resolveFlashButtonState({ ...base, dspVersionInspected: false, dspVersionConfirmed: false });
+    assert.equal(gated.disabled, true);
+    assert.match(gated.label, /Confirm DSP Version/i);
+    assert.match(gated.reason, /18-02 DSP VERSION.*V02-05/);
+    const confirmed = resolveFlashButtonState({ ...base, dspVersionInspected: false, dspVersionConfirmed: true });
+    assert.equal(confirmed.disabled, false);
   }
   const heldDryBtn = resolveFlashButtonState({ target: "main", hasPort: true, dryRun: true, heldSessionActive: true });
   assert.equal(heldDryBtn.disabled, false);
@@ -2896,14 +2964,113 @@ async function testFlashUiGateAndHelpers() {
   assert.deepEqual(planOldDsp.requiredBoards, ["main", "dsp"]);
   assert.equal(planOldDsp.steps.find((s) => s.board === "dsp").action, "update-stock");
 
-  // Newer DSP on radio (e.g. 02-06 > 02-05) must NOT schedule an automatic downgrade
+  // Newer DSP on radio (factory 02-06 > bundled 02-05) MUST hard-block downgrade in BOTH
+  // stock and patched modes — including when a DSP mod (scope) or custom DSP patch is selected.
   const planNewerDsp = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
     radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-06" } },
   });
   assert.deepEqual(planNewerDsp.requiredBoards, ["main"]);
-  assert.equal(planNewerDsp.steps.find((s) => s.board === "dsp").action, "newer-version");
+  assert.deepEqual(planNewerDsp.blockedBoards, ["dsp"]);
+  const newerDspStep = planNewerDsp.steps.find((s) => s.board === "dsp");
+  assert.equal(newerDspStep.action, "downgrade-blocked");
+  assert.equal(newerDspStep.downgradeBlocked, true);
+  assert.equal(newerDspStep.required, false);
+  assert.equal(newerDspStep.versionInspected, true);
+  assert.match(newerDspStep.reason, /V02-06.*V02-05.*lock up/i);
+
+  // Selecting a multi-board mod targeting a downgrade-blocked board (e.g. scope on factory DSP V02-06)
+  // must block partial installation of companion boards until the incompatible mod is removed.
+  const planNewerDspWithScope = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["voltmeter", "scope"],
+    radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-06" } },
+  });
+  assert.deepEqual(planNewerDspWithScope.requiredBoards, []);
+  assert.deepEqual(planNewerDspWithScope.blockedBoards, ["dsp"]);
+  assert.deepEqual(planNewerDspWithScope.selectionBlockedBoards, ["main", "panel"]);
+  assert.equal(planNewerDspWithScope.steps.find((s) => s.board === "dsp").action, "downgrade-blocked");
+  assert.equal(planNewerDspWithScope.steps.find((s) => s.board === "dsp").downgradeBlocked, true);
+  assert.equal(planNewerDspWithScope.steps.find((s) => s.board === "dsp").required, false);
+  for (const companion of ["main", "panel"]) {
+    const step = planNewerDspWithScope.steps.find((s) => s.board === companion);
+    assert.equal(step.action, "incompatible-selection");
+    assert.equal(step.selectionBlocked, true);
+    assert.equal(step.required, false);
+    assert.match(step.reason, /Remove.*above to flash compatible boards/i);
+  }
+  // Removing scope on the same DSP V02-06 radio immediately unblocks MAIN + PANEL while keeping DSP blocked.
+  const planNewerDspWithoutScope = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["voltmeter"],
+    radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-06" } },
+  });
+  assert.deepEqual(planNewerDspWithoutScope.requiredBoards, ["main", "panel"]);
+  assert.deepEqual(planNewerDspWithoutScope.blockedBoards, ["dsp"]);
+  assert.deepEqual(planNewerDspWithoutScope.selectionBlockedBoards, []);
+
+  const planNewerDspStock = computeFlashingPlan({
+    mode: "stock",
+    selectedIds: [],
+    radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-06" } },
+  });
+  assert.deepEqual(planNewerDspStock.requiredBoards, []);
+  assert.deepEqual(planNewerDspStock.blockedBoards, ["dsp"]);
+  assert.equal(planNewerDspStock.steps.find((s) => s.board === "dsp").action, "downgrade-blocked");
+  const blockedJourney = computeJourneyStages({
+    plan: planNewerDspStock,
+    stockLoaded: { main: true, panel: true, dsp: true },
+    catVerified: true,
+  });
+  assert.equal(blockedJourney.stages.find((s) => s.id === "boards-none").badge, "Blocked");
+  assert.match(blockedJourney.summary, /Downgrade blocked.*DSP/i);
+
+  // Newer MAIN (01-11 > 01-10) and newer PANEL (01-02 > 01-01) must likewise hard-block downgrades
+  // even when mods targeting MAIN and PANEL are selected.
+  const planNewerMainPanel = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["voltmeter", "bandupdown"],
+    radioVersions: { ver: { main: "01-11", panel: "01-02", dsp: "02-05" } },
+  });
+  assert.deepEqual(planNewerMainPanel.requiredBoards, []);
+  assert.deepEqual(planNewerMainPanel.blockedBoards, ["main", "panel"]);
+  for (const board of ["main", "panel"]) {
+    const step = planNewerMainPanel.steps.find((s) => s.board === board);
+    assert.equal(step.action, "downgrade-blocked");
+    assert.equal(step.downgradeBlocked, true);
+    assert.equal(step.required, false);
+  }
+  assert.equal(planNewerMainPanel.steps.find((s) => s.board === "dsp").downgradeBlocked, false);
+
+  // Uninspected DSP carries versionInspected=false and warns against V02-06 downgrades in both modes.
+  for (const mode of ["stock", "patched"]) {
+    const uninspectedPlan = computeFlashingPlan({ mode, selectedIds: mode === "patched" ? ["bandupdown"] : [] });
+    const dspStep = uninspectedPlan.steps.find((s) => s.board === "dsp");
+    assert.equal(dspStep.versionInspected, false);
+    assert.equal(dspStep.downgradeBlocked, false);
+    assert.match(dspStep.reason, /V02-06/);
+  }
+
+  // Reinspection with failed VERAH065H; (ver: null) on the same port must preserve known newer versions
+  // so a transient read failure never clears a downgrade block on MAIN, PANEL, or DSP.
+  {
+    const initialNewer = {
+      idReply: "ID0650;",
+      ver: { main: "01-11", panel: "01-02", dsp: "02-06", raw: "VER MV01-11 DSP02-06 LCD01-02;" },
+      vsReply: "",
+    };
+    const failedReinspect = { idReply: "ID0650;", verReply: "?;", ver: null, vsReply: "" };
+    const merged = mergeRadioVersionsSnapshot(initialNewer, failedReinspect);
+    assert.deepEqual(merged.ver, initialNewer.ver);
+    const planAfterFailedReinspect = computeFlashingPlan({
+      mode: "patched",
+      selectedIds: ["voltmeter", "scope"],
+      radioVersions: merged,
+    });
+    assert.deepEqual(planAfterFailedReinspect.blockedBoards, ["main", "panel", "dsp"]);
+    assert.deepEqual(planAfterFailedReinspect.requiredBoards, []);
+  }
 
   // Removing Voltmeter when radio previously ran Voltmeter schedules PANEL revert to stock
   const vmCode = encodeBuildCode({ date: "2026-12-11", modIds: ["voltmeter", "bandupdown"] }).code;

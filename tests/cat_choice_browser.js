@@ -19,8 +19,11 @@
     await new Promise(resolve => { frame.onload = resolve; document.body.append(frame); });
     const win = frame.contentWindow, $ = id => win.document.getElementById(id);
     let opens = 0, picks = 0;
-    const fakePort = () => ({
+    const fakePort = (verReply = "VER MV01-10 DSP02-05 LCD01-01;") => ({
       reply: "ID0650;",
+      verReply,
+      vsReply: "?;",
+      commands: [],
       getInfo: () => ({ usbVendorId: 0x10c4, usbProductId: 0xea70 }),
       open({ baudRate }) {
         check(verify.disabled && verify.textContent === "Verifying…" && capture.disabled, "missing verification progress");
@@ -28,8 +31,19 @@
         opens++;
         this.readable = new win.ReadableStream({ start: input => { this.input = input; } });
         this.writable = new win.WritableStream({ write: bytes => {
-          check(new TextDecoder().decode(bytes) === "ID;", "unexpected command");
-          this.input.enqueue(new win.TextEncoder().encode(this.reply));
+          const cmd = new TextDecoder().decode(bytes);
+          this.commands.push(cmd);
+          if (cmd === "ID;") {
+            this.input.enqueue(new win.TextEncoder().encode(this.reply));
+          } else if (cmd === "VERAH065H;") {
+            check(this.reply === "ID0650;", "queried versions after failed ID");
+            this.input.enqueue(new win.TextEncoder().encode(this.verReply));
+          } else if (cmd === "VS;") {
+            check(this.reply === "ID0650;", "queried VS after failed ID");
+            this.input.enqueue(new win.TextEncoder().encode(this.vsReply));
+          } else {
+            throw new Error(`unexpected command: ${cmd}`);
+          }
         } });
       },
       close() {},
@@ -75,9 +89,18 @@
     Object.defineProperty(disconnect, "target", { value: selected });
     win.navigator.serial.dispatchEvent(disconnect);
     check(capture.disabled && visible(verify) && !visible(change), "disconnect retained verification");
-    selected = fakePort();
+    selected = fakePort("VER MV01-10 DSP02-06 LCD01-01;");
     verify.click();
     await until(verified, "reconnect failed");
+    // Factory DSP V02-06 must immediately hard-block DSP in Step 3.
+    $("target-dsp").click();
+    check(visible($("board-downgrade-banner")), "missing DSP V02-06 downgrade block banner");
+    check($("target-badge-dsp").textContent === "Downgrade blocked", "missing Downgrade blocked badge");
+    check($("btn-run-flash").disabled && /Downgrade Prevented/i.test($("btn-run-flash").textContent), "DSP downgrade button not blocked");
+    check($("chk-confirm-erase").disabled && $("chk-confirm-dsp-version").disabled && $("chk-skip-cat").disabled, "downgrade checkboxes not disabled");
+    check(!visible($("board-setup")) && !visible($("live-write-danger")), "downgrade setup or erase box still visible");
+    $("target-main").click();
+    check(!visible($("board-downgrade-banner")), "MAIN wrongly blocked on DSP V02-06 radio");
     const catOpens = opens;
     await new Promise(resolve => { frame.onload = resolve; win.location.reload(); });
     selected = fakePort(); // different handle, identical USB IDs
@@ -90,19 +113,22 @@
       setItem: (key, value) => storage.set(key, value),
       removeItem: key => storage.delete(key),
     } });
-    const dry = $("chk-dry-run"), skip = $("chk-skip-cat"), erase = $("chk-confirm-erase"), run = $("btn-run-flash");
-    check(dry.checked && !skip.checked && !erase.checked && $("btn-fram-capture").disabled, "reload retained authorization");
+    const dry = $("chk-dry-run"), skip = $("chk-skip-cat"), dspConfirm = $("chk-confirm-dsp-version"), erase = $("chk-confirm-erase"), run = $("btn-run-flash");
+    check(dry.checked && !skip.checked && !dspConfirm.checked && !erase.checked && $("btn-fram-capture").disabled, "reload retained authorization");
     await until(() => win.performance.getEntriesByType("resource").some(e => e.name.endsWith("/meta.json")), "missing engine metadata");
     check($("btn-download-bin").disabled, "use a clean profile without cached images");
-    // Load only MAIN so the synthetic input never enters the firmware cache.
+    // Load synthetic MAIN + DSP so neither enters the firmware cache (PANEL stays missing).
     const script = win.document.createElement("script");
     script.type = "module";
     script.textContent = `
       import { STOCK_FINGERPRINTS, FLASH_SIZE, sha256Hex } from './patcher.js';
       const data = new Uint8Array(FLASH_SIZE);
       STOCK_FINGERPRINTS.main.sha256 = await sha256Hex(data);
+      const dspData = new Uint8Array(STOCK_FINGERPRINTS.dsp.size);
+      STOCK_FINGERPRINTS.dsp.sha256 = await sha256Hex(dspData);
       const files = new DataTransfer();
       files.items.add(new File([data], 'synthetic.bin'));
+      files.items.add(new File([dspData], 'synthetic.dat'));
       const input = document.getElementById('fw-file-input');
       input.files = files.files;
       input.dispatchEvent(new Event('change'));
@@ -133,7 +159,19 @@
     await until(() => stop.classList.contains("hidden"), "test stop not dismissed");
     dry.click();
     check(run.disabled && !skip.checked && !skip.disabled, "retry armed or unavailable");
-    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, explicit skip and image check passed";
+    // Verify uninspected DSP requires explicit Menu 18-02 confirmation after skip-CAT before erase confirmation unlocks.
+    $("target-dsp").click();
+    check(visible($("dsp-safety-banner")) && !visible($("dsp-version-gate")) && !visible($("live-write-danger")), "uninspected DSP initial gate");
+    check(!skip.disabled && !skip.checked && run.disabled, "DSP skip-CAT initial state");
+    skip.click();
+    check(visible($("dsp-version-gate")) && !dspConfirm.checked && !visible($("live-write-danger")) && run.disabled, "DSP skip-CAT did not gate on version confirmation");
+    dspConfirm.click();
+    check(visible($("live-write-danger")) && !erase.checked && run.disabled, "DSP version confirmation supplied erase confirmation");
+    erase.click();
+    check(!run.disabled, "confirmed uninspected DSP attempt unavailable");
+    dspConfirm.click();
+    check(!dspConfirm.checked && !erase.checked && !visible($("live-write-danger")) && run.disabled, "unchecking DSP version confirmation retained erase confirmation");
+    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, downgrade blocking, uninspected DSP gate, explicit skip and image check passed";
   } finally {
     frame.remove();
   }

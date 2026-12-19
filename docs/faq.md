@@ -37,6 +37,8 @@ For full safety details, see the [Recovery guide](recovery.md#before-changing-fi
 
 **Yes.** Switch to **Restore Stock** on the [Install & Backup page](https://ft891.n1rwj.com/flash.html) and flash your original December 2022 Yaesu firmware files back over USB. Restoring stock firmware also leaves your saved menu settings and memories intact.
 
+**Important for late-production radios (factory DSP V02-06):** Some newer FT-891 units shipped from the factory with **DSP `V02-06`**, which is newer than Yaesu’s December 2022 package (`DSP V02-05`). Never downgrade DSP to `V02-05` (with **Restore Stock** or Yaesu’s updater) — doing so locks up the front panel and RX/TX until Yaesu Technical Support restores `V02-06`. Standard MAIN + PANEL mods never touch DSP, and the Web Flasher hard-blocks detected board downgrades automatically.
+
 MAIN’s built-in Renesas bootloader runs independently of the main firmware, so MAIN can still accept stock firmware even if an update fails to start. PANEL and DSP have different update paths and caveats — read [Can I reinstall stock FT-891 firmware?](recovery.md) before flashing.
 
 ## Are my Yaesu firmware files or radio backups uploaded anywhere?
@@ -49,7 +51,7 @@ Your December 2022 Yaesu update ZIP, patched images, and internal memory backups
 
 The FT-891 has three separate processors — **MAIN**, **PANEL**, and **DSP** — explained in [How the radio works](how-the-radio-works.md).
 
-- **Which boards change:** Depends on the features you choose. Many mods touch **MAIN** only; display features like Live Supply Voltage and Dual TX Meters also update **PANEL**; the experimental ±24 kHz Panadapter also updates **DSP**. The [Install page](https://ft891.n1rwj.com/flash.html) tells you exactly which boards your selection needs and walks you through them one at a time, starting MAIN in **Dry Run** by default.
+- **Which boards change:** Depends on the features you choose. Standard mods touch **MAIN** only (or **MAIN + PANEL** for display features like Live Supply Voltage and Dual TX Meters) and **never touch DSP**. Only the experimental ±24 kHz Panadapter updates **DSP** (and requires confirmed `18-02 DSP VERSION` `V02-05` or older — never downgrade a factory `V02-06+` radio). The [Install page](https://ft891.n1rwj.com/flash.html) tells you exactly which boards your selection needs and walks you through them one at a time, starting MAIN in **Dry Run** by default.
 - **Checking what’s installed:** Every build embeds a short build code shown in **Menu 18-01 MAIN** and returned by CAT `VS;`. Paste that code into [My Firmware](https://ft891.n1rwj.com/decoder.html) to see every installed feature, open its tailored Operator’s Manual, and check what has changed since you flashed.
 
 ## Will CAT software, digital modes, or my tuner keep working?
