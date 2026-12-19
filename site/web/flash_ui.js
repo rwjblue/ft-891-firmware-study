@@ -18,7 +18,6 @@ import {
   isRecommendedSelection,
   visibleConflicts,
   selectionRebuildError,
-  simulatorSelection,
   FLASH_891_ENGINE_REF,
   FLASH_891_PATCHES_REF,
   PATCH_BY_ID,
@@ -28,9 +27,9 @@ import {
   parseCatalogSelection,
   retiredBuildMods,
   sharedProvidersFor,
-  catalogSelectionQuery,
   togglePatchSelection,
 } from "./catalog.js";
+import { createNavRecipeUpdater, selectionLinks, setRecipeHref } from "./selection_links.js";
 import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "./firmware_distribution.js";
 import { appendSupersession } from "./supersession.js";
 import { renderFrontPanelSvg } from "./mod_previews.js";
@@ -1548,18 +1547,7 @@ function initFlashUi() {
   }
   const $ = (id) => document.getElementById(id);
   const hasWebSerial = typeof navigator !== "undefined" && "serial" in navigator;
-  const navRecipes = [...document.querySelectorAll(".site-nav a, .site-footer a")]
-    .map(link => [link, link.getAttribute("href")])
-    .filter(([, page]) => ["./mods.html", "./simulator.html", "./flash.html"].includes(page));
-  const setRecipeHref = (link, href) => {
-    if (href) {
-      link.setAttribute("href", href);
-      link.removeAttribute("aria-disabled");
-    } else {
-      link.removeAttribute("href");
-      link.setAttribute("aria-disabled", "true");
-    }
-  };
+  const updateNavRecipes = createNavRecipeUpdater(document, ["./mods.html", "./simulator.html", "./flash.html"]);
 
   const initial = parseFlashPageQuery(globalThis.location?.search || "");
 
@@ -1863,22 +1851,22 @@ function initFlashUi() {
       ? versionCode(source) : "";
   }
 
-  function buildRecipeQuery() {
-    if (state.buildCodeError) return "";
-    if (state.mode === "stock") return catalogSelectionQuery([]);
-    if (state.missingCustomPatch) {
-      const sourceCode = matchingSourceCode();
-      return sourceCode ? new URLSearchParams({ code: sourceCode }).toString() : "";
-    }
-    const ids = state.selectedIds;
+  function recipeCode() {
+    if (state.mode === "stock") return "";
+    if (state.missingCustomPatch) return matchingSourceCode();
     const source = initial.decodedFromUrl;
     if (source?.version === 2 && !source.custom && !state.buildInfo?.custom && matchingSourceCode()) {
-      return new URLSearchParams({ code: versionCode(source) }).toString();
+      return versionCode(source);
     }
-    if (state.buildInfo?.custom) {
-      return new URLSearchParams({ code: state.buildInfo.extendedCode }).toString();
-    }
-    return catalogSelectionQuery(ids);
+    return state.buildInfo?.custom ? state.buildInfo.extendedCode : "";
+  }
+
+  function currentSelectionLinks({ activeIds, hasCustom } = {}) {
+    const ids = activeIds ?? (state.mode === "patched" ? Array.from(state.selectedIds) : []);
+    const custom = hasCustom ?? (state.mode === "patched" && (state.customPatches.length > 0 || state.missingCustomPatch));
+    const code = recipeCode();
+    const blocked = Boolean(state.buildCodeError) || (state.mode !== "stock" && state.missingCustomPatch && !code);
+    return selectionLinks(ids, { blocked, code, hasCustom: custom });
   }
 
   function buildContextualModsHref(recipe, modId = "") {
@@ -1889,12 +1877,11 @@ function initFlashUi() {
   }
 
   function updatePreparationHandoffLinks({ activeIds, hasCustom }) {
-    const recipe = buildRecipeQuery();
-    const simIds = recipe ? simulatorSelection(activeIds) : new Set();
-    const omitted = simIds.size < activeIds.length;
+    const links = currentSelectionLinks({ activeIds, hasCustom });
+    const recipe = links.mods.query;
+    const omitted = links.omitted.length > 0;
     const simEl = $("link-open-sim");
-    const simHref = recipe && (simIds.size || (!omitted && !hasCustom))
-      ? `./simulator.html?${catalogSelectionQuery(simIds)}` : "";
+    const simHref = links.simulator.href;
     setRecipeHref(simEl, simHref);
     simEl.classList.toggle("is-disabled", !simHref);
     simEl.textContent = !recipe ? "Simulator selection unavailable" : hasCustom
@@ -1903,21 +1890,14 @@ function initFlashUi() {
 
     // Navigation carries the complete recipe. Only the labeled simulator
     // action may hand off a supported subset.
-    const isRec = !hasCustom && isRecommendedSelection(activeIds);
-    const isCode = recipe.startsWith("code=");
-    for (const [link, page] of navRecipes) {
-      let href = recipe ? `${page}?${recipe}` : "";
-      if (recipe && page === "./simulator.html" && isCode && !omitted && !hasCustom) href = simHref;
-      else if (recipe && isRec && !isCode && page !== "./mods.html") href = page;
-      setRecipeHref(link, href);
-    }
+    updateNavRecipes(links.nav);
     const modsLink = $("link-browse-mods");
-    setRecipeHref(modsLink, buildContextualModsHref(recipe));
+    setRecipeHref(modsLink, links.mods.href);
     for (const link of $("mods-card").querySelectorAll("a[data-preview-mod-id]")) {
       setRecipeHref(link, buildContextualModsHref(recipe, link.dataset.previewModId));
     }
     modsLink.textContent = !recipe ? "Selection unavailable" : hasCustom
-      ? "Customize catalog features →" : isRec ? "Features & Manual →" : "Customize in Features →";
+      ? "Customize catalog features →" : links.isRecommended ? "Features & Manual →" : "Customize in Features →";
   }
 
   function renderFirmwarePills() {
@@ -2562,7 +2542,7 @@ function initFlashUi() {
         nextBtn.dataset.nextBoard = result.next;
         nextBtn.classList.remove("hidden");
       } else if (result.allDone && !state.buildCodeError) {
-        const manualUrl = `${buildContextualModsHref(buildRecipeQuery())}#controls-guide`;
+        const manualUrl = `${buildContextualModsHref(currentSelectionLinks().mods.query)}#controls-guide`;
         $("result-link-manual").href = manualUrl;
         $("result-link-decoder").href = decoderHref({
           code: state.buildInfo?.extendedCode || state.buildInfo?.code,

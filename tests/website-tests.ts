@@ -15,6 +15,7 @@ import "./sync-web-modules.test.ts";
 import "./site-input-reference.test.ts";
 import "./preview-site.test.ts";
 import "./site-contract.test.ts";
+import "./selection-links.test.ts";
 import "./fram-restore.test.ts";
 import "./preset-backup.test.ts";
 import "./preset-file.test.ts";

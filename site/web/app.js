@@ -13,7 +13,6 @@ import {
   ACTIVE_PRESETS,
   catalogChoices,
   catalogChoiceIds,
-  catalogSelectionQuery,
   isPlumbingPatch,
   togglePatchSelection,
   canonicalOrderPatchIds,
@@ -21,6 +20,7 @@ import {
   loadSimulatorStack,
   PatchIntegrityError,
 } from "./catalog.js";
+import { selectionLinks, setRecipeHref } from "./selection_links.js";
 import {
   KEY_IDS,
   ONE_SHOT_F_TARGETS,
@@ -313,15 +313,9 @@ function updateSetupSummary() {
   const flasherLink = $("link-sim-to-flasher");
   if (flasherLink) {
     const hasCustom = state.extraPatchJsonFiles.length > 0;
-    const blocked = state.selectionError || state.prebuiltMain || state.prebuiltPanel ||
-      (hasCustom && !state.selectedPatchIds.size);
-    if (blocked) {
-      flasherLink.removeAttribute("href");
-      flasherLink.setAttribute("aria-disabled", "true");
-    } else {
-      flasherLink.href = `./flash.html?${catalogSelectionQuery(state.selectedPatchIds)}`;
-      flasherLink.removeAttribute("aria-disabled");
-    }
+    const blocked = Boolean(state.selectionError || state.prebuiltMain || state.prebuiltPanel);
+    const links = selectionLinks(state.selectedPatchIds, { blocked, hasCustom });
+    setRecipeHref(flasherLink, links.flash.href);
     flasherLink.textContent = hasCustom ? "Review catalog mods only →" : "Install Firmware →";
   }
 }

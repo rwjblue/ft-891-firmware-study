@@ -2,7 +2,8 @@
 // particular, a recipe is not a verified radio or a set of exact patch files.
 import { computeWhatsNew, decodeBuildCode, parseVsReply, validateBuildDate } from "./build_id.js";
 import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "./firmware_distribution.js";
-import { canonicalModId, catalogSelectionQuery, parseCatalogSelection, selectionRebuildError, simulatorSelection } from "./catalog.js";
+import { canonicalModId, parseCatalogSelection, selectionRebuildError } from "./catalog.js";
+import { selectionLinks } from "./selection_links.js";
 
 const BOARDS = ["main", "panel", "dsp"];
 
@@ -165,18 +166,20 @@ export function recipeLinks({ decoded, selection, custom, target }, options) {
   const ids = selection ?? decoded?.modIds;
   if (!ids || decoded?.unknownBits.length || (custom && !decoded) || new Set(ids).size !== ids.length ||
       (decoded ? recipeTransferError(decoded, options) : selectionRebuildError(ids))) return {};
-  const query = decoded ? new URLSearchParams({ code: versionCode(decoded) }) : new URLSearchParams(catalogSelectionQuery(ids));
-  const manualQuery = new URLSearchParams(query);
+  const links = selectionLinks(ids, {
+    code: decoded ? versionCode(decoded) : "",
+    hasCustom: Boolean(decoded?.custom),
+    target,
+  });
+  const manualQuery = new URLSearchParams(links.mods.query);
   manualQuery.set("view", "manual");
-  const pdfQuery = new URLSearchParams(query);
+  const pdfQuery = new URLSearchParams(links.mods.query);
   pdfQuery.set("view", "pdf");
-  if (target) query.set("target", target);
-  const sim = simulatorSelection(ids);
   return {
-    flash: `./flash.html?${query}`,
+    flash: links.flash.href,
     manual: `./mods.html?${manualQuery}`,
     manualPdf: `./mods.html?${pdfQuery}`,
-    simulator: sim.size || (!ids.length && !decoded?.custom) ? `./simulator.html?${catalogSelectionQuery(sim)}` : "",
-    partial: Boolean(decoded?.custom || sim.size < ids.length),
+    simulator: links.simulator.href,
+    partial: links.partial,
   };
 }
