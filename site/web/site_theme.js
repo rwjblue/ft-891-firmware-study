@@ -1,6 +1,7 @@
 // Run before the stylesheet so a saved choice applies on first paint.
 (() => {
   const key = "ft891-site-theme";
+  const labKey = "ft891-lab-mode";
   const root = document.documentElement;
   function apply(value) {
     root.style.colorScheme = value === "light" || value === "dark" ? value : "";
@@ -9,6 +10,160 @@
     apply(localStorage.getItem(key));
   } catch {
     // With storage blocked, CSS follows the system until a choice is made.
+  }
+
+  let labActive = false;
+  function applyLabAttr(active) {
+    labActive = Boolean(active);
+    if (labActive) {
+      root.setAttribute?.("data-ft891-lab", "1");
+      if (root.dataset) root.dataset.ft891Lab = "1";
+    } else {
+      root.removeAttribute?.("data-ft891-lab");
+      if (root.dataset) delete root.dataset.ft891Lab;
+    }
+  }
+  {
+    let param = null;
+    if (typeof location !== "undefined" && typeof location.search === "string" && typeof URLSearchParams === "function") {
+      try {
+        param = new URLSearchParams(location.search).get("lab");
+      } catch {
+        param = null;
+      }
+    }
+    if (param === "1" || param === "true") {
+      applyLabAttr(true);
+      try {
+        localStorage.setItem(labKey, "1");
+      } catch {
+        // Storage blocked: honor ?lab=1 for this page load only.
+      }
+    } else if (param === "0" || param === "false") {
+      applyLabAttr(false);
+      try {
+        localStorage.removeItem(labKey);
+      } catch {
+        // Ignore blocked storage.
+      }
+    } else {
+      let stored = false;
+      try {
+        stored = localStorage.getItem(labKey) === "1";
+      } catch {
+        stored = false;
+      }
+      applyLabAttr(stored);
+    }
+  }
+
+  let labBannerEl = null;
+  let updateBannerEl = null;
+  function syncTopBannersOffset() {
+    const labH = labBannerEl ? Number(labBannerEl.offsetHeight) || 0 : 0;
+    const updH = updateBannerEl ? Number(updateBannerEl.offsetHeight) || 0 : 0;
+    const total = labH + updH;
+    if (total > 0) {
+      root.style?.setProperty?.("--site-banner-offset", `${total}px`);
+    } else {
+      root.style?.removeProperty?.("--site-banner-offset");
+    }
+    if (updateBannerEl && updateBannerEl.style) {
+      updateBannerEl.style.top = labH > 0 ? `${labH}px` : "";
+    }
+  }
+
+  function setupLabBanner() {
+    if (!labActive || labBannerEl) return;
+    const banner = document.createElement("div");
+    banner.id = "site-lab-banner";
+    banner.className = "site-lab-banner";
+    banner.setAttribute("role", "region");
+    banner.setAttribute("aria-label", "Lab mode active");
+
+    const inner = document.createElement("div");
+    inner.className = "site-update-banner-inner";
+
+    const copy = document.createElement("div");
+    copy.className = "site-update-banner-copy";
+
+    const badge = document.createElement("span");
+    badge.className = "site-lab-badge";
+    badge.textContent = "Lab mode";
+
+    const text = document.createElement("span");
+    text.className = "site-update-text";
+    text.setAttribute("role", "status");
+    text.textContent = "Experimental features enabled across this site (simulator-tested, not yet radio-verified).";
+
+    copy.append(badge, text);
+
+    const actions = document.createElement("div");
+    actions.className = "site-update-banner-actions";
+
+    const disableBtn = document.createElement("button");
+    disableBtn.type = "button";
+    disableBtn.className = "site-update-dismiss site-lab-off";
+    disableBtn.textContent = "Turn off";
+    disableBtn.setAttribute("aria-label", "Turn off lab mode");
+    let labResizeObserver = null;
+    disableBtn.addEventListener("click", () => {
+      applyLabAttr(false);
+      try {
+        localStorage.removeItem(labKey);
+      } catch {
+        // Ignore blocked storage.
+      }
+      if (typeof location !== "undefined" && typeof history !== "undefined" && typeof history.replaceState === "function" && typeof URLSearchParams === "function") {
+        try {
+          const params = new URLSearchParams(location.search || "");
+          if (params.has("lab")) {
+            params.delete("lab");
+            const qs = params.toString();
+            history.replaceState(null, "", `${location.pathname || ""}${qs ? `?${qs}` : ""}${location.hash || ""}`);
+          }
+        } catch {
+          // Ignore invalid URL environments.
+        }
+      }
+      if (labResizeObserver) {
+        labResizeObserver.disconnect?.();
+        labResizeObserver = null;
+      }
+      if (labBannerEl) {
+        labBannerEl.remove?.();
+        labBannerEl = null;
+      }
+      syncTopBannersOffset();
+      if (typeof CustomEvent === "function" && typeof globalThis.dispatchEvent === "function") {
+        globalThis.dispatchEvent(new CustomEvent("ft891:lab-mode-change", { detail: { enabled: false } }));
+      }
+    });
+
+    actions.append(disableBtn);
+    inner.append(copy, actions);
+    banner.append(inner);
+
+    const nav = document.querySelector?.("nav.site-nav");
+    if (nav?.parentNode?.insertBefore) {
+      nav.parentNode.insertBefore(banner, nav);
+    } else if (document.body?.prepend) {
+      document.body.prepend(banner);
+    } else if (document.body?.append) {
+      document.body.append(banner);
+    } else {
+      return;
+    }
+
+    labBannerEl = banner;
+    syncTopBannersOffset();
+    if (typeof ResizeObserver === "function") {
+      labResizeObserver = new ResizeObserver(() => syncTopBannersOffset());
+      labResizeObserver.observe(banner);
+    }
+    globalThis.addEventListener?.("resize", () => {
+      if (labBannerEl) syncTopBannersOffset();
+    });
   }
 
   const BUILD_COMMIT_RE = /^[0-9a-f]{40}$/i;
@@ -56,12 +211,8 @@
     }
 
     function syncBannerOffset() {
-      if (!bannerEl) {
-        root.style?.removeProperty?.("--site-banner-offset");
-        return;
-      }
-      const height = Number(bannerEl.offsetHeight) || 0;
-      root.style?.setProperty?.("--site-banner-offset", `${height}px`);
+      updateBannerEl = bannerEl;
+      syncTopBannersOffset();
     }
 
     async function isRadioBusy() {
@@ -303,6 +454,7 @@
       }
     });
     document.querySelector(".nav-inner").append(button);
+    setupLabBanner();
     setupSiteUpdateMonitor();
   });
 
@@ -396,11 +548,11 @@
       closeNavMenus();
       return;
     }
-    if (event?.key === " " && event?.target?.closest?.("[data-feedback-email], .nav-menu summary, .site-update-banner button")) {
+    if (event?.key === " " && event?.target?.closest?.("[data-feedback-email], .nav-menu summary, .site-update-banner button, .site-lab-banner button")) {
       event.stopPropagation?.();
       return;
     }
-    if (event?.key === "Enter" && event?.target?.closest?.(".nav-menu summary, .nav-dropdown a, .site-update-banner button")) {
+    if (event?.key === "Enter" && event?.target?.closest?.(".nav-menu summary, .nav-dropdown a, .site-update-banner button, .site-lab-banner button")) {
       event.stopPropagation?.();
     }
   });

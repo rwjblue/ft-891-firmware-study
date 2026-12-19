@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Add a single site-wide lab mode toggle (?lab=1 / ?lab=0, persisted in localStorage with a visible amber banner and one-click Turn off control) and wire the lab-gated FRAM user-data restore drawer into Step 2 of flash.html behind data-lab-only for bench qualification."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/669"]

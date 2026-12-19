@@ -108,11 +108,24 @@
 
 @media print {
   :root { color-scheme: light !important; }
-  .site-nav, .site-update-banner { display: none; }
+  .site-nav, .site-update-banner, .site-lab-banner { display: none; }
 }
 
 @media (max-height: 520px) {
-  body .site-nav, body .site-update-banner { position: static; }
+  body .site-nav, body .site-update-banner, body .site-lab-banner { position: static; }
+}
+
+/* ── Site-wide Lab Mode Flag (?lab=1) ──────────────────────────────────── */
+[data-lab-only] {
+  display: none !important;
+}
+
+html[data-ft891-lab="1"] [data-lab-only] {
+  display: revert !important;
+}
+
+html[data-ft891-lab="1"] [data-lab-only].hidden {
+  display: none !important;
 }
 
 * {
@@ -166,6 +179,31 @@ code {
   max-width: 1320px;
   margin: 0 auto;
   padding: 0 22px;
+}
+
+/* ── Site Lab Mode Banner (?lab=1) ─────────────────────────────────────── */
+.site-lab-banner {
+  position: sticky;
+  top: 0;
+  z-index: 46;
+  background: light-dark(#fef3c7, #2b1d08);
+  border-bottom: 1px solid light-dark(#f59e0b, #92400e);
+  color: var(--text);
+}
+
+.site-lab-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: light-dark(#fde68a, rgba(245, 158, 11, 0.22));
+  border: 1px solid light-dark(#d97706, rgba(245, 158, 11, 0.55));
+  color: light-dark(#92400e, #fde68a);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
 }
 
 /* ── Site Rollout Update Banner ─────────────────────────────────────────── */
@@ -6414,6 +6452,104 @@ ul.mod-guide-list {
 
 #fram-backup-badge {
   white-space: normal;
+}
+
+/* ── Lab-only FRAM User-Data Restore Drawer ─────────────────────────────── */
+.flash-restore-drawer {
+  margin-top: 12px;
+  border: 1px solid light-dark(rgba(217, 119, 6, 0.45), rgba(245, 158, 11, 0.35));
+  border-radius: var(--radius-sm);
+  background: light-dark(rgba(254, 243, 199, 0.35), rgba(245, 158, 11, 0.06));
+  padding: 10px 12px;
+}
+
+.flash-restore-drawer > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+
+.flash-restore-drawer > summary::-webkit-details-marker {
+  display: none;
+}
+
+.flash-restore-drawer > summary::before {
+  content: "▸";
+  color: light-dark(#b45309, #fbbf24);
+  font-size: 0.85rem;
+  transition: transform 0.12s ease;
+}
+
+.flash-restore-drawer[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.flash-restore-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.flash-restore-body .flash-field-inline {
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.flash-restore-body .flash-select {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+  flex: 1 1 200px;
+}
+
+.flash-restore-regions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.flash-restore-region-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-alt);
+  font-size: 0.84rem;
+}
+
+.flash-restore-region-item input[type="checkbox"] {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.flash-restore-summary {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.flash-restore-confirm-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid light-dark(rgba(217, 119, 6, 0.5), rgba(245, 158, 11, 0.45));
+  background: light-dark(rgba(254, 243, 199, 0.5), rgba(245, 158, 11, 0.1));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 #fram-backup-card {

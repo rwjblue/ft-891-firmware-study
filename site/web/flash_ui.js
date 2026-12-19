@@ -62,10 +62,21 @@ import {
   saveFramBackup,
 } from "./fw_cache.js";
 import {
+  FRAM_SIZE,
   WebSerialCatTransport,
+  captureFramPass,
   captureVerifiedFramBackup,
   verifyCatConnection,
+  verifyFramDump,
 } from "./fram_backup.js";
+import {
+  FRAM_REGIONS,
+  PROTECTED_END,
+  diffFramImages,
+  executeFramRestore,
+  planFramRestore,
+  verifyFramRangeOverSpr,
+} from "./fram_restore.js";
 import {
   buildArtifactManifest,
   boardManifestEntry,
@@ -1438,6 +1449,21 @@ function initFlashUi() {
     verifiedCat: null,
     framBusy: false,
     framAbort: null,
+    restoreBusy: false,
+    restoreWriting: false,
+    restoreAbort: null,
+    restoreBackups: [],
+    restoreUploadedFile: null,
+    restoreSourceBytes: null,
+    restoreSourceLabel: "",
+    restoreSourceSha: "",
+    restoreLiveBytes: null,
+    restoreLiveSha: "",
+    restoreLiveCapturedAt: 0,
+    restoreDiff: null,
+    restorePlan: null,
+    restoreSelectedRegions: [],
+    restorePreserveCat: true,
     memoryFramBackups: [], // session-only fallback if IndexedDB persistence fails
     selectedBackup: null, // explicit same-session or user-confirmed backup for Bundle ZIP
     selectedBackupId: "",
@@ -1474,13 +1500,13 @@ function initFlashUi() {
   }
 
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && (state.activeOp || state.framBusy)) {
+    if (document.visibilityState === "visible" && (state.activeOp || state.framBusy || state.restoreBusy)) {
       void acquireWakeLock();
     }
   });
 
   globalThis.addEventListener?.("beforeunload", (event) => {
-    if (!state.activeOp) return;
+    if (!state.activeOp && !state.restoreWriting) return;
     event.preventDefault();
     event.returnValue = "";
   });
@@ -1605,7 +1631,7 @@ function initFlashUi() {
   }
 
   function decoderBlocked() {
-    return Boolean(state.activeOp || state.busy || state.serialBusy || state.framBusy || state.mapStopped);
+    return Boolean(state.activeOp || state.busy || state.serialBusy || state.framBusy || state.restoreBusy || state.mapStopped);
   }
   document.addEventListener("click", event => {
     if (decoderBlocked() && event.target.closest('a[href^="./decoder.html"]')) event.preventDefault();
@@ -2872,6 +2898,7 @@ function initFlashUi() {
     $("btn-fram-capture").disabled = !hasWebSerial || locked || state.serialBusy || !verified;
     $("btn-fram-change-port").classList.toggle("hidden", !hasPort);
     $("btn-fram-change-port").disabled = !hasWebSerial || locked || state.serialBusy;
+    updateFramRestoreControls({ locked, verified });
     $("btn-clear-log").disabled = locked;
     $("btn-dismiss-uncertain").disabled = locked;
     for (const t of BOARD_ORDER) {
@@ -2986,6 +3013,7 @@ function initFlashUi() {
     const badge = $("fram-backup-badge");
     const listEl = $("fram-backup-list");
     listEl.replaceChildren();
+    syncFramRestoreSourceOptions(backups);
     // Re-resolve explicit backup selection without silently switching to an unrelated older capture.
     if (state.selectedBackupId) {
       state.selectedBackup = backups.find((r) => r.id === state.selectedBackupId) || null;
@@ -3129,6 +3157,7 @@ function initFlashUi() {
   function resetCat(message = "Check the selected port and CAT rate before starting a backup.") {
     state.verifiedCat = null;
     state.writeIntent = null;
+    resetFramRestoreReview();
     if (state.heldSession) void releaseHeldSession("cat-reset");
     $("btn-fram-verify").textContent = "Connect & Verify";
     $("cat-verification").textContent = message;
@@ -3294,6 +3323,534 @@ function initFlashUi() {
       state.serialBusy = false;
       state.framAbort = null;
       $("btn-fram-cancel").classList.add("hidden");
+      updateActionControls();
+    }
+  }
+
+  // ── Lab-Gated FRAM User-Data Restore UI ────────────────────────────────────
+
+  function isLabModeEnabled() {
+    return document.documentElement?.getAttribute?.("data-ft891-lab") === "1";
+  }
+
+  function hex4(addr) {
+    return `0x${addr.toString(16).toUpperCase().padStart(4, "0")}`;
+  }
+
+  function updateFramRestoreControls({ locked, verified }) {
+    const sourceSel = $("fram-restore-source");
+    if (!sourceSel) return;
+    const labOn = isLabModeEnabled();
+    const busy = Boolean(locked || state.serialBusy || state.framBusy || state.restoreBusy);
+    const labTurnOffBtn = document.querySelector("#site-lab-banner button");
+    if (labTurnOffBtn) labTurnOffBtn.disabled = Boolean(state.restoreBusy);
+    sourceSel.disabled = busy;
+    $("btn-fram-restore-file").disabled = busy;
+    $("btn-fram-restore-inspect").disabled =
+      !labOn || !hasWebSerial || busy || !verified || !state.restoreSourceBytes;
+    $("btn-fram-restore-download-live").disabled = !state.restoreLiveBytes;
+    const fingerprintOk = Boolean(state.restoreDiff?.unitFingerprint?.matches);
+    const hasSteps = Boolean(state.restorePlan && state.restorePlan.steps.length > 0);
+    const preserveCat = $("chk-fram-restore-preserve-cat");
+    preserveCat.disabled = busy || !fingerprintOk;
+    for (const input of $("fram-restore-regions").querySelectorAll('input[type="checkbox"]')) {
+      const changed = Number(input.dataset.changedBytes || 0);
+      input.disabled = busy || !fingerprintOk || changed === 0;
+    }
+    const confirmBox = $("chk-fram-restore-confirm");
+    confirmBox.disabled = !labOn || busy || !fingerprintOk || !hasSteps;
+    if (confirmBox.disabled && confirmBox.checked) {
+      confirmBox.checked = false;
+    }
+    $("btn-fram-restore-write").disabled =
+      !labOn || !hasWebSerial || busy || !verified || !fingerprintOk || !hasSteps || !confirmBox.checked;
+  }
+
+  function resetFramRestoreReview(statusMessage = "") {
+    if (!$("fram-restore-review")) return;
+    restorePlanSeq++;
+    state.restoreLiveBytes = null;
+    state.restoreLiveSha = "";
+    state.restoreLiveCapturedAt = 0;
+    state.restoreDiff = null;
+    state.restorePlan = null;
+    state.restoreSelectedRegions = [];
+    $("fram-restore-review").classList.add("hidden");
+    $("fram-restore-confirm-box").classList.add("hidden");
+    $("fram-restore-regions").replaceChildren();
+    $("fram-restore-fingerprint").textContent = "";
+    $("fram-restore-plan-summary").textContent = "";
+    $("fram-restore-cat-note").classList.add("hidden");
+    $("fram-restore-cat-note").textContent = "";
+    $("chk-fram-restore-confirm").checked = false;
+    if (statusMessage) {
+      $("fram-restore-status").textContent = statusMessage;
+      $("fram-restore-status").className = "small muted";
+    }
+  }
+
+  function syncFramRestoreSourceOptions(backups) {
+    state.restoreBackups = backups;
+    const select = $("fram-restore-source");
+    if (!select) return;
+    const prevValue = select.value;
+    select.replaceChildren();
+    const emptyOpt = document.createElement("option");
+    emptyOpt.value = "";
+    emptyOpt.textContent = "Select a saved backup or load a .bin file…";
+    select.appendChild(emptyOpt);
+
+    if (state.restoreUploadedFile) {
+      const opt = document.createElement("option");
+      opt.value = "uploaded";
+      opt.textContent = `Local file: ${state.restoreUploadedFile.name} (${state.restoreUploadedFile.sha256.slice(0, 8)}…)`;
+      select.appendChild(opt);
+    }
+    for (const rec of backups) {
+      const opt = document.createElement("option");
+      const dateStr = new Date(rec.capturedAt).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+      const passLabel = rec.pass2Bytes ? "2-pass" : "1-pass";
+      opt.value = `backup:${rec.id}`;
+      opt.textContent = `${dateStr} · ${String(rec.sha256 || "").slice(0, 8)}… (${passLabel})`;
+      select.appendChild(opt);
+    }
+
+    const stillExists = Array.from(select.options).some((opt) => opt.value === prevValue);
+    if (stillExists) {
+      select.value = prevValue;
+    } else {
+      select.value = "";
+      if (prevValue) {
+        state.restoreSourceBytes = null;
+        state.restoreSourceLabel = "";
+        state.restoreSourceSha = "";
+        resetFramRestoreReview("Selected backup was removed. Choose another backup to compare.");
+      }
+    }
+    updateActionControls();
+  }
+
+  function applyFramRestoreSourceSelection(value) {
+    $("fram-restore-status").textContent = "";
+    $("fram-restore-status").className = "small muted";
+    if (!value) {
+      state.restoreSourceBytes = null;
+      state.restoreSourceLabel = "";
+      state.restoreSourceSha = "";
+      resetFramRestoreReview();
+      updateActionControls();
+      return;
+    }
+    if (value === "uploaded" && state.restoreUploadedFile) {
+      state.restoreSourceBytes = state.restoreUploadedFile.bytes;
+      state.restoreSourceLabel = state.restoreUploadedFile.name;
+      state.restoreSourceSha = state.restoreUploadedFile.sha256;
+      resetFramRestoreReview("Target backup loaded. Click Read Radio & Compare (Read-Only) to inspect differences.");
+      updateActionControls();
+      return;
+    }
+    if (value.startsWith("backup:")) {
+      const id = value.slice("backup:".length);
+      const rec = state.restoreBackups.find((r) => r.id === id);
+      if (rec?.bytes) {
+        state.restoreSourceBytes = rec.bytes;
+        state.restoreSourceLabel = `saved backup ${String(rec.sha256 || "").slice(0, 8)}`;
+        state.restoreSourceSha = rec.sha256 || "";
+        $("fram-restore-file-status").textContent = "";
+        $("fram-restore-file-status").className = "small muted";
+        resetFramRestoreReview("Target backup selected. Click Read Radio & Compare (Read-Only) to inspect differences.");
+        updateActionControls();
+        return;
+      }
+    }
+    state.restoreSourceBytes = null;
+    state.restoreSourceLabel = "";
+    state.restoreSourceSha = "";
+    resetFramRestoreReview();
+    updateActionControls();
+  }
+
+  async function handleFramRestoreFile(file) {
+    if (!file) return;
+    const statusEl = $("fram-restore-file-status");
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const info = await verifyFramDump(bytes);
+      state.restoreUploadedFile = {
+        name: file.name,
+        bytes,
+        sha256: info.sha256,
+      };
+      syncFramRestoreSourceOptions(state.restoreBackups);
+      $("fram-restore-source").value = "uploaded";
+      applyFramRestoreSourceSelection("uploaded");
+      statusEl.textContent = `Verified ${file.name} (${FRAM_SIZE.toLocaleString()} B · SHA-256 ${info.sha256.slice(0, 16)}…).`;
+      statusEl.className = "small flash-ok-text";
+    } catch (err) {
+      statusEl.textContent = `Invalid FRAM backup file: ${err.message || err}`;
+      statusEl.className = "small flash-err-text";
+    }
+  }
+
+  let restorePlanSeq = 0;
+  async function recomputeFramRestorePlan() {
+    const seq = ++restorePlanSeq;
+    const confirmBox = $("fram-restore-confirm-box");
+    const summaryEl = $("fram-restore-plan-summary");
+    $("chk-fram-restore-confirm").checked = false;
+
+    if (!state.restoreLiveBytes || !state.restoreSourceBytes || !state.restoreDiff?.unitFingerprint?.matches) {
+      state.restorePlan = null;
+      confirmBox.classList.add("hidden");
+      summaryEl.textContent = "";
+      updateActionControls();
+      return;
+    }
+
+    try {
+      const plan = await planFramRestore(state.restoreLiveBytes, state.restoreSourceBytes, {
+        regions: state.restoreSelectedRegions,
+        preserveCatSettings: state.restorePreserveCat,
+      });
+      if (seq !== restorePlanSeq) return;
+      state.restorePlan = plan;
+      confirmBox.classList.remove("hidden");
+      if (plan.steps.length === 0) {
+        summaryEl.textContent = "0 SPW write pairs planned — selected regions already match the connected radio.";
+        summaryEl.className = "small muted";
+      } else {
+        const catNote = plan.catSettingsWillChange
+          ? " CAT settings (05-06/05-07/05-08) will change after reboot — reconnect at the restored baud rate if 05-06 differs."
+          : " Current CAT settings (05-06/05-07/05-08) will stay unchanged.";
+        summaryEl.textContent =
+          `Plan ready: ${plan.steps.length.toLocaleString()} SPW write pair(s) across ` +
+          `${plan.selectedRegions.length} region(s), followed by independent SPR readback verification. ` +
+          `Protected bytes 0x0000..0x014F will not be written.${catNote}`;
+        summaryEl.className = plan.catSettingsWillChange ? "small flash-warn-text" : "small";
+      }
+    } catch (err) {
+      if (seq !== restorePlanSeq) return;
+      state.restorePlan = null;
+      confirmBox.classList.add("hidden");
+      $("fram-restore-status").textContent = `Could not build restore plan: ${err.message || err}`;
+      $("fram-restore-status").className = "small flash-err-text";
+    }
+    updateActionControls();
+  }
+
+  function renderFramRestoreReview() {
+    const diff = state.restoreDiff;
+    if (!diff) return;
+    $("fram-restore-review").classList.remove("hidden");
+
+    const fpEl = $("fram-restore-fingerprint");
+    const liveShort = state.restoreLiveSha.slice(0, 12);
+    const targetShort = state.restoreSourceSha.slice(0, 12);
+    if (diff.unitFingerprint.matches) {
+      fpEl.textContent =
+        `✓ Unit fingerprint matches connected radio (jumpers 0x0006..0x0007 and factory alignment 0x000A..0x0137 identical). ` +
+        `Live ${liveShort}… vs backup ${targetShort}…. Protected 0x0000..0x014F is hard-excluded.`;
+      fpEl.className = "flash-restore-summary small flash-ok-text";
+    } else {
+      const reasons = [];
+      if (!diff.unitFingerprint.jumperMatches) reasons.push("jumpers 0x0006..0x0007");
+      if (!diff.unitFingerprint.alignmentMatches) reasons.push("factory alignment 0x000A..0x0137");
+      fpEl.textContent =
+        `✕ Unit fingerprint mismatch (${reasons.join(" and ")} differ from the connected radio). ` +
+        `Restore is blocked so another radio’s backup cannot be applied here.`;
+      fpEl.className = "flash-restore-summary small flash-err-text";
+    }
+
+    const regionsEl = $("fram-restore-regions");
+    regionsEl.replaceChildren();
+    for (const region of FRAM_REGIONS) {
+      if (!region.restorable) continue;
+      const stats = diff.regions.find((r) => r.id === region.id);
+      const changedBytes = stats?.changedBytes || 0;
+      const changedPairs = stats?.changedPairs || 0;
+
+      const label = document.createElement("label");
+      label.className = "flash-restore-region-item small";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.dataset.regionId = region.id;
+      checkbox.dataset.changedBytes = String(changedBytes);
+      checkbox.checked = state.restoreSelectedRegions.includes(region.id);
+      checkbox.disabled = !diff.unitFingerprint.matches || changedBytes === 0;
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) {
+          if (!state.restoreSelectedRegions.includes(region.id)) {
+            state.restoreSelectedRegions.push(region.id);
+          }
+        } else {
+          state.restoreSelectedRegions = state.restoreSelectedRegions.filter((id) => id !== region.id);
+        }
+        void recomputeFramRestorePlan();
+      });
+
+      const textWrap = document.createElement("div");
+      const title = document.createElement("strong");
+      title.textContent = region.label;
+      const rangeCode = document.createElement("code");
+      rangeCode.textContent = `${hex4(region.start)}..${hex4(region.end - 1)}`;
+      const countSpan = document.createElement("span");
+      countSpan.className = changedBytes > 0 ? "flash-warn-text" : "muted";
+      countSpan.textContent =
+        changedBytes > 0
+          ? `${changedBytes.toLocaleString()} B (${changedPairs.toLocaleString()} pair${changedPairs === 1 ? "" : "s"}) differ`
+          : "No differences";
+      textWrap.append(
+        title,
+        document.createTextNode(" "),
+        rangeCode,
+        document.createTextNode(" · "),
+        countSpan,
+      );
+      label.append(checkbox, textWrap);
+      regionsEl.appendChild(label);
+    }
+
+    const catNoteEl = $("fram-restore-cat-note");
+    if (diff.catSettings.anyChanged) {
+      const changedFields = [];
+      if (diff.catSettings.rateChanged) changedFields.push("05-06 CAT RATE");
+      if (diff.catSettings.totRtsChanged) changedFields.push("05-07/05-08 CAT TOT/RTS");
+      catNoteEl.textContent =
+        `Backup differs on ${changedFields.join(" and ")}. Keep the box above checked unless you intentionally want to restore those settings.`;
+      catNoteEl.classList.remove("hidden");
+    } else {
+      catNoteEl.textContent = "";
+      catNoteEl.classList.add("hidden");
+    }
+    $("chk-fram-restore-preserve-cat").checked = state.restorePreserveCat;
+  }
+
+  async function queryCatAscii(transport, cmd, timeoutMs = 1200) {
+    transport.clearInput?.();
+    await transport.send(new TextEncoder().encode(cmd));
+    return (await transport.readAsciiReply(timeoutMs)) || "";
+  }
+
+  async function checkCatIdleForFramRestore(transport) {
+    const idReply = await queryCatAscii(transport, "ID;");
+    if (idReply !== "ID0650;") {
+      throw new Error(`Expected FT-891 ID0650; over CAT, got '${idReply || "(no reply)"}'`);
+    }
+    const txReply = await queryCatAscii(transport, "TX;");
+    if (txReply !== "TX0;") {
+      throw new Error(
+        `Radio is not idle in RX (TX; returned '${txReply || "(no reply)"}'). Release PTT before restoring FRAM.`
+      );
+    }
+    const aiReply = await queryCatAscii(transport, "AI;");
+    if (aiReply !== "AI0;") {
+      throw new Error(
+        `CAT Auto Information is active (AI; returned '${aiReply || "(no reply)"}'). Close other CAT apps or power-cycle the radio so AI is off.`
+      );
+    }
+  }
+
+  async function runFramRestoreInspect() {
+    if (!isLabModeEnabled() || !hasWebSerial) return;
+    if (state.activeOp || state.serialBusy || state.framBusy || state.restoreBusy) return;
+    if (!catVerified() || !state.restoreSourceBytes) return;
+
+    const statusEl = $("fram-restore-status");
+    let transport = null;
+
+    state.serialBusy = true;
+    state.restoreBusy = true;
+    state.restoreAbort = new AbortController();
+    resetFramRestoreReview();
+    updateActionControls();
+
+    try {
+      await releaseHeldSession("fram-restore-inspect");
+      if (!catVerified() || !state.restoreSourceBytes) return;
+      const { port, baud } = state.verifiedCat;
+
+      $("btn-fram-restore-cancel").classList.remove("hidden");
+      $("fram-restore-progress-wrap").classList.remove("hidden");
+      $("fram-restore-progress").value = 0;
+      $("fram-restore-progress-label").textContent = "Checking CAT state (ID / TX / AI)…";
+      statusEl.textContent = "Reading live FRAM from the connected radio (read-only SPR)…";
+      statusEl.className = "small muted";
+      void acquireWakeLock();
+
+      transport = new WebSerialCatTransport(port, { stopBits: 2 });
+      await transport.open(baud);
+      await checkCatIdleForFramRestore(transport);
+      const liveBytes = await captureFramPass(transport, {
+        passIndex: 1,
+        totalPasses: 1,
+        signal: state.restoreAbort.signal,
+        onProgress: (frac, info) => {
+          $("fram-restore-progress").value = frac;
+          $("fram-restore-progress-label").textContent =
+            `Reading live FRAM · ${Math.round(frac * 100)}% (${hex4(info.addr)})`;
+        },
+      });
+      if (state.restoreAbort.signal.aborted) throw new Error("FRAM comparison cancelled");
+      const verified = await verifyFramDump(liveBytes);
+      const diff = await diffFramImages(liveBytes, state.restoreSourceBytes);
+
+      state.restoreLiveBytes = liveBytes;
+      state.restoreLiveSha = verified.sha256;
+      state.restoreLiveCapturedAt = Date.now();
+      state.restoreDiff = diff;
+      state.restoreSelectedRegions = diff.unitFingerprint.matches
+        ? diff.regions.filter((r) => r.restorable && r.changedBytes > 0).map((r) => r.id)
+        : [];
+      state.restorePreserveCat = $("chk-fram-restore-preserve-cat").checked;
+
+      $("fram-restore-progress-label").textContent = "Comparison complete";
+      renderFramRestoreReview();
+      await recomputeFramRestorePlan();
+      if (!diff.unitFingerprint.matches) {
+        statusEl.textContent = "Restore blocked: unit fingerprint does not match the connected radio.";
+        statusEl.className = "small flash-err-text";
+      } else if (diff.totalRestorableDiffBytes === 0) {
+        statusEl.textContent = "Connected radio already matches this backup across all restorable regions (0x0150..0x7FFF).";
+        statusEl.className = "small flash-ok-text";
+      } else {
+        statusEl.textContent =
+          `Found ${diff.totalRestorableDiffBytes.toLocaleString()} differing byte(s) in user data. ` +
+          `Download the pre-restore snapshot if you don’t already have one, review regions above, then confirm to write.`;
+        statusEl.className = "small";
+      }
+      appendLog(
+        `FRAM restore compare: live ${verified.sha256.slice(0, 12)}… vs target ${state.restoreSourceSha.slice(0, 12)}… ` +
+          `(${diff.unitFingerprint.matches ? `${diff.totalRestorableDiffBytes} B differ` : "UNIT MISMATCH"})`,
+        diff.unitFingerprint.matches ? "ok" : "err",
+      );
+    } catch (err) {
+      const cancelled = state.restoreAbort?.signal.aborted;
+      $("fram-restore-progress-label").textContent = cancelled ? "Comparison cancelled" : "Comparison failed";
+      statusEl.textContent = cancelled
+        ? "Comparison cancelled. No bytes were written."
+        : `Comparison stopped: ${err.message || err}`;
+      statusEl.className = cancelled ? "small muted" : "small flash-err-text";
+      appendLog(`FRAM restore compare error: ${err.message || err}`, "err");
+    } finally {
+      if (transport) {
+        try {
+          await transport.close();
+        } catch {
+          /* ignore close errors */
+        }
+      }
+      void releaseWakeLock();
+      state.restoreBusy = false;
+      state.serialBusy = false;
+      state.restoreAbort = null;
+      $("btn-fram-restore-cancel").classList.add("hidden");
+      updateActionControls();
+    }
+  }
+
+  async function runFramRestoreWrite() {
+    if (!isLabModeEnabled() || !hasWebSerial) return;
+    if (state.activeOp || state.serialBusy || state.framBusy || state.restoreBusy) return;
+    if (!catVerified() || !state.restorePlan || state.restorePlan.steps.length === 0) return;
+    if (!state.restorePlan.diff.unitFingerprint.matches) return;
+    if (!$("chk-fram-restore-confirm").checked) return;
+
+    const plan = state.restorePlan;
+    const statusEl = $("fram-restore-status");
+    let releaseLock = () => {};
+    let transport = null;
+    let mayHaveWritten = false;
+
+    state.serialBusy = true;
+    state.restoreBusy = true;
+    state.restoreWriting = true;
+    state.restoreAbort = new AbortController();
+    updateActionControls();
+
+    try {
+      await releaseHeldSession("fram-restore-write");
+      if (!catVerified() || state.restorePlan !== plan) return;
+      const { port, baud } = state.verifiedCat;
+      if (navigator.locks) {
+        releaseLock = await acquireRadioLock();
+      }
+      if (!catVerified() || state.restorePlan !== plan) return;
+
+      $("btn-fram-restore-cancel").classList.remove("hidden");
+      $("fram-restore-progress-wrap").classList.remove("hidden");
+      $("fram-restore-progress").value = 0;
+      $("fram-restore-progress-label").textContent = "Verifying CAT idle state & unit fingerprint…";
+      statusEl.textContent = "Restoring selected user-data pairs over CAT — do not touch front-panel keys or unplug USB…";
+      statusEl.className = "small flash-warn-text";
+      void acquireWakeLock();
+
+      transport = new WebSerialCatTransport(port, { stopBits: 2 });
+      await transport.open(baud);
+      await checkCatIdleForFramRestore(transport);
+
+      // Re-verify protected 0x0000..0x014f right before emitting any SPW write.
+      const protectedMismatches = await verifyFramRangeOverSpr(
+        transport,
+        0x0000,
+        PROTECTED_END,
+        plan.effectiveTarget,
+        { signal: state.restoreAbort.signal },
+      );
+      if (protectedMismatches.length > 0) {
+        resetFramRestoreReview();
+        throw new Error(
+          "Connected radio protected header/alignment (0x0000..0x014F) changed since inspection; aborted before writing any bytes."
+        );
+      }
+
+      mayHaveWritten = true;
+      const result = await executeFramRestore(transport, plan, {
+        signal: state.restoreAbort.signal,
+        onLog: appendLog,
+        onProgress: (frac, info) => {
+          $("fram-restore-progress").value = frac;
+          const phaseLabel = info.phase === "write" ? "Writing SPW" : "Verifying SPR";
+          $("fram-restore-progress-label").textContent =
+            `${phaseLabel} ${info.done}/${info.total} · ${Math.round(frac * 100)}% (${hex4(info.addr)})`;
+        },
+      });
+
+      resetFramRestoreReview();
+      $("fram-restore-progress").value = 1;
+      $("fram-restore-progress-label").textContent = "Verified — power-cycle radio now";
+      statusEl.textContent =
+        `Restore verified (${result.writesCompleted.toLocaleString()} SPW pair(s) written, ` +
+        `${result.verifiedPairs.toLocaleString()} SPR pair(s) read back; protected 0x0000..0x014F unchanged). ` +
+        `Do not touch front-panel keys — power the radio OFF and back ON now so RAM caches reload cleanly.`;
+      statusEl.className = "small flash-ok-text";
+      playCompletionChime();
+    } catch (err) {
+      const cancelled = state.restoreAbort?.signal.aborted;
+      if (mayHaveWritten) {
+        resetFramRestoreReview();
+      }
+      $("fram-restore-progress-label").textContent = cancelled ? "Restore cancelled" : "Restore stopped";
+      statusEl.textContent = mayHaveWritten
+        ? `Restore stopped: ${err.message || err}. ` +
+          `Do not transmit until settings are verified or reset via Menu 17-01 ALL. Re-read the radio before attempting another restore.`
+        : `Restore stopped: ${err.message || err}.`;
+      statusEl.className = "small flash-err-text";
+      appendLog(`FRAM restore write error: ${err.message || err}`, "err");
+    } finally {
+      if (transport) {
+        try {
+          await transport.close();
+        } catch {
+          /* ignore close errors */
+        }
+      }
+      releaseLock();
+      void releaseWakeLock();
+      state.restoreWriting = false;
+      state.restoreBusy = false;
+      state.serialBusy = false;
+      state.restoreAbort = null;
+      $("btn-fram-restore-cancel").classList.add("hidden");
       updateActionControls();
     }
   }
@@ -4209,6 +4766,44 @@ function initFlashUi() {
 
   $("btn-fram-capture").addEventListener("click", runFramBackup);
   $("btn-fram-cancel").addEventListener("click", () => state.framAbort?.abort());
+  $("fram-restore-source")?.addEventListener("change", (event) => {
+    applyFramRestoreSourceSelection(event.target.value);
+  });
+  $("btn-fram-restore-file")?.addEventListener("click", () => {
+    $("fram-restore-file-input")?.click();
+  });
+  $("fram-restore-file-input")?.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    await handleFramRestoreFile(file);
+  });
+  $("btn-fram-restore-inspect")?.addEventListener("click", runFramRestoreInspect);
+  $("btn-fram-restore-cancel")?.addEventListener("click", () => state.restoreAbort?.abort());
+  $("btn-fram-restore-download-live")?.addEventListener("click", () => {
+    if (!state.restoreLiveBytes) return;
+    const ymd = new Date(state.restoreLiveCapturedAt || Date.now()).toISOString().slice(0, 10).replace(/-/g, "");
+    downloadBlob(
+      state.restoreLiveBytes,
+      `ft891-fram-pre-restore-${ymd}-${state.restoreLiveSha.slice(0, 8)}.bin`,
+    );
+  });
+  $("chk-fram-restore-preserve-cat")?.addEventListener("change", (event) => {
+    state.restorePreserveCat = Boolean(event.target.checked);
+    void recomputeFramRestorePlan();
+  });
+  $("chk-fram-restore-confirm")?.addEventListener("change", () => {
+    updateActionControls();
+  });
+  $("btn-fram-restore-write")?.addEventListener("click", runFramRestoreWrite);
+  globalThis.addEventListener?.("ft891:lab-mode-change", (event) => {
+    const enabled = Boolean(event?.detail?.enabled);
+    if (!enabled && !state.restoreBusy) {
+      const drawer = $("fram-restore-drawer");
+      if (drawer) drawer.open = false;
+      resetFramRestoreReview();
+    }
+    updateActionControls();
+  });
 
   // ── Initial Hydration ──────────────────────────────────────────────────────
 
