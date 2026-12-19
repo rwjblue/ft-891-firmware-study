@@ -20,7 +20,17 @@ extern "C" {
 #define FT891_DSP_TX_QUEUE_SIZE 64u
 #define FT891_DSP_LOG_SIZE      64u
 #define FT891_DSP_DVS_CHANNELS  5u
+#define FT891_DSP_DVS_MAX_RECORD_MS          20000u
+#define FT891_DSP_DVS_DEFAULT_ERASE_DELAY_MS 40u
 #define FT891_DSP_DVS_DEFAULT_ERROR_DELAY_MS 10u
+#define FT891_DSP_DVS_DEFAULT_CH0_MS         5476u
+#define FT891_DSP_DVS_DEFAULT_CH1_MS         3881u
+
+#define FT891_DSP_DVS_MODE_IDLE      0u
+#define FT891_DSP_DVS_MODE_ERASING   1u
+#define FT891_DSP_DVS_MODE_RECORDING 2u
+#define FT891_DSP_DVS_MODE_PLAYING   3u
+#define FT891_DSP_DVS_MODE_ERROR     4u
 
 struct ft891_dsp_cmd_entry {
     uint8_t op;
@@ -108,18 +118,21 @@ struct ft891_dsp_mock {
     uint16_t filter_code;
     uint32_t filter_rebuilds;
 
-    /* Opt-in virtual DVS 0x47 playback model (disabled when dvs_enabled == 0). */
-    uint8_t dvs_enabled;
-    uint8_t dvs_empty_mask;      /* Bit ch (0..4): empty/error -> [0xC7, ch|0x40] */
-    uint8_t dvs_active;          /* 1 while playback/error countdown is running */
-    uint8_t dvs_active_ch;       /* Active DVS channel (0..4) */
-    uint8_t dvs_active_status;   /* Status byte armed for emission on countdown expiry */
+    /* Always-on virtual DVS 0x47 erase/record/playback model. */
+    uint8_t dvs_enabled;         /* Always 1 (kept for ABI/telemetry compatibility) */
+    uint8_t dvs_empty_mask;      /* Bit ch (0..4): empty slot (play -> [0xC7, ch|0x40]) */
+    uint8_t dvs_active;          /* 1 while erase/record/playback/error timer is running */
+    uint8_t dvs_mode;            /* FT891_DSP_DVS_MODE_* */
+    uint8_t dvs_active_ch;       /* Active DVS channel (0..4, or 15 for erase-all) */
+    uint8_t dvs_active_status;   /* Status byte armed for emission on completion */
     uint8_t dvs_pending_valid;   /* 1 while [0xC7, dvs_pending_status] waits for idle SCI2 */
     uint8_t dvs_pending_status;
-    uint8_t _dvs_pad;
     uint32_t dvs_duration_ms[FT891_DSP_DVS_CHANNELS];
+    uint32_t dvs_erase_delay_ms; /* 0 => FT891_DSP_DVS_DEFAULT_ERASE_DELAY_MS */
     uint32_t dvs_error_delay_ms; /* 0 => FT891_DSP_DVS_DEFAULT_ERROR_DELAY_MS */
+    uint32_t dvs_elapsed_ms;
     uint32_t dvs_remaining_ms;
+    uint32_t dvs_event_seq;      /* Increments on every DVS op start/stop/completion */
 };
 
 void ft891_dsp_init(struct ft891_dsp_mock *d);

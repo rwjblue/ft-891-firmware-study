@@ -58,6 +58,19 @@ import {
   computeLiveRxSignal,
   computeRxAudioParams,
 } from "./sim_helpers.js";
+import {
+  DVS_MODE,
+  DVS_CHANNELS,
+  DVS_MAX_RECORD_MS,
+  DEFAULT_CW_MEMORY_1,
+  createDvsSlotBank,
+  readDvsSnapshot,
+  reconcileDvsTransition,
+  concatPcmChunks,
+  shouldResumeDvsPlayback,
+  formatDvsTelemetry,
+  seedCwKeyerMemory1,
+} from "./dvs_audio.js";
 import { mountWalkthroughPlayer } from "./walkthrough.js";
 
 const LCD_W = 160;
@@ -148,6 +161,24 @@ const state = {
   rxToneOsc: null,
   rxToneGain: null,
   rxToneLastHz: 0,
+  dvsFilter: null,
+  dvsGain: null,
+  dvsPlaySource: null,
+  dvsActivePlayKey: null,
+  dvsPresetBuffers: [null, null, null, null, null],
+  dvsPresetLoads: [null, null, null, null, null],
+  micEnabled: false,
+  micBusy: false,
+  micStream: null,
+  micSource: null,
+  micCaptureNode: null,
+  micZeroGain: null,
+  dvsRec: [
+    { active: false, ch: -1, chunks: [], samples: 0 },
+    { active: false, ch: -1, chunks: [], samples: 0 },
+  ],
+  dvsBanks: [createDvsSlotBank(), createDvsSlotBank()],
+  dvsLastSnap: [null, null],
   lastRxFlickerMs: 0,
   lastLiveRxSignal: null,
   fc50Booted: false,
@@ -1872,6 +1903,8 @@ function renderSlotTelemetry(slot) {
   const atasLabel = !atasAttached
     ? "OFF"
     : `${(atasPosUm / 1000).toFixed(1)}mm ${atasDirTag} ${(atasSwr10 / 10).toFixed(1)}:1`;
+  const dvsSnap = readDvsSnapshot(w, slot);
+  const dvsLabel = formatDvsTelemetry(dvsSnap);
 
   const dspEl = $(`dsp-${slot}`);
   dspEl.innerHTML =
@@ -1885,15 +1918,21 @@ function renderSlotTelemetry(slot) {
     `<div class="dsp-kv"><strong>DSP CMDS</strong> ${cmds}</div>` +
     `<div class="dsp-kv" title="Watchdog kicks (MAIN / PANEL) · peak gap ${wdtMainGap}/${wdtPanelGap} ms"><strong>WDT</strong> ${wdtMain}/${wdtPanel}</div>` +
     `<div class="dsp-kv" title="Virtual FC-50 external tuner on MAIN SCI6"><strong>FC-50</strong> ${fcLabel}</div>` +
-    `<div class="dsp-kv" title="Virtual ATAS-120A motorized antenna (0–500 mm whip extension & live SWR)"><strong>ATAS</strong> ${atasLabel}</div>`;
+    `<div class="dsp-kv" title="Virtual ATAS-120A motorized antenna (0–500 mm whip extension & live SWR)"><strong>ATAS</strong> ${atasLabel}</div>` +
+    `<div class="dsp-kv" title="Virtual DVS voice memories (CH1–CH5)"><strong>DVS</strong> ${dvsLabel}</div>`;
+  renderDvsMemoriesPanel();
 }
 
 function setViewMode(mode) {
   if (mode !== "patched" && mode !== "both" && mode !== "stock") return;
+  const prevAudioSlot = activeAudioSlot();
   if (state.viewMode !== mode) {
     releaseAllChordsAndLatches({ clearPtt: false });
   }
   state.viewMode = mode;
+  if (activeAudioSlot() !== prevAudioSlot) {
+    stopDvsAudioPlayback();
+  }
   updateViewLayout();
   updateFaceplateLegends();
   syncCwKeyToActiveSlots();
@@ -1980,6 +2019,7 @@ function syncControlButtons() {
   $("btn-pause").disabled = !interactive;
   $("btn-power-cycle").disabled = !interactive;
   if ($("btn-audio")) $("btn-audio").disabled = !interactive;
+  if ($("btn-mic")) $("btn-mic").disabled = !interactive || state.micBusy;
   $("btn-cat-send").disabled = !interactive;
   $("btn-fram-save").disabled = !interactive;
   $("btn-fram-copy").disabled = !interactive;
@@ -2145,6 +2185,7 @@ async function bootRecipe(recipe) {
   const sweepBench = installed?.has("swr-sweep");
   loadSlotFlash(0, stockMain, stockPanel, installed);
   loadSlotFlash(1, patchedMain, patchedPanel, installed);
+  resetDvsAudioBanks();
   state.keyboardPaddleRoles.clear();
   state.cwInput.clearAll();
   state.cwKyrMismatchDismissed = false;
@@ -2157,6 +2198,7 @@ async function bootRecipe(recipe) {
 
   try {
     await stepBootAnimated([0, 1], 6200);
+    for (const s of [0, 1]) seedCwKeyerMemory1(state.wasm, s, DEFAULT_CW_MEMORY_1);
     if (sweepBench) {
       for (const s of [0, 1]) tuneSweepBench(state.wasm, s);
       await stepBootAnimated([0, 1], 350);
@@ -2324,6 +2366,16 @@ function ensureAudioEngine() {
   rxToneGain.connect(rxNoiseFilter);
   rxToneOsc.start();
 
+  // SSB-bandlimited DVS voice memory playback chain (300–2700 Hz)
+  const dvsFilter = ctx.createBiquadFilter();
+  dvsFilter.type = "bandpass";
+  dvsFilter.frequency.value = 1350;
+  dvsFilter.Q.value = 0.75;
+  const dvsGain = ctx.createGain();
+  dvsGain.gain.value = 0.45;
+  dvsFilter.connect(dvsGain);
+  dvsGain.connect(ctx.destination);
+
   state.audioCtx = ctx;
   state.audioOsc = osc;
   state.audioGain = gain;
@@ -2332,10 +2384,449 @@ function ensureAudioEngine() {
   state.rxNoiseGain = rxNoiseGain;
   state.rxToneOsc = rxToneOsc;
   state.rxToneGain = rxToneGain;
+  state.dvsFilter = dvsFilter;
+  state.dvsGain = dvsGain;
+  preloadDvsPresetAudio();
   return true;
 }
 
+function activeAudioSlot() {
+  return state.viewMode === "stock" ? 0 : state.slots[1].active ? 1 : 0;
+}
+
+function preloadDvsPresetAudio() {
+  if (!state.audioCtx) return;
+  const ctx = state.audioCtx;
+  for (let ch = 0; ch < DVS_CHANNELS; ch++) {
+    const url = state.dvsBanks[0]?.[ch]?.audioUrl || state.dvsBanks[1]?.[ch]?.audioUrl;
+    if (!url || state.dvsPresetBuffers[ch] || state.dvsPresetLoads[ch]) continue;
+    state.dvsPresetLoads[ch] = fetch(url)
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((ab) => (ab && state.audioCtx === ctx ? ctx.decodeAudioData(ab) : null))
+      .then((audioBuf) => {
+        if (!audioBuf || state.audioCtx !== ctx) return;
+        state.dvsPresetBuffers[ch] = audioBuf;
+        const durMs = Math.max(100, Math.min(DVS_MAX_RECORD_MS, Math.round(audioBuf.duration * 1000)));
+        for (let s = 0; s < 2; s++) {
+          const entry = state.dvsBanks[s]?.[ch];
+          if (entry && entry.source === "preset" && !entry.buffer) {
+            entry.buffer = audioBuf;
+            entry.durationMs = durMs;
+            if (state.wasm && state.slots[s]?.active) {
+              const snap = readDvsSnapshot(state.wasm, s);
+              if (snap.mode !== DVS_MODE.PLAYING || snap.activeCh !== ch) {
+                state.wasm.wasm_set_dvs_channel(s, ch, durMs, 0);
+              }
+            }
+          }
+        }
+        // If playback is already underway on this preset channel, start immediately at elapsedMs.
+        const primary = activeAudioSlot();
+        if (state.wasm && state.slots[primary]?.active && state.audioEnabled && !state.paused && !document.hidden) {
+          const snap = readDvsSnapshot(state.wasm, primary);
+          if (
+            snap.mode === DVS_MODE.PLAYING &&
+            snap.activeCh === ch &&
+            shouldResumeDvsPlayback(snap, primary, state.audioEnabled, state.dvsActivePlayKey, document.hidden)
+          ) {
+            startDvsAudioPlayback(primary, ch, snap.elapsedMs, snap.eventSeq);
+          }
+        }
+      })
+      .catch(() => {
+        state.dvsPresetLoads[ch] = null;
+      });
+  }
+}
+
+function stopDvsAudioPlayback() {
+  if (state.dvsPlaySource) {
+    try {
+      state.dvsPlaySource.onended = null;
+      state.dvsPlaySource.stop();
+      state.dvsPlaySource.disconnect();
+    } catch {
+      // Ignore already-stopped AudioBufferSourceNode.
+    }
+    state.dvsPlaySource = null;
+  }
+  state.dvsActivePlayKey = null;
+}
+
+function resetDvsRecSlot(slotIdx) {
+  state.dvsRec[slotIdx] = { active: false, ch: -1, chunks: [], samples: 0 };
+}
+
+function resetDvsAudioBanks() {
+  stopDvsAudioPlayback();
+  resetDvsRecSlot(0);
+  resetDvsRecSlot(1);
+  state.dvsBanks = [
+    createDvsSlotBank(state.dvsPresetBuffers),
+    createDvsSlotBank(state.dvsPresetBuffers),
+  ];
+  state.dvsLastSnap = [null, null];
+  updateMicButtonUi();
+}
+
+function startDvsAudioPlayback(slotIdx, ch, offsetMs = 0, eventSeq = null) {
+  stopDvsAudioPlayback();
+  if (!state.audioEnabled || document.hidden) return;
+  const entry = state.dvsBanks[slotIdx]?.[ch];
+  if (!entry || entry.source === "empty") return;
+  const afRaw = Number($("sl-af")?.value ?? 128);
+
+  if (!entry.buffer && entry.source === "preset" && entry.audioUrl) {
+    if (ensureAudioEngine()) {
+      preloadDvsPresetAudio();
+    }
+    return;
+  }
+
+  if (entry.buffer && ensureAudioEngine() && state.audioCtx && state.dvsFilter && state.dvsGain) {
+    if (state.audioCtx.state === "suspended") {
+      state.audioCtx.resume().catch(() => {});
+    }
+    const offsetSec = Math.max(0, offsetMs / 1000);
+    const playKey = eventSeq !== null ? `${slotIdx}:${eventSeq}` : null;
+    state.dvsActivePlayKey = playKey;
+    if (offsetSec >= Math.max(0, entry.buffer.duration - 0.04)) {
+      return;
+    }
+    const level = afRaw > 0 ? Math.max(0.08, (afRaw / 255) * 0.85) : 0;
+    state.dvsGain.gain.setTargetAtTime(level, state.audioCtx.currentTime, 0.008);
+    const src = state.audioCtx.createBufferSource();
+    src.buffer = entry.buffer;
+    src.connect(state.dvsFilter);
+    src.onended = () => {
+      if (state.dvsPlaySource === src) {
+        state.dvsPlaySource = null;
+      }
+    };
+    state.dvsPlaySource = src;
+    try {
+      src.start(0, offsetSec);
+    } catch {
+      state.dvsPlaySource = null;
+      state.dvsActivePlayKey = null;
+    }
+  }
+}
+
+function activeDvsRecIndicator() {
+  const primary = activeAudioSlot();
+  if (state.dvsRec[primary]?.active) return state.dvsRec[primary];
+  for (const rec of state.dvsRec) {
+    if (rec.active) return rec;
+  }
+  return null;
+}
+
+function updateMicButtonUi() {
+  const btn = $("btn-mic");
+  if (!btn) return;
+  const activeRec = activeDvsRecIndicator();
+  const recording = Boolean(activeRec);
+  if (state.micBusy) {
+    btn.textContent = "Mic: …";
+  } else if (recording && state.micEnabled) {
+    btn.textContent = `Mic: REC CH${activeRec.ch + 1}`;
+  } else if (state.micEnabled) {
+    btn.textContent = "Mic: Ready";
+  } else {
+    btn.textContent = "Mic: Off";
+  }
+  btn.setAttribute("aria-pressed", state.micEnabled ? "true" : "false");
+  btn.classList.toggle("active", state.micEnabled && !recording);
+  btn.classList.toggle("recording", recording && state.micEnabled);
+  btn.disabled = !(state.running && !state.booting) || state.micBusy;
+
+  const statusEl = $("dvs-mic-status");
+  if (statusEl) {
+    const micPart = state.micEnabled
+      ? (recording ? `Recording CH${activeRec.ch + 1} from mic` : "Mic ready")
+      : (recording ? `Recording CH${activeRec.ch + 1} (silent — enable Mic)` : "Mic off");
+    statusEl.textContent = `${micPart} · CW CH1: ${DEFAULT_CW_MEMORY_1}`;
+  }
+}
+
+function handleMicPcmChunk(samples) {
+  if (
+    !state.micEnabled ||
+    !state.audioCtx ||
+    !state.running ||
+    state.paused ||
+    state.booting ||
+    document.hidden
+  ) {
+    return;
+  }
+  const maxSamples = Math.ceil(state.audioCtx.sampleRate * (DVS_MAX_RECORD_MS / 1000));
+  for (let s = 0; s < 2; s++) {
+    const rec = state.dvsRec[s];
+    if (!rec.active || rec.samples >= maxSamples) continue;
+    const copy = new Float32Array(samples.length);
+    copy.set(samples);
+    rec.chunks.push(copy);
+    rec.samples += copy.length;
+  }
+}
+
+async function setMicEnabled(enabled) {
+  if (state.micBusy) return;
+  if (!enabled) {
+    state.micEnabled = false;
+    if (state.micCaptureNode) {
+      try {
+        state.micCaptureNode.disconnect();
+      } catch {
+        // ignore
+      }
+      state.micCaptureNode = null;
+    }
+    if (state.micSource) {
+      try {
+        state.micSource.disconnect();
+      } catch {
+        // ignore
+      }
+      state.micSource = null;
+    }
+    if (state.micZeroGain) {
+      try {
+        state.micZeroGain.disconnect();
+      } catch {
+        // ignore
+      }
+      state.micZeroGain = null;
+    }
+    if (state.micStream) {
+      for (const track of state.micStream.getTracks()) track.stop();
+      state.micStream = null;
+    }
+    updateMicButtonUi();
+    return;
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setGlobalStatus("Microphone capture is not supported in this browser.", "err");
+    return;
+  }
+  if (!ensureAudioEngine() || !state.audioCtx) {
+    setGlobalStatus("WebAudio is not supported in this browser.", "err");
+    return;
+  }
+
+  state.micBusy = true;
+  updateMicButtonUi();
+  try {
+    if (state.audioCtx.state === "suspended") {
+      await state.audioCtx.resume();
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    const ctx = state.audioCtx;
+    const source = ctx.createMediaStreamSource(stream);
+    const zeroGain = ctx.createGain();
+    zeroGain.gain.value = 0;
+
+    let captureNode = null;
+    if (ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+      try {
+        const workletCode =
+          "class DvsMicCapture extends AudioWorkletProcessor {" +
+          "  process(inputs) {" +
+          "    const ch = inputs[0] && inputs[0][0];" +
+          "    if (ch && ch.length) this.port.postMessage(ch.slice());" +
+          "    return true;" +
+          "  }" +
+          "}" +
+          "registerProcessor('dvs-mic-capture', DvsMicCapture);";
+        const blob = new Blob([workletCode], { type: "application/javascript" });
+        const url = URL.createObjectURL(blob);
+        try {
+          await ctx.audioWorklet.addModule(url);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        captureNode = new AudioWorkletNode(ctx, "dvs-mic-capture");
+        captureNode.port.onmessage = (ev) => {
+          if (ev.data instanceof Float32Array) handleMicPcmChunk(ev.data);
+        };
+      } catch {
+        captureNode = null;
+      }
+    }
+    if (!captureNode && typeof ctx.createScriptProcessor === "function") {
+      const proc = ctx.createScriptProcessor(2048, 1, 1);
+      proc.onaudioprocess = (ev) => {
+        handleMicPcmChunk(ev.inputBuffer.getChannelData(0));
+      };
+      captureNode = proc;
+    }
+
+    if (!captureNode) {
+      for (const track of stream.getTracks()) track.stop();
+      throw new Error("Audio capture node unavailable");
+    }
+
+    source.connect(captureNode);
+    captureNode.connect(zeroGain);
+    zeroGain.connect(ctx.destination);
+
+    state.micStream = stream;
+    state.micSource = source;
+    state.micCaptureNode = captureNode;
+    state.micZeroGain = zeroGain;
+    state.micEnabled = true;
+    setGlobalStatus(
+      "Microphone ready for DVS voice recording (F-LIST → MEM → CH1–CH5 → PTT, then tap MEM or CH to stop).",
+      "ok"
+    );
+  } catch (err) {
+    state.micEnabled = false;
+    setGlobalStatus(`Microphone unavailable: ${err?.message || "permission denied"}`, "err");
+  } finally {
+    state.micBusy = false;
+    updateMicButtonUi();
+  }
+}
+
+function commitRecordedDvsBuffer(slotIdx, ch) {
+  const rec = state.dvsRec[slotIdx];
+  if (!state.audioCtx || !rec || rec.chunks.length === 0) return;
+  const sampleRate = state.audioCtx.sampleRate;
+  const maxSamples = Math.ceil(sampleRate * (DVS_MAX_RECORD_MS / 1000));
+  const pcm = concatPcmChunks(rec.chunks, maxSamples);
+  if (pcm.length === 0) return;
+  const audioBuf = state.audioCtx.createBuffer(1, pcm.length, sampleRate);
+  audioBuf.copyToChannel(pcm, 0);
+  const durMs = Math.max(100, Math.min(DVS_MAX_RECORD_MS, Math.round((pcm.length / sampleRate) * 1000)));
+  const entry = state.dvsBanks[slotIdx]?.[ch];
+  if (entry) {
+    entry.source = "mic";
+    entry.buffer = audioBuf;
+    entry.audioUrl = "";
+    entry.displayText = `Mic (${(durMs / 1000).toFixed(1)}s)`;
+    entry.durationMs = durMs;
+  }
+  if (state.wasm && state.slots[slotIdx]?.active) {
+    state.wasm.wasm_set_dvs_channel(slotIdx, ch, durMs, 0);
+  }
+}
+
+function renderDvsMemoriesPanel() {
+  const strip = $("dvs-slots-strip");
+  if (!strip || !state.wasm) return;
+  const slotIdx = activeAudioSlot();
+  if (!state.slots[slotIdx]?.active) return;
+  const snap = readDvsSnapshot(state.wasm, slotIdx);
+  const bank = state.dvsBanks[slotIdx];
+  const parts = [];
+  for (let ch = 0; ch < DVS_CHANNELS; ch++) {
+    const entry = bank[ch];
+    const isEmpty = ((snap.emptyMask >> ch) & 1) !== 0 || snap.durations[ch] === 0;
+    const isPlaying = snap.mode === DVS_MODE.PLAYING && snap.activeCh === ch;
+    const isRecording = snap.mode === DVS_MODE.RECORDING && snap.activeCh === ch;
+    const cls = [
+      "dvs-slot-pill",
+      isPlaying ? "is-playing" : "",
+      isRecording ? "is-recording" : "",
+    ].filter(Boolean).join(" ");
+    const badge = isRecording
+      ? `REC ${(snap.elapsedMs / 1000).toFixed(1)}s`
+      : isPlaying
+        ? `PLAY ${(snap.remainingMs / 1000).toFixed(1)}s`
+        : isEmpty
+          ? "Empty"
+          : `${(snap.durations[ch] / 1000).toFixed(1)}s`;
+    const sub = isEmpty
+      ? "—"
+      : entry.source === "mic"
+        ? "Mic recording"
+        : entry.displayText || "Recorded";
+    const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+    parts.push(
+      `<div class="${cls}" title="${esc(sub)}"><strong>CH${ch + 1}</strong> <span>${esc(badge)}</span><span class="dvs-slot-sub">${esc(sub)}</span></div>`
+    );
+  }
+  strip.innerHTML = parts.join("");
+}
+
+function syncDvsAudio() {
+  if (!state.wasm || !state.running || state.paused || state.booting) return;
+  const primarySlot = activeAudioSlot();
+  let uiDirty = false;
+
+  if (state.dvsActivePlayKey !== null && !state.dvsActivePlayKey.startsWith(`${primarySlot}:`)) {
+    stopDvsAudioPlayback();
+    uiDirty = true;
+  }
+
+  for (let s = 0; s < 2; s++) {
+    if (!state.slots[s].active) continue;
+    const nextSnap = readDvsSnapshot(state.wasm, s);
+    const prevSnap = state.dvsLastSnap[s];
+    const actions = reconcileDvsTransition(prevSnap, nextSnap, state.dvsBanks[s]);
+    state.dvsLastSnap[s] = nextSnap;
+
+    if (actions.recordStopped) {
+      const rec = state.dvsRec[s];
+      if (actions.recordStopped.completed && rec.active && rec.ch === actions.recordStopped.ch) {
+        commitRecordedDvsBuffer(s, actions.recordStopped.ch);
+      }
+      if (rec.active) {
+        resetDvsRecSlot(s);
+      }
+      uiDirty = true;
+    }
+
+    if (actions.recordStartedCh !== null) {
+      state.dvsRec[s] = { active: true, ch: actions.recordStartedCh, chunks: [], samples: 0 };
+      uiDirty = true;
+      if (s === primarySlot && !state.micEnabled) {
+        setGlobalStatus(
+          `Recording DVS CH${actions.recordStartedCh + 1} (silent — click Mic: Off to record your voice).`,
+          "ok"
+        );
+      }
+    } else if (state.dvsRec[s].active && nextSnap.mode !== DVS_MODE.RECORDING) {
+      resetDvsRecSlot(s);
+      uiDirty = true;
+    }
+
+    if (s === primarySlot) {
+      if (actions.playStopped || (nextSnap.mode !== DVS_MODE.PLAYING && state.dvsActivePlayKey !== null)) {
+        stopDvsAudioPlayback();
+        uiDirty = true;
+      }
+      if (actions.playStartedCh !== null) {
+        startDvsAudioPlayback(s, actions.playStartedCh, nextSnap.elapsedMs, nextSnap.eventSeq);
+        uiDirty = true;
+      } else if (shouldResumeDvsPlayback(nextSnap, s, state.audioEnabled, state.dvsActivePlayKey, document.hidden)) {
+        startDvsAudioPlayback(s, nextSnap.activeCh, nextSnap.elapsedMs, nextSnap.eventSeq);
+      }
+      if (actions.erasedCh !== null || actions.errorCh !== null) {
+        uiDirty = true;
+      }
+    }
+  }
+
+  if (state.dvsPlaySource && state.audioCtx && state.dvsGain && state.audioEnabled) {
+    const afRaw = Number($("sl-af")?.value ?? 128);
+    const level = afRaw > 0 ? Math.max(0.08, (afRaw / 255) * 0.85) : 0;
+    state.dvsGain.gain.setTargetAtTime(level, state.audioCtx.currentTime, 0.012);
+  }
+
+  if (uiDirty) {
+    updateMicButtonUi();
+    if ($("bench-tools-drawer")?.open) renderDvsMemoriesPanel();
+  }
+}
+
 function silenceSidetoneAudio() {
+  stopDvsAudioPlayback();
   if (!state.audioCtx) return;
   const now = state.audioCtx.currentTime;
   if (state.audioGain) {
@@ -2517,6 +3008,7 @@ function tickLoop(now) {
         updateLiveRxMeters(false);
         drainCatReplies();
         renderVisibleNow();
+        syncDvsAudio();
         updateSidetoneAudio();
       }
     }
@@ -2564,7 +3056,10 @@ async function powerCycleRadios(
   for (const s of active) {
     clearSlotInputs(s);
     state.wasm.wasm_power_cycle(s);
+    state.dvsLastSnap[s] = null;
+    resetDvsRecSlot(s);
   }
+  updateMicButtonUi();
   state.fc50Booted = Boolean($("chk-fc50")?.checked);
   applyMetersToActiveSlots();
   syncCwKeyToActiveSlots();
@@ -3891,6 +4386,9 @@ async function init() {
   $("btn-audio")?.addEventListener("click", () => {
     setAudioEnabled(!state.audioEnabled);
   });
+  $("btn-mic")?.addEventListener("click", () => {
+    setMicEnabled(!state.micEnabled);
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       silenceSidetoneAudio();
@@ -3956,6 +4454,7 @@ async function init() {
   bindPeripheralInspector("chk-fc50", "fc50");
   bindPeripheralInspector("chk-atas", "atas");
   bindPeripheralInspector("btn-audio", "audio");
+  bindPeripheralInspector("btn-mic", "mic");
 
   $("btn-rfsql-down").addEventListener("click", () => stepRfSqlForScope("shared", -1));
   $("btn-rfsql-up").addEventListener("click", () => stepRfSqlForScope("shared", 1));

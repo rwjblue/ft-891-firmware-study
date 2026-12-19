@@ -312,6 +312,7 @@ class TuiController:
     def format_dsp_lines(self) -> list[str]:
         d = self.sim.dsp_summary()
         st = self.sim.status()
+        dvs = self.sim.dvs_state()
         held = (
             ", ".join(sorted(k.name for k in self.held_keys))
             if self.held_keys
@@ -324,6 +325,20 @@ class TuiController:
             if st.fc50_wait_active
             else (f"ON({st.fc50_cmd_count})" if st.fc50_attached else "OFF")
         )
+        if dvs.mode_name in ("PLAYING", "RECORDING") and dvs.active_ch < 5:
+            t_ms = dvs.remaining_ms if dvs.mode_name == "PLAYING" else dvs.elapsed_ms
+            dvs_str = f"{dvs.mode_name} CH{dvs.active_ch + 1} ({t_ms / 1000.0:.1f}s)"
+        elif dvs.mode_name == "ERASING":
+            dvs_str = (
+                "ERASE ALL" if dvs.active_ch == 0x0F else f"ERASE CH{dvs.active_ch + 1}"
+            )
+        else:
+            slots = [
+                f"{i + 1}:{dvs.duration_ms[i] / 1000.0:.1f}s"
+                for i in range(5)
+                if not (dvs.empty_mask & (1 << i)) and dvs.duration_ms[i] > 0
+            ]
+            dvs_str = " ".join(slots) if slots else "EMPTY"
         return [
             f"DSP {d.version_major:02d}-{d.version_minor:02d} [{tx_str}] "
             f"RX:{d.rx_mode_name:<6} TX:{d.tx_mode_name:<6} "
@@ -335,7 +350,7 @@ class TuiController:
             f"AGC:{'ON' if d.agc_enable else 'OFF'} WDT:{st.main_wdt_kicks}/{st.panel_wdt_kicks} FC50:{fc50_str}",
             f"METERS S:0x{self.meters.smeter:02x} VDD:{vdd_v:4.1f}V AF:0x{self.meters.af_pot:02x} "
             f"FWD:0x{self.meters.fwd_power:02x} REV:0x{self.meters.rev_power:02x} | "
-            f"FRAM r:{st.fram_read_count} w:{st.fram_write_count} | HELD:{held}",
+            f"DVS:{dvs_str} | FRAM r:{st.fram_read_count} w:{st.fram_write_count} | HELD:{held}",
         ]
 
 
@@ -521,6 +536,9 @@ def main(argv: list[str] | None = None) -> int:
         if fram_data is not None:
             sim.power_cycle(seed_power_on=True)
         sim.boot_to_operating()
+        if fram_data is None:
+            sim.cat("EX04070;", wait_ms=60)
+            sim.cat("KM1CQ POTA DE N1RWJ N1RWJ K};", wait_ms=80)
         ctrl = TuiController(
             sim=sim,
             label=label,

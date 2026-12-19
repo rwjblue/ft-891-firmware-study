@@ -31,11 +31,11 @@
   const files = [...build, "fram_backup.js", "fw_cache.js", "patcher.js", "sfl_zip.js"];
   const recipe = ["firmware_distribution.js", "version_report.js"];
   const report = [...recipe, "radio_lock.js", "changelog_index.json"];
-  const media = ["demo-walkthrough.mp4", "demo-walkthrough.webm", "demo-walkthrough-poster.jpg"];
+  const media = ["demo-walkthrough.mp4", "demo-walkthrough.webm", "demo-walkthrough-poster.jpg", "dvs-ch1.mp3", "dvs-ch2.mp3"];
   const routes = {
     "index.html": ["home.js", "walkthrough.js", "swr-sweep.svg", ...catalog],
     "mods.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build, ...recipe],
-    "simulator.html": ["app.js", "sim_helpers.js", "controls_meta.js", "cw_input.js", "walkthrough.js", "ft891sim.wasm", ...files],
+    "simulator.html": ["app.js", "sim_helpers.js", "controls_meta.js", "cw_input.js", "dvs_audio.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "fram_restore.js", "vendor/891flash/meta.json", ...files, ...report],
     "presets.html": ["presets.css", "presets.js", "preset_backup.js", "fram_backup.js", "sha256.js", "preset_json.js", "preset_file.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "preset_data.js", "preset_cat.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "radio_lock.js"],
     "decoder.html": ["decoder.js", "decoder_changes.js", "fram_backup.js", ...build, ...report],
@@ -45,7 +45,7 @@
   const mime = {
     html: ["text/html"], css: ["text/css"], js: ["text/javascript", "application/javascript"],
     wasm: ["application/wasm"], json: ["application/json"],
-    webm: ["video/webm"], mp4: ["video/mp4"], jpg: ["image/jpeg"],
+    webm: ["video/webm"], mp4: ["video/mp4"], mp3: ["audio/mpeg"], jpg: ["image/jpeg"],
     svg: ["image/svg+xml"], png: ["image/png"],
   };
   const ogCards = [

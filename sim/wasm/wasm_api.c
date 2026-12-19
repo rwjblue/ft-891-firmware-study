@@ -361,7 +361,9 @@ WASM_EXPORT uint32_t wasm_read_panel_ram(uint32_t slot, uint32_t addr)
  *  0=ver_major, 1=ver_minor, 2=link_ready, 3=tx_active, 4=rx_mode, 5=tx_mode,
  *  6=agc_enable, 7=agc_mode, 8=rx_if_shift, 9=cw_pitch_10hz, 10=dnr_level,
  *  11=auto_notch, 12=manual_notch, 13=contour_freq, 14=apf, 15=nb_cfg,
- *  16=nb_level, 17=cmd_count, 18=poll_count, 20..26=width_code[0..6]
+ *  16=nb_level, 17=cmd_count, 18=poll_count, 20..26=width_code[0..6],
+ *  27=dvs_mode, 28=dvs_active_ch, 29=dvs_elapsed_ms, 30=dvs_remaining_ms,
+ *  31=dvs_empty_mask, 32=dvs_event_seq, 33..37=dvs_duration_ms[0..4]
  */
 WASM_EXPORT uint32_t wasm_get_dsp_field(uint32_t slot, uint32_t field_id)
 {
@@ -391,9 +393,18 @@ WASM_EXPORT uint32_t wasm_get_dsp_field(uint32_t slot, uint32_t field_id)
     case 16u: return s->nb_level;
     case 17u: return s->cmd_count;
     case 18u: return s->poll_count;
+    case 27u: return b->dsp.dvs_mode;
+    case 28u: return b->dsp.dvs_active_ch;
+    case 29u: return b->dsp.dvs_elapsed_ms;
+    case 30u: return b->dsp.dvs_remaining_ms;
+    case 31u: return b->dsp.dvs_empty_mask;
+    case 32u: return b->dsp.dvs_event_seq;
     default:
         if (field_id >= 20u && field_id <= 26u) {
             return s->width_code[field_id - 20u];
+        }
+        if (field_id >= 33u && field_id <= 37u) {
+            return b->dsp.dvs_duration_ms[field_id - 33u];
         }
         return 0u;
     }

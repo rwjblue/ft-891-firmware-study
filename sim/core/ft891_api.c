@@ -389,6 +389,26 @@ void ft891_sim_get_rx_filter(const struct ft891_sim *sim, struct ft891_sim_rx_fi
     out->width_code = d->filter_op ? d->filter_code : 0u;
 }
 
+void ft891_sim_get_dvs_state(const struct ft891_sim *sim, struct ft891_sim_dvs_state *out)
+{
+    const struct ft891_dsp_mock *d;
+    unsigned i;
+    if (sim == NULL || out == NULL) {
+        return;
+    }
+    d = &sim->board.dsp;
+    out->mode = d->dvs_mode;
+    out->active_ch = d->dvs_active_ch;
+    out->empty_mask = d->dvs_empty_mask;
+    out->_pad = 0u;
+    out->elapsed_ms = d->dvs_elapsed_ms;
+    out->remaining_ms = d->dvs_remaining_ms;
+    out->event_seq = d->dvs_event_seq;
+    for (i = 0u; i < FT891_DSP_DVS_CHANNELS; ++i) {
+        out->duration_ms[i] = d->dvs_duration_ms[i];
+    }
+}
+
 size_t ft891_sim_get_dsp_log(const struct ft891_sim *sim,
                              struct ft891_sim_dsp_cmd *out,
                              size_t max_entries)

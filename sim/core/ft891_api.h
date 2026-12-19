@@ -106,6 +106,17 @@ struct ft891_sim_rx_filter {
     uint16_t width_code;
 };
 
+struct ft891_sim_dvs_state {
+    uint8_t mode;          /* FT891_DSP_DVS_MODE_* */
+    uint8_t active_ch;     /* 0..4, or 15 for erase-all */
+    uint8_t empty_mask;    /* 5-bit mask: bit ch = 1 if empty */
+    uint8_t _pad;
+    uint32_t elapsed_ms;
+    uint32_t remaining_ms;
+    uint32_t event_seq;
+    uint32_t duration_ms[5];
+};
+
 struct ft891_sim_dsp_cmd {
     uint8_t op;
     uint8_t lo;
@@ -183,6 +194,7 @@ FT891_API uint8_t ft891_sim_main_io_shadow(const struct ft891_sim *sim, uint32_t
 /* Telemetry snapshots */
 FT891_API void ft891_sim_get_status(const struct ft891_sim *sim, struct ft891_sim_status *out);
 FT891_API void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp_summary *out);
+FT891_API void ft891_sim_get_dvs_state(const struct ft891_sim *sim, struct ft891_sim_dvs_state *out);
 FT891_API void ft891_sim_get_rx_filter(const struct ft891_sim *sim, struct ft891_sim_rx_filter *out);
 FT891_API size_t ft891_sim_get_dsp_log(const struct ft891_sim *sim,
                                        struct ft891_sim_dsp_cmd *out,

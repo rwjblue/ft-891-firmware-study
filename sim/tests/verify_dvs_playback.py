@@ -54,14 +54,42 @@ class DvsPlaybackVerification(unittest.TestCase):
     def setUp(self) -> None:
         self.sim = self._booted_sim
         self.sim.restore(self._snap_ch1)
-        self.sim.set_dvs_playback(0)
+        self.sim.set_dvs_playback(5476, empty_mask=0x1C, channel_durations_ms={1: 3881})
 
-    def test_default_disabled_does_not_emit_eof(self) -> None:
+    def test_default_slots_and_record_cycle(self) -> None:
+        # Default CH1 is populated (5476 ms): tapping MULTI plays CH1 on TX.
         self.sim.key_tap("multi", hold_ms=50, settle_ms=30)
-        self.sim.step_ms(300)
+        self.sim.step_ms(200)
         self.assertEqual(self.sim.read_main_ram(DVS_ACK_FLAGS), 0xA0)
         self.assertEqual(self.sim.read_main_ram(TX_RX_SEQ_STATE), 3)
         self.assertEqual(self.sim.cat("TX;", wait_ms=20), "TX2;")
+        self.assertEqual(self.sim.dvs_state().mode_name, "PLAYING")
+        # Stop playback cleanly.
+        self.sim.cat("PB00;", wait_ms=100)
+        self.assertEqual(self.sim.cat("TX;", wait_ms=20), "TX0;")
+
+        # Record a 350 ms clip onto empty CH3 via CAT LM03; -> PTT -> LM00;.
+        self.assertTrue(bool(self.sim.dvs_state().empty_mask & (1 << 2)))
+        self.sim.cat("LM03;", wait_ms=150)
+        self.sim.set_ptt(mic=True)
+        self.sim.step_ms(350)
+        self.assertEqual(self.sim.dvs_state().mode_name, "RECORDING")
+        self.assertEqual(self.sim.dvs_state().active_ch, 2)
+        self.sim.cat("LM00;", wait_ms=100)
+        self.sim.set_ptt(mic=False)
+        self.sim.step_ms(100)
+
+        rec_state = self.sim.dvs_state()
+        self.assertFalse(bool(rec_state.empty_mask & (1 << 2)))
+        self.assertGreaterEqual(rec_state.duration_ms[2], 300)
+        self.assertLessEqual(rec_state.duration_ms[2], 500)
+
+        # Play back newly recorded CH3 via CAT PB03; and verify TX -> RX EOF recovery.
+        self.sim.cat("PB03;", wait_ms=100)
+        self.assertEqual(self.sim.cat("TX;", wait_ms=20), "TX2;")
+        self.sim.step_ms(rec_state.duration_ms[2] + 150)
+        self.assertEqual(self.sim.cat("TX;", wait_ms=20), "TX0;")
+        self.assertEqual(self.sim.read_main_ram(DVS_ACK_FLAGS), 0x00)
 
     def test_eof_tx_to_rx_recovery_across_poll_phases(self) -> None:
         # Sweep 120..216 ms in 4 ms steps to cross every 30 ms (0xA1/0xA5)

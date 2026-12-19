@@ -1151,12 +1151,19 @@ class RadioSimTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sim.set_dvs_playback(100, channel_durations_ms={0: -5})
 
-            # Default-disabled: only 0x06 ACK received even after 100 ms.
+            # Default always-on DVS: CH1 (5476 ms) and CH2 (3881 ms) populated, CH3..CH5 empty.
+            init_dvs = sim.dvs_state()
+            self.assertEqual(init_dvs.empty_mask, 0x1C)
+            self.assertEqual(init_dvs.duration_ms, (5476, 3881, 0, 0, 0))
             sim.step_ms(100)
             self.assertEqual(sim.read_main_ram(0xFF2100), 1)
             self.assertEqual(sim.read_main_ram(0xFF2110), 0x06)
+            playing_dvs = sim.dvs_state()
+            self.assertEqual(playing_dvs.mode_name, "PLAYING")
+            self.assertEqual(playing_dvs.active_ch, 1)
+            self.assertGreater(playing_dvs.remaining_ms, 2000)
 
-            # Opt-in playback (30 ms): ACK at start, [0xC7, 0x21] after 30 ms.
+            # Custom playback duration (30 ms): ACK at start, [0xC7, 0x21] after 30 ms.
             sim.set_dvs_playback(30)
             sim.reset()
             sim.step_ms(10)
