@@ -66,6 +66,102 @@ Page codes are from Yaesu's *FT-891 Technical Supplement*, EH065H90D (2017).
 
 Sizes and byte orders describe these [decoded images](sources.md#decoding-local-main-panel-and-dsp-images), not every chip variant.
 
+### Memory by board (RAM, flash and FRAM)
+
+Each board has its own memory. Don't add the rows into one radio-wide RAM
+total: MAIN and PANEL don't share RAM, and the DSP splits its on-chip SRAM
+across cache and unified L2 levels. **All figures below are hardware or
+addressed capacities, not free space for patches** — stock code, runtime
+buffers, stack, settings, memories and factory alignment already occupy
+most of each area.
+
+| Board | Memory | Capacity | Address range | Survives power-off? | Used for |
+| --- | --- | --- | --- | --- | --- |
+| MAIN (`Q1022`) | On-chip flash ROM | 384 KiB | `0x000000`–`0x05ffff` | Yes | MAIN firmware (`01-10`). |
+| MAIN (`Q1022`) | On-chip SRAM | 40 KiB | `0xff2000`–`0xffbfff` | No | MAIN working state, VFO buffers, serial queues and stack. |
+| MAIN (external) | SPI FRAM (Port F) | 32 KiB addressed *(part/die size unverified here)* | `0x0000`–`0x7fff` (SPI) | Yes | Menu settings, VFO/band records, memories and factory alignment (**MAIN only**). |
+| PANEL (`Q7004`) | On-chip flash ROM | 384 KiB | `0x000000`–`0x05ffff` | Yes | PANEL firmware (`01-01`), fonts and LCD artwork. |
+| PANEL (`Q7004`) | On-chip SRAM | 40 KiB | `0xff2000`–`0xffbfff` | No | Display payloads, 960 B LCD framebuffer, serial ring and stack. |
+| DSP (`Q6007`) | On-chip L1P RAM / cache | 32 KiB *(shared pool; reset default 32 KiB cache)* | `0x11e00000`–`0x11e07fff` | No | C674x Level 1 program cache / RAM. |
+| DSP (`Q6007`) | On-chip L1D RAM / cache | 32 KiB *(shared pool; reset default 32 KiB cache)* | `0x11f00000`–`0x11f07fff` | No | C674x Level 1 data cache / RAM. |
+| DSP (`Q6007`) | On-chip L2 unified RAM / cache | 256 KiB *(shared pool; reset default 256 KiB RAM)* | `0x11800000`–`0x1183ffff` | No | Loaded DSP `02-05` sections (124,180 B), BSS, audio DMA buffers and stack. |
+| DSP (`Q6007`) | On-chip L2 boot ROM | 1,024 KiB | `0x11700000`–`0x117fffff` | Yes (fixed ROM) | TI factory boot ROM; cannot hold application code. |
+| DSP (external) | EMIFA CS2 NOR flash | Unknown *(part/capacity unverified here)* | `0x60000000` window | Yes | DVS voice memory in stock DSP `02-05`; DSP firmware boot storage not verified from schematics here. |
+
+- **MAIN and PANEL (`R5F61653RN50FPV`, `manual` / `stock-binary` / `cpu`):**
+  [Renesas REJ09B0413-0200](https://www.renesas.com/en/document/mah/h8sx1658r-group-h8sx1658m-group-hardware-manual#page=41)
+  (§1.2 Table 1.3, p. 9 / PDF p. 41; §3.4 Figure 3.3, pp. 84–85 / PDF
+  pp. 116–117; §23, p. 1001 / PDF p. 1033) specifies **384 KiB** of on-chip
+  flash ROM (`0x000000`–`0x05ffff`) and **40 KiB** of on-chip static RAM
+  (`0xff2000`–`0xffbfff`) for `R5F61653RN50FPV`, matching
+  [REJ09B0219-0100](https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=120)
+  (§1.1, p. 1 / PDF p. 51; §3.4.1 Figure 3.1, pp. 69–70 / PDF pp. 119–120).
+  MAIN and PANEL each have their own chip and private 40 KiB RAM pool,
+  matching the [simulator's 40 KiB per MCU](../sim/README.md#timing-and-hardware-limits)
+  and cold-boot RAM clears in
+  [MAIN (`0xff2008`–`0xffbfdf`)](main-architecture.md#boot-sequence-and-standby-wake-up)
+  and [PANEL (`0xff2002`–`0xffbfdf`)](panel.md#startup-sequence-vector_reset-0x10f6).
+- **External SPI FRAM (`stock-binary`, physical chip unverified):**
+  Only **MAIN** talks to the external nonvolatile SPI FRAM over bit-banged
+  Port F (`PF0`–`PF4`; see
+  [persistent SPI FRAM storage](main-architecture.md#persistent-spi-fram-storage-datamapmain-01-10storagetsv)
+  and the [FRAM address catalog](main-vfo-memory.md#32-kib-spi-fram-address-catalog-storagetsv)).
+  Neither PANEL nor DSP has its own copy. Stock MAIN addresses **32 KiB**
+  (`0x0000`–`0x7fff`, 32,768 bytes), which matches the 32 KiB two-pass `SPR`
+  [full FRAM backup](cat.md#full-fram-backup-over-enhanced-usb-cat)
+  (`16,384` even-address reads, checked offline by `mise run study fram-verify`).
+  Only that 32 KiB addressed range is established here: the physical FRAM
+  device's exact part number, schematic designator and total die capacity
+  haven't yet been verified against the MAIN Unit schematic/parts list and
+  chip datasheet in this study.
+- **TI `TMS320C6746EZWT3` on-chip RAM (`manual`):**
+  [TI SPRS591F](https://www.ti.com/lit/ds/symlink/tms320c6746.pdf#page=7)
+  (Table 3-1, p. 7; §3.3 & §3.3.2.3 / Table 3-2, pp. 8, 12; Table 3-4,
+  pp. 19–21) gives **320 KiB** of on-chip DSP core RAM across L1P (32 KiB),
+  L1D (32 KiB) and L2 (256 KiB). Each level's cache and addressable SRAM
+  share the same physical array — don't count them twice. Per
+  [TI SPRUH80C](https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf#page=87)
+  (§4.2, p. 87), L1P and L1D each partition into 0, 4, 8, 16 or 32 KiB of
+  cache (reset default: 32 KiB cache each), and L2 partitions into 0, 4, 8,
+  16, 32, 64, 128 or 256 KiB of cache (reset default: 256 KiB normal RAM).
+  The local `0x00xxxxxx` entries in `SPRS591F` Table 3-4 (p. 19) alias the
+  same L2/L1P/L1D blocks as `0x11xxxxxx` (p. 21). Unlike sibling C6747
+  parts, the C6746 has **no** 128 KiB shared SRAM at `0x80000000`
+  (`SPRS591F` Table 3-4, p. 21; see
+  [DSP interrupts and MMRs](dsp.md#interrupts-and-peripheral-mmrs-vectorstsv-registerstsv)).
+  The silicon also includes small peripheral-local RAMs (two PRU cores with
+  4 KiB instruction and 512 B data RAM each, `SPRS591F` p. 2; 8 KiB EMAC
+  control RAM, Table 3-4, p. 20) that aren't general DSP working RAM and
+  aren't used by stock `DSP 02-05`.
+- **Flat 256 KiB DSP analysis image (`stock-binary`):**
+  `mise run study dsp --decode` places the eight loadable sections of
+  `AH065_V0205.dat` (124,180 bytes) into a flat 256 KiB (`262,144 B`) view
+  of L2 RAM (`0x11800000`–`0x1183ffff`), zero-filling the five unloaded
+  gaps (137,964 bytes used for runtime BSS, scratch and stack; see
+  [DSP boot table and C674x setup](ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup)).
+  That analysis image covers only L2 RAM — not L1P/L1D or external flash —
+  and isn't an update file.
+- **DSP chip capabilities vs. radio board (unknowns flagged):**
+  The C6746 silicon supports external memory over **EMIFA** (async
+  SRAM/NOR/NAND flash or 16-bit SDRAM) and a **16-bit DDR2/mDDR**
+  controller up to 256 MiB (`SPRS591F` Table 3-1, p. 7; §3.3.2.1, p. 12).
+  In stock `DSP 02-05` (`stock-binary`), `dsp_main` configures EMIFA async
+  registers (`AWCC` `0x68000004`, `CE2CFG` `0x68000010`) and accesses
+  external **NOR flash on EMIFA CS2 (`0x60000000`)** for
+  [DVS voice memory](dsp.md#tx-audio-chain-cw-keying-and-dvs-emifa-nor-voice-memory-tx-cw-dvstsv).
+  Mapped `DSP 02-05` code doesn't configure DDR2/mDDR (`0xb0000000`),
+  EMIFA SDRAM (`0x40000000`), or the L1/L2 cache-mode registers
+  (`L2CFG`/`L1PCFG`/`L1DCFG` at `0x01840000`–`0x01840040`). Three board
+  details remain **unknown** in this study: (1) the exact external DSP
+  flash part number(s), capacity and whether DSP boot storage shares the
+  CS2 NOR flash or uses a separate off-chip flash haven't been verified
+  against the DSP Unit schematic/parts list; (2) whether any external
+  SDRAM or DDR2/mDDR chip is populated on the DSP Unit hasn't been verified
+  from the schematic/parts list; and (3) while mapped `DSP 02-05` code
+  leaves TI's reset cache defaults untouched, the live L1/L2 cache split
+  hasn't been checked on hardware (`bench`) or traced through an off-chip
+  boot loader.
+
 ## Who does what?
 
 **PANEL** reads the keys and knobs and draws the display. **MAIN**
