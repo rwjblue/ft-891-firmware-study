@@ -297,7 +297,7 @@ options:
   }
   assert.deepEqual(cli("file", "--xyz"), {
     status: 2, stdout: "", stderr: "usage: python -m ft891study [-h]\n" +
-      "                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n" +
+      "                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n" +
       "python -m ft891study: error: unrecognized arguments: --xyz\n",
   });
 });

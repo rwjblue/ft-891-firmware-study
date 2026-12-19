@@ -178,7 +178,7 @@ options:
   invalid(["--help=no"], "argument -h/--help: ignored explicit argument 'no'");
   invalid(["--=foo"], "ambiguous option: --=foo could match --help, --board, --evidence, --coverage");
   const unknown = `usage: python -m ft891study [-h]
-                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
+                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
 python -m ft891study: error: unrecognized arguments: `;
   fails(root, ["--unknown", "extra"], 2, `${unknown}--unknown extra`);
   fails(root, ["--", "--board", "MAIN"], 2, `${unknown}-- --board MAIN`);

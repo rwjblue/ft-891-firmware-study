@@ -18,6 +18,7 @@ class ProgressTests(unittest.TestCase):
     def test_study_top_level_python_help_without_node(self):
         commands = {
             "fram-verify": "check one or compare two private 32 KiB FRAM dumps offline",
+            "fram-diff": "compare a live 32 KiB FRAM dump against a backup by region offline",
             "inventory": "check the stock update ZIP and its three images",
             "menus": "list stock MAIN's numbered menu records",
             "functions": "list stock MAIN's front-panel function records",

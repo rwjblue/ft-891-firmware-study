@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Add scoped, unit-verified FRAM user-data restore planner (site/web/fram_restore.js), offline study fram-diff CLI command, unit tests, and dual-MCU RadioSim SPW/SPR verification (sim/tests/verify_fram_restore.py). Protected header and factory alignment bytes (0x0000..0x014f) remain hard-excluded, and live Web Flasher UI stays gated pending hardware bench qualification."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/669"]

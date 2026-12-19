@@ -15,6 +15,8 @@ interface StudyCommand {
 const commands: readonly StudyCommand[] = [
   { name: "fram-verify", help: "check one or compare two private 32 KiB FRAM dumps offline", standalone: true,
     run: async (args, extra) => (await import("./study-fram-verify.ts")).runStudyFramVerify(args, extra) },
+  { name: "fram-diff", help: "compare a live 32 KiB FRAM dump against a backup by region offline", standalone: true,
+    run: async (args, extra) => (await import("./study-fram-diff.ts")).runStudyFramDiff(args, extra) },
   { name: "inventory", help: "check the stock update ZIP and its three images",
     run: async (args, extra) => (await import("./study-inventory.ts")).runStudyInventory(args, extra) },
   { name: "menus", help: "list stock MAIN's numbered menu records",

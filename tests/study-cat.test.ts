@@ -12,7 +12,7 @@ const imageName = "-fictional MAIN";
 const badStock = "study: expected decoded stock MAIN (size and SHA-256 must match)\n";
 const usage = "usage: python -m ft891study cat [-h] [--code CODE] main\n";
 const rootUsage = "usage: python -m ft891study [-h]\n"
-  + "                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n";
+  + "                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n";
 
 const opcodes = [..."JKLMNPQRSTU"].flatMap(letter => [..."0123456789A"].map(suffix => letter + suffix));
 const handlers = opcodes.map((_, index) => 0x1b000 + index * 8);

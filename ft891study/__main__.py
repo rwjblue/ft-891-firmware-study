@@ -29,6 +29,12 @@ def parser():
     )
     fram.add_argument("first", type=Path)
     fram.add_argument("second", type=Path, nargs="?")
+    fram_diff = commands.add_parser(
+        "fram-diff",
+        help="compare a live 32 KiB FRAM dump against a backup by region offline",
+    )
+    fram_diff.add_argument("live", type=Path)
+    fram_diff.add_argument("backup", type=Path)
     inventory = commands.add_parser(
         "inventory", help="check the stock update ZIP and its three images"
     )
@@ -161,6 +167,10 @@ def run(args):
 
     if args.command == "fram-verify":
         print(framverify.verify(args.first, args.second))
+        return 0
+
+    if args.command == "fram-diff":
+        print(framverify.diff(args.live, args.backup))
         return 0
 
     if args.command == "inventory":
