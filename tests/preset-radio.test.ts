@@ -18,7 +18,7 @@ function peer(t: TestContext, timeout = 1200, setQuietMs = 10) {
   const keys: Record<string, string> = { "FAV,A": "MENU:0401", "FAV,B": exchange.before[1].split(",")[3].slice(0, -1), "FAV,C": "MENU:1107" };
   const commands: string[] = [];
   const failures: Error[] = [];
-  const queries: Record<string, string> = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;", "TS;": "TS0;", "BY;": "BY00;" };
+  const queries: Record<string, string> = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;", "VERAH065H;": "VER MV01-10 DSP02-05 LCD01-01;", "TS;": "TS0;", "BY;": "BY00;" };
   const menu: Record<string, string> = { "04-01": "3", "07-07": "0", "11-07": "2", "16-03": "050" };
   const state = {
     opens: 0, closes: 0, choices: 0, resources: [...exchange.resources], menu, jumper: "JP08910018FFE7;",
@@ -95,7 +95,8 @@ test("shared F+B exchange: connect only reads, preflight, write once, fresh veri
   const { radio, state, commands, keys, writes, locked } = peer(t);
   const current = await radio.connect(4800);
   assert.deepEqual(current, keys);
-  assert.deepEqual(commands, ["AI;", "TX;", "ID;", "FK01C,00;", "FK01C,01;", "FK01R,FAV,A;", exchange.before[0], "FK01R,FAV,C;"]);
+  assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "FK01C,00;", "FK01C,01;", "FK01R,FAV,A;", exchange.before[0], "FK01R,FAV,C;"]);
+  assert.deepEqual(radio.versions, { main: "01-10", dsp: "02-05", panel: "01-01", raw: "VER MV01-10 DSP02-05 LCD01-01;" });
   assert(locked());
   await assert.rejects(new PresetRadio(() => {}).connect(4800), /Another tab/);
   assert.equal(state.choices, 1);
@@ -276,10 +277,28 @@ test("CAT-only connection identifies an FT-891 without requesting FK or writing 
   const { radio, commands, locked } = peer(t);
   await radio.cat.connect(4800);
   assert(locked());
-  assert.deepEqual(commands, ["AI;", "TX;", "ID;"]);
+  assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;"]);
+  assert.deepEqual(radio.versions, { main: "01-10", dsp: "02-05", panel: "01-01", raw: "VER MV01-10 DSP02-05 LCD01-01;" });
   await radio.close();
   assert(!locked());
-  assert.deepEqual(commands, ["AI;", "TX;", "ID;"]);
+  assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;"]);
+});
+
+test("CAT connection parses newer factory DSP versions and tolerates unsupported VER replies", async t => {
+  {
+    const { radio, state } = peer(t);
+    state.reply = (cmd, normal) => cmd === "VERAH065H;" ? "VER MV01-10 DSP02-08 LCD01-01;" : normal;
+    await radio.cat.connect(4800);
+    assert.deepEqual(radio.versions, { main: "01-10", dsp: "02-08", panel: "01-01", raw: "VER MV01-10 DSP02-08 LCD01-01;" });
+    await radio.close();
+  }
+  {
+    const { radio, state } = peer(t);
+    state.reply = (cmd, normal) => cmd === "VERAH065H;" ? "?;" : normal;
+    await radio.cat.connect(4800);
+    assert.equal(radio.versions, null);
+    await radio.close();
+  }
 });
 
 test("verified menu reads run one exact query without FK on both stock and modified sessions", async t => {
@@ -373,7 +392,8 @@ test("Menu apply uses the production Web Serial path: review, exact confirmation
   const beforeNoOp = commands.length;
   assert.match(await radio.applyMenus(match, () => menuPreset, () => assert.fail()), /Already matches.*No writes sent/);
   assert.equal(commands.length, beforeNoOp);
-  assert(!commands.some(cmd => /^(FK|JP|VER)/.test(cmd)));
+  assert(!commands.some(cmd => /^(FK|JP)/.test(cmd)));
+  assert.deepEqual(commands.filter(cmd => cmd.startsWith("VER")), ["VERAH065H;"]);
 });
 
 test("Menu diff and confirmation use semantic values for indexed and signed CAT settings", async t => {
@@ -559,12 +579,12 @@ test("stock and builds without editable FK keys stay connected without enabling 
     await assert.rejects(radio.preview(sample), /compatible button layout/);
     await assert.rejects(radio.browse(destination("FAV,B")), /Unavailable destination/);
     await assert.rejects(radio.apply(null), /Preview/);
-    assert.deepEqual(commands, ["AI;", "TX;", "ID;", "FK01C,00;"]);
+    assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "FK01C,00;"]);
     port.dispatchEvent(new Event("disconnect"));
     await radio.close();
     assert.match(failures[0].message, /USB disconnected/);
     assert(radio.disconnected && !locked());
-    assert.deepEqual(commands, ["AI;", "TX;", "ID;", "FK01C,00;"]);
+    assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "FK01C,00;"]);
   });
 });
 

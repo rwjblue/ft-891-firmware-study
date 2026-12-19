@@ -609,7 +609,24 @@ export function buildFirmwareBundleFiles({
 }) {
   const files = [];
   const boardsSummary = {};
-  const boardKeysPresent = ["main", "panel", "dsp"].filter((k) => Boolean(boards[k]?.bytes));
+  const planStepByBoard = Array.isArray(flashingPlan?.steps)
+    ? new Map(flashingPlan.steps.map((s) => [s.board, s]))
+    : null;
+  const omittedBoards = [];
+  const boardKeysPresent = ["main", "panel", "dsp"].filter((k) => {
+    if (!boards[k]?.bytes) return false;
+    if (!planStepByBoard) return true;
+    const step = planStepByBoard.get(k);
+    if (step && (!step.required || step.downgradeBlocked || step.selectionBlocked)) {
+      omittedBoards.push({
+        board: k,
+        action: step.action || (step.downgradeBlocked ? "downgrade-blocked" : "skip"),
+        reason: step.reason || "Not required by flashing plan",
+      });
+      return false;
+    }
+    return true;
+  });
   const hasPreparedBoards = boardKeysPresent.length > 0;
   const tag = code && code !== "V01-10" ? code : "stock";
 
@@ -746,6 +763,7 @@ export function buildFirmwareBundleFiles({
           ? ["main", "panel", "dsp"]
           : ["panel"],
         missingRequiredBoards,
+        ...(omittedBoards.length > 0 ? { omittedBoards } : {}),
         steps: flashingPlan.steps.map((s) => ({
           board: s.board,
           required: Boolean(s.required),
@@ -873,7 +891,12 @@ export function buildFirmwareBundleFiles({
       ? [
           preparationError
             ? `- No firmware images included (preparation error: ${preparationError}).`
-            : "- No firmware images included (stock firmware was not loaded at export time).",
+            : omittedBoards.length > 0
+              ? "- No firmware images included (all prepared boards were omitted because they are unneeded or downgrade-blocked)."
+              : "- No firmware images included (stock firmware was not loaded at export time).",
+          ...omittedBoards.map(
+            (o) => `- ${o.board.toUpperCase()} omitted from archive (${o.action}): ${o.reason}`
+          ),
         ]
       : [
           ...(manifest.mods.length === 0 && customPatchNames.length === 0
@@ -900,6 +923,9 @@ export function buildFirmwareBundleFiles({
             `- ${k.toUpperCase()} (${info.modified ? "patched" : "stock"}): ${info.file}`,
             `  SHA-256: ${info.resultSha256}`,
           ]),
+          ...omittedBoards.map(
+            (o) => `- ${o.board.toUpperCase()} omitted from archive (${o.action}): ${o.reason}`
+          ),
           ...(missingRequiredBoards.length > 0
             ? [
                 `- WARNING: Missing required board image(s) for your plan: ${missingRequiredBoards

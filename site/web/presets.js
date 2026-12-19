@@ -1,4 +1,6 @@
-import { FRAM_SIZE } from "./fram_backup.js";
+import {
+  FRAM_SIZE, findNewerFactoryBoards, formatNewerFactoryWarning, rememberNewerRadioVersions,
+} from "./fram_backup.js";
 import { backupDraft, inspectBackup, sourceOwner } from "./preset_backup.js";
 import { example } from "./preset_data.js";
 import { menuSettings, readPreset, serializePreset, withMenuSetting } from "./preset_file.js";
@@ -18,7 +20,7 @@ const savedPrefixes = { 1: "ft891-button-preset-v1:", 2: "ft891-portable-preset-
 const savedKey = ({ protocolVersion, name }) => savedPrefixes[protocolVersion] + name;
 const savedPrefix = key => Object.values(savedPrefixes).find(prefix => key.startsWith(prefix));
 let draft, draftState, radio, current, plan;
-let busy = false, connected = false, shownLayout = layout.value;
+let busy = false, connected = false, shownLayout = layout.value, lastDowngradeWarning = "";
 const bindingAt = ({ bank, slot }) => buttonConfiguration(draft)[bank]?.[slot];
 const original = key => current && bindingFor(key.id, current[key.id]);
 function previous(key) {
@@ -750,9 +752,30 @@ function renderMenus() {
 menuFilter.addEventListener("input", renderMenus);
 menuOnlyIncluded.addEventListener("change", renderMenus);
 
+function syncRadioDowngradeWarning() {
+  const el = $("radio-downgrade-warning");
+  if (!el) return;
+  const newer = connected ? findNewerFactoryBoards(radio?.versions) : [];
+  const text = newer.length ? formatNewerFactoryWarning(newer) : "";
+  if (text === lastDowngradeWarning) return;
+  lastDowngradeWarning = text;
+  el.replaceChildren();
+  if (!text) {
+    el.hidden = true;
+    return;
+  }
+  const link = element("a", "Why board downgrades are blocked ↗");
+  link.href = "./recovery.html#do-not-downgrade-newer-factory-dsp-firmware";
+  link.target = "_blank";
+  link.rel = "noopener";
+  el.append(text, " ", link);
+  el.hidden = false;
+}
+
 function refresh() {
   const count = changes().length;
   $("connection").textContent = connected ? "USB connected" : "Offline";
+  syncRadioDowngradeWarning();
   $("connect-intro").textContent = current
     ? Object.keys(current).length + " shortcuts read · Stay in idle receive. Don’t use the radio panel."
     : connected ? "FT-891 connected. Menu settings and button assignments use separate USB sessions."
@@ -874,6 +897,7 @@ connect.addEventListener("click", () => {
     const snapshot = await radio.connect(Number($("radio-baud").value), draft.protocolVersion === 1 ? editorKeys : []);
     setOptions(false);
     connected = true;
+    if (radio.versions) rememberNewerRadioVersions(radio.versions);
     menuStatus.textContent = "";
     if (!snapshot) return "Connected. No writes sent.";
     if (draftState !== "Draft") {

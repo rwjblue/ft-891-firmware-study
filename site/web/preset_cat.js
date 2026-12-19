@@ -1,3 +1,4 @@
+import { parseVerReply } from "./fram_backup.js";
 import { decodeMenuReply, encodeMenuSet, menuRegistry, validMenuPresetValue } from "./preset_menu_registry.js";
 import { acquireRadioLock } from "./radio_lock.js";
 
@@ -42,6 +43,7 @@ export class PresetCat {
     this.onFailure = onFailure;
     this.timeoutMs = timeoutMs;
     this.setQuietMs = setQuietMs;
+    this.versions = null;
   }
 
   async connect(baudRate) {
@@ -51,6 +53,7 @@ export class PresetCat {
       await this.#open(baudRate);
       await this.requireIdleReceive();
       await this.#requireFt891();
+      this.versions = await this.#readVersions();
       this.#ready = true;
     });
   }
@@ -143,6 +146,12 @@ export class PresetCat {
 
   async #requireFt891() {
     if (await this.#request("ID;") !== "ID0650;") throw new Error("Expected an FT-891 on the Enhanced USB CAT port.");
+  }
+
+  async #readVersions() {
+    const reply = await this.#request("VERAH065H;");
+    if (reply === "?;") return null;
+    return parseVerReply(reply);
   }
 
   async #requireMenuConditions() {

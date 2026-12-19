@@ -60,7 +60,7 @@ Late-production FT-891 radios ship from the factory with DSP firmware newer than
 - **Never flash DSP `V02-05` onto a factory `V02-06+` radio (e.g., `V02-08`)** — neither via this Web Flasher nor via Yaesu’s December 2022 updater.
 - **What happens if downgraded:** The radio boots to the operating screen with front-panel buttons, VFO dial, S-meter, and RX/TX locked (waiting on the DSP startup handshake). Re-flashing Yaesu’s December 2022 package reproduces the exact same locked state because it also writes DSP `V02-05`.
 - **Recovery:** `DSP WRITE MODE` (`F + C + PWR/LOCK`) remains reachable, so recovery requires obtaining the newer factory DSP image (e.g., **DSP `V02-08`**) directly from Yaesu Technical Support.
-- **What stays safe:** Standard **MAIN + PANEL** mods never touch DSP. The Web Flasher disables flashing on any board that has no mod, update, or revert to apply, reads board versions during Step 2 **Connect & Verify**, and hard-blocks any board (`MAIN`, `PANEL`, or `DSP`) where the radio reports a newer version than the loaded image.
+- **What stays safe:** Standard **MAIN + PANEL** mods never touch DSP. The Web Flasher disables flashing on any board that has no mod, update, or revert to apply, omits unneeded and downgrade-blocked boards from offline ZIP downloads, reads board versions during Step 2 **Connect & Verify**, and hard-blocks any board (`MAIN`, `PANEL`, or `DSP`) where the radio reports a newer version than the loaded image. **My Firmware** (`decoder.html`) and **Button Presets** (`presets.html`) also warn when a connected radio reports newer factory firmware, and remember that warning in this browser across reloads.
 
 ### What the Web Flasher checks
 
@@ -68,8 +68,11 @@ The Web Flasher starts in **Dry Run**. For a write, use **Connect & Verify**
 in normal mode before setup so the installer checks both the port and installed
 board versions (`VERAH065H;`). Any board where the radio reports a newer version
 than the loaded image (`MAIN`, `PANEL`, or `DSP`) is hard-blocked from live
-flashing. Uninspected DSP writes require an explicit confirmation that Menu
-`18-02 DSP VERSION` was `V02-05` or older. Keep the same tab, USB connection
+flashing and single-board/ZIP download. Live **DSP** writes require a live CAT
+version read outside Lab Mode (`?lab=1`) so DSP cannot be downgraded blindly.
+Uninspected `MAIN` and `PANEL` writes (and Lab-Mode `DSP` recovery) require an
+explicit confirmation that Menu `18-01 MAIN`, `18-03 LCD`, or `18-02 DSP` was
+at or below the bundled stock version. Keep the same tab, USB connection
 and CAT rate. If the page reloaded in programming mode, [skipping CAT for one
 attempt](bench-playbook.md#what-survives-a-web-flasher-reload) does not
 verify the port or resume an interrupted write. Check the physical radio,

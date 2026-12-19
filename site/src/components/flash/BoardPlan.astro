@@ -185,22 +185,21 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     <p class="small flash-cat-why">
       Normal-mode CAT verification confirms you picked the FT-891’s <strong>Enhanced</strong> USB port (not the Standard port or another serial device) and reads installed <code>MAIN</code>, <code>PANEL</code>, and <code>DSP</code> versions (<code>VERAH065H;</code>) plus any build code (<code>VS;</code>) so this installer flashes only boards that need updating and <strong>automatically blocks firmware downgrades</strong> (including factory <code>DSP V02-06+</code> such as <code>V02-08</code> → <code>V02-05</code>).
     </p>
-    <label class="flash-check-label flash-confirm-check">
+    <label id="skip-cat-wrap" class="flash-check-label flash-confirm-check">
       <input type="checkbox" id="chk-skip-cat" autocomplete="off" aria-describedby="skip-cat-help" disabled />
       <span>Skip CAT verification — my radio is already in programming mode (skips port &amp; automatic version/downgrade checks)</span>
     </label>
     <div class="small" id="skip-cat-help"></div>
   </div>
-  <div id="dsp-version-gate" class="flash-alert flash-alert-danger hidden">
-    <strong>DSP version not verified over CAT — confirm before flashing V02-05.</strong>
-    <div class="small">
-      Late-production FT-891 radios ship with factory DSP firmware newer than <code>V02-05</code> (such as <strong>DSP V02-08</strong>), which locks up if downgraded to <code>V02-05</code> (and requires Yaesu Technical Support to restore the factory DSP version).
-      Only continue if you already verified Menu <code>18-02 DSP VERSION</code> on this radio.
+  <div id="board-version-gate" class="flash-alert flash-alert-danger hidden">
+    <strong id="board-version-gate-heading">Board version not verified over CAT — confirm before flashing.</strong>
+    <div id="board-version-gate-desc" class="small">
+      Confirm this radio’s current firmware version in Menu <code>18-01</code>–<code>18-03</code> before writing so you never downgrade newer factory firmware.
     </div>
-    <label class="flash-check-label flash-confirm-check">
-      <input type="checkbox" id="chk-confirm-dsp-version" autocomplete="off" disabled />
-      <span>
-        I verified Menu <code>18-02 DSP VERSION</code> on this radio was <code>V02-05</code> or older (never flash <code>V02-05</code> onto a factory <code>V02-06+</code> radio such as <code>V02-08</code>).
+    <label id="board-version-confirm-wrap" class="flash-check-label flash-confirm-check">
+      <input type="checkbox" id="chk-confirm-board-version" autocomplete="off" disabled />
+      <span id="board-version-confirm-label">
+        I verified the installed firmware version on this radio is compatible (not newer than the December 2022 base release).
       </span>
     </label>
   </div>
