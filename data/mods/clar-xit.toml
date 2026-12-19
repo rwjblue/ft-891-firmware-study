@@ -1,0 +1,56 @@
+# Operator manual & LCD preview specification for Clarifier Long-Press XIT Toggle (clar-xit).
+
+[preview]
+caption = "Hold [CLAR] (~1 s) on RX to turn Clarifier ON directly in temporary TX (XIT) mode or toggle RX <-> TX while keeping the offset intact — without changing saved Menu 05-18 CLAR SELECT."
+
+[preview.stock]
+topLeft = "CW-U  VFO-A"
+topRight = "05-18 RX"
+freq = "14.025.00"
+meterLabel = "S"
+meterPercent = 40
+subLine = "CLAR RX +0000Hz · XIT needs 05-18"
+softKeys = ["WDH", "SFT", "DNR"]
+clarTag = "CLA"
+
+[preview.patched]
+topLeft = "CW-U  VFO-A"
+topRight = "TEMP XIT"
+topRightAccent = "cyan"
+freq = "14.025.00"
+meterLabel = "S"
+meterPercent = 40
+subLine = "CLAR TX +0150Hz · 05-18 untouched"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+clarTag = "CLA"
+
+[guide]
+mode = "always-on"
+modeBadge = "Hold [CLAR] 1 s · Preserves 05-18"
+group = "Controls & Shortcuts"
+tips = [
+  "Saved Menu 05-18 CLAR SELECT is never modified: power cycles, menu saves, CAT EX0518, and Operating Profiles never persist temporary XIT.",
+  "Turning Clarifier OFF through any path ([CLAR] tap, MULTI press, CAT CF000;, band change, VFO swap, or memory recall) automatically clears the temporary override.",
+  "In menus, popups, Spectrum Scope, and active scan, [CLAR] stays instant and 100% stock. Stacks cleanly with Hybrid Soft Keys ([F]+[CLAR]).",
+]
+
+[guide.panel]
+lcdZone = "softkeys"
+lcdLabel = "CLAR RX <-> TX"
+caption = "Tap [CLAR] for saved 05-18 mode or OFF; hold [CLAR] (~1 s) from OFF for temporary XIT or while ON to flip RX <-> TX."
+controls = [
+  { id = "clar", action = "hold", label = "HOLD 1s = XIT" },
+]
+
+[[guide.use]]
+keys = "Short-press [CLAR] (on release)"
+text = "From OFF, turns Clarifier ON in your saved Menu 05-18 CLAR SELECT mode (preserving offset). From ON, turns Clarifier OFF and clears any temporary override without zeroing the offset."
+
+[[guide.use]]
+keys = "Long-press [CLAR] (~1 s)"
+text = "From OFF, turns Clarifier ON directly in temporary TX (XIT) mode with a confirm beep. While ON, toggles RX <-> TX keeping Clarifier active and the offset intact (blocked during TX)."
+
+[[guide.setup]]
+keys = "Zero offset & [F]+[CLAR]"
+text = "Stock long-hold MULTI (with Clarifier focused) and CAT RC; still clear the offset to 0 Hz, and [F]+[CLAR] stays dedicated to Hybrid Soft Keys."

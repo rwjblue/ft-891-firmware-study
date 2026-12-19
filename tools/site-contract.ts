@@ -37,9 +37,9 @@ const guideRoutes = new Set(["faq.html", "recovery.html", "how-the-radio-works.h
 export const routes = new Set([...entries.keys(), ...guideRoutes]);
 // Match sync_web_patches.BUNDLED_PATCH_IDS, never a glob of the candidate.
 const bundledPatchIds = [
-  "atas-tune", "badge-bus", "band-filters", "build-version", "cat-atas-tune", "data-wide-default", "display-bus", "dual-tx-meter", "dynamic-power", "function-pages",
-  "key-bus", "lifecycle-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scratch-bus", "shift-multi", "softkey-pages",
-  "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "tx-bus", "voice-memory-repeat",
+  "atas-tune", "badge-bus", "band-filters", "build-version", "cat-atas-tune", "clar-xit", "data-wide-default", "display-bus", "dual-tx-meter", "dynamic-power", "function-pages",
+  "key-bus", "lifecycle-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scratch-bus", "shift-multi", "smart-quick-dial", "softkey-pages",
+  "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "tx-bus", "us-60m-vfo", "vfo-dial-steps", "voice-memory-repeat",
 ];
 const ogImages: Readonly<Record<string, string>> = {
   "index.html": "og-card.png",

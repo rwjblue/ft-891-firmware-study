@@ -17,7 +17,7 @@ topLeft = "CW-U  VFO-A"
 topRight = "16-03"
 topRightAccent = "cyan"
 freq = "7.032.00"
-banner = "HF PWR"
+banner = "AUTO:HF OTHER"
 bannerAccent = "cyan"
 subLine = "35W"
 subAccent = "cyan"
@@ -44,7 +44,7 @@ controls = [
 
 [[guide.use]]
 keys = "F → MODS → PWR (or bound key)"
-text = "Opens the live RX power overlay for the active TX band and mode (HF SSB 16-01, HF AM 16-02, HF CW/FM/DATA 16-03, 50M SSB 16-04, 50M AM 16-05, or 50M CW/FM/DATA 16-06)."
+text = "Opens the live RX power overlay showing AUTO:HF SSB, AUTO:HF AM, AUTO:HF OTHER, AUTO:50M SSB, AUTO:50M AM, or AUTO:50M OTHER with W suffix for the active TX band and mode (16-01–16-06)."
 
 [[guide.use]]
 keys = "Turn MULTI · push or tap [F] to dismiss"
@@ -56,4 +56,4 @@ text = "With Soft-key pages 2.1+, hold [A], [B], or [C] (~1 s) on PWR to bind it
 
 [[guide.setup]]
 keys = "MODS → PWR → [F]+[A]/[B]/[C] or [F]+push MULTI"
-text = "Bind PWR to a Shift favorite with [F]+[A]/[B]/[C] (Menu Favorites 1.10+) or to Shift MULTI with [F]+push MULTI (Shift MULTI 0.5+, where TOOL:PWR is also the default). Also supported over CAT FK v1 as TOOL:PWR."
+text = "Bind PWR to a Shift favorite with [F]+[A]/[B]/[C] (Menu Favorites 1.11+) or to Shift MULTI with [F]+push MULTI (Shift MULTI 0.6+, where TOOL:PWR is also the default). Also supported over CAT FK v1 as TOOL:PWR."

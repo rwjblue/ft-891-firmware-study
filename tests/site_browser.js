@@ -366,8 +366,9 @@
     // should start following the current Recommended button as it evolves.
     const previous = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
       "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default"];
-    const recommended = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
-      "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select", "dynamic-power"];
+    const recommended = ["voltmeter", "bandupdown", "key-bus", "menu-favorites",
+      "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select",
+      "voice-memory-repeat", "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit"];
     const saved = `?mods=${encodeURIComponent(previous.join(","))}`;
     const normalized = `?mods=${encodeURIComponent(previous.filter(id => id !== "key-bus").join(","))}`;
     await open(`mods.html${saved}`);
@@ -414,9 +415,9 @@
         }
       }
     };
-    await open("flash.html?mods=softkey-pages");
-    $('.flash-mod-checkbox[data-mod-id="modekeys"]').click();
-    check($("#link-browse-mods").search === "?mods=modekeys", "Flash conflict swap drops orphan provider");
+    await open("flash.html?mods=modekeys");
+    $('.flash-mod-checkbox[data-mod-id="softkey-pages"]').click();
+    check($("#link-browse-mods").search === "?mods=softkey-pages", "Flash conflict swap replaces superseded modekeys");
     for (const query of ["mods=key-bus", "mods=voltmeter,key-bus", "code=0CB-000040", "code=0CB-000080"]) {
       await open(`flash.html?${query}`);
       checkFlashNav(null, `blocked rebuild: ${query}`);
@@ -463,7 +464,8 @@
     // A fresh Flash visit defaults to the canonical Recommended firmware (with key-bus automatic).
     const named = ["voltmeter", "modekeys", "ifshift_preserve"];
     const recVisibleFlash = recommended.filter(id => id !== "key-bus");
-    const dist5Flash = recVisibleFlash.filter(id => id !== "dynamic-power");
+    const dist5Flash = ["voltmeter", "bandupdown", "quickdial_fine", "menu-favorites",
+      "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select"];
     const previousFlash = dist5Flash.filter(id => id !== "mode-select");
     for (const [query, ids] of [
       ["", recVisibleFlash], ["?preset=franco-proven", named],
@@ -477,7 +479,7 @@
       const selected = [...frame.contentDocument.querySelectorAll(".flash-mod-checkbox:checked")];
       check(selected.length === ids.length && selected.every(el => ids.includes(el.dataset.modId)), `Flash selection: ${query}`);
       if (!query) checkFlashNav(`?mods=${encodeURIComponent(recVisibleFlash.join(","))}`, "canonical Recommended", true);
-      check(Boolean($(".supersession a")) === ids.includes("ifshift_preserve"), `legacy notice: ${query}`);
+      check(Boolean($(".supersession a")) === ids.some(id => id === "ifshift_preserve" || id === "quickdial_fine" || id === "modekeys"), `legacy notice: ${query}`);
       check($("#selection-summary").textContent.includes("transmits automatically") === ids.includes("swr-sweep"),
         `Sweep warning: ${query}`);
     }
@@ -493,7 +495,7 @@
     }
     await open("flash.html?code=0CC-000QW3&embed=0&enable-experimental-flashing&target=panel");
     check($("#target-panel").getAttribute("aria-pressed") === "true" && $("#chk-dry-run").checked, "old URL target or mode");
-    check($('input[data-mod-id="shift-multi"]').checked && !$('input[data-mod-id="quickdial_fine"]').checked, "0CC-000QW3 knob choices");
+    check($('input[data-mod-id="shift-multi"]').checked && !$('input[data-mod-id="quickdial_fine"]')?.checked, "0CC-000QW3 knob choices");
     check(!$("#chk-skip-cat").checked && !$("#chk-confirm-erase").checked && $("#btn-run-flash").disabled, "write intent from link");
     if (!("serial" in win().navigator)) {
       check($("#btn-fram-verify").disabled && $("#btn-select-port").disabled, "physical controls without Serial");

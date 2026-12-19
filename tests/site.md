@@ -46,7 +46,7 @@ Use a disposable sparse checkout of **public notes only**, outside the study, at
 notes=$(mktemp -d)
 rev=$(mise run build-changelog-index --published-revision)
 git clone --depth=1 --filter=blob:none --no-checkout --revision="$rev" https://github.com/rwjblue/ft-891-patches.git "$notes"
-git -C "$notes" sparse-checkout set --no-cone '/changelog/'
+git -C "$notes" sparse-checkout set --no-cone '/changelog/' '/data/891flash.toml'
 git -C "$notes" checkout --detach "$rev"
 mise run build-site --force --published-patches "$notes"
 mise run test-site --root site/dist --published-patches "$notes" --manifest

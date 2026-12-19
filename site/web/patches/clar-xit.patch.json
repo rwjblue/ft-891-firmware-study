@@ -1,0 +1,70 @@
+{
+  "id": "clar-xit",
+  "name": "FT-891 Clarifier Long-Press XIT Toggle",
+  "version": "0.1.0",
+  "note": "Adds 1-second [CLAR] long-press on the normal RX screen: when Clarifier is OFF, long-press enables TX Clarifier (XIT) temporarily in RAM without overwriting Menu 05-18 CLAR SELECT; when Clarifier is ON, long-press toggles between RX and TX while keeping Clarifier active and preserving the offset. Short-press acts on release to turn Clarifier ON in saved 05-18 mode or turn it OFF and restore saved 05-18 without zeroing the offset. Menus, popups, scope, and scan stop stay instant and stock; TX blocks changes. Requires key-bus. Uses 1 B RAM (0xff8f4e) and 0 B FRAM.",
+  "requires": [
+    "key-bus"
+  ],
+  "testing": {
+    "status": "cpu",
+    "note": "Simulator-verified in dual-MCU RadioSim (short/long [CLAR] from OFF and ON, saved RX/TX/TRX 05-18 preservation across power cycles and menu saves, RX/TX synth offset routing, TX mid-hold guard, instant stock behavior in menus/popups/scan, external OFF auto-clear, and stacking with softkey-pages, band-filters, and menu-favorites)."
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748366,
+        "end": 16748367,
+        "note": "1 B Clarifier temporary RAM override (bit 7 active, bit 6 press armed, bits 1..0 temp mode 0=RX/1=TX)"
+      }
+    ],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x22c62",
+          "hex": "5a040496"
+        },
+        {
+          "offset": "0x267a4",
+          "hex": "5a040452"
+        },
+        {
+          "offset": "0x267c4",
+          "hex": "5a04047e"
+        },
+        {
+          "offset": "0x40010",
+          "hex": "0004032a"
+        },
+        {
+          "offset": "0x40090",
+          "hex": "00040348"
+        },
+        {
+          "offset": "0x40110",
+          "hex": "0004037c"
+        },
+        {
+          "offset": "0x402e0",
+          "hex": "6828471401006d237a6300ffffff6830168047ec18885470f80154706a2800ff8f4e737846066a2800ff8d80e80354707a02000404fc5c00ffc6470a5e02eebe4604f8015470188854706a3800ff8f4e72605c00ffda470c6a3800ff8f4e7060f8015470188854706a3000ff8f4e736047266a3800ff8f4e72605c00ffb247146a3800ff8f4e727001206df45e00d23c01206d76f8015470188854706a3000ff8f4e7360587000c66a3800ff8f4e72605c00ff7c587000b201206df45e003a526a3000ff20727370586000466a2800ff8d80e803a8014704f881400218886aa800ff8f4e5e00d23c6a3000ff20727370470e5e01e83a6a3800ff200f7000406618886aa800ff8f4e6a3800ff200f700040545c00ff06a8014704f901400218996a2800ff8d80e8031c984704c980400218996aa900ff8f4e5e0040245e00bcdcf8036aa800ff2427f82b5e00bb365e003b7e6a3800ff203070005e01e83a6a3800ff200f700001206d76f8015470188854706a3000ff20cc737047166df05c00fe9a730847066d705a0267fc6d705a0267d86a3800ff8f4e72705a0267fc6a3000ff20cc737047ea6df05c00fe6e46dc6d705a0267fc6a3000ff20cc73704750017d8243017d824c017d8241017d8252017d82206df05c00fe42a8014712a802471c017d8252017d8258017d8220401a017d8254017d8258017d8220400c017d8254017d8252017d82586d705a022cf86a3800ff8f4e72705a022c6c80ff2011ffff23fcf8ff201802ff201980ff203404fffba482ff204590ff203280ff202402ff202b40ff201a89ff2023f0ff203108ff203380ff203080ff202620ff205400000000"
+        },
+        {
+          "offset": "0x405f8",
+          "hex": "43585431"
+        },
+        {
+          "offset": "0x405fc",
+          "hex": "5a0402fc"
+        }
+      ]
+    }
+  }
+}

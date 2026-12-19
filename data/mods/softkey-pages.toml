@@ -61,7 +61,7 @@ text = "Check the label first. With grid tools installed, MODS opens the grid. Q
 
 [[guide.use]]
 keys = "Tap [CLAR] alone"
-text = "On the operating screen, keeps stock Clarifier (RIT/XIT) behavior."
+text = "On the operating screen, toggles Clarifier (with Clarifier XIT Toggle installed, hold [CLAR] ~1 s for temporary XIT or RX ↔ TX toggle)."
 
 [[guide.setup]]
 keys = "Menu browse → tap, wait, confirm"
@@ -77,4 +77,4 @@ text = "With a grid tool installed, highlight it without pushing MULTI. PWR, QTU
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "With Menu Favorites 1.10, MODEKEYS (SSBA..FMC) and PAGES (P2A..P2C) configure all 15 slots with F-LIST, Menu, or MODS shortcuts without switching mode or page. Binding a tool does not run it."
+text = "With Menu Favorites 1.11, MODEKEYS (SSBA..FMC) and PAGES (P2A..P2C) configure all 15 slots with F-LIST, Menu, or MODS shortcuts without switching mode or page. Binding a tool does not run it."

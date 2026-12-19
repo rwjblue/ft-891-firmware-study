@@ -50,6 +50,7 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "band-filters",
     "build-version",
     "cat-atas-tune",
+    "clar-xit",
     "data-wide-default",
     "display-bus",
     "dual-tx-meter",
@@ -65,12 +66,15 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "s-meter-hold",
     "scratch-bus",
     "shift-multi",
+    "smart-quick-dial",
     "softkey-pages",
     "swr-hold",
     "swr-meter",
     "swr-replay",
     "swr-sweep",
     "tx-bus",
+    "us-60m-vfo",
+    "vfo-dial-steps",
     "voice-memory-repeat",
 )
 

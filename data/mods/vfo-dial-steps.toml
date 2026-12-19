@@ -1,0 +1,63 @@
+# Operator manual & LCD preview specification for VFO Dial Steps (vfo-dial-steps).
+
+[preview]
+caption = "Extends Menu 14-02 (SSB), 14-03 (AM), and 14-05 (CW/RTTY/DATA) with 50Hz, 100Hz, and 10Hz/1kHz options — giving grid-snapped 500 Hz or 1 kHz tuning with [FAST] while capping Clarifier at <= 10 Hz."
+
+[preview.stock]
+
+[[preview.stock.menuRows]]
+num = "14-02"
+label = "SSB DIAL"
+val = "10Hz"
+selected = true
+
+[[preview.stock.menuRows]]
+num = "14-02"
+label = "FAST MAX"
+val = "100Hz"
+
+[preview.patched]
+
+[[preview.patched.menuRows]]
+num = "14-02"
+label = "SSB DIAL"
+val = "10Hz/1kHz"
+selected = true
+accent = "cyan"
+
+[[preview.patched.menuRows]]
+num = "14-02"
+label = "FAST MAX"
+val = "1kHz GRID"
+accent = "cyan"
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Menu 14-02 / 14-03 / 14-05 · 0 B extra FRAM"
+group = "Tuning & Filters"
+tips = [
+  "Stock defaults (14-02 = 10Hz, 14-03 = 10Hz, 14-05 = 5Hz) stay unchanged until you pick one of the new options, and rolling back to stock firmware leaves every menu on a valid in-range setting.",
+  "Clarifier (RIT/XIT) tuning on MULTI stays capped at <= 10 Hz even when 14-02 or 14-05 is set to 50Hz, 100Hz, or 10Hz/1kHz.",
+  "All extended bits live inside the stock 200-byte menu block, so power cycles, factory resets, and Operating Profiles save and recall them automatically.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "FAST: 500 Hz / 1 kHz"
+caption = "Pick 50Hz, 100Hz, or 10Hz/1kHz in Menu 14-02, 14-03, or 14-05, then tap [FAST] to jump on 500 Hz or 1 kHz grid boundaries."
+controls = [
+  { id = "fast", action = "tap", label = "1. FAST" },
+  { id = "vfo", action = "turn", label = "2. TUNE" },
+]
+
+[[guide.use]]
+keys = "Main VFO + [FAST]"
+text = "50Hz steps 50 Hz normal / 500 Hz grid-snapped with [FAST]; 100Hz steps 100 Hz / 1 kHz grid-snapped; 10Hz/1kHz keeps fine 10 Hz normal tuning and jumps 1 kHz grid-snapped with [FAST]."
+
+[[guide.use]]
+keys = "CAT EX1402 / EX1403 / EX1405"
+text = "EX1402 and EX1405 accept 0–5 (2Hz, 5Hz, 10Hz, 50Hz, 100Hz, 10Hz/1kHz). EX1403 preserves stock CAT numbering (0=10Hz, 1=100Hz, 2=50Hz, 3=10Hz/1kHz) while front-panel scroll stays ascending."
+
+[[guide.setup]]
+keys = "Menu 14-02, 14-03, or 14-05"
+text = "Hold [F] (~2 s) to open Menu, scroll to 14-02 (SSB), 14-03 (AM), or 14-05 (CW/RTTY/DATA), pick your step size, push MULTI to save, and tap [F] to exit. Press [CLAR] while editing to reset to default."

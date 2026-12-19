@@ -733,7 +733,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 25);
+  assert.equal(localPatches.length, 29);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -785,7 +785,7 @@ async function testCatalogAndBundledPatches() {
   for (const preset of DISTRIBUTION_PRESETS) assert.ok(!preset.patchIds.includes("waitdefer"));
   const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
   assert.ok(proven.patchIds.every((id) => PATCH_CATALOG.find((p) => p.id === id).status === "bench"));
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 14);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 17);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "bench");
   assert.equal(band.statusLabel, "Radio tested");
@@ -1606,13 +1606,17 @@ function testBuildVersionSpecAndDecoder() {
     "cat-atas-tune": 22,
     "voice-memory-repeat": 23,
     "dynamic-power": 24,
+    "us-60m-vfo": 25,
+    "smart-quick-dial": 26,
+    "vfo-dial-steps": 27,
+    "clar-xit": 28,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
   for (const item of buildMods) {
     assert.ok(
-      Number.isInteger(item.bitIndex) && item.bitIndex >= 0 && item.bitIndex <= V1_MAX_BIT_INDEX,
-      `${item.id} must declare integer bitIndex in 0..${V1_MAX_BIT_INDEX} (see docs/build-version-spec.md)`
+      Number.isSafeInteger(item.bitIndex) && item.bitIndex >= 0,
+      `${item.id} must declare non-negative integer bitIndex (see docs/build-version-spec.md)`
     );
     assert.ok(!seenBits.has(item.bitIndex), `duplicate bitIndex ${item.bitIndex} on ${item.id}`);
     seenBits.add(item.bitIndex);
@@ -1797,15 +1801,16 @@ function testBuildCodeCapacity() {
   }
   assert.equal(preview(["voltmeter"], true).buildInfo.version, 2);
   assert.equal(preview([]).code, "V01-10");
-  for (const code of ["0CB-400000", "0CB-400001"]) { // unknown v1 bit 27, alone or with Voltmeter
-    const { queryError, selectedIds, decodedFromUrl } = parseFlashPageQuery("?code=" + code);
-    assert.deepEqual(decodedFromUrl.unknownBits, [27]);
-    const invalid = flashBuildPreview({ date, modIds: [...selectedIds], queryError });
+  for (const code of ["0CB-400000", "0CB-400001"]) { // bit 27 is now vfo-dial-steps; verify unknown-bit blocking against a catalog without bit 27
+    const without27 = PATCH_CATALOG.filter(m => m.bitIndex !== 27);
+    assert.deepEqual(decodeBuildCode(code, { catalog: without27 }).unknownBits, [27]);
+    const invalid = flashBuildPreview({ date, modIds: [], queryError: "Unrecognized mod bit 27 in build code." });
     assert.match(invalid.error, /unrecognized mod bit/i);
     assert.equal(invalid.code, "");
     assert.equal(invalid.buildInfo, null);
     assert.ok(resolveBackupExports({ buildCodeError: invalid.error }).copyDisabled);
   }
+  assert.deepEqual(decodeBuildCode("0CB-400000").modIds, ["vfo-dial-steps"]);
 }
 
 async function testRetiredSWRPlot() {
@@ -2350,9 +2355,14 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   for (const [id, version] of Object.entries({
     "cat-atas-tune": "0.1.0", "dynamic-power": "0.1.0", "voice-memory-repeat": "0.1.0",
-    "menu-favorites": "1.10.0", "softkey-pages": "2.1.0", "shift-multi": "0.5.0",
-    "mode-select": "0.2.0", "swr-hold": "0.1.1", "swr-sweep": "0.4.1", profiles: "0.3.1",
+    "menu-favorites": "1.11.1", "softkey-pages": "2.1.1", "shift-multi": "0.6.2",
+    "mode-select": "0.2.1", "swr-hold": "0.1.2", "swr-sweep": "0.4.2", profiles: "0.3.2",
+    "dynamic-power": "0.2.1", "smart-quick-dial": "0.1.0", "vfo-dial-steps": "0.1.0",
+    "clar-xit": "0.1.0", "us-60m-vfo": "0.1.0", "voice-memory-repeat": "0.1.1",
   })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
+  assert.equal(patchEvidence("dynamic-power", "0.1").status, "cpu");
+  assert.equal(patchEvidence("menu-favorites", "1.10").status, "cpu");
+  assert.equal(patchEvidence("shift-multi", "0.5").status, "cpu");
   assert.equal(patchEvidence("softkey-pages", "2.0").status, "cpu");
   assert.equal(patchEvidence("softkey-pages", "1.0").status, "bench");
   assert.equal(patchEvidence("softkey-pages", "1.3").status, "cpu");
@@ -2380,7 +2390,7 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence("key-bus", "1.0.0").status, "bench");
   assert.equal(patchEvidence("key-bus", "1.0.3").status, "bench");
   assert.equal(patchEvidence("key-bus", "1.1.0").status, "cpu");
-  assert.ok(cpuGroup.items.some((m) => m.id === "key-bus" && m.version === "1.1.0"));
+  assert.ok(cpuGroup.items.some((m) => m.id === "key-bus" && m.version === "1.1.1"));
   assert.equal(patchEvidence("key-bus", "1.2.0").status, "untested");
   assert.equal(patchEvidence("key-bus", "2.0.0").status, "untested");
 
@@ -2608,10 +2618,11 @@ async function testFlashUiGateAndHelpers() {
   const badPreset = parseFlashPageQuery("?preset=unknown_preset");
   assert.ok(badPreset.queryError.length > 0);
 
-  // Unknown catalog bit (bit 25 -> 0CB-100000) must surface queryError instead of silently falling back to stock
-  const unknownBitQuery = parseFlashPageQuery("?code=0CB-100000");
-  assert.ok(unknownBitQuery.queryError.length > 0);
-  assert.match(unknownBitQuery.queryError, /unrecognized mod bit/i);
+  // Bit 25 (0CB-100000) is now us-60m-vfo; reserved v1 bit 29 (0CB-G00000) must surface queryError instead of falling back to stock
+  assert.deepEqual([...parseFlashPageQuery("?code=0CB-100000").selectedIds], ["us-60m-vfo"]);
+  const unsupportedBitQuery = parseFlashPageQuery("?code=0CB-G00000");
+  assert.ok(unsupportedBitQuery.queryError.length > 0);
+  assert.match(unsupportedBitQuery.queryError, /unsupported build-code format/i);
 
   // Immutable activeOp prevents live UI checkbox/target changes from mutating busy label,
   // and unresolved uncertain write blocks BOTH dryRun and live writes.
@@ -3234,18 +3245,23 @@ async function testFlashUiGateAndHelpers() {
 }
 
 async function testBuildVersionDynamicEmbedding() {
-  // 1. Long 14-mod stack truncates VS; cleanly within 127 B and round-trips losslessly via parseVsReply
+  // 1. Long v1-representable stack truncates VS; cleanly within 127 B and round-trips losslessly via parseVsReply
   const recPreset = DISTRIBUTION_PRESETS.find((p) => p.id === "recommended");
+  assert.throws(
+    () => encodeBuildCode({ date: "2026-12-11", modIds: recPreset.patchIds }),
+    /Clarifier XIT Toggle/
+  );
+  const v1LongIds = recPreset.patchIds.filter((id) => PATCH_CATALOG.find((p) => p.id === id).bitIndex <= V1_MAX_BIT_INDEX);
   const recEnc = encodeBuildCode({
     date: "2026-12-11",
-    modIds: recPreset.patchIds,
+    modIds: v1LongIds,
     commit: "a7f2b3c",
   });
   const truncVs = formatVsReply({
     date: "2026-12-11",
     commit: "a7f2b3c",
     code: recEnc.code,
-    modIds: recPreset.patchIds,
+    modIds: v1LongIds,
     custom: false,
     maxLen: BUILD_VERSION_SLOTS.catVs.maxTextLen,
   });
@@ -3255,20 +3271,20 @@ async function testBuildVersionDynamicEmbedding() {
   assert.equal(parsedRec.supported, true);
   assert.equal(parsedRec.date, "2026-12-11");
   assert.equal(parsedRec.code, recEnc.code);
-  assert.deepEqual(parsedRec.modIds.slice().sort(), recPreset.patchIds.slice().sort());
+  assert.deepEqual(parsedRec.modIds.slice().sort(), v1LongIds.slice().sort());
   assert.equal(parsedRec.custom, false);
 
   // Truncated custom stack preserves custom=true
   const customEnc = encodeBuildCode({
     date: "2026-12-11",
-    modIds: recPreset.patchIds,
+    modIds: v1LongIds,
     custom: true,
   });
   const truncCustomVs = formatVsReply({
     date: "2026-12-11",
     commit: "1234567",
     code: customEnc.code,
-    modIds: recPreset.patchIds,
+    modIds: v1LongIds,
     custom: true,
     maxLen: 127,
   });
@@ -3276,7 +3292,7 @@ async function testBuildVersionDynamicEmbedding() {
   assert.ok(truncCustomVs.endsWith(",...,custom;"));
   const parsedCustom = parseVsReply(truncCustomVs);
   assert.equal(parsedCustom.custom, true);
-  assert.deepEqual(parsedCustom.modIds.slice().sort(), recPreset.patchIds.slice().sort());
+  assert.deepEqual(parsedCustom.modIds.slice().sort(), v1LongIds.slice().sort());
 
   // Only stand in for the unavailable stock input. The template, populated
   // outputs and bundle entries all go through real SHA-256.
@@ -3952,9 +3968,10 @@ async function testZipWriterAndBundle() {
 
 function testModsRecommendation() {
   const expected = [
-    "voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
+    "voltmeter", "bandupdown", "key-bus", "menu-favorites",
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
-    "data-wide-default", "quick-tune", "mode-select", "dynamic-power",
+    "data-wide-default", "quick-tune", "mode-select", "voice-memory-repeat",
+    "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
   ];
   assert.deepEqual(RECOMMENDED_PATCH_IDS, expected);
   assert.deepEqual(MODS_RECOMMENDED_IDS, RECOMMENDED_PATCH_IDS);
@@ -4153,7 +4170,8 @@ function testModsPackBuilderAndPreviews() {
   assert.equal(q3.selectedIds.size, 0);
 
   // Direct Operator Manual, PDF, and build-code deep links on mods.html
-  const radioIds = canonicalOrderPatchIds(MODS_RECOMMENDED_IDS, { includeNonSimulatable: true });
+  const radioIds = canonicalOrderPatchIds(MODS_RECOMMENDED_IDS, { includeNonSimulatable: true })
+    .filter((id) => PATCH_CATALOG.find((p) => p.id === id).bitIndex <= V1_MAX_BIT_INDEX);
   const recCode = encodeBuildCode({
     date: "2026-12-13",
     modIds: radioIds,

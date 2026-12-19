@@ -206,10 +206,15 @@ function verifyBootedPreset(w, mem, preset, info, main) {
   assert.equal(panelRam(0xff2962) & 1, 0, `${preset.id}: MULTI push did not dismiss live overlay`);
   checkCat("EX1601;", "EX1601047;");
 
-  // 6. Upstream quickdial_fine + bandupdown coexistence check.
-  // Fine quick-dial expands Menu 14-01 from 0..2 (stock) to 0..5 (1/5/10/50/100/500 kHz).
-  assert.equal(catQuery(w, 0, "EX14015;"), "", `${preset.id}: EX14015; rejected (quickdial_fine inactive?)`);
+  // 6. Quick-dial (Smart Quick Dial on Recommended, legacy quickdial_fine on recommended-modekeys) + VFO Dial Steps + bandupdown coexistence check.
+  assert.equal(catQuery(w, 0, "EX14015;"), "", `${preset.id}: EX14015; rejected (quick-dial mod inactive?)`);
   checkCat("EX1401;", "EX14015;");
+  if (preset.id === "recommended") {
+    assert.equal(catQuery(w, 0, "EX14016;"), "", `${preset.id}: EX14016; (AUTO) rejected (smart-quick-dial inactive?)`);
+    checkCat("EX1401;", "EX14016;");
+    assert.equal(catQuery(w, 0, "EX14025;"), "", `${preset.id}: EX14025; (10Hz/1kHz) rejected (vfo-dial-steps inactive?)`);
+    checkCat("EX1402;", "EX14025;");
+  }
   w.wasm_set_key(0, KEY_IDS.BAND, 1);
   step(100);
   w.wasm_set_key(0, KEY_IDS.BAND, 0);

@@ -17,9 +17,9 @@ topLeft = "USB  [F]+MULTI"
 topRight = "16-01"
 topRightAccent = "cyan"
 freq = "14.230.00"
-banner = "HF SSB PWR"
+banner = "AUTO:HF SSB"
 bannerAccent = "cyan"
-subLine = "49"
+subLine = "49W"
 subAccent = "cyan"
 softKeys = ["TNR", "SFT", "DNR"]
 
@@ -29,6 +29,7 @@ modeBadge = "Customizable · [F] + turn MULTI"
 group = "Controls & Shortcuts"
 tips = [
   "Plain MULTI rotation, push, and long-hold remain 100% stock.",
+  "Releasing [F] immediately dismisses Shift MULTI’s own value box, DSP bar, or Meter/AGC popup and hands MULTI back to the radio.",
   "Automatically defers to stock behavior while transmitting.",
 ]
 
@@ -44,7 +45,7 @@ controls = [
 
 [[guide.use]]
 keys = "Hold [F] + turn MULTI"
-text = "Check the MLT: preview label (defaults to Dynamic TX Power, showing the active TX band/mode such as MLT:HF SSB PWR or MLT:50M PWR), then turn MULTI while holding [F]. Each click saves immediately."
+text = "Check the MLT: preview label (defaults to Dynamic TX Power, showing MLT:HF SSB PWR or MLT:50M PWR while holding [F], and AUTO:HF SSB through AUTO:50M OTHER with W suffix when turning), then turn MULTI while holding [F]. Each click saves immediately and releasing [F] dismisses the popup cleanly."
 
 [[guide.use]]
 keys = "Plain MULTI"
@@ -64,4 +65,4 @@ text = "Saves the highlighted item to [F] + turn MULTI and returns to the operat
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "With Menu Favorites 1.10, MULTI offers SHIFT on any key layout (including TOOL:PWR). Changing the binding does not adjust the setting."
+text = "With Menu Favorites 1.11, MULTI offers SHIFT on any key layout (including TOOL:PWR). Changing the binding does not adjust the setting."

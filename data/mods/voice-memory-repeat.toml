@@ -26,7 +26,7 @@ softKeyAccent = "cyan"
 
 [guide]
 mode = "setup-and-use"
-modeBadge = "Optional · Transmits · Simulator tested"
+modeBadge = "Long-hold CH1–CH5 · Transmits · Simulator tested"
 group = "Controls & Shortcuts"
 tips = [
   "Check the frequency first and remain at the controls. Requires physical dummy-load bench qualification before on-air use.",

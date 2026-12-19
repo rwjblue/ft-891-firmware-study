@@ -1,0 +1,125 @@
+{
+  "id": "vfo-dial-steps",
+  "name": "FT-891 VFO Dial Steps",
+  "version": "0.1.0",
+  "note": "Extends Menu 14-02 (SSB), 14-03 (AM), and 14-05 (CW/RTTY/DATA) with 50 Hz, 100 Hz, and 10Hz/1kHz tuning steps (500 Hz / 1 kHz grid-snapped with [FAST]), caps Clarifier (RIT/XIT) at <= 10 Hz, preserves stock-compatible CAT EX1403 indices, and stores all extended bits inside the stock 200-byte menu block (0 B extra RAM, 0 B extra FRAM) for atomic persistence across power cycles, factory resets, Operating Profiles, and stock rollback. Standalone MAIN 01-10 mod. Simulator tested only.",
+  "testing": {
+    "status": "cpu",
+    "note": "Simulator-verified in dual-MCU RadioSim (menu scroll/labels/reset, normal & FAST grid-snapped VFO tuning, Clarifier cap, CAT EX1402/1403/1405, power-cycle persistence, factory reset, Operating Profiles save/recall, and stacking with quickdial_fine + UPSTREAM_RECOMMENDED)."
+  },
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x1000e",
+          "hex": "0004f928"
+        },
+        {
+          "offset": "0x10012",
+          "hex": "0004f948"
+        },
+        {
+          "offset": "0x1001a",
+          "hex": "0004f968"
+        },
+        {
+          "offset": "0x10bf8",
+          "hex": "0004f938"
+        },
+        {
+          "offset": "0x10bfc",
+          "hex": "0004f958"
+        },
+        {
+          "offset": "0x10c04",
+          "hex": "0004f978"
+        },
+        {
+          "offset": "0x1174e",
+          "hex": "0004f98a"
+        },
+        {
+          "offset": "0x11752",
+          "hex": "0004f994"
+        },
+        {
+          "offset": "0x1175a",
+          "hex": "0004f99e"
+        },
+        {
+          "offset": "0x121a2",
+          "hex": "0004f9ae"
+        },
+        {
+          "offset": "0x121a6",
+          "hex": "0004f9b4"
+        },
+        {
+          "offset": "0x121ae",
+          "hex": "0004f9ba"
+        },
+        {
+          "offset": "0x12bb4",
+          "hex": "0004f9c0"
+        },
+        {
+          "offset": "0x12bb8",
+          "hex": "0004f9c8"
+        },
+        {
+          "offset": "0x12bc0",
+          "hex": "0004f9d2"
+        },
+        {
+          "offset": "0x15c54",
+          "hex": "0004f9ec"
+        },
+        {
+          "offset": "0x15c58",
+          "hex": "0004fa02"
+        },
+        {
+          "offset": "0x15c60",
+          "hex": "0004fa1c"
+        },
+        {
+          "offset": "0x171ec",
+          "hex": "0004fa32"
+        },
+        {
+          "offset": "0x171f0",
+          "hex": "0004fa3a"
+        },
+        {
+          "offset": "0x171f8",
+          "hex": "0004fa46"
+        },
+        {
+          "offset": "0x27404",
+          "hex": "5e04f902"
+        },
+        {
+          "offset": "0x2765e",
+          "hex": "5a04f8e2"
+        },
+        {
+          "offset": "0x27686",
+          "hex": "5a04f8f8"
+        },
+        {
+          "offset": "0x4f800",
+          "hex": "6a2800ff8dab0c80114811481148e803a8034502f80273104702880354706a2000ff8dabe03da803450488fdc00210481048104814806aa000ff8dab54706a2000ff8dab188873304702c80273004702c80154706a2000ff8dabe0f673184702c00873084702c0016aa000ff8dab54706a2800ff8dab11481148e803a8034502f8026a3000ff8dac7370470288035470a803450c88fd6a3800ff8dac707040086a3800ff8dac7270104810486a2000ff8dabe0cf14806aa000ff8dab54701008175017707a010004fa5c6a3000ff8cd2737047067a010004fa680a816911177154705e003e2246085c00ff145800ffce5c00ff7c5800ffc65c00ff4288025800ffbc5e003e2246065c00fef440045c00ff5ea800470aa801470a7901000a54700f2154700f5154705c00fed4a805584000560a085800fee65c00fec4a800587000461a085800fed65c00fef2a803584000360a085800fefc5c00fee2a800587000261a085800feec5c00ff04a805584000160a085800ff185c00fef4a800587000061a085800ff0854705c00fe72a802580000105c00fea6a800580000065c00fecea801470406fe547004015470f8025800fe6a18885800fe9af8015800fed05c00fe3c5800000e5c00fe728802580000045c00fe9afa0f50a017707a010004fa740a81f00f0fb25a02a7d66a2800ff81ce88d0a8065840ffac5c00fe205800ffa86a2800ff81ce88d0a8045840ff965c00003a5c00fe3c5800ff8e6a2800ff81ce88d0a8065840ff7c5c00fe625800ff785c00fdca5a0173225c00fe005c00000c5a0173225c00fe265a017322a8014704a8024602d8035470000000020005000a00320064000a00640064006401f403e803e832487a20202020202020202020202035487a2020202020202020202020203130487a20202020202020202020203530487a2020202020202020202020313030487a202020202020202020203130487a2f316b487a2020202020200000"
+        }
+      ]
+    }
+  }
+}
