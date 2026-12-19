@@ -21,8 +21,8 @@ const commit = (cwd: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd
 
 const patches = [
   "atas-tune", "badge-bus", "band-filters", "build-version", "cat-atas-tune", "clar-xit", "data-wide-default", "display-bus", "dual-tx-meter", "dynamic-power", "function-pages",
-  "key-bus", "lifecycle-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scratch-bus", "shift-multi", "smart-quick-dial", "softkey-pages",
-  "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "tx-bus", "us-60m-vfo", "vfo-dial-steps", "voice-memory-repeat",
+  "key-bus", "lifecycle-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scope-auto-level", "scratch-bus", "shift-multi", "smart-quick-dial", "softkey-pages",
+  "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "swr-tone", "tx-bus", "us-60m-vfo", "vfo-dial-steps", "voice-memory-repeat",
 ];
 
 function checkModules(root: string) {
@@ -269,7 +269,7 @@ function checkIndex(root: string, notes?: string) {
 function testOutput(root: string, notes?: string) {
   test(`${root}: ten routes and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
-    assert.equal(manifest.size, notes === undefined ? 100 : 104);
+    assert.equal(manifest.size, notes === undefined ? 102 : 106);
     const wasm = readFileSync(join(root, "ft891sim.wasm"));
     assert(wasm.length > 4096);
     assert.deepEqual(wasm.subarray(0, 4), Buffer.from("\0asm"));

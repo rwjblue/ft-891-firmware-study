@@ -26,7 +26,7 @@ export const KEY_IDS = Object.freeze({
 });
 
 export const ONE_SHOT_F_TARGETS = Object.freeze(
-  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR, KEY_IDS.VM])
+  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR, KEY_IDS.VM, KEY_IDS.AM])
 );
 
 export const ONE_SHOT_FAST_TARGETS = Object.freeze(new Set([KEY_IDS.BAND]));
@@ -52,6 +52,7 @@ export function shiftHint(ids) {
   if (hasPatch(ids, "menu-favorites")) bindings.push("A/B/C for favorites");
   if (hasPatch(ids, "softkey-pages")) bindings.push("CLAR for pages");
   if (hasPatch(ids, "atas-tune")) bindings.push("V/M for ATAS");
+  if (hasPatch(ids, "swr-tone")) bindings.push("A→M for SWR Tone");
   if (hasPatch(ids, "shift-multi")) bindings.push("turn MULTI for the assigned setting");
   return bindings.length ? "Shift: " + bindings.join(" · ") + "." : "No Shift shortcuts in this selection.";
 }
@@ -74,12 +75,14 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasAtasTune = hasPatch(selectedPatchIds, "atas-tune");
   const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
   const hasPicker = hasPatch(selectedPatchIds, "mode-select");
-  const pickerHelp = "Choose SSB for LSB / AUTO / USB. Turn either knob, then click MULTI or wait. AUTO starts selected. Saves per band and VFO and restores Menu 11-07 to AUTO.";
+  const pickerHelp = "Choose SSB for LSB / AUTO / USB. Turn either knob (VFO dial moves 4× faster), then click MULTI or press BAND to choose (F or PTT cancels). Lists stay open until you choose. AUTO starts selected. Saves per band and VFO and restores Menu 11-07 to AUTO.";
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
   const hasSmartQuickDial = hasPatch(selectedPatchIds, "smart-quick-dial");
   const hasQuickDial = hasPatch(selectedPatchIds, "quickdial_fine");
   const hasVfoSteps = hasPatch(selectedPatchIds, "vfo-dial-steps");
   const hasClarXit = hasPatch(selectedPatchIds, "clar-xit");
+  const hasScopeAutoLevel = hasPatch(selectedPatchIds, "scope-auto-level");
+  const hasSwrTone = hasPatch(selectedPatchIds, "swr-tone");
   const hasVoiceRepeat = hasPatch(selectedPatchIds, "voice-memory-repeat");
   const hasUs60m = hasPatch(selectedPatchIds, "us-60m-vfo");
   const hasWaitDefer = hasPatch(selectedPatchIds, "waitdefer");
@@ -148,6 +151,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         if (txTools.length) parts.push(`Hold [${letter}] on ${txTools.join(" or ")} to bind the tool instead. A fresh press on RX can transmit.`);
       }
       if (hasVoiceRepeat) parts.push("With CH1–CH5 bound on USB/LSB simplex (F-LIST PB on, Menu 04-04 set), long-hold (~1 s) to repeat voice CQ up to 5 times; tap stays one-shot.");
+      if (controlId === "c" && hasScopeAutoLevel) parts.push("On Band Scope, tap [C] to cycle LV1 → LV2 → LV3 → AUT (inverted auto noise-floor tracking and contrast scaling; defaults ON).");
       if (hasModeKeys) parts.push("Per-Mode Soft Keys keeps separate sets for SSB, CW, DATA, and FM/AM.");
       return {
         id: controlId,
@@ -325,12 +329,16 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keyId: KEY_IDS.AM,
         label: "A→M",
         keycap: "",
-        sublabel: "",
-        shiftSublabel: "",
+        sublabel: hasSwrTone ? "[F]=SWR TONE" : "",
+        shiftSublabel: hasSwrTone ? "TONE" : "",
         stock: "Stores VFO-A into the selected Memory channel (hold to save).",
-        patched: "Same as Stock VFO-to-Memory store.",
-        gesture: "Click or hold A→M.",
-        modEnhanced: false,
+        patched: hasSwrTone
+          ? "Plain tap/hold stays stock VFO-to-Memory store · Hold [F] + tap [A→M] on normal RX to toggle SWR Audio Tone ON/OFF (default OFF, persisted in FRAM; falling 480–1040 Hz cue during Quick Tune and SWR Sweep at Menu 05-04 beep level)."
+          : "Same as Stock VFO-to-Memory store.",
+        gesture: hasSwrTone
+          ? "Click or hold A→M for Memory store · Hold [F] + tap A→M on RX to toggle SWR Audio Tone."
+          : "Click or hold A→M.",
+        modEnhanced: hasSwrTone,
       };
 
     case "power":
@@ -374,7 +382,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         stock: "Convenience shortcut: holds [BAND/MODE] for 1.2s to open the Mode picker (SSB/CW/RTTY/DATA/AM/FM).",
         patched: (hasPicker ? pickerHelp : "Holds [BAND/MODE] for 1.2s to open the Mode picker.") +
           (hasSoftPages ? " Hybrid Soft Keys switches Page 1 [A]/[B]/[C] labels for the new mode." : hasModeKeys ? " Per-Mode Soft Keys swaps your [A]/[B]/[C] labels for the new mode." : ""),
-        gesture: hasPicker ? "Click Mode, then use the VFO dial or MULTI. Click MULTI or wait to accept." : "Click Mode, then turn the main dial to select a mode.",
+        gesture: hasPicker ? "Click Mode, then use the VFO dial or MULTI. Click MULTI or press BAND to choose (F or PTT cancels)." : "Click Mode, then turn the main dial to select a mode.",
         modEnhanced: hasPicker || hasModeKeys || hasSoftPages,
       };
 
@@ -412,7 +420,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         stock: "Tunes operating frequency (Quick Dial uses coarse 50/100/500 kHz steps).",
         patched: (() => {
           const notes = [];
-          if (hasPicker) notes.push("Turn to choose a mode, sideband or band in an open picker. Click MULTI or wait to accept.");
+          if (hasPicker) notes.push("Turn to choose a mode, sideband or band in an open picker (4× faster than stock). Click MULTI or press BAND to choose (F or PTT cancels).");
           if (hasSmartQuickDial) notes.push("Smart Quick Dial adds mode-aware AUTO (500 Hz CW/DATA, 1 kHz SSB) plus 1/5/10 kHz steps in Menu 14-01 and keeps VFO-A Quick Dial sticky while you fine-tune with the Main VFO.");
           else if (hasQuickDial) notes.push("Fine Quick Dial adds 1 / 5 / 10 kHz steps in Menu 14-01.");
           if (hasVfoSteps) notes.push("VFO Dial Steps adds 50Hz, 100Hz, and 10Hz/1kHz options in Menu 14-02/14-03/14-05 (500 Hz / 1 kHz grid-snapped with [FAST]).");

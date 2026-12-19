@@ -1253,7 +1253,7 @@ function initModsPage() {
     if (sheet.modIds.includes("mode-select")) {
       quickSteps.push([
         "Choose USB or LSB in MODE SELECT",
-        "Hold BAND and choose SSB. Use the VFO dial or MULTI. From AUTO turn left for LSB or right for USB. Click MULTI or wait at each step. Saves per band and VFO and restores Menu 11-07 to AUTO.",
+        "Hold BAND and choose SSB. Turn the VFO dial (4× faster than stock) or MULTI. From AUTO turn left for LSB or right for USB, then click MULTI or press BAND (F or PTT cancels). Lists stay open until you choose; saves per band and VFO and restores Menu 11-07 to AUTO.",
       ]);
     }
     if (sheet.modIds.includes("menu-favorites")) {
@@ -1308,6 +1308,18 @@ function initModsPage() {
       quickSteps.push([
         "Repeat SSB voice CQ with CH1–CH5",
         "With CH1–CH5 bound to [A]/[B]/[C], F-LIST PB on, and Menu 04-04 set, tap for stock one-shot or long-hold (~1 s) on USB/LSB simplex to repeat up to 5 times; any key or knob cancels immediately.",
+      ]);
+    }
+    if (sheet.modIds.includes("scope-auto-level")) {
+      quickSteps.push([
+        "Auto-level LCD band scope ([C] → AUT)",
+        "Open the built-in Band Scope: AUT defaults ON (inverted [C]) to track each sweep’s noise floor automatically; tap [C] to compare LV1, LV2, LV3, and AUT instantly on a frozen trace.",
+      ]);
+    }
+    if (sheet.modIds.includes("swr-tone")) {
+      quickSteps.push([
+        "Optional SWR Audio Tone ([F] + [A→M])",
+        "Hold [F] + tap [A→M] on normal RX to toggle the falling-pitch SWR audio cue ON/OFF (default OFF; Menu 05-04 volume) for Quick Tune and SWR Sweep. Verify zero TX modulation leakage on a dummy load before on-air use.",
       ]);
     }
     if (quickSteps.length >= 2) {

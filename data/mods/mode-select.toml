@@ -22,7 +22,7 @@ tips = [
 ]
 
 [guide.panel]
-caption = "Hold BAND and release. Turn the VFO dial or MULTI, then click MULTI or wait. Use the same controls on both screens."
+caption = "Hold BAND and release. Turn the VFO dial or MULTI, then click MULTI or press BAND to choose (F or PTT cancels). Lists stay open until you choose."
 controls = [
   { id = "band", action = "hold", label = "1. HOLD" },
   { id = "vfo", action = "turn", label = "2. TURN" },
@@ -31,16 +31,16 @@ controls = [
 
 [[guide.use]]
 keys = "Hold [BAND] → MODE SELECT"
-text = "Release BAND. Turn the VFO dial or MULTI. Click MULTI or pause 0.5 s to choose. Only SSB opens a second screen."
+text = "Release BAND. Turn the VFO dial (4× faster than stock) or MULTI. Click MULTI or press BAND to choose; press F or PTT to cancel. Nothing times out. Only SSB opens a second screen."
 
 [[guide.use]]
 keys = "SSB → LSB / AUTO / USB"
-text = "Turn one step left for LSB, center for AUTO (standard sideband), or right for USB. Click MULTI or wait (1.5 s on entry, 0.5 s after turning). Remembers LSB/USB per band and VFO with Menu 11-07 on AUTO and clears any fixed 11-07 override."
+text = "Turn one step left for LSB, center for AUTO (standard sideband), or right for USB. Click MULTI or press BAND to confirm; press F or PTT to cancel. Remembers LSB/USB per band and VFO with Menu 11-07 on AUTO and clears any fixed 11-07 override."
 
 [[guide.use]]
 keys = "Already in SSB"
-text = "Hold BAND, release and click MULTI twice to restore AUTO. If you only open MODE SELECT and do nothing for three seconds, the saved sideband stays put."
+text = "Hold BAND, release and click MULTI twice to restore AUTO. Press F or PTT at any point to close without changing your saved sideband."
 
 [[guide.use]]
 keys = "BAND SELECT"
-text = "When the band picker is open, use either knob and click MULTI or wait. With Band Up/Down installed, tapping BAND still steps up instead."
+text = "When the band picker is open, turn either knob (VFO dial moves 4× faster than stock), then click MULTI or press BAND again to accept (F or PTT cancels). With Band Up/Down installed, tapping BAND still steps up instead."

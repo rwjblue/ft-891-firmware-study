@@ -610,3 +610,9 @@ revision and file hashes with the reviewed bundle. Open the public Mods dialog,
 simulator setup, Flash selection and decoder with representative links. Check
 both same-day and older builds. If any part is stale, diagnose it before closing
 the tracking issue. Link both PRs and report exactly what was verified.
+
+Once the deployed site is confirmed live, audit every patch PR and linked issue
+included in the distribution for community contributors (authors other than the
+maintainer) and post a short follow-up comment letting them know their change is
+now live on [ft891.n1rwj.com](https://ft891.n1rwj.com/) (linking to the mod card
+or Recommended build as appropriate).

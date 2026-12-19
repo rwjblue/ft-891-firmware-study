@@ -6,6 +6,7 @@
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages",
     "profiles", "data-wide-default", "quick-tune", "mode-select",
     "voice-memory-repeat", "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
+    "scope-auto-level", "swr-tone",
   ];
   const check = (ok, label) => { if (!ok) throw new Error(label); };
   const frame = document.createElement("iframe");
@@ -71,13 +72,13 @@
     check($("#pack-dock-count").textContent === "Recommended firmware", "Recommended dock title");
     check(!$("#pref-addon-sweep").checked, "Sweep is opt-in");
     $("#pref-addon-sweep").click();
-    selection([...recommendedVisible.slice(0, -5), "swr-sweep", ...recommendedVisible.slice(-5)]);
+    selection([...recommendedVisible.slice(0, -7), "swr-sweep", ...recommendedVisible.slice(-7)]);
     check($("#pack-dock-boards").textContent.includes("transmits automatically"), "Sweep warning");
     button.click();
     selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "voice-memory-repeat"]) {
+    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "voice-memory-repeat"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);

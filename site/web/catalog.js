@@ -12,13 +12,13 @@ import { patchEvidence } from "./patch_evidence.js";
 import { sha256Hex } from "./sha256.js";
 
 // Upstream 891flash community patch pin — synced one-way from rwjblue/ft-891-patches/data/891flash.toml.
-export const FLASH_891_PATCHES_REF = "e0cc5c8e1636eb0aa4453fdbc99e3900e5b0dc6e";
+export const FLASH_891_PATCHES_REF = "186b031141207b6768b08b8f4761dbeb433ef883";
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches`;
 export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_PATCHES_REF}`;
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "186b031141207b6768b08b8f4761dbeb433ef883";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/19eec783c3b88311911bfc604281a95c030e70bd";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/279f412c8f2f35ee329f5072da6a88c46f27c2a0";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -509,7 +509,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "mode-select",
     bitIndex: 19,
-    version: "0.2.1",
+    version: "0.3.0",
     addedDate: "2026-12-15",
     name: "Mode & Sideband Select",
     shortName: "Mode & Sideband Select",
@@ -523,14 +523,14 @@ export const PATCH_CATALOG = Object.freeze([
     requires: ["key-bus"],
     conflicts: [],
     footprint: "MAIN · One scratch byte · Saves per-band & VFO sideband in stock band memory",
-    summary: "Choose LSB, AUTO or USB in MODE SELECT per band and VFO. Turn either knob, then click MULTI or wait.",
-    stock: "MODE SELECT offers only SSB; picking a sideband requires Menu 11-07 (global across all bands).",
-    solution: "Selecting SSB opens a second picker centered on AUTO. LSB or USB saves directly to the current band and VFO while keeping Menu 11-07 on AUTO so other bands stay standard. Both knobs also work in BAND SELECT.",
-    gesture: "Hold BAND, choose SSB, then turn left for LSB or right for USB. Click MULTI or wait at each step.",
+    summary: "Choose LSB, AUTO or USB in MODE SELECT per band and VFO. Lists stay open until you click MULTI or press BAND.",
+    stock: "MODE SELECT offers only SSB and auto-accepts after 0.5 s; picking a sideband requires Menu 11-07 (global across all bands).",
+    solution: "Selecting SSB opens a second picker centered on AUTO. LSB or USB saves directly to the current band and VFO while keeping Menu 11-07 on AUTO. Lists stay open until you click MULTI or press BAND (F or PTT cancels), and the VFO dial steps 4× faster through BAND and MODE lists.",
+    gesture: "Hold BAND, choose SSB, then turn left for LSB or right for USB. Click MULTI or press BAND to choose; press F or PTT to cancel.",
     source: {
       type: "local",
       url: "./patches/mode-select.patch.json",
-      sha256: "131f0a869b3412632bedd7e183a733cf5ac617464cce2dd1b75c8ae678c2db9b",
+      sha256: "e881928d386c29a6c65a0cfc4d1d7b3b3d84ecac1e341dbaa782dabd43c7d57d",
     },
   },
   {
@@ -592,7 +592,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "swr-sweep",
     bitIndex: 18,
-    version: "0.4.2",
+    version: "0.4.3",
     addedDate: "2026-12-15",
     name: "SWR Sweep",
     shortName: "SWR Sweep",
@@ -614,7 +614,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/swr-sweep.patch.json",
-      sha256: "ff8696930f4c906ffe62650aa483c02786566fb534c6939b4484cc20f613529a",
+      sha256: "78a74fb0f37d876760455514ec8891e305a30e92a0327e2abb6a21b208b28b46",
     },
   },
   {
@@ -781,6 +781,61 @@ export const PATCH_CATALOG = Object.freeze([
       sha256: "6c547ea6d1bf8a3ce98e79b0b88cd7eaf75d4a0f7366086a65da135d0b65e6a1",
     },
   },
+  {
+    id: "scope-auto-level",
+    bitIndex: 29,
+    version: "0.1.0",
+    addedDate: "2026-12-19",
+    name: "Band Scope Auto Level",
+    shortName: "Band Scope Auto Level",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/scope-auto-level/README.md`,
+    boards: ["Main"],
+    category: "Display & Metering",
+    simulatable: true,
+    inRecommended: true,
+    requires: [],
+    conflicts: [],
+    footprint: "MAIN · 4 B RAM · 2 B FRAM · standalone",
+    summary: "Automatic noise-floor tracking and contrast scaling (AUT) as a 4th [C] softkey mode on the LCD band scope.",
+    stock: "The LCD band scope only offers three fixed manual levels (LV1, LV2, LV3), leaving weak signals buried in grass on noisy bands.",
+    solution: "Adds inverted AUT to the [C] softkey cycle (LV1 → LV2 → LV3 → AUT → LV1), non-destructively scaling outgoing scope frames across the full 25-pixel bar height while clamping quiet bands. Defaults ON, persists in FRAM, and keeps stock level flags within LV1–LV3 for clean rollback.",
+    gesture: "Open the Band Scope and tap [C] to cycle LV1 → LV2 → LV3 → AUT (instant A/B comparison on a frozen trace).",
+    source: {
+      type: "local",
+      url: "./patches/scope-auto-level.patch.json",
+      sha256: "3b1ad3526f4be1d168b7af1b6b52b37baf603084f76680ef812a7d288e6b1273",
+    },
+  },
+  {
+    id: "swr-tone",
+    bitIndex: 30,
+    version: "0.1.0",
+    addedDate: "2026-12-19",
+    name: "SWR Audio Tone (Quick Tune & Sweep)",
+    shortName: "SWR Audio Tone",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/swr-tone/README.md`,
+    boards: ["Main"],
+    category: "Display & Metering",
+    simulatable: true,
+    inRecommended: true,
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "MAIN · 8 B RAM · 2 B FRAM · default OFF",
+    summary: "Opt-in falling-pitch local SWR audio cue (480–1040 Hz) during Quick Tune and SWR Sweep for tuning by ear.",
+    stock: "Tuning a manual antenna tuner by SWR requires watching the LCD meter while adjusting controls.",
+    solution: "Hold [F] + tap [A→M] on RX to toggle ON/OFF (default OFF, saved in FRAM). Sounds 480 Hz at 1.0:1 up to 1040 Hz at 4.0:1+ at Menu 05-04 beep level even with MONI = OFF, and stops immediately on invalid readings, warnings, cancel, or preemption.",
+    gesture: "Hold [F] + tap [A→M] on RX to toggle SWR Tone ON/OFF; runs automatically during Quick Tune and SWR Sweep.",
+    hardwareWarning: "Simulator tested only (default OFF) — verify zero TX modulation leakage on a dummy load with a second receiver / SDR before enabling for on-air use.",
+    source: {
+      type: "local",
+      url: "./patches/swr-tone.patch.json",
+      sha256: "f0fdad9b8af6897a6ac1d4daa98e64a813152e889350834ad50843158819ceb5",
+    },
+  },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
 
 export const PATCH_BY_ID = Object.freeze(
@@ -895,6 +950,8 @@ export const RECOMMENDED_PATCH_IDS = Object.freeze([...expandInternalDependencie
   "smart-quick-dial",
   "vfo-dial-steps",
   "clar-xit",
+  "scope-auto-level",
+  "swr-tone",
 ])]);
 
 export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([...expandInternalDependencies([
@@ -931,7 +988,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     name: "FT-891 Open Firmware (Recommended)",
     shortLabel: "Recommended",
     badge: "Recommended",
-    description: "The complete everyday upgrade: live voltage, dual TX meters, per-band USB/LSB, dynamic TX power, per-mode + Page 2 soft keys, Smart Quick Dial, extended VFO dial steps, long-press XIT toggle, voice CQ repeat, per-band filters, profiles, 3 kHz DATA width, and 5 W Quick Tune.",
+    description: "The complete everyday upgrade: live voltage, dual TX meters, auto-level LCD band scope, opt-in SWR audio tone, per-band USB/LSB, dynamic TX power, per-mode + Page 2 soft keys, Smart Quick Dial, extended VFO dial steps, long-press XIT toggle, voice CQ repeat, per-band filters, profiles, 3 kHz DATA width, and 5 W Quick Tune.",
     patchIds: [...RECOMMENDED_PATCH_IDS],
   },
   {
@@ -1003,8 +1060,8 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "recommended",
     modId: "mode-select",
     gesture: "Hold [BAND] → SSB → LSB / AUTO / USB",
-    summary: "Pick LSB or USB per band and VFO without assigning a favorite. Use the VFO dial or MULTI for both steps. Click MULTI or wait to accept.",
-    howTo: "Hold BAND and release. Choose SSB. From AUTO, turn one step left for LSB or right for USB. Accepting saves the sideband for the current band and VFO and restores Menu 11-07 to AUTO so other bands stay standard. Already in SSB? Hold BAND, release and click MULTI twice for AUTO.",
+    summary: "Pick LSB or USB per band and VFO without assigning a favorite. Lists stay open until you click MULTI or press BAND (F or PTT cancels), and the VFO dial steps 4× faster.",
+    howTo: "Hold BAND and release. Choose SSB. From AUTO, turn one step left for LSB or right for USB, then click MULTI or press BAND (F or PTT cancels). Accepting saves the sideband for the current band and VFO and restores Menu 11-07 to AUTO so other bands stay standard. Already in SSB? Hold BAND, release and click MULTI twice for AUTO.",
     keywords: ["ssb", "usb", "lsb", "usb/lsb", "sideband", "switch", "bfo", "11-07", "mode", "dial", "band select", "multi", "auto"],
   },
   {
@@ -1111,6 +1168,28 @@ export const FEATURE_CATALOG = Object.freeze([
     summary: "Monitor battery voltage right in the top-right corner during receive and transmit so you spot LiFePO4 sag immediately.",
     howTo: "Always visible on screen (e.g. 13.4 V) with no setup required. Also adds the RM8; CAT voltage query.",
     keywords: ["voltage", "voltmeter", "battery", "lifepo4", "sag", "dc", "supply", "pota", "portable", "rm8"],
+  },
+  {
+    id: "scope-auto-level",
+    title: "Band Scope Auto Level (AUT)",
+    taskGroup: "Display & Metering",
+    tier: "recommended",
+    modId: "scope-auto-level",
+    gesture: "Band Scope → tap [C] (LV1 / LV2 / LV3 / AUT)",
+    summary: "Automatically tracks each band scope sweep’s noise floor and stretches real signals across the full 25-pixel LCD bar height while clamping quiet bands.",
+    howTo: "Defaults ON (inverted AUT on [C]) on a fresh flash. Open the built-in Band Scope and tap [C] to compare AUT against stock LV1, LV2, and LV3 instantly on a frozen trace.",
+    keywords: ["scope", "band scope", "spectrum", "auto level", "aut", "noise floor", "contrast", "lv1", "lv2", "lv3", "bars", "lcd"],
+  },
+  {
+    id: "swr-tone",
+    title: "SWR Audio Tone for Hands-Free Tuning",
+    taskGroup: "Display & Metering",
+    tier: "recommended",
+    modId: "swr-tone",
+    gesture: "Hold [F] + tap [A→M] on RX (default OFF)",
+    summary: "Opt-in falling-pitch local audio cue (480 Hz at 1.0:1 up to 1040 Hz at 4.0:1+) during Quick Tune and SWR Sweep so you can tune by ear. Simulator tested only — dummy-load RF check required before on-air use.",
+    howTo: "Hold [F] + tap [A→M] on normal RX to toggle SWR Tone ON/OFF (persists across power cycles; volume follows Menu 05-04 GENERAL BEEP LEVEL even with MONI OFF). Verify zero TX modulation leakage on a dummy load before on-air use.",
+    keywords: ["swr", "tone", "audio", "pitch", "beep", "tune", "quick tune", "sweep", "hands-free", "blind", "tuner", "05-04"],
   },
   {
     id: "per-band-filters",
@@ -1575,12 +1654,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "display-bus",
-    version: "0.2.0",
+    version: "0.3.0",
     shortName: "Display Bus",
     source: {
       type: "local",
       url: "./patches/display-bus.patch.json",
-      sha256: "685c6839baaca7f31e2d7a2d7cebe7f2c51285583d3a40588366affa2b67f5c3",
+      sha256: "7708597528d0f6531d83c714401578d01941505f266ec0ed782529716bbb4de8",
     },
   },
   {
@@ -1605,12 +1684,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "tx-bus",
-    version: "0.4.2",
+    version: "0.4.3",
     shortName: "TX Bus",
     source: {
       type: "local",
       url: "./patches/tx-bus.patch.json",
-      sha256: "df383ab3e0019c6dec60f72fa2105bdffae8c8a0413159fc154d54892a4d1ea4",
+      sha256: "c407613043cb802d5cd2f8b4e0e154fc2216fd5b4fd257aadcd1114e2a0ba962",
     },
   },
   {
