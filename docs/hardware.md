@@ -86,7 +86,7 @@ most of each area.
 | DSP (`Q6007`) | On-chip L1D RAM / cache | 32 KiB *(shared pool; reset default 32 KiB cache)* | `0x11f00000`–`0x11f07fff` | No | C674x Level 1 data cache / RAM. |
 | DSP (`Q6007`) | On-chip L2 unified RAM / cache | 256 KiB *(shared pool; reset default 256 KiB RAM)* | `0x11800000`–`0x1183ffff` | No | Loaded DSP `02-05` sections (124,180 B), BSS, audio DMA buffers and stack. |
 | DSP (`Q6007`) | On-chip L2 boot ROM | 1,024 KiB | `0x11700000`–`0x117fffff` | Yes (fixed ROM) | TI factory boot ROM; cannot hold application code. |
-| DSP (external) | EMIFA CS2 NOR flash | Unknown *(part/capacity unverified here)* | `0x60000000` window | Yes | DVS voice memory in stock DSP `02-05`; DSP firmware boot storage not verified from schematics here. |
+| DSP (external) | EMIFA CS2 NOR flash | 8 MiB (64 Mbit) on `EDSP-UNIT` rev 5 (`MX29GL640EBXEI-70G`); 2017 DSP Unit part/capacity unverified here | `0x60000000`–`0x607fffff` (`0x60000000` window) | Yes | DVS voice memory (`0x60180000`–`0x603fffff`) in stock DSP `02-05`; lower flash holds DSP boot storage (exact 2017 boot-loader layout not verified from schematics here). |
 
 - **MAIN and PANEL (`R5F61653RN50FPV`, `manual` / `stock-binary` / `cpu`):**
   [Renesas REJ09B0413-0200](https://www.renesas.com/en/document/mah/h8sx1658r-group-h8sx1658m-group-hardware-manual#page=41)
@@ -152,15 +152,46 @@ most of each area.
   Mapped `DSP 02-05` code doesn't configure DDR2/mDDR (`0xb0000000`),
   EMIFA SDRAM (`0x40000000`), or the L1/L2 cache-mode registers
   (`L2CFG`/`L1PCFG`/`L1DCFG` at `0x01840000`–`0x01840040`). Three board
-  details remain **unknown** in this study: (1) the exact external DSP
-  flash part number(s), capacity and whether DSP boot storage shares the
-  CS2 NOR flash or uses a separate off-chip flash haven't been verified
-  against the DSP Unit schematic/parts list; (2) whether any external
-  SDRAM or DDR2/mDDR chip is populated on the DSP Unit hasn't been verified
-  from the schematic/parts list; and (3) while mapped `DSP 02-05` code
-  leaves TI's reset cache defaults untouched, the live L1/L2 cache split
-  hasn't been checked on hardware (`bench`) or traced through an off-chip
-  boot loader.
+  details remain **partially or fully unknown** in this study: (1) on
+  late-production **`EDSP-UNIT` rev 5**, top-side macro inspection identifies
+  the EMIFA parallel NOR flash as a 64 Mbit (8 MiB) Bottom Boot Macronix
+  `MX29GL640EBXEI-70G`, whereas the 2017 DSP Unit's exact flash part number,
+  capacity and exact boot-loader flash layout haven't yet been verified
+  against the 2017 schematic/parts list; (2) no external SDRAM or DDR2/mDDR
+  chip appears on the top side of `EDSP-UNIT` rev 5, though bottom-side
+  population and the 2017 DSP Unit parts list haven't been verified here;
+  and (3) while mapped `DSP 02-05` code leaves TI's reset cache defaults
+  untouched, the live L1/L2 cache split hasn't been checked on hardware
+  (`bench`) or traced through an off-chip boot loader.
+
+### DSP Unit hardware revisions
+
+Macro inspection of a late-production 2026 (Lot 20) FT-891 shipping with
+factory `MAIN 01-10` / `DSP 02-08` / `LCD 01-01` shows a revised DSP
+daughterboard marked **`EDSP-UNIT`**, **`FET-ML 94V-0 26601`**, boxed **`5`**.
+The processor core, master crystal, PMIC, SPI1 ADC and analog op-amps remain
+the same family as the 2017 DSP Unit (*FT-891 Technical Supplement*
+EH065H90D), while the audio codec and parallel NOR flash changed:
+
+| Subsystem | 2017 DSP Unit (`DSP 02-05`, EH065H90D) | Late-production `EDSP-UNIT` rev 5 (`DSP 02-06`–`02-08+`) | Status |
+| --- | --- | --- | --- |
+| DSP core | TI `TMS320C6746EZWT3` (`Q6007`) | TI `TMS320C6746EZWT` (`375`) | Unchanged processor family |
+| Master clock | `18.432 MHz` crystal | `18.432 MHz` crystal | Unchanged |
+| Audio codec | Cirrus Logic `CS4270` (`Q6005`) | TI `TLV320AIC3204` (32-pin VQFN `RHB`) | **Changed** (incompatible control & register map) |
+| Parallel NOR flash | EMIFA CS2 NOR flash *(2017 part unverified here)* | Macronix `MX29GL640EBXEI-70G` (64 Mbit / 8 MiB Bottom Boot, `48-LFBGA`, 70 ns) | Updated; JEDEC/CFI command-compatible with `DSP 02-05` DVS writes |
+| PMIC | TI `TPS650061` | TI `TPS650061` (`DAJ`) | Unchanged |
+| SPI1 AGC / S-meter ADC | TI `ADC101S021` (`Q6004`) | TI `ADC101S021` (`X08C`) | Unchanged |
+| Analog op-amps | Dual op-amps | 2× NJR `NJM12904` | Unchanged |
+
+Because stock `DSP 02-05` (`AH065_V0205.dat`) initializes only the original
+`CS4270` codec, flashing `DSP 02-05` onto an `EDSP-UNIT` rev 5 radio leaves
+the `TLV320AIC3204` serial audio clocks disabled and stalls DSP startup.
+See [EDSP-UNIT rev 5 hardware revision](dsp.md#edsp-unit-rev-5-hardware-revision-tlv320aic3204-and-mx29gl640ebxei-70g)
+for the verified clocking, register-framing and NOR-flash details (along with
+remaining hardware-blocked unknowns), and
+[Do not downgrade newer factory DSP firmware](recovery.md#do-not-downgrade-newer-factory-dsp-firmware)
+for operator safety. MAIN-only builds flash and run normally alongside
+untouched factory `DSP 02-08`.
 
 ## Who does what?
 
