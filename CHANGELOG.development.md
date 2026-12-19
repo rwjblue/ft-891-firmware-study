@@ -2,6 +2,27 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-18
+
+### Added
+
+- Sparse-checkout pinned rwjblue/891flash patches in CI sim-acceptance-native, pass them to verify_relay_build.mjs, add sim/tests/verify_recommended_wasm.mjs to boot and verify the current distribution's full recommended and recommended-modekeys prepareFlashingImages() images in ft891sim.wasm, and update sim_script_bundled_stack / bundled_stack_smoke.sim.toml to the full 15-patch Recommended local stack with multi-detent overlay checks.
+- Add scoped, unit-verified FRAM user-data restore planner (site/web/fram_restore.js), offline study fram-diff CLI command, unit tests, and dual-MCU RadioSim SPW/SPR verification (sim/tests/verify_fram_restore.py). Protected header and factory alignment bytes (0x0000..0x014f) remain hard-excluded, and live Web Flasher UI stays gated pending hardware bench qualification. [#669](https://github.com/rwjblue/ft-891-firmware-study/issues/669)
+- Add an opt-in, per-instance H8SX execution observer in `sim/core/h8sx.{c,h}` and `h8sx_elf_run` (`--observe WATCHES --events EVENTS`), emitting a versioned, bounded NDJSON stream of data accesses and control edges with exact instruction-start PC attribution (excluding instruction fetches, vectors, exception frames, and WASM builds), plus host C and synthetic ELF unit tests (`tests/test_elf_observer.py`).
+- Schedule nightly routine firmware publication (cutoff-gated App-signed preparation and 168-hour guarded routine merges) in GitHub Actions with read-only planning and conditional least-privilege App tokens, retiring publication-preview.yml and the temporary pilot metadata preflight. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/.github/workflows/publication-routine.yml>
+- Add opt-in native dual-MCU (MAIN and PANEL) and decoded SPI FRAM execution observation across `ft891_board_step_ms`, direct IRQ service steps, `sim/core/fram.{c,h}`, `sim/core/ft891_api.{c,h}`, and `ft891study/radiosim.py` (excluded from WASM builds), with cold-boot enforcement, snapshot host-pointer scrubbing, observed-restore rejection, distinct `SimObserverError` overflow reporting, a policy-free `ft891study/simobserver.py` execution/IRQ/FRAM tracker, and synthetic offline C and Python tests (`tests/test_radiosim_observer.py`).
+- Add always-on virtual DVS 0x47 erase, record, and playback simulation with delayed async 0xC7 notifications to RadioSim's DSP mock (CH1 and CH2 pre-populated by default, CH3–CH5 empty, 20 s recording cap, stop cancellation, idle-SCI2 framing, C/WASM/Python/TUI/scriptsim bindings, and snapshot/restore support), plus browser WebAudio microphone recording, SSB-filtered voice playback, bundled Apache-2.0 Kokoro-82M CH1/CH2 voice clips, and pre-loaded CW CH1 keyer text. Models simulator behavior only, not physical NOR audio or on-radio hardware. [#649](https://github.com/rwjblue/ft-891-firmware-study/issues/649)
+- Add a single site-wide lab mode toggle (?lab=1 / ?lab=0, persisted in localStorage with a visible amber banner and one-click Turn off control) and wire the lab-gated FRAM user-data restore drawer into Step 2 of flash.html behind data-lab-only for bench qualification. [#669](https://github.com/rwjblue/ft-891-firmware-study/issues/669)
+
+### Changed
+
+- Drop the user-only GraphQL agentMerge field from publication merge-state queries and retire the one-off Agent Merge diagnostic; merge-queue, auto-merge, and stack auto-merge guards remain in place. [#661](https://github.com/rwjblue/ft-891-firmware-study/issues/661)
+- Decouple FLASH_891_ENGINE_REF (WebSerial engine, data/891flash-web.toml) from FLASH_891_PATCHES_REF (remote community patches), sync upstream 891flash patch pins one-way from ft-891-patches/data/891flash.toml, and guard against drift offline and across repos via upstream_patches_sha256. [#655](https://github.com/rwjblue/ft-891-firmware-study/issues/655)
+
+### Fixed
+
+- Block publication merge and collapse when a GitHub auto-merge request covers the PR through its stack, even when that PR has no direct request. [#646](https://github.com/rwjblue/ft-891-firmware-study/pull/646)
+
 ## 2026-12-17
 
 ### Added

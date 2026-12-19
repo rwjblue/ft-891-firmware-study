@@ -2,11 +2,30 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-19
+
+### Changed
+
+- Retired IF-SHIFT / WIDTH Preserve from new builds, active presets, and simulator selections. Existing installations need no action, and My Firmware still decodes old build codes and manifests. Select Per-Band Filter & DSP Memory explicitly if you want per-band and per-VFO filter and DSP memory. [#588](https://github.com/rwjblue/ft-891-firmware-study/issues/588)
+- Hardened downgrade protection across the site: Web Flasher now requires a live CAT version check before any DSP write outside Lab Mode (?lab=1), requires explicit Menu 18-01/18-03 confirmation before uninspected MAIN or PANEL writes, omits unneeded and downgrade-blocked boards from offline ZIP downloads, shows a persistent browser warning after seeing newer factory firmware (such as DSP V02-08), and surfaces the same warning on My Firmware and Button Presets. [#675](https://github.com/rwjblue/ft-891-firmware-study/issues/675)
+
 ## 2026-12-18
 
 ### Added
 
 - Updated bundled web patches to Distribution 4: added optional CAT ATAS-120A tune (cat-atas-tune 0.1.0, allowing Hamlib and flrig Tune buttons via stock FT-891 CAT AC when Menu 16-15 = ATAS) and shipped the idle-ATAS busy-mask fix across Menu Favorites 1.9.1, TX Bus 0.4.1, SWR Hold 0.1.1, and SWR Sweep 0.4.1. [ft-891-patches#174](https://github.com/rwjblue/ft-891-patches/pull/174) [ft-891-patches#176](https://github.com/rwjblue/ft-891-patches/pull/176)
+- Updated bundled web patches to Distribution 6: added Recommended Dynamic TX Power (dynamic-power 0.1.0, MODS -> PWR / TOOL:PWR resolving active TX band and mode 16-01..16-06) and optional SSB Voice-Memory CQ Repeat (voice-memory-repeat 0.1.0); fixed recalled adjustable F-LIST favorites (CW speed, width, NB, monitor, etc.) dropping MULTI focus after the first click in Menu Favorites 1.10.0; defaulted Shift MULTI 0.5.0 to Dynamic TX Power with Soft-key Pages 2.1.0 and Preset Editor TOOL:PWR support; and updated community modekeys to 1.1 and scope to 1.2. [#658](https://github.com/rwjblue/ft-891-firmware-study/issues/658) [ft-891-patches#185](https://github.com/rwjblue/ft-891-patches/pull/185) [ft-891-patches#184](https://github.com/rwjblue/ft-891-patches/pull/184) [ft-891-patches#177](https://github.com/rwjblue/ft-891-patches/pull/177) [ft-891-patches#180](https://github.com/rwjblue/ft-891-patches/pull/180) [ft-891-patches#181](https://github.com/rwjblue/ft-891-patches/pull/181)
+- Updated bundled web patches to Distribution 7: added Recommended Smart Quick Dial (smart-quick-dial 0.1.0, superseding quickdial_fine with mode-aware AUTO and sticky Quick Dial), VFO Dial Steps (vfo-dial-steps 0.1.0, adding 50 Hz / 100 Hz / 10Hz/1kHz options in Menu 14-02/14-03/14-05), and Clarifier Long-Press XIT Toggle (clar-xit 0.1.0); promoted SSB Voice-Memory CQ Repeat (voice-memory-repeat 0.1.1) to Recommended; marked Per-Mode Soft Keys (modekeys) superseded by Hybrid Soft Keys (softkey-pages); added optional US 60 m VFO Operation (us-60m-vfo 0.1.0); updated Dynamic TX Power toasts with AUTO labels and consistent W suffix (dynamic-power 0.2.1, menu-favorites 1.11.1, shift-multi 0.6.2); fixed Shift MULTI DSP-bar/AGC handback and instant [F]-release dismissal; and folded cross-patch guard and save-order fixes. [ft-891-patches#191](https://github.com/rwjblue/ft-891-patches/pull/191) [ft-891-patches#192](https://github.com/rwjblue/ft-891-patches/pull/192) [ft-891-patches#193](https://github.com/rwjblue/ft-891-patches/pull/193) [ft-891-patches#194](https://github.com/rwjblue/ft-891-patches/pull/194) [ft-891-patches#196](https://github.com/rwjblue/ft-891-patches/pull/196) [ft-891-patches#198](https://github.com/rwjblue/ft-891-patches/pull/198) [ft-891-patches#199](https://github.com/rwjblue/ft-891-patches/pull/199) [ft-891-patches#200](https://github.com/rwjblue/ft-891-patches/pull/200)
+- Added keyboard CW paddles ([ / ] and opt-in Vail/VBand Left/Right Ctrl mode) plus opt-in Web MIDI support for HaliKey MIDI, HaliKey Pro, Vail Adapter, and custom MIDI note mappings in the browser simulator's Bench & Developer Tools. <https://ft891.n1rwj.com/simulator.html>
+- Show a sticky top-of-page update banner when a newer rollout of ft891.n1rwj.com deploys while a tab is open, with a one-click reload action that waits for active radio USB operations to finish. <https://ft891.n1rwj.com/flash.html>
+
+### Changed
+
+- Web Flasher now auto-resolves pinned internal shared providers required by uploaded custom .patch.json files without requiring unrelated catalog mods. Custom uploads still cannot impersonate providers or pull in unselected catalog mods. [#648](https://github.com/rwjblue/ft-891-firmware-study/issues/648)
+
+### Fixed
+
+- Web Flasher now reads board versions during Step 2 Connect & Verify, disables flashing for any CPU (MAIN, PANEL, or DSP) that has no mod, update, or revert to apply, hard-blocks detected firmware downgrades (such as factory DSP V02-06+ like V02-08 vs. bundled V02-05), explains why normal-mode CAT verification is recommended before skipping it, and requires explicit Menu 18-02 confirmation before any uninspected DSP write. [#675](https://github.com/rwjblue/ft-891-firmware-study/issues/675)
 
 ## 2026-12-17
 
