@@ -6462,6 +6462,19 @@ ul.mod-guide-list {
   margin-top: 8px;
 }
 
+.flash-cat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.flash-cat-why {
+  margin: 6px 0 8px;
+  line-height: 1.45;
+}
+
 .flash-run-bar {
   display: flex;
   flex-wrap: wrap;

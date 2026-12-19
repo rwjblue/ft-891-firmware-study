@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Fixed"
-summary = "Web Flasher now reads board versions during Step 2 Connect & Verify, hard-blocks firmware downgrades on MAIN, PANEL, and DSP when your radio reports a newer version (such as factory DSP V02-06 vs. bundled V02-05), and requires explicit Menu 18-02 confirmation before any uninspected DSP write."
+summary = "Web Flasher now reads board versions during Step 2 Connect & Verify, disables flashing for any CPU (MAIN, PANEL, or DSP) that has no mod, update, or revert to apply, hard-blocks detected firmware downgrades (such as factory DSP V02-06+ like V02-08 vs. bundled V02-05), explains why normal-mode CAT verification is recommended before skipping it, and requires explicit Menu 18-02 confirmation before any uninspected DSP write."
 mods = ["*"]
 links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/675"]

@@ -31,7 +31,7 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     </button>
     <button type="button" id="target-panel" class="flash-plan-step" data-target="panel" aria-pressed="false">
       <div class="flash-plan-step-top">
-        <span id="plan-step-num-panel" class="flash-plan-num">Optional</span>
+        <span id="plan-step-num-panel" class="flash-plan-num">Not needed</span>
         <strong class="mono">PANEL</strong>
         <span id="target-badge-panel" class="flash-plan-status">Skip</span>
       </div>
@@ -39,7 +39,7 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     </button>
     <button type="button" id="target-dsp" class="flash-plan-step" data-target="dsp" aria-pressed="false">
       <div class="flash-plan-step-top">
-        <span id="plan-step-num-dsp" class="flash-plan-num">Optional</span>
+        <span id="plan-step-num-dsp" class="flash-plan-num">Not needed</span>
         <strong class="mono">DSP</strong>
         <span id="target-badge-dsp" class="flash-plan-status">Skip</span>
       </div>
@@ -57,7 +57,17 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
   <div id="board-downgrade-banner" class="flash-alert flash-alert-danger hidden" role="alert">
     <strong id="board-downgrade-heading">Downgrade blocked — newer firmware is already installed on this radio.</strong>
     <div id="board-downgrade-msg" class="small"></div>
-    <a href="./recovery.html#do-not-downgrade-factory-dsp-v02-06" target="_blank" rel="noopener">Why board downgrades are blocked ↗</a>
+    <a href="./recovery.html#do-not-downgrade-newer-factory-dsp-firmware" target="_blank" rel="noopener">Why board downgrades are blocked ↗</a>
+  </div>
+
+  <!-- No Flash Needed Notice (shown when selected board has no reason to be flashed) -->
+  <div id="board-unneeded-banner" class="flash-alert flash-alert-info hidden" role="status">
+    <strong id="board-unneeded-heading">Flashing disabled — no flash needed for this board.</strong>
+    <div id="board-unneeded-msg" class="small"></div>
+    <label id="force-stock-reinstall-wrap" class="flash-check-label flash-confirm-check hidden">
+      <input type="checkbox" id="chk-force-stock-reinstall" autocomplete="off" disabled />
+      <span id="force-stock-reinstall-label"></span>
+    </label>
   </div>
 
   <!-- DSP Safety Notice (shown when DSP target is selected and not already downgrade-blocked) -->
@@ -168,24 +178,29 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
   </div>
 
   <div id="cat-required" class="flash-alert flash-alert-info hidden">
-    <strong>Optional: verify CAT in normal mode first</strong>
-    <button type="button" id="live-verify" class="btn btn-secondary btn-sm">Connect &amp; Verify ↑</button>
+    <div class="flash-cat-head">
+      <strong id="cat-required-heading">Recommended: verify CAT in normal mode first</strong>
+      <button type="button" id="live-verify" class="btn btn-secondary btn-sm">Connect &amp; Verify ↑</button>
+    </div>
+    <p class="small flash-cat-why">
+      Normal-mode CAT verification confirms you picked the FT-891’s <strong>Enhanced</strong> USB port (not the Standard port or another serial device) and reads installed <code>MAIN</code>, <code>PANEL</code>, and <code>DSP</code> versions (<code>VERAH065H;</code>) plus any build code (<code>VS;</code>) so this installer flashes only boards that need updating and <strong>automatically blocks firmware downgrades</strong> (including factory <code>DSP V02-06+</code> such as <code>V02-08</code> → <code>V02-05</code>).
+    </p>
     <label class="flash-check-label flash-confirm-check">
       <input type="checkbox" id="chk-skip-cat" autocomplete="off" aria-describedby="skip-cat-help" disabled />
-      <span>Skip CAT check — radio is already in programming mode</span>
+      <span>Skip CAT verification — my radio is already in programming mode (skips port &amp; automatic version/downgrade checks)</span>
     </label>
     <div class="small" id="skip-cat-help"></div>
   </div>
   <div id="dsp-version-gate" class="flash-alert flash-alert-danger hidden">
     <strong>DSP version not verified over CAT — confirm before flashing V02-05.</strong>
     <div class="small">
-      Late-production FT-891 radios ship with factory <strong>DSP V02-06</strong>, which locks up if downgraded to <code>V02-05</code> (and requires Yaesu Technical Support to restore <code>V02-06</code>).
+      Late-production FT-891 radios ship with factory DSP firmware newer than <code>V02-05</code> (such as <strong>DSP V02-08</strong>), which locks up if downgraded to <code>V02-05</code> (and requires Yaesu Technical Support to restore the factory DSP version).
       Only continue if you already verified Menu <code>18-02 DSP VERSION</code> on this radio.
     </div>
     <label class="flash-check-label flash-confirm-check">
       <input type="checkbox" id="chk-confirm-dsp-version" autocomplete="off" disabled />
       <span>
-        I verified Menu <code>18-02 DSP VERSION</code> on this radio was <code>V02-05</code> or older (never flash <code>V02-05</code> onto a factory <code>V02-06+</code> radio).
+        I verified Menu <code>18-02 DSP VERSION</code> on this radio was <code>V02-05</code> or older (never flash <code>V02-05</code> onto a factory <code>V02-06+</code> radio such as <code>V02-08</code>).
       </span>
     </label>
   </div>

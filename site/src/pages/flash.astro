@@ -79,7 +79,7 @@ const page = {
             <li><strong>MARS-modded radios:</strong> No mods touch jumper/region settings or TX band limits.</li>
             <li><strong>Read-only backup:</strong> Step 2 saves a verified snapshot of settings, memories, and factory calibration for safekeeping (use standard CAT software for one-click menu/memory restore).</li>
             <li><strong>Return to stock anytime:</strong> Switch to <strong>Restore Stock</strong> below to reinstall Yaesu’s December 2022 firmware.</li>
-            <li><strong>Late-production DSP V02-06 radios:</strong> Newer FT-891 units ship from the factory with <strong>DSP V02-06</strong>, which is newer than Yaesu’s December 2022 package (<code>DSP V02-05</code>). <strong>Never downgrade a factory V02-06 radio to V02-05</strong> (via this installer or Yaesu’s updater) — doing so locks up the front panel and RX/TX until Yaesu Technical Support restores V02-06. Standard MAIN + PANEL mods never touch DSP.</li>
+            <li><strong>Late-production factory DSP radios (newer than V02-05, e.g. V02-08):</strong> Newer FT-891 units ship from the factory with DSP firmware newer than Yaesu’s December 2022 package (such as factory <strong>DSP V02-08</strong> vs. bundled <code>DSP V02-05</code>). <strong>Never downgrade a factory V02-06+ radio to V02-05</strong> (via this installer or Yaesu’s updater) — doing so locks up the front panel and RX/TX until Yaesu Technical Support restores the factory DSP version. Standard MAIN + PANEL mods never touch DSP.</li>
           </ul>
           <p class="small flash-faq-links">
             <a href="./faq.html" target="_blank" rel="noopener">Read the full FAQ ↗</a>
@@ -183,7 +183,7 @@ const page = {
             >Yaesu FT-891 Files tab ↗</a>
           </div>
           <div class="flash-alert flash-alert-warn small">
-            <strong>Factory DSP V02-06+ notice:</strong> Late-production FT-891 radios ship with factory <strong>DSP V02-06</strong> (not included in Yaesu’s December 2022 ZIP). Never flash <code>DSP V02-05</code> onto a factory <code>V02-06+</code> radio (via this installer or Yaesu’s updater). Standard MAIN + PANEL mods never touch DSP, and this installer blocks detected board downgrades automatically.
+            <strong>Newer factory DSP notice (V02-06+, e.g. V02-08):</strong> Late-production FT-891 radios ship with factory DSP firmware newer than <code>V02-05</code> (such as <strong>DSP V02-08</strong>, not included in Yaesu’s December 2022 ZIP). Never flash <code>DSP V02-05</code> onto a factory <code>V02-06+</code> radio (via this installer or Yaesu’s updater). Standard MAIN + PANEL mods never touch DSP, and this installer disables unneeded boards and blocks detected board downgrades automatically.
           </div>
           <div id="fw-storage" class="small muted" role="status"></div>
           <div id="fw-error" class="flash-alert flash-alert-danger hidden" role="alert"></div>

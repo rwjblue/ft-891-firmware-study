@@ -89,18 +89,32 @@
     Object.defineProperty(disconnect, "target", { value: selected });
     win.navigator.serial.dispatchEvent(disconnect);
     check(capture.disabled && visible(verify) && !visible(change), "disconnect retained verification");
-    selected = fakePort("VER MV01-10 DSP02-06 LCD01-01;");
+    selected = fakePort("VER MV01-10 DSP02-08 LCD01-01;");
     verify.click();
     await until(verified, "reconnect failed");
-    // Factory DSP V02-06 must immediately hard-block DSP in Step 3.
+    // Factory DSP V02-08 must immediately hard-block DSP in Step 3 (with no stock-reinstall override).
     $("target-dsp").click();
-    check(visible($("board-downgrade-banner")), "missing DSP V02-06 downgrade block banner");
+    check(visible($("board-downgrade-banner")), "missing DSP V02-08 downgrade block banner");
+    check(!visible($("board-unneeded-banner")), "downgrade-blocked DSP should not show unneeded banner");
+    check($("chk-force-stock-reinstall").disabled && !visible($("force-stock-reinstall-wrap")), "downgrade-blocked DSP offered stock reinstall");
     check($("target-badge-dsp").textContent === "Downgrade blocked", "missing Downgrade blocked badge");
     check($("btn-run-flash").disabled && /Downgrade Prevented/i.test($("btn-run-flash").textContent), "DSP downgrade button not blocked");
     check($("chk-confirm-erase").disabled && $("chk-confirm-dsp-version").disabled && $("chk-skip-cat").disabled, "downgrade checkboxes not disabled");
     check(!visible($("board-setup")) && !visible($("live-write-danger")), "downgrade setup or erase box still visible");
+    // On an already-stock MAIN V01-10 radio in Restore Stock, MAIN is unneeded by default,
+    // with an explicit same-version stock-reinstall opt-in (since VER alone cannot prove stock bytes).
     $("target-main").click();
-    check(!visible($("board-downgrade-banner")), "MAIN wrongly blocked on DSP V02-06 radio");
+    check(!visible($("board-downgrade-banner")), "MAIN wrongly downgrade-blocked on DSP V02-08 radio");
+    check(visible($("board-unneeded-banner")), "already-stock MAIN should show unneeded banner");
+    check(visible($("force-stock-reinstall-wrap")) && !$("chk-force-stock-reinstall").checked && !$("chk-force-stock-reinstall").disabled,
+      "same-version Restore Stock MAIN missing explicit reinstall opt-in");
+    check($("btn-run-flash").disabled && /No Flash Needed \(MAIN\)/.test($("btn-run-flash").textContent), "already-stock MAIN not blocked as unneeded");
+    check(!visible($("board-setup")) && !visible($("cat-required")) && !visible($("live-write-danger")), "unneeded MAIN setup or controls still visible");
+    // Checking the explicit stock reinstall opt-in unlocks MAIN setup (Dry Run) and clears on uncheck.
+    $("chk-force-stock-reinstall").click();
+    check(visible($("board-setup")) && !$("btn-run-flash").disabled, "explicit stock reinstall did not unlock MAIN");
+    $("chk-force-stock-reinstall").click();
+    check(!visible($("board-setup")) && $("btn-run-flash").disabled, "unchecking stock reinstall did not re-block MAIN");
     const catOpens = opens;
     await new Promise(resolve => { frame.onload = resolve; win.location.reload(); });
     selected = fakePort(); // different handle, identical USB IDs
@@ -113,8 +127,8 @@
       setItem: (key, value) => storage.set(key, value),
       removeItem: key => storage.delete(key),
     } });
-    const dry = $("chk-dry-run"), skip = $("chk-skip-cat"), dspConfirm = $("chk-confirm-dsp-version"), erase = $("chk-confirm-erase"), run = $("btn-run-flash");
-    check(dry.checked && !skip.checked && !dspConfirm.checked && !erase.checked && $("btn-fram-capture").disabled, "reload retained authorization");
+    const dry = $("chk-dry-run"), forceStock = $("chk-force-stock-reinstall"), skip = $("chk-skip-cat"), dspConfirm = $("chk-confirm-dsp-version"), erase = $("chk-confirm-erase"), run = $("btn-run-flash");
+    check(dry.checked && !forceStock.checked && !skip.checked && !dspConfirm.checked && !erase.checked && $("btn-fram-capture").disabled, "reload retained authorization");
     await until(() => win.performance.getEntriesByType("resource").some(e => e.name.endsWith("/meta.json")), "missing engine metadata");
     check($("btn-download-bin").disabled, "use a clean profile without cached images");
     // Load synthetic MAIN + DSP so neither enters the firmware cache (PANEL stays missing).
@@ -137,6 +151,10 @@
     await until(() => !$("btn-download-bin").disabled, "synthetic image not prepared");
     dry.click();
     check(skip.disabled && run.disabled, "allowed missing port");
+    // Step 3 CAT prerequisite box explains why normal-mode CAT verification matters even before a port is picked.
+    check(visible($("cat-required")), "missing CAT prerequisite box on live MAIN");
+    check(/Recommended: verify CAT in normal mode first/.test($("cat-required-heading").textContent), "unexpected MAIN CAT heading");
+    check(/Enhanced.*VERAH065H;.*automatically blocks firmware downgrades/s.test($("cat-required").textContent), "missing why-CAT explanation");
     const choose = async () => {
       $("btn-select-port").click();
       await until(() => !skip.disabled, "port not selected");
@@ -159,9 +177,41 @@
     await until(() => stop.classList.contains("hidden"), "test stop not dismissed");
     dry.click();
     check(run.disabled && !skip.checked && !skip.disabled, "retry armed or unavailable");
-    // Verify uninspected DSP requires explicit Menu 18-02 confirmation after skip-CAT before erase confirmation unlocks.
+    // Without any DSP mod or detected DSP update, DSP must be blocked as unneeded by default.
+    // In Restore Stock mode, an explicit stock-reinstall opt-in is available and still preserves CAT + Menu 18-02 + erase gates.
     $("target-dsp").click();
-    check(visible($("dsp-safety-banner")) && !visible($("dsp-version-gate")) && !visible($("live-write-danger")), "uninspected DSP initial gate");
+    check(visible($("board-unneeded-banner")) && /no flash needed for DSP/i.test($("board-unneeded-heading").textContent), "unneeded DSP banner missing");
+    check(/V02-08/.test($("board-unneeded-msg").textContent), "unneeded DSP banner missing factory V02-08 explanation");
+    check(!visible($("board-setup")) && !visible($("flash-safety")) && !visible($("cat-required")) &&
+      !visible($("dsp-safety-banner")) && !visible($("dsp-version-gate")) && !visible($("live-write-danger")), "unneeded DSP exposed setup or write controls");
+    check(skip.disabled && dspConfirm.disabled && erase.disabled && run.disabled && /No Flash Needed \(DSP\)/.test(run.textContent), "unneeded DSP controls not disabled");
+    check(visible($("force-stock-reinstall-wrap")) && !forceStock.checked && !forceStock.disabled, "Restore Stock DSP missing explicit reinstall opt-in");
+    forceStock.click();
+    check(visible($("dsp-safety-banner")) && visible($("cat-required")) && !visible($("dsp-version-gate")) && !visible($("live-write-danger")) && run.disabled,
+      "Restore Stock DSP opt-in bypassed CAT/DSP gates");
+    forceStock.click();
+    check(!visible($("dsp-safety-banner")) && !visible($("cat-required")) && run.disabled, "unchecking Restore Stock DSP opt-in did not re-block DSP");
+    // Adding a DSP mod (offline synthetic DSP custom patch in Open Firmware mode) unlocks the gated uninspected DSP flow
+    // while blocking untouched PANEL as unneeded with NO stock-reinstall override in Open Firmware mode.
+    $("flash-mode-patched").click();
+    for (const box of [...win.document.querySelectorAll(".flash-mod-checkbox:checked")]) box.click();
+    const dspPatch = JSON.stringify({
+      id: "synthetic-dsp-test",
+      name: "Synthetic DSP Test",
+      targets: { dsp: { format: "dat", regions: [{ offset: 0, expect: "00", hex: "01" }] } },
+    });
+    const customFiles = new win.DataTransfer();
+    customFiles.items.add(new win.File([dspPatch], "synthetic-dsp.patch.json", { type: "application/json" }));
+    const customInput = $("custom-patch-input");
+    customInput.files = customFiles.files;
+    customInput.dispatchEvent(new win.Event("change"));
+    await until(() => $("target-badge-dsp").textContent === "Required" || $("target-badge-dsp").textContent === "Selected",
+      "DSP mod did not enter flashing plan");
+    $("target-dsp").click();
+    await until(() => !$("btn-download-bin").disabled && !visible($("board-unneeded-banner")) && visible($("dsp-safety-banner")),
+      "DSP mod did not enable gated DSP flow");
+    check(visible($("cat-required")) && /Strongly recommended: verify CAT in normal mode first/.test($("cat-required-heading").textContent), "DSP CAT heading not emphasized");
+    check(!visible($("dsp-version-gate")) && !visible($("live-write-danger")), "uninspected DSP initial gate");
     check(!skip.disabled && !skip.checked && run.disabled, "DSP skip-CAT initial state");
     skip.click();
     check(visible($("dsp-version-gate")) && !dspConfirm.checked && !visible($("live-write-danger")) && run.disabled, "DSP skip-CAT did not gate on version confirmation");
@@ -171,7 +221,14 @@
     check(!run.disabled, "confirmed uninspected DSP attempt unavailable");
     dspConfirm.click();
     check(!dspConfirm.checked && !erase.checked && !visible($("live-write-danger")) && run.disabled, "unchecking DSP version confirmation retained erase confirmation");
-    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, downgrade blocking, uninspected DSP gate, explicit skip and image check passed";
+    // On this DSP-only custom build in Open Firmware mode, untouched PANEL is blocked as unneeded with NO override.
+    $("target-panel").click();
+    check(visible($("board-unneeded-banner")) && /No Flash Needed \(PANEL\)/.test(run.textContent),
+      "untouched PANEL not blocked as unneeded");
+    check(!visible($("force-stock-reinstall-wrap")) && forceStock.disabled, "Open Firmware mode offered stock reinstall override on untouched PANEL");
+    check(run.disabled && !visible($("board-setup")) && !visible($("cat-required")) && !visible($("live-write-danger")),
+      "untouched PANEL exposed setup or write controls");
+    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, downgrade blocking, unneeded-board blocking, CAT explanation, uninspected DSP gate, explicit skip and image check passed";
   } finally {
     frame.remove();
   }
