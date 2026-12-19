@@ -156,7 +156,7 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
     pgm, keys, steps,
     title: `${target.toUpperCase()} programming setup`,
     check: target === "dsp"
-      ? "Stop if the display doesn’t match or if this radio shipped with factory DSP V02-06+. Standard MAIN + PANEL mods never require touching DSP. Use the same Enhanced USB port — disconnecting USB clears the CAT check."
+      ? "Stop if the display doesn’t match or if this radio shipped with factory DSP firmware newer than V02-05 (such as V02-08). Standard MAIN + PANEL mods never require touching DSP. Use the same Enhanced USB port — disconnecting USB clears the CAT check."
       : "Stop if the display doesn’t match. Use the same Enhanced USB port — disconnecting USB clears the CAT check.",
   };
 }
@@ -471,7 +471,7 @@ export function computeFlashingPlan({
   }
 
   // If the current patched selection modifies a downgrade-blocked board (e.g. a
-  // multi-board MAIN+DSP mod like scope on a factory DSP V02-06 radio), block
+  // multi-board MAIN+DSP mod like scope on a factory DSP V02-06+ / V02-08 radio), block
   // partial installation of companion boards until the incompatible mod is removed.
   const downgradeBlockedBoards = BOARD_ORDER.filter((b) => boardInfo[b].radioHasNewerVersion);
   const incompatibleLabels = [];
@@ -557,7 +557,7 @@ export function computeFlashingPlan({
       } else {
         required = false;
         action = "optional";
-        reason = `Previous build had custom patch(es) — reflash stock V${targetVersion} if it touched ${board.toUpperCase()}`;
+        reason = `Previous build had custom patch(es) — switch to Restore Stock to reflash V${targetVersion} if it touched ${board.toUpperCase()}`;
       }
     } else if (mode === "stock" && !bState.inspected) {
       if (board === "main" || board === "panel") {
@@ -567,7 +567,7 @@ export function computeFlashingPlan({
       } else {
         required = false;
         action = "optional";
-        reason = `Skip unless DSP was modified on confirmed V${targetVersion} hardware — never flash V${targetVersion} onto factory V02-06+ radios`;
+        reason = `Skip unless DSP was modified on confirmed V${targetVersion} hardware — never flash V${targetVersion} onto factory V02-06+ radios (e.g. V02-08)`;
       }
     } else {
       required = false;
@@ -575,10 +575,12 @@ export function computeFlashingPlan({
       reason = currentVersion
         ? `Reports base V${currentVersion} (no known update needed — skip)`
         : board === "dsp"
-          ? "Unchanged by standard MAIN/PANEL mods — leave untouched (late-production radios ship with DSP V02-06)"
+          ? "Unchanged by standard MAIN/PANEL mods — leave untouched (late-production radios ship with newer factory DSP such as V02-08)"
           : "Unchanged by your mods — skip";
     }
 
+    const unneededBlocked = !required && !downgradeBlocked && !selectionBlocked;
+    const canForceStockReinstall = mode === "stock" && unneededBlocked;
     steps.push({
       board,
       required,
@@ -586,6 +588,8 @@ export function computeFlashingPlan({
       reason,
       downgradeBlocked,
       selectionBlocked,
+      unneededBlocked,
+      canForceStockReinstall,
       versionInspected: Boolean(currentVersion),
       installedVersion: currentVersion,
       targetVersion,
@@ -600,7 +604,15 @@ export function computeFlashingPlan({
   const requiredBoards = steps.filter((s) => s.required).map((s) => s.board);
   const blockedBoards = steps.filter((s) => s.downgradeBlocked).map((s) => s.board);
   const selectionBlockedBoards = steps.filter((s) => s.selectionBlocked).map((s) => s.board);
-  return { steps, requiredBoards, blockedBoards, selectionBlockedBoards, incompatibleMods: incompatibleLabels };
+  const unneededBlockedBoards = steps.filter((s) => s.unneededBlocked).map((s) => s.board);
+  return {
+    steps,
+    requiredBoards,
+    blockedBoards,
+    selectionBlockedBoards,
+    unneededBlockedBoards,
+    incompatibleMods: incompatibleLabels,
+  };
 }
 
 /**
@@ -1172,7 +1184,9 @@ export function resolveFlashButtonState({
   skipCat = false,
   downgradeBlocked = false,
   selectionBlocked = false,
+  unneededBlocked = false,
   downgradeReason = "",
+  unneededReason = "",
   dspVersionInspected = false,
   dspVersionConfirmed = false,
   busy = false,
@@ -1231,6 +1245,16 @@ export function resolveFlashButtonState({
   }
   if (returningToNormal) {
     return { disabled: true, isLiveWrite: false, label: "Board complete · select a board above", reason: "Select a board to see its entry steps first." };
+  }
+  if (unneededBlocked) {
+    return {
+      disabled: true,
+      isLiveWrite: false,
+      label: `No Flash Needed (${boardLabel})`,
+      reason:
+        unneededReason ||
+        `No firmware change is needed for ${boardLabel} with your current selection; flashing is disabled.`,
+    };
   }
   if (dryRun) {
     if (!supportsDryRun(target)) {
@@ -1541,6 +1565,7 @@ function initFlashUi() {
 
   // Don't inherit browser-restored form state on navigation.
   $("chk-dry-run").checked = true;
+  $("chk-force-stock-reinstall").checked = false;
   $("chk-skip-cat").checked = false;
   $("chk-confirm-dsp-version").checked = false;
   $("chk-confirm-erase").checked = false;
@@ -1553,6 +1578,7 @@ function initFlashUi() {
     missingCustomPatch: Boolean(initial.missingCustomPatch),
     queryError: String(initial.queryError || ""), // belongs to the patched selection, even in Stock mode
     writeIntent: null, // in-memory only; never part of verification or a bundle
+    forceStockReinstallBoard: "", // explicit same-version Restore Stock opt-in for one board in memory
     target: initial.target, // "main" | "panel" | "dsp"
     manualTargetOverride: Boolean(
       new URLSearchParams(globalThis.location?.search || "").has("target")
@@ -2433,7 +2459,7 @@ function initFlashUi() {
         ? "Blocked"
         : step.required
           ? `Step ${step.stepIndex} of ${totalReq}`
-          : "Optional";
+          : "Not needed";
 
       const badge = $(`target-badge-${t}`);
       if (step.downgradeBlocked) {
@@ -2459,11 +2485,12 @@ function initFlashUi() {
       $(`plan-reason-${t}`).textContent = step.reason;
     }
 
-    // Active board orientation strip inside Step 3 (hidden while #board-downgrade-banner is shown)
+    // Active board orientation strip inside Step 3 (hidden while a block or no-flash-needed banner is shown)
     const activePlanStep = plan.steps.find((s) => s.board === state.target);
     const activeBlocked = Boolean(activePlanStep?.downgradeBlocked || activePlanStep?.selectionBlocked);
+    const activeUnneeded = Boolean(activePlanStep?.unneededBlocked);
     const stageBanner = $("flash-stage-banner");
-    stageBanner?.classList.toggle("hidden", activeBlocked);
+    stageBanner?.classList.toggle("hidden", activeBlocked || activeUnneeded);
     stageBanner?.classList.toggle("is-blocked", activeBlocked);
     const stageKicker = $("flash-stage-kicker");
     const stageDesc = $("flash-stage-desc");
@@ -2808,6 +2835,7 @@ function initFlashUi() {
   async function recomputePreparedImages() {
     const seq = ++prepareSeq;
     state.writeIntent = null;
+    state.forceStockReinstallBoard = "";
     state.prepared = null;
     state.preparedError = "";
     if (state.heldSession) void releaseHeldSession("image-changed");
@@ -2988,8 +3016,17 @@ function initFlashUi() {
     const planStep = (state.lastPlan || currentFlashingPlan()).steps.find((s) => s.board === current.target) || null;
     const downgradeBlocked = Boolean(planStep?.downgradeBlocked);
     const selectionBlocked = Boolean(planStep?.selectionBlocked);
-    const boardBlocked = downgradeBlocked || selectionBlocked;
-    const downgradeReason = boardBlocked ? planStep.reason : "";
+    const planUnneeded = Boolean(planStep?.unneededBlocked);
+    const canForceStockReinstall = state.mode === "stock" && Boolean(planStep?.canForceStockReinstall);
+    if (state.forceStockReinstallBoard && (!canForceStockReinstall || state.forceStockReinstallBoard !== current.target)) {
+      state.forceStockReinstallBoard = "";
+    }
+    const forceStockReinstall = canForceStockReinstall && state.forceStockReinstallBoard === current.target;
+    const unneededBlocked = planUnneeded && !forceStockReinstall;
+    const hardBlocked = downgradeBlocked || selectionBlocked;
+    const boardBlocked = hardBlocked || unneededBlocked;
+    const downgradeReason = hardBlocked ? planStep.reason : "";
+    const unneededReason = unneededBlocked ? planStep.reason : "";
     const dspVersionInspected = current.target !== "dsp" || Boolean(planStep?.versionInspected);
     const dryRun = supportsDryRun(current.target) && $("chk-dry-run").checked;
     const heldSessionActive = canReuseHeldSession(state.heldSession, current);
@@ -3008,7 +3045,13 @@ function initFlashUi() {
       liveConfirm: Boolean(intent?.confirmed),
       downgradeBlocked,
       selectionBlocked,
+      planUnneeded,
+      unneededBlocked,
+      canForceStockReinstall,
+      forceStockReinstall,
       downgradeReason,
+      unneededReason,
+      planAction: planStep?.action || "",
       installedVersion: planStep?.installedVersion || "",
       busy: state.busy, activeOp: state.activeOp, serialBusy: state.serialBusy,
       hasUncertainWrite, returningToNormal: state.returningToNormal,
@@ -3022,10 +3065,12 @@ function initFlashUi() {
     const inputs = flashInputs();
     const {
       dryRun, verifiedPort: verified, skipCat, hasPort, hasPreparedBoard,
-      hasUncertainWrite, heldSessionActive, downgradeBlocked, selectionBlocked, downgradeReason,
-      dspVersionInspected, dspVersionConfirmed, installedVersion,
+      hasUncertainWrite, heldSessionActive, downgradeBlocked, selectionBlocked,
+      planUnneeded, unneededBlocked, canForceStockReinstall, forceStockReinstall,
+      downgradeReason, planAction, dspVersionInspected, dspVersionConfirmed, installedVersion,
     } = inputs;
-    const boardBlocked = downgradeBlocked || selectionBlocked;
+    const hardBlocked = downgradeBlocked || selectionBlocked;
+    const boardBlocked = hardBlocked || unneededBlocked;
     const allowDry = supportsDryRun(state.target);
     const locked = Boolean(state.activeOp || state.mapStopped);
     const canInspect = state.target === "panel" && !state.bootAttempted && !state.returningToNormal && !boardBlocked;
@@ -3033,7 +3078,7 @@ function initFlashUi() {
     if ($("btn-panel-map")) $("btn-panel-map").disabled = !canInspect || locked || !hasPort ||
       state.busy || state.serialBusy || hasUncertainWrite || !navigator.locks;
 
-    const showDowngradeBanner = boardBlocked && !locked && !hasUncertainWrite && !state.returningToNormal;
+    const showDowngradeBanner = hardBlocked && !locked && !hasUncertainWrite && !state.returningToNormal;
     $("board-downgrade-banner").classList.toggle("hidden", !showDowngradeBanner);
     if (showDowngradeBanner) {
       $("board-downgrade-heading").textContent = downgradeBlocked
@@ -3046,12 +3091,52 @@ function initFlashUi() {
           : downgradeReason;
     }
 
+    const showUnneededBanner = planUnneeded && !locked && !hasUncertainWrite && !state.returningToNormal;
+    $("board-unneeded-banner").classList.toggle("hidden", !showUnneededBanner);
+    if (showUnneededBanner) {
+      const boardLabel = state.target.toUpperCase();
+      const targetVer = STOCK_BOARD_VERSIONS[state.target];
+      $("board-unneeded-heading").textContent = forceStockReinstall
+        ? `Explicit stock reinstall enabled for ${boardLabel}.`
+        : `Flashing disabled — no flash needed for ${boardLabel}.`;
+      if (state.target === "dsp") {
+        $("board-unneeded-msg").textContent =
+          planAction === "optional" && state.mode === "stock"
+            ? "No DSP mod or update was detected. Standard MAIN + PANEL mods never touch DSP, and leaving DSP untouched protects late-production radios with factory DSP newer than V02-05 (such as V02-08). Run Step 2 Connect & Verify in normal mode if your radio has an older DSP (< V02-05) or a DSP mod to revert."
+            : planAction === "optional"
+              ? "Your selected build has no DSP mods. Your radio’s previous build included custom patch(es) — switch to Restore Stock if a custom patch modified DSP (only on confirmed V02-05 or older hardware)."
+              : dspVersionInspected
+                ? `Your radio already reports stock DSP V${installedVersion} and your selected build has no DSP mods. Standard MAIN + PANEL mods never touch DSP.`
+                : "Your selected build has no DSP mods. Standard MAIN + PANEL mods never touch DSP, and leaving DSP untouched protects late-production radios with factory DSP newer than V02-05 (such as V02-08). Select a DSP mod (such as DSP-FFT Panadapter) or verify an older DSP version in Step 2 to enable DSP flashing.";
+      } else {
+        $("board-unneeded-msg").textContent =
+          planAction === "optional"
+            ? `Your selected build does not modify ${boardLabel}. Your radio’s previous build included custom patch(es) — switch to Restore Stock above if you want to reflash stock ${boardLabel} V${targetVer}.`
+            : installedVersion
+              ? `Your radio already reports stock ${boardLabel} V${installedVersion} with no mods, updates, or reverts needed.`
+              : `Your selected build does not modify ${boardLabel}, and no stock update or revert is needed. Select a required board above (or switch to Restore Stock to reflash stock firmware).`;
+      }
+      const showForceStock = canForceStockReinstall;
+      $("force-stock-reinstall-wrap").classList.toggle("hidden", !showForceStock);
+      if (showForceStock) {
+        $("force-stock-reinstall-label").textContent = state.target === "dsp"
+          ? dspVersionInspected
+            ? `Reinstall stock DSP V${targetVer} anyway — only if DSP was previously patched (reported version alone cannot confirm unmodified stock bytes).`
+            : `Reinstall stock DSP V${targetVer} anyway — only if DSP was previously patched on confirmed V${targetVer} hardware (never on factory V02-06+ radios such as V02-08).`
+          : `Reinstall stock ${boardLabel} V${targetVer} anyway — reported version alone cannot confirm unmodified stock bytes (e.g., if ${boardLabel} was previously patched and MAIN was already restored to stock).`;
+      }
+    } else {
+      $("force-stock-reinstall-wrap").classList.add("hidden");
+    }
+    $("chk-force-stock-reinstall").checked = forceStockReinstall;
+    $("chk-force-stock-reinstall").disabled = !showUnneededBanner || !canForceStockReinstall || locked || state.serialBusy;
+
     const showDspSafetyBanner = state.target === "dsp" && !boardBlocked && !locked && !hasUncertainWrite && !state.returningToNormal;
     $("dsp-safety-banner").classList.toggle("hidden", !showDspSafetyBanner);
     if (showDspSafetyBanner) {
       $("dsp-safety-msg").textContent = dspVersionInspected
         ? `Radio reported DSP V${installedVersion} over CAT (compatible with V${STOCK_BOARD_VERSIONS.dsp}). Standard MAIN + PANEL mods never touch DSP — only flash DSP if required by a DSP mod or updating an older DSP image.`
-        : "Late-production FT-891 radios ship with factory DSP V02-06 (not publicly downloadable from Yaesu). Flashing V02-05 onto a factory V02-06+ radio locks up the front panel and RX/TX until Yaesu Technical Support restores V02-06. Standard MAIN + PANEL mods never touch DSP — run Step 2 Connect & Verify in normal mode first so this installer can read Menu 18-02 DSP VERSION.";
+        : "Late-production FT-891 radios ship with factory DSP firmware newer than V02-05 (such as DSP V02-08, not publicly downloadable from Yaesu). Flashing V02-05 onto a factory V02-06+ radio locks up the front panel and RX/TX until Yaesu Technical Support restores the factory DSP version. Standard MAIN + PANEL mods never touch DSP — run Step 2 Connect & Verify in normal mode first so this installer can read Menu 18-02 DSP VERSION.";
     }
 
     const cat = setupCatState({ verified, skipCat, dryRun, target: state.target,
@@ -3061,13 +3146,18 @@ function initFlashUi() {
     $("setup-verify").classList.toggle("hidden", verified);
     $("setup-cat-alternative").classList.toggle("hidden", verified || !dryRun);
     $("cat-required").classList.toggle("hidden", !cat.showPrerequisite);
+    $("cat-required-heading").textContent = state.target === "dsp"
+      ? "Strongly recommended: verify CAT in normal mode first"
+      : "Recommended: verify CAT in normal mode first";
     $("chk-skip-cat").checked = skipCat;
     $("chk-skip-cat").disabled = !cat.showPrerequisite || boardBlocked || state.serialBusy || !hasPort || !hasPreparedBoard;
-    $("skip-cat-help").textContent = !hasPort ? "Select the Enhanced USB port first."
-      : !hasPreparedBoard ? "Load stock firmware in Step 1 first."
-      : state.target === "dsp"
-        ? "Only use if your radio is already in DSP WRITE MODE and you already verified Menu 18-02 DSP VERSION was V02-05 or older. Skipping CAT skips automatic factory V02-06+ downgrade blocking."
-        : "Use this if your radio is already in programming mode.";
+    $("skip-cat-help").textContent = !hasPort
+      ? "Select the Enhanced USB port first (or use Connect & Verify above while in normal mode)."
+      : !hasPreparedBoard
+        ? "Load stock firmware in Step 1 first."
+        : state.target === "dsp"
+          ? "Only use if your radio is already in DSP WRITE MODE and you already verified Menu 18-02 DSP VERSION was V02-05 or older. Skipping CAT skips the Enhanced port check and automatic factory V02-06+ (e.g. V02-08) downgrade blocking."
+          : "Only use if your radio is already in programming mode. Skipping CAT skips the Enhanced port check and automatic version/downgrade checks.";
     $("board-setup").classList.toggle("hidden", !cat.showGuide || (state.returningToNormal && state.target !== "main"));
     $("btn-run-flash").classList.toggle("hidden", state.returningToNormal);
     $("flash-safety").classList.toggle("hidden", state.returningToNormal || boardBlocked);
@@ -3381,6 +3471,7 @@ function initFlashUi() {
   function resetCat(message = "Check the selected port and CAT rate before starting a backup.") {
     state.verifiedCat = null;
     state.writeIntent = null;
+    state.forceStockReinstallBoard = "";
     resetFramRestoreReview();
     if (state.heldSession) void releaseHeldSession("cat-reset");
     $("btn-fram-verify").textContent = "Connect & Verify";
@@ -4200,9 +4291,9 @@ function initFlashUi() {
   async function executeFlash() {
     if (state.mapStopped) return;
     const inputs = flashInputs();
-    if (inputs.downgradeBlocked || inputs.selectionBlocked) return;
+    if (inputs.downgradeBlocked || inputs.selectionBlocked || inputs.unneededBlocked) return;
     if (resolveFlashButtonState(inputs).disabled) return;
-    const { target, dryRun, verifiedPort, skipCat, dspVersionInspected, dspVersionConfirmed } = inputs;
+    const { target, dryRun, verifiedPort, skipCat, dspVersionInspected, dspVersionConfirmed, forceStockReinstall } = inputs;
     if (dryRun && !supportsDryRun(target)) return;
     if (!dryRun && target === "dsp" && !dspVersionInspected && !dspVersionConfirmed) return;
     const currentTarget = writeTarget();
@@ -4298,7 +4389,13 @@ function initFlashUi() {
         // Recheck after both module loading and lock acquisition. An event
         // can invalidate the choice even if the same inputs are restored.
         const liveStep = currentFlashingPlan().steps.find((s) => s.board === target);
-        if (liveStep?.downgradeBlocked || liveStep?.selectionBlocked) {
+        const forcedStockAllowed = Boolean(
+          forceStockReinstall &&
+          state.mode === "stock" &&
+          liveStep?.canForceStockReinstall &&
+          state.forceStockReinstallBoard === target
+        );
+        if (liveStep?.downgradeBlocked || liveStep?.selectionBlocked || (liveStep?.unneededBlocked && !forcedStockAllowed)) {
           throw new Error(liveStep.reason || `Flashing blocked for ${target.toUpperCase()}. No commands sent.`);
         }
         const dspOk = target !== "dsp" || Boolean(liveStep?.versionInspected) || Boolean(intent?.dspVersionConfirmed);
@@ -4438,6 +4535,7 @@ function initFlashUi() {
         state.radioVersions = recordBoardWriteSuccess(state.radioVersions, target, {
           modified: Boolean(boardSnapshot?.modified),
         });
+        state.forceStockReinstallBoard = "";
         renderRadioSnapshotBar();
         $("chk-dry-run").checked = true;
         state.manualTargetOverride = true;
@@ -4641,6 +4739,7 @@ function initFlashUi() {
   $("flash-mode-stock").addEventListener("click", () => {
     if (state.activeOp) return;
     state.mode = "stock";
+    state.forceStockReinstallBoard = "";
     state.customUploadError = "";
     state.manualTargetOverride = false;
     renderAllPreparation();
@@ -4648,6 +4747,7 @@ function initFlashUi() {
   $("flash-mode-patched").addEventListener("click", () => {
     if (state.activeOp) return;
     state.mode = "patched";
+    state.forceStockReinstallBoard = "";
     state.selectionNote = "";
     state.customUploadError = "";
     state.manualTargetOverride = false;
@@ -4688,6 +4788,7 @@ function initFlashUi() {
       if (state.activeOp) return;
       if (state.target !== t && state.heldSession) void releaseHeldSession("target-changed");
       state.writeIntent = null;
+      state.forceStockReinstallBoard = "";
       if (state.lastCompletedBoard === t && state.lastCompletedKind === "flashed") {
         // Explicitly reselecting a completed board restores its entry steps.
         state.lastCompletedBoard = "";
@@ -4962,6 +5063,18 @@ function initFlashUi() {
     }
     $("connect-card")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
   });
+  $("chk-force-stock-reinstall").addEventListener("change", ({ target }) => {
+    if (target.disabled || state.activeOp) return;
+    const { canForceStockReinstall } = flashInputs();
+    if (target.checked && canForceStockReinstall) {
+      state.forceStockReinstallBoard = state.target;
+    } else {
+      state.forceStockReinstallBoard = "";
+      if (state.heldSession) void releaseHeldSession("stock-reinstall-unchecked");
+    }
+    state.writeIntent = null;
+    updateActionControls();
+  });
   $("chk-skip-cat").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
     // Changing the CAT choice never supplies or retains DSP or erase confirmation.
@@ -4972,8 +5085,8 @@ function initFlashUi() {
   });
   $("chk-confirm-dsp-version").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
-    const { verifiedPort, skipCat, downgradeBlocked, selectionBlocked } = flashInputs();
-    if (!downgradeBlocked && !selectionBlocked && (verifiedPort || skipCat)) {
+    const { verifiedPort, skipCat, downgradeBlocked, selectionBlocked, unneededBlocked } = flashInputs();
+    if (!downgradeBlocked && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat)) {
       // Unchecking DSP version confirmation also clears erase confirmation.
       state.writeIntent = {
         ...writeTarget(),
@@ -4986,8 +5099,8 @@ function initFlashUi() {
   });
   $("chk-confirm-erase").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
-    const { verifiedPort, skipCat, downgradeBlocked, selectionBlocked, dspVersionInspected, dspVersionConfirmed } = flashInputs();
-    if (!downgradeBlocked && !selectionBlocked && (verifiedPort || skipCat) && (dspVersionInspected || dspVersionConfirmed)) {
+    const { verifiedPort, skipCat, downgradeBlocked, selectionBlocked, unneededBlocked, dspVersionInspected, dspVersionConfirmed } = flashInputs();
+    if (!downgradeBlocked && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat) && (dspVersionInspected || dspVersionConfirmed)) {
       state.writeIntent = { ...writeTarget(), skipCat, dspVersionConfirmed, confirmed: target.checked };
     }
     updateActionControls();
