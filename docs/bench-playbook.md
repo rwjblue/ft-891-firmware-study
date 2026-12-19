@@ -26,7 +26,7 @@ This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0
 
 No modification is needed. Only record `bench` for what you directly observe. For the CW comparison alone, skip the programming setup and start with steps 1 and 2.
 
-1. **[Confirm stock firmware versions](hardware.md)** in `18-01 MAIN VERSION` (`01-10`), `18-02 DSP VERSION` (`02-05`), and `18-03 LCD VERSION` (`01-01` for PANEL).
+1. **[Confirm stock firmware versions](hardware.md)** in `18-01 MAIN VERSION` (`01-10`), `18-02 DSP VERSION` (`02-05` on earlier `CS4270` boards, or newer factory `02-06+` such as `02-08` on late-production `EDSP-UNIT` rev 5 boards — leave `02-06+` DSP untouched; see [Do not downgrade newer factory DSP firmware](recovery.md#do-not-downgrade-newer-factory-dsp-firmware)), and `18-03 LCD VERSION` (`01-01` for PANEL).
 2. **Run the 2-minute CW WIDTH bench card** ([`docs/studies/cw-width.md`](studies/cw-width.md#receive-only-bench-card--still-open)):
    - Disconnect CAT clients, select CW, set a non-default narrow `WDH` (e.g., 300 Hz) and note `NAR`.
    - Switch `CW → SSB → CW` on the same band/VFO without changing bands.

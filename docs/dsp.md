@@ -528,9 +528,12 @@ as INT6, not vector dispatch or real interrupt re-enable.
 
 ### Executing the CS4270 startup writes
 
-The [DSP Unit drawings](sources.md) for both lot ranges show Q6005, a
-Cirrus Logic CS4270. Its control port is driven by GPIO, not the SPI1 ADC
-interface. Matching the C6746 pin functions to the drawings gives:
+The [DSP Unit drawings](sources.md) for both 2017 lot ranges (`DSP 02-05`
+hardware) show Q6005, a Cirrus Logic CS4270. Late-production `EDSP-UNIT`
+rev 5 boards (`DSP 02-06`–`02-08+`) replace Q6005 with a TI `TLV320AIC3204`
+— see [EDSP-UNIT rev 5 hardware revision](#edsp-unit-rev-5-hardware-revision-tlv320aic3204-and-mx29gl640ebxei-70g)
+below. On `CS4270` boards, the codec control port is driven by GPIO, not the
+SPI1 ADC interface. Matching the C6746 pin functions to the drawings gives:
 
 | GPIO | DSP ball | Codec signal |
 | --- | --- | --- |
@@ -575,6 +578,114 @@ last store. The codec routine runs through the stock delay helper and
 returns via its saved link. Neither a codec nor a clock source is emulated.
 In particular the datasheet recommends power-down during ratio changes;
 these writes alone cannot establish the codec's response or clock lock.
+
+### EDSP-UNIT rev 5 hardware revision (TLV320AIC3204 and MX29GL640EBXEI-70G)
+
+Macro inspection of a late-production 2026 (Lot 20) DSP daughterboard
+marked **`EDSP-UNIT`**, **`FET-ML 94V-0 26601`**, boxed **`5`** (shipping
+with factory `MAIN 01-10` / `DSP 02-08` / `LCD 01-01`; see
+[DSP Unit hardware revisions](hardware.md#dsp-unit-hardware-revisions) and
+[#688](https://github.com/rwjblue/ft-891-firmware-study/issues/688))
+confirms why flashing stock `DSP 02-05` (`AH065_V0205.dat`) locks up these
+radios while MAIN-only builds run normally alongside untouched factory
+`DSP 02-08`.
+
+#### Why `DSP 02-05` stalls on `EDSP-UNIT` rev 5
+
+1. `dsp_codec_spi_init` (`0x11812a0c`) clocks out seven **24-bit**
+   `CS4270` register writes over GPIO (`GP0[5..7,13]`) expecting `CS4270`
+   rising-edge sampling and double-speed master ratios (`192 MCLK` and
+   `64 BCLK` per stereo frame: `96 kHz` `WCLK`, `6.144 MHz` `BCLK`,
+   24-bit left-justified in 32-bit slots).
+2. `EDSP-UNIT` rev 5 replaces the `CS4270` with a **TI `TLV320AIC3204`**
+   (32-pin VQFN `RHB`), which uses a paged register map (16-bit SPI Mode 1
+   frames or I²C) and powers up with `BCLK`/`WCLK` configured as inputs
+   (`P0_R27 D3:D2 = 00`).
+3. `dsp_main` calls [`dsp_mcasp0_edma_start`](#executing-mcasp0-stream-startup)
+   (`0x1180f9c0`) in McASP0 slave mode **before** enabling global
+   interrupts (`CSR.GIE`) or entering `dsp_uart0_cmd_task` (`0x1180eb20`).
+   With `BCLK` and `WCLK` absent, McASP0 stream startup stalls waiting on
+   serial clocks and the DSP never answers MAIN's UART0 handshake.
+
+#### `TLV320AIC3204` zero-PLL clocking (`manual`)
+
+With the unchanged **`18.432 MHz`** master crystal routed to `MCLK`
+(`CODEC_CLKIN = MCLK`, `P0_R4 = 0x00`, PLL disabled), matching the
+`CS4270` / McASP0 bus ratios (`96 kHz` `WCLK`, `6.144 MHz` `BCLK`,
+24-bit left-justified, 64 BCLK/frame) requires
+`MCLK / fS = 18.432 MHz / 96 kHz = 192 = 3 × 64`. Checking every constraint
+in [TI SLOS602E](https://www.ti.com/lit/ds/symlink/tlv320aic3204.pdf) and
+[TI SLAA557](https://www.ti.com/lit/ml/slaa557/slaa557.pdf) (§2.3.3.3 p. 37,
+Table 2-7 p. 22, Table 2-16 p. 39, §2.4.6 p. 51, §2.6.2 p. 69, §2.7 &
+Table 2-25 pp. 74–76, pp. 98–102):
+
+| Path / Clock | Formula & `SLAA557` Constraint | Verified Zero-PLL Setting | Resulting Rate / Margin |
+| --- | --- | --- | --- |
+| `CODEC_CLKIN` | `≤ 50 MHz` (`DVDD ≥ 1.26 V`); `≤ 110 MHz` (`DVDD ≥ 1.65 V`, odd dividers) | `P0_R4 = 0x00` (`MCLK`) | `18.432 MHz` |
+| DAC dividers | `NDAC × MDAC × DOSR = 192`; `2.8 MHz < DOSR × fS < 6.2 MHz` (`≤ 6.758 MHz` abs max); `MDAC × DOSR / 32 = 6 / NDAC ≥ RC` | `NDAC = 1` (`P0_R11 = 0x81`), `MDAC = 3` (`P0_R12 = 0x83`), `DOSR = 64` (`P0_R13 = 0x00`, `P0_R14 = 0x40`) | `DAC_CLK = 18.432 MHz` (`≤ 25 MHz`), `DAC_MOD_CLK = 6.144 MHz`, `DAC_FS = 96 kHz`, RC budget **`6`** |
+| DAC block | Stereo `RC ≤ 6`; Filter B requires `DOSR` multiple of 4 | **`PRB_P7`** (`P0_R60 = 0x07`, Filter B, `RC = 6`) | Passband `0–0.45 fS` (`43.2 kHz`, `±0.015 dB`), stopband `-58 dB` (Table 2-20 p. 45). **Reset default `PRB_P1` (`RC = 8`) violates zero-PLL RC limit.** |
+| ADC dividers | `NADC × MADC × AOSR = 192`; `P0_R20` allows `AOSR ∈ {32, 64, 128, 256}`; `MADC × AOSR / 32 ≥ RC` | `NADC = 1` (`P0_R18 = 0x81`), `MADC = 3` (`P0_R19 = 0x83`), `AOSR = 64` (`P0_R20 = 0x40`) | `ADC_CLK = 18.432 MHz`, `ADC_MOD_CLK = 6.144 MHz` (`≤ 6.758 MHz`), `ADC_FS = 96 kHz`, RC budget **`6`** (`NADC = 3, MADC = 1` gives `2 < 3`, invalid for stereo) |
+| ADC block | `AOSR = 64` allows `PRB_R1`–`R12` (Filter A/B); **`AOSR = 32` / Filter C is unusable** (`0.11 fS = 10.56 kHz` passband, `-60 dB` at `0.28 fS = 26.88 kHz` cuts the 24 kHz 3rd IF at `0.25 fS`, Table 2-13 p. 30) | **`PRB_R7`** (`P0_R61 = 0x07`, Filter B, `RC = 3`) or **`PRB_R1`** (`0x01`, Filter A, `RC = 6`) | Both pass `0–0.39 fS` (`37.44 kHz`, covering 24 kHz 3rd IF): Filter B `-46 dB` stopband / `11/fS` delay; Filter A `-73 dB` / `17/fS` (Tables 2-11 & 2-12 pp. 28–29) |
+| Audio bus & `BCLK N` | LJF 24-bit master; `BCLK/frame (64) > 2 × word_length (48)` (§2.6.2 p. 69); `BDIV_CLKIN ≤ 25 MHz` (`DVDD ≥ 1.26 V`) | `P0_R27 = 0xEC` (LJF, 24-bit, `BCLK`/`WCLK` out), `P0_R28 = 0x00` (offset 0), `P0_R29 = 0x00` *(or `0x04` clocks-always-on, `BDIV_CLKIN = DAC_CLK`)*, `P0_R30 = 0x83` (`BCLK N = 3`) | `BCLK = 18.432 / 3 = 6.144 MHz`, `WCLK = 96 kHz`, `64 BCLK/frame`; default LJF polarity (`WCLK` high = L, low = R; data valid on rising `BCLK`) matches `CS4270` and McASP0 (`AFSXCTL = 0x111`, `ACLKXCTL = 0x80`) |
+
+- *Alternative zero-PLL DAC splits:* `NDAC = 1, MDAC = 4, DOSR = 48` (`DAC_MOD_CLK = 4.608 MHz`) and `NDAC = 1, MDAC = 6, DOSR = 32` (`3.072 MHz`) also keep `RC` budget `6` with `BCLK N = 3` from `DAC_CLK`. Alternatively, `P0_R29 D1:D0 = 01` (`BDIV_CLKIN = DAC_MOD_CLK = 6.144 MHz` when `DOSR = 64`) works with `P0_R30 = 0x81` (`N = 1`).
+- *PLL alternative (if `RC = 8` blocks were required):* Running `PRB_P1` / `PRB_P8` / `PRB_P9` (`RC = 8`) requires enabling the PLL (e.g., `P=1, R=1, J=5, D=0` → `PLL_CLK = 92.16 MHz`, `NDAC = 3, MDAC = 5, DOSR = 64` → RC budget `10 ≥ 8`, requiring `DVDD ≥ 1.65 V` because `DAC_CLK = 30.72 MHz > 25 MHz`). Whether Yaesu's `DSP 02-08` runs zero-PLL (`PRB_P7`) or enables the PLL is a Stage 2 unknown.
+
+#### Minimal `TLV320AIC3204` control framing and paged bring-up (`manual`)
+
+Both control transports execute the same paged `(page, reg, val)` register writes after a hardware reset (`RESET` pin 31 low `≥ 10 ns`, then `≥ 1 ms` startup lockout after release or software reset `P0_R1 = 0x01`, `SLAA557` §§3.1–3.2 p. 86):
+
+- **3-wire / 4-wire SPI (`SPI_SELECT` pin 12 = HIGH, `SLOS602E` §7.18 p. 22 & §9.3.8.2 p. 35; `SLAA557` §2.8.2 p. 80):**
+  - 16-bit write frame (MSB first): `[A6 A5 A4 A3 A2 A1 A0 R/W=0] [D7..D0]` while `SS` (pin 9) is low, clocked on `SCLK` (pin 8) with data on `MOSI` (pin 10).
+  - **Timing difference vs. `CS4270`:** `TLV320AIC3204` uses **SPI Mode 1 (`CPOL = 0, CPHA = 1`)** — `SCLK` idles low, `MOSI` changes on the rising edge and is latched on the **falling** edge (`t_su ≥ 10 ns`, `t_h(DIN) ≥ 10 ns` at `IOVDD = 3.3 V` / `15 ns` at `1.8 V`; max `SCLK` 20 MHz at 3.3 V / 10 MHz at 1.8 V), whereas `CS4270` latches 24-bit frames on the **rising** edge.
+- **I²C (`SPI_SELECT` pin 12 = LOW, `SLOS602E` §7.17 p. 21 & §9.3.8.1 p. 35; `SLAA557` §2.8.1 pp. 78–80):**
+  - Fixed 7-bit slave address **`0x18`** (`0011000b`; 8-bit write address **`0x30`**), up to 400 kHz Fast-Mode.
+  - Single write: `START → 0x30 (ACK) → reg (ACK) → data (ACK) → STOP` (auto-incrementing on consecutive data bytes before `STOP`).
+
+Minimal register bring-up sequence (Stage 2 power-rail and analog-routing writes are explicitly marked TBD — do not assume values before hardware verification):
+
+| Step | Page | Register | Value | Purpose / Stage 2 Gate |
+| --- | ---: | --- | --- | --- |
+| 1 | 0 | `0x00`, `0x01` | `0x00`, `0x01` | Select Page 0, issue software reset, wait `≥ 1 ms` (`SLAA557` §3.2 p. 86). |
+| 2 | 0 | `0x04` | `0x00` | `CODEC_CLKIN = MCLK` (zero-PLL). |
+| 3 | 0 | `0x0B`–`0x0E` | `0x81`, `0x83`, `0x00`, `0x40` | Power up `NDAC = 1`, `MDAC = 3`, set `DOSR = 64` (`96 kHz`). |
+| 4 | 0 | `0x12`–`0x14` | `0x81`, `0x83`, `0x40` | Power up `NADC = 1`, `MADC = 3`, set `AOSR = 64` (`96 kHz`). |
+| 5 | 0 | `0x3C`, `0x3D` | `0x07`, `0x07` *(or `0x01`)* | Select `PRB_P7` (`RC = 6`) and `PRB_R7` (`RC = 3`) or `PRB_R1` (`RC = 6`). |
+| 6 | 0 | `0x1B`–`0x1E` | `0xEC`, `0x00`, `0x00` *(or `0x04`)*, `0x83` | 24-bit LJF codec-master (`BCLK`/`WCLK` out), 0 offset, `BDIV_CLKIN = DAC_CLK`, `BCLK N = 3` (`6.144 MHz`). |
+| 7 | 1 | `0x00`, `0x01` | `0x01`, `0x08` | Select Page 1; disable weak internal `AVDD`–`DVDD` tie (`SLAA557` §2.9 p. 81). |
+| 8 | 1 | `0x02` | **`TBD (Stage 2)`** | **`0x00`** if external 1.8 V `AVDD` from `TPS650061` (analog blocks on, internal `A-LDO` **OFF** — never enable `A-LDO` against an external supply), or **`0x01`/`0x21`** if using internal `A-LDO` from `LDOIN`. |
+| 9 | 1 | `0x0A`, `0x7B`, `0x47` | **`TBD`**, `0x01`, `0x31` | Common-mode `P1_R10` (`0x00` = 0.9 V for `AVDD ≥ 1.8 V`, `0x40` = 0.75 V for `AVDD < 1.8 V`, **Stage 2**); 40 ms REF charge; 3.1 ms input quick charge. |
+| 10 | 1 | `0x34`–`0x3C`, `0x0E`–`0x13`, `0x09` | **`TBD (Stage 2)`** | `IN1`/`IN2`/`IN3` input routing, impedance (`10`/`20`/`40 kΩ`), PGA gain, and `LOL`/`LOR` routing, gain and driver power-up. |
+| 11 | 0 | `0x00`, `0x3F`, `0x40`, `0x51`, `0x52` | `0x00`, `0xD4`, `0x00`, `0xC0`, `0x00` | Select Page 0; power up & unmute stereo DAC (`L→L`, `R→R`) and stereo ADC. |
+
+#### Macronix `MX29GL640EBXEI-70G` sector layout and DVS compatibility
+
+The parallel NOR flash on `EDSP-UNIT` rev 5 is a **Macronix `MX29GL640EBXEI-70G`**
+(64 Mbit / 8 MiB, 2.7–3.6 V, **Bottom Boot `EB`**, `48-LFBGA` `6 × 8 mm`, 70 ns,
+pin- and command-compatible cross-reference to Spansion `S29GL064N90BFI04` per
+[Macronix AN0220V1](https://www.mxic.com.tw/Lists/ApplicationNote/Attachments/1974/AN0220V1%20-%20Comparing%20Spansion%20S29GL_N%20with%20Macronix%20MX29GL_E.pdf),
+Tables 2-1, 4-1, 6-2, 9-1 & 10-1):
+
+- **Sector map (135 sectors total, 8 MiB = `0x000000`–`0x7FFFFF` byte / `0x000000`–`0x3FFFFF` 16-bit word):**
+  - `SA0`–`SA7`: **8 × 8 KiB** (`4 K-word`) Bottom Boot sectors at byte offsets `0x000000`–`0x00FFFF` (EMIFA CS2 `0x60000000`–`0x6000FFFF`). Any flash writer erasing inside `0x000000`–`0x00FFFF` must address all eight 8 KiB sectors rather than assuming a single 64 KiB sector (`DSP WRITE MODE` remains functional on rev 5).
+  - `SA8`–`SA134`: **127 × 64 KiB** (`32 K-word`) uniform main sectors at byte offsets `0x010000`–`0x7FFFFF` (EMIFA CS2 `0x60010000`–`0x607FFFFF`).
+- **Exact compatibility with `DSP 02-05` DVS EMIFA CS2 driver (`tools/dsp/voice-erase.ts`, `tools/dsp/voice-recording.ts`):**
+  - **Address range:** DVS channels 0–4 occupy `0x60180000`–`0x603FFFFF` (`5 × 512 KiB = 40 × 64 KiB`, sectors **`SA31`–`SA70`**), entirely inside the uniform 64 KiB region (`≥ 0x010000`) and leaving the upper 4 MiB (`0x60400000`–`0x607FFFFF`) unused. Each channel caps at 15,000 × 32 B = `480,000 B < 512 KiB`.
+  - **Unlock addressing:** `DSP 02-05` writes halfwords `0xAA` to `0x60000AAA` and `0x55` to `0x60000555` (`STH` ignores bit 0 → `0x60000554`). On the C6746 16-bit EMIFA bus (`word_addr = byte_addr >> 1`), these drive exact `MX29GL640E` Word Mode unlock addresses **`555h`** and **`2AAh`**.
+  - **Sector Erase (`0x80` / `0x30`):** Matches `MX29GL640E`'s 6-cycle erase sequence at `0x10000` stride, polling for `0xFFFF` (`Q7 = 0` / toggling `Q6` while erasing; `0.6 s` typ per 64 KiB sector).
+  - **16-word Write-Buffer Programming (`0x25` / `0x29`):** Matches `MX29GL640E`'s exact **16-word (32-byte)** write buffer (`0x25`, count `N - 1 = 0x0F`, 16 halfwords, confirm `0x29`). Because DVS channels start at `0x80000`-aligned addresses and advance by 32 bytes per transfer, every burst stays strictly within one `Amax..A4` write-buffer page (no Write Buffer Abort), and `100 µs` typ buffer program time is well within the DVS flush cadence.
+  - **Manufacturer ID (`0xC2` vs `0x01`):** `DSP 02-05` never issues the `0x90` Autoselect command, so the vendor ID difference has no effect. The flash replacement is **not** the cause of the `DSP 02-05` lockup.
+
+#### Verified facts vs. Stage 2 hardware-blocked unknowns
+
+| Category | Verified (Stage 1: macro photos, public datasheets & `DSP 02-05` traces) | Stage 2 Hardware-Blocked Unknowns (do not guess) |
+| --- | --- | --- |
+| **Board & silicon** | `EDSP-UNIT` / `FET-ML 94V-0 26601` / boxed `5`; `TMS320C6746EZWT`, `18.432 MHz` crystal, `TLV320AIC3204` (`RHB`), `MX29GL640EBXEI-70G`, `TPS650061`, `ADC101S021`, 2× `NJM12904`; four unpopulated right-edge DNP LED + resistor pads (not JTAG). | Updated Yaesu schematic / parts list, bottom-side component population, and any official `DSP 02-08` image. |
+| **Audio serial bus** | `TLV320AIC3204` pins 1–5 (`MCLK`, `BCLK`, `WCLK`, `DIN`, `DOUT`) route directly via five vias toward the C6746; zero-PLL `18.432 MHz → 96 kHz WCLK / 6.144 MHz BCLK` 24-bit LJF master config verified (`PRB_P7` + `PRB_R7`/`R1`, `NDAC = NADC = 1`, `MDAC = MADC = 3`, `DOSR = AOSR = 64`, `BCLK N = 3`). | Whether factory `DSP 02-08` runs zero-PLL (`PRB_P7`) or enables the PLL (`RC ≥ 8`), and exact McASP0 slot-to-channel polarity/assignment on `V02-08`. |
+| **Control bus** | Pin 8 (`SCLK/MFP3`) routes to a via; pins 9 (`SCL/SS`), 10 (`SDA/MOSI`) and 31 (`RESET`) each pass through a 0402 series resistor to a via; pin 11 (`MISO/MFP4`) has no visible top-side trace (write-only control); SPI Mode 1 (`CPOL = 0, CPHA = 1`, 16-bit) and I²C (`0x18`) framing verified. | **`SPI_SELECT` (pin 12) strap polarity** (no visible top-side trace; routing pin 8 points toward SPI, not yet continuity-proven) and exact C6746 ball connections for pins 8, 9, 10 and 31. |
+| **Power & LDO rails** | Local decoupling present on `IOVDD`, `REF`, `AVDD`, `LDOIN/HPVDD` and `DVDD`; `SLAA557` requires `P1_R1 = 0x08` and forbids enabling internal `A-LDO` against an external `AVDD` rail. | **`LDO_SELECT` (pin 30) strap polarity**, whether `AVDD` and `DVDD` are fed by external 1.8 V rails from `TPS650061` or by internal LDOs, and resulting `P1_R2` / `P1_R10` (`0.9 V` vs `0.75 V` CM) values. |
+| **Analog routing** | `HPL`/`HPR` appear unused; `LOL`/`LOR` route toward the `NJM12904` op-amps; `IN1`/`IN2` and adjacent passive networks carry analog inputs. | Exact mapping of `IN1_L/R`, `IN2_L/R`, `IN3_L/R` and `LOL`/`LOR` to RX 3rd-IF vs. TX audio/mic paths, single-ended vs. differential topology, input impedance, PGA gain, and DAC/line-out attenuation and phase. |
+| **Parallel NOR flash** | `MX29GL640EBXEI-70G` Bottom Boot (`8×8 KiB` + `127×64 KiB`), 16-word write buffer (`0x25`/`0x29`) and sector erase (`0x80`/`0x30`) verified compatible with `DSP 02-05` DVS CS2 region (`0x60180000`–`0x603FFFFF`, `SA31`–`SA70`). | Exact DSP flash-loader layout within `0x000000`–`0x17FFFF` and whether `V02-08` makes any flash-layout changes. |
 
 ### Executing SPI1 and INT7
 
@@ -2464,7 +2575,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
   - **[FM](#executing-the-fm-transmit-modulator)** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
   - **[SSB/DATA](#executing-ssb-transmit-quadrature)** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature mix followed by nine biquads, shift from `dsp_reg_tx_if_shift` `0x59`)
   - **[CW carrier](#executing-the-cw-carrier-loop)** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
-- **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). [`dsp_dvs_tx_run`](#from-four-tx-floats-to-a-dvs-recording) (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and [`dsp_dvs_rx_run`](#following-dvs-playback-through-the-rx-hook) (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) are the mapped TX and RX audio paths. The [erase helper](#from-dvs-erase-requests-to-completion) (`0x1180ac34`) runs separately with supplied reads. The [recording helpers](#staging-and-stopping-a-dvs-recording) append four samples (`0x1180ab28`) and flush the last group (`0x1180aa78`).
+- **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). [`dsp_dvs_tx_run`](#from-four-tx-floats-to-a-dvs-recording) (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and [`dsp_dvs_rx_run`](#following-dvs-playback-through-the-rx-hook) (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) are the mapped TX and RX audio paths. The [erase helper](#from-dvs-erase-requests-to-completion) (`0x1180ac34`) runs separately with supplied reads. The [recording helpers](#staging-and-stopping-a-dvs-recording) append four samples (`0x1180ab28`) and flush the last group (`0x1180aa78`). For late-production `EDSP-UNIT` rev 5 compatibility with Macronix `MX29GL640EBXEI-70G`, see [Macronix `MX29GL640EBXEI-70G` sector layout and DVS compatibility](#macronix-mx29gl640ebxei-70g-sector-layout-and-dvs-compatibility).
 
 ### Numerical checks against startup data
 
