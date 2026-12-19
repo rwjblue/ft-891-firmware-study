@@ -285,6 +285,12 @@ FT891_API void ft891_sim_observer_status(const struct ft891_sim *sim,
 FT891_API size_t ft891_sim_observer_drain(struct ft891_sim *sim,
                                           struct ft891_sim_obs_event *out,
                                           size_t max_entries);
+FT891_API size_t ft891_sim_observer_snapshot_checkpoint(struct ft891_sim *sim,
+                                                        uint8_t *out,
+                                                        size_t len);
+FT891_API int ft891_sim_observer_restore_checkpoint(struct ft891_sim *sim,
+                                                    const uint8_t *buf,
+                                                    size_t len);
 
 #ifdef __cplusplus
 }

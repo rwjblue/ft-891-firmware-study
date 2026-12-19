@@ -708,6 +708,80 @@ class RadioSimObserverTests(unittest.TestCase):
             with self.assertRaises(SimFaultError):
                 sim.step_ms(1)
 
+    def test_observed_checkpoint_restore_preserves_observer_and_rejects_mismatched_flash(
+        self,
+    ) -> None:
+        """In-session observed checkpoint restore advances epoch and rejects foreign images."""
+        entry = 0x000200
+        prog = (
+            _mov_l_imm(7, 0x00FFC000)
+            + _mov_b_imm(8, 0x11)
+            + _mov_b_store32(8, 0xFF3000)
+            + _mov_b_imm(8, 0x22)
+            + _mov_b_store32(8, 0xFF3001)
+            + _sleep()
+        )
+        img_a = _make_flash(entry, [(entry, prog)])
+        img_b = _make_flash(entry, [(entry, prog[:-2] + b"\x00\x00" + _sleep())])
+        rule = ObsRule(
+            OBS_BOARD_MAIN, OBS_WATCH_DEST | OBS_WATCH_WRITE, 0xFF3000, 0xFF3002
+        )
+
+        with RadioSim(img_b, _idle_flash()) as sim_b:
+            sim_b.step_ms(1)
+            foreign_snap = sim_b.snapshot()
+
+        # Same-image snapshot captured from an UNOBSERVED simulator MUST also be rejected!
+        with RadioSim(img_a, _idle_flash()) as sim_unobs:
+            sim_unobs.step_ms(1)
+            unobserved_same_img_snap = sim_unobs.snapshot()
+
+        with RadioSim(img_a, _idle_flash()) as sim:
+            sim.enable_observer([rule], max_events=64)
+            # Same-image unobserved snapshot MUST be rejected for lack of provenance!
+            with self.assertRaises(SimObserverError):
+                sim.restore_observed_checkpoint(unobserved_same_img_snap)
+
+            # Capture checkpoint at cold boot before step_ms(1)
+            ckpt = sim.snapshot()
+            sim.step_ms(1)
+            ev1 = sim.drain_observer_events()
+            self.assertEqual([e.addr for e in ev1], [0xFF3000, 0xFF3001])
+            self.assertTrue(all(e.epoch == 1 for e in ev1))
+            self.assertEqual(sim.read_main_ram(0xFF3000), 0x11)
+
+            # Plain restore() MUST still be rejected while observing!
+            with self.assertRaises(SimObserverError):
+                sim.restore(ckpt)
+
+            # Cross-image checkpoint MUST be rejected by restore_observed_checkpoint()!
+            with self.assertRaises(SimObserverError):
+                sim.restore_observed_checkpoint(foreign_snap)
+
+            # Same-image unobserved snapshot MUST STILL be rejected after capturing ckpt!
+            with self.assertRaises(SimObserverError):
+                sim.restore_observed_checkpoint(unobserved_same_img_snap)
+
+            # Same-image in-session checkpoint restore advances epoch and keeps observing!
+            sim.restore_observed_checkpoint(ckpt)
+            self.assertEqual(sim.observer_status().epoch, 2)
+            self.assertEqual(sim.read_main_ram(0xFF3000), 0x00)
+            sim.step_ms(1)
+            ev2 = sim.drain_observer_events()
+            self.assertEqual([e.addr for e in ev2], [0xFF3000, 0xFF3001])
+            self.assertTrue(all(e.epoch == 2 for e in ev2))
+            self.assertEqual(sim.read_main_ram(0xFF3000), 0x11)
+
+            # Retaining provenance across >64 subsequent snapshots (both distinct and repeated)
+            for _ in range(70):
+                sim.step_ms(1)
+                sim.drain_observer_events()
+                _ = sim.snapshot()
+            _ = sim.snapshot()  # duplicate state
+            sim.restore_observed_checkpoint(ckpt)
+            self.assertEqual(sim.observer_status().epoch, 3)
+            self.assertEqual(sim.read_main_ram(0xFF3000), 0x00)
+
 
 if __name__ == "__main__":
     unittest.main()
