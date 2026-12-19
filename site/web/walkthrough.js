@@ -43,7 +43,7 @@ export const WALKTHROUGH_CHAPTERS = Object.freeze([
     tabLabel: "4. Compare Stock",
     actionBadge: "Compare vs. Stock",
     caption:
-      "The controls operate both radios. Compare the factory display on the left with the modified one on the right.",
+      "The controls operate both radios. Compare the factory display on top with the modified one below.",
   },
 ]);
 

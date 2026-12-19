@@ -352,8 +352,9 @@ const STAGE_CSS = `
     padding: 0 14px !important;
   }
   .workbench-bar {
-    padding: 8px 12px !important;
-    margin-bottom: 10px !important;
+    max-width: 1080px !important;
+    margin: 0 auto 8px !important;
+    padding: 6px 12px !important;
   }
   .radio-stage {
     margin-bottom: 0 !important;
@@ -545,9 +546,9 @@ async function main() {
       ["record", "stop"],
     ]);
 
-    // 5. Switch to Compare vs. Stock (synced dual FT-891 faceplates) & resize to exact 960:510 fit
+    // 5. Switch to Compare vs. Stock (synced stacked dual FT-891 faceplates) & resize to exact 960:510 fit
     console.log("Recording Chapter 3 (Compare vs. Stock, synced dual faceplates)...");
-    await ab("set", "viewport", "1408", "748");
+    await ab("set", "viewport", "1556", "827");
     await abEval(`(() => {
       document.querySelector('[data-view="both"]').click();
       window.scrollTo(0, 0);
@@ -561,14 +562,14 @@ async function main() {
     console.log(`Compare-view framing: ${compareBox}`);
     const c1Ptt = await getElementCenter(abEval, '#controls-1 .fp-btn[data-control-id="ptt"]');
     const c1HoldF = await getElementCenter(abEval, '#controls-1 .fp-btn[data-control-id="hold-f"]');
-    await ab("mouse", "move", "704", "670");
+    await ab("mouse", "move", "778", "775");
     await sleep(150);
 
     const ch3Raw = join(work, "ch3_raw.mp4");
     await abBatch([
       ["record", "start", ch3Raw, "--fps", String(FPS), "--cursor"],
       ["wait", "850"],
-      // Key PTT on Patched (right) — both synced radios transmit together!
+      // Key PTT on Patched (bottom) — both synced radios transmit together!
       ...batchClickAt(c1Ptt, { duration: 360, steps: 14, seed: 31, holdMs: 80 }),
       ["eval", setVddJs(132)],
       ["wait", "2250"],
