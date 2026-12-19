@@ -27,6 +27,11 @@ until the deployed site works. A website change is not approval to test on a rad
   the [build-code rules](build-version-spec.md) for a new bit and date. Never
   reuse a bit or change an old recipe. Review Recommended separately from the
   historical simulator presets. Test links to Mods, Simulator and Flash.
+- **No DSP patches in Recommended (for now):** late-production FT-891 units ship
+  with factory DSP firmware newer than the public December 2022 `V02-05` release
+  (such as `V02-08`). Keep `RECOMMENDED_PATCH_IDS` and all Recommended presets
+  limited to `MAIN` and `PANEL` mods (keep DSP patches opt-in only) until
+  `V02-06+` factory DSP units are supported safely without downgrading.
 - **Renamed mod:** keep the original v1 bit and added date. List all former IDs
   in the patch manifest's `aliases`. Update the canonical ID, URL, presets,
   dependencies and guides here before syncing. Sync copies the aliases into

@@ -8,6 +8,14 @@ For new or changed mods, follow [Publishing a mod](docs/publishing-mods.md)
 from the patch source through the live site. A patch merge does not update the
 builder, simulator, manual, cheat sheet or decoder. Check each one that applies.
 
+**Keep DSP patches out of Recommended presets for now:** Late-production FT-891
+radios ship with factory DSP firmware newer than the December 2022 `V02-05`
+public image (such as `V02-08`), and downgrading DSP to `V02-05` locks the radio
+until Yaesu restores the factory DSP version. Do not add any patch targeting
+`dsp` to `RECOMMENDED_PATCH_IDS` or any Recommended preset in `site/web/catalog.js`
+(keep DSP mods opt-in only) so Recommended remains safe and untouched-DSP on all
+radios until `V02-06+` DSP support or a safe non-downgrading path exists.
+
 When explicitly asked to publish merged `ft-891-patches` changes, preview with
 `mise run update-web-patches --dry-run`, then run `mise run update-web-patches`
 to prepare one local batch rather than opening a website PR per patch. Follow
