@@ -1211,14 +1211,25 @@ static void test_dsp_mock_dvs_playback(void)
     unsigned ch;
     unsigned i;
 
-    /* 1. Default-disabled mode: 0x47 play/stop ACKs normally and emits no 0xC7. */
+    /* 1. Default always-on mode: CH1 & CH2 start populated, CH3..CH5 empty. */
     ft891_dsp_init(&d);
-    CHECK(d.dvs_enabled == 0u);
-    dsp_write(&d, 0x47u, 0x2064u); /* play ch 0 */
-    for (i = 0u; i < 200u; ++i) {
+    CHECK(d.dvs_enabled == 1u);
+    CHECK(d.dvs_duration_ms[0] == FT891_DSP_DVS_DEFAULT_CH0_MS);
+    CHECK(d.dvs_duration_ms[1] == FT891_DSP_DVS_DEFAULT_CH1_MS);
+    CHECK(d.dvs_empty_mask == 0x1cu);
+    dsp_write(&d, 0x47u, 0x2064u); /* play ch 0 (default populated) */
+    CHECK(d.dvs_active == 1u && d.dvs_mode == FT891_DSP_DVS_MODE_PLAYING);
+    CHECK(d.dvs_active_ch == 0u && d.dvs_remaining_ms == FT891_DSP_DVS_DEFAULT_CH0_MS);
+    dsp_write(&d, 0x47u, 0x0000u); /* stop */
+    CHECK(d.dvs_active == 0u && d.dvs_mode == FT891_DSP_DVS_MODE_IDLE);
+    dsp_write(&d, 0x47u, 0x2264u); /* play ch 2 (default empty -> [0xC7, 0x42]) */
+    CHECK(d.dvs_active == 1u && d.dvs_mode == FT891_DSP_DVS_MODE_ERROR);
+    for (i = 0u; i < FT891_DSP_DVS_DEFAULT_ERROR_DELAY_MS; ++i) {
         ft891_dsp_tick_ms(&d);
-        CHECK(ft891_dsp_try_emit_async(&d) == 0);
     }
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x42u);
     CHECK(ft891_dsp_pop_tx(&d, &b0) == 0);
 
     /* 2. Opt-in playback: 0x47 play -> delayed [0xC7, ch | 0x20] for all ch 0..4. */
@@ -1334,9 +1345,78 @@ static void test_dsp_mock_dvs_playback(void)
     CHECK(d.dvs_enabled == 1u && d.dvs_duration_ms[0] == 40u && d.dvs_empty_mask == (1u << 2));
     CHECK(d.dvs_active == 0u && d.dvs_pending_valid == 0u);
 
-    /* 8. Disabling clears state and returns to inert behavior. */
+    /* 8. Erase (0x30|ch, 0x3f00), record (0x10|ch) + stop + 20 s cap + non-erased error. */
+    /* Record onto populated ch 0 without erasing first -> error [0xC7, 0x40]. */
+    dsp_write(&d, 0x47u, 0x1000u);
+    CHECK(d.dvs_active == 1u && d.dvs_mode == FT891_DSP_DVS_MODE_ERROR);
+    for (i = 0u; i < FT891_DSP_DVS_DEFAULT_ERROR_DELAY_MS; ++i) {
+        ft891_dsp_tick_ms(&d);
+    }
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x40u);
+
+    /* Erase ch 0 (0x3000) -> marks empty and emits [0xC7, 0x30] after erase delay. */
+    dsp_write(&d, 0x47u, 0x3000u);
+    CHECK(d.dvs_active == 1u && d.dvs_mode == FT891_DSP_DVS_MODE_ERASING);
+    CHECK((d.dvs_empty_mask & 0x01u) != 0u && d.dvs_duration_ms[0] == 0u);
+    for (i = 0u; i < FT891_DSP_DVS_DEFAULT_ERASE_DELAY_MS - 1u; ++i) {
+        ft891_dsp_tick_ms(&d);
+        CHECK(ft891_dsp_try_emit_async(&d) == 0);
+    }
+    ft891_dsp_tick_ms(&d);
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x30u);
+
+    /* Record ch 0 for 75 ms, stop with 0x0000 -> saves 75 ms, clears empty, emits [0xC7, 0x10]. */
+    dsp_write(&d, 0x47u, 0x1000u);
+    CHECK(d.dvs_active == 1u && d.dvs_mode == FT891_DSP_DVS_MODE_RECORDING);
+    for (i = 0u; i < 75u; ++i) {
+        ft891_dsp_tick_ms(&d);
+    }
+    dsp_write(&d, 0x47u, 0x0000u);
+    CHECK(d.dvs_active == 0u && d.dvs_mode == FT891_DSP_DVS_MODE_IDLE);
+    CHECK(d.dvs_duration_ms[0] == 75u && (d.dvs_empty_mask & 0x01u) == 0u);
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x10u);
+
+    /* Subsequent playback of ch 0 runs for the recorded 75 ms. */
+    dsp_write(&d, 0x47u, 0x2064u);
+    CHECK(d.dvs_active == 1u && d.dvs_mode == FT891_DSP_DVS_MODE_PLAYING && d.dvs_remaining_ms == 75u);
+    for (i = 0u; i < 75u; ++i) {
+        ft891_dsp_tick_ms(&d);
+    }
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x20u);
+
+    /* Erase-all (0x3f00) marks all 5 slots empty and emits [0xC7, 0x3f]. */
+    dsp_write(&d, 0x47u, 0x3f00u);
+    CHECK(d.dvs_empty_mask == 0x1fu);
+    for (i = 0u; i < FT891_DSP_DVS_DEFAULT_ERASE_DELAY_MS; ++i) {
+        ft891_dsp_tick_ms(&d);
+    }
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x3fu);
+
+    /* Recording up to the 20 s cap auto-commits 20000 ms and emits [0xC7, 0x14]. */
+    dsp_write(&d, 0x47u, 0x1400u);
+    CHECK(d.dvs_active == 1u && d.dvs_mode == FT891_DSP_DVS_MODE_RECORDING);
+    for (i = 0u; i < FT891_DSP_DVS_MAX_RECORD_MS; ++i) {
+        ft891_dsp_tick_ms(&d);
+    }
+    CHECK(d.dvs_active == 0u && d.dvs_duration_ms[4] == FT891_DSP_DVS_MAX_RECORD_MS);
+    CHECK((d.dvs_empty_mask & (1u << 4)) == 0u);
+    CHECK(ft891_dsp_try_emit_async(&d) == 1);
+    CHECK(ft891_dsp_pop_tx(&d, &b0) == 1 && b0 == 0xc7u);
+    CHECK(ft891_dsp_pop_tx(&d, &b1) == 1 && b1 == 0x14u);
+
+    /* Setting duration_ms=0 marks all channels empty (always-on DVS). */
     ft891_dsp_set_dvs_playback(&d, 0u, 0u);
-    CHECK(d.dvs_enabled == 0u);
+    CHECK(d.dvs_enabled == 1u && d.dvs_empty_mask == 0x1fu);
 
     /* 9. Board-level SCI2 gating + snapshot/restore round-trip. */
     {

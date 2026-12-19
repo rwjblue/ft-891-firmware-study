@@ -117,9 +117,19 @@ const page = {
                 class="btn btn-secondary btn-sm"
                 aria-pressed="false"
                 disabled
-                title="Play real-time FT-891 key beeps, CW sidetone, and simulated HF band noise/signals via WebAudio (muted by default)"
+                title="Play real-time FT-891 key beeps, CW sidetone, DVS voice memories, and simulated HF band noise/signals via WebAudio (muted by default)"
               >
                 Audio: Off
+              </button>
+              <button
+                type="button"
+                id="btn-mic"
+                class="btn btn-secondary btn-sm"
+                aria-pressed="false"
+                disabled
+                title="Enable browser microphone input to record custom DVS voice memories (CH1–CH5 via F-LIST → MEM → CH → PTT)"
+              >
+                Mic: Off
               </button>
               <label class="select-wrap">
                 LCD

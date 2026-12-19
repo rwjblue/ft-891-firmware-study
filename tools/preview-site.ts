@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 const types = new Map([
   [".html", "text/html"], [".css", "text/css"], [".js", "text/javascript"], [".mjs", "text/javascript"],
   [".json", "application/json"], [".wasm", "application/wasm"], [".svg", "image/svg+xml"],
-  [".png", "image/png"], [".jpg", "image/jpeg"], [".mp4", "video/mp4"], [".webm", "video/webm"],
+  [".png", "image/png"], [".jpg", "image/jpeg"], [".mp3", "audio/mpeg"], [".mp4", "video/mp4"], [".webm", "video/webm"],
   [".sh", "application/x-sh"], [".c", "text/x-c"],
 ]);
 

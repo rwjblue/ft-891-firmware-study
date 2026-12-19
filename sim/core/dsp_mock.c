@@ -31,40 +31,30 @@ void ft891_dsp_init(struct ft891_dsp_mock *d)
     d->state.smeter_raw = 0x20u; /* quiet S3-ish idle noise floor */
     d->state.tx_comp_raw = 0x00u;
     d->state.zerobeat_status = 0x0000u;
-}
-
-static void dvs_update_enabled(struct ft891_dsp_mock *d)
-{
-    unsigned i;
-    uint8_t enabled = (d->dvs_empty_mask != 0u) ? 1u : 0u;
-    for (i = 0u; i < FT891_DSP_DVS_CHANNELS; ++i) {
-        if (d->dvs_duration_ms[i] > 0u) {
-            enabled = 1u;
-            break;
-        }
-    }
-    d->dvs_enabled = enabled;
-    if (!enabled) {
-        d->dvs_active = 0u;
-        d->dvs_remaining_ms = 0u;
-        d->dvs_pending_valid = 0u;
-    }
+    d->dvs_enabled = 1u;
+    d->dvs_duration_ms[0] = FT891_DSP_DVS_DEFAULT_CH0_MS;
+    d->dvs_duration_ms[1] = FT891_DSP_DVS_DEFAULT_CH1_MS;
+    /* CH1 and CH2 start populated; CH3..CH5 start empty. */
+    d->dvs_empty_mask = 0x1cu;
 }
 
 void ft891_dsp_reset_runtime(struct ft891_dsp_mock *d)
 {
-    uint8_t dvs_enabled = d->dvs_enabled;
     uint8_t dvs_empty_mask = d->dvs_empty_mask;
+    uint32_t dvs_erase_delay_ms = d->dvs_erase_delay_ms;
     uint32_t dvs_error_delay_ms = d->dvs_error_delay_ms;
+    uint32_t dvs_event_seq = d->dvs_event_seq;
     uint32_t dvs_duration_ms[FT891_DSP_DVS_CHANNELS];
     unsigned i;
     for (i = 0u; i < FT891_DSP_DVS_CHANNELS; ++i) {
         dvs_duration_ms[i] = d->dvs_duration_ms[i];
     }
     ft891_dsp_init(d);
-    d->dvs_enabled = dvs_enabled;
+    d->dvs_enabled = 1u;
     d->dvs_empty_mask = dvs_empty_mask;
+    d->dvs_erase_delay_ms = dvs_erase_delay_ms;
     d->dvs_error_delay_ms = dvs_error_delay_ms;
+    d->dvs_event_seq = dvs_event_seq;
     for (i = 0u; i < FT891_DSP_DVS_CHANNELS; ++i) {
         d->dvs_duration_ms[i] = dvs_duration_ms[i];
     }
@@ -75,11 +65,17 @@ void ft891_dsp_set_dvs_playback(struct ft891_dsp_mock *d,
                                 uint8_t empty_mask)
 {
     unsigned i;
+    uint8_t mask = (uint8_t)(empty_mask & 0x1fu);
     for (i = 0u; i < FT891_DSP_DVS_CHANNELS; ++i) {
-        d->dvs_duration_ms[i] = duration_ms;
+        if ((mask & (uint8_t)(1u << i)) != 0u || duration_ms == 0u) {
+            d->dvs_duration_ms[i] = 0u;
+            mask |= (uint8_t)(1u << i);
+        } else {
+            d->dvs_duration_ms[i] = duration_ms;
+        }
     }
-    d->dvs_empty_mask = (uint8_t)(empty_mask & 0x1fu);
-    dvs_update_enabled(d);
+    d->dvs_enabled = 1u;
+    d->dvs_empty_mask = mask;
 }
 
 void ft891_dsp_set_dvs_channel(struct ft891_dsp_mock *d,
@@ -90,13 +86,14 @@ void ft891_dsp_set_dvs_channel(struct ft891_dsp_mock *d,
     if (ch >= FT891_DSP_DVS_CHANNELS) {
         return;
     }
-    d->dvs_duration_ms[ch] = duration_ms;
-    if (empty) {
+    d->dvs_enabled = 1u;
+    if (empty || duration_ms == 0u) {
+        d->dvs_duration_ms[ch] = 0u;
         d->dvs_empty_mask |= (uint8_t)(1u << ch);
     } else {
+        d->dvs_duration_ms[ch] = duration_ms;
         d->dvs_empty_mask &= (uint8_t)~(1u << ch);
     }
-    dvs_update_enabled(d);
 }
 
 /* DSP 02-05: dsp_cmd_table_init (0x1180ef84) sets these 53 halfwords
@@ -191,36 +188,123 @@ static void apply_3byte_cmd(struct ft891_dsp_mock *d, uint8_t op, uint8_t lo, ui
     case 0x42u: s->cw_pitch_10hz = arg; break;
     case 0x45u: s->dnr_level = arg; break;
     case 0x46u: s->auto_notch = arg; break;
-    case 0x47u:
-        if (d->dvs_enabled) {
-            if (lo == 0x64u && (hi & 0xf0u) == 0x20u) {
-                uint8_t ch = (uint8_t)(hi & 0x0fu);
-                d->dvs_active = 0u;
-                d->dvs_remaining_ms = 0u;
-                d->dvs_pending_valid = 0u;
-                if (ch < FT891_DSP_DVS_CHANNELS) {
-                    if ((d->dvs_empty_mask & (uint8_t)(1u << ch)) != 0u) {
-                        uint32_t delay = d->dvs_error_delay_ms
-                            ? d->dvs_error_delay_ms
-                            : FT891_DSP_DVS_DEFAULT_ERROR_DELAY_MS;
-                        d->dvs_active = 1u;
-                        d->dvs_active_ch = ch;
-                        d->dvs_active_status = (uint8_t)(ch | 0x40u);
-                        d->dvs_remaining_ms = delay;
-                    } else if (d->dvs_duration_ms[ch] > 0u) {
-                        d->dvs_active = 1u;
-                        d->dvs_active_ch = ch;
-                        d->dvs_active_status = (uint8_t)(ch | 0x20u);
-                        d->dvs_remaining_ms = d->dvs_duration_ms[ch];
-                    }
+    case 0x47u: {
+        uint8_t op_nibble = (uint8_t)(hi & 0xf0u);
+        uint8_t raw_ch = (uint8_t)(hi & 0x0fu);
+        uint32_t err_delay = d->dvs_error_delay_ms
+            ? d->dvs_error_delay_ms
+            : FT891_DSP_DVS_DEFAULT_ERROR_DELAY_MS;
+        uint32_t erase_delay = d->dvs_erase_delay_ms
+            ? d->dvs_erase_delay_ms
+            : FT891_DSP_DVS_DEFAULT_ERASE_DELAY_MS;
+
+        if (op_nibble == 0x30u) {
+            /* Erase one channel (0..4) or all channels (0x3f00). */
+            unsigned i;
+            d->dvs_active = 0u;
+            d->dvs_mode = FT891_DSP_DVS_MODE_IDLE;
+            d->dvs_elapsed_ms = 0u;
+            d->dvs_remaining_ms = 0u;
+            d->dvs_pending_valid = 0u;
+            if (raw_ch == 0x0fu) {
+                for (i = 0u; i < FT891_DSP_DVS_CHANNELS; ++i) {
+                    d->dvs_duration_ms[i] = 0u;
                 }
-            } else if (arg == 0x0000u || (hi & 0xf0u) == 0x00u) {
+                d->dvs_empty_mask = 0x1fu;
+                d->dvs_active = 1u;
+                d->dvs_mode = FT891_DSP_DVS_MODE_ERASING;
+                d->dvs_active_ch = 0x0fu;
+                d->dvs_active_status = 0x3fu;
+                d->dvs_remaining_ms = erase_delay;
+                d->dvs_event_seq++;
+            } else if (raw_ch < FT891_DSP_DVS_CHANNELS) {
+                d->dvs_duration_ms[raw_ch] = 0u;
+                d->dvs_empty_mask |= (uint8_t)(1u << raw_ch);
+                d->dvs_active = 1u;
+                d->dvs_mode = FT891_DSP_DVS_MODE_ERASING;
+                d->dvs_active_ch = raw_ch;
+                d->dvs_active_status = (uint8_t)(0x30u | raw_ch);
+                d->dvs_remaining_ms = erase_delay;
+                d->dvs_event_seq++;
+            }
+        } else if (op_nibble == 0x10u) {
+            /* Record start: requires an erased/empty slot (0xFFFF header on DSP 02-05). */
+            d->dvs_active = 0u;
+            d->dvs_mode = FT891_DSP_DVS_MODE_IDLE;
+            d->dvs_elapsed_ms = 0u;
+            d->dvs_remaining_ms = 0u;
+            d->dvs_pending_valid = 0u;
+            if (raw_ch < FT891_DSP_DVS_CHANNELS) {
+                if ((d->dvs_empty_mask & (uint8_t)(1u << raw_ch)) != 0u) {
+                    d->dvs_active = 1u;
+                    d->dvs_mode = FT891_DSP_DVS_MODE_RECORDING;
+                    d->dvs_active_ch = raw_ch;
+                    d->dvs_active_status = (uint8_t)(0x10u | raw_ch);
+                    d->dvs_remaining_ms = FT891_DSP_DVS_MAX_RECORD_MS;
+                } else {
+                    d->dvs_active = 1u;
+                    d->dvs_mode = FT891_DSP_DVS_MODE_ERROR;
+                    d->dvs_active_ch = raw_ch;
+                    d->dvs_active_status = (uint8_t)(0x40u | raw_ch);
+                    d->dvs_remaining_ms = err_delay;
+                }
+                d->dvs_event_seq++;
+            }
+        } else if (op_nibble == 0x20u) {
+            /* Playback start: emits [0xC7, 0x20|ch] on EOF or [0xC7, 0x40|ch] if empty. */
+            d->dvs_active = 0u;
+            d->dvs_mode = FT891_DSP_DVS_MODE_IDLE;
+            d->dvs_elapsed_ms = 0u;
+            d->dvs_remaining_ms = 0u;
+            d->dvs_pending_valid = 0u;
+            if (raw_ch < FT891_DSP_DVS_CHANNELS) {
+                if ((d->dvs_empty_mask & (uint8_t)(1u << raw_ch)) != 0u ||
+                    d->dvs_duration_ms[raw_ch] == 0u) {
+                    d->dvs_active = 1u;
+                    d->dvs_mode = FT891_DSP_DVS_MODE_ERROR;
+                    d->dvs_active_ch = raw_ch;
+                    d->dvs_active_status = (uint8_t)(0x40u | raw_ch);
+                    d->dvs_remaining_ms = err_delay;
+                } else {
+                    d->dvs_active = 1u;
+                    d->dvs_mode = FT891_DSP_DVS_MODE_PLAYING;
+                    d->dvs_active_ch = raw_ch;
+                    d->dvs_active_status = (uint8_t)(0x20u | raw_ch);
+                    d->dvs_remaining_ms = d->dvs_duration_ms[raw_ch];
+                }
+                d->dvs_event_seq++;
+            }
+        } else if (op_nibble == 0x00u) {
+            /* Stop: commits recording duration + [0xC7, 0x10|ch], or cancels playback/erase. */
+            if (d->dvs_active && d->dvs_mode == FT891_DSP_DVS_MODE_RECORDING &&
+                d->dvs_active_ch < FT891_DSP_DVS_CHANNELS) {
+                uint8_t ch = d->dvs_active_ch;
+                uint32_t rec_ms = d->dvs_elapsed_ms > 0u ? d->dvs_elapsed_ms : 1u;
+                if (rec_ms > FT891_DSP_DVS_MAX_RECORD_MS) {
+                    rec_ms = FT891_DSP_DVS_MAX_RECORD_MS;
+                }
+                d->dvs_duration_ms[ch] = rec_ms;
+                d->dvs_empty_mask &= (uint8_t)~(1u << ch);
                 d->dvs_active = 0u;
+                d->dvs_mode = FT891_DSP_DVS_MODE_IDLE;
+                d->dvs_remaining_ms = 0u;
+                d->dvs_pending_valid = 1u;
+                d->dvs_pending_status = (uint8_t)(0x10u |
+                    (raw_ch < FT891_DSP_DVS_CHANNELS ? raw_ch : ch));
+                d->dvs_event_seq++;
+            } else {
+                if (d->dvs_active || d->dvs_pending_valid ||
+                    d->dvs_mode != FT891_DSP_DVS_MODE_IDLE) {
+                    d->dvs_event_seq++;
+                }
+                d->dvs_active = 0u;
+                d->dvs_mode = FT891_DSP_DVS_MODE_IDLE;
                 d->dvs_remaining_ms = 0u;
                 d->dvs_pending_valid = 0u;
             }
         }
         break;
+    }
     case 0x4au: s->contour_freq = arg; break;
     case 0x4bu: s->contour_level = arg; break;
     case 0x4cu: s->contour_width = arg; break;
@@ -290,16 +374,24 @@ void ft891_dsp_rx_byte(struct ft891_dsp_mock *d, uint8_t b)
 
 void ft891_dsp_tick_ms(struct ft891_dsp_mock *d)
 {
-    if (!d->dvs_enabled || !d->dvs_active) {
+    if (!d->dvs_active) {
         return;
     }
+    d->dvs_elapsed_ms++;
     if (d->dvs_remaining_ms > 0u) {
         d->dvs_remaining_ms--;
     }
     if (d->dvs_remaining_ms == 0u) {
+        if (d->dvs_mode == FT891_DSP_DVS_MODE_RECORDING &&
+            d->dvs_active_ch < FT891_DSP_DVS_CHANNELS) {
+            d->dvs_duration_ms[d->dvs_active_ch] = FT891_DSP_DVS_MAX_RECORD_MS;
+            d->dvs_empty_mask &= (uint8_t)~(1u << d->dvs_active_ch);
+        }
         d->dvs_active = 0u;
+        d->dvs_mode = FT891_DSP_DVS_MODE_IDLE;
         d->dvs_pending_valid = 1u;
         d->dvs_pending_status = d->dvs_active_status;
+        d->dvs_event_seq++;
     }
 }
 

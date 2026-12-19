@@ -186,6 +186,19 @@ class _CRxFilter(ctypes.Structure):
     ]
 
 
+class _CDvsState(ctypes.Structure):
+    _fields_ = [
+        ("mode", ctypes.c_uint8),
+        ("active_ch", ctypes.c_uint8),
+        ("empty_mask", ctypes.c_uint8),
+        ("_pad", ctypes.c_uint8),
+        ("elapsed_ms", ctypes.c_uint32),
+        ("remaining_ms", ctypes.c_uint32),
+        ("event_seq", ctypes.c_uint32),
+        ("duration_ms", ctypes.c_uint32 * 5),
+    ]
+
+
 class _CDspCmd(ctypes.Structure):
     _fields_ = [
         ("op", ctypes.c_uint8),
@@ -297,6 +310,30 @@ class DspSummary:
         if val & 0x8000:
             val -= 0x10000
         return val * 10
+
+
+DVS_MODE_NAMES: dict[int, str] = {
+    0: "IDLE",
+    1: "ERASING",
+    2: "RECORDING",
+    3: "PLAYING",
+    4: "ERROR",
+}
+
+
+@dataclass(frozen=True)
+class DvsState:
+    mode: int
+    active_ch: int
+    empty_mask: int
+    elapsed_ms: int
+    remaining_ms: int
+    event_seq: int
+    duration_ms: tuple[int, ...]
+
+    @property
+    def mode_name(self) -> str:
+        return DVS_MODE_NAMES.get(self.mode, f"0x{self.mode:02x}")
 
 
 @dataclass(frozen=True)
@@ -462,6 +499,8 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     lib.ft891_sim_get_dsp_summary.restype = None
     lib.ft891_sim_get_rx_filter.argtypes = [vp, ctypes.POINTER(_CRxFilter)]
     lib.ft891_sim_get_rx_filter.restype = None
+    lib.ft891_sim_get_dvs_state.argtypes = [vp, ctypes.POINTER(_CDvsState)]
+    lib.ft891_sim_get_dvs_state.restype = None
     lib.ft891_sim_get_dsp_log.argtypes = [
         vp,
         ctypes.POINTER(_CDspCmd),
@@ -779,13 +818,13 @@ class RadioSim:
         *,
         channel_durations_ms: Mapping[int, int] | None = None,
     ) -> None:
-        """Configure opt-in virtual DVS 0x47 playback and async 0xC7 notifications.
+        """Configure virtual DVS 0x47 voice memory slot durations and empty mask.
 
-        Setting ``duration_ms=0`` and ``empty_mask=0`` (with no per-channel
-        overrides) disables virtual DVS simulation (the default).
-        ``empty_mask`` bits 0..4 mark channels CH1..CH5 as empty/error slots
-        that reply with ``[0xC7, ch | 0x40]``; non-empty slots with duration > 0
-        reply with ``[0xC7, ch | 0x20]`` after ``duration_ms`` virtual ms.
+        DVS erase/record/playback is always active in the DSP mock (by default,
+        CH1 and CH2 start populated and CH3..CH5 start empty).
+        ``empty_mask`` bits 0..4 (or ``duration_ms == 0``) mark channels CH1..CH5
+        as empty slots that reply with ``[0xC7, ch | 0x40]`` on playback;
+        populated slots reply with ``[0xC7, ch | 0x20]`` after ``duration_ms``.
         """
         if duration_ms < 0:
             raise ValueError(f"DVS duration_ms {duration_ms} must be >= 0")
@@ -963,6 +1002,19 @@ class RadioSim:
             rx_width_op=rx.width_op or None,
             rx_width_code=rx.width_code if rx.width_op else None,
             rx_rebuild_count=rx.rebuilds,
+        )
+
+    def dvs_state(self) -> DvsState:
+        raw = _CDvsState()
+        self._lib.ft891_sim_get_dvs_state(self._check_open(), ctypes.byref(raw))
+        return DvsState(
+            mode=raw.mode,
+            active_ch=raw.active_ch,
+            empty_mask=raw.empty_mask,
+            elapsed_ms=raw.elapsed_ms,
+            remaining_ms=raw.remaining_ms,
+            event_seq=raw.event_seq,
+            duration_ms=tuple(int(raw.duration_ms[i]) for i in range(5)),
         )
 
     def dsp_log(self, max_entries: int = 64) -> list[DspCmd]:

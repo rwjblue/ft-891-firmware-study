@@ -518,11 +518,25 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keyId: null,
         label: "Live Radio Audio (WebAudio)",
         keycap: "",
-        sublabel: "BEEP + CW",
+        sublabel: "BEEP + CW + DVS",
         shiftSublabel: "",
-        stock: "Plays real-time 880 Hz key beeps and 700 Hz CW sidetone decoded directly from MAIN's DDS tone generator.",
-        patched: "Muted by default. Click Audio: Off to enable live key beeps and CW sidetone scaled by the AF Gain slider.",
+        stock: "Plays real-time 880 Hz key beeps, 700 Hz CW sidetone, DVS voice memories (CH1–CH5), and simulated HF RX audio.",
+        patched: "Muted by default. Click Audio: Off to enable live key beeps, CW sidetone, and DVS voice playback scaled by AF Gain.",
         gesture: "Click to toggle WebAudio sound On/Off.",
+        modEnhanced: false,
+      };
+
+    case "mic":
+      return {
+        id: "mic",
+        keyId: null,
+        label: "Microphone Input (DVS Record)",
+        keycap: "",
+        sublabel: "WEBAUDIO MIC",
+        shiftSublabel: "",
+        stock: "Captures local browser microphone audio into virtual DVS voice slots (CH1–CH5) when recording via F-LIST → MEM → CH → PTT.",
+        patched: "Stays 100% local in your browser (never uploaded). CH1 and CH2 start pre-loaded; record into any slot up to 20 s.",
+        gesture: "Click to arm/disarm microphone capture for DVS voice recording.",
         modEnhanced: false,
       };
 

@@ -4018,6 +4018,81 @@ select {
   gap: 18px;
 }
 
+.dvs-memories-panel {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.dvs-memories-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 8px;
+}
+
+.dvs-memories-head h3 {
+  margin: 0;
+}
+
+.dvs-slots-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dvs-slot-pill {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2, rgba(255, 255, 255, 0.03));
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.dvs-slot-pill strong {
+  display: inline-block;
+  margin-right: 4px;
+}
+
+.dvs-slot-pill .dvs-slot-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.7rem;
+  opacity: 0.78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dvs-slot-pill.is-playing {
+  border-color: var(--accent, #22d3ee);
+  box-shadow: 0 0 0 1px var(--accent, #22d3ee);
+}
+
+.dvs-slot-pill.is-recording {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 1px #ef4444;
+}
+
+.dvs-memories-hint {
+  margin: 8px 0 0;
+}
+
+#btn-mic.recording {
+  border-color: #ef4444;
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.22);
+}
+
+@media (max-width: 720px) {
+  .dvs-slots-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .cw-keyer-panel {
   margin-top: 16px;
   padding-top: 14px;

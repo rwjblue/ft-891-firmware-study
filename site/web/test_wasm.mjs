@@ -11,6 +11,17 @@ import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 import { manifestReport, recipeLinks } from "./version_report.js";
+import {
+  DVS_MODE,
+  DEFAULT_CW_MEMORY_1,
+  createDvsSlotBank,
+  readDvsSnapshot,
+  reconcileDvsTransition,
+  concatPcmChunks,
+  shouldResumeDvsPlayback,
+  formatDvsTelemetry,
+  seedCwKeyerMemory1,
+} from "./dvs_audio.js";
 import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "./firmware_distribution.js";
 import {
   FLASH_SIZE,
@@ -357,9 +368,20 @@ async function testWasmDualSlot() {
   w.wasm_set_cw_key(0, 0, 0, 0);
   w.wasm_turn_enc3(0, 3);
   w.wasm_set_wdt_timeout(0, 0, 0);
+  assert.equal(w.wasm_get_dsp_field(0, 27), 0); // dvs_mode IDLE
+  assert.equal(w.wasm_get_dsp_field(0, 31), 0x1c); // default CH1 & CH2 populated, CH3..CH5 empty
+  assert.equal(w.wasm_get_dsp_field(0, 33), 5476); // default CH1 duration
+  assert.equal(w.wasm_get_dsp_field(0, 34), 3881); // default CH2 duration
+  assert.equal(w.wasm_get_dsp_field(0, 35), 0); // default CH3 empty
   w.wasm_set_dvs_playback(0, 100, 0x02);
+  assert.equal(w.wasm_get_dsp_field(0, 31), 0x02);
+  assert.equal(w.wasm_get_dsp_field(0, 33), 100);
+  assert.equal(w.wasm_get_dsp_field(0, 34), 0);
   w.wasm_set_dvs_channel(0, 1, 50, 0);
+  assert.equal(w.wasm_get_dsp_field(0, 31), 0x00);
+  assert.equal(w.wasm_get_dsp_field(0, 34), 50);
   w.wasm_set_dvs_playback(0, 0, 0);
+  assert.equal(w.wasm_get_dsp_field(0, 31), 0x1f); // duration 0 marks all slots empty
   assert.equal(w.wasm_step_ms(0, 2), 0);
   assert.ok(w.wasm_get_board_field(0, 11) >= 0); // main_kinsns
   assert.ok(w.wasm_get_board_field(0, 12) >= 0); // panel_kinsns
@@ -1032,7 +1054,7 @@ function testControlsMetaAndKeyboard() {
   assert.equal(getControlInfo("cw-dash", rec).label, "CW Dash Paddle");
   assert.equal(getControlInfo("rfsql", rec).sublabel, "ENC3");
   assert.equal(getControlInfo("af", rec).sublabel, "PANEL AN0");
-  assert.equal(getControlInfo("audio", rec).sublabel, "BEEP + CW");
+  assert.equal(getControlInfo("audio", rec).sublabel, "BEEP + CW + DVS");
   assert.equal(getControlInfo("power", rec).keyId, KEY_IDS.POWER);
   assert.equal(getControlInfo("power", rec).sublabel, "LOCK");
 
@@ -4307,6 +4329,123 @@ function testModsPackBuilderAndPreviews() {
   assert.doesNotMatch(backupOnlyCheat, /Build Code\s*:/);
 }
 
+function testDvsAudioHelpers() {
+  const bank = createDvsSlotBank();
+  assert.equal(bank.length, 5);
+  assert.equal(bank[0].source, "preset");
+  assert.equal(bank[0].durationMs, 5476);
+  assert.equal(bank[0].audioUrl, "./dvs-ch1.mp3");
+  assert.match(bank[0].displayText, /CQ POTA.*N1RWJ/i);
+  assert.equal(bank[1].source, "preset");
+  assert.equal(bank[1].durationMs, 3881);
+  assert.equal(bank[1].audioUrl, "./dvs-ch2.mp3");
+  assert.equal(bank[2].source, "empty");
+
+  const snapIdle = {
+    mode: DVS_MODE.IDLE,
+    modeName: "IDLE",
+    activeCh: 0,
+    elapsedMs: 0,
+    remainingMs: 0,
+    emptyMask: 0x1c,
+    eventSeq: 0,
+    durations: [5476, 3881, 0, 0, 0],
+  };
+  assert.equal(formatDvsTelemetry(snapIdle), "1:5.5s 2:3.9s");
+
+  // Erase CH1 -> clears preset bank[0]
+  const snapErase = {
+    ...snapIdle,
+    mode: DVS_MODE.ERASING,
+    modeName: "ERASE",
+    activeCh: 0,
+    emptyMask: 0x1d,
+    eventSeq: 1,
+    durations: [0, 3881, 0, 0, 0],
+  };
+  const eraseAct = reconcileDvsTransition(snapIdle, snapErase, bank);
+  assert.equal(eraseAct.erasedCh, 0);
+  assert.equal(bank[0].source, "empty");
+  assert.equal(bank[0].audioUrl, "");
+  assert.equal(formatDvsTelemetry(snapErase), "ERASE CH1");
+
+  // Record CH1 start & stop
+  const snapRec = {
+    ...snapErase,
+    mode: DVS_MODE.RECORDING,
+    modeName: "REC",
+    activeCh: 0,
+    elapsedMs: 1500,
+    remainingMs: 18500,
+    eventSeq: 2,
+  };
+  const recStart = reconcileDvsTransition(snapErase, snapRec, bank);
+  assert.equal(recStart.recordStartedCh, 0);
+  assert.equal(formatDvsTelemetry(snapRec), "REC CH1 (1.5s)");
+
+  const snapRecDone = {
+    ...snapRec,
+    mode: DVS_MODE.IDLE,
+    modeName: "IDLE",
+    emptyMask: 0x1c,
+    eventSeq: 3,
+    durations: [1500, 3881, 0, 0, 0],
+  };
+  const recStop = reconcileDvsTransition(snapRec, snapRecDone, bank);
+  assert.deepEqual(recStop.recordStopped, { ch: 0, durationMs: 1500, completed: true });
+
+  // Playback start & stop
+  const snapPlay = {
+    ...snapRecDone,
+    mode: DVS_MODE.PLAYING,
+    modeName: "PLAY",
+    activeCh: 1,
+    remainingMs: 3881,
+    eventSeq: 4,
+  };
+  const playStart = reconcileDvsTransition(snapRecDone, snapPlay, bank);
+  assert.equal(playStart.playStartedCh, 1);
+  assert.equal(formatDvsTelemetry(snapPlay), "PLAY CH2 (3.9s)");
+
+  const playStop = reconcileDvsTransition(snapPlay, snapRecDone, bank);
+  assert.equal(playStop.playStopped, true);
+
+  // Resume check after temporary silence (pause/unmute/tab restore)
+  assert.equal(shouldResumeDvsPlayback(snapPlay, 1, true, null, false), true);
+  assert.equal(shouldResumeDvsPlayback(snapPlay, 1, true, "1:4", false), false);
+  assert.equal(shouldResumeDvsPlayback(snapPlay, 1, true, "0:4", false), true);
+  assert.equal(shouldResumeDvsPlayback(snapPlay, 1, false, null, false), false);
+  assert.equal(shouldResumeDvsPlayback(snapPlay, 1, true, null, true), false);
+  assert.equal(shouldResumeDvsPlayback(snapRecDone, 1, true, null, false), false);
+
+  // PCM chunk concatenation with max-sample cap
+  const pcm = concatPcmChunks([new Float32Array([0.1, 0.2, 0.3]), new Float32Array([0.4, 0.5])], 4);
+  assert.equal(pcm.length, 4);
+  assert.ok(Math.abs(pcm[0] - 0.1) < 1e-6 && Math.abs(pcm[3] - 0.4) < 1e-6);
+
+  // readDvsSnapshot + seedCwKeyerMemory1 mock checks
+  const fakeFields = new Map([
+    [27, DVS_MODE.PLAYING], [28, 0], [29, 200], [30, 5276], [31, 0x1c], [32, 7],
+    [33, 5476], [34, 3881], [35, 0], [36, 0], [37, 0],
+  ]);
+  const readSnap = readDvsSnapshot({ wasm_get_dsp_field: (_s, id) => fakeFields.get(id) ?? 0 }, 0);
+  assert.equal(readSnap.mode, DVS_MODE.PLAYING);
+  assert.equal(readSnap.durations[0], 5476);
+
+  const catOut = [];
+  let stepped = 0;
+  seedCwKeyerMemory1({
+    wasm_cat_write_byte: (_s, b) => catOut.push(String.fromCharCode(b)),
+    wasm_step_ms: (_s, ms) => { stepped += ms; return 0; },
+    wasm_cat_read_byte: () => -1,
+  }, 1);
+  assert.equal(catOut.join(""), `EX04070;KM1${DEFAULT_CW_MEMORY_1}};`);
+  assert.equal(stepped, 75);
+
+  const micMeta = getControlInfo("mic", new Set(["voice-memory-repeat"]));
+  assert.match(micMeta.label, /Microphone/i);
+}
+
 await testWasmDualSlot();
 await testPatcher();
 testSweepSelection();
@@ -4315,6 +4454,7 @@ await testCatalogAndBundledPatches();
 await testFwCache();
 testControlsMetaAndKeyboard();
 testCwInputAndMidi();
+testDvsAudioHelpers();
 testSimHelpersMissionsAndSignals();
 testWalkthroughChapters();
 testBuildVersionSpecAndDecoder();
