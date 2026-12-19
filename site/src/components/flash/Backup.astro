@@ -76,6 +76,68 @@
   <div id="fram-status-msg" class="small muted"></div>
   <div id="fram-backup-list" class="flash-backup-list"></div>
 
+  <details id="fram-restore-drawer" class="flash-restore-drawer" data-lab-only>
+    <summary>
+      <span>Restore user data from a backup (uncommon)</span>
+      <span class="site-lab-badge">Lab · Simulator tested</span>
+    </summary>
+    <div class="flash-restore-body">
+      <p class="small muted flash-sub-tight">
+        Restores selected user-data regions (<code>0x0150..0x7FFF</code>) from a 32&nbsp;KiB backup taken from <strong>this same radio</strong>. Protected bytes (<code>0x0000..0x014F</code>: signatures, jumpers, and factory alignment) are hard-excluded and never written. <strong>Lab feature:</strong> simulator-tested on stock MAIN 01-10 + PANEL 01-01, not yet radio-verified on physical FT-891 hardware.
+      </p>
+      <div class="flash-inline-controls">
+        <label class="flash-field-inline">
+          <span class="small muted">Target backup:</span>
+          <select id="fram-restore-source" class="flash-select" aria-label="Target FRAM backup for restore">
+            <option value="">Select a saved backup or load a .bin file…</option>
+          </select>
+        </label>
+        <button type="button" id="btn-fram-restore-file" class="btn btn-secondary btn-sm">Load .bin file…</button>
+        <input id="fram-restore-file-input" type="file" accept=".bin,application/octet-stream" class="hidden" />
+      </div>
+      <div id="fram-restore-file-status" class="small muted"></div>
+      <div class="flash-inline-controls">
+        <button type="button" id="btn-fram-restore-inspect" class="btn btn-secondary btn-sm" disabled>
+          Read Radio &amp; Compare (Read-Only)
+        </button>
+        <button type="button" id="btn-fram-restore-cancel" class="btn btn-ghost btn-sm hidden">
+          Cancel Restore
+        </button>
+      </div>
+      <div id="fram-restore-progress-wrap" class="flash-progress-wrap hidden">
+        <progress id="fram-restore-progress" value="0" max="1"></progress>
+        <span id="fram-restore-progress-label" class="mono small muted"></span>
+      </div>
+      <div id="fram-restore-review" class="hidden">
+        <div id="fram-restore-fingerprint" class="flash-restore-summary small"></div>
+        <div class="flash-inline-controls">
+          <button type="button" id="btn-fram-restore-download-live" class="btn btn-ghost btn-sm" disabled>
+            Download Pre-Restore Snapshot (.bin)
+          </button>
+        </div>
+        <div id="fram-restore-regions" class="flash-restore-regions"></div>
+        <label class="flash-checkbox-label small">
+          <input type="checkbox" id="chk-fram-restore-preserve-cat" checked />
+          <span>Keep current CAT settings (<code>05-06 CAT RATE</code>, <code>05-07 CAT TOT</code>, <code>05-08 CAT RTS</code>) so USB CAT stays connected</span>
+        </label>
+        <div id="fram-restore-cat-note" class="small muted hidden"></div>
+        <div id="fram-restore-confirm-box" class="flash-restore-confirm-box hidden">
+          <div id="fram-restore-plan-summary" class="small"></div>
+          <label class="flash-checkbox-label small">
+            <input type="checkbox" id="chk-fram-restore-confirm" />
+            <span>I have saved a backup of this radio, understand only selected user-data bytes (<code>0x0150..0x7FFF</code>) will be written, and will power-cycle the radio immediately after verification without touching front-panel keys.</span>
+          </label>
+          <div class="flash-inline-controls">
+            <button type="button" id="btn-fram-restore-write" class="btn btn-danger btn-sm" disabled>
+              Write Changed Pairs &amp; Verify
+            </button>
+          </div>
+        </div>
+      </div>
+      <div id="fram-restore-status" class="small muted" role="status"></div>
+    </div>
+  </details>
+
   <!-- Single Unified Bundle Download Bar -->
   <div class="flash-bundle-bar">
     <div class="flash-export-actions">

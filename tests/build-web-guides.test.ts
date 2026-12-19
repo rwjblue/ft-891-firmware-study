@@ -533,3 +533,195 @@ test("rollout banner appears on newer site commit, guards active radio ops, and 
   assert.equal(body.children.length, 2);
   assert.equal(body.children[0].id, "site-update-banner");
 });
+
+test("site-wide lab mode toggles via ?lab=1/?lab=0, persists in storage, stacks banners, and turns off cleanly", () => {
+  const flashHtml = read("site/.check/flash.html");
+  assert.ok(flashHtml.includes('id="fram-restore-drawer"'), "flash.html renders the lab-gated FRAM restore drawer");
+  assert.ok(flashHtml.includes("data-lab-only"), "FRAM restore drawer is gated with data-lab-only");
+
+  class LabNode {
+    tag: string;
+    id = "";
+    className = "";
+    type = "";
+    title = "";
+    textContent = "";
+    offsetHeight = 40;
+    style: Record<string, string> = {};
+    children: LabNode[] = [];
+    parentNode: LabNode | null = null;
+    attributes: Record<string, string> = {};
+    listeners: Record<string, ((event?: unknown) => unknown)[]> = {};
+
+    constructor(tag: string) { this.tag = tag; }
+    append(...nodes: LabNode[]) {
+      for (const node of nodes) {
+        node.parentNode = this;
+        this.children.push(node);
+      }
+    }
+    insertBefore(node: LabNode, before: LabNode | null) {
+      node.parentNode = this;
+      const idx = before ? this.children.indexOf(before) : -1;
+      if (idx === -1) this.children.push(node);
+      else this.children.splice(idx, 0, node);
+    }
+    remove() {
+      if (!this.parentNode) return;
+      const idx = this.parentNode.children.indexOf(this);
+      if (idx !== -1) this.parentNode.children.splice(idx, 1);
+      this.parentNode = null;
+    }
+    setAttribute(name: string, value: string) { this.attributes[name] = value; }
+    removeAttribute(name: string) { delete this.attributes[name]; }
+    getAttribute(name: string) { return this.attributes[name] ?? null; }
+    addEventListener(name: string, fn: (event?: unknown) => unknown) {
+      (this.listeners[name] ??= []).push(fn);
+    }
+    find(predicate: (node: LabNode) => boolean): LabNode | null {
+      if (predicate(this)) return this;
+      for (const child of this.children) {
+        const hit = child.find(predicate);
+        if (hit) return hit;
+      }
+      return null;
+    }
+  }
+
+  class FakeCustomEvent {
+    type: string;
+    detail: unknown;
+    constructor(type: string, init?: { detail?: unknown }) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  }
+
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  };
+
+  function runPage({
+    search = "",
+    localStorage = storage as Partial<Storage> | undefined,
+  } = {}) {
+    const body = new LabNode("body");
+    const nav = new LabNode("nav");
+    nav.className = "site-nav";
+    const navInner = new LabNode("div");
+    nav.append(navInner);
+    body.append(nav);
+
+    const cssVars = new Map<string, string>();
+    const rootAttrs: Record<string, string> = {};
+    const documentElement = {
+      style: {
+        colorScheme: "",
+        setProperty: (k: string, v: string) => cssVars.set(k, v),
+        removeProperty: (k: string) => cssVars.delete(k),
+      },
+      setAttribute: (name: string, value: string) => { rootAttrs[name] = value; },
+      removeAttribute: (name: string) => { delete rootAttrs[name]; },
+      getAttribute: (name: string) => rootAttrs[name] ?? null,
+    };
+
+    const docListeners: Record<string, ((event?: unknown) => unknown)[]> = {};
+    const globalEvents: FakeCustomEvent[] = [];
+    const replacedUrls: string[] = [];
+
+    const document = {
+      documentElement,
+      body,
+      createElement: (tag: string) => new LabNode(tag),
+      createElementNS: (_ns: string, tag: string) => new LabNode(tag),
+      querySelector: (selector: string) => {
+        if (selector === ".nav-inner") return navInner;
+        if (selector === "nav.site-nav") return nav;
+        return null;
+      },
+      getElementById: (id: string) => body.find(n => n.id === id),
+      addEventListener: (name: string, fn: (event?: unknown) => unknown) => {
+        (docListeners[name] ??= []).push(fn);
+      },
+    };
+
+    const sandbox: Record<string, unknown> = {
+      document,
+      localStorage,
+      URLSearchParams,
+      CustomEvent: FakeCustomEvent,
+      location: { pathname: "/flash.html", search, hash: "#backup" },
+      history: { replaceState: (_state: unknown, _title: string, url: string) => replacedUrls.push(url) },
+      dispatchEvent: (event: FakeCustomEvent) => {
+        globalEvents.push(event);
+        return true;
+      },
+    };
+    sandbox.globalThis = sandbox;
+
+    runInNewContext(read("site/web/site_theme.js"), sandbox);
+    const beforePaintLab = rootAttrs["data-ft891-lab"] ?? null;
+    for (const fn of docListeners.DOMContentLoaded ?? []) fn();
+    return { body, nav, rootAttrs, beforePaintLab, cssVars, docListeners, globalEvents, replacedUrls };
+  }
+
+  // Default: lab mode is off and injects zero banners.
+  const def = runPage();
+  assert.equal(def.beforePaintLab, null);
+  assert.equal(def.body.children.length, 1);
+  assert.equal(def.body.children[0], def.nav);
+
+  // ?lab=1 enables lab mode before paint, persists in localStorage, and renders the amber banner.
+  const on = runPage({ search: "?mods=voltmeter&lab=1" });
+  assert.equal(on.beforePaintLab, "1");
+  assert.equal(values.get("ft891-lab-mode"), "1");
+  assert.equal(on.body.children.length, 2);
+  assert.equal(on.body.children[0].id, "site-lab-banner");
+  assert.equal(on.cssVars.get("--site-banner-offset"), "40px");
+
+  // Space/Enter on the lab banner button stop propagation (simulator PTT safety).
+  for (const key of [" ", "Enter"]) {
+    let stopped = false;
+    for (const fn of on.docListeners.keydown ?? []) {
+      fn({
+        key,
+        target: { closest: (s: string) => s.includes(".site-lab-banner button") ? {} : null },
+        stopPropagation() { stopped = true; },
+      });
+    }
+    assert.equal(stopped, true, `${key} on lab banner button`);
+  }
+
+  // Persists across navigations without ?lab in the URL.
+  const persisted = runPage({ search: "" });
+  assert.equal(persisted.beforePaintLab, "1");
+  assert.equal(persisted.body.children[0].id, "site-lab-banner");
+
+  // Clicking "Turn off" clears storage, removes ?lab while preserving other query params + hash, and fires event.
+  const offBtn = on.body.children[0].find(n => n.className.includes("site-lab-off"));
+  assert.ok(offBtn);
+  offBtn.listeners.click[0]();
+  assert.equal(values.has("ft891-lab-mode"), false);
+  assert.equal(on.rootAttrs["data-ft891-lab"], undefined);
+  assert.equal(on.body.children.length, 1);
+  assert.equal(on.cssVars.has("--site-banner-offset"), false);
+  assert.deepEqual(on.replacedUrls, ["/flash.html?mods=voltmeter#backup"]);
+  assert.equal(on.globalEvents.length, 1);
+  assert.equal(on.globalEvents[0].type, "ft891:lab-mode-change");
+  assert.equal((on.globalEvents[0].detail as { enabled?: boolean })?.enabled, false);
+
+  // ?lab=0 turns off persisted lab mode before paint.
+  values.set("ft891-lab-mode", "1");
+  const forcedOff = runPage({ search: "?lab=0" });
+  assert.equal(forcedOff.beforePaintLab, null);
+  assert.equal(values.has("ft891-lab-mode"), false);
+  assert.equal(forcedOff.body.children.length, 1);
+
+  // Blocked storage still allows ?lab=1 on the current page without throwing.
+  const blocked = runPage({ search: "?lab=1", localStorage: undefined });
+  assert.equal(blocked.beforePaintLab, "1");
+  assert.equal(blocked.body.children[0].id, "site-lab-banner");
+});
