@@ -24,8 +24,8 @@
   const input = id => $(`input[data-mod-id="${id}"]`);
   const fresh = host => check(!input(old) && !$(".supersession") && !/IF.SHIFT Preserve|IF.SHIFT \/ WIDTH|Radio-tested mods/i.test($(host).textContent), "superseded offer");
   const notice = (scope = "body") => {
-    const link = $(`${scope} .supersession a`);
-    check(link?.textContent === "Superseded by Per-Band Filters" && link.offsetHeight > 0, "replacement link");
+    const link = [...doc().querySelectorAll(`${scope} .supersession a`)].find(a => a.textContent === "Superseded by Per-Band Filters");
+    check(link && link.offsetHeight > 0, "replacement link");
     check(new URL(link.href).searchParams.get("mod") === current && link.closest("p").textContent.includes("Clarifier"), "replacement explanation");
     return link;
   };
@@ -43,7 +43,7 @@
 
     await load("./flash.html", ".flash-mod-checkbox:checked");
     fresh("#mods-card");
-    check(selection() === "band-filters,bandupdown,data-wide-default,dual-tx-meter,dynamic-power,menu-favorites,mode-select,profiles,quick-tune,quickdial_fine,shift-multi,softkey-pages,voltmeter", "bare Flash default");
+    check(selection() === "band-filters,bandupdown,clar-xit,data-wide-default,dual-tx-meter,dynamic-power,menu-favorites,mode-select,profiles,quick-tune,shift-multi,smart-quick-dial,softkey-pages,vfo-dial-steps,voice-memory-repeat,voltmeter", "bare Flash default");
     await load("./simulator.html", "#patch-checklist input");
     fresh("#setup-workbench");
     check(!$("#select-quick-pack option[value=franco-proven]") && input(current).checked, "quick packs");
@@ -77,13 +77,15 @@
     notice();
     $("#btn-toggle-setup").click();
     input(current).click();
-    check(!input(old) && input(current).checked && !$(".supersession"), "simulator swap");
+    input("softkey-pages").click();
+    check(!input(old) && input(current).checked && !input("modekeys") && input("softkey-pages").checked && !$(".supersession"), "simulator swap");
     await load(flash, ".flash-mod-checkbox:checked");
     check(selection() === original, "decoder → Flash");
     const inspect = notice().href;
     $("#quick-edit").open = true;
     input(old).click();
-    check(!input(old) && !input(current).checked && !$(".supersession"), "remove without replacing");
+    input("modekeys").click();
+    check(!input(old) && !input(current).checked && !input("modekeys") && !$(".supersession"), "remove without replacing");
     await load(inspect, "#mod-detail-modal:not(.hidden)");
     check(selection() === original, "review keeps recipe");
     $("#btn-modal-toggle-pack").click();

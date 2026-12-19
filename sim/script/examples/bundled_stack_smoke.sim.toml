@@ -582,21 +582,13 @@ action = "step_ms"
 ms = 150
 
 [[step]]
-action = "key_up"
-key = "F"
-
-[[step]]
-action = "step_ms"
-ms = 200
-
-[[step]]
 label = "two detents change the HF SSB setting from 50 to 48 W"
 action = "assert_main_ram"
 addr = 0xff8dcc
 equals = 48
 
 [[step]]
-label = "PANEL must enable the center box, not just receive text"
+label = "PANEL enables the center box while F is held"
 action = "assert_panel_ram"
 addr = 0xff2962
 mask = 1
@@ -609,17 +601,25 @@ addr = 0xff29e5
 equals = 0x34 # '4'
 
 [[step]]
-label = "the center of the LCD changed after F release"
+label = "the center of the LCD changed while adjusting power"
 action = "assert_lcd_changed"
 against = "page_two"
 rect = [36, 16, 124, 38]
 
 [[step]]
-label = "dismiss active live power toast cleanly"
-action = "key_tap"
+action = "key_up"
 key = "F"
-hold_ms = 80
-settle_ms = 200
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+label = "releasing F dismisses the Shift MULTI popup immediately"
+action = "assert_panel_ram"
+addr = 0xff2962
+mask = 1
+equals = 0
 
 [[step]]
 label = "snapshot LCD before opening Operating Profiles picker"

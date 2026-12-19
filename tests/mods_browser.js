@@ -2,9 +2,10 @@
 // on a fresh local mods.html served by mise run sim-web. No firmware or port needed.
 (async () => {
   const recommendedVisible = [
-    "voltmeter", "bandupdown", "quickdial_fine", "menu-favorites",
+    "voltmeter", "bandupdown", "menu-favorites",
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages",
-    "profiles", "data-wide-default", "quick-tune", "mode-select", "dynamic-power",
+    "profiles", "data-wide-default", "quick-tune", "mode-select",
+    "voice-memory-repeat", "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
   ];
   const check = (ok, label) => { if (!ok) throw new Error(label); };
   const frame = document.createElement("iframe");
@@ -61,28 +62,27 @@
     await load("./mods.html?mods=modekeys", "#catalog-grid input");
     check($("#mods-main").classList.contains("is-customize-view"), "explicit mods opens customize view");
     selection(["modekeys"]);
-    check($("#pref-softkey-modekeys").getAttribute("aria-pressed") === "true", "per-mode preference active");
+    check(!$("#pref-softkey-modekeys"), "superseded modekeys preference button removed");
     const button = $("#btn-mods-recommended");
     check(button.offsetHeight && !button.closest('details, [role="tablist"]'), "visible Reset to Recommended action");
     button.click();
     selection(recommendedVisible);
-    check($("#pref-softkey-pages").getAttribute("aria-pressed") === "true", "2-page preference restored");
     check($("[data-filter=all]").getAttribute("aria-selected") === "true", "still browsing customize");
     check($("#pack-dock-count").textContent === "Recommended firmware", "Recommended dock title");
     check(!$("#pref-addon-sweep").checked, "Sweep is opt-in");
     $("#pref-addon-sweep").click();
-    selection([...recommendedVisible.slice(0, -1), "swr-sweep", "dynamic-power"]);
+    selection([...recommendedVisible.slice(0, -5), "swr-sweep", ...recommendedVisible.slice(-5)]);
     check($("#pack-dock-boards").textContent.includes("transmits automatically"), "Sweep warning");
     button.click();
     selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["quickdial_fine", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "voice-memory-repeat"]) {
+    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "voice-memory-repeat"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
       check(Boolean($("#modal-mod-guide .fp-svg")), "front-panel diagram: " + id);
-      if (id === "quickdial_fine") check(badges.includes("Simulator tested") && $("#modal-mod-preview").textContent.includes("500 kHz"), "Quick Dial simulator evidence and menu");
+      if (id === "smart-quick-dial") check(badges.includes("Simulator tested") && $("#modal-mod-preview").textContent.includes("AUTO"), "Smart Quick Dial simulator evidence and menu");
       if (id === "menu-favorites") {
         check(badges.includes("Simulator tested") && $("#modal-mod-guide").textContent.includes("FK01C,00;") &&
           $("#link-modal-sim").search === "?mods=menu-favorites&demo=shift-preview", "Favorites CAT setup and Shift preview launch");
@@ -192,7 +192,9 @@
     $("#cheat-scope-selected").click();
     check(Boolean($(".manual-version-notice")), "selected scope restores build-date notice");
     await load("./mods.html?code=0CD-100000&view=manual", "#cheat-sheet-heading");
-    check($("#mods-main").classList.contains("is-manual-view") && $("#cheat-sheet-heading").textContent.includes("Unrecognized Bits"), "unknown-bit manual warning");
+    check($("#mods-main").classList.contains("is-manual-view") && $("[data-cheat-mod-id=us-60m-vfo]"), "bit-25 US 60 m VFO manual");
+    await load("./mods.html?code=0CF-004040&view=manual", "#mods-selection-note");
+    check($("#mods-selection-note").textContent.includes("Manual SWR Plot (retired)"), "retired-mod manual warning");
 
     const checkRawPdfRedirect = async (href) => {
       frame.src = href;
@@ -241,9 +243,11 @@
     check($("#link-sim-to-flasher").search === "?mods=profiles%2Cswr-sweep", "simulator shares only independent choices");
     const shown = id => !$(`#sim-cheat-drawer [data-requires-mod="${id}"]`).classList.contains("hidden");
     check(shown("swr-sweep"), "implicit provider supports the Sweep guide");
-    await load("./simulator.html?mods=softkey-pages", '#patch-checklist [data-mod-id="softkey-pages"]:checked');
-    $('#patch-checklist [data-mod-id="modekeys"]').click();
-    check($("#link-sim-to-flasher").search === "?mods=modekeys" && !shown("softkey-pages"), "conflict swap removes orphan provider");
+    await load("./simulator.html?mods=modekeys", '#patch-checklist [data-mod-id="modekeys"]:checked');
+    $('#patch-checklist [data-mod-id="softkey-pages"]').click();
+    check($("#link-sim-to-flasher").search === "?mods=softkey-pages" && shown("softkey-pages") && !$('#patch-checklist [data-mod-id="modekeys"]'), "conflict swap replaces superseded modekeys");
+    $('#patch-checklist [data-mod-id="softkey-pages"]').click();
+    check($("#link-sim-to-flasher").search === "?preset=stock" && !shown("softkey-pages"), "unchecking last consumer drops orphan provider");
     return "Features search, Customize preferences, First 5 Minutes manual, Recommended cross-tool handoff, and Clear passed";
   } finally {
     frame.remove();

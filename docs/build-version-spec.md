@@ -177,6 +177,10 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `22` | `cat-atas-tune` | `2026-12-17` |
 | `23` | `voice-memory-repeat` | `2026-12-18` |
 | `24` | `dynamic-power` | `2026-12-18` |
+| `25` | `us-60m-vfo` | `2026-12-18` |
+| `26` | `smart-quick-dial` | `2026-12-18` |
+| `27` | `vfo-dial-steps` | `2026-12-18` |
+| `28` | `clar-xit` | `2026-12-18` |
 
 A rename keeps the same v1 bit. The catalog carries former IDs from the patch
 manifest as `aliases`. Named links, v1 receipts and historical changelog tags

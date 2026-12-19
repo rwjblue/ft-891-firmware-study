@@ -1852,7 +1852,7 @@ function initFlashUi() {
     for (const patch of state.customPatches) names.push(patch.name);
     if (isRec) {
       summary.textContent =
-        "FT-891 Open Firmware (Recommended) — live supply voltage, dual TX meters, USB/LSB in MODE SELECT, power shortcuts, two-page soft keys, per-band filter memory, operating profiles, 3 kHz DATA width, and 5 W Quick Tune.";
+        "FT-891 Open Firmware (Recommended) — live supply voltage, dual TX meters, per-band USB/LSB, dynamic TX power, per-mode + Page 2 soft keys, Smart Quick Dial, extended VFO dial steps, long-press XIT toggle, voice CQ repeat, per-band filter memory, operating profiles, 3 kHz DATA width, and 5 W Quick Tune.";
       countPill.textContent = "Recommended";
       countPill.className = "fw-pill ok";
     } else {

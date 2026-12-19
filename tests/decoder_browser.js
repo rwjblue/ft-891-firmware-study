@@ -83,7 +83,7 @@
     let finish;
     await fixture(() => new Promise(resolve => { finish = resolve; }));
     check(status().includes("Loading") && !updates().innerText.includes("unavailable"), "premature failure");
-    check(recommended().includes("Omits: Fine Quick Dial") && !recommended().includes("Adds:"), "comparison while loading");
+    check(recommended().includes("Omits: Operating Profiles") && recommended().includes("Smart Quick Dial") && !recommended().includes("Adds:"), "comparison while loading");
     manual("0CB-000003");
     check(updates().innerText.includes("Added 2026-12-11 (build date)"), "loading hid discovery");
     win().history.back();
@@ -133,13 +133,13 @@
       !$("decode-actions").querySelector("a"), "historical code decodes without any recipe-transfer links");
     check(recommended().includes("Adds: Manual SWR Plot (retired)") && !recommended().includes("[F]-Shift Layer"), "retired mod comparison");
     await fresh("?code=0CG-00HVWQ");
-    check(recommended().includes("This recipe vs. today’s Recommended") && recommended().includes("Adds: Per-Mode Soft Keys") &&
+    check(recommended().includes("This recipe vs. today’s Recommended") && recommended().includes("Per-Mode Soft Keys") &&
       recommended().includes("Omits: Hybrid Soft Keys"), "recipe compared with current Recommended");
-    manual("0CG-8GHZW7");
+    manual("03AGG00000");
     check(recommended().includes("Same operator-facing catalog mods") && recommended().includes("Custom patches aren’t compared") &&
       !/Adds:|Omits:/.test(recommended()), "custom catalog match only");
     manual("0CG-40HZW7");
-    check(!recommended() && $("decode-summary").innerText.includes("Comparison with today’s Recommended is unavailable"), "unknown bits");
+    check($("decode-summary").innerText.includes("VFO Dial Steps"), "bit-27 vfo-dial-steps decoded");
     manual("?preset=recommended");
     check(!recommended() && visible("decode-result"), "selection without a code");
     await fresh(example);

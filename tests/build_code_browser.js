@@ -36,12 +36,11 @@
     blocked();
     check(isDisabled(supersession()), "blocked supersession link exposes a partial recipe");
   };
-  const recovered = () => {
-    const recipe = "?mods=voltmeter%2Cifshift_preserve";
+  const recovered = (recipe = "?mods=voltmeter", expectedMod = null) => {
     const code = $("build-code-display").dataset.buildCode;
     check(code && !$("stack-error-banner").textContent && !$("btn-copy-link").disabled &&
       new URLSearchParams($("link-decode-build").search).get("code") === code && $("link-open-sim").search === recipe &&
-      $("link-browse-mods").search === recipe && supersession()?.search === `${recipe}&mod=band-filters`,
+      $("link-browse-mods").search === recipe && (!expectedMod || supersession()?.search === `${recipe}&mod=${expectedMod}`),
       "valid recipe handoffs did not recover");
   };
   const until = async (ready, label) => {
@@ -91,13 +90,14 @@
     await new Promise(resolve => win.requestAnimationFrame(resolve));
   };
   try {
-    await open("?code=0CB-400010"); // IF-SHIFT Preserve plus unknown v1 bit 27
-    blockedSupersession();
-    const unknown = $("stack-error-banner").innerText;
-    check(unknown.includes("unrecognized mod bit"), "unknown bit");
+    // All 28 v1 bits (0..27) are now assigned; exercise blocked retired-mod recovery, custom upload preservation, and Stock round-trip.
+    await open("?code=0CB-004010"); // IF-SHIFT Preserve plus retired swr-plot (bit 17)
+    blocked();
+    const retired = $("stack-error-banner").innerText;
+    check(retired.includes("Manual SWR Plot (retired)"), "retired mod error");
     $("flash-mode-patched").click();
-    blockedSupersession();
-    check($("stack-error-banner").innerText === unknown, "active mode click cleared the query error");
+    blocked();
+    check($("stack-error-banner").innerText === retired, "active mode click cleared the query error");
     $("flash-mode-stock").click();
     check($("build-code-display").dataset.buildCode === "V01-10" && !$("stack-error-banner").textContent &&
       $("link-open-sim").search === "?preset=stock" && !$("btn-copy-link").disabled, "invalid patched selection blocked Stock");
@@ -105,48 +105,44 @@
     await until(customVisible, "accepted custom upload is hidden in Stock");
     check($("build-code-display").dataset.buildCode === "V01-10", "custom upload changed the Stock recipe");
     $("flash-mode-patched").click();
-    blockedSupersession();
-    check($("stack-error-banner").innerText === unknown && selection().join() === "ifshift_preserve" && customVisible(),
+    blocked();
+    check($("stack-error-banner").innerText === retired && !selection().length && customVisible(),
       "Stock round trip did not preserve the invalid patched selection and visible upload");
     upload(["bad.patch.json", "{}"]);
     await until(() => $("stack-error-banner").innerText.includes('bad.patch.json: missing "targets" object'), "upload error is hidden");
-    check(customVisible() && $("stack-error-banner").innerText.includes(unknown), "upload error hid the accepted file or selection error");
-    blockedSupersession();
+    check(customVisible() && $("stack-error-banner").innerText.includes(retired), "upload error hid the accepted file or selection error");
+    blocked();
     $("flash-mode-stock").click();
     check(customVisible(), "returning to Stock hid the accepted file");
     removeCustom().click();
     check(!removeCustom(), "removed upload still appears in Stock");
     $("flash-mode-patched").click();
-    blockedSupersession();
-    check(!removeCustom() && $("stack-error-banner").innerText === unknown, "removal did not persist or cleared the selection error");
+    blocked();
+    check(!removeCustom() && $("stack-error-banner").innerText === retired, "removal did not persist or cleared the selection error");
     $("quick-edit").open = true;
     toggle("voltmeter");
     recovered();
     check(!$("selection-summary").textContent.includes(customName) && !removeCustom(), "recovery carried a removed upload into the recipe");
 
-    await open("?code=0CB-400210"); // unknown bit plus both IF-SHIFT Preserve and Per-Band Filters
-    blockedSupersession();
-    $("quick-edit").open = true;
-    toggle("voltmeter");
-    blockedSupersession();
+    await open("?code=0CB-000210"); // conflicting IF-SHIFT Preserve and Per-Band Filters
+    blocked();
     const conflict = $("stack-error-banner").innerText;
-    check(conflict.includes("IF-SHIFT Preserve conflicts with Per-Band Filters") &&
-      selection().length === 3 && ["voltmeter", "ifshift_preserve", "band-filters"].every(id => selection().includes(id)),
-      "unrelated edit hid the conflict or dropped a choice");
+    check(conflict.includes("IF-SHIFT Preserve conflicts with Per-Band Filters"), "conflict error");
     await stageSyntheticMain();
     let conflictRequests = 0;
     frame.contentWindow.fetch = async () => { conflictRequests++; throw new Error("unexpected patch request"); };
     await loadSyntheticMain();
     check(!conflictRequests && $("stack-error-banner").innerText === conflict &&
       $("build-board-summary").textContent.includes("MAIN: not prepared"), "preparation ignored the conflict");
-    blockedSupersession();
+    blocked();
     $("flash-mode-stock").click();
     await until(() => $("build-board-summary").textContent.includes("MAIN: Stock (unchanged)"), "Stock image preparation");
     check(!conflictRequests && !$("btn-download-bin").disabled, "invalid patched selection blocked Stock preparation");
     $("flash-mode-patched").click();
-    blockedSupersession();
+    blocked();
     $("btn-fw-clear").click();
-    toggle("band-filters");
+    $("quick-edit").open = true;
+    toggle("voltmeter");
     recovered();
 
     for (const [code, reason] of [["0R2GG0000F", "Missing firmware distribution 49"], ["000GG0008W", "checksum"],
@@ -178,7 +174,7 @@
     toggle("waitdefer");
     const codeBefore = $("build-code-display").dataset.buildCode;
     const { PATCH_BY_ID } = await served("catalog.js");
-    PATCH_BY_ID["s-meter-hold"].bitIndex = 28; // The writer must not use the flat v1 mask.
+    PATCH_BY_ID["s-meter-hold"].bitIndex = 30; // The writer must not use the flat v1 mask.
     toggle("s-meter-hold");
     const choices = selection();
     const code = $("build-code-display").dataset.buildCode;

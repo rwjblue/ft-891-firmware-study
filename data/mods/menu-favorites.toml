@@ -30,9 +30,9 @@ mode = "setup-and-use"
 modeBadge = "Customizable · 3 defaults included"
 group = "Controls & Shortcuts"
 tips = [
-  "Fixed power shortcuts (16-01..16-06) edit the specific menu you bound regardless of band or mode (16-01 previews as HSP); bind MODS → PWR (TOOL:PWR) for automatic active-TX band/mode power.",
+  "Fixed power shortcuts (16-01..16-06) edit the specific menu you bound regardless of band or mode (16-01 previews as HSP); bind MODS → PWR (TOOL:PWR) for automatic active-TX band/mode power (displays AUTO:HF SSB through AUTO:50M OTHER with W suffix).",
   "Recalled adjustable F-LIST favorites (SPD, PRC, MON, NB, PTC, T/D, TNE, DCS, RPT) keep MULTI focused across repeated turns, and dismissing recalled DSP bars cleanly releases temporary focus.",
-  "Menu Favorites 1.10 offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS, modekeys 1.0/1.1), depending on your build. Shift MULTI adds F + turn MULTI on any layout. Check discovery, not the build code.",
+  "Menu Favorites 1.11 offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS, modekeys 1.0/1.1), depending on your build. Shift MULTI adds F + turn MULTI on any layout. Check discovery, not the build code.",
 ]
 
 [guide.panel]

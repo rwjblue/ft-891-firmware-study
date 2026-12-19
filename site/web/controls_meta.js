@@ -77,7 +77,12 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const pickerHelp = "Choose SSB for LSB / AUTO / USB. Turn either knob, then click MULTI or wait. AUTO starts selected. Saves per band and VFO and restores Menu 11-07 to AUTO.";
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
   const hasIfShift = hasPatch(selectedPatchIds, "ifshift_preserve");
+  const hasSmartQuickDial = hasPatch(selectedPatchIds, "smart-quick-dial");
   const hasQuickDial = hasPatch(selectedPatchIds, "quickdial_fine");
+  const hasVfoSteps = hasPatch(selectedPatchIds, "vfo-dial-steps");
+  const hasClarXit = hasPatch(selectedPatchIds, "clar-xit");
+  const hasVoiceRepeat = hasPatch(selectedPatchIds, "voice-memory-repeat");
+  const hasUs60m = hasPatch(selectedPatchIds, "us-60m-vfo");
   const hasWaitDefer = hasPatch(selectedPatchIds, "waitdefer");
   const hasDualTx = hasPatch(selectedPatchIds, "dual-tx-meter");
   const hasVolt = hasPatch(selectedPatchIds, "voltmeter");
@@ -143,6 +148,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         if (hasDynamicPower) parts.push(`Hold [${letter}] on PWR to bind dynamic TX power (16-01..16-06).`);
         if (txTools.length) parts.push(`Hold [${letter}] on ${txTools.join(" or ")} to bind the tool instead. A fresh press on RX can transmit.`);
       }
+      if (hasVoiceRepeat) parts.push("With CH1–CH5 bound on USB/LSB simplex (F-LIST PB on, Menu 04-04 set), long-hold (~1 s) to repeat voice CQ up to 5 times; tap stays one-shot.");
       if (hasModeKeys) parts.push("Per-Mode Soft Keys keeps separate sets for SSB, CW, DATA, and FM/AM.");
       return {
         id: controlId,
@@ -158,22 +164,32 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
       };
     }
 
-    case "clar":
+    case "clar": {
+      const clarParts = [];
+      if (hasClarXit) {
+        clarParts.push("On RX, short-press on release toggles Clarifier in your saved Menu 05-18 mode; hold ~1 s from OFF for temporary TX (XIT) or while ON to flip RX ↔ TX without modifying 05-18.");
+      } else if (hasSoftPages) {
+        clarParts.push("On RX, tap to toggle Clarifier.");
+      }
+      if (hasSoftPages) {
+        clarParts.push("P1/P2 on the left shows the current page. Hold [F] + tap [CLAR] to flip pages (previews PG2/PG1 above [CLAR])." +
+          (canBindMods ? " On MODS, tap for BIND MODS: A B C. Tap again to cancel." : ""));
+      }
       return {
         id: "clar",
         keyId: KEY_IDS.CLAR,
         label: "CLAR",
         keycap: "R",
-        sublabel: hasSoftPages ? "[F]=PAGE" : "RIT",
+        sublabel: hasClarXit ? "HOLD=XIT" : hasSoftPages ? "[F]=PAGE" : "RIT",
         shiftSublabel: hasSoftPages ? "PAGE" : "",
         stock: "Toggles Clarifier (RIT) shown in the 4th soft-key box above.",
-        patched: hasSoftPages
-          ? "On RX, tap to toggle Clarifier. P1/P2 on the left shows the current page. Hold [F] to preview the other page (PG2/PG1) above [CLAR]." +
-            (canBindMods ? " On MODS, tap for BIND MODS: A B C. Tap again to cancel." : "")
-          : "Same as Stock (enable Hybrid Soft Keys for [F]+[CLAR] page flipping).",
-        gesture: "Click CLAR (or the 4th LCD slot), or press R." + (hasSoftPages ? " Use Hold [F] + CLAR to flip pages." : ""),
-        modEnhanced: hasSoftPages,
+        patched: clarParts.length > 0
+          ? clarParts.join(" ")
+          : "Same as Stock (enable Clarifier XIT Toggle or Hybrid Soft Keys).",
+        gesture: "Click CLAR (or press R)." + (hasClarXit ? " Hold ~1 s for XIT toggle." : "") + (hasSoftPages ? " Use Hold [F] + CLAR to flip pages." : ""),
+        modEnhanced: hasSoftPages || hasClarXit,
       };
+    }
 
     case "band":
       return {
@@ -205,21 +221,25 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         modEnhanced: hasBandUp || hasBandFilters || hasIfShift || hasPicker,
       };
 
-    case "fast":
+    case "fast": {
+      const fastParts = [];
+      if (hasVfoSteps) fastParts.push("With VFO Dial Steps (Menu 14-02/14-03/14-05 set to 50Hz, 100Hz, or 10Hz/1kHz), tunes in 500 Hz or 1 kHz grid-snapped steps.");
+      if (hasBandUp) fastParts.push("Also acts as shift modifier with [BAND] for one-press Band Down.");
       return {
         id: "fast",
         keyId: KEY_IDS.FAST,
         label: "FAST",
         keycap: "S",
-        sublabel: hasBandUp ? "+BAND=↓" : "STEP",
+        sublabel: hasBandUp ? "+BAND=↓" : hasVfoSteps ? "500/1k" : "STEP",
         shiftSublabel: "",
         stock: "Toggles Fast tuning steps on the main VFO dial.",
-        patched: hasBandUp
-          ? "Toggles Fast tuning · Also acts as shift modifier with [BAND] for one-press Band Down."
+        patched: fastParts.length > 0
+          ? "Toggles Fast tuning · " + fastParts.join(" ")
           : "Same as Stock Fast tuning toggle.",
         gesture: "Tap FAST to toggle fast tuning." + (hasBandUp ? " Hold keyboard S + D for Band Down." : ""),
-        modEnhanced: hasBandUp,
+        modEnhanced: hasBandUp || hasVfoSteps,
       };
+    }
 
     case "hold-fast":
       return {
@@ -390,18 +410,21 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keyId: null,
         label: "Main VFO Dial",
         keycap: "← / →",
-        sublabel: hasQuickDial ? "FINE Q-DIAL" : "TUNE",
+        sublabel: hasSmartQuickDial ? "SMART Q-DIAL" : hasQuickDial ? "FINE Q-DIAL" : hasVfoSteps ? "DIAL STEPS" : "TUNE",
         shiftSublabel: "",
         stock: "Tunes operating frequency (Quick Dial uses coarse 50/100/500 kHz steps).",
         patched: (() => {
           const notes = [];
           if (hasPicker) notes.push("Turn to choose a mode, sideband or band in an open picker. Click MULTI or wait to accept.");
-          if (hasQuickDial) notes.push("Fine Quick Dial adds 1 / 5 / 10 kHz steps in Menu 14-01.");
+          if (hasSmartQuickDial) notes.push("Smart Quick Dial adds mode-aware AUTO (500 Hz CW/DATA, 1 kHz SSB) plus 1/5/10 kHz steps in Menu 14-01 and keeps VFO-A Quick Dial sticky while you fine-tune with the Main VFO.");
+          else if (hasQuickDial) notes.push("Fine Quick Dial adds 1 / 5 / 10 kHz steps in Menu 14-01.");
+          if (hasVfoSteps) notes.push("VFO Dial Steps adds 50Hz, 100Hz, and 10Hz/1kHz options in Menu 14-02/14-03/14-05 (500 Hz / 1 kHz grid-snapped with [FAST]).");
+          if (hasUs60m) notes.push("US 60 m VFO enables simplex CW/USB/DATA-U VFO TX on unmodified US units with a 9 W cap inside 5351.5–5366.5 kHz.");
           if (hasWaitDefer) notes.push("WAIT Defer uses the simulator-only encoder fix.");
           return notes.length > 0 ? notes.join(" ") : "Same as Stock VFO tuning.";
         })(),
         gesture: "Drag the dial, scroll mouse wheel, hold ◄ / ►, or press ← / → (Shift+arrows for fast).",
-        modEnhanced: hasQuickDial || hasWaitDefer || hasPicker,
+        modEnhanced: hasSmartQuickDial || hasQuickDial || hasVfoSteps || hasUs60m || hasWaitDefer || hasPicker,
       };
 
     case "multi":
@@ -423,6 +446,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
             const warning = PATCH_BY_ID["shift-multi"].hardwareWarning;
             if (warning) notes.push(warning);
           }
+          if (hasSmartQuickDial) notes.push("Press MULTI once on VFO for sticky Smart Quick Dial (AUTO = 500 Hz CW/DATA, 1 kHz SSB; stays armed while fine-tuning with Main VFO).");
           if (hasDynamicPower) notes.push("MODS → PWR: opens live TX power editing for the active TX band and mode (16-01–16-06).");
           if (hasSweep) notes.push("MODS → SWEEP: press for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect. Tap F to exit. On hardware this transmits.");
           if (hasProfiles) {
@@ -432,7 +456,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",
-        modEnhanced: hasPicker || hasMenuFav || hasShiftMulti || hasDynamicPower || hasSweep || hasProfiles || hasQuickTune,
+        modEnhanced: hasPicker || hasMenuFav || hasShiftMulti || hasSmartQuickDial || hasDynamicPower || hasSweep || hasProfiles || hasQuickTune,
       };
 
     case "cw-dot":

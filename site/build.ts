@@ -38,12 +38,13 @@ function localNotes() {
   mkdirSync(cache, { recursive: true });
   checkDirectory(cache);
   const notes = join(cache, rev);
-  if (!existsSync(notes)) {
+  if (!existsSync(notes) || !existsSync(join(notes, "data/891flash.toml"))) {
+    rmSync(notes, { recursive: true, force: true });
     const dir = mkdtempSync(join(cache, "fetch-"));
     try {
       run("git", "clone", "--depth=1", "--filter=blob:none", "--no-checkout", `--revision=${rev}`,
         "https://github.com/rwjblue/ft-891-patches.git", dir);
-      run("git", "-C", dir, "sparse-checkout", "set", "--no-cone", "/changelog/");
+      run("git", "-C", dir, "sparse-checkout", "set", "--no-cone", "/changelog/", "/data/891flash.toml");
       run("git", "-C", dir, "checkout", "--detach", rev);
       renameSync(dir, notes);
     } finally {

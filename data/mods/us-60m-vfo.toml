@@ -1,0 +1,54 @@
+# Operator manual & LCD preview specification for US 60 m VFO Operation (us-60m-vfo).
+
+[preview]
+caption = "Enables simplex VFO TX on unmodified US FT-891s across the 2026 FCC 60 m sub-band (5351.5–5366.5 kHz, ≤ 9 W cap including M-503/M-508) and four 100 W discrete channels in CW, USB, and DATA-U."
+
+[preview.stock]
+topLeft = "CW-U  VFO-A"
+topRight = "TX INHIB"
+freq = "5.357.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "60 m VFO TX blocked · M-503 uncapped"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "CW-U  VFO-A"
+topRight = "60M 9W"
+topRightAccent = "cyan"
+freq = "5.357.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "VFO TX allowed · clamped <= 9 W"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "always-on"
+modeBadge = "Optional · US units only · Transmits"
+group = "Tuning & Filters"
+tips = [
+  "Active only on positively identified unmodified US units; non-US, MARS-unlocked, and expanded-band radios stay completely stock.",
+  "A 9 W transmitter cap does not guarantee legal 9.15 W ERP (15 W EIRP). Account for antenna gain, feedline loss, emission bandwidth (<= 2.8 kHz; Menu 11-09 >= 1), and license rules. Verify on a dummy load before on-air use.",
+  "SPLIT, XIT/TRX clarifier, CW Auto Mode (07-12), ordinary memories, and disallowed modes remain inhibited; RIT is allowed.",
+]
+
+[guide.panel]
+lcdZone = "top-right"
+lcdLabel = "60M · CH1–CH5 / 9W"
+caption = "Tune plain simplex VFO to an eligible US 60 m channel or sub-band; Badge Bus shows 60M / CH1–CH5 or 9W."
+controls = [
+  { id = "vfo", action = "turn", label = "TUNE 60M" },
+]
+
+[[guide.use]]
+keys = "4 Discrete 100 W Channels"
+text = "Plain simplex VFO permits CW-U/CW-L on 5332.0, 5348.0, 5373.0, and 5405.0 kHz, and USB/DATA-U on 5330.5, 5346.5, 5371.5, and 5403.5 kHz (Badge Bus shows 60M / CH1, CH2, CH4, or CH5)."
+
+[[guide.use]]
+keys = "Contiguous Sub-Band (5351.5–5366.5 kHz)"
+text = "Permits CW-U/CW-L on 5351.8–5366.2 kHz and USB/DATA-U on 5351.5–5363.5 kHz, clamping RF power and CAT PC;/AI1; to <= 9 W without altering saved Menu 16-01/16-03 (also clamps M-503/M-508; Badge Bus shows 60M / 9W)."
+
+[[guide.setup]]
+keys = "Factory M-501..M-510 & TX Bus"
+text = "Factory 60 m presets stay intact (with M-503/M-508 now clamped to 9 W), and TX Bus keeps its 5 W cap for Quick Tune / SWR Sweep."

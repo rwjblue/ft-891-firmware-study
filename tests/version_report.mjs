@@ -52,8 +52,8 @@ for (const reply of ["", "?;", "malformed"]) {
   assert.deepEqual(decode(decoderHref(report)), { decoded: null, versions });
   assert.deepEqual(recipeLinks(report), {});
 }
-assert.deepEqual(recipeLinks(parseVersionInput("0CB-400000")), {});
-assert.deepEqual(recipeLinks(parseVersionInput("VS2026-12-11,0000000,0CB-400000,;")), {});
+assert.deepEqual(recipeLinks({ decoded: { version: 1, date: "2026-12-11", modIds: [], unknownBits: [27], custom: false, canonicalCode: "0CB-400000" } }), {});
+assert.deepEqual(recipeLinks(parseVersionInput("0CB-400000")).simulator, "./simulator.html?mods=vfo-dial-steps");
 assert.equal(recipeLinks(parseVersionInput("0CB-000020")).simulator, "");
 assert.equal(recipeLinks(parseVersionInput("0CB-800000")).simulator, "");
 assert.equal(recipeLinks(parseVersionInput("0CB-000021")).simulator, "./simulator.html?mods=voltmeter");
@@ -76,7 +76,7 @@ assert.equal(recipeLinks(selection).manualPdf, "./mods.html?mods=voltmeter&view=
 assert.equal(flash(local).missingCustomPatch, true);
 assert.throws(() => manifestReport({ ...manifest, bundleKind: "backup-only" }));
 assert.throws(() => manifestReport({ ...manifest, mods: [] }));
-assert.deepEqual(recipeLinks(manifestReport({ ...manifest, buildCode: "0CB-400000" })), {});
+assert.deepEqual(recipeLinks(manifestReport({ ...manifest, buildCode: "0CB-004000", mods: ["swr-plot"], customPatchesIncluded: false })), {}); // retired swr-plot bit 17 cannot be rebuilt
 assert.equal(flash(manifestReport({ schemaVersion: 1, mods: [], buildCode: "V01-10" })).mode, "stock");
 
 // V1 identities and receipts are exact even when today's picker can't rebuild them.
@@ -112,25 +112,26 @@ for (const input of ["?mods=key-bus", "?mods=voltmeter,key-bus", "?code=0CB-0000
 // Compare the actual mod set with today's preset, not its historical name.
 const compare = input => compareRecommended(parseVersionInput(input).decoded);
 const match = { added: [], omitted: [] };
-const { code: recommendedCode } = encodeBuildCode({ date: "2026-12-18", modIds: RECOMMENDED_PATCH_IDS });
-const { code: recommendedNoKeyBus } = encodeBuildCode({ date: "2026-12-18", modIds: RECOMMENDED_PATCH_IDS.filter(id => id !== "key-bus") });
-const { code: recommendedCustom } = encodeBuildCode({ date: "2026-12-18", modIds: RECOMMENDED_PATCH_IDS, customPatchNames: ["local.patch.json"] });
+const currentDist = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
+const recommendedCode = encodeBuildCodeV2(currentDist, currentDist.firmware.presets.recommended);
+const recommendedCustom = encodeBuildCodeV2(currentDist, currentDist.firmware.presets.recommended, true);
 assert.deepEqual(compare(recommendedCode), match);
-assert.deepEqual(compare(recommendedNoKeyBus), match); // Recommended without internal key-bus
+assert.deepEqual(compareRecommended({ modIds: RECOMMENDED_PATCH_IDS.filter(id => id !== "key-bus"), unknownBits: [] }), match); // Recommended without internal key-bus
 assert.deepEqual(compare(recommendedCustom), match); // custom files aren't catalog mods
-assert.deepEqual(compare("0CG-00HZR7"), { added: [], omitted: ["Dynamic TX Power"] }); // historical Recommended before Dynamic TX Power
-assert.deepEqual(compare("0CG-80HZW7"), { added: [], omitted: ["Dynamic TX Power"] }); // custom files aren't catalog mods
-assert.deepEqual(compare("0CG-00HVWQ"), { added: ["Per-Mode Soft Keys"], omitted: ["Hybrid Soft Keys", "Dynamic TX Power"] });
+const newInDist6And7 = ["Voice CQ Repeat", "Dynamic TX Power", "Smart Quick Dial", "VFO Dial Steps", "Clarifier XIT Toggle"];
+assert.deepEqual(compare("0CG-00HZR7"), { added: ["Fine Quick Dial"], omitted: newInDist6And7 }); // historical Recommended before Distribution 6/7
+assert.deepEqual(compare("0CG-80HZW7"), { added: ["Fine Quick Dial"], omitted: newInDist6And7 }); // custom files aren't catalog mods
+assert.deepEqual(compare("0CG-00HVWQ"), { added: ["Fine Quick Dial", "Per-Mode Soft Keys"], omitted: ["Hybrid Soft Keys", ...newInDist6And7] });
 assert.deepEqual(compare("0CB-003ZWF+F3CA"), {
-  added: ["WAIT Defer (opt-in)", "Smart ATAS Tune"], omitted: ["Mode & Sideband Select", "Dynamic TX Power"],
+  added: ["Fine Quick Dial", "WAIT Defer (opt-in)", "Smart ATAS Tune"], omitted: ["Mode & Sideband Select", ...newInDist6And7],
 });
 const empty = compare("0CG-000000");
 assert.deepEqual(empty.added, []);
-assert.equal(empty.omitted.length, 13);
+assert.equal(empty.omitted.length, 16);
 assert.ok(empty.omitted.includes("Voltmeter") && !empty.omitted.includes("[F]-Shift Layer"));
 assert.deepEqual(compare("0CF-004040"), { added: ["Manual SWR Plot (retired)"], omitted: empty.omitted });
 assert.deepEqual(compare("0CB-000010"), { added: ["IF-SHIFT Preserve"], omitted: empty.omitted });
-assert.equal(compare("0CG-40HZW7"), null); // otherwise a match, but bit 27 is unknown
+assert.equal(compareRecommended({ modIds: RECOMMENDED_PATCH_IDS, unknownBits: [27] }), null); // unknown bits block comparison
 assert.equal(compare("?preset=recommended"), null);
 assert.equal(compare("V01-10"), null);
 
@@ -255,7 +256,7 @@ const advanced = { currentRevision: second.revision, lookupDistribution: rev => 
 const old = parseVersionInput("002GG00006", advanced);
 assert.deepEqual(old.decoded.choiceIds, first.firmware.presets.recommended);
 assert.ok(old.decoded.modIds.includes("key-bus"));
-assert.deepEqual(compareRecommended(old.decoded), { added: [], omitted: ["Dynamic TX Power"] });
+assert.deepEqual(compareRecommended(old.decoded), { added: ["Fine Quick Dial"], omitted: newInDist6And7 });
 assert.deepEqual(recipeLinks(old, advanced), {});
 for (const parse of [q => parseFlashPageQuery(q, advanced), q => parseModsPageQuery(q, "", advanced)]) {
   const stale = parse("?code=002GG00006");

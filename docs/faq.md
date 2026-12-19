@@ -10,13 +10,15 @@ Inside the FT-891, your menu settings (including deep menu tweaks such as N4HNH�
 
 A few intentional behavior notes in the Recommended build:
 
-- **SSB sideband selection:** Holding `BAND` → `SSB` and explicitly picking `LSB`, `AUTO`, or `USB` updates Menu `11-07 SSB BFO` to match your choice (just like changing `11-07` in the menu).
+- **SSB sideband selection:** Holding `BAND` → `SSB` and picking `LSB` or `USB` saves the sideband per band and VFO while keeping Menu `11-07 SSB BFO` on `AUTO` so other bands stay standard.
 - **DATA filter default:** `DATA-U` and `DATA-L` default to `3000 Hz` instead of stock `500 Hz` so digital waterfalls aren’t clipped; manual `WDH` adjustments and `NAR` (`300 Hz`) still work normally.
 - **Per-band filter memory:** IF width, shift, DNR, Contour, Notch, APF, and Clarifier stay remembered per band and VFO instead of resetting on band changes.
+- **Clarifier XIT toggle:** Holding `[CLAR]` (~1 s) on RX turns Clarifier on in temporary TX (XIT) mode or flips `RX ↔ TX` in RAM without modifying your saved Menu `05-18 CLAR SELECT`.
+- **Smart Quick Dial & VFO Dial Steps:** Extended step choices in Menu `14-01` (`AUTO` / `1–500 kHz`) and `14-02`/`14-03`/`14-05` (`50Hz`, `100Hz`, `10Hz/1kHz`) stay inside the stock menu block and roll back cleanly to valid stock settings if you reinstall Yaesu firmware.
 
 ## Does it work on a MARS-modded FT-891?
 
-**There are no known conflicts with MARS-modded radios.** None of the open-firmware mods touch the radio’s jumper/region configuration or TX band-limit logic.
+**There are no known conflicts with MARS-modded radios.** The Recommended build never touches the radio’s jumper/region configuration or TX band-limit logic, and the optional US 60 m VFO mod stays completely inactive on MARS-modded or non-US radios.
 
 Flashing works the same way as a normal Yaesu firmware update — it updates the microcontroller firmware without touching internal settings memory (where the saved jumper/region configuration lives) or the physical hardware jumpers. Whether a radio has the hardware jumper mod or a software mod, flashing does not undo it.
 

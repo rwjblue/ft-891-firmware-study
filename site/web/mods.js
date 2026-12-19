@@ -535,16 +535,6 @@ function initModsPage() {
   }
 
   function syncPreferencesUi() {
-    const hasTwoPage = state.selectedIds.has("softkey-pages");
-    const hasPerMode = state.selectedIds.has("modekeys");
-    const btnPages = $("pref-softkey-pages");
-    const btnMode = $("pref-softkey-modekeys");
-    if (btnPages && btnMode) {
-      btnPages.classList.toggle("active", hasTwoPage);
-      btnPages.setAttribute("aria-pressed", String(hasTwoPage));
-      btnMode.classList.toggle("active", hasPerMode);
-      btnMode.setAttribute("aria-pressed", String(hasPerMode));
-    }
     const addonMap = [
       ["pref-addon-waitdefer", "waitdefer"],
       ["pref-addon-atas", "atas-tune"],
@@ -1275,9 +1265,12 @@ function initModsPage() {
       ]);
     }
     if (sheet.modIds.includes("softkey-pages")) {
+      const clarNote = sheet.modIds.includes("clar-xit")
+        ? "Tap [CLAR] for saved RIT/XIT, or hold [CLAR] (~1 s) for temporary XIT / RX ↔ TX toggle without changing Menu 05-18."
+        : "Plain [CLAR] stays RIT/XIT.";
       quickSteps.push([
         "Use per-mode Page 1 and universal Page 2 soft keys",
-        "Change modes (SSB, CW, DATA, FM/AM) for per-mode [A]/[B]/[C] keys on P1, or hold [F] + tap [CLAR] to flip to universal P2 (15 plain shortcuts total). Plain [CLAR] stays RIT/XIT.",
+        `Change modes (SSB, CW, DATA, FM/AM) for per-mode [A]/[B]/[C] keys on P1, or hold [F] + tap [CLAR] to flip to universal P2 (15 plain shortcuts total). ${clarNote}`,
       ]);
     } else if (sheet.modIds.includes("modekeys")) {
       quickSteps.push([
@@ -1285,16 +1278,38 @@ function initModsPage() {
         "Switch between SSB, CW, DATA, and FM — each mode remembers its own [A]/[B]/[C] assignments automatically.",
       ]);
     }
+    if (sheet.modIds.includes("clar-xit") && !sheet.modIds.includes("softkey-pages")) {
+      quickSteps.push([
+        "One-button XIT with [CLAR]",
+        "Tap [CLAR] (on release) for your saved Menu 05-18 mode or OFF; hold [CLAR] (~1 s) from OFF for temporary TX (XIT) or while ON to toggle RX ↔ TX without modifying Menu 05-18.",
+      ]);
+    }
     if (sheet.modIds.includes("bandupdown") || sheet.modIds.includes("shift-multi")) {
       quickSteps.push([
         "One-hand band stepping & Shift MULTI",
-        "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT). Hold [F] + turn MULTI on RX for TX power or your assigned setting (plain MULTI stays stock).",
+        "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT). Hold [F] + turn MULTI on RX for Dynamic TX Power (AUTO: label + W suffix) or your assigned setting; releasing [F] dismisses the popup immediately.",
       ]);
     }
-    if (sheet.modIds.includes("profiles") || sheet.modIds.includes("quick-tune")) {
+    if (sheet.modIds.includes("smart-quick-dial") || sheet.modIds.includes("vfo-dial-steps")) {
+      const tuningParts = [];
+      if (sheet.modIds.includes("smart-quick-dial")) {
+        tuningParts.push("Push MULTI once on VFO for sticky Smart Quick Dial (pick AUTO in Menu 14-01 for 500 Hz CW/DATA and 1 kHz SSB) while fine-tuning with Main VFO.");
+      }
+      if (sheet.modIds.includes("vfo-dial-steps")) {
+        tuningParts.push("Menu 14-02, 14-03, and 14-05 add 50Hz, 100Hz, and 10Hz/1kHz options (500 Hz or 1 kHz grid-snapped with [FAST]) while capping Clarifier at ≤ 10 Hz.");
+      }
+      quickSteps.push(["Two-knob tuning & extended VFO dial steps", tuningParts.join(" ")]);
+    }
+    if (sheet.modIds.includes("profiles") || sheet.modIds.includes("quick-tune") || sheet.modIds.includes("dynamic-power")) {
       quickSteps.push([
-        "Open MODS for Profiles & 5 W Quick Tune",
-        "Tap [F] to the MODS page, then turn MULTI to PROFL (4 saved setups) or QTUNE (requests a CW carrier immediately, up to 5 W with a 10 s cutoff).",
+        "Open MODS for Power, Profiles & 5 W Quick Tune",
+        "Tap [F] to the MODS page, then turn MULTI to PWR (active TX band/mode power), PROFL (4 saved setups), or QTUNE (requests a CW carrier immediately, up to 5 W with a 10 s cutoff).",
+      ]);
+    }
+    if (sheet.modIds.includes("voice-memory-repeat")) {
+      quickSteps.push([
+        "Repeat SSB voice CQ with CH1–CH5",
+        "With CH1–CH5 bound to [A]/[B]/[C], F-LIST PB on, and Menu 04-04 set, tap for stock one-shot or long-hold (~1 s) on USB/LSB simplex to repeat up to 5 times; any key or knob cancels immediately.",
       ]);
     }
     if (quickSteps.length >= 2) {
@@ -1659,9 +1674,7 @@ function initModsPage() {
     renderAll();
   });
 
-  // Operating Preferences & Optional Hardware controls in Customize
-  $("pref-softkey-pages").addEventListener("click", () => toggleMod("softkey-pages", true));
-  $("pref-softkey-modekeys").addEventListener("click", () => toggleMod("modekeys", true));
+  // Optional Hardware & Bench Tool controls in Customize
   for (const [elId, patchId] of [
     ["pref-addon-waitdefer", "waitdefer"],
     ["pref-addon-atas", "atas-tune"],

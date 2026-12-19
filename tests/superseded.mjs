@@ -11,22 +11,24 @@ import { manifestReport, parseVersionInput, recipeLinks } from "../site/web/vers
 
 const old = "ifshift_preserve";
 const current = "band-filters";
+const supersededIds = new Set(["quickdial_fine", "modekeys", "ifshift_preserve"]);
 const named = ["voltmeter", "modekeys", old];
 const search = href => new URL(href, "https://example.org").search;
-const choices = PATCH_CATALOG.filter(m => m.id !== old);
+const choices = PATCH_CATALOG.filter(m => !supersededIds.has(m.id));
 assert.deepEqual(catalogChoices(), choices);
 assert.deepEqual(getAllCatalogModIds(), choices.map(m => m.id));
-assert.deepEqual(catalogChoices(new Set([old])), PATCH_CATALOG);
+assert.deepEqual(catalogChoices(supersededIds), PATCH_CATALOG);
 assert.equal(PATCH_BY_ID[old].supersededBy, current);
+assert.equal(PATCH_BY_ID["quickdial_fine"].supersededBy, "smart-quick-dial");
+assert.equal(PATCH_BY_ID["modekeys"].supersededBy, "softkey-pages");
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[current], new Set()), []);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[current], new Set([old])), [old]);
 assert.deepEqual([PATCH_BY_ID[old].status, PATCH_BY_ID[current].status], ["bench", "bench"]);
 assert.match(formatCheatSheetText([old]).replace(/\s+/g, " "), /SSB IF SHIFT.*Superseded by Per-Band Filters/);
 assert.match(formatCheatSheetText([current]).replace(/\s+/g, " "), /XIT.*stock MAIN.*Service Alignment/);
-assert.ok(ACTIVE_PRESETS.every(p => !p.patchIds.includes(old)));
-for (const id of ["recommended", "recommended-modekeys"]) {
-  assert.ok(ACTIVE_PRESETS.find(p => p.id === id).patchIds.includes(current));
-}
+assert.ok(ACTIVE_PRESETS.every(p => !p.patchIds.some(id => supersededIds.has(id))));
+assert.ok(ACTIVE_PRESETS.find(p => p.id === "recommended").patchIds.includes(current));
+assert.equal(ACTIVE_PRESETS.find(p => p.id === "recommended-modekeys"), undefined);
 assert.ok(MODS_RECOMMENDED_IDS.includes(current));
 assert.deepEqual([...parseFlashPageQuery("").selectedIds], [...MODS_RECOMMENDED_IDS]);
 assert.deepEqual(parseModsPageQuery("?mod=" + old).selectedIds, new Set(MODS_RECOMMENDED_IDS));
