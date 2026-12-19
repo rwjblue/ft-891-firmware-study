@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Add an opt-in, per-instance H8SX execution observer in `sim/core/h8sx.{c,h}` and `h8sx_elf_run` (`--observe WATCHES --events EVENTS`), emitting a versioned, bounded NDJSON stream of data accesses and control edges with exact instruction-start PC attribution (excluding instruction fetches, vectors, exception frames, and WASM builds), plus host C and synthetic ELF unit tests (`tests/test_elf_observer.py`)."

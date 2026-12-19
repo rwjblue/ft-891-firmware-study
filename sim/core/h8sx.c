@@ -17,7 +17,7 @@ static inline int fast_ram_unwatched(const struct h8sx_bus *bus, uint32_t addr, 
         || addr >= bus->fast_ram_watch_hi;
 }
 
-static inline uint8_t fast_read8(struct h8sx_cpu *c, uint32_t addr)
+static inline uint8_t raw_read8(struct h8sx_cpu *c, uint32_t addr)
 {
     addr &= ADDR_MASK;
     if (c->bus.fast_flash != NULL && addr < c->bus.fast_flash_size) {
@@ -31,7 +31,7 @@ static inline uint8_t fast_read8(struct h8sx_cpu *c, uint32_t addr)
     return c->bus.read8(c->bus.ctx, addr);
 }
 
-static inline void fast_write8(struct h8sx_cpu *c, uint32_t addr, uint8_t val)
+static inline void raw_write8(struct h8sx_cpu *c, uint32_t addr, uint8_t val)
 {
     addr &= ADDR_MASK;
     if (c->bus.fast_ram != NULL
@@ -44,7 +44,7 @@ static inline void fast_write8(struct h8sx_cpu *c, uint32_t addr, uint8_t val)
     c->bus.write8(c->bus.ctx, addr, val);
 }
 
-static inline uint16_t fast_read16(struct h8sx_cpu *c, uint32_t addr)
+static inline uint16_t raw_read16(struct h8sx_cpu *c, uint32_t addr)
 {
     addr &= ADDR_MASK;
     if (c->bus.fast_flash != NULL
@@ -64,13 +64,13 @@ static inline uint16_t fast_read16(struct h8sx_cpu *c, uint32_t addr)
         return c->bus.read16(c->bus.ctx, addr);
     }
     {
-        uint16_t hi = fast_read8(c, addr);
-        uint16_t lo = fast_read8(c, addr + 1u);
+        uint16_t hi = raw_read8(c, addr);
+        uint16_t lo = raw_read8(c, addr + 1u);
         return (uint16_t)((hi << 8) | lo);
     }
 }
 
-static inline void fast_write16(struct h8sx_cpu *c, uint32_t addr, uint16_t val)
+static inline void raw_write16(struct h8sx_cpu *c, uint32_t addr, uint16_t val)
 {
     addr &= ADDR_MASK;
     if (c->bus.fast_ram != NULL
@@ -87,11 +87,11 @@ static inline void fast_write16(struct h8sx_cpu *c, uint32_t addr, uint16_t val)
         c->bus.write16(c->bus.ctx, addr, val);
         return;
     }
-    fast_write8(c, addr, (uint8_t)(val >> 8));
-    fast_write8(c, addr + 1u, (uint8_t)(val & 0xffu));
+    raw_write8(c, addr, (uint8_t)(val >> 8));
+    raw_write8(c, addr + 1u, (uint8_t)(val & 0xffu));
 }
 
-static inline uint32_t fast_read32(struct h8sx_cpu *c, uint32_t addr)
+static inline uint32_t raw_read32(struct h8sx_cpu *c, uint32_t addr)
 {
     addr &= ADDR_MASK;
     if (c->bus.fast_flash != NULL
@@ -110,13 +110,13 @@ static inline uint32_t fast_read32(struct h8sx_cpu *c, uint32_t addr)
              | ((uint32_t)p[2] << 8) | p[3];
     }
     {
-        uint32_t hi = fast_read16(c, addr);
-        uint32_t lo = fast_read16(c, addr + 2u);
+        uint32_t hi = raw_read16(c, addr);
+        uint32_t lo = raw_read16(c, addr + 2u);
         return (hi << 16) | lo;
     }
 }
 
-static inline void fast_write32(struct h8sx_cpu *c, uint32_t addr, uint32_t val)
+static inline void raw_write32(struct h8sx_cpu *c, uint32_t addr, uint32_t val)
 {
     addr &= ADDR_MASK;
     if (c->bus.fast_ram != NULL
@@ -131,47 +131,436 @@ static inline void fast_write32(struct h8sx_cpu *c, uint32_t addr, uint32_t val)
         p[3] = (uint8_t)(val & 0xffu);
         return;
     }
-    fast_write16(c, addr, (uint16_t)(val >> 16));
-    fast_write16(c, addr + 2u, (uint16_t)(val & 0xffffu));
+    raw_write16(c, addr, (uint16_t)(val >> 16));
+    raw_write16(c, addr + 2u, (uint16_t)(val & 0xffffu));
 }
 
 uint8_t h8sx_read8(struct h8sx_cpu *c, uint32_t addr)
 {
-    return fast_read8(c, addr);
+    return raw_read8(c, addr);
 }
 
 void h8sx_write8(struct h8sx_cpu *c, uint32_t addr, uint8_t val)
 {
-    fast_write8(c, addr, val);
+    raw_write8(c, addr, val);
 }
 
 uint16_t h8sx_read16(struct h8sx_cpu *c, uint32_t addr)
 {
-    return fast_read16(c, addr);
+    return raw_read16(c, addr);
 }
 
 void h8sx_write16(struct h8sx_cpu *c, uint32_t addr, uint16_t val)
 {
-    fast_write16(c, addr, val);
+    raw_write16(c, addr, val);
 }
 
 uint32_t h8sx_read32(struct h8sx_cpu *c, uint32_t addr)
 {
-    return fast_read32(c, addr);
+    return raw_read32(c, addr);
 }
 
 void h8sx_write32(struct h8sx_cpu *c, uint32_t addr, uint32_t val)
 {
-    fast_write32(c, addr, val);
+    raw_write32(c, addr, val);
 }
 
-/* Inline internal bus accesses inside this TU (avoids ELF PLT calls in -fPIC .so). */
-#define h8sx_read8 fast_read8
-#define h8sx_write8 fast_write8
-#define h8sx_read16 fast_read16
-#define h8sx_write16 fast_write16
-#define h8sx_read32 fast_read32
-#define h8sx_write32 fast_write32
+#if !defined(__wasm__)
+
+/* --- Opt-in execution observer --- */
+
+static inline int obs_addr_in_range(uint32_t addr, uint32_t lo, uint32_t hi)
+{
+    return addr >= lo && addr < hi;
+}
+
+static void obs_emit(struct h8sx_observer *obs, struct h8sx_obs_event *ev)
+{
+    ev->board = obs->board;
+    ev->seq = obs->total_matched;
+    obs->total_matched++;
+    if (obs->emitted >= obs->max_events) {
+        obs->dropped++;
+        return;
+    }
+    if (obs->capacity == 0u || obs->events == NULL) {
+        if (obs->on_flush != NULL) {
+            obs->emitted++;
+            obs->on_flush(obs->on_flush_ctx, ev, 1u);
+        } else {
+            obs->dropped++;
+        }
+        return;
+    }
+    if (obs->count >= obs->capacity) {
+        if (obs->on_flush != NULL) {
+            obs->on_flush(obs->on_flush_ctx, obs->events, obs->count);
+            obs->count = 0u;
+        } else {
+            obs->dropped++;
+            return;
+        }
+    }
+    obs->events[obs->count++] = *ev;
+    obs->emitted++;
+}
+
+static uint32_t obs_kind_flag(uint8_t kind)
+{
+    switch (kind) {
+    case H8SX_OBS_DATA_READ:   return H8SX_OBS_WATCH_READ;
+    case H8SX_OBS_DATA_WRITE:  return H8SX_OBS_WATCH_WRITE;
+    case H8SX_OBS_VECTOR_READ: return H8SX_OBS_WATCH_VECTOR;
+    case H8SX_OBS_EXC_READ:    return H8SX_OBS_WATCH_EXC;
+    case H8SX_OBS_EXC_WRITE:   return H8SX_OBS_WATCH_EXC;
+    default:                   return 0u;
+    }
+}
+
+static int obs_match_mem(const struct h8sx_observer *obs,
+                         uint32_t kind_flag,
+                         uint32_t pc,
+                         uint32_t addr,
+                         uint8_t width)
+{
+    size_t i;
+    for (i = 0u; i < obs->rule_count; ++i) {
+        const struct h8sx_obs_rule *r = &obs->rules[i];
+        if ((r->flags & kind_flag) == 0u) {
+            continue;
+        }
+        if ((r->flags & H8SX_OBS_WATCH_ORIGIN) != 0u) {
+            if (obs_addr_in_range(pc, r->lo, r->hi)) {
+                return 1;
+            }
+        }
+        if ((r->flags & H8SX_OBS_WATCH_DEST) != 0u) {
+            uint8_t b;
+            for (b = 0u; b < width; ++b) {
+                uint32_t byte_addr = (addr + (uint32_t)b) & ADDR_MASK;
+                if (obs_addr_in_range(byte_addr, r->lo, r->hi)) {
+                    return 1;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+static void obs_mem(struct h8sx_cpu *c,
+                    uint8_t kind,
+                    uint32_t addr,
+                    uint8_t width,
+                    uint32_t value)
+{
+    struct h8sx_observer *obs = c->observer;
+    uint32_t kind_flag = obs_kind_flag(kind);
+    struct h8sx_obs_event ev;
+    unsigned i;
+
+    if (obs == NULL || (obs->active_mask & kind_flag) == 0u) {
+        return;
+    }
+    addr &= ADDR_MASK;
+    if (!obs_match_mem(obs, kind_flag, c->exec_pc, addr, width)) {
+        return;
+    }
+    ev.seq = 0u;
+    ev.insn = c->insns;
+    ev.pc = c->exec_pc;
+    ev.addr = addr;
+    ev.value = value;
+    for (i = 0u; i < 8u; ++i) {
+        ev.er[i] = 0u;
+    }
+    ev.board = obs->board;
+    ev.kind = kind;
+    ev.width = width;
+    ev.ccr = 0u;
+    ev.exr = 0u;
+    ev.flags = c->in_delay_slot ? H8SX_OBS_FLAG_DELAY_SLOT : 0u;
+    ev.aux = 0u;
+    obs_emit(obs, &ev);
+}
+
+static int obs_match_edge(const struct h8sx_observer *obs,
+                          uint32_t from_pc,
+                          uint32_t to_pc,
+                          int boundary_only)
+{
+    size_t i;
+    if ((obs->active_mask & H8SX_OBS_WATCH_CONTROL_ALL) != 0u) {
+        return 1;
+    }
+    for (i = 0u; i < obs->rule_count; ++i) {
+        const struct h8sx_obs_rule *r = &obs->rules[i];
+        int in_from, in_to;
+        if ((r->flags & H8SX_OBS_WATCH_CONTROL) == 0u) {
+            continue;
+        }
+        in_from = obs_addr_in_range(from_pc, r->lo, r->hi);
+        in_to = obs_addr_in_range(to_pc, r->lo, r->hi);
+        if (boundary_only) {
+            if (in_from != in_to) {
+                return 1;
+            }
+        } else {
+            if (in_from || in_to) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static void obs_edge(struct h8sx_cpu *c,
+                     uint8_t kind,
+                     uint32_t from_pc,
+                     uint32_t to_pc,
+                     uint32_t value,
+                     uint16_t aux,
+                     int boundary_only)
+{
+    struct h8sx_observer *obs = c->observer;
+    struct h8sx_obs_event ev;
+    unsigned i;
+
+    if (obs == NULL
+        || (obs->active_mask & (H8SX_OBS_WATCH_CONTROL | H8SX_OBS_WATCH_CONTROL_ALL)) == 0u) {
+        return;
+    }
+    from_pc &= ADDR_MASK;
+    to_pc &= ADDR_MASK;
+    if (!obs_match_edge(obs, from_pc, to_pc, boundary_only)) {
+        return;
+    }
+    ev.seq = 0u;
+    ev.insn = c->insns;
+    ev.pc = from_pc;
+    ev.addr = to_pc;
+    ev.value = value;
+    for (i = 0u; i < 8u; ++i) {
+        ev.er[i] = c->er[i];
+    }
+    ev.board = obs->board;
+    ev.kind = kind;
+    ev.width = 0u;
+    ev.ccr = c->ccr;
+    ev.exr = c->exr;
+    ev.flags = (uint8_t)(H8SX_OBS_FLAG_HAS_REGS
+                         | (c->in_delay_slot ? H8SX_OBS_FLAG_DELAY_SLOT : 0u));
+    ev.aux = aux;
+    obs_emit(obs, &ev);
+}
+
+void h8sx_obs_init(struct h8sx_observer *obs,
+                   uint8_t board,
+                   const struct h8sx_obs_rule *rules,
+                   size_t rule_count,
+                   struct h8sx_obs_event *events,
+                   size_t capacity,
+                   uint64_t max_events)
+{
+    size_t i;
+    uint32_t mask = 0u;
+    if (obs == NULL) {
+        return;
+    }
+    obs->board = board;
+    obs->rules = rules;
+    obs->rule_count = rule_count;
+    obs->events = events;
+    obs->capacity = capacity;
+    obs->count = 0u;
+    obs->max_events = max_events;
+    obs->emitted = 0u;
+    obs->total_matched = 0u;
+    obs->dropped = 0u;
+    obs->on_flush = NULL;
+    obs->on_flush_ctx = NULL;
+    for (i = 0u; i < rule_count; ++i) {
+        mask |= rules[i].flags;
+    }
+    obs->active_mask = mask;
+}
+
+void h8sx_obs_flush(struct h8sx_observer *obs)
+{
+    if (obs == NULL) {
+        return;
+    }
+    if (obs->on_flush != NULL && obs->count > 0u) {
+        obs->on_flush(obs->on_flush_ctx, obs->events, obs->count);
+        obs->count = 0u;
+    }
+}
+
+void h8sx_set_observer(struct h8sx_cpu *c, struct h8sx_observer *obs)
+{
+    if (c != NULL) {
+        c->observer = obs;
+    }
+}
+
+void h8sx_obs_record_syscall(struct h8sx_cpu *c,
+                             uint32_t from_pc,
+                             uint32_t to_pc,
+                             uint32_t fd)
+{
+    if (c != NULL && c->observer != NULL) {
+        obs_edge(c, H8SX_OBS_EDGE_SYSCALL, from_pc, to_pc, 0u, (uint16_t)(fd & 0xffffu), 0);
+    }
+}
+
+static inline uint8_t obs_read8(struct h8sx_cpu *c, uint32_t addr)
+{
+    uint8_t v = raw_read8(c, addr);
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_READ) != 0u) {
+        obs_mem(c, H8SX_OBS_DATA_READ, addr, 1u, (uint32_t)v);
+    }
+    return v;
+}
+
+static inline void obs_write8(struct h8sx_cpu *c, uint32_t addr, uint8_t val)
+{
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_WRITE) != 0u) {
+        obs_mem(c, H8SX_OBS_DATA_WRITE, addr, 1u, (uint32_t)val);
+    }
+    raw_write8(c, addr, val);
+}
+
+static inline uint16_t obs_read16(struct h8sx_cpu *c, uint32_t addr)
+{
+    uint16_t v = raw_read16(c, addr);
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_READ) != 0u) {
+        obs_mem(c, H8SX_OBS_DATA_READ, addr, 2u, (uint32_t)v);
+    }
+    return v;
+}
+
+static inline void obs_write16(struct h8sx_cpu *c, uint32_t addr, uint16_t val)
+{
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_WRITE) != 0u) {
+        obs_mem(c, H8SX_OBS_DATA_WRITE, addr, 2u, (uint32_t)val);
+    }
+    raw_write16(c, addr, val);
+}
+
+static inline uint32_t obs_read32(struct h8sx_cpu *c, uint32_t addr)
+{
+    uint32_t v = raw_read32(c, addr);
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_READ) != 0u) {
+        obs_mem(c, H8SX_OBS_DATA_READ, addr, 4u, v);
+    }
+    return v;
+}
+
+static inline void obs_write32(struct h8sx_cpu *c, uint32_t addr, uint32_t val)
+{
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_WRITE) != 0u) {
+        obs_mem(c, H8SX_OBS_DATA_WRITE, addr, 4u, val);
+    }
+    raw_write32(c, addr, val);
+}
+
+static inline uint32_t vec_read32(struct h8sx_cpu *c, uint32_t addr)
+{
+    uint32_t v = raw_read32(c, addr);
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_VECTOR) != 0u) {
+        obs_mem(c, H8SX_OBS_VECTOR_READ, addr, 4u, v);
+    }
+    return v;
+}
+
+static inline void exc_push16(struct h8sx_cpu *c, uint16_t v)
+{
+    c->er[7] -= 2u;
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_EXC) != 0u) {
+        obs_mem(c, H8SX_OBS_EXC_WRITE, c->er[7], 2u, (uint32_t)v);
+    }
+    raw_write16(c, c->er[7], v);
+}
+
+static inline uint16_t exc_pop16(struct h8sx_cpu *c)
+{
+    uint32_t sp = c->er[7];
+    uint16_t v = raw_read16(c, sp);
+    c->er[7] += 2u;
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_EXC) != 0u) {
+        obs_mem(c, H8SX_OBS_EXC_READ, sp, 2u, (uint32_t)v);
+    }
+    return v;
+}
+
+static inline void exc_push32(struct h8sx_cpu *c, uint32_t v)
+{
+    c->er[7] -= 4u;
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_EXC) != 0u) {
+        obs_mem(c, H8SX_OBS_EXC_WRITE, c->er[7], 4u, v);
+    }
+    raw_write32(c, c->er[7], v);
+}
+
+static inline uint32_t exc_pop32(struct h8sx_cpu *c)
+{
+    uint32_t sp = c->er[7];
+    uint32_t v = raw_read32(c, sp);
+    c->er[7] += 4u;
+    if (c->observer != NULL && (c->observer->active_mask & H8SX_OBS_WATCH_EXC) != 0u) {
+        obs_mem(c, H8SX_OBS_EXC_READ, sp, 4u, v);
+    }
+    return v;
+}
+
+/* Inline internal data bus accesses inside this TU (observed when enabled). */
+#define h8sx_read8 obs_read8
+#define h8sx_write8 obs_write8
+#define h8sx_read16 obs_read16
+#define h8sx_write16 obs_write16
+#define h8sx_read32 obs_read32
+#define h8sx_write32 obs_write32
+
+#else /* defined(__wasm__) */
+
+static inline uint32_t vec_read32(struct h8sx_cpu *c, uint32_t addr)
+{
+    return raw_read32(c, addr);
+}
+
+static inline void exc_push16(struct h8sx_cpu *c, uint16_t v)
+{
+    c->er[7] -= 2u;
+    raw_write16(c, c->er[7], v);
+}
+
+static inline uint16_t exc_pop16(struct h8sx_cpu *c)
+{
+    uint16_t v = raw_read16(c, c->er[7]);
+    c->er[7] += 2u;
+    return v;
+}
+
+static inline void exc_push32(struct h8sx_cpu *c, uint32_t v)
+{
+    c->er[7] -= 4u;
+    raw_write32(c, c->er[7], v);
+}
+
+static inline uint32_t exc_pop32(struct h8sx_cpu *c)
+{
+    uint32_t v = raw_read32(c, c->er[7]);
+    c->er[7] += 4u;
+    return v;
+}
+
+#define h8sx_read8 raw_read8
+#define h8sx_write8 raw_write8
+#define h8sx_read16 raw_read16
+#define h8sx_write16 raw_write16
+#define h8sx_read32 raw_read32
+#define h8sx_write32 raw_write32
+
+#endif /* !defined(__wasm__) */
 
 static inline uint16_t fetch16(struct h8sx_cpu *c)
 {
@@ -183,7 +572,7 @@ static inline uint16_t fetch16(struct h8sx_cpu *c)
         const uint8_t *p = c->bus.fast_flash + pc;
         w = (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
     } else {
-        w = fast_read16(c, pc);
+        w = raw_read16(c, pc);
     }
     c->pc = (pc + 2u) & ADDR_MASK;
     return w;
@@ -194,19 +583,6 @@ static inline uint32_t fetch32(struct h8sx_cpu *c)
     uint32_t hi = fetch16(c);
     uint32_t lo = fetch16(c);
     return (hi << 16) | lo;
-}
-
-static inline void push16(struct h8sx_cpu *c, uint16_t v)
-{
-    c->er[7] -= 2u;
-    h8sx_write16(c, c->er[7], v);
-}
-
-static inline uint16_t pop16(struct h8sx_cpu *c)
-{
-    uint16_t v = h8sx_read16(c, c->er[7]);
-    c->er[7] += 2u;
-    return v;
 }
 
 static inline void push32(struct h8sx_cpu *c, uint32_t v)
@@ -796,11 +1172,11 @@ static inline void apply_post(struct h8sx_cpu *c, int post_reg, int32_t delta)
 static void exec_rte(struct h8sx_cpu *c)
 {
     if (c->intm == 2u) {
-        uint16_t exr_word = pop16(c);
+        uint16_t exr_word = exc_pop16(c);
         c->exr = (uint8_t)(exr_word >> 8);
     }
     {
-        uint32_t ccr_pc = pop32(c);
+        uint32_t ccr_pc = exc_pop32(c);
         c->ccr = (uint8_t)(ccr_pc >> 24);
         c->pc = ccr_pc & ADDR_MASK;
     }
@@ -1568,11 +1944,21 @@ static int exec_prefix_01(struct h8sx_cpu *c, uint32_t insn_pc, uint16_t w0)
 static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
 {
     uint32_t insn_pc = c->pc;
-    uint16_t w0 = fetch16(c);
-    uint8_t b0 = (uint8_t)(w0 >> 8);
-    uint8_t b1 = (uint8_t)(w0 & 0xffu);
-    unsigned hi = (b1 >> 4) & 0x0fu;
-    unsigned lo = b1 & 0x0fu;
+    uint16_t w0;
+    uint8_t b0;
+    uint8_t b1;
+    unsigned hi;
+    unsigned lo;
+
+#if !defined(__wasm__)
+    c->exec_pc = insn_pc;
+    c->in_delay_slot = in_delay_slot ? 1u : 0u;
+#endif
+    w0 = fetch16(c);
+    b0 = (uint8_t)(w0 >> 8);
+    b1 = (uint8_t)(w0 & 0xffu);
+    hi = (b1 >> 4) & 0x0fu;
+    lo = b1 & 0x0fu;
 
     c->insns++;
     c->cycles += 2u;
@@ -2050,14 +2436,25 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
                 return fault_unimpl(c, insn_pc, w0);
             }
             {
-                uint32_t target = (c->pc + (uint32_t)(int32_t)(int8_t)(b1 & 0xfeu)) & ADDR_MASK;
+                uint32_t delay_pc = c->pc;
+                uint32_t target = (delay_pc + (uint32_t)(int32_t)(int8_t)(b1 & 0xfeu)) & ADDR_MASK;
                 int st = exec_one(c, 1);
+#if !defined(__wasm__)
+                c->exec_pc = insn_pc;
+                c->in_delay_slot = 0u;
+#endif
                 if (st != H8SX_OK) return st;
                 c->pc = target;
+#if !defined(__wasm__)
+                obs_edge(c, H8SX_OBS_EDGE_BRA_S, insn_pc, target, delay_pc, 0u, 0);
+#endif
                 return H8SX_OK;
             }
         }
         c->pc = (c->pc + (uint32_t)(int32_t)(int8_t)b1) & ADDR_MASK;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_JUMP, insn_pc, c->pc, 0u, 0u, 1);
+#endif
         return H8SX_OK;
 
     case 0x41: case 0x42: case 0x43:
@@ -2066,6 +2463,9 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
     case 0x4c: case 0x4d: case 0x4e: case 0x4f:
         if (cond_true(c, b0 & 0x0fu)) {
             c->pc = (c->pc + (uint32_t)(int32_t)(int8_t)b1) & ADDR_MASK;
+#if !defined(__wasm__)
+            obs_edge(c, H8SX_OBS_EDGE_JUMP, insn_pc, c->pc, 0u, 0u, 1);
+#endif
         }
         return H8SX_OK;
 
@@ -2114,6 +2514,9 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
     case 0x54: /* RTS / RTS/L */
         if (b1 == 0x70u) {
             c->pc = pop32(c) & ADDR_MASK;
+#if !defined(__wasm__)
+            obs_edge(c, H8SX_OBS_EDGE_RETURN, insn_pc, c->pc, 0u, 0u, 0);
+#endif
             return H8SX_OK;
         }
         if (hi <= 3u && lo <= 6u) {
@@ -2122,18 +2525,29 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
                 c->er[(lo - i) & 7u] = pop32(c);
             }
             c->pc = pop32(c) & ADDR_MASK;
+#if !defined(__wasm__)
+            obs_edge(c, H8SX_OBS_EDGE_RETURN, insn_pc, c->pc, 0u, 0u, 0);
+#endif
             return H8SX_OK;
         }
         return fault_unimpl(c, insn_pc, w0);
 
-    case 0x55: /* BSR d:8 */
-        push32(c, c->pc);
-        c->pc = (c->pc + (uint32_t)(int32_t)(int8_t)b1) & ADDR_MASK;
+    case 0x55: { /* BSR d:8 */
+        uint32_t ret_pc = c->pc;
+        push32(c, ret_pc);
+        c->pc = (ret_pc + (uint32_t)(int32_t)(int8_t)b1) & ADDR_MASK;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_CALL, insn_pc, c->pc, ret_pc, 0u, 0);
+#endif
         return H8SX_OK;
+    }
 
     case 0x56: /* RTE / RTE/L */
         if (b1 == 0x70u) {
             exec_rte(c);
+#if !defined(__wasm__)
+            obs_edge(c, H8SX_OBS_EDGE_RTE, insn_pc, c->pc, 0u, 0u, 0);
+#endif
             return H8SX_OK;
         }
         if (hi <= 3u && lo <= 6u) {
@@ -2142,72 +2556,112 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
                 c->er[(lo - i) & 7u] = pop32(c);
             }
             exec_rte(c);
+#if !defined(__wasm__)
+            obs_edge(c, H8SX_OBS_EDGE_RTE, insn_pc, c->pc, 0u, 0u, 0);
+#endif
             return H8SX_OK;
         }
         return fault_unimpl(c, insn_pc, w0);
 
-    case 0x57: /* TRAPA #imm2 */
+    case 0x57: { /* TRAPA #imm2 */
+        uint32_t ret_pc = c->pc;
         c->last_trapa = (uint8_t)((b1 >> 4) & 3u);
         if (c->bus.on_trapa && c->bus.on_trapa(c, c->last_trapa) != 0) {
             c->status = H8SX_TRAPA;
+#if !defined(__wasm__)
+            obs_edge(c, H8SX_OBS_EDGE_TRAP, insn_pc, insn_pc, ret_pc, c->last_trapa, 0);
+#endif
             return H8SX_TRAPA;
         }
-        push32(c, ((uint32_t)c->ccr << 24) | (c->pc & ADDR_MASK));
+        exc_push32(c, ((uint32_t)c->ccr << 24) | (ret_pc & ADDR_MASK));
         if (c->intm == 2u) {
-            push16(c, (uint16_t)((uint16_t)c->exr << 8));
+            exc_push16(c, (uint16_t)((uint16_t)c->exr << 8));
             c->exr = (uint8_t)(c->exr & (uint8_t)~H8SX_EXR_T);
         }
         c->ccr |= H8SX_CCR_I;
-        c->pc = h8sx_read32(c, (c->vbr + (8u + (uint32_t)c->last_trapa) * 4u) & ADDR_MASK) & ADDR_MASK;
+        c->pc = vec_read32(c, (c->vbr + (8u + (uint32_t)c->last_trapa) * 4u) & ADDR_MASK) & ADDR_MASK;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_TRAP, insn_pc, c->pc, ret_pc, c->last_trapa, 0);
+#endif
         return H8SX_OK;
+    }
 
     case 0x58: { /* Bcc d:16 */
         int16_t disp = (int16_t)fetch16(c);
         if (cond_true(c, hi)) {
             c->pc = (c->pc + (uint32_t)(int32_t)disp) & ADDR_MASK;
+#if !defined(__wasm__)
+            obs_edge(c, H8SX_OBS_EDGE_JUMP, insn_pc, c->pc, 0u, 0u, 1);
+#endif
         }
         return H8SX_OK;
     }
 
     case 0x59: /* JMP @ERn */
         c->pc = c->er[hi & 7u] & ADDR_MASK;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_JUMP, insn_pc, c->pc, 0u, 0u, 0);
+#endif
         return H8SX_OK;
 
     case 0x5a: { /* JMP @aa:24 */
         uint16_t w1 = fetch16(c);
         c->pc = (((uint32_t)b1 << 16) | (uint32_t)w1) & ADDR_MASK;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_JUMP, insn_pc, c->pc, 0u, 0u, 0);
+#endif
         return H8SX_OK;
     }
 
     case 0x5b: /* JMP @@aa:8 */
-        c->pc = h8sx_read32(c, (uint32_t)b1) & ADDR_MASK;
+        c->pc = vec_read32(c, (uint32_t)b1) & ADDR_MASK;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_JUMP, insn_pc, c->pc, 0u, 0u, 0);
+#endif
         return H8SX_OK;
 
     case 0x5c: { /* BSR d:16 */
         int16_t disp = (int16_t)fetch16(c);
-        push32(c, c->pc);
-        c->pc = (c->pc + (uint32_t)(int32_t)disp) & ADDR_MASK;
+        uint32_t ret_pc = c->pc;
+        push32(c, ret_pc);
+        c->pc = (ret_pc + (uint32_t)(int32_t)disp) & ADDR_MASK;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_CALL, insn_pc, c->pc, ret_pc, 0u, 0);
+#endif
         return H8SX_OK;
     }
 
     case 0x5d: { /* JSR @ERn (capture target before push32 in case ERn == ER7) */
         uint32_t target = c->er[hi & 7u] & ADDR_MASK;
-        push32(c, c->pc);
+        uint32_t ret_pc = c->pc;
+        push32(c, ret_pc);
         c->pc = target;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_CALL, insn_pc, target, ret_pc, 0u, 0);
+#endif
         return H8SX_OK;
     }
 
     case 0x5e: { /* JSR @aa:24 */
         uint16_t w1 = fetch16(c);
-        push32(c, c->pc);
+        uint32_t ret_pc = c->pc;
+        push32(c, ret_pc);
         c->pc = (((uint32_t)b1 << 16) | (uint32_t)w1) & ADDR_MASK;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_CALL, insn_pc, c->pc, ret_pc, 0u, 0);
+#endif
         return H8SX_OK;
     }
 
-    case 0x5f: /* JSR @@aa:8 */
-        push32(c, c->pc);
-        c->pc = h8sx_read32(c, (uint32_t)b1) & ADDR_MASK;
+    case 0x5f: { /* JSR @@aa:8 */
+        uint32_t ret_pc = c->pc;
+        push32(c, ret_pc);
+        c->pc = vec_read32(c, (uint32_t)b1) & ADDR_MASK;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_CALL, insn_pc, c->pc, ret_pc, 0u, 0);
+#endif
         return H8SX_OK;
+    }
 
     /* 0x60..0x63, 0x67, 0x70..0x77: register bit operations */
     case 0x60: case 0x61: case 0x62: case 0x63: case 0x67:
@@ -2732,6 +3186,11 @@ void h8sx_init(struct h8sx_cpu *c, struct h8sx_bus bus)
     c->cycles = 0u;
     c->insns = 0u;
     c->bus = bus;
+#if !defined(__wasm__)
+    c->exec_pc = 0u;
+    c->in_delay_slot = 0u;
+    c->observer = NULL;
+#endif
 }
 
 void h8sx_reset(struct h8sx_cpu *c)
@@ -2749,7 +3208,11 @@ void h8sx_reset(struct h8sx_cpu *c)
     c->status = H8SX_OK;
     c->fault_pc = 0u;
     c->fault_word = 0u;
-    c->pc = h8sx_read32(c, 0u) & ADDR_MASK;
+#if !defined(__wasm__)
+    c->exec_pc = 0u;
+    c->in_delay_slot = 0u;
+#endif
+    c->pc = vec_read32(c, 0u) & ADDR_MASK;
 }
 
 int h8sx_step(struct h8sx_cpu *c)
@@ -2795,17 +3258,27 @@ int h8sx_irq(struct h8sx_cpu *c, uint8_t vector_num, uint8_t priority)
         }
     }
 
-    c->sleeping = 0u;
-    push32(c, ((uint32_t)c->ccr << 24) | (c->pc & ADDR_MASK));
-    if (c->intm == 2u) {
-        push16(c, (uint16_t)((uint16_t)c->exr << 8));
-        c->exr = (uint8_t)((c->exr & (uint8_t)~(H8SX_EXR_T | H8SX_EXR_I_MASK))
-                           | (priority > 7u ? 7u : priority));
-    } else {
-        c->ccr |= H8SX_CCR_I;
+    {
+        uint32_t pre_pc = c->pc;
+#if !defined(__wasm__)
+        c->exec_pc = pre_pc;
+        c->in_delay_slot = 0u;
+#endif
+        c->sleeping = 0u;
+        exc_push32(c, ((uint32_t)c->ccr << 24) | (pre_pc & ADDR_MASK));
+        if (c->intm == 2u) {
+            exc_push16(c, (uint16_t)((uint16_t)c->exr << 8));
+            c->exr = (uint8_t)((c->exr & (uint8_t)~(H8SX_EXR_T | H8SX_EXR_I_MASK))
+                               | (priority > 7u ? 7u : priority));
+        } else {
+            c->ccr |= H8SX_CCR_I;
+        }
+        c->pc = vec_read32(c, (c->vbr + (uint32_t)vector_num * 4u) & ADDR_MASK) & ADDR_MASK;
+        c->status = H8SX_OK;
+        c->cycles += 12u;
+#if !defined(__wasm__)
+        obs_edge(c, H8SX_OBS_EDGE_IRQ, pre_pc, c->pc, (uint32_t)vector_num, (uint16_t)priority, 0);
+#endif
     }
-    c->pc = h8sx_read32(c, (c->vbr + (uint32_t)vector_num * 4u) & ADDR_MASK) & ADDR_MASK;
-    c->status = H8SX_OK;
-    c->cycles += 12u;
     return 1;
 }

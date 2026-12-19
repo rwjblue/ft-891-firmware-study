@@ -39,6 +39,86 @@ enum h8sx_status {
 
 struct h8sx_cpu;
 
+#if !defined(__wasm__)
+
+#define H8SX_OBS_PROTOCOL_VERSION 1u
+
+enum h8sx_obs_board {
+    H8SX_OBS_BOARD_ELF = 0,
+    H8SX_OBS_BOARD_MAIN = 1,
+    H8SX_OBS_BOARD_PANEL = 2
+};
+
+enum h8sx_obs_event_kind {
+    H8SX_OBS_DATA_READ = 1,
+    H8SX_OBS_DATA_WRITE = 2,
+    H8SX_OBS_VECTOR_READ = 3,
+    H8SX_OBS_EXC_READ = 4,
+    H8SX_OBS_EXC_WRITE = 5,
+    H8SX_OBS_EDGE_CALL = 6,
+    H8SX_OBS_EDGE_RETURN = 7,
+    H8SX_OBS_EDGE_JUMP = 8,
+    H8SX_OBS_EDGE_BRA_S = 9,
+    H8SX_OBS_EDGE_TRAP = 10,
+    H8SX_OBS_EDGE_IRQ = 11,
+    H8SX_OBS_EDGE_RTE = 12,
+    H8SX_OBS_EDGE_SYSCALL = 13
+};
+
+/* Watch rule flags (bitmask) */
+#define H8SX_OBS_WATCH_READ        0x01u /* match data reads */
+#define H8SX_OBS_WATCH_WRITE       0x02u /* match data writes */
+#define H8SX_OBS_WATCH_VECTOR      0x04u /* match vector table reads */
+#define H8SX_OBS_WATCH_EXC         0x08u /* match exception frame pushes/pops */
+#define H8SX_OBS_WATCH_CONTROL     0x10u /* match control edges touching [lo, hi) */
+#define H8SX_OBS_WATCH_ORIGIN      0x20u /* range applies to instruction-start PC */
+#define H8SX_OBS_WATCH_DEST        0x40u /* range applies to accessed bytes */
+#define H8SX_OBS_WATCH_CONTROL_ALL 0x80u /* match all control edges (lo/hi ignored) */
+
+/* Event metadata flags */
+#define H8SX_OBS_FLAG_HAS_REGS     0x01u /* er[0..7], ccr, exr populated */
+#define H8SX_OBS_FLAG_DELAY_SLOT   0x02u /* executed inside a BRA/S delay slot */
+
+struct h8sx_obs_rule {
+    uint32_t lo;    /* inclusive start of 24-bit half-open [lo, hi) range */
+    uint32_t hi;    /* exclusive end of 24-bit half-open [lo, hi) range */
+    uint32_t flags; /* H8SX_OBS_WATCH_* bitmask */
+};
+
+struct h8sx_obs_event {
+    uint64_t seq;    /* 0-based monotonic sequence across matched events */
+    uint64_t insn;   /* executed instruction count at event */
+    uint32_t pc;     /* instruction-start PC (24-bit) */
+    uint32_t addr;   /* memory address OR control target PC */
+    uint32_t value;  /* memory value OR aux (ret_pc / delay_pc / vector) */
+    uint32_t er[8];  /* ER0..ER7 snapshot at control boundaries */
+    uint8_t board;   /* enum h8sx_obs_board */
+    uint8_t kind;    /* enum h8sx_obs_event_kind */
+    uint8_t width;   /* 1, 2, or 4 for memory accesses; 0 for control edges */
+    uint8_t ccr;     /* CCR at control boundary */
+    uint8_t exr;     /* EXR at control boundary */
+    uint8_t flags;   /* H8SX_OBS_FLAG_* bitmask */
+    uint16_t aux;    /* auxiliary detail (trap vector, irq priority, syscall fd) */
+};
+
+struct h8sx_observer {
+    uint8_t board;
+    const struct h8sx_obs_rule *rules;
+    size_t rule_count;
+    struct h8sx_obs_event *events;
+    size_t capacity;
+    size_t count;
+    uint64_t max_events;
+    uint64_t emitted;
+    uint64_t total_matched;
+    uint64_t dropped;
+    uint32_t active_mask;
+    void (*on_flush)(void *ctx, const struct h8sx_obs_event *events, size_t count);
+    void *on_flush_ctx;
+};
+
+#endif /* !defined(__wasm__) */
+
 struct h8sx_bus {
     void *ctx;
     uint8_t (*read8)(void *ctx, uint32_t addr);
@@ -79,6 +159,11 @@ struct h8sx_cpu {
     uint64_t cycles;      /* Approximate cycle counter */
     uint64_t insns;       /* Executed instruction counter */
     struct h8sx_bus bus;  /* 24-bit memory/IO bus */
+#if !defined(__wasm__)
+    uint32_t exec_pc;     /* Instruction-start PC of currently executing insn */
+    uint8_t in_delay_slot;/* Non-zero while executing BRA/S delay-slot insn */
+    struct h8sx_observer *observer; /* Opt-in per-instance execution observer */
+#endif
 };
 
 /* Register view helpers matching H8SX 4-bit register index encoding:
@@ -144,6 +229,23 @@ uint64_t h8sx_run(struct h8sx_cpu *c, uint64_t max_insns);
 /* Deliver an interrupt vector (0..255) at priority (1..7, or 8 for NMI).
  * Returns 1 if accepted and dispatched, 0 if masked by CCR.I / EXR.I2..0. */
 int h8sx_irq(struct h8sx_cpu *c, uint8_t vector_num, uint8_t priority);
+
+#if !defined(__wasm__)
+/* Opt-in per-instance observer management (excluded from WASM builds). */
+void h8sx_obs_init(struct h8sx_observer *obs,
+                   uint8_t board,
+                   const struct h8sx_obs_rule *rules,
+                   size_t rule_count,
+                   struct h8sx_obs_event *events,
+                   size_t capacity,
+                   uint64_t max_events);
+void h8sx_obs_flush(struct h8sx_observer *obs);
+void h8sx_set_observer(struct h8sx_cpu *c, struct h8sx_observer *obs);
+void h8sx_obs_record_syscall(struct h8sx_cpu *c,
+                             uint32_t from_pc,
+                             uint32_t to_pc,
+                             uint32_t fd);
+#endif
 
 #ifdef __cplusplus
 }

@@ -77,8 +77,8 @@ with Quick Tune or Menu Favorites.
 - **Browser storage:** The simulator and Web Flasher share verified stock MAIN and PANEL, plus optional DSP. Forgetting those files leaves radio backup history alone. Web Flasher never selects a historical backup on a fresh visit. Keep both backup passes and the original Yaesu ZIP offline. Generated ZIPs are download-only. Clearing site data or browser eviction can remove everything. Virtual settings and custom inputs are not restored.
 - [Astro pages](../site/src/pages/) — [overview](../site/src/pages/index.astro), [catalog](../site/src/pages/mods.astro), [simulator](../site/src/pages/simulator.astro), [version decoder](../site/src/pages/decoder.astro) and [flasher](../site/src/pages/flash.astro). The [WASM bridge](wasm/wasm_api.c) exposes the same core as the native library. Each comparison has two independent radios. For a shared setup use `?preset=` or `?mods=`; custom patches and private images are not conveyed by a link.
 - [Patch selection](../site/web/catalog.js) and [validation](../site/web/patcher.js) — public [bundled builds](../site/web/patches/) from the patch repo, community patches from the selected 891flash fork and optional local JSON. See [sync instructions](../CONTRIBUTING.md#keeping-the-docs-in-sync), [build identity](../docs/build-version-spec.md) and [Pages build](../.github/workflows/pages.yml).
-- [`tools/h8sx_elf_run.c`](tools/h8sx_elf_run.c) — Drop-in `h8300-elf-run --h8300sx`-compatible ELF runner built on `sim/core/h8sx.c`, allowing every existing H8SX differential harness in this repo to validate the MIT C99 CPU core directly against real stock firmware slices.
-- [`tests/h8sx_test.c`](tests/h8sx_test.c), [`tests/board_test.c`](tests/board_test.c), [`tests/test_radiosim.py`](../tests/test_radiosim.py), [`tests/test_scriptsim.py`](../tests/test_scriptsim.py), [`tests/test_wasm_web.py`](../tests/test_wasm_web.py), [`site/web/test_wasm.mjs`](../site/web/test_wasm.mjs) — Offline host & Node.js WASM unit tests (run automatically in `mise run check`, zero firmware required).
+- [`tools/h8sx_elf_run.c`](tools/h8sx_elf_run.c) — Drop-in `h8300-elf-run --h8300sx`-compatible ELF runner built on `sim/core/h8sx.c`, with an opt-in per-instance execution observer (`--observe WATCHES --events EVENTS`), allowing every existing H8SX differential harness in this repo to validate the MIT C99 CPU core directly against real stock firmware slices.
+- [`tests/h8sx_test.c`](tests/h8sx_test.c), [`tests/board_test.c`](tests/board_test.c), [`tests/test_elf_observer.py`](../tests/test_elf_observer.py), [`tests/test_radiosim.py`](../tests/test_radiosim.py), [`tests/test_scriptsim.py`](../tests/test_scriptsim.py), [`tests/test_wasm_web.py`](../tests/test_wasm_web.py), [`site/web/test_wasm.mjs`](../site/web/test_wasm.mjs) — Offline host & Node.js WASM unit tests (run automatically in `mise run check`, zero firmware required).
 
 ## Stock operating scenarios
 
@@ -157,7 +157,42 @@ MAIN I/O bank without a bus read. It returns zero outside those banks for
 valid 24-bit addresses. This is not a pin sample: a peripheral such as SCI
 can maintain separate state that the backing byte does not reflect.
 
-Both MCUs map 40 KiB of RAM (0xff2000–0xffbfff) and count rejected ROM and unmapped byte writes in `invalid_writes`. The flat ELF harness remains permissive for synthetic linker layouts; `--strict` accepts writes only to board RAM and I/O, and `--stack-floor ADDR` checks ER7 after stack initialization.
+Both MCUs map 40 KiB of RAM (0xff2000–0xffbfff) and count rejected ROM and unmapped byte writes in `invalid_writes`. The flat ELF harness remains permissive for synthetic linker layouts; `--strict` accepts writes only to board RAM and I/O, `--stack-floor ADDR` checks ER7 after stack initialization, and `--watch-cycles-int N` traps on instruction count `N` (not hardware cycles).
+
+## ELF execution observer protocol (v1)
+
+`h8sx_elf_run` supports an opt-in, per-instance execution observer implemented inside `sim/core/h8sx.{c,h}` (compiled out of `ft891sim.wasm` via `#if !defined(__wasm__)`):
+
+```sh
+h8sx_elf_run --h8300sx --strict --stack-floor 0xffbf00 \
+  --observe watches.txt --events events.ndjson program.elf
+```
+
+Pass `--observe WATCHES` and `--events EVENTS` together, or pass neither; specifying only one or any malformed watch directive exits with status `2` before execution. Legacy guest `stdout`, exit codes, `--strict`, `--stack-floor`, `--watch-pc-int`, and `--watch-cycles-int` behave identically whether observation is enabled or disabled. The observer never rereads MMIO, suppresses a write, or alters the emulated schedule, and attributes every access to the instruction-start PC (including instructions inside a `BRA/S` delay slot). Multi-byte accesses check every touched 24-bit byte against watched ranges and emit a single event without double-counting 16-bit or 8-bit fallback operations. Data watches never match instruction fetches, vector reads, or exception-frame pushes/pops.
+
+### Watch file (`WATCHES`)
+
+Line-oriented UTF-8/ASCII text (`#` starts a comment; blank lines are ignored; at most `256` rules):
+
+- `version 1` — **required** once; any other version fails with exit `2`.
+- `board <elf|main|panel>` — optional board tag written into output records (default `elf`).
+- `max_events <N>` — optional hard cap on emitted event records (`0`–`1048576`, default `65536`). Events past the cap are counted in `dropped` rather than buffered unboundedly.
+- `watch origin <read|write|rw|vector|exc> <lo> <hi>` — match accesses executed when the instruction-start PC is in the 24-bit half-open range `[lo, hi)` (`0 <= lo < hi <= 0x1000000`).
+- `watch dest <read|write|rw|vector|exc> <lo> <hi>` — match accesses touching any byte in `[lo, hi)`, regardless of executing PC.
+- `watch control all` — match all control edges (`call`, `return`, `jump` including `JMP` and taken `BRA`/`Bcc`, `bra_s`, `trap`, `irq`, `rte`, `syscall`).
+- `watch control range <lo> <hi>` — match `call`, `return`, `JMP`, `bra_s`, `trap`, `irq`, `rte`, and `syscall` edges whose `pc` or `to_pc` lies in `[lo, hi)`, plus taken `BRA`/`Bcc` transfers crossing `[lo, hi)` (omitting intra-range `BRA`/`Bcc` loops).
+
+### Event stream (`EVENTS`)
+
+Newline-delimited JSON (NDJSON) with three record types (all addresses, register values, and counts are unsigned integers):
+
+1. **Header (first line):** `{"type":"header","version":1,"board":"...","limits":{"max_events":...,"max_rules":256,"insn_limit":...},"rule_count":...,"entry":...}`
+2. **Events (chronological):**
+   - Memory access (`kind` in `data_read`, `data_write`, `vector_read`, `exc_read`, `exc_write`): `board`, `seq`, `insn`, `pc`, `kind`, `addr`, `width` (`1`/`2`/`4`), `value`, `delay_slot`.
+   - Control edge (`kind` in `call`, `return`, `jump`, `bra_s`, `trap`, `irq`, `rte`, `syscall`): `board`, `seq`, `insn`, `pc`, `kind`, `to_pc`, `er` (`[er0..er7]`), `sp`, `ccr`, `exr`, `delay_slot`, plus `ret_pc` (`call`/`trap`), `delay_pc` (`bra_s`), `vector` (`trap`/`irq`), `priority` (`irq`), or `fd` (`syscall`).
+3. **Summary (last line, written on normal and abnormal stops):** `{"type":"summary","version":1,"board":"...","completed":true|false,"stop_reason":"sleep|watch_pc|watch_cycles|strict_write|stack_floor|fault|insn_limit","exit_code":...,"insns":...,"cycles":...,"events_emitted":...,"events_matched":...,"dropped":...,"overflow":true|false,"final_pc":...}`
+
+Consumers should treat missing headers/summaries, unsupported `version`, `completed: false`, or `overflow: true` (`dropped > 0`) as failure.
 
 The board budgets 16 × 691 instructions/ms per CPU (roughly two clocks per instruction at 22.1184 MHz, **not** cycle accurate). WDT time advances independently within each slice, accounting for reloads using [TCSR.CKS](https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=584) and TCNT. With 0x26 and TCNT zero, 256 × 32768 clocks take 379.26 ms: the simulator stops with `H8SX_FAULT_WDT` at tick 380 instead of executing WOVI recovery. A positive timeout overrides that deadline; zero restores hardware timing.
 
