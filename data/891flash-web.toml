@@ -1,10 +1,10 @@
 # Governs FLASH_891_ENGINE_REF and vendored WebSerial engine JS independently of
 # FLASH_891_PATCHES_REF (which is synced one-way from ft-891-patches/data/891flash.toml).
 repo = "rwjblue/891flash"
-ref = "977e5398ef8e97736430d80d1122eb4036328c5a"
+ref = "186b031141207b6768b08b8f4761dbeb433ef883"
 
 [files_sha256]
 "transport.js" = "bae0d6208e89d52342cd09937b29c32d2fb4b624905d8d87f7c21449fcae44d2"
-"flash.js" = "003911d6f32b95eb72a7fba9c79cb7ce8c333743373c5dee9cd85d93b71c09a2"
+"flash.js" = "a9a7967669f62dd553ef01142df9504e33554a3fdd277f24662124b54ed69295"
 "patch.js" = "b032bc49c2ef2cea8d7fb5760c6471fb2d575e69cb99bfbffa100bf7ce157782"
 "util.js" = "e00f4fad54098855e6fdb811e86e0936470136e26b7d2a1b1954fe64c9b6f8b2"
