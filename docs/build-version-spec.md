@@ -157,7 +157,7 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `2` | `quickdial_fine` | `2026-11-16` |
 | `3` | `waitdefer` | `2026-11-17` |
 | `4` | `modekeys` | `2026-11-29` |
-| `5` | `ifshift_preserve` | `2026-11-27` |
+| `5` | `ifshift_preserve` (retired) | `2026-11-27` |
 | `6` | `scope` | `2026-12-08` |
 | `7` | `key-bus` | `2026-12-10` |
 | `8` | `menu-favorites` | `2026-12-10` |

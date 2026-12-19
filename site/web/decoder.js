@@ -1,5 +1,5 @@
 import { appendSupersession } from "./supersession.js";
-import { canonicalModId } from "./catalog.js";
+import { PATCH_BY_ID, canonicalModId, retiredBuildMods } from "./catalog.js";
 import { compareRecommended, groupUpdates, noteText } from "./decoder_changes.js";
 import {
   WebSerialCatTransport, findNewerFactoryBoards, formatNewerFactoryWarning,
@@ -303,7 +303,14 @@ function showReport(report, source, restoring = false, { liveCat = false } = {})
     flash.href = links.flash;
     actions.append(flash);
     if (links.simulator) {
-      const sim = element("a", links.partial ? "Simulate supported mods only →" : "Try in simulator →", "btn btn-ghost btn-sm");
+      const omittedNames = [
+        ...(links.omitted || []).map(id => PATCH_BY_ID[id]?.shortName || id),
+        ...(recipe.custom ? ["custom patches"] : []),
+      ];
+      const simLabel = links.partial
+        ? `Simulate supported mods only${omittedNames.length ? ` (without ${omittedNames.join(", ")})` : ""} →`
+        : "Try in simulator →";
+      const sim = element("a", simLabel, "btn btn-ghost btn-sm");
       sim.href = links.simulator;
       actions.append(sim);
     } else {
@@ -322,7 +329,12 @@ function showReport(report, source, restoring = false, { liveCat = false } = {})
       actions.append(pdf);
     }
   } else {
-    const transferError = decoded?.version === 2 && recipeTransferError(decoded);
+    const retired = retiredBuildMods(recipe.modIds);
+    const transferError = decoded?.version === 2
+      ? recipeTransferError(decoded)
+      : retired.length
+        ? `No longer available: ${retired.map(mod => mod.shortName).join(", ")}. Can’t rebuild this recipe from the current catalog. Review the original files.`
+        : "";
     actions.append(element("span", transferError || "Can’t rebuild this recipe from the current catalog. Review the original files.", "small muted"));
   }
   showChanges(recipe, comparison, manifestMods);

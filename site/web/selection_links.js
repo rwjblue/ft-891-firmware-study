@@ -2,6 +2,8 @@ import {
   canonicalOrderPatchIds,
   catalogSelectionQuery,
   isRecommendedSelection,
+  retiredBuildMods,
+  selectionRebuildError,
   simulatorSelection,
 } from "./catalog.js";
 
@@ -25,7 +27,8 @@ export function selectionLinks(
     target = "",
   } = {}
 ) {
-  const complete = canonicalOrderPatchIds(selectedIds, { includeNonSimulatable: true });
+  const raw = Array.from(selectedIds);
+  const complete = canonicalOrderPatchIds(raw, { includeNonSimulatable: true });
   const simSet = simulatorSelection(complete);
   const simulatable = canonicalOrderPatchIds(simSet);
   const omitted = complete.filter((id) => !simSet.has(id));
@@ -48,6 +51,7 @@ export function selectionLinks(
     nav: { "./flash.html": "", "./mods.html": "", "./simulator.html": "" },
   };
   if (blocked) return unavailable;
+  if (retiredBuildMods(raw).length) throw new Error(selectionRebuildError(raw));
 
   const buildCode = String(code || "").trim();
   const usingCode = Boolean(buildCode);
@@ -57,7 +61,7 @@ export function selectionLinks(
 
   const recipeQuery = usingCode
     ? new URLSearchParams({ code: buildCode }).toString()
-    : catalogSelectionQuery(complete);
+    : catalogSelectionQuery(raw);
   const recipeStatus = isStock ? "stock" : custom && !usingCode ? "partial" : "complete";
 
   const targetBoard = String(target || "").trim();

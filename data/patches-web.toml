@@ -4,4 +4,4 @@ revision = "19eec783c3b88311911bfc604281a95c030e70bd"
 # Sorted shasum listing of patches/*.patch.json relative to the public site root.
 bundle_sha256 = "6392eebf33ee9a35cab65f75c4ab5df2b4b1e331c83b95fc45f08aad44505278"
 # Canonical SHA-256 of upstream 891flash patch pins synced from ft-891-patches data/891flash.toml.
-upstream_patches_sha256 = "1d58dbbee7d264f5e09e04c2de19accdf72a98b72f2c43b58d266b36ab7cfee3"
+upstream_patches_sha256 = "1c01233bfc3cdf19fbf7b1c97c6dd61c67223591c325d64c0d894b17944d380b"

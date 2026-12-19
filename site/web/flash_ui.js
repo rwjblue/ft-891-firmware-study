@@ -1390,10 +1390,11 @@ export function parseFlashPageQuery(search = "", options) {
     }
     const retired = retiredBuildMods(decoded.modIds);
     if (decoded.version === 1 && retired.length) {
+      const guidance = retired.map(mod => mod.retirementReason).filter(Boolean).join(" ");
       return {
         target, mode: "patched", selectedIds: new Set(), decodedFromUrl: decoded,
         missingCustomPatch: false,
-        queryError: `Build code ${decoded.canonicalCode} includes ${retired.map(mod => mod.shortName).join(", ")} and cannot be rebuilt. Select mods or a preset explicitly.`,
+        queryError: `Build code ${decoded.canonicalCode} includes ${retired.map(mod => mod.shortName).join(", ")} and cannot be rebuilt.${guidance ? ` ${guidance}` : ""} Select mods or a preset explicitly.`,
       };
     }
     const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];

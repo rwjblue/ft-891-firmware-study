@@ -462,34 +462,40 @@
       $("#link-open-sim").textContent === "Simulate supported catalog mods only", "custom patch is omitted only by labeled action");
     await checkSimulator();
     // A fresh Flash visit defaults to the canonical Recommended firmware (with key-bus automatic).
-    const named = ["voltmeter", "modekeys", "ifshift_preserve"];
     const recVisibleFlash = recommended.filter(id => id !== "key-bus");
     const dist5Flash = ["voltmeter", "bandupdown", "quickdial_fine", "menu-favorites",
       "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select"];
     const previousFlash = dist5Flash.filter(id => id !== "mode-select");
     for (const [query, ids] of [
-      ["", recVisibleFlash], ["?preset=franco-proven", named],
+      ["", recVisibleFlash],
       ["?code=0CF-00HZW7", dist5Flash],
       ["?code=0CF-001ZW7", previousFlash],
       ["?code=0CF-009ZW7", [...previousFlash, "swr-sweep"]],
-      ["?code=0CC-00001K", ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]],
-      ["?code=0CC-00001H", named],
+      ["?code=0CC-00000K", ["voltmeter", "bandupdown", "modekeys"]],
     ]) {
       await open(`flash.html${query}`);
       const selected = [...frame.contentDocument.querySelectorAll(".flash-mod-checkbox:checked")];
       check(selected.length === ids.length && selected.every(el => ids.includes(el.dataset.modId)), `Flash selection: ${query}`);
       if (!query) checkFlashNav(`?mods=${encodeURIComponent(recVisibleFlash.join(","))}`, "canonical Recommended", true);
-      check(Boolean($(".supersession a")) === ids.some(id => id === "ifshift_preserve" || id === "quickdial_fine" || id === "modekeys"), `legacy notice: ${query}`);
+      check(Boolean($(".supersession a")) === ids.some(id => id === "quickdial_fine" || id === "modekeys"), `legacy notice: ${query}`);
       check($("#selection-summary").textContent.includes("transmits automatically") === ids.includes("swr-sweep"),
         `Sweep warning: ${query}`);
+    }
+    for (const [query, expectedName] of [
+      ["?code=0CF-004040", "Manual SWR Plot (retired)"],
+      ["?code=0CC-000010", "IF-SHIFT Preserve (retired)"],
+      ["?code=0CC-00001K", "IF-SHIFT Preserve (retired)"],
+      ["?preset=franco-proven", "IF-SHIFT Preserve (retired)"],
+    ]) {
+      await open(`flash.html${query}`);
+      check(!$(".flash-mod-checkbox:checked, [data-mod-id=swr-plot], [data-mod-id=ifshift_preserve]") &&
+        $("#stack-error-banner").textContent.includes(expectedName) &&
+        $("#build-code-display").textContent === "Invalid selection" &&
+        $("#btn-download-bin").disabled && $("#btn-run-flash").disabled, `retired query does not build or write: ${query}`);
     }
     await open("flash.html?code=0CF-008040");
     check($('input[data-mod-id="swr-sweep"]').checked && $("#selection-summary").textContent.includes("transmits automatically") &&
       $("#btn-run-flash").disabled, "Sweep code shows automatic TX warning without write intent");
-    await open("flash.html?code=0CF-004040");
-    check(!$(".flash-mod-checkbox:checked, [data-mod-id=swr-plot]") &&
-      $("#build-code-display").textContent === "Invalid selection" &&
-      $("#btn-download-bin").disabled && $("#btn-run-flash").disabled, "retired code does not build or write");
     for (const path of ["swr-plot.svg", "patches/swr-plot.patch.json", "sweep_fixture.js", "sweep_preview.js"]) {
       check((await fetch(`./${path}`, { method: "HEAD" })).status === 404, `removed asset ${path}`);
     }

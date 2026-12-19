@@ -153,7 +153,8 @@ test("served Flash prepares v2 receipt metadata from the current published distr
     [{ modIds: ["voltmeter", "key-bus"] }, /does not exactly match/],
     [{ modIds: ["voltmeter", "not-published"] }, /does not exactly match/],
     [{ modIds: ["voltmeter", "voltmeter"] }, /does not exactly match/],
-    [{ modIds: ["ifshift_preserve", "band-filters"] }, /conflicts/],
+    [{ modIds: ["modekeys", "key-bus", "softkey-pages"] }, /conflicts/],
+    [{ modIds: ["ifshift_preserve", "band-filters"] }, /does not exactly match/],
   ] as const) {
     const blocked = flashBuildPreview({ date, modIds, patchesMain: true, ...input });
     assert.match(blocked.error, reason);

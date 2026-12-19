@@ -120,7 +120,7 @@
     for (const fail of [async () => { throw new Error("offline"); }, async () => new Response(null, { status: 503 }), async () => Response.json({})]) {
       await fixture(fail, "0CB-000010");
       await until(() => status()?.includes("unavailable"), "failed index");
-      check(updates().innerText.includes("conflicts with IF-SHIFT Preserve") && visible("decode-actions"), "offline conflict / recipe");
+      check(updates().innerText.includes("conflicts with IF-SHIFT Preserve (retired)") && visible("decode-actions"), "offline conflict / recipe");
     }
     await fixture(() => new Promise(resolve => { finish = resolve; }));
     $("decode-clear").click();
@@ -132,6 +132,12 @@
     check($("decode-summary").textContent.includes("Manual SWR Plot (retired)") &&
       !$("decode-actions").querySelector("a"), "historical code decodes without any recipe-transfer links");
     check(recommended().includes("Adds: Manual SWR Plot (retired)") && !recommended().includes("[F]-Shift Layer"), "retired mod comparison");
+    await fresh("?code=0CC-000010");
+    check($("decode-summary").textContent.includes("IF-SHIFT Preserve (retired)") &&
+      $("decode-summary").querySelector('.supersession a[href="./mods.html?mod=band-filters"]') &&
+      !$("decode-actions").querySelector("a") && $("decode-actions").textContent.includes("IF-SHIFT Preserve (retired)"),
+      "retired IF-SHIFT Preserve code decodes with explicit migration link and no transfer links");
+    check(recommended().includes("Adds: IF-SHIFT Preserve (retired)") && recommended().includes("Per-Band Filters"), "retired IF-SHIFT comparison");
     await fresh("?code=0CG-00HVWQ");
     check(recommended().includes("This recipe vs. today’s Recommended") && recommended().includes("Per-Mode Soft Keys") &&
       recommended().includes("Omits: Hybrid Soft Keys"), "recipe compared with current Recommended");
@@ -218,7 +224,8 @@
       $("decode-actions").querySelector('a[href^="./simulator.html"]').search === "?mods=menu-favorites", "legacy selection normalizes transfer");
     manual("?code=0CB-800003&target=panel&verified=1");
     const [flash, simulator] = $("decode-actions").children;
-    check(simulator.search === "?mods=voltmeter%2Cbandupdown" && simulator.textContent.includes("only"), "simulator subset");
+    check(simulator.search === "?mods=voltmeter%2Cbandupdown" && simulator.textContent.includes("only") &&
+      simulator.textContent.includes("without custom patches"), "simulator subset names omitted custom patches");
     check(flash.search === "?code=0CB-800003&target=panel", "explicit handoff");
     await open(flash.href);
     check($("target-panel").getAttribute("aria-pressed") === "true" && $("chk-dry-run").checked, "flasher target");
@@ -277,7 +284,9 @@
     const currentCode = encodeBuildCodeV2(current, ["menu-favorites", "scope"], true);
     manual(`VS${realV2Date},f3ca8bd,${currentCode},key-bus,...,custom;`);
     const action = decoderActions().querySelector('a[href^="./simulator.html"]');
-    check(action.search === "?mods=menu-favorites" && action.textContent.includes("only"), "v2 simulator subset");
+    check(action.search === "?mods=menu-favorites" && action.textContent.includes("only") &&
+      action.textContent.includes("DSP-FFT Panadapter") && action.textContent.includes("custom patches"),
+      "v2 simulator subset names omitted Panadapter and custom patches");
     const handoff = decoderActions().querySelector('a[href^="./flash.html"]').href;
     await open(handoff);
     check($("build-code-display").dataset.buildCode === `${currentCode}+F3CA` &&

@@ -129,6 +129,7 @@ export function parseModsPageQuery(search = "", hash = "", options) {
   const hashMod = hashClean.startsWith("#mod-") ? canonicalModId(hashClean.slice(5)) : "";
   const modalModId = Object.hasOwn(PATCH_BY_ID, rawMod) ? rawMod
     : Object.hasOwn(PATCH_BY_ID, hashMod) ? hashMod : "";
+  const retiredModal = !modalModId ? retiredBuildMods([rawMod, hashMod].filter(Boolean))[0] : null;
 
   const codes = params.getAll("code");
   const modsParams = params.getAll("mods");
@@ -172,7 +173,8 @@ export function parseModsPageQuery(search = "", hash = "", options) {
       const decoded = decodeVersionCode(codeFromQuery(params), options);
       const retired = retiredBuildMods(decoded.modIds);
       if (decoded.version === 1 && retired.length) {
-        throw new Error(`Build code ${decoded.canonicalCode} includes ${retired.map(mod => mod.shortName).join(", ")}. View the original recipe in My Firmware or choose available features.`);
+        const guidance = retired.map(mod => mod.retirementReason).filter(Boolean).join(" ");
+        throw new Error(`Build code ${decoded.canonicalCode} includes ${retired.map(mod => mod.shortName).join(", ")}.${guidance ? ` ${guidance}` : ""} View the original recipe in My Firmware or choose available features.`);
       }
       const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];
       if (unknownBits.length > 0) {
@@ -249,6 +251,9 @@ export function parseModsPageQuery(search = "", hash = "", options) {
       note: resolved.error,
     };
   }
+  const retiredModalNote = retiredModal
+    ? `${retiredModal.shortName} is no longer offered.${retiredModal.retirementReason ? ` ${retiredModal.retirementReason}` : ""}`
+    : "";
   return {
     featureId,
     modalModId,
@@ -258,7 +263,7 @@ export function parseModsPageQuery(search = "", hash = "", options) {
     selectedIds: resolved ? resolved.patchIds : new Set(MODS_RECOMMENDED_IDS),
     fromCode: null,
     error: "",
-    note: resolved?.note || "",
+    note: [retiredModalNote, resolved?.note || ""].filter(Boolean).join(" · "),
   };
 }
 
@@ -1914,6 +1919,7 @@ function initModsPage() {
     state.buildChanges = null;
     state.cheatScope = parsed.scope;
     showSelectionNote(parsed.note);
+    showFeatureShareNote(parsed.view === "features" ? parsed.note : "");
     renderAll();
     setModsView(parsed.view, { sync: false });
     refreshBuildChanges();
@@ -1938,7 +1944,10 @@ function initModsPage() {
     return;
   }
 
-  if (initial.note) showSelectionNote(initial.note);
+  if (initial.note) {
+    showSelectionNote(initial.note);
+    if (initial.view === "features") showFeatureShareNote(initial.note);
+  }
   renderAll();
   setModsView(initial.view === "pdf" ? "manual" : initial.view, { sync: false });
   if (state.fromCode) {

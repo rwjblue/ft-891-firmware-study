@@ -47,6 +47,7 @@ import {
 } from "./sfl_zip.js";
 import {
   DISTRIBUTION_PRESETS,
+  HISTORICAL_PRESETS,
   FEATURE_BY_ID,
   FEATURE_CATALOG,
   FEATURE_TASK_ORDER,
@@ -690,7 +691,8 @@ const providerCases = [
 
 async function testCatalogAndBundledPatches() {
   assert.ok(PATCH_CATALOG.length >= 16);
-  assert.ok(DISTRIBUTION_PRESETS.length >= 4);
+  assert.ok(DISTRIBUTION_PRESETS.length >= 3);
+  assert.ok(HISTORICAL_PRESETS.some((p) => p.id === "franco-proven"));
 
   const groupedAll = groupCatalogByCategory(PATCH_CATALOG);
   assert.deepEqual(
@@ -781,8 +783,10 @@ async function testCatalogAndBundledPatches() {
   validatePatchStackMetadata(localPatchObjs);
   const checkExtra = (extra) => validatePatchStackMetadata([...localPatchObjs, extra]);
   for (const id of ["ifshift_preserve", "ifshift-preserve"]) {
-    assert.throws(() => checkExtra({ id }), /band-filters: conflicts/);
+    assert.throws(() => checkExtra({ id }), /Retired patches are not supported: ifshift_preserve/);
   }
+  assert.throws(() => checkExtra({ name: "FT-891 IF-SHIFT/WIDTH preserve across band change" }), /Retired patches are not supported: ifshift_preserve/);
+  assert.throws(() => checkExtra({ targets: { MAIN: { regions: [{ offset: "0x3202" }, { offset: 0x323c }] } } }), /Retired patches are not supported: ifshift_preserve/);
   assert.throws(() => checkExtra({ name: "FT-891 Per-Mode Soft Keys" }), /softkey-pages: conflicts/);
   const renamed = { targets: { MAIN: { regions: [{ offset: "0x15ee" }, { offset: 0x2f600 }] } } };
   assert.throws(() => checkExtra(renamed), /softkey-pages: conflicts/);
@@ -794,8 +798,9 @@ async function testCatalogAndBundledPatches() {
     assert.throws(() => checkExtra({ id: "extra", allocations }), /overlaps/);
   }
   for (const preset of DISTRIBUTION_PRESETS) assert.ok(!preset.patchIds.includes("waitdefer"));
-  const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
-  assert.ok(proven.patchIds.every((id) => PATCH_CATALOG.find((p) => p.id === id).status === "bench"));
+  const proven = HISTORICAL_PRESETS.find((p) => p.id === "franco-proven");
+  assert.deepEqual(proven.patchIds, ["voltmeter", "modekeys", "ifshift_preserve"]);
+  assert.equal(patchEvidence("ifshift_preserve", "3.1").status, "bench");
   assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 17);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "bench");
@@ -1413,9 +1418,10 @@ function testSimHelpersMissionsAndSignals() {
   assert.equal(bootedMainPatchIds(null, []).size, 0);
   const booted = bootedMainPatchIds(null, [{ id: "quick-tune" }, { id: "atas_tune" }]);
   assert.deepEqual(booted, new Set(["quick-tune", "atas-tune"]));
-  const legacy = bootedMainPatchIds(null, [{ id: "quickdial_fine" }, { id: "ifshift_preserve" }]);
+  const legacy = bootedMainPatchIds(null, [{ id: "quickdial_fine" }, { id: "band-filters" }]);
   assert.match(getControlInfo("vfo", legacy).patched, /Fine Quick Dial/);
   assert.equal(getControlInfo("band", legacy).modEnhanced, true);
+  assert.equal(getControlInfo("band", new Set(["ifshift_preserve"])).modEnhanced, false);
   const setup = {
     selectedPatchIds: new Set(["key-bus", "swr-sweep"]), extraPatchJsonFiles: [],
     stockMain: Uint8Array.of(1), stockPanel: Uint8Array.of(2), prebuiltMain: null,
@@ -1868,6 +1874,70 @@ async function testRetiredSWRPlot() {
     assert.equal(plan.steps.find(step => step.board === "panel").action, "revert-stock");
     const afterMain = invalidateRadioVersionsForBoard(snapshot, "main");
     assert.ok(afterMain.boardStates.panel.hadKnownPatch);
+  }
+}
+
+async function testRetiredIfShiftPreserve() {
+  const id = "ifshift_preserve";
+  const date = "2026-12-12";
+  const v1 = "0CC-000010";
+  const decoded = decodeBuildCode(v1);
+  assert.deepEqual(decoded.modIds, [id]);
+  assert.deepEqual(decoded.unknownBits, []);
+  assert.equal(decoded.date, date);
+  assert.deepEqual(recipeLinks({ decoded }), {});
+  const { installedMods, newMods } = computeWhatsNew({ decoded });
+  assert.equal(installedMods[0].shortName, "IF-SHIFT Preserve (retired)");
+  assert.equal(installedMods[0].addedDate, "2026-11-27");
+  assert.deepEqual(installedMods[0].boards, ["Main"]);
+  assert.ok(!newMods.some(mod => mod.id === id));
+  assert.equal(patchEvidence(id, "3.1").status, "bench");
+  const mods = parseModsPageQuery(`?code=${v1}&view=pdf&download=1`);
+  assert.match(mods.note, /IF-SHIFT Preserve \(retired\)/);
+  assert.match(mods.note, /Per-Band Filters/);
+  assert.equal(mods.autoDownload, false);
+  assert.equal(mods.selectedIds.size, 0);
+  const legacyDetail = parseModsPageQuery(`?mod=${id}`);
+  assert.equal(legacyDetail.modalModId, "");
+  assert.match(legacyDetail.note, /IF-SHIFT Preserve \(retired\)/);
+  assert.match(legacyDetail.note, /Per-Band Filters/);
+  assert.throws(() => encodeBuildCode({ date, modIds: [id] }), /is retired/);
+  assert.throws(() => encodeBuildCode({ date, catalog: [...PATCH_CATALOG, { id: "future", bitIndex: 5 }] }), /Duplicate catalog bitIndex 5/);
+  assert.ok(!PATCH_CATALOG.some(mod => mod.id === id));
+  await assert.rejects(fetchCatalogPatchEntry(id), /Unknown catalog patch/);
+  for (const staleUpload of [
+    { id, targets: { main: { regions: [{ offset: 0, hex: "00" }] } } },
+    { id: "ifshift-preserve", targets: { main: { regions: [{ offset: 0, hex: "00" }] } } },
+    { name: "FT-891 IF-SHIFT/WIDTH preserve across band change", targets: { main: { regions: [{ offset: 0, hex: "00" }] } } },
+    { targets: { MAIN: { regions: [{ offset: "0x3202", hex: "00" }, { offset: "0x323c", hex: "00" }] } } },
+  ]) {
+    await assert.rejects(prepareFlashingImages({}, [staleUpload]), /Retired patches are not supported: ifshift_preserve/);
+    await assert.rejects(applyPatchJsonStack(new Uint8Array(1), new Uint8Array(1), [staleUpload]),
+      /Retired patches are not supported: ifshift_preserve/);
+  }
+  for (const search of [`?code=${v1}`, "?code=0CC-00001K", "?code=0CC-000210", `?mods=${id}`, `?mods=voltmeter,${id}`, "?preset=franco-proven"]) {
+    const flash = parseFlashPageQuery(search);
+    assert.match(flash.queryError, /IF-SHIFT Preserve \(retired\)/, search);
+    assert.match(flash.queryError, /Per-Band Filters/, search);
+    assert.equal(flash.mode, "patched", search);
+    assert.equal(flash.selectedIds.size, 0, search);
+  }
+  for (const search of [`?mods=${id}`, `?mods=voltmeter,${id}`, "?preset=franco-proven", `?mods=${id},band-filters`]) {
+    const sim = resolveSelectionFromQuery(search);
+    assert.equal(sim.patchIds.size, 0, search);
+    assert.match(sim.error, /IF-SHIFT Preserve \(retired\)/, search);
+    assert.match(sim.error, /Per-Band Filters/, search);
+  }
+
+  // An installed historical IF-SHIFT Preserve recipe attributes MAIN only (never PANEL or DSP).
+  for (const suffix of [id, "..."]) {
+    const snapshot = { vsReply: `VS${date},0000000,${v1},${suffix};`, ver: STOCK_BOARD_VERSIONS };
+    const plan = computeFlashingPlan({ mode: "stock", selectedIds: [], radioVersions: snapshot });
+    assert.equal(plan.steps.find(step => step.board === "main").action, "revert-stock");
+    assert.equal(plan.steps.find(step => step.board === "panel").action, "skip");
+    assert.equal(plan.steps.find(step => step.board === "dsp").action, "skip");
+    const afterPanel = invalidateRadioVersionsForBoard(snapshot, "panel");
+    assert.ok(afterPanel.boardStates.main.hadKnownPatch);
   }
 }
 
@@ -2743,8 +2813,8 @@ async function testFlashUiGateAndHelpers() {
   assert.match(datedPdfText, /Restore MODE SELECT on long press/);
   assert.match(datedPdfText, /decoder\.html\?code=0CB-000003/);
 
-  const francoProven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
-  for (const selection of ["code=0CC-000QW3", "mods=voltmeter", ...DISTRIBUTION_PRESETS.map(p => "preset=" + p.id)]) {
+  const francoProven = HISTORICAL_PRESETS.find((p) => p.id === "franco-proven");
+  for (const selection of ["code=0CC-000QW3", "mods=voltmeter", ...DISTRIBUTION_PRESETS.map(p => "preset=" + p.id), "preset=franco-proven"]) {
     const query = "?" + selection + "&target=panel";
     for (const old of ["0", "false", "1", "true"]) {
       assert.deepEqual(parseFlashPageQuery(query + "&embed=" + old), parseFlashPageQuery(query));
@@ -3560,7 +3630,7 @@ async function testFlashUiGateAndHelpers() {
 
   assert.deepEqual(decodeBuildCode("0CC-00001K").modIds, ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]);
   assert.deepEqual(decodeBuildCode("0CC-00001H").modIds, francoProven.patchIds);
-  assert.equal(encodeBuildCode({ date: "2026-12-12", modIds: francoProven.patchIds }).code, "0CC-00001H");
+  assert.throws(() => encodeBuildCode({ date: "2026-12-12", modIds: francoProven.patchIds }), /is retired/);
   assert.deepEqual(decodeBuildCode("0CC-000QW3").modIds, [
     "voltmeter", "bandupdown", "key-bus", "menu-favorites", "shift-multi",
     "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
@@ -4499,8 +4569,9 @@ function testModsPackBuilderAndPreviews() {
   assert.deepEqual(parseModsPageQuery("").selectedIds, new Set(MODS_RECOMMENDED_IDS));
   assert.deepEqual(parseModsPageQuery("?mod=voltmeter").selectedIds, new Set(MODS_RECOMMENDED_IDS));
   assert.deepEqual(parseFlashPageQuery("").selectedIds, new Set(MODS_RECOMMENDED_IDS));
-  assert.deepEqual(parseFlashPageQuery("?preset=franco-proven").selectedIds,
-    new Set(["voltmeter", "modekeys", "ifshift_preserve"]));
+  const historicalPreset = parseFlashPageQuery("?preset=franco-proven");
+  assert.equal(historicalPreset.selectedIds.size, 0);
+  assert.match(historicalPreset.queryError, /IF-SHIFT Preserve \(retired\)/);
   for (const search of ["?mods=voltmeter,missing", "?mods=constructor", "?preset=bad",
     "?mods=", "?mods=voltmeter&preset=stock", "?mods=scope&mods=voltmeter",
     "?mods=key-bus", "?mods=voltmeter,key-bus", "?mods=key-bus,softkey-pages,modekeys"]) {
@@ -4585,12 +4656,15 @@ function testModsPackBuilderAndPreviews() {
   assert.deepEqual(qCodePdf.selectedIds, new Set(radioIds));
 
   assert.match(parseModsPageQuery("?code=0CC-000210&view=pdf", "").error,
-    /IF-SHIFT Preserve conflicts with Per-Band Filters/);
+    /IF-SHIFT Preserve \(retired\)/);
+  assert.match(parseModsPageQuery("?code=0CC-00044G&view=pdf", "").error,
+    /Per-Mode Soft Keys conflicts with Hybrid Soft Keys/);
   for (const badCodeQuery of [
     "?code=not-a-code&view=pdf",
     `?code=${recCode}&mods=voltmeter&view=manual`,
     `?code=${recCode}&code=${recCode}`,
-    "?code=0CC-000210&view=pdf", // conflicting mods (band-filters + ifshift_preserve)
+    "?code=0CC-000210&view=pdf", // retired mod (ifshift_preserve) + band-filters
+    "?code=0CC-00044G&view=pdf", // conflicting mods (modekeys + softkey-pages)
   ]) {
     const bad = parseModsPageQuery(badCodeQuery, "");
     assert.equal(bad.selectedIds.size, 0, `expected empty selection for ${badCodeQuery}`);
@@ -4855,6 +4929,7 @@ testWalkthroughChapters();
 testBuildVersionSpecAndDecoder();
 testBuildCodeCapacity();
 await testRetiredSWRPlot();
+await testRetiredIfShiftPreserve();
 await testDspPatchingAndFramBackup();
 await testFlashUiGateAndHelpers();
 await testZipWriterAndBundle();

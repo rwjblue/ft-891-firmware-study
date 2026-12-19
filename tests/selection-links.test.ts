@@ -367,9 +367,15 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
   }
 });
 
-test("selectionLinks rejects unblocked invalid conflicts or orphan plumbing via catalogSelectionQuery", () => {
+test("selectionLinks rejects unblocked invalid conflicts, retired mods, or orphan plumbing", () => {
   assert.throws(() => selectionLinks(["key-bus"]), /Cannot share invalid choice/);
   assert.throws(() => selectionLinks(["softkey-pages", "modekeys"]), /conflicts/);
+  assert.throws(() => selectionLinks(["ifshift_preserve"]), /IF-SHIFT Preserve \(retired\)/);
+  assert.throws(() => selectionLinks(["voltmeter", "ifshift_preserve"]), /IF-SHIFT Preserve \(retired\)/);
+  assert.throws(() => selectionLinks(["voltmeter", "ifshift_preserve"], { code: "0CC-000011" }), /IF-SHIFT Preserve \(retired\)/);
+  const blocked = selectionLinks(["voltmeter", "ifshift_preserve"], { blocked: true });
+  assert.equal(blocked.flash.status, "unavailable");
+  assert.equal(blocked.simulator.status, "unavailable");
 });
 
 type MockLink = {

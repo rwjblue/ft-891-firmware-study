@@ -185,5 +185,6 @@ export function recipeLinks({ decoded, selection, custom, target }, options) {
     manualPdf: `./mods.html?${pdfQuery}`,
     simulator: links.simulator.href,
     partial: links.partial,
+    omitted: links.omitted,
   };
 }

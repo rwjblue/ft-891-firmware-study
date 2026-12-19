@@ -6,7 +6,7 @@
 
 import { encodeFirmwareBuildCode, spliceBuildVersionSlots } from "./build_id.js";
 import { sha256Hex } from "./sha256.js";
-import { GRID_PROVIDERS, PatchIntegrityError, retiredBuildMods, sharedProvidersFor } from "./catalog.js";
+import { GRID_PROVIDERS, PatchIntegrityError, RETIRED_BUILD_MODS, sharedProvidersFor } from "./catalog.js";
 
 export { sha256Hex };
 
@@ -154,7 +154,8 @@ export function validatePatchStackMetadata(patchObjects) {
     return { id, patch };
   });
 
-  const retired = retiredBuildMods(entries.map(({ id }) => id));
+  const entryIds = new Set(entries.map(({ id }) => id));
+  const retired = RETIRED_BUILD_MODS.filter(mod => entryIds.has(idKey(mod.id)));
   if (retired.length) throw new Error(`Retired patches are not supported: ${retired.map(mod => mod.id).join(", ")}`);
   const presentIds = new Set();
   for (const { id } of entries) {
