@@ -10,13 +10,24 @@
 
 #include "ft891_board.h"
 
+struct ft891_sim_hash128 {
+    uint64_t h1;
+    uint64_t h2;
+};
+
 struct ft891_sim {
     struct ft891_board board;
     uint8_t has_executed;
     uint8_t obs_enabled;
     uint8_t obs_fram_enabled;
     uint8_t obs_overflow;
+    uint8_t obs_has_last_snap;
+    uint8_t obs_stepped_since_snap;
     uint32_t obs_epoch;
+    struct ft891_sim_hash128 *obs_ckpt_hashes;
+    size_t obs_ckpt_count;
+    size_t obs_ckpt_capacity;
+    struct ft891_sim_hash128 obs_last_nonram_hash;
     struct h8sx_obs_rule main_rules[FT891_SIM_OBS_MAX_RULES];
     size_t main_rule_count;
     struct h8sx_obs_rule panel_rules[FT891_SIM_OBS_MAX_RULES];
@@ -31,6 +42,33 @@ struct ft891_sim {
     uint64_t obs_total_matched;
     uint64_t obs_dropped;
 };
+
+static struct ft891_sim_hash128 sim_hash_range(const uint8_t *buf,
+                                               size_t len,
+                                               size_t skip_off,
+                                               size_t skip_len)
+{
+    uint64_t h1 = 0xcbf29ce484222325ULL;
+    uint64_t h2 = 0x84222325cbf29ce4ULL;
+    size_t i;
+    for (i = 0u; i < len; ++i) {
+        if (skip_len > 0u && i >= skip_off && i < skip_off + skip_len) {
+            continue;
+        }
+        h1 ^= (uint64_t)buf[i];
+        h1 *= 0x100000001b3ULL;
+        h2 ^= (uint64_t)buf[i] + (uint64_t)(i & 0xffu);
+        h2 *= 0x9e3779b97f4a7c15ULL;
+        h2 ^= h2 >> 29;
+    }
+    struct ft891_sim_hash128 out = { h1, h2 };
+    return out;
+}
+
+static int sim_hash_eq(struct ft891_sim_hash128 a, struct ft891_sim_hash128 b)
+{
+    return a.h1 == b.h1 && a.h2 == b.h2;
+}
 
 static void sim_obs_append(struct ft891_sim *sim, struct ft891_sim_obs_event *ev)
 {
@@ -142,6 +180,7 @@ void ft891_sim_reset(struct ft891_sim *sim)
     }
     ft891_board_reset(&sim->board);
     sim->has_executed = 0u;
+    sim->obs_stepped_since_snap = 1u;
     if (sim->obs_enabled) {
         sim->obs_epoch++;
         h8sx_set_observer(&sim->board.main_mcu.cpu,
@@ -160,6 +199,7 @@ int ft891_sim_step_ms(struct ft891_sim *sim, uint32_t ms)
     }
     if (ms > 0u) {
         sim->has_executed = 1u;
+        sim->obs_stepped_since_snap = 1u;
     }
     rc = ft891_board_step_ms(&sim->board, ms);
     if (rc != 0) {
@@ -692,6 +732,12 @@ int ft891_sim_observer_enable(struct ft891_sim *sim,
     sim->obs_epoch = 1u;
     sim->obs_enabled = 1u;
     sim->obs_fram_enabled = observe_fram ? 1u : 0u;
+    free(sim->obs_ckpt_hashes);
+    sim->obs_ckpt_hashes = NULL;
+    sim->obs_ckpt_count = 0u;
+    sim->obs_ckpt_capacity = 0u;
+    sim->obs_has_last_snap = 0u;
+    sim->obs_stepped_since_snap = 1u;
 
     h8sx_obs_init(&sim->main_obs,
                   H8SX_OBS_BOARD_MAIN,
@@ -740,6 +786,12 @@ void ft891_sim_observer_disable(struct ft891_sim *sim)
     sim->obs_overflow = 0u;
     sim->main_rule_count = 0u;
     sim->panel_rule_count = 0u;
+    free(sim->obs_ckpt_hashes);
+    sim->obs_ckpt_hashes = NULL;
+    sim->obs_ckpt_count = 0u;
+    sim->obs_ckpt_capacity = 0u;
+    sim->obs_has_last_snap = 0u;
+    sim->obs_stepped_since_snap = 1u;
 }
 
 void ft891_sim_observer_status(const struct ft891_sim *sim,
@@ -781,4 +833,114 @@ size_t ft891_sim_observer_drain(struct ft891_sim *sim,
     }
     sim->obs_count -= n;
     return n;
+}
+
+size_t ft891_sim_observer_snapshot_checkpoint(struct ft891_sim *sim,
+                                              uint8_t *out,
+                                              size_t len)
+{
+    size_t written;
+    size_t ram_off;
+    size_t ram_len;
+    size_t i;
+    int seen = 0;
+    struct ft891_sim_hash128 full_hash;
+    if (sim == NULL || !sim->obs_enabled) {
+        return 0u;
+    }
+    written = ft891_sim_snapshot(sim, out, len);
+    if (written == 0u) {
+        return 0u;
+    }
+    full_hash = sim_hash_range(out, written, 0u, 0u);
+    for (i = 0u; i < sim->obs_ckpt_count; ++i) {
+        if (sim_hash_eq(sim->obs_ckpt_hashes[i], full_hash)) {
+            seen = 1;
+            break;
+        }
+    }
+    if (!seen) {
+        if (sim->obs_ckpt_count == sim->obs_ckpt_capacity) {
+            size_t new_cap = sim->obs_ckpt_capacity == 0u ? 64u : sim->obs_ckpt_capacity * 2u;
+            struct ft891_sim_hash128 *grown;
+            if (new_cap < sim->obs_ckpt_capacity || new_cap > SIZE_MAX / sizeof(*grown)) {
+                return 0u;
+            }
+            grown = (struct ft891_sim_hash128 *)realloc(
+                sim->obs_ckpt_hashes, new_cap * sizeof(*grown));
+            if (grown == NULL) {
+                return 0u;
+            }
+            sim->obs_ckpt_hashes = grown;
+            sim->obs_ckpt_capacity = new_cap;
+        }
+        sim->obs_ckpt_hashes[sim->obs_ckpt_count++] = full_hash;
+    }
+    ram_off = offsetof(struct ft891_board, main_mcu.ram);
+    ram_len = sizeof(sim->board.main_mcu.ram);
+    sim->obs_last_nonram_hash = sim_hash_range(out, written, ram_off, ram_len);
+    sim->obs_has_last_snap = 1u;
+    sim->obs_stepped_since_snap = 0u;
+    return written;
+}
+
+int ft891_sim_observer_restore_checkpoint(struct ft891_sim *sim,
+                                          const uint8_t *buf,
+                                          size_t len)
+{
+    struct ft891_sim_hash128 full_hash;
+    size_t i;
+    int proven = 0;
+    if (sim == NULL || buf == NULL || len != sizeof(sim->board)) {
+        return -1;
+    }
+    if (!sim->obs_enabled) {
+        return -1;
+    }
+    /* Only restore checkpoints captured from identical MAIN and PANEL flash images. */
+    if (memcmp(sim->board.main_mcu.flash,
+               buf + offsetof(struct ft891_board, main_mcu.flash),
+               sizeof(sim->board.main_mcu.flash)) != 0 ||
+        memcmp(sim->board.panel_mcu.flash,
+               buf + offsetof(struct ft891_board, panel_mcu.flash),
+               sizeof(sim->board.panel_mcu.flash)) != 0) {
+        return FT891_SIM_STEP_OBS_ERROR;
+    }
+    /* Verify checkpoint provenance: must have been captured during this observed session
+     * (or be an immediate in-place MAIN RAM edit of the most recent checkpoint). */
+    full_hash = sim_hash_range(buf, len, 0u, 0u);
+    for (i = 0u; i < sim->obs_ckpt_count; ++i) {
+        if (sim_hash_eq(sim->obs_ckpt_hashes[i], full_hash)) {
+            proven = 1;
+            break;
+        }
+    }
+    if (!proven && sim->obs_has_last_snap && !sim->obs_stepped_since_snap) {
+        size_t ram_off = offsetof(struct ft891_board, main_mcu.ram);
+        size_t ram_len = sizeof(sim->board.main_mcu.ram);
+        struct ft891_sim_hash128 nonram = sim_hash_range(buf, len, ram_off, ram_len);
+        if (sim_hash_eq(nonram, sim->obs_last_nonram_hash)) {
+            proven = 1;
+        }
+    }
+    if (!proven) {
+        return FT891_SIM_STEP_OBS_ERROR;
+    }
+    memcpy(&sim->board, buf, sizeof(sim->board));
+    sim->board.main_mcu.cpu.observer = NULL;
+    sim->board.panel_mcu.cpu.observer = NULL;
+    sim->board.fram.observer = NULL;
+    ft891_board_rewire_bus(&sim->board);
+
+    sim->obs_count = 0u;
+    sim->obs_overflow = 0u;
+    sim->obs_epoch++;
+    sim->obs_stepped_since_snap = 0u;
+    h8sx_set_observer(&sim->board.main_mcu.cpu,
+                      sim->main_rule_count > 0u ? &sim->main_obs : NULL);
+    h8sx_set_observer(&sim->board.panel_mcu.cpu,
+                      sim->panel_rule_count > 0u ? &sim->panel_obs : NULL);
+    sim->board.fram.observer = sim->obs_fram_enabled ? &sim->fram_obs : NULL;
+    sim->has_executed = 1u;
+    return 0;
 }

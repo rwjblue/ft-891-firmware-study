@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Add ft891_sim_observer_restore_checkpoint / RadioSim.restore_observed_checkpoint for consistent same-image mid-session checkpoint restores under native dual-MCU observation."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/209"]
