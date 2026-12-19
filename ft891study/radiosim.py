@@ -100,6 +100,175 @@ class SimFaultError(RuntimeError):
         )
 
 
+OBS_ABI_VERSION = 1
+OBS_BOARD_MAIN = 1
+OBS_BOARD_PANEL = 2
+OBS_BOARD_FRAM = 3
+
+OBS_WATCH_READ = 0x01
+OBS_WATCH_WRITE = 0x02
+OBS_WATCH_VECTOR = 0x04
+OBS_WATCH_EXC = 0x08
+OBS_WATCH_CONTROL = 0x10
+OBS_WATCH_ORIGIN = 0x20
+OBS_WATCH_DEST = 0x40
+OBS_WATCH_CONTROL_ALL = 0x80
+
+OBS_FLAG_HAS_REGS = 0x01
+OBS_FLAG_DELAY_SLOT = 0x02
+
+OBS_FRAM_FLAG_COMMITTED = 0x01
+OBS_FRAM_FLAG_WP_HIGH = 0x02
+OBS_FRAM_FLAG_WEL_SET = 0x04
+OBS_FRAM_FLAG_BP_BLOCKED = 0x08
+OBS_FRAM_FLAG_PARTIAL = 0x10
+OBS_FRAM_FLAG_AMBIGUOUS = 0x20
+OBS_FRAM_FLAG_IN_IRQ = 0x40
+
+OBS_KIND_NAMES = {
+    1: "data_read",
+    2: "data_write",
+    3: "vector_read",
+    4: "exc_read",
+    5: "exc_write",
+    6: "call",
+    7: "return",
+    8: "jump",
+    9: "bra_s",
+    10: "trap",
+    11: "irq",
+    12: "rte",
+    13: "syscall",
+    101: "fram_wren",
+    102: "fram_wrdi",
+    103: "fram_rdsr",
+    104: "fram_wrsr",
+    105: "fram_read",
+    106: "fram_write",
+    107: "fram_unknown_cmd",
+    108: "fram_incomplete",
+}
+
+OBS_BOARD_NAMES = {
+    OBS_BOARD_MAIN: "main",
+    OBS_BOARD_PANEL: "panel",
+    OBS_BOARD_FRAM: "fram",
+}
+
+
+class SimObserverError(RuntimeError):
+    """Raised when native dual-MCU observation overflows, fails, or rejects an operation."""
+
+    def __init__(self, message: str, status: ObsStatus | None = None) -> None:
+        self.status = status
+        super().__init__(message)
+
+
+@dataclass(frozen=True)
+class ObsRule:
+    """Single C-side watch rule for native dual-MCU observation."""
+
+    board: int  # OBS_BOARD_MAIN or OBS_BOARD_PANEL
+    flags: int  # OBS_WATCH_* bitmask
+    lo: int = 0
+    hi: int = 0
+
+
+@dataclass(frozen=True)
+class ObsEvent:
+    """One chronologically ordered event emitted by the native dual-MCU/FRAM observer."""
+
+    seq: int
+    sim_ms: int
+    epoch: int
+    board: str
+    kind: str
+    insn: int
+    fg_insn: int
+    pc: int
+    addr: int
+    value: int
+    old_value: int
+    initiator_pc: int
+    tx_id: int
+    er: tuple[int, ...]
+    sp: int
+    ccr: int
+    exr: int
+    width: int
+    irq_depth: int
+    aux: int
+    flags: int
+
+
+@dataclass(frozen=True)
+class ObsStatus:
+    """Snapshot of the per-instance native observer counters and state."""
+
+    version: int
+    epoch: int
+    capacity: int
+    buffered: int
+    emitted: int
+    total_matched: int
+    dropped: int
+    enabled: bool
+    overflow: bool
+    fram_enabled: bool
+
+
+class _CObsRule(ctypes.Structure):
+    _fields_ = [
+        ("lo", ctypes.c_uint32),
+        ("hi", ctypes.c_uint32),
+        ("flags", ctypes.c_uint32),
+        ("board", ctypes.c_uint8),
+        ("_pad", ctypes.c_uint8 * 3),
+    ]
+
+
+class _CObsEvent(ctypes.Structure):
+    _fields_ = [
+        ("seq", ctypes.c_uint64),
+        ("sim_ms", ctypes.c_uint64),
+        ("insn", ctypes.c_uint64),
+        ("fg_insn", ctypes.c_uint64),
+        ("epoch", ctypes.c_uint32),
+        ("pc", ctypes.c_uint32),
+        ("addr", ctypes.c_uint32),
+        ("value", ctypes.c_uint32),
+        ("old_value", ctypes.c_uint32),
+        ("initiator_pc", ctypes.c_uint32),
+        ("tx_id", ctypes.c_uint32),
+        ("er", ctypes.c_uint32 * 8),
+        ("irq_depth", ctypes.c_uint16),
+        ("aux", ctypes.c_uint16),
+        ("board", ctypes.c_uint8),
+        ("kind", ctypes.c_uint8),
+        ("width", ctypes.c_uint8),
+        ("ccr", ctypes.c_uint8),
+        ("exr", ctypes.c_uint8),
+        ("flags", ctypes.c_uint8),
+        ("_pad", ctypes.c_uint8 * 2),
+    ]
+
+
+class _CObsStatus(ctypes.Structure):
+    _fields_ = [
+        ("version", ctypes.c_uint32),
+        ("epoch", ctypes.c_uint32),
+        ("capacity", ctypes.c_uint64),
+        ("buffered", ctypes.c_uint64),
+        ("emitted", ctypes.c_uint64),
+        ("total_matched", ctypes.c_uint64),
+        ("dropped", ctypes.c_uint64),
+        ("enabled", ctypes.c_uint8),
+        ("overflow", ctypes.c_uint8),
+        ("fram_enabled", ctypes.c_uint8),
+        ("_pad", ctypes.c_uint8),
+    ]
+
+
 class _CStatus(ctypes.Structure):
     _fields_ = [
         ("sim_ms", ctypes.c_uint64),
@@ -515,6 +684,25 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     lib.ft891_sim_restore.argtypes = [vp, u8p, ctypes.c_size_t]
     lib.ft891_sim_restore.restype = ctypes.c_int
 
+    lib.ft891_sim_observer_enable.argtypes = [
+        vp,
+        ctypes.POINTER(_CObsRule),
+        ctypes.c_size_t,
+        ctypes.c_size_t,
+        ctypes.c_int,
+    ]
+    lib.ft891_sim_observer_enable.restype = ctypes.c_int
+    lib.ft891_sim_observer_disable.argtypes = [vp]
+    lib.ft891_sim_observer_disable.restype = None
+    lib.ft891_sim_observer_status.argtypes = [vp, ctypes.POINTER(_CObsStatus)]
+    lib.ft891_sim_observer_status.restype = None
+    lib.ft891_sim_observer_drain.argtypes = [
+        vp,
+        ctypes.POINTER(_CObsEvent),
+        ctypes.c_size_t,
+    ]
+    lib.ft891_sim_observer_drain.restype = ctypes.c_size_t
+
     _LIB_CACHE[path] = lib
     return lib
 
@@ -596,9 +784,110 @@ class RadioSim:
     def step_ms(self, ms: int) -> None:
         if ms <= 0:
             return
-        rc = self._lib.ft891_sim_step_ms(self._check_open(), int(ms))
+        rc = int(self._lib.ft891_sim_step_ms(self._check_open(), int(ms)))
+        if rc == -2:
+            obs_st = self.observer_status()
+            raise SimObserverError(
+                f"observer incomplete/overflow during step_ms({ms}): "
+                f"dropped={obs_st.dropped} capacity={obs_st.capacity}",
+                status=obs_st,
+            )
         if rc != 0:
             raise SimFaultError(self.status())
+
+    def enable_observer(
+        self,
+        rules: Sequence[ObsRule],
+        *,
+        max_events: int = 65536,
+        observe_fram: bool = False,
+    ) -> None:
+        """Attach opt-in native dual-MCU and/or FRAM observation from cold boot."""
+        h = self._check_open()
+        if max_events < 0:
+            raise ValueError(f"max_events {max_events} must be >= 0")
+        c_rules = (_CObsRule * len(rules))() if rules else None
+        if c_rules is not None:
+            for i, rule in enumerate(rules):
+                c_rules[i].lo = int(rule.lo)
+                c_rules[i].hi = int(rule.hi)
+                c_rules[i].flags = int(rule.flags)
+                c_rules[i].board = int(rule.board)
+        rc = int(
+            self._lib.ft891_sim_observer_enable(
+                h,
+                c_rules,
+                len(rules),
+                int(max_events),
+                int(bool(observe_fram)),
+            )
+        )
+        if rc != 0:
+            raise SimObserverError(
+                "failed to enable observer (must attach from cold boot before execution "
+                "with valid board, ranges, and limits)"
+            )
+
+    def disable_observer(self) -> None:
+        """Detach the native observer and free its per-instance event buffer."""
+        self._lib.ft891_sim_observer_disable(self._check_open())
+
+    def observer_status(self) -> ObsStatus:
+        """Return current per-instance observer counters and overflow status."""
+        raw = _CObsStatus()
+        self._lib.ft891_sim_observer_status(self._check_open(), ctypes.byref(raw))
+        return ObsStatus(
+            version=raw.version,
+            epoch=raw.epoch,
+            capacity=raw.capacity,
+            buffered=raw.buffered,
+            emitted=raw.emitted,
+            total_matched=raw.total_matched,
+            dropped=raw.dropped,
+            enabled=bool(raw.enabled),
+            overflow=bool(raw.overflow),
+            fram_enabled=bool(raw.fram_enabled),
+        )
+
+    def drain_observer_events(self, max_entries: int | None = None) -> list[ObsEvent]:
+        """Drain buffered chronological observer events in one bulk C copy."""
+        h = self._check_open()
+        st = self.observer_status()
+        cap = st.buffered if max_entries is None else min(int(max_entries), st.buffered)
+        if cap <= 0:
+            return []
+        buf = (_CObsEvent * cap)()
+        n = int(self._lib.ft891_sim_observer_drain(h, buf, cap))
+        out: list[ObsEvent] = []
+        for i in range(n):
+            e = buf[i]
+            er = tuple(int(e.er[j]) for j in range(8))
+            out.append(
+                ObsEvent(
+                    seq=int(e.seq),
+                    sim_ms=int(e.sim_ms),
+                    epoch=int(e.epoch),
+                    board=OBS_BOARD_NAMES.get(int(e.board), f"board_{e.board}"),
+                    kind=OBS_KIND_NAMES.get(int(e.kind), f"kind_{e.kind}"),
+                    insn=int(e.insn),
+                    fg_insn=int(e.fg_insn),
+                    pc=int(e.pc),
+                    addr=int(e.addr),
+                    value=int(e.value),
+                    old_value=int(e.old_value),
+                    initiator_pc=int(e.initiator_pc),
+                    tx_id=int(e.tx_id),
+                    er=er,
+                    sp=int(e.er[7]) & 0x00FFFFFF,
+                    ccr=int(e.ccr),
+                    exr=int(e.exr),
+                    width=int(e.width),
+                    irq_depth=int(e.irq_depth),
+                    aux=int(e.aux),
+                    flags=int(e.flags),
+                )
+            )
+        return out
 
     def boot_to_operating(self, *, timeout_ms: int = 4500, poll_ms: int = 100) -> int:
         """Step from reset until MAIN exits boot interlock (tx_rx_seq_state == 0)
@@ -917,6 +1206,12 @@ class RadioSim:
             )
         buf = (ctypes.c_uint8 * len(state)).from_buffer_copy(state)
         rc = int(self._lib.ft891_sim_restore(handle, buf, len(state)))
+        if rc == -2:
+            raise SimObserverError(
+                "cannot restore snapshot into an observed RadioSim session; "
+                "start observed sessions from cold boot before execution",
+                status=self.observer_status(),
+            )
         if rc != 0:
             raise RuntimeError(f"ft891_sim_restore failed with rc={rc}")
 

@@ -1591,6 +1591,137 @@ static void test_fast_bus_equivalence(void)
     CHECK(ft891_board_step_ms(&restored_b, 1u) == 0);
 }
 
+struct fram_obs_log {
+    struct ft891_fram_event evs[32];
+    size_t count;
+};
+
+static void record_fram_ev(void *ctx, const struct ft891_fram_event *ev)
+{
+    struct fram_obs_log *log = (struct fram_obs_log *)ctx;
+    if (log->count < 32u) {
+        log->evs[log->count++] = *ev;
+    }
+}
+
+static void fram_bitbang_byte(struct ft891_fram *f, uint8_t val, uint8_t wp)
+{
+    int bit;
+    for (bit = 7; bit >= 0; --bit) {
+        uint8_t mosi = (uint8_t)((val >> bit) & 1u);
+        (void)ft891_fram_update_pins(f, 0u, 0u, mosi, wp);
+        (void)ft891_fram_update_pins(f, 0u, 1u, mosi, wp);
+    }
+}
+
+static void test_fram_observer_and_ambiguous_transactions(void)
+{
+    struct ft891_fram f;
+    struct fram_obs_log log;
+    struct ft891_fram_observer obs;
+
+    ft891_fram_init(&f);
+    memset(&log, 0, sizeof(log));
+    obs.on_event = record_fram_ev;
+    obs.ctx = &log;
+    f.observer = &obs;
+
+    /* 1) Blocked write under default BP=11 + WEL=0: decoded attempt, committed=0 */
+    f.obs_pc = 0x041000u;
+    f.obs_insn = 10u;
+    f.obs_irq_depth = 0u;
+    (void)ft891_fram_update_pins(&f, 0u, 1u, 0u, 1u); /* CS fall */
+    fram_bitbang_byte(&f, 0x02u, 1u); /* WRITE */
+    fram_bitbang_byte(&f, 0x02u, 1u); /* addr hi */
+    fram_bitbang_byte(&f, 0x00u, 1u); /* addr lo = 0x0200 */
+    f.obs_pc = 0x041020u;
+    fram_bitbang_byte(&f, 0x5au, 1u); /* data */
+    (void)ft891_fram_update_pins(&f, 1u, 1u, 0u, 1u); /* CS rise */
+    CHECK(f.write_count == 0u);
+    CHECK(f.data[0x0200u] == 0xffu);
+    CHECK(log.count == 1u);
+    CHECK(log.evs[0].kind == FT891_FRAM_EV_WRITE);
+    CHECK(log.evs[0].fram_addr == 0x0200u && log.evs[0].value == 0x5au && log.evs[0].old_value == 0xffu);
+    CHECK(log.evs[0].initiator_pc == 0x041000u && log.evs[0].pc == 0x041020u);
+    CHECK((log.evs[0].flags & FT891_FRAM_FLAG_COMMITTED) == 0u);
+    CHECK((log.evs[0].flags & FT891_FRAM_FLAG_BP_BLOCKED) != 0u);
+
+    /* 2) Unlock (WREN + WRSR 0x00), then commit WRITE at 0x0200 */
+    f.obs_pc = 0x042000u;
+    (void)ft891_fram_update_pins(&f, 0u, 1u, 0u, 1u);
+    fram_bitbang_byte(&f, 0x06u, 1u); /* WREN */
+    fram_bitbang_byte(&f, 0x01u, 1u); /* WRSR */
+    fram_bitbang_byte(&f, 0x00u, 1u); /* BP=00 */
+    (void)ft891_fram_update_pins(&f, 1u, 1u, 0u, 1u);
+    (void)ft891_fram_update_pins(&f, 0u, 1u, 0u, 1u);
+    fram_bitbang_byte(&f, 0x02u, 1u); /* WRITE */
+    fram_bitbang_byte(&f, 0x02u, 1u);
+    fram_bitbang_byte(&f, 0x00u, 1u);
+    fram_bitbang_byte(&f, 0x5au, 1u);
+    (void)ft891_fram_update_pins(&f, 1u, 1u, 0u, 1u);
+    CHECK(f.write_count == 1u && f.data[0x0200u] == 0x5au);
+    CHECK(log.count == 4u);
+    CHECK(log.evs[1].kind == FT891_FRAM_EV_WREN);
+    CHECK(log.evs[2].kind == FT891_FRAM_EV_WRSR && (log.evs[2].flags & FT891_FRAM_FLAG_COMMITTED));
+    CHECK(log.evs[3].kind == FT891_FRAM_EV_WRITE && (log.evs[3].flags & FT891_FRAM_FLAG_COMMITTED));
+
+    /* 3) Partial aborted transaction (CS raised mid-address) -> FT891_FRAM_EV_INCOMPLETE */
+    f.obs_pc = 0x043000u;
+    (void)ft891_fram_update_pins(&f, 0u, 1u, 0u, 1u);
+    fram_bitbang_byte(&f, 0x02u, 1u);
+    fram_bitbang_byte(&f, 0x03u, 1u); /* missing addr_lo + data */
+    (void)ft891_fram_update_pins(&f, 1u, 1u, 0u, 1u);
+    CHECK(log.count == 5u);
+    CHECK(log.evs[4].kind == FT891_FRAM_EV_INCOMPLETE);
+    CHECK((log.evs[4].flags & FT891_FRAM_FLAG_PARTIAL) != 0u);
+    CHECK(log.evs[4].initiator_pc == 0x043000u);
+
+    /* 4) Ambiguous transaction (IRQ depth changes mid-transaction) -> AMBIGUOUS + INCOMPLETE */
+    f.obs_pc = 0x044000u;
+    f.obs_irq_depth = 0u;
+    (void)ft891_fram_update_pins(&f, 0u, 1u, 0u, 1u);
+    fram_bitbang_byte(&f, 0x03u, 1u); /* READ */
+    f.obs_irq_depth = 1u; /* ISR interleaves bit-bang */
+    fram_bitbang_byte(&f, 0x02u, 1u);
+    fram_bitbang_byte(&f, 0x00u, 1u);
+    fram_bitbang_byte(&f, 0x00u, 1u); /* clock out byte */
+    (void)ft891_fram_update_pins(&f, 1u, 1u, 0u, 1u);
+    CHECK(log.count == 7u);
+    CHECK(log.evs[5].kind == FT891_FRAM_EV_READ);
+    CHECK((log.evs[5].flags & FT891_FRAM_FLAG_AMBIGUOUS) != 0u);
+    CHECK(log.evs[6].kind == FT891_FRAM_EV_INCOMPLETE);
+    CHECK((log.evs[6].flags & FT891_FRAM_FLAG_AMBIGUOUS) != 0u);
+
+    /* 5) Aborted RDSR (CS raised before clocking status byte) -> FT891_FRAM_EV_INCOMPLETE */
+    f.obs_pc = 0x045000u;
+    f.obs_irq_depth = 0u;
+    (void)ft891_fram_update_pins(&f, 0u, 1u, 0u, 1u);
+    fram_bitbang_byte(&f, 0x05u, 1u); /* RDSR without data byte */
+    (void)ft891_fram_update_pins(&f, 1u, 1u, 0u, 1u);
+    CHECK(log.count == 8u);
+    CHECK(log.evs[7].kind == FT891_FRAM_EV_INCOMPLETE);
+    CHECK((log.evs[7].flags & FT891_FRAM_FLAG_PARTIAL) != 0u);
+    CHECK(log.evs[7].value == 0x05u && log.evs[7].initiator_pc == 0x045000u);
+
+    /* 6) Back-to-back WREN + WRSR + aborted READ under one CS -> READ still flagged INCOMPLETE */
+    f.obs_pc = 0x046000u;
+    f.obs_irq_depth = 0u;
+    (void)ft891_fram_update_pins(&f, 0u, 1u, 0u, 1u);
+    fram_bitbang_byte(&f, 0x06u, 1u); /* WREN */
+    fram_bitbang_byte(&f, 0x01u, 1u); /* WRSR */
+    fram_bitbang_byte(&f, 0x00u, 1u); /* BP=00 */
+    fram_bitbang_byte(&f, 0x03u, 1u); /* READ */
+    fram_bitbang_byte(&f, 0x02u, 1u); /* addr hi */
+    fram_bitbang_byte(&f, 0x00u, 1u); /* addr lo, then CS rise before data byte */
+    (void)ft891_fram_update_pins(&f, 1u, 1u, 0u, 1u);
+    CHECK(log.count == 11u);
+    CHECK(log.evs[8].kind == FT891_FRAM_EV_WREN);
+    CHECK(log.evs[9].kind == FT891_FRAM_EV_WRSR);
+    CHECK(log.evs[10].kind == FT891_FRAM_EV_INCOMPLETE);
+    CHECK((log.evs[10].flags & FT891_FRAM_FLAG_PARTIAL) != 0u);
+    CHECK(log.evs[10].value == 0x03u && log.evs[10].initiator_pc == 0x046000u);
+}
+
 int main(void)
 {
     test_fram_spi();
@@ -1607,6 +1738,7 @@ int main(void)
     test_wdt_cw_enc3_and_fc50();
     test_virtual_atas_and_fc50_load();
     test_fast_bus_equivalence();
+    test_fram_observer_and_ambiguous_transactions();
     puts("FT-891 virtual board: FRAM, DSP mock, peripherals, ATAS/FC-50, and dual-MCU integration tests passed");
     return 0;
 }

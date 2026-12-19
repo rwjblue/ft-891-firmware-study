@@ -205,6 +205,87 @@ FT891_API size_t ft891_sim_state_size(void);
 FT891_API size_t ft891_sim_snapshot(const struct ft891_sim *sim, uint8_t *out, size_t len);
 FT891_API int ft891_sim_restore(struct ft891_sim *sim, const uint8_t *buf, size_t len);
 
+/* Native opt-in dual-MCU & FRAM execution observer (excluded from WASM builds). */
+#define FT891_SIM_OBS_ABI_VERSION     1u
+#define FT891_SIM_OBS_MAX_RULES       256u
+#define FT891_SIM_OBS_HARD_MAX_EVENTS 1048576u
+
+#define FT891_SIM_STEP_OK         0
+#define FT891_SIM_STEP_FAULT      (-1)
+#define FT891_SIM_STEP_OBS_ERROR  (-2)
+
+#define FT891_SIM_OBS_BOARD_MAIN  1u
+#define FT891_SIM_OBS_BOARD_PANEL 2u
+#define FT891_SIM_OBS_BOARD_FRAM  3u
+
+/* FRAM event kinds in struct ft891_sim_obs_event (board == FT891_SIM_OBS_BOARD_FRAM) */
+#define FT891_SIM_OBS_FRAM_WREN        101u
+#define FT891_SIM_OBS_FRAM_WRDI        102u
+#define FT891_SIM_OBS_FRAM_RDSR        103u
+#define FT891_SIM_OBS_FRAM_WRSR        104u
+#define FT891_SIM_OBS_FRAM_READ        105u
+#define FT891_SIM_OBS_FRAM_WRITE       106u
+#define FT891_SIM_OBS_FRAM_UNKNOWN_CMD 107u
+#define FT891_SIM_OBS_FRAM_INCOMPLETE  108u
+
+struct ft891_sim_obs_rule {
+    uint32_t lo;
+    uint32_t hi;
+    uint32_t flags; /* H8SX_OBS_WATCH_* bitmask */
+    uint8_t board;  /* FT891_SIM_OBS_BOARD_MAIN or FT891_SIM_OBS_BOARD_PANEL */
+    uint8_t _pad[3];
+};
+
+struct ft891_sim_obs_event {
+    uint64_t seq;
+    uint64_t sim_ms;
+    uint64_t insn;
+    uint64_t fg_insn;
+    uint32_t epoch;
+    uint32_t pc;
+    uint32_t addr;         /* mem addr, control to_pc, or FRAM byte addr */
+    uint32_t value;        /* data val, call ret_pc, bra_s delay_pc, irq vec, or FRAM byte */
+    uint32_t old_value;    /* FRAM prior byte/SR or FRAM initiator_pc (see aux/tx_id) */
+    uint32_t initiator_pc; /* FRAM SPI CS-fall initiator PC (0 for CPU events) */
+    uint32_t tx_id;        /* FRAM SPI transaction ID (0 for CPU events) */
+    uint32_t er[8];        /* ER0..ER7 at control boundaries */
+    uint16_t irq_depth;    /* active IRQ/trap nesting depth */
+    uint16_t aux;          /* trap vec, irq priority, syscall fd */
+    uint8_t board;         /* MAIN / PANEL / FRAM */
+    uint8_t kind;          /* enum h8sx_obs_event_kind or FT891_SIM_OBS_FRAM_* */
+    uint8_t width;         /* 1, 2, 4 for memory/FRAM; 0 for control edges */
+    uint8_t ccr;
+    uint8_t exr;
+    uint8_t flags;         /* H8SX_OBS_FLAG_* or FT891_FRAM_FLAG_* */
+    uint8_t _pad[2];
+};
+
+struct ft891_sim_obs_status {
+    uint32_t version;
+    uint32_t epoch;
+    uint64_t capacity;
+    uint64_t buffered;
+    uint64_t emitted;
+    uint64_t total_matched;
+    uint64_t dropped;
+    uint8_t enabled;
+    uint8_t overflow;
+    uint8_t fram_enabled;
+    uint8_t _pad;
+};
+
+FT891_API int ft891_sim_observer_enable(struct ft891_sim *sim,
+                                        const struct ft891_sim_obs_rule *rules,
+                                        size_t rule_count,
+                                        size_t max_events,
+                                        int observe_fram);
+FT891_API void ft891_sim_observer_disable(struct ft891_sim *sim);
+FT891_API void ft891_sim_observer_status(const struct ft891_sim *sim,
+                                         struct ft891_sim_obs_status *out);
+FT891_API size_t ft891_sim_observer_drain(struct ft891_sim *sim,
+                                          struct ft891_sim_obs_event *out,
+                                          size_t max_entries);
+
 #ifdef __cplusplus
 }
 #endif

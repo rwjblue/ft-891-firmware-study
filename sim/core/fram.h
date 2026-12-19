@@ -52,6 +52,48 @@ enum ft891_fram_state {
     FT891_FRAM_WRSR_DATA
 };
 
+#if !defined(__wasm__)
+
+enum ft891_fram_event_kind {
+    FT891_FRAM_EV_WREN = 1,
+    FT891_FRAM_EV_WRDI = 2,
+    FT891_FRAM_EV_RDSR = 3,
+    FT891_FRAM_EV_WRSR = 4,
+    FT891_FRAM_EV_READ = 5,
+    FT891_FRAM_EV_WRITE = 6,
+    FT891_FRAM_EV_UNKNOWN_CMD = 7,
+    FT891_FRAM_EV_INCOMPLETE = 8
+};
+
+#define FT891_FRAM_FLAG_COMMITTED  0x01u
+#define FT891_FRAM_FLAG_WP_HIGH    0x02u
+#define FT891_FRAM_FLAG_WEL_SET    0x04u
+#define FT891_FRAM_FLAG_BP_BLOCKED 0x08u
+#define FT891_FRAM_FLAG_PARTIAL    0x10u
+#define FT891_FRAM_FLAG_AMBIGUOUS  0x20u
+#define FT891_FRAM_FLAG_IN_IRQ     0x40u
+
+struct ft891_fram_event {
+    uint32_t tx_id;
+    uint32_t initiator_pc;
+    uint32_t pc;
+    uint64_t insn;
+    uint64_t fg_insn;
+    uint16_t fram_addr;
+    uint16_t irq_depth;
+    uint8_t kind;
+    uint8_t value;
+    uint8_t old_value;
+    uint8_t flags;
+};
+
+struct ft891_fram_observer {
+    void (*on_event)(void *ctx, const struct ft891_fram_event *ev);
+    void *ctx;
+};
+
+#endif /* !defined(__wasm__) */
+
 struct ft891_fram {
     uint8_t data[FT891_FRAM_SIZE];
     uint8_t status_reg; /* bit 1 = WEL, bits 3..2 = BP1..BP0 */
@@ -65,6 +107,20 @@ struct ft891_fram {
     uint16_t addr;
     uint32_t read_count;
     uint32_t write_count;
+#if !defined(__wasm__)
+    uint32_t obs_tx_id;
+    uint32_t obs_init_pc;
+    uint32_t obs_pc;
+    uint64_t obs_insn;
+    uint64_t obs_fg_insn;
+    uint16_t obs_init_irq_depth;
+    uint16_t obs_irq_depth;
+    uint8_t obs_tx_active;
+    uint8_t obs_tx_cmd;
+    uint8_t obs_tx_data_seen;
+    uint8_t obs_tx_ambiguous;
+    struct ft891_fram_observer *observer;
+#endif
 };
 
 /* Initialize to erased 0xff state and idle SPI lines. */
