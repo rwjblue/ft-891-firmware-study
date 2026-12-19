@@ -166,35 +166,6 @@ export const PATCH_CATALOG = Object.freeze([
     },
   },
   {
-    id: "ifshift_preserve",
-    bitIndex: 5,
-    version: "3.1",
-    addedDate: "2026-11-27",
-    name: "IF-SHIFT / WIDTH Preserve",
-    shortName: "IF-SHIFT Preserve",
-    author: "Franco Venturi (K4VZ)",
-    repo: "fventuri/891flash",
-    docUrl: `${FLASH_891_PATCHES_TREE_BASE}/patch-src/ifshift`,
-    boards: ["Main"],
-    category: "Tuning & Filters",
-    simulatable: true,
-    inRecommended: false,
-    supersededBy: "band-filters",
-    supersessionReason: "It also remembers DSP and Clarifier settings.",
-    requires: [],
-    conflicts: ["band-filters"],
-    footprint: "Main · SSB filter persistence",
-    summary: "Keeps SSB IF shift and width when you change bands.",
-    stock: "Changing bands can reset SSB IF shift and width to their defaults.",
-    solution: "Your settings survive band changes made from the panel or over CAT.",
-    gesture: "Adjust SFT or WDH, hop to another band, and return — your filter stays put.",
-    source: {
-      type: "remote",
-      url: `${FLASH_891_RAW_BASE}/ft891_ifshift_preserve.patch.json`,
-      sha256: "5e6d9d05387e912052522401e7650a08fc1a7ab97d21f1b409bc7a21c2739038",
-    },
-  },
-  {
     id: "scope",
     bitIndex: 6,
     version: "1.2",
@@ -354,7 +325,7 @@ export const PATCH_CATALOG = Object.freeze([
     simulatable: true,
     inRecommended: true,
     requires: [],
-    conflicts: ["ifshift_preserve"],
+    conflicts: [],
     footprint: "Main · 2-byte change targeting all six modes",
     summary: "Remembers receive filters, DNR, APF, and Clarifier per band and VFO.",
     stock: "Switching bands or swapping VFOs resets filter width, shift, and DNR.",
@@ -819,6 +790,16 @@ export const PATCH_BY_ID = Object.freeze(
 // Decode old recipes and identify their affected boards without making these mods selectable.
 export const RETIRED_BUILD_MODS = Object.freeze([
   Object.freeze({
+    id: "ifshift_preserve",
+    bitIndex: 5,
+    addedDate: "2026-11-27",
+    shortName: "IF-SHIFT Preserve (retired)",
+    boards: Object.freeze(["Main"]),
+    patchRequires: Object.freeze([]),
+    replacedBy: "band-filters",
+    retirementReason: "Select Per-Band Filters explicitly if you want per-band and per-VFO filter and DSP memory.",
+  }),
+  Object.freeze({
     id: "swr-plot",
     bitIndex: 17,
     addedDate: "2026-12-15",
@@ -844,10 +825,16 @@ export function retiredBuildMods(ids) {
   return RETIRED_BUILD_MODS.filter(mod => selected.has(mod.id));
 }
 
+export function retiredSelectionMessage(retired) {
+  const names = retired.map(mod => mod.shortName).join(", ");
+  const reasons = retired.map(mod => mod.retirementReason).filter(Boolean);
+  return [`No longer available: ${names}.`, ...reasons].join(" ");
+}
+
 // Discovery is narrower than identity: codes, old links and receipts always
 // resolve against the full catalog, including every original bit and pin.
 export function isDiscoverable(mod) {
-  return mod.supersededBy === undefined;
+  return Boolean(mod) && mod.supersededBy === undefined;
 }
 
 for (const mod of PATCH_CATALOG) {
@@ -856,6 +843,15 @@ for (const mod of PATCH_CATALOG) {
   if (typeof mod.supersededBy !== "string" || !Object.hasOwn(PATCH_BY_ID, mod.supersededBy) || !isDiscoverable(target) ||
       !mod.supersessionReason?.trim()) {
     throw new Error(`Invalid supersession for ${mod.id}`);
+  }
+}
+
+for (const mod of RETIRED_BUILD_MODS) {
+  if (mod.replacedBy === undefined) continue;
+  const target = PATCH_BY_ID[mod.replacedBy];
+  if (typeof mod.replacedBy !== "string" || !Object.hasOwn(PATCH_BY_ID, mod.replacedBy) || !isDiscoverable(target) ||
+      !mod.retirementReason?.trim()) {
+    throw new Error(`Invalid retirement replacement for ${mod.id}`);
   }
 }
 
@@ -944,18 +940,6 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     patchIds: [...RECOMMENDED_MODEKEYS_PATCH_IDS],
   },
   {
-    id: "franco-proven",
-    name: "Individually radio-tested mods",
-    shortLabel: "Radio-tested mods",
-    badge: "Tested individually",
-    description: "Upstream tested these files individually. That does not verify the combination.",
-    patchIds: [
-      "voltmeter",
-      "modekeys",
-      "ifshift_preserve",
-    ],
-  },
-  {
     id: "rwjblue-suite",
     name: "Bundled simulator mods",
     shortLabel: "Bundled mods",
@@ -973,6 +957,23 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
       "data-wide-default",
     ])],
   },
+]);
+
+// Historical presets retain their original membership for retirement errors
+// without remaining rebuildable in the current distribution.
+export const HISTORICAL_PRESETS = Object.freeze([
+  Object.freeze({
+    id: "franco-proven",
+    name: "Individually radio-tested mods",
+    shortLabel: "Radio-tested mods",
+    badge: "Tested individually",
+    description: "Upstream tested these files individually. That does not verify the combination.",
+    patchIds: Object.freeze([
+      "voltmeter",
+      "modekeys",
+      "ifshift_preserve",
+    ]),
+  }),
 ]);
 
 // Hide a historical pack as a unit. Never change its recipe to make it current.
@@ -1389,7 +1390,7 @@ export function catalogChoiceIds(ids) {
 export function selectionRebuildError(ids) {
   const selected = new Set(ids);
   const retired = retiredBuildMods(selected);
-  if (retired.length) return `No longer available: ${retired.map(mod => mod.shortName).join(", ")}.`;
+  if (retired.length) return retiredSelectionMessage(retired);
   for (const id of selected) {
     if (!Object.hasOwn(PATCH_BY_ID, id)) return `Unknown mod: ${id}.`;
   }
@@ -1428,7 +1429,7 @@ export function parseCatalogSelection(search) {
     if (id === "stock" || id === "none") {
       return { patchIds: new Set(), note: "Selected Stock Only from link.", hasExplicitSelection: true };
     }
-    const preset = DISTRIBUTION_PRESETS.find(p => p.id === id);
+    const preset = DISTRIBUTION_PRESETS.find(p => p.id === id) || HISTORICAL_PRESETS.find(p => p.id === id);
     if (!preset) return invalidSelection(ambiguous);
     const error = selectionRebuildError(preset.patchIds);
     if (error) return invalidSelection(error);
@@ -1437,7 +1438,7 @@ export function parseCatalogSelection(search) {
 
   const requested = mods[0].split(",").map(id => canonicalModId(id.trim()));
   const retired = retiredBuildMods(requested);
-  if (retired.length) return invalidSelection(`No longer available: ${retired.map(mod => mod.shortName).join(", ")}.`);
+  if (retired.length) return invalidSelection(retiredSelectionMessage(retired));
   if (requested.some(id => !Object.hasOwn(PATCH_BY_ID, id))) return invalidSelection(ambiguous);
 
   // Keep the existing last-choice-wins behavior for named links. Only after
@@ -1458,6 +1459,8 @@ export function parseCatalogSelection(search) {
 
 export function catalogSelectionQuery(ids) {
   const selected = new Set(Array.from(ids, canonicalModId));
+  const retired = retiredBuildMods(selected);
+  if (retired.length) throw new Error(retiredSelectionMessage(retired));
   const expanded = expandInternalDependencies(catalogChoiceIds(selected));
   const invalid = [...selected].find(id => !expanded.has(id));
   if (invalid !== undefined) throw new Error(`Cannot share invalid choice: ${invalid}.`);

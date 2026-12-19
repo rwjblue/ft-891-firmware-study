@@ -76,7 +76,6 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasPicker = hasPatch(selectedPatchIds, "mode-select");
   const pickerHelp = "Choose SSB for LSB / AUTO / USB. Turn either knob, then click MULTI or wait. AUTO starts selected. Saves per band and VFO and restores Menu 11-07 to AUTO.";
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
-  const hasIfShift = hasPatch(selectedPatchIds, "ifshift_preserve");
   const hasSmartQuickDial = hasPatch(selectedPatchIds, "smart-quick-dial");
   const hasQuickDial = hasPatch(selectedPatchIds, "quickdial_fine");
   const hasVfoSteps = hasPatch(selectedPatchIds, "vfo-dial-steps");
@@ -209,8 +208,6 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           if (hasPicker) notes.push(pickerHelp);
           if (hasBandFilters) {
             notes.push("Per-Band Filters keeps IF Width, Shift, DNR, Notch, APF & Clarifier intact across band hops.");
-          } else if (hasIfShift) {
-            notes.push("IF-SHIFT Preserve keeps SSB IF Shift & Width intact across band hops.");
           }
           return notes.length > 0 ? notes.join(" ") : "Same as Stock.";
         })(),
@@ -218,7 +215,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           ? "Tap BAND (D) for Band Up · FAST + BAND (S+D) for Band Down · Hold BAND for MODE SELECT"
           : "Tap BAND to choose a band or hold it to choose a mode") +
           (hasPicker ? ", then turn the VFO dial or MULTI." : ", then turn the main dial."),
-        modEnhanced: hasBandUp || hasBandFilters || hasIfShift || hasPicker,
+        modEnhanced: hasBandUp || hasBandFilters || hasPicker,
       };
 
     case "fast": {

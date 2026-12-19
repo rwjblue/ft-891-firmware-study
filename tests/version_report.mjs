@@ -130,7 +130,10 @@ assert.deepEqual(empty.added, []);
 assert.equal(empty.omitted.length, 16);
 assert.ok(empty.omitted.includes("Voltmeter") && !empty.omitted.includes("[F]-Shift Layer"));
 assert.deepEqual(compare("0CF-004040"), { added: ["Manual SWR Plot (retired)"], omitted: empty.omitted });
-assert.deepEqual(compare("0CB-000010"), { added: ["IF-SHIFT Preserve"], omitted: empty.omitted });
+assert.deepEqual(compare("0CB-000010"), { added: ["IF-SHIFT Preserve (retired)"], omitted: empty.omitted });
+assert.deepEqual(compare("0CC-000010"), { added: ["IF-SHIFT Preserve (retired)"], omitted: empty.omitted });
+assert.deepEqual(recipeLinks(parseVersionInput("0CC-000010")), {});
+assert.deepEqual(recipeLinks(manifestReport({ schemaVersion: 1, buildCode: "0CC-000010", mods: [{ id: "ifshift_preserve", version: "3.1" }], customPatchesIncluded: false })), {});
 assert.equal(compareRecommended({ modIds: RECOMMENDED_PATCH_IDS, unknownBits: [27] }), null); // unknown bits block comparison
 assert.equal(compare("?preset=recommended"), null);
 assert.equal(compare("V01-10"), null);

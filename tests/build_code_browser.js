@@ -91,10 +91,10 @@
   };
   try {
     // All 28 v1 bits (0..27) are now assigned; exercise blocked retired-mod recovery, custom upload preservation, and Stock round-trip.
-    await open("?code=0CB-004010"); // IF-SHIFT Preserve plus retired swr-plot (bit 17)
+    await open("?code=0CB-004010"); // retired IF-SHIFT Preserve (bit 5) plus retired swr-plot (bit 17)
     blocked();
     const retired = $("stack-error-banner").innerText;
-    check(retired.includes("Manual SWR Plot (retired)"), "retired mod error");
+    check(retired.includes("IF-SHIFT Preserve (retired)") && retired.includes("Manual SWR Plot (retired)"), "retired mod error");
     $("flash-mode-patched").click();
     blocked();
     check($("stack-error-banner").innerText === retired, "active mode click cleared the query error");
@@ -124,10 +124,10 @@
     recovered();
     check(!$("selection-summary").textContent.includes(customName) && !removeCustom(), "recovery carried a removed upload into the recipe");
 
-    await open("?code=0CB-000210"); // conflicting IF-SHIFT Preserve and Per-Band Filters
+    await open("?code=0CB-00044G"); // conflicting Per-Mode Soft Keys (bit 4) and Hybrid Soft Keys (bit 12 + key-bus bit 7)
     blocked();
     const conflict = $("stack-error-banner").innerText;
-    check(conflict.includes("IF-SHIFT Preserve conflicts with Per-Band Filters"), "conflict error");
+    check(conflict.includes("Per-Mode Soft Keys conflicts with Hybrid Soft Keys"), "conflict error");
     await stageSyntheticMain();
     let conflictRequests = 0;
     frame.contentWindow.fetch = async () => { conflictRequests++; throw new Error("unexpected patch request"); };

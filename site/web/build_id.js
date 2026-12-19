@@ -447,7 +447,13 @@ export function computeWhatsNew({
   for (const item of catalog) {
     if (!isDiscoverable(item) || installedSet.has(item.id)) continue;
     if (historicalChoices ? !historicalChoices.has(item.id) : !buildDate || (item.addedDate && item.addedDate >= buildDate)) {
-      const conflictsWith = (item.conflicts || []).filter((c) => installedSet.has(c));
+      const retiredReplaced = RETIRED_BUILD_MODS
+        .filter((m) => m.replacedBy === item.id && installedSet.has(m.id))
+        .map((m) => m.id);
+      const conflictsWith = [...new Set([
+        ...(item.conflicts || []).filter((c) => installedSet.has(c)),
+        ...retiredReplaced,
+      ])];
       newMods.push({
         ...item,
         conflictsWith,

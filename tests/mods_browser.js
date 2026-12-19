@@ -125,10 +125,17 @@
 
     await load("./mods.html?mod=swr-plot&feature=manual-swr-plot", "#features-grid .feature-card");
     check(!$("#mod-swr-plot, #feature-manual-swr-plot") && !$("#link-modal-sim").search.includes("swr-plot"), "retired details link does not open a feature or mod");
-    await load("./mods.html?mods=swr-plot,swr-sweep", "#catalog-grid input");
-    check(!$("input[data-mod-id]:checked") && !$("#pack-dock-flash").hasAttribute("href") &&
-      !$("#pack-dock-sim").hasAttribute("href") && $("#mods-selection-note").textContent.includes("retired"),
-      "stale selection is not accepted as stock or as a partial recipe");
+    await load("./mods.html?mod=ifshift_preserve", "#features-grid .feature-card");
+    check(!$("#mod-ifshift_preserve") && $("#mod-detail-modal").classList.contains("hidden") &&
+      $("#feature-share-status").textContent.includes("IF-SHIFT Preserve (retired)") &&
+      $("#feature-share-status").textContent.includes("Per-Band Filters"),
+      "retired IF-SHIFT details link explains retirement without opening a modal");
+    for (const staleQuery of ["?mods=swr-plot,swr-sweep", "?mods=ifshift_preserve", "?mods=voltmeter,ifshift_preserve", "?preset=franco-proven", "?code=0CC-000010"]) {
+      await load(`./mods.html${staleQuery}`, "#catalog-grid input");
+      check(!$("input[data-mod-id]:checked") && !$("#pack-dock-flash").hasAttribute("href") &&
+        !$("#pack-dock-sim").hasAttribute("href") && $("#mods-selection-note").textContent.includes("retired"),
+        `stale selection is not accepted as stock or as a partial recipe: ${staleQuery}`);
+    }
     $("#btn-mods-recommended").click();
 
     // 3. Operator's Manual view toggle + First 5 Minutes card + URL sync + Print cover metadata
