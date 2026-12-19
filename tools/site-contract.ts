@@ -324,7 +324,7 @@ function checkControls(page: string, body: SiteElement, ref: string) {
     assert(action?.tag === "button" && "disabled" in action.attrs, "disabled Flash action");
     assert(elements(body, "footer").some(footer => text(footer).includes(
       "Flashing firmware carries risk; keep verified radio backups and unmodified stock firmware on hand.")), "Flash risk notice");
-    for (const name of ["chk-dry-run", "chk-skip-cat", "chk-confirm-erase"]) {
+    for (const name of ["chk-dry-run", "chk-skip-cat", "chk-confirm-dsp-version", "chk-confirm-erase"]) {
       const box = byId.get(name);
       assert(box?.tag === "input" && box.attrs.type === "checkbox"
         && ("checked" in box.attrs) === (name === "chk-dry-run")

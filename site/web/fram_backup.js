@@ -215,22 +215,12 @@ export async function verifyCatConnection(transport, baud) {
   }
 }
 
-/**
- * Query read-only radio identity & board versions over an already-open normal
- * CAT transport (`ID;`, `VERAH065H;`, `VS;`). Never mutates radio state.
- */
-export async function queryRadioVersionsOverCat(transport, { timeoutMs = 600 } = {}) {
+async function queryRemainingVersionsOverCat(transport, idReply, { timeoutMs = 600 } = {}) {
   const enc = new TextEncoder();
-  let idReply = "";
   let verReply = "";
   let ver = null;
   let vsReply = "";
   if (typeof transport?.readAsciiReply === "function") {
-    try {
-      idReply = await readCatId(transport, timeoutMs);
-    } catch {
-      /* non-fatal */
-    }
     try {
       transport.clearInput?.();
       await transport.send(enc.encode("VERAH065H;"));
@@ -260,6 +250,41 @@ export async function queryRadioVersionsOverCat(transport, { timeoutMs = 600 } =
     radioIdentity,
     inspectedAt: Date.now(),
   };
+}
+
+/**
+ * Verify normal-mode FT-891 CAT (`ID0650;`) and, once confirmed, read board
+ * versions (`VERAH065H;`, `VS;`) on the same read-only connection so downgrade
+ * protection is active immediately after Step 2 Connect & Verify.
+ */
+export async function verifyCatAndInspect(transport, baud, { timeoutMs = 600 } = {}) {
+  await transport.open(baud);
+  try {
+    const idReply = await readCatId(transport, 1200);
+    if (idReply !== "ID0650;") {
+      return { verified: false, radioVersions: null };
+    }
+    const radioVersions = await queryRemainingVersionsOverCat(transport, idReply, { timeoutMs });
+    return { verified: true, radioVersions };
+  } finally {
+    await transport.close();
+  }
+}
+
+/**
+ * Query read-only radio identity & board versions over an already-open normal
+ * CAT transport (`ID;`, `VERAH065H;`, `VS;`). Never mutates radio state.
+ */
+export async function queryRadioVersionsOverCat(transport, { timeoutMs = 600 } = {}) {
+  let idReply = "";
+  if (typeof transport?.readAsciiReply === "function") {
+    try {
+      idReply = await readCatId(transport, timeoutMs);
+    } catch {
+      /* non-fatal */
+    }
+  }
+  return queryRemainingVersionsOverCat(transport, idReply, { timeoutMs });
 }
 
 /**

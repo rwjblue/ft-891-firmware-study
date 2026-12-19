@@ -53,11 +53,24 @@ each have their own built-in loader. What differs is how the PC reaches it.
   [separate bridge in MAIN](main-dsp-protocol.md#cw-keyer-break-in-and-sidetone-datamapmain-01-10cw-keyertsv) at `0x0204ea`.
   The Renesas loader evidence doesn’t establish recovery of an erased DSP.
 
+### Do not downgrade factory DSP V02-06
+
+Late-production FT-891 radios shipped from the factory with **DSP `V02-06`**, which is newer than Yaesu’s latest public December 2022 download (`AH065_V0205.dat`, DSP `V02-05`).
+
+- **Never flash DSP `V02-05` onto a factory `V02-06+` radio** — neither via this Web Flasher nor via Yaesu’s December 2022 updater.
+- **What happens if downgraded:** The radio boots to the operating screen with front-panel buttons, VFO dial, S-meter, and RX/TX locked (waiting on the DSP startup handshake). Re-flashing Yaesu’s December 2022 package reproduces the exact same locked state because it also writes DSP `V02-05`.
+- **Recovery:** `DSP WRITE MODE` (`F + C + PWR/LOCK`) remains reachable, so recovery requires obtaining **DSP `V02-06`** directly from Yaesu Technical Support.
+- **What stays safe:** Standard **MAIN + PANEL** mods never touch DSP. The Web Flasher reads board versions during Step 2 **Connect & Verify** and hard-blocks any board (`MAIN`, `PANEL`, or `DSP`) where the radio reports a newer version than the loaded image.
+
 ### What the Web Flasher checks
 
 The Web Flasher starts in **Dry Run**. For a write, use **Connect & Verify**
-in normal mode before setup. Keep the same tab, USB connection and CAT
-rate. If the page reloaded in programming mode, [skipping CAT for one
+in normal mode before setup so the installer checks both the port and installed
+board versions (`VERAH065H;`). Any board where the radio reports a newer version
+than the loaded image (`MAIN`, `PANEL`, or `DSP`) is hard-blocked from live
+flashing. Uninspected DSP writes require an explicit confirmation that Menu
+`18-02 DSP VERSION` was `V02-05` or older. Keep the same tab, USB connection
+and CAT rate. If the page reloaded in programming mode, [skipping CAT for one
 attempt](bench-playbook.md#what-survives-a-web-flasher-reload) does not
 verify the port or resume an interrupted write. Check the physical radio,
 board and image digest before confirming each attempt.
