@@ -267,18 +267,21 @@ static void obs_mem(struct h8sx_cpu *c,
     }
     ev.seq = 0u;
     ev.insn = c->insns;
+    ev.fg_insn = c->fg_insns;
     ev.pc = c->exec_pc;
     ev.addr = addr;
     ev.value = value;
-    for (i = 0u; i < 8u; ++i) {
+    for (i = 0u; i < 7u; ++i) {
         ev.er[i] = 0u;
     }
+    ev.er[7] = c->er[7];
     ev.board = obs->board;
     ev.kind = kind;
     ev.width = width;
     ev.ccr = 0u;
     ev.exr = 0u;
     ev.flags = c->in_delay_slot ? H8SX_OBS_FLAG_DELAY_SLOT : 0u;
+    ev.irq_depth = c->irq_depth;
     ev.aux = 0u;
     obs_emit(obs, &ev);
 }
@@ -336,6 +339,7 @@ static void obs_edge(struct h8sx_cpu *c,
     }
     ev.seq = 0u;
     ev.insn = c->insns;
+    ev.fg_insn = c->fg_insns;
     ev.pc = from_pc;
     ev.addr = to_pc;
     ev.value = value;
@@ -349,6 +353,7 @@ static void obs_edge(struct h8sx_cpu *c,
     ev.exr = c->exr;
     ev.flags = (uint8_t)(H8SX_OBS_FLAG_HAS_REGS
                          | (c->in_delay_slot ? H8SX_OBS_FLAG_DELAY_SLOT : 0u));
+    ev.irq_depth = c->irq_depth;
     ev.aux = aux;
     obs_emit(obs, &ev);
 }
@@ -1962,6 +1967,13 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
 
     c->insns++;
     c->cycles += 2u;
+#if !defined(__wasm__)
+    if (c->irq_depth == 0u) {
+        c->fg_insns++;
+    } else {
+        c->irq_insns++;
+    }
+#endif
 
     switch (b0) {
     case 0x00: /* NOP */
@@ -2546,6 +2558,9 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
         if (b1 == 0x70u) {
             exec_rte(c);
 #if !defined(__wasm__)
+            if (c->irq_depth > 0u) {
+                c->irq_depth--;
+            }
             obs_edge(c, H8SX_OBS_EDGE_RTE, insn_pc, c->pc, 0u, 0u, 0);
 #endif
             return H8SX_OK;
@@ -2557,6 +2572,9 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
             }
             exec_rte(c);
 #if !defined(__wasm__)
+            if (c->irq_depth > 0u) {
+                c->irq_depth--;
+            }
             obs_edge(c, H8SX_OBS_EDGE_RTE, insn_pc, c->pc, 0u, 0u, 0);
 #endif
             return H8SX_OK;
@@ -2581,6 +2599,7 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
         c->ccr |= H8SX_CCR_I;
         c->pc = vec_read32(c, (c->vbr + (8u + (uint32_t)c->last_trapa) * 4u) & ADDR_MASK) & ADDR_MASK;
 #if !defined(__wasm__)
+        c->irq_depth++;
         obs_edge(c, H8SX_OBS_EDGE_TRAP, insn_pc, c->pc, ret_pc, c->last_trapa, 0);
 #endif
         return H8SX_OK;
@@ -3189,6 +3208,9 @@ void h8sx_init(struct h8sx_cpu *c, struct h8sx_bus bus)
 #if !defined(__wasm__)
     c->exec_pc = 0u;
     c->in_delay_slot = 0u;
+    c->irq_depth = 0u;
+    c->fg_insns = 0u;
+    c->irq_insns = 0u;
     c->observer = NULL;
 #endif
 }
@@ -3211,6 +3233,7 @@ void h8sx_reset(struct h8sx_cpu *c)
 #if !defined(__wasm__)
     c->exec_pc = 0u;
     c->in_delay_slot = 0u;
+    c->irq_depth = 0u;
 #endif
     c->pc = vec_read32(c, 0u) & ADDR_MASK;
 }
@@ -3277,6 +3300,7 @@ int h8sx_irq(struct h8sx_cpu *c, uint8_t vector_num, uint8_t priority)
         c->status = H8SX_OK;
         c->cycles += 12u;
 #if !defined(__wasm__)
+        c->irq_depth++;
         obs_edge(c, H8SX_OBS_EDGE_IRQ, pre_pc, c->pc, (uint32_t)vector_num, (uint16_t)priority, 0);
 #endif
     }

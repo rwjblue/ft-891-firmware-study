@@ -86,19 +86,21 @@ struct h8sx_obs_rule {
 };
 
 struct h8sx_obs_event {
-    uint64_t seq;    /* 0-based monotonic sequence across matched events */
-    uint64_t insn;   /* executed instruction count at event */
-    uint32_t pc;     /* instruction-start PC (24-bit) */
-    uint32_t addr;   /* memory address OR control target PC */
-    uint32_t value;  /* memory value OR aux (ret_pc / delay_pc / vector) */
-    uint32_t er[8];  /* ER0..ER7 snapshot at control boundaries */
-    uint8_t board;   /* enum h8sx_obs_board */
-    uint8_t kind;    /* enum h8sx_obs_event_kind */
-    uint8_t width;   /* 1, 2, or 4 for memory accesses; 0 for control edges */
-    uint8_t ccr;     /* CCR at control boundary */
-    uint8_t exr;     /* EXR at control boundary */
-    uint8_t flags;   /* H8SX_OBS_FLAG_* bitmask */
-    uint16_t aux;    /* auxiliary detail (trap vector, irq priority, syscall fd) */
+    uint64_t seq;      /* 0-based monotonic sequence across matched events */
+    uint64_t insn;     /* total executed instruction count at event */
+    uint64_t fg_insn;  /* foreground-only instruction count (paused during IRQ/trap) */
+    uint32_t pc;       /* instruction-start PC (24-bit) */
+    uint32_t addr;     /* memory address OR control target PC */
+    uint32_t value;    /* memory value OR aux (ret_pc / delay_pc / vector) */
+    uint32_t er[8];    /* ER0..ER7 snapshot at control boundaries */
+    uint8_t board;     /* enum h8sx_obs_board */
+    uint8_t kind;      /* enum h8sx_obs_event_kind */
+    uint8_t width;     /* 1, 2, or 4 for memory accesses; 0 for control edges */
+    uint8_t ccr;       /* CCR at control boundary */
+    uint8_t exr;       /* EXR at control boundary */
+    uint8_t flags;     /* H8SX_OBS_FLAG_* bitmask */
+    uint16_t irq_depth;/* active IRQ/trap nesting depth (0 = foreground) */
+    uint16_t aux;      /* auxiliary detail (trap vector, irq priority, syscall fd) */
 };
 
 struct h8sx_observer {
@@ -162,6 +164,9 @@ struct h8sx_cpu {
 #if !defined(__wasm__)
     uint32_t exec_pc;     /* Instruction-start PC of currently executing insn */
     uint8_t in_delay_slot;/* Non-zero while executing BRA/S delay-slot insn */
+    uint16_t irq_depth;   /* Active IRQ/trap nesting depth (0 = foreground) */
+    uint64_t fg_insns;    /* Executed foreground instructions (irq_depth == 0) */
+    uint64_t irq_insns;   /* Executed IRQ/trap instructions (irq_depth > 0) */
     struct h8sx_observer *observer; /* Opt-in per-instance execution observer */
 #endif
 };

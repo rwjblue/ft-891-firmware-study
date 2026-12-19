@@ -1110,6 +1110,12 @@ static void main_write8(void *ctx, uint32_t addr, uint8_t val)
             m->cpu.intm = (uint8_t)((val >> 4) & 0x03u);
             break;
         case IO_PFDR:
+#if !defined(__wasm__)
+            b->fram.obs_pc = m->cpu.exec_pc;
+            b->fram.obs_insn = m->cpu.insns;
+            b->fram.obs_fg_insn = m->cpu.fg_insns;
+            b->fram.obs_irq_depth = m->cpu.irq_depth;
+#endif
             (void)ft891_fram_update_pins(
                 &b->fram,
                 (uint8_t)((val & FT891_FRAM_PIN_CS) != 0u),

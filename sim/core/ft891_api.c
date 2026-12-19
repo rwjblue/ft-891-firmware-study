@@ -12,7 +12,95 @@
 
 struct ft891_sim {
     struct ft891_board board;
+    uint8_t has_executed;
+    uint8_t obs_enabled;
+    uint8_t obs_fram_enabled;
+    uint8_t obs_overflow;
+    uint32_t obs_epoch;
+    struct h8sx_obs_rule main_rules[FT891_SIM_OBS_MAX_RULES];
+    size_t main_rule_count;
+    struct h8sx_obs_rule panel_rules[FT891_SIM_OBS_MAX_RULES];
+    size_t panel_rule_count;
+    struct h8sx_observer main_obs;
+    struct h8sx_observer panel_obs;
+    struct ft891_fram_observer fram_obs;
+    struct ft891_sim_obs_event *obs_events;
+    size_t obs_capacity;
+    size_t obs_count;
+    uint64_t obs_emitted;
+    uint64_t obs_total_matched;
+    uint64_t obs_dropped;
 };
+
+static void sim_obs_append(struct ft891_sim *sim, struct ft891_sim_obs_event *ev)
+{
+    ev->seq = sim->obs_total_matched;
+    ev->sim_ms = sim->board.sim_ms;
+    ev->epoch = sim->obs_epoch;
+    sim->obs_total_matched++;
+    if (sim->obs_events == NULL || sim->obs_count >= sim->obs_capacity) {
+        sim->obs_dropped++;
+        sim->obs_overflow = 1u;
+        return;
+    }
+    sim->obs_events[sim->obs_count++] = *ev;
+    sim->obs_emitted++;
+}
+
+static void sim_on_cpu_event(void *ctx, const struct h8sx_obs_event *src, size_t count)
+{
+    struct ft891_sim *sim = (struct ft891_sim *)ctx;
+    size_t i;
+    if (sim == NULL || !sim->obs_enabled) {
+        return;
+    }
+    for (i = 0u; i < count; ++i) {
+        struct ft891_sim_obs_event ev;
+        unsigned r;
+        memset(&ev, 0, sizeof(ev));
+        ev.insn = src[i].insn;
+        ev.fg_insn = src[i].fg_insn;
+        ev.pc = src[i].pc;
+        ev.addr = src[i].addr;
+        ev.value = src[i].value;
+        for (r = 0u; r < 8u; ++r) {
+            ev.er[r] = src[i].er[r];
+        }
+        ev.irq_depth = src[i].irq_depth;
+        ev.aux = src[i].aux;
+        ev.board = src[i].board;
+        ev.kind = src[i].kind;
+        ev.width = src[i].width;
+        ev.ccr = src[i].ccr;
+        ev.exr = src[i].exr;
+        ev.flags = src[i].flags;
+        sim_obs_append(sim, &ev);
+    }
+}
+
+static void sim_on_fram_event(void *ctx, const struct ft891_fram_event *src)
+{
+    struct ft891_sim *sim = (struct ft891_sim *)ctx;
+    struct ft891_sim_obs_event ev;
+    if (sim == NULL || !sim->obs_enabled || !sim->obs_fram_enabled) {
+        return;
+    }
+    memset(&ev, 0, sizeof(ev));
+    ev.insn = src->insn;
+    ev.fg_insn = src->fg_insn;
+    ev.pc = src->pc;
+    ev.addr = (uint32_t)src->fram_addr;
+    ev.value = (uint32_t)src->value;
+    ev.old_value = (uint32_t)src->old_value;
+    ev.initiator_pc = src->initiator_pc;
+    ev.tx_id = src->tx_id;
+    ev.irq_depth = src->irq_depth;
+    ev.board = FT891_SIM_OBS_BOARD_FRAM;
+    ev.kind = (uint8_t)(100u + src->kind);
+    ev.width = 1u;
+    ev.flags = src->flags;
+    sim_obs_append(sim, &ev);
+}
 
 struct ft891_sim *ft891_sim_create(void)
 {
@@ -25,7 +113,10 @@ struct ft891_sim *ft891_sim_create(void)
 
 void ft891_sim_destroy(struct ft891_sim *sim)
 {
-    free(sim);
+    if (sim != NULL) {
+        ft891_sim_observer_disable(sim);
+        free(sim);
+    }
 }
 
 void ft891_sim_load_main(struct ft891_sim *sim, const uint8_t *buf, size_t len)
@@ -50,14 +141,34 @@ void ft891_sim_reset(struct ft891_sim *sim)
         return;
     }
     ft891_board_reset(&sim->board);
+    sim->has_executed = 0u;
+    if (sim->obs_enabled) {
+        sim->obs_epoch++;
+        h8sx_set_observer(&sim->board.main_mcu.cpu,
+                          sim->main_rule_count > 0u ? &sim->main_obs : NULL);
+        h8sx_set_observer(&sim->board.panel_mcu.cpu,
+                          sim->panel_rule_count > 0u ? &sim->panel_obs : NULL);
+        sim->board.fram.observer = sim->obs_fram_enabled ? &sim->fram_obs : NULL;
+    }
 }
 
 int ft891_sim_step_ms(struct ft891_sim *sim, uint32_t ms)
 {
+    int rc;
     if (sim == NULL) {
-        return -1;
+        return FT891_SIM_STEP_FAULT;
     }
-    return ft891_board_step_ms(&sim->board, ms);
+    if (ms > 0u) {
+        sim->has_executed = 1u;
+    }
+    rc = ft891_board_step_ms(&sim->board, ms);
+    if (rc != 0) {
+        return FT891_SIM_STEP_FAULT;
+    }
+    if (sim->obs_enabled && sim->obs_overflow) {
+        return FT891_SIM_STEP_OBS_ERROR;
+    }
+    return FT891_SIM_STEP_OK;
 }
 
 void ft891_sim_set_key(struct ft891_sim *sim, uint32_t key_id, int pressed)
@@ -451,17 +562,28 @@ size_t ft891_sim_snapshot(const struct ft891_sim *sim, uint8_t *out, size_t len)
 {
     size_t main_bus_off;
     size_t panel_bus_off;
+    size_t main_obs_off;
+    size_t panel_obs_off;
+    size_t fram_obs_off;
     if (sim == NULL || out == NULL || len < sizeof(sim->board)) {
         return 0u;
     }
     memcpy(out, &sim->board, sizeof(sim->board));
-    /* Scrub host-specific bus pointers in the serialized snapshot. */
+    /* Scrub all host-specific pointers in the serialized snapshot. */
     main_bus_off = offsetof(struct ft891_board, main_mcu) + offsetof(struct ft891_mcu, cpu) +
                    offsetof(struct h8sx_cpu, bus);
     panel_bus_off = offsetof(struct ft891_board, panel_mcu) + offsetof(struct ft891_mcu, cpu) +
                     offsetof(struct h8sx_cpu, bus);
+    main_obs_off = offsetof(struct ft891_board, main_mcu) + offsetof(struct ft891_mcu, cpu) +
+                   offsetof(struct h8sx_cpu, observer);
+    panel_obs_off = offsetof(struct ft891_board, panel_mcu) + offsetof(struct ft891_mcu, cpu) +
+                    offsetof(struct h8sx_cpu, observer);
+    fram_obs_off = offsetof(struct ft891_board, fram) + offsetof(struct ft891_fram, observer);
     memset(out + main_bus_off, 0, sizeof(struct h8sx_bus));
     memset(out + panel_bus_off, 0, sizeof(struct h8sx_bus));
+    memset(out + main_obs_off, 0, sizeof(struct h8sx_observer *));
+    memset(out + panel_obs_off, 0, sizeof(struct h8sx_observer *));
+    memset(out + fram_obs_off, 0, sizeof(struct ft891_fram_observer *));
     return sizeof(sim->board);
 }
 
@@ -470,7 +592,193 @@ int ft891_sim_restore(struct ft891_sim *sim, const uint8_t *buf, size_t len)
     if (sim == NULL || buf == NULL || len != sizeof(sim->board)) {
         return -1;
     }
+    if (sim->obs_enabled) {
+        /* Reject observed restore until epoch, image, and observer state can be restored consistently. */
+        return FT891_SIM_STEP_OBS_ERROR;
+    }
     memcpy(&sim->board, buf, sizeof(sim->board));
+    sim->board.main_mcu.cpu.observer = NULL;
+    sim->board.panel_mcu.cpu.observer = NULL;
+    sim->board.fram.observer = NULL;
     ft891_board_rewire_bus(&sim->board);
+    sim->has_executed = 1u;
     return 0;
+}
+
+int ft891_sim_observer_enable(struct ft891_sim *sim,
+                              const struct ft891_sim_obs_rule *rules,
+                              size_t rule_count,
+                              size_t max_events,
+                              int observe_fram)
+{
+    size_t i;
+    size_t m_cnt = 0u;
+    size_t p_cnt = 0u;
+    struct ft891_sim_obs_event *buf = NULL;
+
+    if (sim == NULL) {
+        return -1;
+    }
+    /* Observed sessions must start from cold boot before any execution or snapshot restore. */
+    if (sim->has_executed) {
+        return -1;
+    }
+    if (rule_count > FT891_SIM_OBS_MAX_RULES || max_events > FT891_SIM_OBS_HARD_MAX_EVENTS) {
+        return -1;
+    }
+    if (rule_count > 0u && rules == NULL) {
+        return -1;
+    }
+
+    for (i = 0u; i < rule_count; ++i) {
+        const struct ft891_sim_obs_rule *r = &rules[i];
+        uint32_t valid_flags = H8SX_OBS_WATCH_READ | H8SX_OBS_WATCH_WRITE | H8SX_OBS_WATCH_EXC
+                               | H8SX_OBS_WATCH_VECTOR | H8SX_OBS_WATCH_DEST | H8SX_OBS_WATCH_ORIGIN
+                               | H8SX_OBS_WATCH_CONTROL | H8SX_OBS_WATCH_CONTROL_ALL;
+        uint32_t mem_kinds = H8SX_OBS_WATCH_READ | H8SX_OBS_WATCH_WRITE
+                             | H8SX_OBS_WATCH_EXC | H8SX_OBS_WATCH_VECTOR;
+        uint32_t mem_dirs = H8SX_OBS_WATCH_DEST | H8SX_OBS_WATCH_ORIGIN;
+        int needs_range = (r->flags != H8SX_OBS_WATCH_CONTROL_ALL);
+        if (r->board != FT891_SIM_OBS_BOARD_MAIN && r->board != FT891_SIM_OBS_BOARD_PANEL) {
+            return -1;
+        }
+        if (r->flags == 0u || (r->flags & ~valid_flags) != 0u) {
+            return -1;
+        }
+        if (((r->flags & mem_kinds) != 0u) != ((r->flags & mem_dirs) != 0u)) {
+            return -1;
+        }
+        if (needs_range && (r->lo >= r->hi || r->hi > 0x01000000u)) {
+            return -1;
+        }
+        if (r->board == FT891_SIM_OBS_BOARD_MAIN) {
+            m_cnt++;
+        } else {
+            p_cnt++;
+        }
+    }
+
+    if (max_events > 0u) {
+        buf = (struct ft891_sim_obs_event *)calloc(max_events, sizeof(*buf));
+        if (buf == NULL) {
+            return -1;
+        }
+    }
+
+    ft891_sim_observer_disable(sim);
+    sim->main_rule_count = 0u;
+    sim->panel_rule_count = 0u;
+    for (i = 0u; i < rule_count; ++i) {
+        struct h8sx_obs_rule hr;
+        hr.lo = rules[i].lo;
+        hr.hi = rules[i].hi;
+        hr.flags = rules[i].flags;
+        if (rules[i].board == FT891_SIM_OBS_BOARD_MAIN) {
+            sim->main_rules[sim->main_rule_count++] = hr;
+        } else {
+            sim->panel_rules[sim->panel_rule_count++] = hr;
+        }
+    }
+    (void)m_cnt;
+    (void)p_cnt;
+
+    sim->obs_events = buf;
+    sim->obs_capacity = max_events;
+    sim->obs_count = 0u;
+    sim->obs_emitted = 0u;
+    sim->obs_total_matched = 0u;
+    sim->obs_dropped = 0u;
+    sim->obs_overflow = 0u;
+    sim->obs_epoch = 1u;
+    sim->obs_enabled = 1u;
+    sim->obs_fram_enabled = observe_fram ? 1u : 0u;
+
+    h8sx_obs_init(&sim->main_obs,
+                  H8SX_OBS_BOARD_MAIN,
+                  sim->main_rules,
+                  sim->main_rule_count,
+                  NULL,
+                  0u,
+                  ~(uint64_t)0u);
+    sim->main_obs.on_flush = sim_on_cpu_event;
+    sim->main_obs.on_flush_ctx = sim;
+    h8sx_set_observer(&sim->board.main_mcu.cpu,
+                      sim->main_rule_count > 0u ? &sim->main_obs : NULL);
+
+    h8sx_obs_init(&sim->panel_obs,
+                  H8SX_OBS_BOARD_PANEL,
+                  sim->panel_rules,
+                  sim->panel_rule_count,
+                  NULL,
+                  0u,
+                  ~(uint64_t)0u);
+    sim->panel_obs.on_flush = sim_on_cpu_event;
+    sim->panel_obs.on_flush_ctx = sim;
+    h8sx_set_observer(&sim->board.panel_mcu.cpu,
+                      sim->panel_rule_count > 0u ? &sim->panel_obs : NULL);
+
+    sim->fram_obs.on_event = sim_on_fram_event;
+    sim->fram_obs.ctx = sim;
+    sim->board.fram.observer = sim->obs_fram_enabled ? &sim->fram_obs : NULL;
+    return 0;
+}
+
+void ft891_sim_observer_disable(struct ft891_sim *sim)
+{
+    if (sim == NULL) {
+        return;
+    }
+    h8sx_set_observer(&sim->board.main_mcu.cpu, NULL);
+    h8sx_set_observer(&sim->board.panel_mcu.cpu, NULL);
+    sim->board.fram.observer = NULL;
+    free(sim->obs_events);
+    sim->obs_events = NULL;
+    sim->obs_capacity = 0u;
+    sim->obs_count = 0u;
+    sim->obs_enabled = 0u;
+    sim->obs_fram_enabled = 0u;
+    sim->obs_overflow = 0u;
+    sim->main_rule_count = 0u;
+    sim->panel_rule_count = 0u;
+}
+
+void ft891_sim_observer_status(const struct ft891_sim *sim,
+                               struct ft891_sim_obs_status *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    out->version = FT891_SIM_OBS_ABI_VERSION;
+    if (sim == NULL) {
+        return;
+    }
+    out->epoch = sim->obs_epoch;
+    out->capacity = (uint64_t)sim->obs_capacity;
+    out->buffered = (uint64_t)sim->obs_count;
+    out->emitted = sim->obs_emitted;
+    out->total_matched = sim->obs_total_matched;
+    out->dropped = sim->obs_dropped;
+    out->enabled = sim->obs_enabled;
+    out->overflow = sim->obs_overflow;
+    out->fram_enabled = sim->obs_fram_enabled;
+}
+
+size_t ft891_sim_observer_drain(struct ft891_sim *sim,
+                                struct ft891_sim_obs_event *out,
+                                size_t max_entries)
+{
+    size_t n;
+    if (sim == NULL || out == NULL || max_entries == 0u || sim->obs_count == 0u) {
+        return 0u;
+    }
+    n = sim->obs_count < max_entries ? sim->obs_count : max_entries;
+    memcpy(out, sim->obs_events, n * sizeof(*out));
+    if (n < sim->obs_count) {
+        memmove(sim->obs_events,
+                sim->obs_events + n,
+                (sim->obs_count - n) * sizeof(*out));
+    }
+    sim->obs_count -= n;
+    return n;
 }

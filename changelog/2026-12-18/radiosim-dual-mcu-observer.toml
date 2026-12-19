@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Add opt-in native dual-MCU (MAIN and PANEL) and decoded SPI FRAM execution observation across `ft891_board_step_ms`, direct IRQ service steps, `sim/core/fram.{c,h}`, `sim/core/ft891_api.{c,h}`, and `ft891study/radiosim.py` (excluded from WASM builds), with cold-boot enforcement, snapshot host-pointer scrubbing, observed-restore rejection, distinct `SimObserverError` overflow reporting, a policy-free `ft891study/simobserver.py` execution/IRQ/FRAM tracker, and synthetic offline C and Python tests (`tests/test_radiosim_observer.py`)."

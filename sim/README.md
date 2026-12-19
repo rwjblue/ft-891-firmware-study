@@ -194,6 +194,15 @@ Newline-delimited JSON (NDJSON) with three record types (all addresses, register
 
 Consumers should treat missing headers/summaries, unsupported `version`, `completed: false`, or `overflow: true` (`dropped > 0`) as failure.
 
+### Native dual-MCU & FRAM observation (`ft891_api` / `RadioSim`)
+
+The same per-instance `h8sx_observer` core is exposed natively on `struct ft891_sim` (`ft891_sim_observer_enable`, `ft891_sim_observer_drain`, `ft891_sim_observer_status`, `ft891_sim_observer_disable`) and `ft891study.radiosim.RadioSim` (`enable_observer`, `drain_observer_events`, `observer_status`, `disable_observer`), still compiled out of `ft891sim.wasm`.
+
+- **Coverage:** Observes both MAIN and PANEL across `ft891_board_step_ms` and direct IRQ service steps (`service_pending_timers` and `sci_try_irq`), plus optional decoded SPI Mode 3 FRAM transactions (`observe_fram=True`) at `sim/core/fram.c` (blocked attempts, committed bytes, initiator PC, and partial/ambiguous incomplete transactions). All filtering and buffering stay in C with no per-instruction Python callback.
+- **Error separation:** `ft891_sim_step_ms` returns `0` on success, `-1` on CPU fault (`SimFaultError`), and `-2` on observer overflow/incomplete coverage (`SimObserverError`).
+- **Cold-boot & snapshot safety:** Observation must attach from cold boot before any `step_ms` or `restore`. `ft891_sim_snapshot` scrubs all host bus and observer pointers so cached snapshots remain portable; `ft891_sim_restore` rejects restores into an active observed session (`-2` / `SimObserverError`).
+- **Generic execution tracker:** `ft891study/simobserver.py` (`BoardExecutionTracker`) tracks per-board dynamic invocations, permitted tail transfers, non-inherited callee permissions, foreground right suspension/restoration across IRQs/traps (`fg_insn` excludes IRQ work while stack headroom includes it), ISR guards for foreground-only services, and FRAM transaction completeness without embedding patch-specific policy.
+
 The board budgets 16 × 691 instructions/ms per CPU (roughly two clocks per instruction at 22.1184 MHz, **not** cycle accurate). WDT time advances independently within each slice, accounting for reloads using [TCSR.CKS](https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=584) and TCNT. With 0x26 and TCNT zero, 256 × 32768 clocks take 379.26 ms: the simulator stops with `H8SX_FAULT_WDT` at tick 380 instead of executing WOVI recovery. A positive timeout overrides that deadline; zero restores hardware timing.
 
 For low-power and foldback tests inject a forward ADC sample below 10 with `set_meters`. ATAS and FC-50 now use that sample even at zero. This is a test input, not a calibrated watts-to-ADC or ALC model. FRAM models MAIN's three-phase unlock/write/relock sequence: /WP must be high for writes, BP applies per byte and ending WRITE consumes WEL, not ending the combined WREN/unlock phase.
