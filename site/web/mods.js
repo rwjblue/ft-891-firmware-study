@@ -22,12 +22,12 @@ import {
   resolveFeatureId,
   retiredBuildMods,
   searchFeatures,
-  simulatorSelection,
   visibleConflicts,
   catalogSelectionQuery,
   parseCatalogSelection,
   togglePatchSelection,
 } from "./catalog.js";
+import { createNavRecipeUpdater, selectionLinks, setRecipeHref } from "./selection_links.js";
 import { appendSupersession } from "./supersession.js";
 import {
   MOD_GUIDES,
@@ -351,15 +351,7 @@ function initModsPage() {
     lastFocusTarget: null,
   };
 
-  const navRecipes = [...document.querySelectorAll(".site-nav a, .site-footer a")]
-    .filter(link => /\/(flash|simulator)\.html$/.test(link.pathname))
-    .map(link => [link, link.pathname.endsWith("/flash.html")]);
-  const setRecipeHref = (link, href) => {
-    if (href) link.setAttribute("href", href);
-    else link.removeAttribute("href");
-    if (href) link.removeAttribute("aria-disabled");
-    else link.setAttribute("aria-disabled", "true");
-  };
+  const updateNavRecipes = createNavRecipeUpdater(document, ["./flash.html", "./simulator.html"]);
 
   let changelogPromise = null;
   let buildChangesSeq = 0;
@@ -462,18 +454,21 @@ function initModsPage() {
   }
 
   function updateSelectionLinksAndDock() {
-    const ordered = canonicalOrderPatchIds(state.selectedIds, explorer);
     const blocked = Boolean(state.selectionError);
     const hasCustom = Boolean(state.fromCode?.custom);
-    const isRec = !blocked && !hasCustom && isRecommendedSelection(ordered);
     const usingCode = hasCustom || state.fromCode?.version === 2;
-    const query = blocked ? "" : usingCode ? new URLSearchParams({ code: currentCodeString() }) : catalogSelectionQuery(ordered);
-    const flashHref = blocked ? "" : isRec && !usingCode ? "./flash.html" : `./flash.html?${query}`;
-    const simIds = simulatorSelection(ordered);
-    const omitted = simIds.size < ordered.length;
-    const partial = omitted || hasCustom;
-    const simHref = blocked || (partial && !simIds.size)
-      ? "" : isRec && !usingCode ? "./simulator.html" : `./simulator.html?${catalogSelectionQuery(simIds)}`;
+    const links = selectionLinks(state.selectedIds, {
+      blocked,
+      hasCustom,
+      code: usingCode ? currentCodeString() : "",
+      cleanRecommended: true,
+    });
+    const ordered = links.complete;
+    const isRec = links.isRecommended;
+    const flashHref = links.flash.href;
+    const simHref = links.simulator.href;
+    const omitted = links.omitted.length > 0;
+    const hasSimulatable = links.simulatable.length > 0;
     const notices = $("mods-supersessions");
     notices.replaceChildren();
     for (const id of ordered) appendSupersession(notices, PATCH_BY_ID[id], blocked || hasCustom ? null : ordered, openModModal);
@@ -481,9 +476,7 @@ function initModsPage() {
     const label = `${count} ${count === 1 ? "feature" : "features"}`;
     // Navigation carries the complete recipe. Only the labeled action opts
     // in to simulating less than the complete selection.
-    for (const [link, isFlash] of navRecipes) {
-      setRecipeHref(link, isFlash ? flashHref : partial && !blocked ? `./simulator.html?${query}` : simHref);
-    }
+    updateNavRecipes(links.nav);
     const featInstall = $("features-cta-install");
     const featSim = $("features-cta-sim");
     const flash = $("pack-dock-flash");
@@ -494,9 +487,9 @@ function initModsPage() {
     flash.textContent = isRec ? "Install Recommended →" : blocked ? "Install unavailable" :
       hasCustom ? "Review custom build →" : count ? `Install Custom (${count}) →` : "Restore Stock Firmware →";
     const simLabel = blocked ? "Simulator selection unavailable" : hasCustom
-      ? simIds.size ? "Simulate supported catalog mods only" : "No simulatable catalog mods"
+      ? hasSimulatable ? "Simulate supported catalog mods only" : "No simulatable catalog mods"
       : omitted
-      ? simIds.size ? "Try without Panadapter" : "Panadapter unavailable in simulator"
+      ? hasSimulatable ? "Try without Panadapter" : "Panadapter unavailable in simulator"
       : count ? "Try in Simulator" : "Try Stock in Simulator";
     for (const link of [featSim, sim]) {
       setRecipeHref(link, simHref);

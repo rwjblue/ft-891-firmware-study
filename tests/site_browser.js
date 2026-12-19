@@ -26,7 +26,7 @@
   // On cold visits the Flash page reads metadata, not the writer. No images or
   // permission prompts should be necessary to open these routes and share URLs.
   const catalog = ["catalog.js", "patch_evidence.js", "sha256.js"];
-  const picker = [...catalog, "mod_guides_data.js", "mod_previews.js", "supersession.js"];
+  const picker = [...catalog, "mod_guides_data.js", "mod_previews.js", "selection_links.js", "supersession.js"];
   const build = [...picker, "build_code_v2.js", "build_id.js", "distribution_recipe.js", "manual_pdf.js"];
   const files = [...build, "fram_backup.js", "fw_cache.js", "patcher.js", "sfl_zip.js"];
   const recipe = ["firmware_distribution.js", "version_report.js"];
