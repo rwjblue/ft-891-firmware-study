@@ -91,6 +91,10 @@ export function parseVersionInput(input, options) {
   const raw = input.trim();
   if (!raw) throw new Error("Enter a build code, link or VS reply.");
   if ((raw.startsWith("VS") && raw.endsWith(";")) || raw === "?;") return catReport({ vsReply: raw }, options);
+  const verMatch = /^VER\s+MV(\d{2}-\d{2})\s+DSP(\d{2}-\d{2})\s+LCD(\d{2}-\d{2});?$/i.exec(raw);
+  if (verMatch) {
+    return { versions: { main: verMatch[1], dsp: verMatch[2], panel: verMatch[3] } };
+  }
   if (/^V\d{2}-\d{2}$/i.test(raw)) return { versions: { main: raw.slice(1) } };
   if (!/^https?:\/\//i.test(raw) && !raw.startsWith("?")) return { decoded: decodeVersionCode(raw, options) };
 

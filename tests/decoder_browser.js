@@ -162,8 +162,12 @@
     await until(() => query() === example && !boardLabels(), "forward");
     check(!recommended().includes("Menu Favorites"), "forward replaces comparison");
     await read(ver, "?;");
-    check(query() === `?${base}` && !recommended(), "VER-only URL");
-    await fresh(query());
+    check(query() === `?${base}` && !recommended() && !visible("decode-downgrade-warning"), "VER-only URL");
+    await read("VER MV01-10 DSP02-08 LCD01-01;", "?;");
+    check(visible("decode-downgrade-warning") && /DSP V02-08/.test($("decode-downgrade-warning").textContent), "decoder newer factory DSP warning missing");
+    check(Boolean(localStorage.getItem("ft891-newer-factory-radio")), "decoder CAT read did not persist newer-radio warning");
+    localStorage.removeItem("ft891-newer-factory-radio");
+    await fresh(`?${base}`);
     check(boardLabels() && $("decode-summary").innerText.includes("Base versions only") && !$("decode-actions").children.length, "inferred recipe");
     await read("?;", "?;");
     check(!query() && visible("decode-error") && !visible("decode-result") && !boardLabels(), "failed CAT");

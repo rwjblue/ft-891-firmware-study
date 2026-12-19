@@ -143,6 +143,10 @@ export class PresetRadio {
     return Boolean(this.cat.stopped);
   }
 
+  get versions() {
+    return this.cat.versions || null;
+  }
+
   get hybrid() {
     return Boolean(
       this.available?.some(key => key.bank === "modes") &&

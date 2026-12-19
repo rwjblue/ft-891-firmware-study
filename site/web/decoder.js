@@ -1,7 +1,10 @@
 import { appendSupersession } from "./supersession.js";
 import { canonicalModId } from "./catalog.js";
 import { compareRecommended, groupUpdates, noteText } from "./decoder_changes.js";
-import { WebSerialCatTransport, queryRadioVersionsOverCat } from "./fram_backup.js";
+import {
+  WebSerialCatTransport, findNewerFactoryBoards, formatNewerFactoryWarning,
+  queryRadioVersionsOverCat, rememberNewerRadioVersions,
+} from "./fram_backup.js";
 import { patchEvidence } from "./patch_evidence.js";
 import { withRadioLock } from "./radio_lock.js";
 import {
@@ -41,6 +44,8 @@ function reset({ editing = false, restore = false } = {}) {
   $("decode-status").textContent = "";
   $("decode-error").textContent = "";
   $("decode-error").classList.add("hidden");
+  $("decode-downgrade-warning").replaceChildren();
+  $("decode-downgrade-warning").classList.add("hidden");
   $("decode-result").classList.add("hidden");
   for (const id of ["decode-summary", "decode-actions", "decode-whats-new"]) $(id).replaceChildren();
   for (const id of ["decode-lcd-code", "decode-lcd-dsp", "decode-lcd-panel"]) $(id).textContent = "—";
@@ -229,7 +234,7 @@ function restoreUrl(href) {
   history.replaceState(null, "", href + (location.hash === "#help" ? "#help" : ""));
 }
 
-function showReport(report, source, restoring = false) {
+function showReport(report, source, restoring = false, { liveCat = false } = {}) {
   const { decoded, versions = {}, selection, manifestMods } = report;
   const code = versionCode(decoded);
   const href = decoderHref(report);
@@ -244,6 +249,21 @@ function showReport(report, source, restoring = false) {
   $("decode-lcd-code").textContent = decoded?.canonicalCode || input.value || "—";
   if (versions.panel) $("decode-lcd-panel").textContent = `V${versions.panel}`;
   if (versions.dsp) $("decode-lcd-dsp").textContent = `V${versions.dsp}`;
+  const downgradeWarning = $("decode-downgrade-warning");
+  const newerBoards = findNewerFactoryBoards(versions);
+  downgradeWarning.replaceChildren();
+  if (newerBoards.length) {
+    downgradeWarning.append(formatNewerFactoryWarning(newerBoards), " ");
+    const link = element("a", "Why board downgrades are blocked ↗");
+    link.href = "./recovery.html#do-not-downgrade-newer-factory-dsp-firmware";
+    link.target = "_blank";
+    link.rel = "noopener";
+    downgradeWarning.append(link);
+    downgradeWarning.classList.remove("hidden");
+    if (liveCat) rememberNewerRadioVersions(versions);
+  } else {
+    downgradeWarning.classList.add("hidden");
+  }
   $("decode-result").classList.remove("hidden");
   const summary = $("decode-summary");
   if (Object.keys(versions).length) {
@@ -377,7 +397,7 @@ if (!navigator.serial || !navigator.locks) {
         }
       });
       if (revision === current) {
-        showReport(report, "Read via CAT · Port closed");
+        showReport(report, "Read via CAT · Port closed", false, { liveCat: true });
         $("decode-summary").focus();
       }
     } catch (error) {

@@ -199,6 +199,112 @@ export function parseVerReply(rawLine) {
   };
 }
 
+const BOARD_KEYS = ["main", "panel", "dsp"];
+
+export const STOCK_BOARD_VERSIONS = Object.freeze({
+  main: "01-10",
+  panel: "01-01",
+  dsp: "02-05",
+});
+
+export const NEWER_RADIO_STORAGE_KEY = "ft891-newer-factory-radio";
+
+export function compareBoardVersion(a, b) {
+  const pa = String(a || "")
+    .split("-")
+    .map((n) => Number.parseInt(n, 10));
+  const pb = String(b || "")
+    .split("-")
+    .map((n) => Number.parseInt(n, 10));
+  if (pa.length !== 2 || pb.length !== 2 || pa.some(Number.isNaN) || pb.some(Number.isNaN)) {
+    return String(a || "").localeCompare(String(b || ""));
+  }
+  if (pa[0] !== pb[0]) return pa[0] - pb[0];
+  return pa[1] - pb[1];
+}
+
+export function findNewerFactoryBoards(versions) {
+  if (!versions || typeof versions !== "object") return [];
+  const newer = [];
+  for (const board of BOARD_KEYS) {
+    const installedVersion = typeof versions[board] === "string" ? versions[board].trim() : "";
+    if (!/^\d{2}-\d{2}$/.test(installedVersion)) continue;
+    const targetVersion = STOCK_BOARD_VERSIONS[board];
+    if (compareBoardVersion(installedVersion, targetVersion) > 0) {
+      newer.push({ board, installedVersion, targetVersion });
+    }
+  }
+  return newer;
+}
+
+export function formatNewerFactoryWarning(newerBoards) {
+  if (!Array.isArray(newerBoards) || newerBoards.length === 0) return "";
+  const labels = newerBoards
+    .map((b) => `${b.board.toUpperCase()} V${b.installedVersion} (public Dec 2022 is V${b.targetVersion})`)
+    .join(", ");
+  const hasDsp = newerBoards.some((b) => b.board === "dsp");
+  if (hasDsp) {
+    return (
+      `Newer factory firmware detected: ${labels}. Do NOT downgrade DSP to V${STOCK_BOARD_VERSIONS.dsp} ` +
+      "(via Yaesu’s December 2022 updater or any flasher) — downgrading locks front-panel controls and RX/TX " +
+      "until Yaesu Technical Support restores the factory DSP version. Standard MAIN + PANEL mods never touch DSP."
+    );
+  }
+  return (
+    `Newer factory firmware detected: ${labels}. Do NOT downgrade these boards to Yaesu’s older December 2022 ` +
+    "public release — Web Flasher blocks downgrading any board reporting a newer installed version."
+  );
+}
+
+// Sticky reminder only — NEVER used to authorize writes or skip CAT verification.
+export function readNewerRadioNotice(storage = null) {
+  try {
+    const store = storage ?? globalThis.localStorage;
+    const raw = store?.getItem?.(NEWER_RADIO_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const newer = findNewerFactoryBoards(parsed?.boards);
+    if (!newer.length) return null;
+    const boards = Object.fromEntries(newer.map((b) => [b.board, b.installedVersion]));
+    return {
+      boards,
+      newerBoards: newer,
+      seenAt: Number.isFinite(parsed?.seenAt) ? parsed.seenAt : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function rememberNewerRadioVersions(versions, storage = null) {
+  const incoming = findNewerFactoryBoards(versions);
+  if (!incoming.length) return null;
+  const existing = readNewerRadioNotice(storage)?.boards || {};
+  const merged = { ...existing };
+  for (const { board, installedVersion } of incoming) {
+    if (!merged[board] || compareBoardVersion(installedVersion, merged[board]) > 0) {
+      merged[board] = installedVersion;
+    }
+  }
+  const record = { boards: merged, seenAt: Date.now() };
+  try {
+    const store = storage ?? globalThis.localStorage;
+    store?.setItem?.(NEWER_RADIO_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    /* private mode / blocked storage */
+  }
+  return { ...record, newerBoards: findNewerFactoryBoards(merged) };
+}
+
+export function clearNewerRadioNotice(storage = null) {
+  try {
+    const store = storage ?? globalThis.localStorage;
+    store?.removeItem?.(NEWER_RADIO_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 async function readCatId(transport, timeoutMs) {
   transport.clearInput?.();
   await transport.send(new TextEncoder().encode("ID;"));

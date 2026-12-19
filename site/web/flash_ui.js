@@ -35,7 +35,13 @@ import { appendSupersession } from "./supersession.js";
 import { renderFrontPanelSvg } from "./mod_previews.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
 import {
-  catReport, codeFromQuery, decoderHref, decodeVersionCode, parseVersionVsReply, recipeTransferError, versionCode,
+  catReport,
+  codeFromQuery,
+  decoderHref,
+  decodeVersionCode,
+  parseVersionVsReply,
+  recipeTransferError,
+  versionCode,
 } from "./version_report.js";
 import {
   UNCERTAIN_WRITE_STORAGE_KEY,
@@ -62,9 +68,15 @@ import {
 } from "./fw_cache.js";
 import {
   FRAM_SIZE,
+  NEWER_RADIO_STORAGE_KEY,
+  STOCK_BOARD_VERSIONS,
   WebSerialCatTransport,
   captureFramPass,
   captureVerifiedFramBackup,
+  clearNewerRadioNotice,
+  compareBoardVersion,
+  readNewerRadioNotice,
+  rememberNewerRadioVersions,
   verifyCatAndInspect,
   verifyFramDump,
 } from "./fram_backup.js";
@@ -84,7 +96,7 @@ import {
   encodeFirmwareBuildCode,
 } from "./build_id.js";
 
-export { UNCERTAIN_WRITE_STORAGE_KEY };
+export { UNCERTAIN_WRITE_STORAGE_KEY, NEWER_RADIO_STORAGE_KEY, STOCK_BOARD_VERSIONS };
 export const LAST_FLASHED_STORAGE_KEY = "ft891-last-flashed";
 
 /**
@@ -178,42 +190,27 @@ export function canReuseHeldSession(held, current, now = Date.now()) {
     now < held.expiresAt;
 }
 
-export function setupCatState({ verified, skipCat = false, dryRun, target = "main", blocked, returning }) {
+export function setupCatState({ verified, skipCat = false, dryRun, target = "main", labMode = false, blocked, returning }) {
   const allowDry = supportsDryRun(target);
   const effectiveDry = allowDry && Boolean(dryRun);
   const needsCat = !effectiveDry && !verified && !returning;
+  const allowSkipCat = target !== "dsp" || Boolean(labMode);
+  const effectiveSkip = allowSkipCat && Boolean(skipCat);
   return {
-    showGuide: !blocked && (!needsCat || skipCat),
+    showGuide: !blocked && (!needsCat || effectiveSkip),
     showStatus: !blocked && !returning,
     showPrerequisite: !blocked && needsCat,
+    allowSkipCat,
     message: verified
       ? "CAT verified on this port. Keep this tab open and USB connected."
-      : skipCat
+      : effectiveSkip
         ? "CAT not verified — skipping the CAT check for this attempt."
-        : allowDry
-          ? "CAT not verified yet — Connect & Verify in normal mode first (optional for MAIN Dry Run)."
-          : "CAT not verified yet — Connect & Verify in normal mode before flashing.",
+        : target === "dsp" && !labMode
+          ? "CAT verification required — Connect & Verify in normal mode so this installer can read Menu 18-02 DSP VERSION before flashing DSP."
+          : allowDry
+            ? "CAT not verified yet — Connect & Verify in normal mode first (optional for MAIN Dry Run)."
+            : "CAT not verified yet — Connect & Verify in normal mode before flashing.",
   };
-}
-
-export const STOCK_BOARD_VERSIONS = Object.freeze({
-  main: "01-10",
-  panel: "01-01",
-  dsp: "02-05",
-});
-
-function compareBoardVersion(a, b) {
-  const pa = String(a || "")
-    .split("-")
-    .map((n) => Number.parseInt(n, 10));
-  const pb = String(b || "")
-    .split("-")
-    .map((n) => Number.parseInt(n, 10));
-  if (pa.length !== 2 || pb.length !== 2 || pa.some(Number.isNaN) || pb.some(Number.isNaN)) {
-    return String(a || "").localeCompare(String(b || ""));
-  }
-  if (pa[0] !== pb[0]) return pa[0] - pb[0];
-  return pa[1] - pb[1];
 }
 
 const BOARD_ORDER = Object.freeze(["main", "panel", "dsp"]);
@@ -1181,12 +1178,15 @@ export function resolveFlashButtonState({
   liveConfirm = false,
   verifiedPort = false,
   skipCat = false,
+  labMode = false,
   downgradeBlocked = false,
   selectionBlocked = false,
   unneededBlocked = false,
   downgradeReason = "",
   unneededReason = "",
-  dspVersionInspected = false,
+  boardVersionInspected,
+  boardVersionConfirmed = false,
+  dspVersionInspected,
   dspVersionConfirmed = false,
   busy = false,
   activeOp = null,
@@ -1271,6 +1271,15 @@ export function resolveFlashButtonState({
       reason: hasPort ? "" : "Select a CAT serial port first",
     };
   }
+  if (target === "dsp" && !verifiedPort && !labMode) {
+    return {
+      disabled: true,
+      isLiveWrite: true,
+      label: "CAT Verification Required (DSP)",
+      reason:
+        "Run Step 2 Connect & Verify in normal mode so this installer can read Menu 18-02 DSP VERSION (Lab Mode ?lab=1 is required to bypass CAT for DSP recovery).",
+    };
+  }
   if (!verifiedPort && !skipCat) {
     return {
       disabled: true,
@@ -1279,13 +1288,34 @@ export function resolveFlashButtonState({
       reason: "Use Connect & Verify in normal mode or explicitly skip CAT for this attempt.",
     };
   }
-  if (target === "dsp" && !dspVersionInspected && !dspVersionConfirmed) {
+  const versionInspected =
+    boardVersionInspected !== undefined
+      ? Boolean(boardVersionInspected)
+      : target === "dsp"
+        ? Boolean(dspVersionInspected)
+        : false;
+  const versionConfirmed = Boolean(boardVersionConfirmed || (target === "dsp" && dspVersionConfirmed));
+  if (target === "dsp" && !versionInspected && !labMode) {
     return {
       disabled: true,
       isLiveWrite: true,
-      label: "Confirm DSP Version First",
+      label: "DSP Version Not Verified Over CAT",
       reason:
-        "Verify Menu 18-02 DSP VERSION is V02-05 or older (via Step 2 Connect & Verify or the confirmation checkbox above) before flashing DSP.",
+        "CAT did not report a DSP version. Retry Step 2 Connect & Verify in normal mode (or enable Lab Mode ?lab=1 only for confirmed V02-05 recovery).",
+    };
+  }
+  if (!versionInspected && !versionConfirmed) {
+    const menuHint =
+      target === "main"
+        ? `Menu 18-01 MAIN VERSION is V${STOCK_BOARD_VERSIONS.main} or older`
+        : target === "panel"
+          ? `Menu 18-03 LCD VERSION is V${STOCK_BOARD_VERSIONS.panel} or older`
+          : `Menu 18-02 DSP VERSION is V${STOCK_BOARD_VERSIONS.dsp} or older`;
+    return {
+      disabled: true,
+      isLiveWrite: true,
+      label: `Confirm ${boardLabel} Version First`,
+      reason: `Verify ${menuHint} (via Step 2 Connect & Verify or the confirmation checkbox above) before flashing ${boardLabel}.`,
     };
   }
   const canLive = Boolean(hasPort && hasPreparedBoard && liveConfirm);
@@ -1493,7 +1523,17 @@ export function beginBackupCapture(state) {
 }
 
 export function resolveBackupExports(state) {
-  const boardsReady = ["main", "panel", "dsp"].filter(k => state.prepared?.boards?.[k]);
+  const planSteps = Array.isArray(state.lastPlan?.steps)
+    ? new Map(state.lastPlan.steps.map(s => [s.board, s]))
+    : null;
+  const boardsReady = ["main", "panel", "dsp"].filter(k => {
+    if (!state.prepared?.boards?.[k]) return false;
+    if (!planSteps) return true;
+    const step = planSteps.get(k);
+    return !step || (Boolean(step.required) && !step.downgradeBlocked && !step.selectionBlocked);
+  });
+  const targetStep = planSteps?.get(state.target);
+  const manifestReady = Boolean(state.prepared?.boards?.[state.target]) && !targetStep?.downgradeBlocked;
   const missingReq = (state.lastPlan?.requiredBoards || []).filter(b => !boardsReady.includes(b));
   const hasBackup = Boolean(!state.framBusy && state.selectedBackup?.bytes);
   const hasComplete2Pass = Boolean(hasBackup && state.selectedBackup.pass2Bytes);
@@ -1508,7 +1548,7 @@ export function resolveBackupExports(state) {
     boardsReady, missingReq, hasBackup, hasComplete2Pass, hasAnyBoard, label,
     zipDisabled: state.framBusy || !(hasAnyBoard || hasBackup),
     copyDisabled: state.framBusy || Boolean(state.buildCodeError),
-    manifestDisabled: state.framBusy || !boardsReady.includes(state.target),
+    manifestDisabled: state.framBusy || !manifestReady,
   };
 }
 
@@ -1555,7 +1595,7 @@ function initFlashUi() {
   $("chk-dry-run").checked = true;
   $("chk-force-stock-reinstall").checked = false;
   $("chk-skip-cat").checked = false;
-  $("chk-confirm-dsp-version").checked = false;
+  $("chk-confirm-board-version").checked = false;
   $("chk-confirm-erase").checked = false;
 
   const state = {
@@ -2264,13 +2304,18 @@ function initFlashUi() {
 
   function syncSelectedBoardArtifactUi() {
     const board = state.prepared?.boards?.[state.target] || null;
+    const planStep = (state.lastPlan || currentFlashingPlan()).steps.find((s) => s.board === state.target) || null;
     const ext = state.target === "dsp" ? "dat" : "bin";
-    $("btn-download-bin").textContent = `Download ${state.target.toUpperCase()} (.${ext})`;
+    const downloadBlocked = Boolean(planStep?.downgradeBlocked);
+    $("btn-download-bin").textContent = downloadBlocked
+      ? `Download blocked (${state.target.toUpperCase()} downgrade)`
+      : `Download ${state.target.toUpperCase()} (.${ext})`;
+    $("btn-download-bin").title = downloadBlocked ? planStep.reason : "";
     const digestKey = board ? formatExpectedDigest(state.target, board.sha256) : "";
     $("live-write-confirm-digest").textContent = digestKey || "No prepared image for selected board";
     if (board) {
       $("prepared-sha256").textContent = `${board.sha256} (${board.modified ? "patched" : "stock"})`;
-      $("btn-download-bin").disabled = false;
+      $("btn-download-bin").disabled = downloadBlocked;
     } else {
       $("prepared-sha256").textContent = state.preparedError
         ? "Review the selection and preparation message above"
@@ -2993,6 +3038,7 @@ function initFlashUi() {
   // The controls and the click handler must apply exactly the same policy.
   function flashInputs() {
     const current = writeTarget();
+    const labMode = isLabModeEnabled();
     const planStep = (state.lastPlan || currentFlashingPlan()).steps.find((s) => s.board === current.target) || null;
     const downgradeBlocked = Boolean(planStep?.downgradeBlocked);
     const selectionBlocked = Boolean(planStep?.selectionBlocked);
@@ -3007,11 +3053,21 @@ function initFlashUi() {
     const boardBlocked = hardBlocked || unneededBlocked;
     const downgradeReason = hardBlocked ? planStep.reason : "";
     const unneededReason = unneededBlocked ? planStep.reason : "";
-    const dspVersionInspected = current.target !== "dsp" || Boolean(planStep?.versionInspected);
+    const boardVersionInspected = Boolean(planStep?.versionInspected);
+    const dspVersionInspected = current.target !== "dsp" || boardVersionInspected;
+    const allowSkipCat = current.target !== "dsp" || labMode;
     const dryRun = supportsDryRun(current.target) && $("chk-dry-run").checked;
     const heldSessionActive = canReuseHeldSession(state.heldSession, current);
     const hasUncertainWrite = Boolean(readUncertainWrite());
-    if (boardBlocked || dryRun || hasUncertainWrite || state.returningToNormal || !matchesWriteIntent(state.writeIntent, current)) {
+    if (
+      boardBlocked ||
+      dryRun ||
+      hasUncertainWrite ||
+      state.returningToNormal ||
+      (!allowSkipCat && state.writeIntent?.skipCat) ||
+      (current.target === "dsp" && !labMode && state.writeIntent?.boardVersionConfirmed) ||
+      !matchesWriteIntent(state.writeIntent, current)
+    ) {
       state.writeIntent = null;
     }
     const intent = state.activeOp ? null : state.writeIntent;
@@ -3019,9 +3075,13 @@ function initFlashUi() {
       target: current.target, dryRun, verifiedPort: current.verifiedPort,
       hasPort: Boolean(current.port && current.port.connected !== false),
       hasPreparedBoard: Boolean(current.sha256),
-      skipCat: Boolean(intent?.skipCat),
+      labMode,
+      allowSkipCat,
+      skipCat: allowSkipCat && Boolean(intent?.skipCat),
+      boardVersionInspected,
+      boardVersionConfirmed: Boolean(intent?.boardVersionConfirmed),
       dspVersionInspected,
-      dspVersionConfirmed: Boolean(intent?.dspVersionConfirmed),
+      dspVersionConfirmed: current.target === "dsp" && labMode && Boolean(intent?.boardVersionConfirmed),
       liveConfirm: Boolean(intent?.confirmed),
       downgradeBlocked,
       selectionBlocked,
@@ -3044,11 +3104,13 @@ function initFlashUi() {
     $("panel-verification")?.classList.toggle("hidden", !panelRelevant);
     const inputs = flashInputs();
     const {
-      dryRun, verifiedPort: verified, skipCat, hasPort, hasPreparedBoard,
+      dryRun, verifiedPort: verified, skipCat, labMode, allowSkipCat, hasPort, hasPreparedBoard,
       hasUncertainWrite, heldSessionActive, downgradeBlocked, selectionBlocked,
       planUnneeded, unneededBlocked, canForceStockReinstall, forceStockReinstall,
-      downgradeReason, planAction, dspVersionInspected, dspVersionConfirmed, installedVersion,
+      downgradeReason, planAction, boardVersionInspected, boardVersionConfirmed, dspVersionInspected, installedVersion,
     } = inputs;
+    syncSelectedBoardArtifactUi();
+    renderBundleSummaryHint();
     const hardBlocked = downgradeBlocked || selectionBlocked;
     const boardBlocked = hardBlocked || unneededBlocked;
     const allowDry = supportsDryRun(state.target);
@@ -3119,7 +3181,7 @@ function initFlashUi() {
         : "Late-production FT-891 radios ship with factory DSP firmware newer than V02-05 (such as DSP V02-08, not publicly downloadable from Yaesu). Flashing V02-05 onto a factory V02-06+ radio locks up the front panel and RX/TX until Yaesu Technical Support restores the factory DSP version. Standard MAIN + PANEL mods never touch DSP — run Step 2 Connect & Verify in normal mode first so this installer can read Menu 18-02 DSP VERSION.";
     }
 
-    const cat = setupCatState({ verified, skipCat, dryRun, target: state.target,
+    const cat = setupCatState({ verified, skipCat, dryRun, target: state.target, labMode,
       blocked: locked || hasUncertainWrite || boardBlocked, returning: state.returningToNormal });
     $("setup-cat").classList.toggle("hidden", !cat.showStatus);
     $("setup-cat-state").textContent = cat.message;
@@ -3127,17 +3189,22 @@ function initFlashUi() {
     $("setup-cat-alternative").classList.toggle("hidden", verified || !dryRun);
     $("cat-required").classList.toggle("hidden", !cat.showPrerequisite);
     $("cat-required-heading").textContent = state.target === "dsp"
-      ? "Strongly recommended: verify CAT in normal mode first"
+      ? labMode
+        ? "Strongly recommended: verify CAT in normal mode first"
+        : "Required: verify CAT in normal mode before flashing DSP"
       : "Recommended: verify CAT in normal mode first";
+    $("skip-cat-wrap").classList.toggle("hidden", !cat.allowSkipCat);
     $("chk-skip-cat").checked = skipCat;
-    $("chk-skip-cat").disabled = !cat.showPrerequisite || boardBlocked || state.serialBusy || !hasPort || !hasPreparedBoard;
-    $("skip-cat-help").textContent = !hasPort
-      ? "Select the Enhanced USB port first (or use Connect & Verify above while in normal mode)."
-      : !hasPreparedBoard
-        ? "Load stock firmware in Step 1 first."
-        : state.target === "dsp"
-          ? "Only use if your radio is already in DSP WRITE MODE and you already verified Menu 18-02 DSP VERSION was V02-05 or older. Skipping CAT skips the Enhanced port check and automatic factory V02-06+ (e.g. V02-08) downgrade blocking."
-          : "Only use if your radio is already in programming mode. Skipping CAT skips the Enhanced port check and automatic version/downgrade checks.";
+    $("chk-skip-cat").disabled = !cat.showPrerequisite || !cat.allowSkipCat || boardBlocked || state.serialBusy || !hasPort || !hasPreparedBoard;
+    $("skip-cat-help").textContent = !cat.allowSkipCat
+      ? "Normal-mode CAT verification is required for DSP so this installer can confirm Menu 18-02 DSP VERSION is V02-05 or older and block factory V02-06+ (e.g. V02-08) downgrades. Enable Lab Mode (?lab=1) only if recovering a confirmed V02-05 radio already in DSP WRITE MODE."
+      : !hasPort
+        ? "Select the Enhanced USB port first (or use Connect & Verify above while in normal mode)."
+        : !hasPreparedBoard
+          ? "Load stock firmware in Step 1 first."
+          : state.target === "dsp"
+            ? "Lab Mode override: only use if your radio is already in DSP WRITE MODE and you already verified Menu 18-02 DSP VERSION was V02-05 or older. Skipping CAT skips the Enhanced port check and automatic factory V02-06+ (e.g. V02-08) downgrade blocking."
+            : "Only use if your radio is already in programming mode. Skipping CAT skips the Enhanced port check and automatic version/downgrade checks.";
     $("board-setup").classList.toggle("hidden", !cat.showGuide || (state.returningToNormal && state.target !== "main"));
     $("btn-run-flash").classList.toggle("hidden", state.returningToNormal);
     $("flash-safety").classList.toggle("hidden", state.returningToNormal || boardBlocked);
@@ -3166,11 +3233,43 @@ function initFlashUi() {
     $("dry-focus-toggle")?.classList.toggle("hidden", !dryRun);
     $("dry-disconnect")?.classList.toggle("hidden", !heldSessionActive);
     $("dry-show-setup")?.classList.toggle("hidden", heldSessionActive);
-    const showDspVersionGate = state.target === "dsp" && !boardBlocked && !dspVersionInspected && cat.showStatus && (verified || skipCat);
-    $("dsp-version-gate").classList.toggle("hidden", !showDspVersionGate);
-    $("chk-confirm-dsp-version").checked = dspVersionConfirmed;
-    $("chk-confirm-dsp-version").disabled = state.serialBusy || !showDspVersionGate || !hasPreparedBoard;
-    const showConfirmation = !boardBlocked && !dryRun && cat.showStatus && (verified || skipCat) && (dspVersionInspected || dspVersionConfirmed);
+    const showBoardVersionGate =
+      !boardBlocked && !dryRun && !boardVersionInspected && cat.showStatus && (verified || (allowSkipCat && skipCat));
+    const allowManualBoardConfirm = state.target !== "dsp" || labMode;
+    $("board-version-gate").classList.toggle("hidden", !showBoardVersionGate);
+    if (showBoardVersionGate) {
+      const boardLabel = state.target.toUpperCase();
+      const targetVer = STOCK_BOARD_VERSIONS[state.target];
+      if (state.target === "dsp" && !labMode) {
+        $("board-version-gate-heading").textContent = "DSP version could not be read over CAT — live DSP flashing blocked.";
+        $("board-version-gate-desc").textContent =
+          "CAT connected, but VERAH065H; did not return a DSP version. Retry Step 2 Connect & Verify in normal mode so this installer can confirm DSP is V02-05 or older (never downgrade factory V02-06+ radios such as V02-08). Lab Mode (?lab=1) is required to confirm Menu 18-02 manually.";
+      } else if (state.target === "dsp") {
+        $("board-version-gate-heading").textContent = `DSP version not verified over CAT — confirm before flashing V${targetVer}.`;
+        $("board-version-gate-desc").textContent =
+          `Late-production FT-891 radios ship with factory DSP firmware newer than V${targetVer} (such as DSP V02-08), which locks up if downgraded to V${targetVer}. Only continue if you already verified Menu 18-02 DSP VERSION on this radio.`;
+        $("board-version-confirm-label").textContent =
+          `I verified Menu 18-02 DSP VERSION on this radio was V${targetVer} or older (never flash V${targetVer} onto a factory V02-06+ radio such as V02-08).`;
+      } else if (state.target === "panel") {
+        $("board-version-gate-heading").textContent = `PANEL version not verified over CAT — confirm before flashing V${targetVer}.`;
+        $("board-version-gate-desc").textContent =
+          `Because VERAH065H; was not read over CAT, this installer cannot automatically check whether your radio shipped with a newer factory PANEL version than V${targetVer}.`;
+        $("board-version-confirm-label").textContent =
+          `I verified Menu 18-03 LCD VERSION on this radio was V${targetVer} or older (not a newer factory release).`;
+      } else {
+        $("board-version-gate-heading").textContent = `MAIN version not verified over CAT — confirm before flashing V${targetVer}.`;
+        $("board-version-gate-desc").textContent =
+          `Because VERAH065H; was not read over CAT, this installer cannot automatically check whether your radio shipped with a newer factory MAIN version than V${targetVer}.`;
+        $("board-version-confirm-label").textContent =
+          `I verified Menu 18-01 MAIN VERSION on this radio was V${targetVer} or older (or a custom Open Firmware build code), not a newer factory release.`;
+      }
+      $("board-version-confirm-wrap").classList.toggle("hidden", !allowManualBoardConfirm);
+    }
+    $("chk-confirm-board-version").checked = allowManualBoardConfirm && boardVersionConfirmed;
+    $("chk-confirm-board-version").disabled =
+      state.serialBusy || !showBoardVersionGate || !allowManualBoardConfirm || !hasPreparedBoard;
+    const versionOk = boardVersionInspected || (allowManualBoardConfirm && boardVersionConfirmed);
+    const showConfirmation = !boardBlocked && !dryRun && cat.showStatus && (verified || (allowSkipCat && skipCat)) && versionOk;
     $("live-write-danger").classList.toggle("hidden", !showConfirmation);
     if ($("live-write-heading")) {
       $("live-write-heading").textContent = heldSessionActive && state.target === "main"
@@ -3482,6 +3581,8 @@ function initFlashUi() {
       state.verifiedCat = { port, baud };
       if (radioVersions) {
         state.radioVersions = mergeRadioVersionsSnapshot(state.radioVersions, radioVersions);
+        rememberNewerRadioVersions(state.radioVersions?.ver);
+        renderNewerRadioStickyBanner();
         renderRadioSnapshotBar();
         renderPreparedArtifact();
       }
@@ -3511,6 +3612,7 @@ function initFlashUi() {
       state.boardDryRunStatus = { main: null, panel: null, dsp: null };
       state.lastCompletedBoard = "";
       state.lastCompletedKind = "";
+      renderNewerRadioStickyBanner();
       renderRadioSnapshotBar();
       renderPreparedArtifact();
     }
@@ -3577,6 +3679,8 @@ function initFlashUi() {
       const saved = await saveFramBackup(result);
       if (result.radioVersions) {
         state.radioVersions = mergeRadioVersionsSnapshot(state.radioVersions, result.radioVersions);
+        rememberNewerRadioVersions(state.radioVersions?.ver);
+        renderNewerRadioStickyBanner();
         renderRadioSnapshotBar();
         renderPreparedArtifact();
       }
@@ -4181,6 +4285,25 @@ function initFlashUi() {
     updateActionControls();
   }
 
+  function renderNewerRadioStickyBanner() {
+    const banner = $("newer-radio-sticky-banner");
+    const notice = readNewerRadioNotice();
+    const hasCurrentSessionVersions = Boolean(
+      state.radioVersions?.ver?.main || state.radioVersions?.ver?.panel || state.radioVersions?.ver?.dsp
+    );
+    const show = Boolean(notice && !hasCurrentSessionVersions);
+    banner.classList.toggle("hidden", !show);
+    if (show) {
+      const list = notice.newerBoards
+        .map((b) => `${b.board.toUpperCase()} V${b.installedVersion}`)
+        .join(", ");
+      $("newer-radio-sticky-msg").textContent =
+        `Reminder: this browser previously connected to an FT-891 with newer factory firmware (${list}). ` +
+        "Run Step 2 Connect & Verify in normal mode to confirm which radio is connected before flashing — never downgrade newer factory firmware.";
+    }
+    $("btn-dismiss-newer-radio").disabled = Boolean(state.activeOp);
+  }
+
   function renderUncertainWriteBanner() {
     const rec = readUncertainWrite();
     const banner = $("uncertain-write-banner");
@@ -4273,9 +4396,10 @@ function initFlashUi() {
     const inputs = flashInputs();
     if (inputs.downgradeBlocked || inputs.selectionBlocked || inputs.unneededBlocked) return;
     if (resolveFlashButtonState(inputs).disabled) return;
-    const { target, dryRun, verifiedPort, skipCat, dspVersionInspected, dspVersionConfirmed, forceStockReinstall } = inputs;
+    const { target, dryRun, verifiedPort, skipCat, labMode, boardVersionInspected, boardVersionConfirmed, forceStockReinstall } = inputs;
     if (dryRun && !supportsDryRun(target)) return;
-    if (!dryRun && target === "dsp" && !dspVersionInspected && !dspVersionConfirmed) return;
+    if (!dryRun && target === "dsp" && !labMode && (!verifiedPort || !boardVersionInspected)) return;
+    if (!dryRun && !boardVersionInspected && !boardVersionConfirmed) return;
     const currentTarget = writeTarget();
     const intent = state.writeIntent;
     let readback = !dryRun && target === "main";
@@ -4324,8 +4448,8 @@ function initFlashUi() {
 
     if (!dryRun) {
       appendLog(verifiedPort ? "Normal-mode CAT verified." : "Normal-mode CAT explicitly skipped for this attempt.");
-      if (target === "dsp" && !dspVersionInspected && dspVersionConfirmed) {
-        appendLog("DSP version V02-05 or older explicitly confirmed by operator (CAT DSP version not read).", "dim");
+      if (!boardVersionInspected && boardVersionConfirmed) {
+        appendLog(`${target.toUpperCase()} installed version explicitly confirmed by operator (CAT version not read).`, "dim");
       }
     }
     let transport = null;
@@ -4378,8 +4502,11 @@ function initFlashUi() {
         if (liveStep?.downgradeBlocked || liveStep?.selectionBlocked || (liveStep?.unneededBlocked && !forcedStockAllowed)) {
           throw new Error(liveStep.reason || `Flashing blocked for ${target.toUpperCase()}. No commands sent.`);
         }
-        const dspOk = target !== "dsp" || Boolean(liveStep?.versionInspected) || Boolean(intent?.dspVersionConfirmed);
-        const authorized = dryRun || (intent?.confirmed && dspOk && intent === state.writeIntent &&
+        const labNow = isLabModeEnabled();
+        const versionInspectedNow = Boolean(liveStep?.versionInspected);
+        const dspLabOk = target !== "dsp" || (verifiedPort && versionInspectedNow) || labNow;
+        const versionOk = versionInspectedNow || Boolean(intent?.boardVersionConfirmed);
+        const authorized = dryRun || (intent?.confirmed && dspLabOk && versionOk && intent === state.writeIntent &&
           matchesWriteIntent(intent, writeTarget()));
         const currentDry = supportsDryRun(target) && $("chk-dry-run").checked;
         if (!authorized || state.port !== portSnapshot || portSnapshot.connected === false ||
@@ -4629,13 +4756,17 @@ function initFlashUi() {
     if (state.heldSession) void releaseHeldSession("pageshow", { silent: true });
     $("chk-dry-run").checked = true;
     $("chk-skip-cat").checked = false;
-    $("chk-confirm-dsp-version").checked = false;
+    $("chk-confirm-board-version").checked = false;
     $("chk-confirm-erase").checked = false;
     setSelectedPort(null);
     renderUncertainWriteBanner();
+    renderNewerRadioStickyBanner();
     renderFlashingPlan();
   });
   globalThis.addEventListener?.("storage", (event) => {
+    if (event.key === NEWER_RADIO_STORAGE_KEY || event.key === null) {
+      renderNewerRadioStickyBanner();
+    }
     if (event.key !== UNCERTAIN_WRITE_STORAGE_KEY && event.key !== null) return;
     state.writeIntent = null;
     if (!state.activeOp && state.heldSession) void releaseHeldSession("storage-lock", { silent: true });
@@ -4825,10 +4956,8 @@ function initFlashUi() {
   async function downloadBundleZip() {
     if (state.framBusy) return;
     const { activeIds } = syncBuildInfo();
-    const hasBoards = Boolean(
-      state.prepared &&
-        ["main", "panel", "dsp"].some((k) => Boolean(state.prepared.boards?.[k]))
-    );
+    const exportsState = resolveBackupExports(state);
+    const hasBoards = exportsState.hasAnyBoard;
     const includedBackup = state.selectedBackup;
     if (!hasBoards && !includedBackup) return;
     const bi = state.prepared?.buildInfo;
@@ -4923,7 +5052,8 @@ function initFlashUi() {
 
   $("btn-download-bin").addEventListener("click", () => {
     const board = state.prepared?.boards?.[state.target];
-    if (!board) return;
+    const planStep = (state.lastPlan || currentFlashingPlan()).steps.find((s) => s.board === state.target);
+    if (!board || planStep?.downgradeBlocked) return;
     const ext = state.target === "dsp" ? "dat" : "bin";
     const bi = state.prepared.buildInfo;
     const tag = bi ? bi.code : "stock";
@@ -5057,21 +5187,29 @@ function initFlashUi() {
   });
   $("chk-skip-cat").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
-    // Changing the CAT choice never supplies or retains DSP or erase confirmation.
+    const { allowSkipCat } = flashInputs();
+    if (!allowSkipCat) {
+      target.checked = false;
+      state.writeIntent = null;
+      updateActionControls();
+      return;
+    }
+    // Changing the CAT choice never supplies or retains board-version or erase confirmation.
     state.writeIntent = target.checked
-      ? { ...writeTarget(), skipCat: true, dspVersionConfirmed: false, confirmed: false }
+      ? { ...writeTarget(), skipCat: true, boardVersionConfirmed: false, confirmed: false }
       : null;
     updateActionControls();
   });
-  $("chk-confirm-dsp-version").addEventListener("change", ({ target }) => {
+  $("chk-confirm-board-version").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
-    const { verifiedPort, skipCat, downgradeBlocked, selectionBlocked, unneededBlocked } = flashInputs();
-    if (!downgradeBlocked && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat)) {
-      // Unchecking DSP version confirmation also clears erase confirmation.
+    const { verifiedPort, skipCat, labMode, downgradeBlocked, selectionBlocked, unneededBlocked } = flashInputs();
+    const manualAllowed = state.target !== "dsp" || labMode;
+    if (manualAllowed && !downgradeBlocked && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat)) {
+      // Unchecking board version confirmation also clears erase confirmation.
       state.writeIntent = {
         ...writeTarget(),
         skipCat,
-        dspVersionConfirmed: target.checked,
+        boardVersionConfirmed: target.checked,
         confirmed: target.checked ? Boolean(state.writeIntent?.confirmed) : false,
       };
     }
@@ -5079,11 +5217,20 @@ function initFlashUi() {
   });
   $("chk-confirm-erase").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
-    const { verifiedPort, skipCat, downgradeBlocked, selectionBlocked, unneededBlocked, dspVersionInspected, dspVersionConfirmed } = flashInputs();
-    if (!downgradeBlocked && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat) && (dspVersionInspected || dspVersionConfirmed)) {
-      state.writeIntent = { ...writeTarget(), skipCat, dspVersionConfirmed, confirmed: target.checked };
+    const {
+      verifiedPort, skipCat, labMode, downgradeBlocked, selectionBlocked, unneededBlocked,
+      boardVersionInspected, boardVersionConfirmed,
+    } = flashInputs();
+    const versionOk = boardVersionInspected || (boardVersionConfirmed && (state.target !== "dsp" || labMode));
+    if (!downgradeBlocked && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat) && versionOk) {
+      state.writeIntent = { ...writeTarget(), skipCat, boardVersionConfirmed, confirmed: target.checked };
     }
     updateActionControls();
+  });
+  $("btn-dismiss-newer-radio").addEventListener("click", () => {
+    if (state.activeOp) return;
+    clearNewerRadioNotice();
+    renderNewerRadioStickyBanner();
   });
   $("btn-run-flash").addEventListener("click", executeFlash);
   $("btn-panel-map")?.addEventListener("click", executePanelMap);
@@ -5148,10 +5295,13 @@ function initFlashUi() {
   $("btn-fram-restore-write")?.addEventListener("click", runFramRestoreWrite);
   globalThis.addEventListener?.("ft891:lab-mode-change", (event) => {
     const enabled = Boolean(event?.detail?.enabled);
-    if (!enabled && !state.restoreBusy) {
-      const drawer = $("fram-restore-drawer");
-      if (drawer) drawer.open = false;
-      resetFramRestoreReview();
+    if (!enabled) {
+      state.writeIntent = null;
+      if (!state.restoreBusy) {
+        const drawer = $("fram-restore-drawer");
+        if (drawer) drawer.open = false;
+        resetFramRestoreReview();
+      }
     }
     updateActionControls();
   });
@@ -5161,6 +5311,7 @@ function initFlashUi() {
   (async () => {
     maybeScrollToBackupAnchor(globalThis.location?.hash || "");
     renderUncertainWriteBanner();
+    renderNewerRadioStickyBanner();
     renderFirmwarePills();
     renderAllPreparation();
     renderPortStatus();

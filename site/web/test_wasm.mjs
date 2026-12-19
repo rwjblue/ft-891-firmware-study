@@ -10,7 +10,11 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
-import { manifestReport, recipeLinks } from "./version_report.js";
+import {
+  manifestReport,
+  parseVersionInput,
+  recipeLinks,
+} from "./version_report.js";
 import {
   DVS_MODE,
   DEFAULT_CW_MEMORY_1,
@@ -80,13 +84,19 @@ import {
   FRAM_SIGNATURE_HI,
   FRAM_SIGNATURE_LO,
   FRAM_SIZE,
+  NEWER_RADIO_STORAGE_KEY,
   PATCH_ARENA_START,
   WebSerialCatTransport,
   buildSprFrame,
   captureVerifiedFramBackup,
+  clearNewerRadioNotice,
+  findNewerFactoryBoards,
+  formatNewerFactoryWarning,
   parseSprReply,
   parseVerReply,
   queryRadioVersionsOverCat,
+  readNewerRadioNotice,
+  rememberNewerRadioVersions,
   verifyCatAndInspect,
   verifyCatConnection,
   verifyFramBackupPair,
@@ -2212,7 +2222,7 @@ async function testFlashUiGateAndHelpers() {
       dryRun: false,
       liveConfirm: true,
       verifiedPort: true,
-      dspVersionInspected: target === "dsp",
+      boardVersionInspected: true,
     };
     const dryState = resolveFlashButtonState({ ...ready, dryRun: true });
     assert.equal(dryState.disabled, target !== "main");
@@ -2256,8 +2266,9 @@ async function testFlashUiGateAndHelpers() {
       ...ready,
       verifiedPort: false,
       skipCat: true,
-      dspVersionInspected: false,
-      dspVersionConfirmed: target === "dsp",
+      labMode: target === "dsp",
+      boardVersionInspected: false,
+      boardVersionConfirmed: true,
     };
     for (const choice of [ready, skipChoice]) {
       assert.equal(resolveFlashButtonState(choice).disabled, false);
@@ -2268,24 +2279,74 @@ async function testFlashUiGateAndHelpers() {
       }
     }
   }
-  // Uninspected DSP writes must stay disabled until DSP version is either CAT-inspected or explicitly confirmed.
-  for (const base of [
-    { target: "dsp", hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true, verifiedPort: true },
-    { target: "dsp", hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true, verifiedPort: false, skipCat: true },
+  // Outside Lab Mode, DSP live writes require a verified CAT port AND an inspected DSP version (Skip CAT / manual confirmation cannot bypass).
+  {
+    const dspNoCat = resolveFlashButtonState({
+      target: "dsp", hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true,
+      verifiedPort: false, skipCat: true, labMode: false, boardVersionInspected: false, boardVersionConfirmed: true,
+    });
+    assert.equal(dspNoCat.disabled, true);
+    assert.match(dspNoCat.label, /CAT Verification Required \(DSP\)/);
+    assert.match(dspNoCat.reason, /lab=1/);
+    const dspUninspected = resolveFlashButtonState({
+      target: "dsp", hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true,
+      verifiedPort: true, labMode: false, boardVersionInspected: false, boardVersionConfirmed: true,
+    });
+    assert.equal(dspUninspected.disabled, true);
+    assert.match(dspUninspected.label, /DSP Version Not Verified Over CAT/);
+    assert.match(dspUninspected.reason, /lab=1/);
+  }
+  // Uninspected MAIN, PANEL, and Lab-Mode DSP writes must stay disabled until the board version is CAT-inspected or explicitly confirmed.
+  for (const [target, menuPattern] of [
+    ["main", /18-01 MAIN VERSION.*V01-10/],
+    ["panel", /18-03 LCD VERSION.*V01-01/],
+    ["dsp", /18-02 DSP VERSION.*V02-05/],
   ]) {
-    const gated = resolveFlashButtonState({ ...base, dspVersionInspected: false, dspVersionConfirmed: false });
-    assert.equal(gated.disabled, true);
-    assert.match(gated.label, /Confirm DSP Version/i);
-    assert.match(gated.reason, /18-02 DSP VERSION.*V02-05/);
-    const confirmed = resolveFlashButtonState({ ...base, dspVersionInspected: false, dspVersionConfirmed: true });
-    assert.equal(confirmed.disabled, false);
+    for (const base of [
+      { target, hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true, verifiedPort: true, labMode: target === "dsp" },
+      { target, hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true, verifiedPort: false, skipCat: true, labMode: target === "dsp" },
+    ]) {
+      const gated = resolveFlashButtonState({ ...base, boardVersionInspected: false, boardVersionConfirmed: false });
+      assert.equal(gated.disabled, true);
+      assert.match(gated.label, new RegExp(`Confirm ${target.toUpperCase()} Version`, "i"));
+      assert.match(gated.reason, menuPattern);
+      const confirmed = resolveFlashButtonState({ ...base, boardVersionInspected: false, boardVersionConfirmed: true });
+      assert.equal(confirmed.disabled, false);
+    }
+  }
+  // Shared version_report newer-factory helpers + sticky localStorage warning (never authorizes writes).
+  {
+    assert.deepEqual(findNewerFactoryBoards({ main: "01-10", panel: "01-01", dsp: "02-05" }), []);
+    const newerDsp = findNewerFactoryBoards({ main: "01-10", panel: "01-01", dsp: "02-08" });
+    assert.equal(newerDsp.length, 1);
+    assert.equal(newerDsp[0].board, "dsp");
+    assert.equal(newerDsp[0].installedVersion, "02-08");
+    assert.match(formatNewerFactoryWarning(newerDsp), /DSP V02-08.*Do NOT downgrade DSP to V02-05/);
+    const pastedVer = parseVersionInput("VER MV01-10 DSP02-08 LCD01-01;");
+    assert.deepEqual(pastedVer.versions, { main: "01-10", dsp: "02-08", panel: "01-01" });
+    const storeMap = new Map();
+    const fakeStore = {
+      getItem: k => storeMap.get(k) ?? null,
+      setItem: (k, v) => storeMap.set(k, v),
+      removeItem: k => storeMap.delete(k),
+    };
+    assert.equal(rememberNewerRadioVersions({ main: "01-10", panel: "01-01", dsp: "02-05" }, fakeStore), null);
+    assert.equal(readNewerRadioNotice(fakeStore), null);
+    const saved = rememberNewerRadioVersions({ main: "01-10", panel: "01-01", dsp: "02-08" }, fakeStore);
+    assert.equal(saved.boards.dsp, "02-08");
+    assert.ok(storeMap.has(NEWER_RADIO_STORAGE_KEY));
+    const readBack = readNewerRadioNotice(fakeStore);
+    assert.equal(readBack.boards.dsp, "02-08");
+    assert.equal(readBack.newerBoards.length, 1);
+    clearNewerRadioNotice(fakeStore);
+    assert.equal(readNewerRadioNotice(fakeStore), null);
   }
   const heldDryBtn = resolveFlashButtonState({ target: "main", hasPort: true, dryRun: true, heldSessionActive: true });
   assert.equal(heldDryBtn.disabled, false);
   assert.equal(heldDryBtn.label, "Recheck Connection (MAIN)");
   const heldLiveBtn = resolveFlashButtonState({
     target: "main", hasPort: true, hasPreparedBoard: true, dryRun: false,
-    liveConfirm: true, verifiedPort: true, heldSessionActive: true,
+    liveConfirm: true, verifiedPort: true, boardVersionInspected: true, heldSessionActive: true,
   });
   assert.equal(heldLiveBtn.disabled, false);
   assert.equal(heldLiveBtn.label, "Erase & Flash MAIN (Open Session)");
@@ -3338,7 +3399,18 @@ async function testFlashUiGateAndHelpers() {
     const nonDry = setupCatState({ dryRun: true, verified: false, target: board });
     assert.equal(nonDry.showGuide, false);
     assert.equal(nonDry.showPrerequisite, true);
+    assert.equal(nonDry.allowSkipCat, board !== "dsp");
     assert.doesNotMatch(nonDry.message, /Dry Run/);
+  }
+  // DSP outside Lab Mode forbids Skip CAT; Lab Mode restores Skip CAT for recovery.
+  {
+    const dspNoLab = setupCatState({ dryRun: false, verified: false, skipCat: true, target: "dsp", labMode: false });
+    assert.equal(dspNoLab.allowSkipCat, false);
+    assert.equal(dspNoLab.showGuide, false);
+    assert.match(dspNoLab.message, /CAT verification required/);
+    const dspLab = setupCatState({ dryRun: false, verified: false, skipCat: true, target: "dsp", labMode: true });
+    assert.equal(dspLab.allowSkipCat, true);
+    assert.equal(dspLab.showGuide, true);
   }
   assert.match(describeBoardTransition("main", "panel", false), /PGM switch back RIGHT.*Select PANEL/i);
   assert.equal(dryRunContinuation("panel"), "");
@@ -3710,8 +3782,52 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
     assert.deepEqual(record.embeddedBuildVersion, main.embeddedBuildVersion);
     assert.deepEqual(record.panelRelay, main.panelRelay);
     assert.deepEqual(zip.get(manifest.boards.panel.file), panel.bytes);
-    assert.deepEqual(zip.get(manifest.boards.dsp.file), dsp.bytes);
+    assert.equal(manifest.boards.dsp, undefined, "unneeded DSP board must be omitted from offline ZIP bundle");
+    assert.ok(![...zip.keys()].some((k) => k.includes("-dsp-")), "ZIP must not include unneeded DSP binary");
+    assert.ok(manifest.flashingPlan.omittedBoards.some((b) => b.board === "dsp"), "manifest records omitted DSP board");
     assert.deepEqual(manifest.flashingPlan.requiredBoards, ["main", "panel"]);
+    // Downgrade-blocked DSP must also be omitted from offline ZIP even if DSP was otherwise targeted.
+    {
+      const stockPrepared = {
+        boards: {
+          main: { ...main, modified: false, appliedPatches: [] },
+          panel: { ...panel, modified: false, appliedPatches: [] },
+          dsp: { ...dsp, modified: false, appliedPatches: [] },
+        },
+      };
+      const blockedPlan = computeFlashingPlan({
+        mode: "stock",
+        prepared: stockPrepared,
+        radioVersions: { ver: { main: "01-09", panel: "01-01", dsp: "02-08" } },
+      });
+      const blockedBundle = buildFirmwareBundleFiles({ ...info, boards: stockPrepared.boards, flashingPlan: blockedPlan });
+      const blockedZip = await extractZipEntries(createZipArchive(blockedBundle.entries));
+      assert.equal(blockedBundle.manifest.boards.dsp, undefined);
+      assert.equal(blockedBundle.manifest.boards.panel, undefined);
+      assert.ok(blockedZip.has(blockedBundle.manifest.boards.main.file));
+      assert.ok(![...blockedZip.keys()].some((k) => k.includes("-dsp-")));
+      assert.ok(blockedBundle.manifest.flashingPlan.omittedBoards.some((b) => b.board === "dsp" && b.action === "downgrade-blocked"));
+      const readmeText = blockedBundle.entries.find((e) => e.name === "README.txt").data;
+      assert.match(readmeText, /DSP omitted from archive \(downgrade-blocked\)/);
+      // Companion modified boards are also omitted when a selected mod touches a downgrade-blocked board.
+      const incompatPrepared = {
+        boards: {
+          main: { ...main, modified: true, appliedPatches: ["scope"] },
+          panel: { ...panel, modified: false, appliedPatches: [] },
+          dsp: { ...dsp, modified: true, appliedPatches: ["scope"] },
+        },
+      };
+      const incompatPlan = computeFlashingPlan({
+        mode: "patched",
+        selectedIds: ["scope"],
+        prepared: incompatPrepared,
+        radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-08" } },
+      });
+      const incompatBundle = buildFirmwareBundleFiles({ ...info, boards: incompatPrepared.boards, flashingPlan: incompatPlan });
+      assert.deepEqual(Object.keys(incompatBundle.manifest.boards), []);
+      assert.ok(incompatBundle.manifest.flashingPlan.omittedBoards.some((b) => b.board === "main" && b.action === "incompatible-selection"));
+      assert.ok(incompatBundle.manifest.flashingPlan.omittedBoards.some((b) => b.board === "dsp" && b.action === "downgrade-blocked"));
+    }
     const completed = { ...selection, prepared, lastCompletedBoard: "main", lastCompletedKind: "flashed",
       boardWriteStatus: { main: { status: "flashed", sha256: main.sha256, required: true, readback: true } } };
     assert.equal(flashResult(completed, plan.requiredBoards).next, "panel");

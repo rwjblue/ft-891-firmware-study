@@ -59,6 +59,15 @@ const page = {
         </button>
       </div>
 
+      <!-- Sticky Reminder when this browser previously saw a newer-than-stock radio -->
+      <div id="newer-radio-sticky-banner" class="flash-alert flash-alert-danger flash-uncertain-banner hidden" role="alert">
+        <div id="newer-radio-sticky-msg"></div>
+        <a href="./recovery.html#do-not-downgrade-newer-factory-dsp-firmware" target="_blank" rel="noopener">Why board downgrades are blocked ↗</a>
+        <button type="button" id="btn-dismiss-newer-radio" class="btn btn-ghost btn-sm">
+          I’m connecting a different radio — dismiss reminder
+        </button>
+      </div>
+
       <div class="flash-section">
         <!-- Guided End-to-End Journey Stepper -->
         <nav id="flash-journey" class="panel flash-journey" aria-label="Flashing walkthrough">

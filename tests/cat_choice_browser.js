@@ -99,8 +99,11 @@
     check($("chk-force-stock-reinstall").disabled && !visible($("force-stock-reinstall-wrap")), "downgrade-blocked DSP offered stock reinstall");
     check($("target-badge-dsp").textContent === "Downgrade blocked", "missing Downgrade blocked badge");
     check($("btn-run-flash").disabled && /Downgrade Prevented/i.test($("btn-run-flash").textContent), "DSP downgrade button not blocked");
-    check($("chk-confirm-erase").disabled && $("chk-confirm-dsp-version").disabled && $("chk-skip-cat").disabled, "downgrade checkboxes not disabled");
+    check($("btn-download-bin").disabled, "downgrade-blocked DSP single-board download was not disabled");
+    check($("chk-confirm-erase").disabled && $("chk-confirm-board-version").disabled && $("chk-skip-cat").disabled, "downgrade checkboxes not disabled");
     check(!visible($("board-setup")) && !visible($("live-write-danger")), "downgrade setup or erase box still visible");
+    // Sticky localStorage record must have been persisted after seeing factory DSP V02-08.
+    check(Boolean(localStorage.getItem("ft891-newer-factory-radio")), "DSP V02-08 was not saved to sticky localStorage warning");
     // On an already-stock MAIN V01-10 radio in Restore Stock, MAIN is unneeded by default,
     // with an explicit same-version stock-reinstall opt-in (since VER alone cannot prove stock bytes).
     $("target-main").click();
@@ -117,6 +120,10 @@
     check(!visible($("board-setup")) && $("btn-run-flash").disabled, "unchecking stock reinstall did not re-block MAIN");
     const catOpens = opens;
     await new Promise(resolve => { frame.onload = resolve; win.location.reload(); });
+    // After reload without a fresh CAT read, the sticky newer-factory-radio banner must surface and dismiss cleanly.
+    check(visible($("newer-radio-sticky-banner")) && /DSP V02-08/.test($("newer-radio-sticky-msg").textContent), "sticky newer-factory-radio banner missing after reload");
+    $("btn-dismiss-newer-radio").click();
+    check(!visible($("newer-radio-sticky-banner")) && !localStorage.getItem("ft891-newer-factory-radio"), "sticky newer-factory-radio banner did not dismiss");
     selected = fakePort(); // different handle, identical USB IDs
     stub();
     // The invalid image leaves a recovery stop. Keep it inside this frame,
@@ -127,8 +134,8 @@
       setItem: (key, value) => storage.set(key, value),
       removeItem: key => storage.delete(key),
     } });
-    const dry = $("chk-dry-run"), forceStock = $("chk-force-stock-reinstall"), skip = $("chk-skip-cat"), dspConfirm = $("chk-confirm-dsp-version"), erase = $("chk-confirm-erase"), run = $("btn-run-flash");
-    check(dry.checked && !forceStock.checked && !skip.checked && !dspConfirm.checked && !erase.checked && $("btn-fram-capture").disabled, "reload retained authorization");
+    const dry = $("chk-dry-run"), forceStock = $("chk-force-stock-reinstall"), skip = $("chk-skip-cat"), boardConfirm = $("chk-confirm-board-version"), erase = $("chk-confirm-erase"), run = $("btn-run-flash");
+    check(dry.checked && !forceStock.checked && !skip.checked && !boardConfirm.checked && !erase.checked && $("btn-fram-capture").disabled, "reload retained authorization");
     await until(() => win.performance.getEntriesByType("resource").some(e => e.name.endsWith("/meta.json")), "missing engine metadata");
     check($("btn-download-bin").disabled, "use a clean profile without cached images");
     // Load synthetic MAIN + DSP so neither enters the firmware cache (PANEL stays missing).
@@ -158,9 +165,11 @@
     const choose = async () => {
       $("btn-select-port").click();
       await until(() => !skip.disabled, "port not selected");
-      check(!skip.checked && !erase.checked && run.disabled, "choices survived a port change");
+      check(!skip.checked && !boardConfirm.checked && !erase.checked && run.disabled, "choices survived a port change");
       skip.click();
-      check(!erase.checked && run.disabled && $("btn-fram-capture").disabled, "skip supplied confirmation or CAT");
+      check(visible($("board-version-gate")) && /18-01 MAIN/.test($("board-version-gate").textContent) && !boardConfirm.checked && !visible($("live-write-danger")) && run.disabled && $("btn-fram-capture").disabled, "MAIN skip-CAT did not gate on Menu 18-01 confirmation");
+      boardConfirm.click();
+      check(visible($("live-write-danger")) && !erase.checked && run.disabled, "MAIN version confirmation supplied erase confirmation");
       erase.click();
       check(!run.disabled, "confirmed attempt unavailable");
     };
@@ -183,12 +192,12 @@
     check(visible($("board-unneeded-banner")) && /no flash needed for DSP/i.test($("board-unneeded-heading").textContent), "unneeded DSP banner missing");
     check(/V02-08/.test($("board-unneeded-msg").textContent), "unneeded DSP banner missing factory V02-08 explanation");
     check(!visible($("board-setup")) && !visible($("flash-safety")) && !visible($("cat-required")) &&
-      !visible($("dsp-safety-banner")) && !visible($("dsp-version-gate")) && !visible($("live-write-danger")), "unneeded DSP exposed setup or write controls");
-    check(skip.disabled && dspConfirm.disabled && erase.disabled && run.disabled && /No Flash Needed \(DSP\)/.test(run.textContent), "unneeded DSP controls not disabled");
+      !visible($("dsp-safety-banner")) && !visible($("board-version-gate")) && !visible($("live-write-danger")), "unneeded DSP exposed setup or write controls");
+    check(skip.disabled && boardConfirm.disabled && erase.disabled && run.disabled && /No Flash Needed \(DSP\)/.test(run.textContent), "unneeded DSP controls not disabled");
     check(visible($("force-stock-reinstall-wrap")) && !forceStock.checked && !forceStock.disabled, "Restore Stock DSP missing explicit reinstall opt-in");
     forceStock.click();
-    check(visible($("dsp-safety-banner")) && visible($("cat-required")) && !visible($("dsp-version-gate")) && !visible($("live-write-danger")) && run.disabled,
-      "Restore Stock DSP opt-in bypassed CAT/DSP gates");
+    check(visible($("dsp-safety-banner")) && visible($("cat-required")) && !visible($("skip-cat-wrap")) && !visible($("board-version-gate")) && !visible($("live-write-danger")) && run.disabled,
+      "Restore Stock DSP opt-in bypassed CAT/Lab-Mode DSP gates");
     forceStock.click();
     check(!visible($("dsp-safety-banner")) && !visible($("cat-required")) && run.disabled, "unchecking Restore Stock DSP opt-in did not re-block DSP");
     // Adding a DSP mod (offline synthetic DSP custom patch in Open Firmware mode) unlocks the gated uninspected DSP flow
@@ -210,17 +219,25 @@
     $("target-dsp").click();
     await until(() => !$("btn-download-bin").disabled && !visible($("board-unneeded-banner")) && visible($("dsp-safety-banner")),
       "DSP mod did not enable gated DSP flow");
-    check(visible($("cat-required")) && /Strongly recommended: verify CAT in normal mode first/.test($("cat-required-heading").textContent), "DSP CAT heading not emphasized");
-    check(!visible($("dsp-version-gate")) && !visible($("live-write-danger")), "uninspected DSP initial gate");
-    check(!skip.disabled && !skip.checked && run.disabled, "DSP skip-CAT initial state");
+    // Outside Lab Mode, DSP forbids Skip CAT entirely.
+    check(visible($("cat-required")) && /Required: verify CAT in normal mode before flashing DSP/.test($("cat-required-heading").textContent), "DSP CAT heading did not require CAT outside Lab Mode");
+    check(!visible($("skip-cat-wrap")) && skip.disabled && !skip.checked, "DSP exposed Skip CAT outside Lab Mode");
+    check(!visible($("board-version-gate")) && !visible($("live-write-danger")) && run.disabled && /CAT Verification Required \(DSP\)/.test(run.textContent), "uninspected DSP outside Lab Mode not blocked");
+    // Enabling Lab Mode reveals the Skip CAT recovery path, still gated on Menu 18-02 confirmation + erase confirmation.
+    win.document.documentElement.setAttribute("data-ft891-lab", "1");
+    win.dispatchEvent(new win.CustomEvent("ft891:lab-mode-change", { detail: { enabled: true } }));
+    check(visible($("skip-cat-wrap")) && !skip.disabled && !skip.checked && run.disabled, "Lab Mode did not reveal DSP Skip CAT");
     skip.click();
-    check(visible($("dsp-version-gate")) && !dspConfirm.checked && !visible($("live-write-danger")) && run.disabled, "DSP skip-CAT did not gate on version confirmation");
-    dspConfirm.click();
+    check(visible($("board-version-gate")) && /18-02 DSP/.test($("board-version-gate").textContent) && !boardConfirm.checked && !visible($("live-write-danger")) && run.disabled, "DSP skip-CAT did not gate on Menu 18-02 confirmation");
+    boardConfirm.click();
     check(visible($("live-write-danger")) && !erase.checked && run.disabled, "DSP version confirmation supplied erase confirmation");
     erase.click();
-    check(!run.disabled, "confirmed uninspected DSP attempt unavailable");
-    dspConfirm.click();
-    check(!dspConfirm.checked && !erase.checked && !visible($("live-write-danger")) && run.disabled, "unchecking DSP version confirmation retained erase confirmation");
+    check(!run.disabled, "confirmed Lab-Mode uninspected DSP attempt unavailable");
+    boardConfirm.click();
+    check(!boardConfirm.checked && !erase.checked && !visible($("live-write-danger")) && run.disabled, "unchecking DSP version confirmation retained erase confirmation");
+    win.document.documentElement.removeAttribute("data-ft891-lab");
+    win.dispatchEvent(new win.CustomEvent("ft891:lab-mode-change", { detail: { enabled: false } }));
+    check(!visible($("skip-cat-wrap")) && !skip.checked && skip.disabled && run.disabled, "disabling Lab Mode did not re-lock DSP Skip CAT");
     // On this DSP-only custom build in Open Firmware mode, untouched PANEL is blocked as unneeded with NO override.
     $("target-panel").click();
     check(visible($("board-unneeded-banner")) && /No Flash Needed \(PANEL\)/.test(run.textContent),
@@ -228,8 +245,9 @@
     check(!visible($("force-stock-reinstall-wrap")) && forceStock.disabled, "Open Firmware mode offered stock reinstall override on untouched PANEL");
     check(run.disabled && !visible($("board-setup")) && !visible($("cat-required")) && !visible($("live-write-danger")),
       "untouched PANEL exposed setup or write controls");
-    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, downgrade blocking, unneeded-board blocking, CAT explanation, uninspected DSP gate, explicit skip and image check passed";
+    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, sticky newer-radio warning, downgrade blocking, unneeded-board blocking, Menu 18-01/18-02 gates, Lab-Mode DSP Skip CAT lock, and image check passed";
   } finally {
+    localStorage.removeItem("ft891-newer-factory-radio");
     frame.remove();
   }
 })();
