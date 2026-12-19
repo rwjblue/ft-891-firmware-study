@@ -7,18 +7,20 @@ import { test, type TestContext } from "node:test";
 
 const root = resolve(import.meta.dirname, "..");
 const task = join(root, "mise/tasks/study");
-const commands = ["fram-verify", "inventory", "menus", "functions", "cat", "dsp", "cw-width", "map", "progress"];
+const commands = ["fram-verify", "fram-diff", "inventory", "menus", "functions", "cat", "dsp", "cw-width", "map", "progress"];
 const usage = `usage: python -m ft891study [-h]
-                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
+                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
 `;
 const error = `${usage}python -m ft891study: error: `;
 const help = `${usage}
 Command-line interface for the study; all inputs are opened read-only.
 
 positional arguments:
-  {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress}
+  {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress}
     fram-verify         check one or compare two private 32 KiB FRAM dumps
                         offline
+    fram-diff           compare a live 32 KiB FRAM dump against a backup by
+                        region offline
     inventory           check the stock update ZIP and its three images
     menus               list stock MAIN's numbered menu records
     functions           list stock MAIN's front-panel function records
@@ -36,7 +38,7 @@ options:
 `;
 const narrowHelp = `usage: python -m ft891study
        [-h]
-       {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
+       {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
 
 Command-line interface
 for the study; all
@@ -44,12 +46,17 @@ inputs are opened
 read-only.
 
 positional arguments:
-  {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress}
+  {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress}
     fram-verify
     check one or
     compare two
     private 32 KiB
     FRAM dumps offline
+    fram-diff
+    compare a live 32
+    KiB FRAM dump
+    against a backup
+    by region offline
     inventory
     check the stock
     update ZIP and its
@@ -148,7 +155,7 @@ test("study root help and errors are plain argparse-style Node output without np
   expect(["--help"], 0, narrowHelp, "", "24");
   expect(["--help"], 0, help, "", "0");
   expect(["--help"], 0, help.replace(usage, usage.trimEnd().replace(/\n +/, " ") + "\n")
-    .replace(/\n {24}(offline|table \(\.dat\)|coverage|milestones)/g, " $1"), "", "120");
+    .replace(/\n {24}(offline|region offline|table \(\.dat\)|coverage|milestones)/g, " $1"), "", "120");
   for (const args of [[], ["--"], ["--what"], ["--what", "--"]]) {
     expect(args, 2, "", `${error}the following arguments are required: command\n`);
   }
@@ -157,12 +164,12 @@ test("study root help and errors are plain argparse-style Node output without np
     [["./study-map.ts"], "'./study-map.ts'"], [["../../inventory"], "'../../inventory'"], [["a path"], "'a path'"],
     [["--unknown", "what's this", "--help"], '"what\'s this"'], [["--", "--help"], "'--help'"], [["-.1"], "'-.1'"],
   ] as const) {
-    expect([...args], 2, "", `${error}argument command: invalid choice: ${repr} (choose from 'fram-verify', 'inventory', 'menus', 'functions', 'cat', 'dsp', 'cw-width', 'map', 'progress')\n`);
+    expect([...args], 2, "", `${error}argument command: invalid choice: ${repr} (choose from 'fram-verify', 'fram-diff', 'inventory', 'menus', 'functions', 'cat', 'dsp', 'cw-width', 'map', 'progress')\n`);
   }
   for (const [flag, value] of [["--he=two words", "two words"], ["--=x", "x"], ["-hh=", ""], ["-h-", "-"]]) {
     expect([flag], 2, "", `${error}argument -h/--help: ignored explicit argument '${value}'\n`);
   }
-  for (const command of commands.slice(1)) {
+  for (const command of commands.slice(2)) {
     expect([command, "--help"], 1, "", "Missing Node dependencies. Run mise run setup first.\n");
   }
   assert.deepEqual(readdirSync(cwd).sort(), ["package.json", "tools"]);
@@ -180,7 +187,7 @@ test("study dispatches help, usage failures and runtime failures through the rea
     // Option termination at the root does not stop the subparser from recognizing help.
     expect(["--root-unknown", "--", command, "--he"], 0, normalHelp.stdout, "");
     const positional = command === "map" || command === "progress" ? [] : ["--", "synthetic missing path"];
-    if (command === "fram-verify") positional.push("optional second path");
+    if (command === "fram-verify" || command === "fram-diff") positional.push("optional second path");
     expect(["--root-unknown", command, ...positional, ""], 2, "", `${error}unrecognized arguments: --root-unknown \n`);
   }
   expect(["--root-unknown", "map", "--bad"], 2, "", `${error}unrecognized arguments: --root-unknown --bad\n`);

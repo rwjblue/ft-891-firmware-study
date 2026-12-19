@@ -15,6 +15,7 @@ import "./sync-web-modules.test.ts";
 import "./site-input-reference.test.ts";
 import "./preview-site.test.ts";
 import "./site-contract.test.ts";
+import "./fram-restore.test.ts";
 import "./preset-backup.test.ts";
 import "./preset-file.test.ts";
 import "./preset-menu-registry.test.ts";
@@ -42,7 +43,7 @@ const rootOnly = [
   "h8sx1653-registers.test.ts",
   "dsp/memory-helpers.test.ts", "dsp/meters.test.ts",
   "check-public-files.test.ts", "ci-sim-scope.test.ts", "firmware-distribution.test.ts", "publication-status.test.ts", "build-code-v2-codec.test.ts",
-  "study-dispatch.test.ts", "study-fram-verify.test.ts",
+  "study-dispatch.test.ts", "study-fram-verify.test.ts", "study-fram-diff.test.ts",
   "study-inventory.test.ts", "study-map.test.ts", "study-panel-ui.test.ts", "study-cat.test.ts", "study-cw-width.test.ts",
   "study-dsp-image.test.ts", "study-dsp-cinit.test.ts", "study-dsp.test.ts",
   "study-progress.test.ts", "dsp/fft.test.ts", "dsp/fir-steps.test.ts", "dsp/fm-af.test.ts", "dsp/fm-phase.test.ts", "dsp/gain-math.test.ts",

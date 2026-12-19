@@ -13,7 +13,7 @@ const imageName = "-fictional MAIN";
 const badStock = "study: expected decoded stock MAIN (size and SHA-256 must match)\n";
 const usage = "usage: python -m ft891study cw-width [-h] [--assembly] main\n";
 const rootUsage = "usage: python -m ft891study [-h]\n"
-  + "                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n";
+  + "                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n";
 const report = `17 CW widths agree; display index = CW code + 3
 Code  Width (Hz)  WDH-off fallback
    0         258

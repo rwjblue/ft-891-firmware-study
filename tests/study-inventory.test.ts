@@ -104,7 +104,7 @@ const stockPath = "-original bundle.zip";
 const usage = "usage: python -m ft891study inventory [-h] zip\n";
 const help = usage + "\npositional arguments:\n  zip\n\noptions:\n  -h, --help  show this help message and exit\n";
 const rootUsage = "usage: python -m ft891study [-h]\n"
-  + "                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n";
+  + "                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n";
 const mainOK = `MAIN   demo-main  main.example: match  ${sha(main.data)}\n`;
 const dspOK = `DSP    demo-dsp  dsp.example: match  ${sha(dsp.data)}\n`;
 const panelOK = `PANEL  demo-panel  panel.example: match  ${sha(panel.data)}\n`;

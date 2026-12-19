@@ -387,6 +387,7 @@ jobs:
               ("verify_mode_selection", ["python", "-m", "sim.tests.verify_mode_selection", str(decoded)]),
               ("verify_ssb_bfo_cat", ["python", "-m", "sim.tests.verify_ssb_bfo_cat", str(decoded)]),
               ("verify_qmb_fram", ["python", "-m", "sim.tests.verify_qmb_fram", str(decoded)]),
+              ("verify_fram_restore", ["python", "-m", "sim.tests.verify_fram_restore", str(decoded)]),
               ("verify_swr_samples", ["python", "-m", "sim.tests.verify_swr_samples", str(decoded)]),
               ("verify_dvs_playback", ["python", "-m", "sim.tests.verify_dvs_playback", str(decoded)]),
               ("study_dsp_check_models", ["mise", "run", "study", "dsp", dsp_dat, "--check-models", main_bin]),

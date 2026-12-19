@@ -11,7 +11,7 @@ const cli = "tools/study-fram-verify.ts";
 const task = join(root, "mise/tasks/study");
 const usage = "usage: python -m ft891study fram-verify [-h] first [second]";
 const unknown = `usage: python -m ft891study [-h]
-                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
+                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
 python -m ft891study: error: unrecognized arguments: `;
 const help = `${usage}
 

@@ -337,7 +337,7 @@ test("study progress preserves argument errors, status 2, widths and quoted valu
   invalid(["--board", "-1"], choices("'-1'"), narrow, 65);
   invalid(["--board", "dsp"], choices("'dsp'"), wide, 120);
   const unknown = `usage: python -m ft891study [-h]
-                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
+                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
 python -m ft891study: error: unrecognized arguments: `;
   for (const args of [["--unknown", "value"], ["--", "--board", "MAIN"], ["--coverage"], ["--", "--help"]]) {
     fails(root, args, 2, unknown + args.join(" "));
@@ -807,7 +807,7 @@ options:
   invalid(["--help=", "--update-from=missing"], "argument -h/--help: ignored explicit argument ''");
   invalid(["--u=missing", "--b=dsp"], "argument --board: invalid choice: 'dsp' (choose from 'MAIN', 'DSP', 'PANEL')");
   run(["--", "--u=missing"], "", 2, "usage: python -m ft891study [-h]\n"
-    + "                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n"
+    + "                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n"
     + "python -m ft891study: error: unrecognized arguments: -- --u=missing\n");
   run(["--update-f", "missing export"], "", 1, "study: no matching board MANIFEST.toml found under missing export\n");
   run(["--update-from=--help"], "", 1, "study: no matching board MANIFEST.toml found under --help\n");

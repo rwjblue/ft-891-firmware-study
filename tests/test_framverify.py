@@ -63,3 +63,29 @@ class FramVerifyTest(unittest.TestCase):
             self.first.write_bytes(self.data)
             with self.assertRaisesRegex(ValueError, "blank"):
                 framverify.verify(self.first)
+
+    def test_diff_matches_and_detects_unit_mismatch(self):
+        backup = bytearray(self.data)
+        backup[0x01FE] = 0x02
+        backup[0x021B] = 0x01
+        backup[0x5800] = 0x46
+        self.second.write_bytes(backup)
+        argv = ["study", "fram-diff", str(self.first), str(self.second)]
+        with patch.object(sys, "argv", argv), redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(), 0)
+            text = out.getvalue()
+            self.assertIn(
+                "Unit fingerprint (0x0006..0x0007 jumpers, 0x000a..0x0137 alignment): MATCH",
+                text,
+            )
+            self.assertIn(
+                "05-07/05-08 CAT TOT/RTS (0x01fe), 05-06 CAT RATE (0x021b)", text
+            )
+            self.assertIn("3 B (3 SPW pairs) differ", text)
+
+        backup[0x000A] = 0x77
+        self.second.write_bytes(backup)
+        report = framverify.diff(self.first, self.second)
+        self.assertIn(
+            "MISMATCH (jumpers 0/2 B, alignment 1/302 B; restore blocked)", report
+        )

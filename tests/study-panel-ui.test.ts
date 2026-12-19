@@ -18,7 +18,7 @@ const badStock = "study: expected decoded stock MAIN (size and SHA-256 must matc
 const menusUsage = "usage: python -m ft891study menus [-h] [--id ID] [--manual-text MANUAL_TEXT]\n                                  main\n";
 const functionsUsage = "usage: python -m ft891study functions [-h] [--id ID] main\n";
 const rootUsage = "usage: python -m ft891study [-h]\n"
-  + "                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n";
+  + "                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n";
 const firstMenu = "01-01   G!         SYNTH~                MAIN 0x138f0  OM p. 51\n";
 const functionRows = ["5A B!~", "3 XY  ", "2Q    ", "1\x86    ", "1\x87    "];
 
