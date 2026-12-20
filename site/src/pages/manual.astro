@@ -1,0 +1,126 @@
+---
+import PageHead from "../components/PageHead.astro";
+import PageScripts from "../components/PageScripts.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+const description =
+  "Holistic Yaesu FT-891 Operating Manual tailored to FT-891 Open Firmware (Recommended), Stock V01-10, or your Menu 18-01 build code: front-panel controls, unified workflows, and all 159 menus.";
+const page = {
+  slug: "manual",
+  title: "Operating Manual",
+  description,
+  socialTitle: "FT-891 Operating Manual — FT-891 Open Firmware",
+  socialDescription: description,
+  imageAlt: "FT-891 Open Firmware — Holistic Operating Manual covering front-panel controls, unified workflows, and all 159 menus",
+} as const;
+---
+<SiteLayout page={page}>
+  <Fragment slot="head">
+    <PageHead page={page} />
+    <link rel="stylesheet" href="./manual.css" />
+  </Fragment>
+
+  <main id="manual-page" class="manual-shell">
+    <section id="manual-build-bar" class="manual-build-bar" aria-label="Active firmware edition">
+      <div class="container manual-build-bar-inner">
+        <div class="manual-build-identity">
+          <div class="manual-kicker mono">FT-891 OPERATING MANUAL</div>
+          <div class="manual-build-title-row">
+            <h1 id="manual-build-label" class="manual-build-heading">FT-891 Open Firmware (Recommended)</h1>
+          </div>
+          <p id="manual-build-meta" class="small muted manual-build-meta"></p>
+        </div>
+
+        <div class="manual-toolbar">
+          <div class="manual-toolbar-group">
+            <label for="manual-build-select" class="small muted">Edition</label>
+            <select id="manual-build-select" class="flash-select manual-edition-select">
+              <option value="recommended" selected>Recommended Firmware</option>
+              <option value="stock">Stock Yaesu (V01-10)</option>
+              <option value="custom" hidden>Custom / Build Code</option>
+            </select>
+          </div>
+
+          <details id="manual-code-details" class="manual-code-popover">
+            <summary class="btn btn-ghost btn-sm">Build code…</summary>
+            <form id="manual-code-form" class="manual-code-form" autocomplete="off">
+              <label for="manual-code-input" class="small">Menu 18-01 code or CAT <code>VS;</code></label>
+              <div class="manual-code-row">
+                <input
+                  id="manual-code-input"
+                  type="text"
+                  class="flash-text-input mono"
+                  placeholder="0CC-000QW3"
+                  spellcheck="false"
+                />
+                <button type="submit" class="btn btn-primary btn-sm">Load</button>
+              </div>
+              <p id="manual-code-error" class="small manual-error-inline" role="alert" hidden></p>
+            </form>
+          </details>
+
+          <label class="manual-diff-toggle" for="manual-diff-toggle">
+            <input type="checkbox" id="manual-diff-toggle" />
+            <span class="small">Highlight differences from stock</span>
+          </label>
+
+          <div class="manual-toolbar-actions">
+            <button type="button" id="btn-manual-print" class="btn btn-primary btn-sm">Print / Save PDF</button>
+            <button type="button" id="btn-manual-cheat-pdf" class="btn btn-secondary btn-sm">Field Cheat Sheet PDF</button>
+            <a id="link-manual-quick-ref" href="./mods.html?view=manual" class="btn btn-ghost btn-sm">Per-Mod Reference</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="container manual-layout">
+      <div class="manual-mobile-bar">
+        <button
+          type="button"
+          id="manual-nav-toggle"
+          class="btn btn-secondary btn-sm"
+          aria-expanded="false"
+          aria-controls="manual-sidebar"
+        >
+          Chapters &amp; Search
+        </button>
+      </div>
+
+      <aside id="manual-sidebar" class="manual-sidebar" aria-label="Manual navigation and search">
+        <div class="manual-search-box">
+          <label for="manual-search" class="sr-only">Search manual chapters, controls, and menus</label>
+          <input
+            id="manual-search"
+            type="search"
+            class="manual-search-input"
+            placeholder="Search controls, menus (e.g. 14-01, BFO, SWR)…"
+            autocomplete="off"
+          />
+          <div id="manual-search-results" class="manual-search-results" hidden></div>
+        </div>
+        <nav id="manual-toc" class="manual-toc" aria-label="Operating Manual chapters"></nav>
+      </aside>
+
+      <div id="manual-article" class="manual-article">
+        <div id="manual-query-error" class="flash-alert flash-alert-danger" role="alert" hidden></div>
+        <section id="manual-print-cover" class="manual-print-cover" aria-label="Printed manual cover page"></section>
+        <div id="manual-notices" class="manual-notices"></div>
+        <noscript>
+          <section class="panel">
+            <h2>JavaScript required for interactive edition switching</h2>
+            <p>
+              Enable JavaScript to load the build-aware FT-891 Operating Manual, interactive front-panel tour,
+              and searchable 159-menu reference. You can also browse the <a href="./mods.html">Features catalog</a>
+              or <a href="./recovery.html">Recovery guide</a>.
+            </p>
+          </section>
+        </noscript>
+        <div id="manual-content" class="manual-content"></div>
+      </div>
+    </div>
+  </main>
+
+  <SiteFooter slot="footer" />
+  <PageScripts slot="scripts" page={page.slug} />
+</SiteLayout>

@@ -30,7 +30,7 @@ export function assetRoot(name: string) {
 
 const site = new URL("https://ft891.n1rwj.com/");
 const entries = new Map([
-  ["index.html", "home"], ["mods.html", "mods"], ["simulator.html", "app"],
+  ["index.html", "home"], ["mods.html", "mods"], ["manual.html", "manual"], ["simulator.html", "app"],
   ["flash.html", "flash_ui"], ["decoder.html", "decoder"], ["presets.html", "presets"],
 ]);
 const guideRoutes = new Set(["faq.html", "recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"]);
@@ -44,6 +44,7 @@ const bundledPatchIds = [
 const ogImages: Readonly<Record<string, string>> = {
   "index.html": "og-card.png",
   "mods.html": "og-mods.png",
+  "manual.html": "og-manual.png",
   "simulator.html": "og-simulator.png",
   "flash.html": "og-flash.png",
   "decoder.html": "og-decoder.png",
@@ -56,7 +57,7 @@ const ogImages: Readonly<Record<string, string>> = {
 export const assets = new Set([
   "style.css", "favicon.svg", "swr-sweep.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
   "demo-walkthrough-poster.jpg", "dvs-ch1.mp3", "dvs-ch2.mp3", "ft891sim.wasm", "build_code_v2.js", "build_id.js", "catalog.js", "controls_meta.js", "cw_input.js", "dvs_audio.js",
-  "decoder_changes.js", "distribution_recipe.js", "firmware_distribution.js", "fram_backup.js", "fram_restore.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
+  "decoder_changes.js", "distribution_recipe.js", "firmware_distribution.js", "fram_backup.js", "fram_restore.js", "fw_cache.js", "manual.css", "manual_chapters.js", "manual_controls.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "selection_links.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
   "supersession.js", "version_report.js", "walkthrough.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "schemas/ft-891-preset-v2.json",
   "presets.css", "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js",
@@ -345,8 +346,9 @@ function checkScripts(
   const theme = headScripts[0];
   assert(theme && equal(theme.attrs, { src: "./site_theme.js" }), "blocking theme script");
   const styles = head.children.filter(el => el.tag === "link" && el.attrs.rel === "stylesheet");
-  if (page === "presets.html") assert.equal(styles.at(-1)?.attrs.href, "./presets.css");
-  const href = styles.at(page === "presets.html" ? -2 : -1)?.attrs.href;
+  const pageCss: Record<string, string> = { "presets.html": "./presets.css", "manual.html": "./manual.css" };
+  if (pageCss[page]) assert.equal(styles.at(-1)?.attrs.href, pageCss[page]);
+  const href = styles.at(pageCss[page] ? -2 : -1)?.attrs.href;
   const query: Record<string, string> = {
     "mods.html": "?ui=279", "flash.html": "?ui=279", "decoder.html": "?ui=279", "simulator.html": "?ui=279",
   };

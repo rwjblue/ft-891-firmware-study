@@ -356,7 +356,7 @@ function initModsPage() {
     lastFocusTarget: null,
   };
 
-  const updateNavRecipes = createNavRecipeUpdater(document, ["./flash.html", "./simulator.html"]);
+  const updateNavRecipes = createNavRecipeUpdater(document, ["./flash.html", "./simulator.html", "./manual.html"]);
 
   let changelogPromise = null;
   let buildChangesSeq = 0;
@@ -402,10 +402,21 @@ function initModsPage() {
     return `./mods.html${url.search}`;
   }
 
+  function currentFullManualHref() {
+    const code = state.cheatScope !== "all" ? currentCodeString() : "";
+    if (code) return `./manual.html?code=${encodeURIComponent(code)}`;
+    if (state.selectionError) return "./manual.html";
+    const ordered = canonicalOrderPatchIds([...state.selectedIds], explorer);
+    if (isRecommendedSelection(ordered)) return "./manual.html";
+    const query = catalogSelectionQuery(ordered);
+    return query ? `./manual.html?${query}` : "./manual.html";
+  }
+
   function updatePdfLinks() {
     const pdfHref = currentPdfHref();
     const blocked = state.selectionError && !state.fromCode && state.cheatScope !== "all";
     for (const id of ["link-top-view-pdf", "link-open-pdf"]) setRecipeHref($(id), blocked ? "" : pdfHref);
+    setRecipeHref($("link-full-manual"), currentFullManualHref());
     for (const id of ["btn-copy-manual-link", "btn-download-pdf", "btn-print-cheat"]) $(id).disabled = Boolean(blocked);
   }
 

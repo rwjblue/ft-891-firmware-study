@@ -1,0 +1,1272 @@
+/**
+ * Holistic FT-891 Operating Manual web-book controller (/manual.html).
+ *
+ * Defaults to FT-891 Open Firmware (Recommended) and adapts seamlessly to Stock
+ * V01-10 or any decoded Menu 18-01 build code / custom mod selection.
+ * Zero innerHTML; clean-room MIT implementation.
+ */
+
+import {
+  PATCH_BY_ID,
+  RECOMMENDED_PATCH_IDS,
+  catalogSelectionQuery,
+  isRecommendedSelection,
+  retiredBuildMods,
+} from "./catalog.js";
+import { encodeBuildCode } from "./build_id.js";
+import { encodeBuildCodeV2 } from "./build_code_v2.js";
+import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "./firmware_distribution.js";
+import { groupUpdates, noteText } from "./decoder_changes.js";
+import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
+import {
+  buildMasterPanelSpec,
+  buildOperatorCheatSheet,
+  renderFrontPanelSvg,
+  renderSingleLcdSvg,
+} from "./mod_previews.js";
+import { createNavRecipeUpdater, selectionLinks } from "./selection_links.js";
+import {
+  compareRecipeChangelog,
+  parseVersionInput,
+  versionCode,
+} from "./version_report.js";
+import {
+  buildManualBook,
+  parseManualPageQuery,
+} from "./manual_chapters.js";
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, className = "", text = "") {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function todayIsoLocal() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function summarizeBuildChanges({ decoded, changelogIndex }) {
+  if ((!decoded?.date && decoded?.version !== 2) || !Array.isArray(changelogIndex?.entries)) return null;
+  const { installedMods, providerConsumers, updatesAfterDate, sameDayUpdates, updatesAfterRevision } =
+    compareRecipeChangelog({ decoded, changelogIndex });
+  const flatten = (entries) => {
+    const { groups } = groupUpdates(installedMods, entries, providerConsumers);
+    const items = [];
+    for (const group of groups) {
+      for (const entry of group.entries) {
+        const { summary, source } = noteText(entry);
+        items.push({ date: entry.date, modTitle: group.title, summary, source });
+      }
+    }
+    return items;
+  };
+  const later = flatten(decoded.version === 2 ? updatesAfterRevision : updatesAfterDate);
+  const sameDay = flatten(sameDayUpdates);
+  if (later.length === 0 && sameDay.length === 0) return null;
+  const code = versionCode(decoded);
+  return {
+    buildCode: code,
+    buildDate: decoded.date,
+    ...(decoded.version === 2 ? { revision: decoded.revision } : {}),
+    later,
+    sameDay,
+    decoderHref: `./decoder.html?code=${encodeURIComponent(code)}`,
+  };
+}
+
+function isValidChangelogIndex(data) {
+  return (
+    Array.isArray(data?.entries) &&
+    data.entries.every(
+      (entry) =>
+        Array.isArray(entry?.mods) &&
+        typeof entry.date === "string" &&
+        typeof entry.summary === "string" &&
+        typeof entry.source === "string"
+    )
+  );
+}
+
+function initManualPage() {
+  const root = $("manual-page");
+  if (!root) return;
+
+  const initial = parseManualPageQuery(window.location.search, window.location.hash);
+  const state = {
+    selectedIds: new Set(initial.selectedIds),
+    decodedFromUrl: initial.decodedFromUrl,
+    highlightDiff: initial.highlightDiff,
+    queryError: initial.queryError,
+    changelogIndex: null,
+    buildChanges: null,
+    menuFilter: "all", // "all" | "modified" | sectionId ("01".."18")
+    menuQuery: "",
+    savedPrintMenuState: null,
+    book: null,
+  };
+
+  let rerenderMenuTable = null;
+
+  const updateNavRecipes = createNavRecipeUpdater(document, [
+    "./flash.html",
+    "./mods.html",
+    "./simulator.html",
+  ]);
+
+  let currentControlCards = new Map();
+  let currentMenuRows = new Map();
+
+  function activeLinks() {
+    const ordered = [...state.selectedIds];
+    const hasCustom = Boolean(state.decodedFromUrl?.custom);
+    const hasUnknown = Boolean(state.decodedFromUrl?.unknownBits?.length);
+    const hasRetired = Boolean(state.decodedFromUrl && retiredBuildMods(state.decodedFromUrl.modIds || []).length);
+    return selectionLinks(ordered, {
+      blocked: hasUnknown || hasRetired,
+      code: state.decodedFromUrl ? versionCode(state.decodedFromUrl) : "",
+      hasCustom,
+      emptyMeansStock: true,
+      cleanRecommended: true,
+    });
+  }
+
+  function syncUrl({ replace = true } = {}) {
+    const ordered = [...state.selectedIds];
+    const params = new URLSearchParams();
+    if (state.decodedFromUrl) {
+      params.set("code", versionCode(state.decodedFromUrl));
+    } else if (ordered.length === 0) {
+      params.set("preset", "stock");
+    } else if (!isRecommendedSelection(ordered)) {
+      const q = new URLSearchParams(catalogSelectionQuery(ordered));
+      for (const [k, v] of q.entries()) params.set(k, v);
+    }
+    if (state.highlightDiff) params.set("diff", "1");
+    const hash = window.location.hash || "";
+    const qs = params.toString();
+    const next = `${window.location.pathname}${qs ? `?${qs}` : ""}${hash}`;
+    if (replace) window.history.replaceState(null, "", next);
+    else window.history.pushState(null, "", next);
+  }
+
+  function refreshBuildChanges() {
+    state.buildChanges = state.decodedFromUrl && state.changelogIndex
+      ? summarizeBuildChanges({ decoded: state.decodedFromUrl, changelogIndex: state.changelogIndex })
+      : null;
+  }
+
+  function modTagLabels(modIds) {
+    return (modIds || [])
+      .map((id) => PATCH_BY_ID[id]?.shortName || id)
+      .filter(Boolean);
+  }
+
+  function appendDiffBadge(container, modIds) {
+    if (!modIds?.length) return;
+    const badge = el("span", "manual-diff-badge");
+    const names = modTagLabels(modIds);
+    badge.textContent = names.length <= 2
+      ? `Open Firmware · ${names.join(" + ")}`
+      : `Open Firmware · ${names[0]} +${names.length - 1}`;
+    container.appendChild(badge);
+  }
+
+  function jumpToElement(target) {
+    if (!target) return;
+    if (target.id) {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${target.id}`);
+    }
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.classList.remove("is-flash-target");
+    void target.offsetWidth;
+    target.classList.add("is-flash-target");
+    window.setTimeout(() => target.classList.remove("is-flash-target"), 1600);
+    // Collapse mobile sidebar if open
+    const sidebar = $("manual-sidebar");
+    const toggle = $("manual-nav-toggle");
+    if (sidebar.classList.contains("is-open")) {
+      sidebar.classList.remove("is-open");
+      toggle.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  function jumpToControl(fpId) {
+    const card = currentControlCards.get(fpId);
+    if (card) jumpToElement(card);
+  }
+
+  function expectedBuildCode(build) {
+    if (build.isStock) return "";
+    if (build.buildCode) return build.buildCode;
+    if (!build.ordered.length) return "";
+    try {
+      const dist = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
+      const selectable = build.visibleMods.map((m) => m.id);
+      if (dist && selectable.length) return encodeBuildCodeV2(dist, selectable, false);
+    } catch {
+      // Fall back to legacy v1 encoding when outside current v2 distribution.
+    }
+    try {
+      return encodeBuildCode({ date: todayIsoLocal(), modIds: build.ordered, custom: false }).code;
+    } catch {
+      return "";
+    }
+  }
+
+  function renderBuildBar(book) {
+    const { build } = book;
+    $("manual-build-label").textContent = build.label;
+
+    const codeDisplay = build.isStock
+      ? "V01-10 (Stock)"
+      : expectedBuildCode(build) || "Custom";
+
+    const metaParts = [];
+    if (build.isStock) {
+      metaParts.push("Menu 18-01: V01-10", "All controls & menus stock");
+    } else {
+      metaParts.push(`Menu 18-01: ${codeDisplay}`);
+      if (build.buildDate) metaParts.push(`Built ${build.buildDate}`);
+      metaParts.push(`${build.visibleMods.length} ${build.visibleMods.length === 1 ? "feature" : "features"}`);
+      if (build.boards.length) metaParts.push(`Boards: ${build.boards.join(" + ")}`);
+      if (build.isPartial) metaParts.push("Partial reference (custom/unknown)");
+    }
+    $("manual-build-meta").textContent = metaParts.join(" · ");
+
+    const select = $("manual-build-select");
+    const customOpt = select.querySelector('option[value="custom"]');
+    if (build.isRecommended && !state.decodedFromUrl) {
+      select.value = "recommended";
+      if (customOpt) customOpt.hidden = true;
+    } else if (build.isStock && !state.decodedFromUrl) {
+      select.value = "stock";
+      if (customOpt) customOpt.hidden = true;
+    } else {
+      if (customOpt) {
+        customOpt.hidden = false;
+        customOpt.textContent = build.buildCode
+          ? `Build ${build.buildCode}`
+          : build.isRecommended
+            ? "Decoded Recommended"
+            : `Custom (${build.visibleMods.length} features)`;
+      }
+      select.value = "custom";
+    }
+
+    $("manual-diff-toggle").checked = state.highlightDiff;
+    root.classList.toggle("is-diff-mode", state.highlightDiff);
+
+    const links = activeLinks();
+    updateNavRecipes(links.nav);
+
+    const cheatPdfBtn = $("btn-manual-cheat-pdf");
+    const hasRetired = build.retiredMods.length > 0;
+    cheatPdfBtn.disabled = hasRetired;
+    cheatPdfBtn.title = hasRetired
+      ? "Field Cheat Sheet PDF is unavailable for build codes containing retired features; use Print / Save PDF instead."
+      : "";
+
+    const quickRef = $("link-manual-quick-ref");
+    if (links.mods.query) {
+      const q = new URLSearchParams(links.mods.query);
+      q.set("view", "manual");
+      quickRef.href = `./mods.html?${q}`;
+    } else {
+      quickRef.href = "./mods.html?view=manual";
+    }
+
+    const qErr = $("manual-query-error");
+    if (state.queryError) {
+      qErr.textContent = state.queryError;
+      qErr.hidden = false;
+    } else {
+      qErr.textContent = "";
+      qErr.hidden = true;
+    }
+  }
+
+  function renderPrintCover(book, sheet) {
+    const cover = $("manual-print-cover");
+    cover.replaceChildren();
+    const { build, chapters } = book;
+    const codeDisplay = build.isStock
+      ? "V01-10 (Stock)"
+      : expectedBuildCode(build) || "Custom";
+
+    cover.append(
+      el("div", "manual-cover-brand mono", "FT-891 OPEN FIRMWARE · ft891.n1rwj.com/manual.html"),
+      el("h1", "manual-cover-title", "FT-891 Operating Manual"),
+      el("p", "manual-cover-lead", build.label)
+    );
+
+    const dl = el("dl", "manual-cover-meta");
+    for (const [k, v] of [
+      ["Edition", build.isStock ? "Stock Yaesu" : build.isRecommended ? "Recommended" : "Custom"],
+      ["Menu 18-01 Code", codeDisplay],
+      ["Date", build.buildDate || todayIsoLocal()],
+      ["Boards", build.boards.length ? build.boards.join(" + ") : "Stock"],
+    ]) {
+      const box = el("div");
+      box.append(el("dt", "", k), el("dd", k.includes("Code") ? "mono" : "", v));
+      dl.appendChild(box);
+    }
+    cover.appendChild(dl);
+
+    if (sheet.warnings.length > 0) {
+      const warn = el("div", "manual-cover-warn");
+      warn.appendChild(el("strong", "", "Safety & Hardware Notices"));
+      const ul = el("ul");
+      for (const w of sheet.warnings) {
+        const li = el("li");
+        li.append(el("strong", "", `${w.modName}: `), document.createTextNode(w.text));
+        ul.appendChild(li);
+      }
+      warn.appendChild(ul);
+      cover.appendChild(warn);
+    }
+
+    cover.appendChild(el("h2", "manual-cover-toc-title", "Contents"));
+    const ol = el("ol", "manual-cover-toc");
+    for (const ch of chapters) {
+      const li = el("li");
+      li.append(el("strong", "", `Chapter ${ch.number}: ${ch.title}`), el("span", "", ` — ${ch.summary}`));
+      ol.appendChild(li);
+    }
+    cover.appendChild(ol);
+  }
+
+  function renderNotices(book, sheet) {
+    const host = $("manual-notices");
+    host.replaceChildren();
+
+    if (book.build.isPartial) {
+      const partial = el("section", "manual-notice manual-notice-warn");
+      partial.appendChild(el("strong", "manual-notice-title", "Partial Catalog Reference"));
+      const reasons = [];
+      if (book.build.hasCustom) reasons.push("local custom patches");
+      if (book.build.unknownBits.length) reasons.push(`unrecognized catalog bit(s) [${book.build.unknownBits.join(", ")}]`);
+      if (book.build.retiredModNames.length) reasons.push(`retired catalog feature(s) [${book.build.retiredModNames.join(", ")}]`);
+      partial.appendChild(
+        el(
+          "p",
+          "small",
+          `This build code includes ${reasons.join(" and ")} that are not documented in this catalog. Controls or menus may differ from what is described below.`
+        )
+      );
+      host.appendChild(partial);
+    }
+
+    if (state.buildChanges) {
+      const bc = state.buildChanges;
+      const box = el("section", "manual-notice manual-notice-warn");
+      const buildPoint = bc.revision ? `distribution ${bc.revision}` : bc.buildDate;
+      box.appendChild(
+        el(
+          "strong",
+          "manual-notice-title",
+          bc.later.length > 0
+            ? `Current manual · ${bc.later.length} ${bc.later.length === 1 ? "update" : "updates"} to these features since ${buildPoint}`
+            : `Current manual · ${bc.sameDay.length} ${bc.sameDay.length === 1 ? "update" : "updates"} on ${bc.buildDate}`
+        )
+      );
+      const p = el("p", "small");
+      p.append(
+        document.createTextNode(
+          `This manual reflects current firmware. Your build (${bc.buildCode}${buildPoint ? `, ${buildPoint}` : ""}) may differ — check OPERATOR_MANUAL.pdf in your backup ZIP or `
+        )
+      );
+      const a = el("a", "", "review changes in My Firmware →");
+      a.href = bc.decoderHref;
+      p.append(a, document.createTextNode("."));
+      box.appendChild(p);
+      host.appendChild(box);
+    }
+
+    if (sheet.warnings.length > 0) {
+      const warn = el("section", "manual-notice manual-notice-safety");
+      warn.appendChild(el("strong", "manual-notice-title", "Safety & Hardware Notices"));
+      const ul = el("ul", "manual-notice-list small");
+      for (const w of sheet.warnings) {
+        const li = el("li");
+        li.append(el("strong", "", `${w.modName}: `), document.createTextNode(w.text));
+        ul.appendChild(li);
+      }
+      warn.appendChild(ul);
+      host.appendChild(warn);
+    }
+  }
+
+  function renderToc(book) {
+    const nav = $("manual-toc");
+    nav.replaceChildren();
+    const list = el("ol", "manual-toc-list");
+    for (const ch of book.chapters) {
+      const li = el("li", "manual-toc-chapter");
+      const chLink = el("a", "manual-toc-chapter-link");
+      chLink.href = `#${ch.id}`;
+      chLink.append(
+        el("span", "manual-toc-num mono", `${ch.number}.`),
+        el("span", "", ch.shortTitle)
+      );
+      chLink.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        jumpToElement(document.querySelector(`#${CSS.escape(ch.id)}`));
+      });
+      li.appendChild(chLink);
+
+      if (ch.sections?.length) {
+        const sub = el("ul", "manual-toc-sub");
+        for (const sec of ch.sections) {
+          const sli = el("li");
+          const sa = el("a", "manual-toc-sub-link", sec.title);
+          sa.href = `#${sec.id}`;
+          sa.addEventListener("click", (ev) => {
+            ev.preventDefault();
+            jumpToElement(document.querySelector(`#${CSS.escape(sec.id)}`));
+          });
+          sli.appendChild(sa);
+          sub.appendChild(sli);
+        }
+        li.appendChild(sub);
+      }
+      list.appendChild(li);
+    }
+    nav.appendChild(list);
+  }
+
+  function renderChapter1(ch, book) {
+    const section = el("section", "manual-chapter");
+    section.id = ch.id;
+    section.setAttribute("aria-labelledby", `${ch.id}-heading`);
+
+    const header = el("header", "manual-chapter-head");
+    header.append(
+      el("span", "manual-chapter-kicker mono", `CHAPTER ${ch.number}`),
+      Object.assign(el("h2", "manual-chapter-title", ch.title), { id: `${ch.id}-heading` }),
+      el("p", "manual-chapter-lead muted", ch.summary)
+    );
+    section.appendChild(header);
+
+    // 1.1 Interactive Front-Panel Tour
+    const panelSec = el("section", "manual-subsection");
+    panelSec.id = "tour-panel";
+    panelSec.append(
+      el("h3", "", "Front-Panel Map"),
+      el(
+        "p",
+        "small muted",
+        book.build.isStock
+          ? "Click any button or knob on the FT-891 faceplate below to jump straight to its operating reference."
+          : "Highlighted controls have extended Open Firmware behavior (amber = hold modifier, blue = tap, push, or turn). Click any button or knob to jump straight to its full reference entry."
+      )
+    );
+    const masterSpec = buildMasterPanelSpec(book.build.ordered);
+    const fig = el("figure", "fp-card manual-faceplate-hero");
+    fig.appendChild(
+      renderFrontPanelSvg(document, masterSpec, {
+        ariaLabel: "Interactive FT-891 front-panel map — click any control to jump to its reference",
+        onSelectControl: jumpToControl,
+      })
+    );
+    const figCap = el(
+      "figcaption",
+      "small muted",
+      "Top edge: QMB, M→A, A→M, V/M, A/B, BAND, FAST, PWR/LOCK · Front face: AF/SQL, MULTI, TX/BUSY LED, 160×48 LCD, [F] [A] [B] [C] [CLAR], MAIN DIAL."
+    );
+    fig.appendChild(figCap);
+    panelSec.appendChild(fig);
+    section.appendChild(panelSec);
+
+    // 1.2 Reading the Operating Display
+    const dispSec = el("section", "manual-subsection");
+    dispSec.id = "tour-display";
+    dispSec.append(
+      el("h3", "", "Reading the Operating Display"),
+      el(
+        "p",
+        "small muted",
+        "The 160×48 monochrome LCD keeps frequency, mode, metering, and your active soft-key row in view at all times."
+      )
+    );
+
+    const lcdGrid = el("div", "manual-lcd-pair");
+    const makeLcdFigure = (title, scene, isPatched) => {
+      const f = el("figure", "manual-lcd-card");
+      f.append(
+        el("figcaption", "small mono manual-lcd-caption", title),
+        renderSingleLcdSvg(document, scene, title, isPatched)
+      );
+      return f;
+    };
+    lcdGrid.append(
+      makeLcdFigure("Normal Receive (RX)", ch.lcdScenes.rxScene, !book.build.isStock),
+      makeLcdFigure("Transmit (TX)", ch.lcdScenes.txScene, !book.build.isStock)
+    );
+    dispSec.appendChild(lcdGrid);
+
+    const zoneList = el("div", "manual-zone-grid");
+    for (const z of ch.displayZones) {
+      const card = el("div", z.modIds.length ? "manual-info-card has-mod-diff" : "manual-info-card");
+      const head = el("div", "manual-info-card-head");
+      head.appendChild(el("h4", "", z.zone));
+      appendDiffBadge(head, z.modIds);
+      card.append(head, el("p", "small", z.detail));
+      zoneList.appendChild(card);
+    }
+    dispSec.appendChild(zoneList);
+    section.appendChild(dispSec);
+
+    // 1.3 LED & Rear Connections
+    const rearSec = el("section", "manual-subsection");
+    rearSec.id = "tour-rear";
+    rearSec.append(
+      el("h3", "", "LED Indicator & Rear Connections"),
+      el(
+        "p",
+        "small",
+        "The vertical LED immediately left of the LCD glows green when squelch opens / receiving a signal, glows solid red while transmitting, and flashes amber/red for warnings or active tuning."
+      )
+    );
+    const rearList = el("dl", "manual-dl-cards");
+    for (const item of ch.rearItems) {
+      const row = el("div", "manual-dl-card");
+      row.append(el("dt", "", item.port), el("dd", "small", item.detail));
+      rearList.appendChild(row);
+    }
+    rearSec.appendChild(rearList);
+    section.appendChild(rearSec);
+
+    return section;
+  }
+
+  function renderChapter2(ch, book) {
+    const section = el("section", "manual-chapter");
+    section.id = ch.id;
+    section.setAttribute("aria-labelledby", `${ch.id}-heading`);
+
+    const header = el("header", "manual-chapter-head");
+    header.append(
+      el("span", "manual-chapter-kicker mono", `CHAPTER ${ch.number}`),
+      Object.assign(el("h2", "manual-chapter-title", ch.title), { id: `${ch.id}-heading` }),
+      el("p", "manual-chapter-lead muted", ch.summary)
+    );
+    section.appendChild(header);
+
+    // 2.1 Unified Control Grammar
+    const gramSec = el("section", "manual-subsection");
+    gramSec.id = "controls-grammar";
+    gramSec.append(
+      el("h3", "", "Unified Control Grammar"),
+      el(
+        "p",
+        "small muted",
+        "Every front-panel interaction follows one consistent rhythm: [F] chooses the layer, [A]/[B]/[C] fire your shortcuts, MULTI adjusts the focused value, and MAIN DIAL tunes."
+      )
+    );
+
+    const timingWrap = el("div", "manual-table-wrap");
+    const timingTable = el("table", "manual-table");
+    const tHead = el("thead");
+    const hRow = el("tr");
+    hRow.append(el("th", "", "[F] Gesture"), el("th", "", "What Happens on the Radio"));
+    tHead.appendChild(hRow);
+    timingTable.appendChild(tHead);
+    const tBody = el("tbody");
+    for (const row of ch.grammar.fTiming) {
+      const tr = el("tr", row.modIds.length ? "has-mod-diff" : "");
+      const td1 = el("td", "mono manual-col-key", row.gesture);
+      const td2 = el("td");
+      td2.appendChild(el("span", "", row.result));
+      appendDiffBadge(td2, row.modIds);
+      tr.append(td1, td2);
+      tBody.appendChild(tr);
+    }
+    timingTable.appendChild(tBody);
+    timingWrap.appendChild(timingTable);
+    gramSec.appendChild(timingWrap);
+
+    const pillars = el("div", "manual-zone-grid");
+    for (const [title, body, mIds] of [
+      ["Soft-Key Banks ([A] / [B] / [C])", ch.grammar.softKeySummary, ch.grammar.softKeyMods],
+      ["Coarse & Fine Tuning (MULTI + MAIN)", ch.grammar.tuningSummary, ch.grammar.tuningMods],
+      ["Clarifier (RIT / XIT)", ch.grammar.clarSummary, ch.grammar.clarMods],
+    ]) {
+      const card = el("div", mIds.length ? "manual-info-card has-mod-diff" : "manual-info-card");
+      const head = el("div", "manual-info-card-head");
+      head.appendChild(el("h4", "", title));
+      appendDiffBadge(head, mIds);
+      card.append(head, el("p", "small", body));
+      pillars.appendChild(card);
+    }
+    gramSec.appendChild(pillars);
+    section.appendChild(gramSec);
+
+    // 2.2 Shift & Modifier Chords table (if any active)
+    if (ch.grammar.shiftChords.length > 0) {
+      const chordSec = el("section", "manual-subsection");
+      chordSec.id = "controls-chords";
+      chordSec.append(
+        el("h3", "", "Shift & Modifier Chords"),
+        el(
+          "p",
+          "small muted",
+          "Hold the first key briefly, tap or turn the second control, then release. All active chords for this build in one table:"
+        )
+      );
+      const wrap = el("div", "manual-table-wrap");
+      const table = el("table", "manual-table");
+      const thead = el("thead");
+      const hr = el("tr");
+      hr.append(el("th", "", "Chord"), el("th", "", "Function"), el("th", "", "Behavior"));
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      const tbody = el("tbody");
+      for (const c of ch.grammar.shiftChords) {
+        const tr = el("tr", "has-mod-diff");
+        tr.append(
+          el("td", "mono manual-col-key", c.chord),
+          el("td", "manual-col-name", c.action)
+        );
+        const td3 = el("td");
+        td3.appendChild(el("span", "", c.detail));
+        appendDiffBadge(td3, c.modIds);
+        tr.appendChild(td3);
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      chordSec.appendChild(wrap);
+      section.appendChild(chordSec);
+    }
+
+    // 2.3 Control-by-Control Front-Panel Reference grouped by Zone
+    const links = activeLinks();
+    for (const zone of ch.zones) {
+      const zSec = el("section", "manual-subsection");
+      zSec.id = `zone-${zone.id}`;
+      zSec.append(
+        el("h3", "", zone.title),
+        el("p", "small muted", zone.summary)
+      );
+
+      const zoneControls = ch.controls.filter((c) => c.zone === zone.id);
+      for (const ctrl of zoneControls) {
+        const card = el("article", ctrl.modEnhanced ? "manual-control-card has-mod-diff" : "manual-control-card");
+        card.id = `control-${ctrl.id}`;
+        currentControlCards.set(ctrl.fpId, card);
+
+        const head = el("div", "manual-control-head");
+        const titles = el("div");
+        const h4Row = el("div", "manual-control-title-row");
+        h4Row.append(
+          el("h4", "manual-control-title", ctrl.label),
+          el("span", "manual-control-role small muted", ctrl.role)
+        );
+        appendDiffBadge(h4Row, ctrl.touchingMods);
+        titles.append(h4Row, el("p", "small", ctrl.summary));
+        head.appendChild(titles);
+
+        if (ctrl.simulatorDemo && links.simulator.href) {
+          const simLink = el("a", "btn btn-ghost btn-sm manual-sim-link", "Try in Simulator →");
+          simLink.href = links.simulator.href;
+          head.appendChild(simLink);
+        }
+        card.appendChild(head);
+
+        const body = el("div", "manual-control-body");
+        const fig = el("figure", "fp-card manual-control-fp");
+        fig.appendChild(
+          renderFrontPanelSvg(document, ctrl.panelSpec, {
+            ariaLabel: `${ctrl.label} location on the FT-891 front panel`,
+          })
+        );
+        body.appendChild(fig);
+
+        const detail = el("div", "manual-control-gestures");
+        const ul = el("ul", "manual-gesture-list");
+        for (const g of ctrl.gestures) {
+          const li = el("li", g.modIds.length ? "has-mod-diff" : "");
+          li.append(
+            el("code", "mod-guide-keys", g.trigger),
+            document.createTextNode(" — "),
+            el("span", "", g.effect)
+          );
+          appendDiffBadge(li, g.modIds);
+          ul.appendChild(li);
+        }
+        detail.appendChild(ul);
+
+        if (ctrl.modEnhanced) {
+          const stockNote = el("p", "manual-stock-note small muted");
+          stockNote.append(el("strong", "", "Stock behavior: "), document.createTextNode(ctrl.stockSummary));
+          detail.appendChild(stockNote);
+        }
+        for (const tip of ctrl.tips) {
+          const tipP = el("p", "manual-tip small muted");
+          tipP.append(el("strong", "", "Tip: "), document.createTextNode(tip));
+          detail.appendChild(tipP);
+        }
+
+        body.appendChild(detail);
+        card.appendChild(body);
+        zSec.appendChild(card);
+      }
+
+      section.appendChild(zSec);
+    }
+
+    return section;
+  }
+
+  function renderChapter3(ch, book) {
+    const section = el("section", "manual-chapter");
+    section.id = ch.id;
+    section.setAttribute("aria-labelledby", `${ch.id}-heading`);
+
+    const header = el("header", "manual-chapter-head");
+    header.append(
+      el("span", "manual-chapter-kicker mono", `CHAPTER ${ch.number}`),
+      Object.assign(el("h2", "manual-chapter-title", ch.title), { id: `${ch.id}-heading` }),
+      el("p", "manual-chapter-lead muted", ch.summary)
+    );
+    section.appendChild(header);
+
+    // 3.1 Numbered Menu Reference (all 159 menus)
+    const menuSec = el("section", "manual-subsection");
+    menuSec.id = "reference-menus";
+    menuSec.append(
+      el("h3", "", "Numbered Menu Reference (01-01 – 18-03)"),
+      el(
+        "p",
+        "small muted",
+        `Hold [F] (${book.build.ordered.includes("key-bus") ? "~2 s" : "~1 s"}) to open the numbered Menu list. Turn MULTI to scroll, push MULTI to edit, tap [CLAR] to reset an item to its default, and tap [F] to exit.`
+      )
+    );
+
+    const modifiedCount = ch.menuSections.reduce(
+      (sum, sec) => sum + sec.items.filter((i) => i.modified).length,
+      0
+    );
+
+    const filterBar = el("div", "manual-menu-controls");
+    const pillRow = el("div", "manual-filter-pills");
+    const makePill = (value, label) => {
+      const btn = el("button", state.menuFilter === value ? "filter-pill active" : "filter-pill", label);
+      btn.type = "button";
+      btn.addEventListener("click", () => {
+        state.menuFilter = value;
+        renderMenuTable();
+        for (const b of pillRow.querySelectorAll("button")) {
+          b.classList.toggle("active", b.dataset.filter === state.menuFilter);
+        }
+        secSelect.value = /^\d{2}$/.test(state.menuFilter) ? state.menuFilter : "";
+      });
+      btn.dataset.filter = value;
+      return btn;
+    };
+    pillRow.appendChild(makePill("all", "All 159 Menus"));
+    if (modifiedCount > 0) {
+      pillRow.appendChild(makePill("modified", `Changed by this build (${modifiedCount})`));
+    }
+
+    const secSelect = el("select", "flash-select manual-section-select");
+    secSelect.setAttribute("aria-label", "Filter by menu section");
+    secSelect.appendChild(Object.assign(el("option", "", "Jump to section (01–18)…"), { value: "" }));
+    for (const ms of ch.menuSections) {
+      secSelect.appendChild(Object.assign(el("option", "", `${ms.title} (${ms.items.length})`), { value: ms.id }));
+    }
+    if (/^\d{2}$/.test(state.menuFilter)) secSelect.value = state.menuFilter;
+    secSelect.addEventListener("change", () => {
+      state.menuFilter = secSelect.value || "all";
+      for (const b of pillRow.querySelectorAll("button")) {
+        b.classList.toggle("active", b.dataset.filter === state.menuFilter);
+      }
+      renderMenuTable();
+    });
+
+    const menuFilterInput = el("input", "manual-menu-filter-input");
+    menuFilterInput.type = "search";
+    menuFilterInput.placeholder = "Filter menus (e.g. 14-01, power, keyer, FT8)…";
+    menuFilterInput.value = state.menuQuery;
+    menuFilterInput.setAttribute("aria-label", "Filter numbered menus");
+    menuFilterInput.addEventListener("input", () => {
+      state.menuQuery = menuFilterInput.value;
+      renderMenuTable();
+    });
+
+    filterBar.append(pillRow, secSelect, menuFilterInput);
+    menuSec.appendChild(filterBar);
+
+    const menuCount = el("p", "small muted manual-menu-count");
+    const menuHost = el("div", "manual-menu-host");
+    menuSec.append(menuCount, menuHost);
+
+    const renderMenuTable = () => {
+      menuHost.replaceChildren();
+      currentMenuRows = new Map();
+      const q = state.menuQuery.trim().toLowerCase();
+      let shown = 0;
+
+      for (const ms of ch.menuSections) {
+        if (/^\d{2}$/.test(state.menuFilter) && ms.id !== state.menuFilter) continue;
+        const rows = ms.items.filter((item) => {
+          if (state.menuFilter === "modified" && !item.modified) return false;
+          if (!q) return true;
+          const hay = [
+            item.id,
+            item.label,
+            item.category,
+            item.description,
+            item.valueText,
+            item.note,
+            ...item.tags,
+            ...item.modNotes.map((n) => `${n.modName} ${n.text}`),
+          ]
+            .join(" ")
+            .toLowerCase();
+          return hay.includes(q);
+        });
+        if (!rows.length) continue;
+        shown += rows.length;
+
+        const group = el("div", "manual-menu-group");
+        const gh = el("div", "manual-menu-group-head");
+        gh.append(el("h4", "", ms.title), el("span", "small muted", ms.summary));
+        group.appendChild(gh);
+
+        const wrap = el("div", "manual-table-wrap");
+        const table = el("table", "manual-table manual-menu-table");
+        const thead = el("thead");
+        const hr = el("tr");
+        hr.append(
+          el("th", "", "Menu"),
+          el("th", "", "Setting"),
+          el("th", "", "Values / Range"),
+          el("th", "", "What It Does")
+        );
+        thead.appendChild(hr);
+        table.appendChild(thead);
+
+        const tbody = el("tbody");
+        for (const item of rows) {
+          const tr = el("tr", item.modified ? "has-mod-diff" : "");
+          tr.id = `menu-${item.id}`;
+          currentMenuRows.set(item.id, tr);
+
+          tr.append(
+            el("td", "mono manual-menu-id", item.id),
+            el("td", "manual-menu-name", item.label),
+            el("td", "mono small manual-menu-range", item.valueText)
+          );
+          const descTd = el("td", "small");
+          descTd.appendChild(el("div", "", item.description));
+          if (item.note) {
+            descTd.appendChild(el("div", "muted manual-menu-note", item.note));
+          }
+          for (const mn of item.modNotes) {
+            const noteDiv = el("div", "manual-menu-mod-note");
+            noteDiv.append(el("strong", "", `${mn.modName}: `), document.createTextNode(mn.text));
+            descTd.appendChild(noteDiv);
+          }
+          tr.appendChild(descTd);
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        group.appendChild(wrap);
+        menuHost.appendChild(group);
+      }
+
+      menuCount.textContent = shown === 0
+        ? "No menus match your current filter."
+        : `Showing ${shown} of 159 menus` + (modifiedCount > 0 ? ` (${modifiedCount} modified or surfaced by this build).` : ".");
+    };
+
+    rerenderMenuTable = renderMenuTable;
+    renderMenuTable();
+    section.appendChild(menuSec);
+
+    // 3.2 F-LIST Functions & MODS Tools
+    const funcSec = el("section", "manual-subsection");
+    funcSec.id = "reference-functions";
+    funcSec.append(
+      el("h3", "", "F-LIST Quick Functions & MODS Tools"),
+      el(
+        "p",
+        "small muted",
+        "Tap [F] to browse F-LIST pages, highlight an item with MULTI, and hold [A], [B], or [C] (~1 s) to bind it to a front-panel soft key."
+      )
+    );
+
+    if (ch.functions.modsTools.length > 0) {
+      funcSec.appendChild(el("h4", "manual-subhead", "MODS Page Tools (Open Firmware)"));
+      const mWrap = el("div", "manual-table-wrap");
+      const mTable = el("table", "manual-table");
+      const mHead = el("thead");
+      const mHr = el("tr");
+      mHr.append(el("th", "", "Tool"), el("th", "", "Name"), el("th", "", "Behavior"));
+      mHead.appendChild(mHr);
+      mTable.appendChild(mHead);
+      const mBody = el("tbody");
+      for (const tool of ch.functions.modsTools) {
+        const tr = el("tr", "has-mod-diff");
+        tr.append(
+          el("td", "mono manual-col-key", tool.shortCode),
+          el("td", "manual-col-name", tool.name)
+        );
+        const td3 = el("td", "small");
+        td3.appendChild(el("span", "", tool.description));
+        if (tool.transmits) {
+          td3.appendChild(el("span", "manual-tx-badge", "Transmits"));
+        }
+        tr.appendChild(td3);
+        mBody.appendChild(tr);
+      }
+      mTable.appendChild(mBody);
+      mWrap.appendChild(mTable);
+      funcSec.appendChild(mWrap);
+    }
+
+    funcSec.appendChild(el("h4", "manual-subhead", "Stock F-LIST Functions (43 items)"));
+    const fWrap = el("div", "manual-table-wrap");
+    const fTable = el("table", "manual-table");
+    const fHead = el("thead");
+    const fHr = el("tr");
+    fHr.append(el("th", "", "LCD"), el("th", "", "Function"), el("th", "", "Category"), el("th", "", "Description"));
+    fHead.appendChild(fHr);
+    fTable.appendChild(fHead);
+    const fBody = el("tbody");
+    for (const fn of ch.functions.stockFunctions) {
+      const tr = el("tr", fn.modified ? "has-mod-diff" : "");
+      tr.append(
+        el("td", "mono manual-col-short", fn.shortCode),
+        el("td", "manual-col-name", fn.name),
+        el("td", "small muted", fn.category)
+      );
+      const td4 = el("td", "small");
+      td4.appendChild(el("div", "", fn.description));
+      for (const mn of fn.modNotes) {
+        td4.appendChild(el("div", "manual-menu-mod-note", mn));
+      }
+      tr.appendChild(td4);
+      fBody.appendChild(tr);
+    }
+    fTable.appendChild(fBody);
+    fWrap.appendChild(fTable);
+    funcSec.appendChild(fWrap);
+    section.appendChild(funcSec);
+
+    // 3.3 Active Build Summary, Backup & Recovery
+    const buildSec = el("section", "manual-subsection");
+    buildSec.id = "reference-build";
+    buildSec.appendChild(el("h3", "", "Active Build Summary, Backup & Recovery"));
+
+    if (book.build.visibleMods.length > 0) {
+      const modGrid = el("ul", "manual-build-mod-list");
+      for (const mod of book.build.visibleMods) {
+        const li = el("li");
+        const a = el("a", "", mod.name);
+        a.href = `./mods.html?mod=${encodeURIComponent(mod.id)}`;
+        li.append(a, el("span", "small muted", ` — ${mod.summary}`));
+        modGrid.appendChild(li);
+      }
+      buildSec.appendChild(modGrid);
+    } else {
+      buildSec.appendChild(
+        el(
+          "p",
+          "small muted",
+          "No catalog modifications are active in this edition. All front-panel controls, menus, and displays behave like stock Yaesu V01-10 / V01-01 firmware."
+        )
+      );
+    }
+
+    const recoveryBox = el("div", "manual-info-card manual-recovery-card");
+    recoveryBox.appendChild(el("h4", "", "Checking Your Build, Backups & Returning to Stock"));
+    const holdTime = book.build.ordered.includes("key-bus") ? "~2 s" : "~1 s";
+    const rp = el("p", "small");
+    rp.append(
+      document.createTextNode(
+        `Verify what is installed at any time by holding [F] (${holdTime}) → Menu 18-01 MAIN, or paste a CAT VS; reply into `
+      ),
+      Object.assign(el("a", "", "My Firmware"), { href: "./decoder.html" }),
+      document.createTextNode(". Keep your verified FRAM backup and stock Yaesu ZIP on hand; follow the "),
+      Object.assign(el("a", "", "Safety & Recovery guide"), { href: "./recovery.html" }),
+      document.createTextNode(" whenever updating or rolling back to stock.")
+    );
+    recoveryBox.appendChild(rp);
+
+    const record = el(
+      "p",
+      "small mono manual-station-record",
+      "Station Record · Installed Menu 18-01: ________________   Date: ____________   FRAM Backup Verified: [  ]"
+    );
+    recoveryBox.appendChild(record);
+    buildSec.appendChild(recoveryBox);
+    section.appendChild(buildSec);
+
+    return section;
+  }
+
+  function renderSearchResults(query) {
+    const host = $("manual-search-results");
+    const q = query.trim().toLowerCase();
+    if (!q || !state.book) {
+      host.replaceChildren();
+      host.hidden = true;
+      return;
+    }
+
+    const hits = [];
+    for (const ch of state.book.chapters) {
+      for (const sec of ch.sections) {
+        if (`${ch.title} ${sec.title}`.toLowerCase().includes(q)) {
+          hits.push({ kind: "Section", label: sec.title, sub: `Ch. ${ch.number}`, targetId: sec.id });
+        }
+      }
+    }
+    for (const ctrl of state.book.controls) {
+      const hay = `${ctrl.label} ${ctrl.role} ${ctrl.summary} ${ctrl.gestures.map((g) => `${g.trigger} ${g.effect}`).join(" ")}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({ kind: "Control", label: ctrl.label, sub: ctrl.role, targetId: `control-${ctrl.id}` });
+      }
+    }
+    for (const ms of state.book.menuSections) {
+      for (const item of ms.items) {
+        const hay = `${item.id} ${item.label} ${item.description} ${item.tags.join(" ")} ${item.modNotes.map((n) => n.text).join(" ")}`.toLowerCase();
+        if (hay.includes(q)) {
+          hits.push({ kind: "Menu", label: `${item.id} · ${item.label}`, sub: item.valueText, targetId: `menu-${item.id}`, menuId: item.id });
+        }
+      }
+    }
+
+    host.replaceChildren();
+    if (!hits.length) {
+      host.appendChild(el("div", "manual-search-empty small muted", "No matching controls, sections, or menus."));
+      host.hidden = false;
+      return;
+    }
+
+    const list = el("ul", "manual-search-list");
+    for (const hit of hits.slice(0, 12)) {
+      const li = el("li");
+      const btn = el("button", "manual-search-hit");
+      btn.type = "button";
+      btn.append(
+        el("span", "manual-search-kind mono", hit.kind),
+        el("span", "manual-search-label", hit.label),
+        el("span", "manual-search-sub small muted", hit.sub)
+      );
+      btn.addEventListener("click", () => {
+        if (hit.menuId && !currentMenuRows.has(hit.menuId)) {
+          state.menuFilter = "all";
+          state.menuQuery = "";
+          renderAll();
+        }
+        const target = document.querySelector(`#${CSS.escape(hit.targetId)}`);
+        if (target) jumpToElement(target);
+      });
+      li.appendChild(btn);
+      list.appendChild(li);
+    }
+    if (hits.length > 12) {
+      host.appendChild(list);
+      host.appendChild(el("div", "manual-search-more small muted", `+ ${hits.length - 12} more matches (use Menu filter below to narrow)`));
+    } else {
+      host.appendChild(list);
+    }
+    host.hidden = false;
+  }
+
+  function renderAll() {
+    refreshBuildChanges();
+    const book = buildManualBook([...state.selectedIds], {
+      decodedFromUrl: state.decodedFromUrl,
+    });
+    state.book = book;
+    const sheet = buildOperatorCheatSheet(book.build.ordered);
+
+    currentControlCards = new Map();
+    currentMenuRows = new Map();
+
+    renderBuildBar(book);
+    renderPrintCover(book, sheet);
+    renderNotices(book, sheet);
+    renderToc(book);
+
+    const host = $("manual-content");
+    host.replaceChildren();
+    host.append(
+      renderChapter1(book.chapters[0], book),
+      renderChapter2(book.chapters[1], book),
+      renderChapter3(book.chapters[2], book)
+    );
+
+    const searchInput = $("manual-search");
+    if (searchInput.value.trim()) {
+      renderSearchResults(searchInput.value);
+    }
+  }
+
+  // ── Event wiring ───────────────────────────────────────────────────────────
+  $("manual-build-select").addEventListener("change", (ev) => {
+    const val = ev.target.value;
+    state.queryError = "";
+    if (val === "recommended") {
+      state.selectedIds = new Set(RECOMMENDED_PATCH_IDS);
+      state.decodedFromUrl = null;
+    } else if (val === "stock") {
+      state.selectedIds = new Set();
+      state.decodedFromUrl = null;
+    }
+    state.menuFilter = "all";
+    syncUrl({ replace: true });
+    renderAll();
+  });
+
+  $("manual-code-form").addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    const raw = $("manual-code-input").value.trim();
+    const errEl = $("manual-code-error");
+    errEl.hidden = true;
+    errEl.textContent = "";
+    try {
+      const report = parseVersionInput(raw);
+      if (report.decoded) {
+        state.selectedIds = new Set(report.decoded.modIds);
+        state.decodedFromUrl = report.decoded;
+      } else if (report.selection) {
+        state.selectedIds = new Set(report.selection);
+        state.decodedFromUrl = null;
+      } else if (report.versions?.main === "01-10") {
+        state.selectedIds = new Set();
+        state.decodedFromUrl = null;
+      } else {
+        throw new Error("Enter a Menu 18-01 build code (e.g. 0CC-000QW3), CAT VS; reply, or site link.");
+      }
+      state.queryError = "";
+      state.menuFilter = "all";
+      $("manual-code-details").open = false;
+      syncUrl({ replace: true });
+      renderAll();
+    } catch (error) {
+      errEl.textContent = error instanceof Error ? error.message : "Could not parse build code.";
+      errEl.hidden = false;
+    }
+  });
+
+  $("manual-diff-toggle").addEventListener("change", (ev) => {
+    state.highlightDiff = Boolean(ev.target.checked);
+    root.classList.toggle("is-diff-mode", state.highlightDiff);
+    syncUrl({ replace: true });
+  });
+
+  function prepareFullMenusForPrint() {
+    if (root.classList.contains("is-cockpit-print")) return;
+    if (state.menuFilter === "all" && !state.menuQuery) return;
+    if (!state.savedPrintMenuState) {
+      state.savedPrintMenuState = { menuFilter: state.menuFilter, menuQuery: state.menuQuery };
+    }
+    state.menuFilter = "all";
+    state.menuQuery = "";
+    if (typeof rerenderMenuTable === "function") rerenderMenuTable();
+  }
+
+  function restoreMenusAfterPrint() {
+    if (!state.savedPrintMenuState) return;
+    const prev = state.savedPrintMenuState;
+    state.savedPrintMenuState = null;
+    state.menuFilter = prev.menuFilter;
+    state.menuQuery = prev.menuQuery;
+    if (typeof rerenderMenuTable === "function") rerenderMenuTable();
+  }
+
+  window.addEventListener("beforeprint", prepareFullMenusForPrint);
+  window.addEventListener("afterprint", restoreMenusAfterPrint);
+
+  $("btn-manual-print").addEventListener("click", () => {
+    prepareFullMenusForPrint();
+    window.print();
+    window.setTimeout(restoreMenusAfterPrint, 1500);
+  });
+
+  $("btn-manual-cheat-pdf").addEventListener("click", () => {
+    if (!state.book || state.book.build.retiredMods.length > 0) return;
+    const { build } = state.book;
+    const code = expectedBuildCode(build);
+    const pdfBytes = buildOperatorManualPdf(build.ordered, {
+      buildCode: code,
+      buildDate: build.buildDate || todayIsoLocal(),
+      shareUrl: window.location.href,
+      bundleKind: "selection",
+      customPatchesIncluded: build.hasCustom,
+      unknownBits: build.unknownBits,
+      buildChanges: state.buildChanges,
+    });
+    const filename = manualPdfFilename({
+      buildCode: code,
+      buildDate: build.buildDate || todayIsoLocal(),
+      isStock: build.isStock,
+    });
+    const blob = new Blob([pdfBytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  });
+
+  $("manual-search").addEventListener("input", (ev) => {
+    renderSearchResults(ev.target.value);
+  });
+
+  $("manual-nav-toggle").addEventListener("click", () => {
+    const sidebar = $("manual-sidebar");
+    const open = sidebar.classList.toggle("is-open");
+    $("manual-nav-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+  });
+
+  // Initial render
+  renderAll();
+
+  if (initial.anchor) {
+    const target = document.querySelector(`#${CSS.escape(initial.anchor)}`);
+    if (target) {
+      window.requestAnimationFrame(() => jumpToElement(target));
+    }
+  }
+
+  // Load changelog index asynchronously for build-drift notices on older codes
+  if (typeof window.fetch === "function") {
+    window
+      .fetch("./changelog_index.json")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!isValidChangelogIndex(data)) return;
+        state.changelogIndex = data;
+        if (state.decodedFromUrl) {
+          refreshBuildChanges();
+          renderNotices(state.book, buildOperatorCheatSheet(state.book.build.ordered));
+        }
+      })
+      .catch(() => {});
+  }
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initManualPage, { once: true });
+  } else {
+    initManualPage();
+  }
+}

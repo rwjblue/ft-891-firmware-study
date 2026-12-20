@@ -180,13 +180,11 @@ export function recipeLinks({ decoded, selection, custom, target }, options) {
     hasCustom: Boolean(decoded?.custom),
     target,
   });
-  const manualQuery = new URLSearchParams(links.mods.query);
-  manualQuery.set("view", "manual");
   const pdfQuery = new URLSearchParams(links.mods.query);
   pdfQuery.set("view", "pdf");
   return {
     flash: links.flash.href,
-    manual: `./mods.html?${manualQuery}`,
+    manual: links.mods.query ? `./manual.html?${links.mods.query}` : "./manual.html",
     manualPdf: `./mods.html?${pdfQuery}`,
     simulator: links.simulator.href,
     partial: links.partial,

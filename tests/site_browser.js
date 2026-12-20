@@ -35,6 +35,7 @@
   const routes = {
     "index.html": ["home.js", "walkthrough.js", "swr-sweep.svg", ...catalog],
     "mods.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build, ...recipe],
+    "manual.html": ["manual.css", "manual.js", "manual_chapters.js", "manual_controls.js", "decoder_changes.js", "preset_data.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_search.js", "changelog_index.json", ...build.filter(n => n !== "supersession.js"), ...recipe],
     "simulator.html": ["app.js", "sim_helpers.js", "controls_meta.js", "cw_input.js", "dvs_audio.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "fram_restore.js", "vendor/891flash/meta.json", ...files, ...report],
     "presets.html": ["presets.css", "presets.js", "preset_backup.js", "fram_backup.js", "sha256.js", "preset_json.js", "preset_file.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "preset_data.js", "preset_cat.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "radio_lock.js"],
@@ -49,7 +50,7 @@
     svg: ["image/svg+xml"], png: ["image/png"],
   };
   const ogCards = [
-    "og-card.png", "og-mods.png", "og-simulator.png", "og-flash.png",
+    "og-card.png", "og-mods.png", "og-manual.png", "og-simulator.png", "og-flash.png",
     "og-decoder.png", "og-presets.png", "og-faq.png", "og-recovery.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png",
   ];
   const probes = new Set(["", "favicon.svg", ...ogCards, ...media, ...Object.keys(routes)]);

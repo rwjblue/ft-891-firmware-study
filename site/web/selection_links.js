@@ -47,8 +47,9 @@ export function selectionLinks(
     simulatorQuery: "",
     flash: { status: "unavailable", href: "", query: "" },
     mods: { status: "unavailable", href: "", query: "" },
+    manual: { status: "unavailable", href: "", query: "" },
     simulator: { status: "unavailable", href: "", query: "", omitted },
-    nav: { "./flash.html": "", "./mods.html": "", "./simulator.html": "" },
+    nav: { "./flash.html": "", "./mods.html": "", "./manual.html": "", "./simulator.html": "" },
   };
   if (blocked) return unavailable;
   if (retiredBuildMods(raw).length) throw new Error(selectionRebuildError(raw));
@@ -75,6 +76,7 @@ export function selectionLinks(
   const useCleanRecommended = Boolean(cleanRecommended) && isRecommended && !usingCode;
   const flashHref = useCleanRecommended && !targetBoard ? "./flash.html" : `./flash.html?${flashQuery}`;
   const modsHref = `./mods.html?${recipeQuery}`;
+  const manualHref = useCleanRecommended ? "./manual.html" : `./manual.html?${recipeQuery}`;
 
   const simAvailable = simulatable.length > 0 || isStock;
   const simulatorQuery = simAvailable ? catalogSelectionQuery(simulatable) : "";
@@ -90,6 +92,7 @@ export function selectionLinks(
   const cleanNav = isRecommended && !usingCode;
   const navFlash = cleanNav ? "./flash.html" : `./flash.html?${recipeQuery}`;
   const navMods = modsHref;
+  const navManual = cleanNav ? "./manual.html" : `./manual.html?${recipeQuery}`;
   const navSimulator = partial || !simAvailable
     ? `./simulator.html?${recipeQuery}`
     : cleanNav
@@ -107,10 +110,12 @@ export function selectionLinks(
     simulatorQuery,
     flash: { status: recipeStatus, href: flashHref, query: flashQuery },
     mods: { status: recipeStatus, href: modsHref, query: recipeQuery },
+    manual: { status: recipeStatus, href: manualHref, query: recipeQuery },
     simulator: { status: simulatorStatus, href: simulatorHref, query: simulatorQuery, omitted },
     nav: {
       "./flash.html": navFlash,
       "./mods.html": navMods,
+      "./manual.html": navManual,
       "./simulator.html": navSimulator,
     },
   };
