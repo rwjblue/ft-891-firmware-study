@@ -16,6 +16,7 @@ import { loadModGuides, renderModGuidesModule } from "./build-mod-guides.ts";
 import { guides, renderArticle } from "./build-web-guides.ts";
 import { loadManifest } from "./fetch-web-flasher.ts";
 import { renderFirmwareDistributionModule } from "./firmware-distribution.ts";
+import { buildPublicChangelogDataset, renderAtomFeed } from "./public-changelog.ts";
 import { elements, parsePage, semantics, text, words, type SiteElement } from "./site-html.ts";
 import { moduleScripts } from "./sync-web-modules.ts";
 
@@ -31,10 +32,11 @@ export function assetRoot(name: string) {
 const site = new URL("https://ft891.n1rwj.com/");
 const entries = new Map([
   ["index.html", "home"], ["mods.html", "mods"], ["manual.html", "manual"], ["simulator.html", "app"],
-  ["flash.html", "flash_ui"], ["decoder.html", "decoder"], ["presets.html", "presets"],
+  ["flash.html", "flash_ui"], ["decoder.html", "decoder"], ["presets.html", "presets"], ["changelog.html", "changelog"],
 ]);
 const guideRoutes = new Set(["faq.html", "recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"]);
 export const routes = new Set([...entries.keys(), ...guideRoutes]);
+export const feeds = new Set(["changelog.xml", "firmware.xml"]);
 // Match sync_web_patches.BUNDLED_PATCH_IDS, never a glob of the candidate.
 const bundledPatchIds = [
   "atas-tune", "badge-bus", "band-badge", "band-filters", "build-version", "cat-atas-tune", "clar-xit", "data-wide-default", "display-bus", "dual-tx-meter", "dynamic-power", "eco-dim", "function-pages",
@@ -49,6 +51,7 @@ const ogImages: Readonly<Record<string, string>> = {
   "flash.html": "og-flash.png",
   "decoder.html": "og-decoder.png",
   "presets.html": "og-presets.png",
+  "changelog.html": "og-changelog.png",
   "faq.html": "og-faq.png",
   "recovery.html": "og-recovery.png",
   "how-the-radio-works.html": "og-how-the-radio-works.png",
@@ -117,7 +120,7 @@ export function assetPaths(pin?: Pin) {
 
 function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
   const paths = assetPaths(publishedPatches !== undefined ? pin : undefined);
-  const expected = new Set([...paths, ...routes]);
+  const expected = new Set([...paths, ...routes, ...feeds]);
   const actual = inventory(root);
   const missing = [...expected].filter(name => !actual.has(name)).sort();
   const extra = [...actual].filter(name => !expected.has(name)).sort();
@@ -177,6 +180,11 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
     assert(equal(received[field], value), `${index}: stale or missing ${field}`);
   }
   assert(equal(Object.keys(received).sort(), Object.keys(expectedIndex).sort()), `${index}: unexpected fields`);
+  const publicDataset = buildPublicChangelogDataset(sources, {
+    requirePublishedPatchNotes: publishedPatches !== undefined,
+  });
+  assert.equal(readText(join(root, "changelog.xml")), renderAtomFeed(publicDataset, "all"), "changelog.xml mismatch");
+  assert.equal(readText(join(root, "firmware.xml")), renderAtomFeed(publicDataset, "firmware"), "firmware.xml mismatch");
   return { hashes, studyCommit: expectedIndex.repoVersions["ft-891-firmware-study"]?.commit ?? "" };
 }
 
@@ -297,7 +305,7 @@ function checkLinks(page: string, doc: SiteElement, pages: Map<string, SiteEleme
       const url = new URL(value, site.href + page);
       if (url.host !== site.host) continue;
       const path = url.pathname.slice(1) || "index.html";
-      assert(routes.has(path) || assets.has(path), `bad local target: ${path}`);
+      assert(routes.has(path) || assets.has(path) || feeds.has(path), `bad local target: ${path}`);
       const fragment = url.hash.slice(1);
       if (!fragment || (path === "flash.html" && ["backup", "fram", "decode", "decoder"].includes(fragment))) continue;
       const target = pages.get(path);

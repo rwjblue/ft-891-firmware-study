@@ -5,6 +5,7 @@ export const links = [
   { slug: "flash", label: "Install" },
   { slug: "decoder", label: "My Firmware" },
   { slug: "presets", label: "Presets" },
+  { slug: "changelog", label: "Changelog" },
   { slug: "simulator", label: "Live Simulator" },
 ] as const;
 

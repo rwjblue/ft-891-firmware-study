@@ -263,6 +263,7 @@ code {
   flex-shrink: 0;
 }
 
+.site-update-link,
 .site-update-reload,
 .site-update-dismiss {
   font: inherit;
@@ -273,6 +274,19 @@ code {
   border-radius: var(--radius-sm);
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.site-update-link {
+  border: 1px solid var(--border-hi);
+  background: var(--panel);
+  color: var(--accent);
+}
+
+.site-update-link:hover {
+  background: var(--panel-2);
 }
 
 .site-update-reload {
@@ -312,6 +326,7 @@ code {
     width: 100%;
   }
 
+  .site-update-link,
   .site-update-reload,
   .site-update-dismiss {
     min-height: 36px;
@@ -7722,4 +7737,324 @@ ul.mod-guide-list {
   align-items: center;
   gap: 10px 14px;
   margin-bottom: 12px;
+}
+
+.hero-release-link {
+  display: inline-block;
+  margin-left: 4px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+/* ── Public Changelog page ──────────────────────────────────────────────── */
+.changelog-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 960px;
+}
+
+.changelog-feed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.changelog-bridge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 18px;
+  flex-wrap: wrap;
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+}
+
+.changelog-bridge-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 320px;
+}
+
+.changelog-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.changelog-search-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.changelog-search {
+  flex: 1 1 280px;
+  max-width: 480px;
+}
+
+.changelog-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.changelog-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.changelog-entry[hidden],
+.changelog-timeline[hidden],
+.changelog-archive[hidden] {
+  display: none;
+}
+
+.changelog-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scroll-margin-top: calc(var(--top-banners-h, 0px) + 78px);
+}
+
+.changelog-entry-firmware {
+  border-left: 3px solid var(--accent);
+}
+
+.changelog-entry-maintenance {
+  border-left: 3px solid var(--border-hi);
+}
+
+.changelog-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.changelog-entry-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.changelog-date {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.changelog-surface-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  border: 1px solid var(--border-hi);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+.changelog-surface-firmware {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  color: var(--accent);
+}
+
+.changelog-surface-auto {
+  border-color: color-mix(in srgb, var(--warn, #d97706) 45%, var(--border));
+  color: var(--warn, #d97706);
+}
+
+.changelog-entry-title {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.3;
+}
+
+.changelog-entry-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.changelog-entry-title a:hover {
+  color: var(--accent);
+}
+
+.changelog-entry-summary {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.changelog-items {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.changelog-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.changelog-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.changelog-item-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 1.5;
+}
+
+.changelog-kind {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--muted);
+}
+
+.changelog-kind-added {
+  color: var(--ok, #16a34a);
+  background: color-mix(in srgb, var(--ok, #16a34a) 13%, var(--panel));
+}
+
+.changelog-kind-changed {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, var(--panel));
+}
+
+.changelog-kind-fixed {
+  color: var(--warn, #d97706);
+  background: color-mix(in srgb, var(--warn, #d97706) 13%, var(--panel));
+}
+
+.changelog-item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-left: 2px;
+}
+
+.changelog-mod-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--border-hi);
+  background: var(--panel-2);
+  color: var(--text);
+}
+
+a.changelog-mod-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.changelog-mod-chip-static {
+  color: var(--muted);
+}
+
+.changelog-safety-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.changelog-safety-transmits {
+  border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 45%, var(--border));
+  background: color-mix(in srgb, var(--danger, #dc2626) 12%, var(--panel));
+  color: var(--danger, #dc2626);
+}
+
+.changelog-safety-simulator {
+  border: 1px solid color-mix(in srgb, var(--warn, #d97706) 45%, var(--border));
+  background: color-mix(in srgb, var(--warn, #d97706) 12%, var(--panel));
+  color: var(--warn, #d97706);
+}
+
+.changelog-safety-optional {
+  border: 1px solid var(--border-hi);
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.changelog-ref-link {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.changelog-tech summary {
+  cursor: pointer;
+  user-select: none;
+}
+
+.changelog-tech p {
+  margin: 6px 0 0;
+  line-height: 1.45;
+}
+
+.changelog-entry-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.changelog-archive-summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.changelog-archive-note {
+  margin: 10px 0 14px;
+}
+
+.changelog-timeline-archive {
+  margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  .changelog-item-main {
+    flex-direction: column;
+    gap: 4px;
+  }
 }

@@ -1,0 +1,25 @@
+date = "2026-12-20"
+title = "Distribution 10: Momentary Band Badge & Aligned Button Defaults"
+surface = "firmware"
+distributionRevision = 10
+summary = "Adds Momentary Band Badge to Recommended firmware and aligns fresh-boot soft-key and Shift favorite defaults across firmware and Presets."
+covers = [
+  "ft-891-firmware-study:2026-12-20/firmware-distribution-10.toml",
+  "ft-891-patches:2026-12-19/align-recommended-button-defaults.toml",
+  "ft-891-patches:2026-12-19/band-badge.toml",
+]
+links = ["./mods.html", "./presets.html"]
+
+[[items]]
+section = "Added"
+text = "Momentary Band Badge (included in Recommended): briefly displays the active meter band (160, 80M–10M, 6M, MW, GEN) in an unoccupied side badge for ~2 seconds after changing bands on receive, then clears automatically."
+mods = ["band-badge"]
+technical = "band-badge 0.1.0 (MAIN 01-10 only, 0 B PANEL / 0 B FRAM) with Badge Bus 0.2.0 (8 client slots); suppresses redundant badges during stock BAND SELECT. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/218", "https://github.com/rwjblue/ft-891-patches/pull/219"]
+
+[[items]]
+section = "Changed"
+text = "Aligned fresh-boot button defaults across Hybrid Soft Keys, Menu Favorites, and the Presets Recommended template to one cohesive 19-slot layout (SSB WDH/SFT/DNF, CW SPD/ZIN/APF, DATA ATT/MTR/SFT, FM RPT/T/D/TNE, Page 2 SPL/SCP/MODS, Hold [F] DNR/IPO/WDH, and [F]+turn MULTI PWR) while leaving existing saved layouts untouched on upgrade."
+mods = ["softkey-pages", "menu-favorites"]
+technical = "Hybrid Soft Keys 2.2.0 and Menu Favorites 1.12.0 preserve existing FRAM records and legacy 1.x / modekeys migrations. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/220", "https://github.com/rwjblue/ft-891-patches/pull/221"]

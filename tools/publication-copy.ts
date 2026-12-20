@@ -300,7 +300,10 @@ export function renderPublicationCopy(input: PublicationCopyInput): PublicationC
     [upstreamLink, "", `- Patch bundle SHA-256: \`${bundleSha256}\``, `- Firmware SHA-256: \`${firmwareSha256}\``,
       `- Snapshot SHA-256: \`${snapshotSha256}\``].join("\n"),
     "</details>",
-    `**Publication hold label:** ${hold} · **Age eligible from:** ${age} (age gate only; not a merge guarantee).`,
+    "**Publication hold label:** " + `${hold} · **Age eligible from:** ${age} (age gate only; not a merge guarantee).`,
+    ...(operator.length ? [
+      "**Public changelog:** Auto-fallback displays these operator notes on `/changelog.html` and the Atom feeds immediately on merge; run `.agents/skills/ft891-public-changelog/SKILL.md` to curate polished release prose when ready.",
+    ] : []),
   ].join("\n\n") + "\n";
   if (Buffer.byteLength(body) > maxPrBodyBytes) {
     throw new Error(`Publication PR body exceeds the ${maxPrBodyBytes}-byte copy limit; review the batch or write the copy manually`);

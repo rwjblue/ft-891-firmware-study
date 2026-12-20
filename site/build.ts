@@ -6,6 +6,7 @@ import { publishedRevision } from "../tools/build-changelog-index.ts";
 import { buildGuides } from "../tools/build-web-guides.ts";
 import { loadManifest } from "../tools/fetch-web-flasher.ts";
 import { verifyCurrentFirmwareDistribution, writeFirmwareDistributionModule } from "../tools/firmware-distribution.ts";
+import { buildPublicChangelogDataset, renderAtomFeed } from "../tools/public-changelog.ts";
 import { assetPaths, assetRoot } from "../tools/site-contract.ts";
 import { moduleGraph, pages } from "../tools/sync-web-modules.ts";
 import { renderPresetData } from "./preset-data.ts";
@@ -71,11 +72,26 @@ function build(notes?: string) {
   mkdirSync(stage);
   writeFileSync(`${stage}/scripts.json`, JSON.stringify(scripts));
   writeFileSync(`${stage}/guides.json`, JSON.stringify(buildGuides()));
+  const publicSources: [string, string][] = [["ft-891-firmware-study", resolve(".")]];
+  if (notes) publicSources.push(["ft-891-patches", resolve(notes)]);
+  const publicChangelog = buildPublicChangelogDataset(publicSources, {
+    requirePublishedPatchNotes: Boolean(notes),
+  });
+  writeFileSync(`${stage}/changelog.json`, JSON.stringify(publicChangelog));
+  writeFileSync(`${stage}/feeds.json`, JSON.stringify({
+    changelog: renderAtomFeed(publicChangelog, "all"),
+    firmware: renderAtomFeed(publicChangelog, "firmware"),
+  }));
   const changelog = JSON.parse(readFileSync(`${web}/changelog_index.json`, "utf8")) as {
     repoVersions?: Record<string, { commit?: string }>;
   };
   const studyCommit = changelog.repoVersions?.["ft-891-firmware-study"]?.commit ?? "";
-  writeFileSync(`${stage}/site-build.json`, JSON.stringify({ commit: studyCommit }));
+  writeFileSync(`${stage}/site-build.json`, JSON.stringify({
+    commit: studyCommit,
+    distributionRevision: publicChangelog.latestDistribution?.revision ?? 0,
+    distributionDate: publicChangelog.latestDistribution?.date ?? "",
+    distributionId: publicChangelog.latestDistribution?.id ?? "",
+  }));
 
   const paths = assetPaths(notes ? loadManifest() : undefined);
   checkAssetPaths(paths);

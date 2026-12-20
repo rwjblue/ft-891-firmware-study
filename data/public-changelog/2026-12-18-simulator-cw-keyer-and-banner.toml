@@ -1,0 +1,19 @@
+date = "2026-12-18"
+title = "Simulator CW Paddles, Web MIDI Keyer & Live Rollout Banner"
+surface = "simulator"
+summary = "Adds keyboard and Web MIDI CW paddle keying (HaliKey / Vail Adapter) to the browser simulator and introduces a live update banner when a new site build deploys."
+covers = [
+  "ft-891-firmware-study:2026-12-18/simulator-cw-midi-keyer.toml",
+  "ft-891-firmware-study:2026-12-18/site-update-banner.toml",
+]
+links = ["./simulator.html"]
+
+[[items]]
+section = "Added"
+text = "Keyboard CW paddles ([ and ], plus opt-in Vail/VBand Left/Right Ctrl mode) and opt-in Web MIDI input for HaliKey MIDI, HaliKey Pro, Vail Adapter, and custom MIDI note mappings in the simulator's Bench & Developer Tools."
+links = ["./simulator.html"]
+
+[[items]]
+section = "Added"
+text = "Sticky top-of-page update banner whenever a newer version of ft891.n1rwj.com deploys while a tab is open, with a one-click reload that waits for any active radio USB operation to finish."
+links = ["./flash.html"]

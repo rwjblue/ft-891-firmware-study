@@ -1,0 +1,62 @@
+date = "2026-12-14"
+title = "Early Web Flasher, FRAM Backups, Version Decoder & Simulator Launch (Dec 11–14)"
+surface = "install"
+historical = true
+summary = "Initial rollout of the browser-based Web Flasher, read-only dual-pass FRAM backups, Dry Run & verification checks, Version Decoder, dark/light theme, and guided simulator walkthroughs."
+covers = [
+  "ft-891-firmware-study:2026-12-11/bench-playbook.toml",
+  "ft-891-firmware-study:2026-12-11/board-plan.toml",
+  "ft-891-firmware-study:2026-12-11/download-bundle.toml",
+  "ft-891-firmware-study:2026-12-11/fram-backup.toml",
+  "ft-891-firmware-study:2026-12-11/legacy-selection-links.toml",
+  "ft-891-firmware-study:2026-12-11/mod-selection.toml",
+  "ft-891-firmware-study:2026-12-11/simulator-cache.toml",
+  "ft-891-firmware-study:2026-12-11/simulator-demos.toml",
+  "ft-891-firmware-study:2026-12-11/simulator-tour.toml",
+  "ft-891-firmware-study:2026-12-11/uncertain-write-warning.toml",
+  "ft-891-firmware-study:2026-12-11/uploaded-patch-validation.toml",
+  "ft-891-firmware-study:2026-12-11/wait-defer-eligibility.toml",
+  "ft-891-firmware-study:2026-12-12/backup-integrity.toml",
+  "ft-891-firmware-study:2026-12-12/band-hold-and-preset.toml",
+  "ft-891-firmware-study:2026-12-12/board-verification.toml",
+  "ft-891-firmware-study:2026-12-12/board-versions.toml",
+  "ft-891-firmware-study:2026-12-12/cw-guides.toml",
+  "ft-891-firmware-study:2026-12-12/download-only.toml",
+  "ft-891-firmware-study:2026-12-12/dry-run.toml",
+  "ft-891-firmware-study:2026-12-12/dsp-cache.toml",
+  "ft-891-firmware-study:2026-12-12/evidence-badges.toml",
+  "ft-891-firmware-study:2026-12-12/favorites-preview.toml",
+  "ft-891-firmware-study:2026-12-12/main-build-identity.toml",
+  "ft-891-firmware-study:2026-12-12/mod-comparison.toml",
+  "ft-891-firmware-study:2026-12-12/panel-map-diagnostic.toml",
+  "ft-891-firmware-study:2026-12-12/quick-tune-warning.toml",
+  "ft-891-firmware-study:2026-12-12/recommend-live-power-multi.toml",
+  "ft-891-firmware-study:2026-12-12/setup-guide.toml",
+  "ft-891-firmware-study:2026-12-12/share-version-decoder.toml",
+  "ft-891-firmware-study:2026-12-12/superseded-filter-memory.toml",
+  "ft-891-firmware-study:2026-12-12/theme.toml",
+  "ft-891-firmware-study:2026-12-12/verify-cat.toml",
+  "ft-891-firmware-study:2026-12-12/web-patch-cache.toml",
+  "ft-891-firmware-study:2026-12-12/website-layout.toml",
+  "ft-891-firmware-study:2026-12-13/flasher-checklists.toml",
+  "ft-891-firmware-study:2026-12-13/operator-manual.toml",
+  "ft-891-firmware-study:2026-12-13/recommended-by-default.toml",
+  "ft-891-firmware-study:2026-12-13/test-badges.toml",
+  "ft-891-firmware-study:2026-12-14/help-footer.toml",
+  "ft-891-firmware-study:2026-12-14/web-flasher-main-dry-run-session.toml",
+  "ft-891-patches:2026-12-11/patch-guides.toml",
+  "ft-891-patches:2026-12-12/kit-main-readback.toml",
+]
+links = ["./flash.html", "./recovery.html", "./decoder.html"]
+
+[[items]]
+section = "Added"
+text = "Launched the browser Web Flasher with board-by-board CAT planning, dual-read verified FRAM backups, Dry Run by default (keeping an open MAIN dry-run session so you can flash directly without power-cycling), full MAIN readback verification, persistent uncertain-write recovery warnings, and offline ZIP downloads."
+mods = ["*"]
+links = ["./flash.html", "./recovery.html"]
+
+[[items]]
+section = "Added"
+text = "Launched the standalone Version Decoder (now My Firmware) with shareable URLs and tailored Operator Manual PDFs, stock-vs-modified comparison on Features, System/Light/Dark themes, version-keyed test-evidence badges, guided simulator missions/demos with local firmware caching, and the How can I help? footer."
+mods = ["bandupdown", "band-filters", "waitdefer"]
+links = ["./decoder.html", "./simulator.html"]

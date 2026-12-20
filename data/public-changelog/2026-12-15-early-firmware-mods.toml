@@ -1,0 +1,50 @@
+date = "2026-12-15"
+title = "Foundational Mods: Shift Shortcuts, Soft Keys, Per-Band Filters, Profiles, Quick Tune & SWR Sweep"
+surface = "firmware"
+historical = true
+summary = "Initial development wave (Dec 10–15) building the core FT-891 Open Firmware mod suite—including early gestures that were later consolidated under the MODS menu and Hybrid Soft Keys."
+covers = [
+  "ft-891-firmware-study:2026-12-14/key-bus.toml",
+  "ft-891-firmware-study:2026-12-14/mods-grid.toml",
+  "ft-891-firmware-study:2026-12-14/sweep-preview.toml",
+  "ft-891-patches:2026-12-10/dual-tx-meter.toml",
+  "ft-891-patches:2026-12-10/idle-multi.toml",
+  "ft-891-patches:2026-12-10/key-bus.toml",
+  "ft-891-patches:2026-12-10/menu-favorites.toml",
+  "ft-891-patches:2026-12-10/softkey-pages.toml",
+  "ft-891-patches:2026-12-11/atas-capture.toml",
+  "ft-891-patches:2026-12-11/band-filter-recall.toml",
+  "ft-891-patches:2026-12-11/data-width-default.toml",
+  "ft-891-patches:2026-12-11/idle-multi.toml",
+  "ft-891-patches:2026-12-11/menu-favorites.toml",
+  "ft-891-patches:2026-12-11/operating-profiles.toml",
+  "ft-891-patches:2026-12-11/quick-tune-carrier.toml",
+  "ft-891-patches:2026-12-11/quick-tune-dual-meter.toml",
+  "ft-891-patches:2026-12-11/read-build-code.toml",
+  "ft-891-patches:2026-12-11/shift-shortcuts.toml",
+  "ft-891-patches:2026-12-11/softkey-pages.toml",
+  "ft-891-patches:2026-12-12/idle-multi-value.toml",
+  "ft-891-patches:2026-12-12/menu-favorites-live-editing.toml",
+  "ft-891-patches:2026-12-12/soft-keys-numbered-menu.toml",
+  "ft-891-patches:2026-12-13/quick-tune-radio-use.toml",
+  "ft-891-patches:2026-12-14/profile-select.toml",
+  "ft-891-patches:2026-12-14/quick-tune-from-mods.toml",
+  "ft-891-patches:2026-12-15/automatic-swr-sweep.toml",
+  "ft-891-patches:2026-12-15/menu-favorites-display-bus.toml",
+  "ft-891-patches:2026-12-15/mode-select.toml",
+  "ft-891-patches:2026-12-15/quick-tune-tx-bus.toml",
+  "ft-891-patches:2026-12-15/swr-plot.toml",
+]
+links = ["./manual.html", "./mods.html"]
+
+[[items]]
+section = "Added"
+text = "Built the foundational shortcut and metering stack: [F]-Shift Layer (Key Bus), Menu Favorites with live RX overlay editing for power/BFO/keyer type, Two-Page Soft Keys with numbered Menu bindings, Dual TX Meter (PO + SWR together), Per-Band Filter & DSP Memory, DATA-U/L 3000 Hz default width, Mode & Sideband Select, and embedded Menu 18-01 / CAT VS; build codes."
+mods = ["key-bus", "menu-favorites", "softkey-pages", "dual-tx-meter", "band-filters", "data-wide-default", "mode-select"]
+technical = "Historical note: Programmable MULTI (idle-multi) was later replaced by Shift MULTI in Distribution 3, and Two-Page Soft Keys evolved into Hybrid Soft Keys 2.0."
+
+[[items]]
+section = "Added"
+text = "Added Operating Profiles (4 saved operating slots), 5 W Quick Tune CW carrier (bench-checked ≤ 5 W on 1.0.0; later moved into MODS → QTUNE on 2.x), ATAS Tune 0.2 SWR-target capture, and optional 41-frequency SWR Sweep (simulator tested only; automatically transmits — not for on-air or unattended use)."
+mods = ["profiles", "quick-tune", "atas-tune", "swr-sweep"]
+technical = "Historical note: Early F + QMB (Profiles) and F + A/B (Quick Tune) gestures were consolidated into the MODS screen (MODS → PROFL / MODS → QTUNE) on Dec 14; Manual SWR Plot (MODS → PLOT) was retired Dec 15."

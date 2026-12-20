@@ -561,7 +561,12 @@ preparation and merge. Do not work around the blocker by landing one side.
 3. Add a [site changelog entry](../CONTRIBUTING.md#changelog) when applicable.
    Link to upstream notes instead of duplicating them in the decoder. Review
    Recommended, historical presets and the preset action registry separately;
-   the batch does not write notes, guides or presets.
+   the batch does not write notes, guides or presets. Then run the
+   [public changelog curation skill](../.agents/skills/ft891-public-changelog/SKILL.md)
+   (`mise run public-changelog --published-patches ... --json`) so the
+   distribution PR bundles a curated `data/public-changelog/dist-<N>.toml`
+   release card (and covers any recent uncovered site updates) for
+   `/changelog.html`, `changelog.xml`, and `firmware.xml`.
 4. Review the [firmware distribution change](build-code-v2.md#record-a-firmware-distribution).
    The batch checks open PRs touching distribution history before appending at
    most one revision, and verifies against fresh study `origin/main`. A query
@@ -604,8 +609,10 @@ checks and browser pass above. Default builds need only committed inputs.
 
 ## 4. Confirm deployment
 
-After the study PR lands, verify the Pages run for the merged commit and the
-[served index](https://ft891.n1rwj.com/changelog_index.json). Compare its source
+After the study PR lands, verify the Pages run for the merged commit, the
+[served index](https://ft891.n1rwj.com/changelog_index.json), and the public
+[changelog](https://ft891.n1rwj.com/changelog.html) and Atom feeds
+(`changelog.xml` / `firmware.xml`). Compare its source
 revision and file hashes with the reviewed bundle. Open the public Mods dialog,
 simulator setup, Flash selection and decoder with representative links. Check
 both same-day and older builds. If any part is stale, diagnose it before closing

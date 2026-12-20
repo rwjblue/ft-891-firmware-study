@@ -40,20 +40,21 @@
     "flash.html": ["flash_ui.js", "fram_restore.js", "preset_cat.js", "preset_menu_values.js", "upgrade_rules.js", "vendor/891flash/meta.json", ...files, ...report],
     "presets.html": ["presets.css", "presets.js", "preset_backup.js", "fram_backup.js", "preset_json.js", "preset_file.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "preset_data.js", "preset_cat.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "radio_lock.js", "build_code_v2.js", "build_id.js", "distribution_recipe.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "selection_links.js", "upgrade_rules.js", ...catalog, ...recipe],
     "decoder.html": ["decoder.js", "decoder_changes.js", "fram_backup.js", ...build, ...report],
+    "changelog.html": ["changelog.js", ...catalog],
     "faq.html": [], "recovery.html": [], "how-the-radio-works.html": [], "how-we-studied-it.html": [],
   };
   const resources = () => win().performance.getEntriesByType("resource");
   const mime = {
     html: ["text/html"], css: ["text/css"], js: ["text/javascript", "application/javascript"],
-    wasm: ["application/wasm"], json: ["application/json"],
+    wasm: ["application/wasm"], json: ["application/json"], xml: ["application/atom+xml"],
     webm: ["video/webm"], mp4: ["video/mp4"], mp3: ["audio/mpeg"], jpg: ["image/jpeg"],
     svg: ["image/svg+xml"], png: ["image/png"],
   };
   const ogCards = [
     "og-card.png", "og-mods.png", "og-manual.png", "og-simulator.png", "og-flash.png",
-    "og-decoder.png", "og-presets.png", "og-faq.png", "og-recovery.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png",
+    "og-decoder.png", "og-presets.png", "og-changelog.png", "og-faq.png", "og-recovery.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png",
   ];
-  const probes = new Set(["", "favicon.svg", ...ogCards, ...media, ...Object.keys(routes)]);
+  const probes = new Set(["", "favicon.svg", "changelog.xml", "firmware.xml", ...ogCards, ...media, ...Object.keys(routes)]);
   const checkType = async name => {
     const response = await fetch(`./${name}`, { method: "HEAD", redirect: "error" });
     const type = response.headers.get("Content-Type")?.split(";")[0];

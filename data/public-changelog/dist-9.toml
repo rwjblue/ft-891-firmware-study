@@ -1,0 +1,33 @@
+date = "2026-12-19"
+title = "Distribution 9: Band Scope Auto Level, SWR Audio Tone & Faster Pickers"
+surface = "firmware"
+distributionRevision = 9
+summary = "Adds automatic band-scope contrast scaling (AUT) to Recommended, adds optional SWR Audio Tone for tuning by ear, and improves BAND/MODE picker responsiveness."
+covers = [
+  "ft-891-firmware-study:2026-12-19/firmware-distribution-9.toml",
+  "ft-891-patches:2026-12-19/mode-select.toml",
+  "ft-891-patches:2026-12-19/scope-auto-level.toml",
+  "ft-891-patches:2026-12-19/swr-tone.toml",
+]
+links = ["./mods.html", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Band Scope Auto Level (included in Recommended): adds automatic noise-floor tracking and contrast scaling (AUT) as a 4th [C] soft-key mode on the LCD band scope, defaulting ON on fresh flash and allowing instant A/B comparison on a frozen trace."
+mods = ["scope-auto-level"]
+technical = "scope-auto-level 0.1.0 (MAIN 01-10 only, 2 B FRAM, clean LV3 rollback, disjoint from ft891_scope). Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/172", "https://github.com/rwjblue/ft-891-patches/pull/210"]
+
+[[items]]
+section = "Added"
+text = "SWR Audio Tone (optional, default OFF): plays a falling-pitch local audio cue during Quick Tune and SWR Sweep so you can tune an antenna by ear; toggle with [F]+[A→M] on receive (volume follows Menu 05-04 even when MONI is OFF). Simulator tested only — verify zero TX modulation leakage on a dummy load before on-air use."
+mods = ["swr-tone"]
+technical = "swr-tone 0.1.0 (MAIN 01-10, 480 Hz at 1.0:1 up to 1040 Hz at 4.0:1+, 2 B FRAM, Display Bus 0.3 toast); stops immediately on stale readings, warnings, cancel, timeout, pause, or competing PTT."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/130", "https://github.com/rwjblue/ft-891-patches/pull/214"]
+
+[[items]]
+section = "Changed"
+text = "Mode & Sideband Select pickers (BAND, MODE, and SSB SIDEBAND) now stay open until you click MULTI or press BAND (tap [F] to cancel), and the VFO dial steps through lists four times faster without auto-accepting on timeout."
+mods = ["mode-select"]
+technical = "mode-select 0.3.0; also updated Display Bus 0.3.0, preserved callee-saved ER4–ER6 registers in TX Bus 0.4.3 and SWR Sweep 0.4.3, and synced upstream 891flash patch pins to rwjblue/891flash@186b0311."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/216"]

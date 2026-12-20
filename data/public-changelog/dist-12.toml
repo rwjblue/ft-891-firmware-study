@@ -1,0 +1,32 @@
+date = "2026-12-20"
+title = "Distribution 12: Power & Battery Mods"
+surface = "firmware"
+distributionRevision = 12
+summary = "Adds two optional field-battery mods (Runtime CPU Idle Sleep and Eco Backlight Dimming) under a new Power & Battery category, plus receive-guard hardening."
+covers = [
+  "ft-891-firmware-study:2026-12-20/firmware-distribution-12.toml",
+  "ft-891-patches:2026-12-20/eco-dim.toml",
+  "ft-891-patches:2026-12-20/idle-sleep.toml",
+]
+links = ["./mods.html", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Eco Backlight Dimming (optional, default OFF): automatically dims the LCD and key backlight in two stages during inactivity and supports true 0% backlight off via MODS → ECO, [F]+[FAST], or an assigned soft key (with smart wake that swallows the first waking key press from dark mode)."
+mods = ["eco-dim"]
+technical = "eco-dim 0.1.0 (MAIN + PANEL, mixed-flash safe); adds manual 00 support in Menus 02-02..02-04 and CAT DA/EX, plus assignable TOOL:ECO in Hybrid Soft Keys 2.2.0. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/226", "https://github.com/rwjblue/ft-891-patches/pull/232"]
+
+[[items]]
+section = "Added"
+text = "Runtime CPU Idle Sleep (optional): puts the MAIN and PANEL processors into low-power CPU sleep between idle loop ticks while keeping peripherals, audio, CAT, and 1 ms timers awake—automatically staying awake during transmit, scope sweeps, or pending CAT/UART work."
+mods = ["idle-sleep"]
+technical = "idle-sleep 0.1.0 (MAIN + PANEL, mixed-flash safe, 0 B RAM / 0 B FRAM); restores PANEL Software Standby on power-loss IRQ0. Simulator tested only; pending hardware bench current check."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/225", "https://github.com/rwjblue/ft-891-patches/pull/231"]
+
+[[items]]
+section = "Fixed"
+text = "Hardened receive-mode guards so custom shortcuts stay cleanly isolated from Menu, Service Alignment, and Factory Reset screens."
+mods = ["softkey-pages"]
+technical = "Upstream radio_mode_flags RX guard hardening bundled with Distribution 12."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/223", "https://github.com/rwjblue/ft-891-patches/pull/233"]

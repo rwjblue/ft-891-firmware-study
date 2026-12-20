@@ -1,0 +1,27 @@
+date = "2026-12-19"
+title = "Hardened Firmware Downgrade Protection & Per-Mod My Firmware Diffs"
+surface = "install"
+summary = "Protects newer late-production FT-891 radios from accidental DSP downgrades across Install, My Firmware, and Presets, and upgrades My Firmware to show exact per-mod version diffs."
+covers = [
+  "ft-891-firmware-study:2026-12-19/web-flasher-defense-in-depth-downgrade.toml",
+  "ft-891-firmware-study:2026-12-18/web-flasher-downgrade-blocking.toml",
+  "ft-891-firmware-study:2026-12-19/decoder-per-mod-changelog.toml",
+]
+links = ["./flash.html", "./decoder.html", "./recovery.html"]
+
+[[items]]
+section = "Fixed"
+text = "Install now reads installed MAIN, PANEL, and DSP versions over CAT, skips boards with nothing to change, hard-blocks detected firmware downgrades (such as factory DSP V02-08 vs. bundled V02-05), requires a live CAT check before any DSP write outside Lab Mode, requires explicit Menu 18-01/18-03 confirmation before uninspected MAIN or PANEL writes, and omits unneeded or blocked boards from offline ZIP downloads."
+mods = ["*"]
+links = ["./flash.html", "./recovery.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/675"]
+
+[[items]]
+section = "Changed"
+text = "My Firmware, Presets, and Install now show a calm reassuring notice when a newer factory DSP version is safely left untouched by standard MAIN + PANEL builds, escalating to a red warning only if a selection actually targets a newer board."
+mods = ["*"]
+links = ["./decoder.html", "./presets.html"]
+
+[[items]]
+section = "Changed"
+text = "Improved My Firmware's What's New view for v2 build codes: installed mod updates display exact version diffs, shared internal bus updates collapse neatly under Shared framework updates, newly added mods show summaries and Recommended badges, and current builds display an up-to-date status card."
+links = ["./decoder.html"]

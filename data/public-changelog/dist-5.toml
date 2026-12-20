@@ -1,0 +1,16 @@
+date = "2026-12-18"
+title = "Distribution 5: Automatic Shared Providers for Custom Patches"
+surface = "firmware"
+distributionRevision = 5
+maintenance = true
+summary = "Install now automatically bundles pinned internal shared providers required by uploaded custom .patch.json files."
+covers = [
+  "ft-891-firmware-study:2026-12-18/custom-patch-shared-providers.toml",
+]
+links = ["./flash.html"]
+
+[[items]]
+section = "Changed"
+text = "Uploaded custom .patch.json files now auto-resolve pinned internal shared providers without needing to toggle unrelated catalog mods, while still blocking custom uploads from impersonating providers or pulling in unselected mods."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/648"]

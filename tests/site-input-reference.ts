@@ -75,6 +75,7 @@ export const apps = [
   ["decoder", "decoder", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "radio_lock",
     "selection_links", "supersession", "version_report"]],
   ["presets", "presets", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "preset_backup", "preset_cat", "preset_data", "preset_file", "preset_radio", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_grid", "preset_panel", "preset_search", "radio_lock", "selection_links", "upgrade_rules", "version_report"]],
+  ["changelog", "changelog", []],
 ] as const;
 
 await init();

@@ -1,0 +1,16 @@
+date = "2026-12-19"
+title = "Distribution 8: Retire Legacy IF-SHIFT / WIDTH Preserve"
+surface = "firmware"
+distributionRevision = 8
+maintenance = true
+summary = "Retires the legacy IF-SHIFT / WIDTH Preserve mod from new builds in favor of Per-Band Filter & DSP Memory, with full decode support kept for older radios."
+covers = [
+  "ft-891-firmware-study:2026-12-19/retire-ifshift-preserve.toml",
+]
+links = ["./mods.html?mod=band-filters", "./decoder.html"]
+
+[[items]]
+section = "Changed"
+text = "Retired IF-SHIFT / WIDTH Preserve from new builds, presets, and simulator selections. Existing radios need no action, My Firmware still decodes older build codes and manifests, and Per-Band Filter & DSP Memory remains available for per-band and per-VFO filter memory."
+mods = ["ifshift_preserve", "band-filters"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/588"]

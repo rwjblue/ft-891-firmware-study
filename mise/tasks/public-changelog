@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Audit curated public changelog coverage against published operator notes"
+#MISE quiet=true
+set -euo pipefail
+source mise/require-node-tools.sh
+exec node tools/public-changelog.ts "$@"

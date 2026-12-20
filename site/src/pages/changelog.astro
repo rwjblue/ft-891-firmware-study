@@ -1,0 +1,361 @@
+---
+import changelogData from "../../.stage/changelog.json";
+import PageScripts from "../components/PageScripts.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+interface ModRef {
+  id: string;
+  label: string;
+  href?: string;
+}
+
+interface ChangelogLink {
+  label: string;
+  href: string;
+  external: boolean;
+}
+
+interface ChangelogBadge {
+  kind: "simulator" | "transmits" | "optional";
+  label: string;
+}
+
+interface ChangelogItem {
+  section: string;
+  text: string;
+  mods: ModRef[];
+  modIds: string[];
+  technical?: string;
+  links: ChangelogLink[];
+  badges: ChangelogBadge[];
+}
+
+interface ChangelogEntry {
+  id: string;
+  date: string;
+  title: string;
+  surface: string;
+  summary: string;
+  distributionRevision?: number;
+  maintenance: boolean;
+  historical: boolean;
+  uncurated: boolean;
+  links: ChangelogLink[];
+  items: ChangelogItem[];
+}
+
+const entries = changelogData.entries as ChangelogEntry[];
+const currentEntries = entries.filter(e => !e.historical);
+const historicalEntries = entries.filter(e => e.historical);
+const latestDistribution = changelogData.latestDistribution as {
+  revision: number;
+  date: string;
+  id: string;
+  title: string;
+} | null;
+
+const surfaceLabels: Readonly<Record<string, string>> = {
+  firmware: "Firmware",
+  site: "Site",
+  manual: "Manual",
+  presets: "Presets",
+  simulator: "Simulator",
+  install: "Install",
+};
+
+const description =
+  "Release history for FT-891 Open Firmware distributions, web installer, Operating Manual, Presets, and browser simulator — browse without a build code or subscribe via Atom.";
+const page = {
+  slug: "changelog",
+  title: "Changelog",
+  description,
+  socialTitle: "Changelog — FT-891 Open Firmware",
+  socialDescription: description,
+  imageAlt: "FT-891 Open Firmware — Release History, Firmware Distributions, and Atom Feeds",
+} as const;
+
+function entrySearchText(entry: ChangelogEntry): string {
+  return [
+    entry.id,
+    entry.date,
+    entry.title,
+    entry.surface,
+    entry.summary,
+    entry.distributionRevision !== undefined ? `distribution ${entry.distributionRevision} dist-${entry.distributionRevision}` : "",
+    ...entry.items.flatMap(item => [
+      item.section,
+      item.text,
+      item.technical ?? "",
+      ...item.modIds,
+      ...item.mods.map(m => m.label),
+    ]),
+  ].join(" ").toLowerCase();
+}
+
+function entrySections(entry: ChangelogEntry): string {
+  return [...new Set(entry.items.map(i => i.section.toLowerCase()))].join(",");
+}
+
+function entryMods(entry: ChangelogEntry): string {
+  return [...new Set(entry.items.flatMap(i => i.modIds))].join(",");
+}
+---
+<SiteLayout page={page}>
+  <header class="page-header">
+    <div class="container page-header-row">
+      <div>
+        <span class="section-tag">
+          Release History{latestDistribution ? ` · Latest: Distribution ${latestDistribution.revision} (${latestDistribution.date})` : ""}
+        </span>
+        <h1>Changelog</h1>
+        <p class="section-sub">
+          Published FT-891 firmware distributions, Operating Manual chapters, Presets, Install tools, and simulator updates — curated for radio operators.
+        </p>
+      </div>
+      <div class="page-header-cta changelog-feed-actions">
+        <a href="./changelog.xml" class="btn btn-secondary btn-sm">Atom Feed (All)</a>
+        <a href="./firmware.xml" class="btn btn-ghost btn-sm">Firmware Only Feed</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flash-main">
+    <div class="container changelog-shell">
+      <section class="panel changelog-bridge" aria-label="Compare against your radio">
+        <div class="changelog-bridge-copy">
+          <strong>Already running FT-891 Open Firmware?</strong>
+          <span class="muted">
+            Enter your Menu <code>18-01 MAIN</code> build code in My Firmware to see only the updates and fixes since your installed build.
+          </span>
+        </div>
+        <a href="./decoder.html" class="btn btn-primary btn-sm">Check my radio →</a>
+      </section>
+
+      <section class="changelog-controls" aria-label="Filter changelog">
+        <div id="changelog-filters" class="filter-bar" role="group" aria-label="Filter updates by stream">
+          <button type="button" class="filter-pill active" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-pill" data-filter="firmware" aria-pressed="false">Firmware</button>
+          <button type="button" class="filter-pill" data-filter="tools" aria-pressed="false">Site &amp; Tools</button>
+          <button type="button" class="filter-pill" data-filter="fixed" aria-pressed="false">Fixes</button>
+        </div>
+        <div class="changelog-search-wrap">
+          <label for="changelog-search" class="sr-only">Filter by mod or keyword</label>
+          <input
+            id="changelog-search"
+            type="search"
+            class="flash-text-input changelog-search"
+            placeholder="Filter by mod or keyword (e.g. ATAS, CW, eco, presets)…"
+            autocomplete="off"
+          />
+          <span id="changelog-count" class="small muted" role="status">
+            Showing {currentEntries.length} recent updates{historicalEntries.length ? ` (+ ${historicalEntries.length} archived)` : ""}
+          </span>
+        </div>
+      </section>
+
+      <div id="changelog-empty" class="panel changelog-empty hidden" role="status">
+        No changelog entries match that filter.
+        <button type="button" id="changelog-reset" class="btn btn-ghost btn-sm">Clear filter</button>
+      </div>
+
+      <section id="changelog-timeline" class="changelog-timeline" aria-label="Recent updates">
+        {currentEntries.map(entry => (
+          <article
+            id={entry.id}
+            class={`panel changelog-entry${entry.surface === "firmware" ? " changelog-entry-firmware" : ""}${entry.maintenance ? " changelog-entry-maintenance" : ""}`}
+            data-surface={entry.surface}
+            data-sections={entrySections(entry)}
+            data-mods={entryMods(entry)}
+            data-search={entrySearchText(entry)}
+          >
+            <header class="changelog-entry-head">
+              <div class="changelog-entry-meta">
+                <time class="mono changelog-date" datetime={entry.date}>{entry.date}</time>
+                <span class={`changelog-surface-pill changelog-surface-${entry.surface}`}>
+                  {entry.distributionRevision !== undefined
+                    ? (entry.maintenance ? `Maintenance · Dist ${entry.distributionRevision}` : `Firmware · Dist ${entry.distributionRevision}`)
+                    : (surfaceLabels[entry.surface] ?? entry.surface)}
+                </span>
+                {entry.uncurated && (
+                  <span class="changelog-surface-pill changelog-surface-auto" title="Auto-generated from published operator notes pending curation">
+                    Latest notes
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm changelog-anchor-btn"
+                data-anchor={entry.id}
+                aria-label={`Copy link to ${entry.title}`}
+              >
+                Copy link
+              </button>
+            </header>
+
+            <h2 class="changelog-entry-title">
+              <a href={`#${entry.id}`}>{entry.title}</a>
+            </h2>
+            <p class="changelog-entry-summary">{entry.summary}</p>
+
+            <ul class="changelog-items">
+              {entry.items.map(item => (
+                <li class="changelog-item" data-section={item.section.toLowerCase()}>
+                  <div class="changelog-item-main">
+                    <span class={`changelog-kind changelog-kind-${item.section.toLowerCase()}`}>{item.section}</span>
+                    <span class="changelog-item-text">{item.text}</span>
+                  </div>
+                  {(item.mods.length > 0 || item.badges.length > 0 || item.links.length > 0) && (
+                    <div class="changelog-item-tags">
+                      {item.mods.map(mod => (
+                        mod.href ? (
+                          <a href={mod.href} class="changelog-mod-chip">{mod.label}</a>
+                        ) : (
+                          <span class="changelog-mod-chip changelog-mod-chip-static">{mod.label}</span>
+                        )
+                      ))}
+                      {item.badges.map(badge => (
+                        <span class={`changelog-safety-badge changelog-safety-${badge.kind}`}>{badge.label}</span>
+                      ))}
+                      {item.links.map(link => (
+                        <a
+                          href={link.href}
+                          class="changelog-ref-link"
+                          target={link.external ? "_blank" : undefined}
+                          rel={link.external ? "noopener noreferrer" : undefined}
+                        >
+                          {link.label}{link.external ? " ↗" : ""}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  {item.technical && (
+                    <details class="changelog-tech">
+                      <summary class="small muted">Technical details</summary>
+                      <p class="small muted">{item.technical}</p>
+                    </details>
+                  )}
+                </li>
+              ))}
+            </ul>
+
+            {(entry.links.length > 0 || entry.distributionRevision !== undefined) && (
+              <footer class="changelog-entry-footer small">
+                {entry.distributionRevision !== undefined && !entry.maintenance && (
+                  <>
+                    <a href="./flash.html">
+                      {entry.distributionRevision === latestDistribution?.revision
+                        ? "Install this release →"
+                        : "Install latest release →"}
+                    </a>
+                    <span aria-hidden="true">·</span>
+                    <a href="./decoder.html">Compare with my firmware</a>
+                  </>
+                )}
+                {entry.links.map((link, idx) => (
+                  <>
+                    {(idx > 0 || (entry.distributionRevision !== undefined && !entry.maintenance)) && <span aria-hidden="true">·</span>}
+                    <a
+                      href={link.href}
+                      target={link.external ? "_blank" : undefined}
+                      rel={link.external ? "noopener noreferrer" : undefined}
+                    >
+                      {link.label}{link.external ? " ↗" : ""}
+                    </a>
+                  </>
+                ))}
+              </footer>
+            )}
+          </article>
+        ))}
+      </section>
+
+      {historicalEntries.length > 0 && (
+        <details id="changelog-archive" class="panel changelog-archive">
+          <summary class="changelog-archive-summary">
+            <span>Earlier history (Dec 10–15, pre-v2 builds · {historicalEntries.length} milestones)</span>
+          </summary>
+          <p class="small muted changelog-archive-note">
+            Historical record from initial development. Some front-panel shortcuts from these early builds were later updated — check the <a href="./manual.html">Operating Manual</a> for current controls.
+          </p>
+          <div class="changelog-timeline changelog-timeline-archive">
+            {historicalEntries.map(entry => (
+              <article
+                id={entry.id}
+                class={`panel changelog-entry changelog-entry-archived${entry.surface === "firmware" ? " changelog-entry-firmware" : ""}`}
+                data-surface={entry.surface}
+                data-sections={entrySections(entry)}
+                data-mods={entryMods(entry)}
+                data-search={entrySearchText(entry)}
+              >
+                <header class="changelog-entry-head">
+                  <div class="changelog-entry-meta">
+                    <time class="mono changelog-date" datetime={entry.date}>{entry.date}</time>
+                    <span class={`changelog-surface-pill changelog-surface-${entry.surface}`}>
+                      {surfaceLabels[entry.surface] ?? entry.surface}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm changelog-anchor-btn"
+                    data-anchor={entry.id}
+                    aria-label={`Copy link to ${entry.title}`}
+                  >
+                    Copy link
+                  </button>
+                </header>
+                <h2 class="changelog-entry-title">
+                  <a href={`#${entry.id}`}>{entry.title}</a>
+                </h2>
+                <p class="changelog-entry-summary">{entry.summary}</p>
+                <ul class="changelog-items">
+                  {entry.items.map(item => (
+                    <li class="changelog-item" data-section={item.section.toLowerCase()}>
+                      <div class="changelog-item-main">
+                        <span class={`changelog-kind changelog-kind-${item.section.toLowerCase()}`}>{item.section}</span>
+                        <span class="changelog-item-text">{item.text}</span>
+                      </div>
+                      {(item.mods.length > 0 || item.badges.length > 0 || item.links.length > 0) && (
+                        <div class="changelog-item-tags">
+                          {item.mods.map(mod => (
+                            mod.href ? (
+                              <a href={mod.href} class="changelog-mod-chip">{mod.label}</a>
+                            ) : (
+                              <span class="changelog-mod-chip changelog-mod-chip-static">{mod.label}</span>
+                            )
+                          ))}
+                          {item.badges.map(badge => (
+                            <span class={`changelog-safety-badge changelog-safety-${badge.kind}`}>{badge.label}</span>
+                          ))}
+                          {item.links.map(link => (
+                            <a
+                              href={link.href}
+                              class="changelog-ref-link"
+                              target={link.external ? "_blank" : undefined}
+                              rel={link.external ? "noopener noreferrer" : undefined}
+                            >
+                              {link.label}{link.external ? " ↗" : ""}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                      {item.technical && (
+                        <details class="changelog-tech">
+                          <summary class="small muted">Technical details</summary>
+                          <p class="small muted">{item.technical}</p>
+                        </details>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </details>
+      )}
+    </div>
+  </main>
+
+  <SiteFooter slot="footer" />
+  <PageScripts slot="scripts" page={page.slug} />
+</SiteLayout>

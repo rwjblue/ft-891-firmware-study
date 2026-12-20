@@ -1,7 +1,10 @@
 ---
+import siteBuild from "../../.stage/site-build.json";
 import PageScripts from "../components/PageScripts.astro";
 import WalkthroughMedia from "../components/WalkthroughMedia.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
+
+const latestDistHref = siteBuild.distributionId ? `./changelog.html#${siteBuild.distributionId}` : "./changelog.html";
 
 const page = {
   slug: "index",
@@ -30,7 +33,17 @@ const page = {
           <a href="./mods.html" class="btn btn-secondary btn-lg">Explore features →</a>
           <a href="./flash.html" class="btn btn-ghost btn-lg">Install</a>
         </div>
-        <p class="hero-trust">Runs Yaesu’s December 2022 update ZIP locally in your browser — try everything with zero hardware risk, or customize and flash over USB.</p>
+        <p class="hero-trust">
+          Runs Yaesu’s December 2022 update ZIP locally in your browser — try everything with zero hardware risk, or customize and flash over USB.
+          {siteBuild.distributionRevision > 0 && (
+            <>
+              {" "}
+              <a href={latestDistHref} class="hero-release-link">
+                Latest: Distribution {siteBuild.distributionRevision}{siteBuild.distributionDate ? ` (${siteBuild.distributionDate})` : ""} · What’s new →
+              </a>
+            </>
+          )}
+        </p>
       </div>
 
       <!-- Live Simulator Walkthrough Bezel -->

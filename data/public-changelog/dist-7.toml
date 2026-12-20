@@ -1,0 +1,58 @@
+date = "2026-12-18"
+title = "Distribution 7: Smart Quick Dial, VFO Dial Steps, Clarifier XIT & US 60 m VFO"
+surface = "firmware"
+distributionRevision = 7
+summary = "Major tuning and operating upgrade adding Smart Quick Dial, expanded VFO Dial Steps, one-button Clarifier XIT toggle, optional US 60 m VFO operation, and promoting Voice-Memory CQ Repeat to Recommended."
+covers = [
+  "ft-891-firmware-study:2026-12-18/firmware-distribution-7.toml",
+  "ft-891-patches:2026-12-18/clar-xit.toml",
+  "ft-891-patches:2026-12-18/dynamic-tx-power.toml",
+  "ft-891-patches:2026-12-18/shared-guard-and-save-fixes.toml",
+  "ft-891-patches:2026-12-18/shift-multi-dsp-bar-focus.toml",
+  "ft-891-patches:2026-12-18/smart-quick-dial.toml",
+  "ft-891-patches:2026-12-18/us-60m-vfo.toml",
+  "ft-891-patches:2026-12-18/vfo-dial-steps.toml",
+]
+links = ["./mods.html", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Smart Quick Dial (included in Recommended): adds a mode-aware AUTO step (500 Hz in CW/RTTY/DATA, 1 kHz in SSB) alongside 1/5/10/50/100/500 kHz in Menu 14-01 and keeps VFO-A Quick Dial sticky across Main VFO fine tuning."
+mods = ["smart-quick-dial"]
+technical = "smart-quick-dial 0.1.0 (MAIN 01-10, 0 B RAM / 0 B FRAM, CAT EX14010;–EX14016;); supersedes upstream quickdial_fine. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/178"]
+
+[[items]]
+section = "Added"
+text = "VFO Dial Steps (included in Recommended): adds 50 Hz, 100 Hz, and 10 Hz/1 kHz options to Menus 14-02 (SSB), 14-03 (AM), and 14-05 (CW/RTTY/DATA) with grid-snapped [FAST] steps while keeping Clarifier offsets fine (≤ 10 Hz)."
+mods = ["vfo-dial-steps"]
+technical = "vfo-dial-steps 0.1.0 (MAIN 01-10, 0 B extra RAM / FRAM; stock-compatible CAT EX1403 numbering and atomic persistence across Profiles and rollback). Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/175"]
+
+[[items]]
+section = "Added"
+text = "Clarifier Long-Press XIT Toggle (included in Recommended): hold [CLAR] for 1 second on receive to turn Clarifier ON directly in temporary TX (XIT) mode—or toggle RX ↔ TX while keeping your offset—without changing saved Menu 05-18."
+mods = ["clar-xit"]
+technical = "clar-xit 0.1.0 (MAIN 01-10, 1 B RAM / 0 B FRAM); menus, popups, scope, and scan stop stay instant and stock. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/187"]
+
+[[items]]
+section = "Added"
+text = "US 60 m VFO Operation (optional): enables simplex CW/USB/DATA-U VFO transmit on unmodified US FT-891s across the 2026 FCC contiguous sub-band (clamped to ≤ 9 W, including M-503/M-508) and four 100 W discrete channels with Badge Bus status. Simulator tested only; transmits — verify power into a dummy load before on-air use."
+mods = ["us-60m-vfo"]
+technical = "us-60m-vfo 0.1.0: 5351.8–5366.2 kHz CW / 5351.5–5363.5 kHz USB/DATA-U clamped to 9 W in runtime and CAT PC;/AI1;, plus 5332/5348/5373/5405 kHz CW and 5330.5/5346.5/5371.5/5403.5 kHz USB/DATA-U."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/99"]
+
+[[items]]
+section = "Changed"
+text = "Promoted SSB Voice-Memory CQ Repeat to Recommended, marked Per-Mode Soft Keys superseded by Hybrid Soft Keys, and refined Dynamic TX Power overlays with clear AUTO band/mode labels and a consistent W suffix."
+mods = ["voice-memory-repeat", "dynamic-power", "softkey-pages", "modekeys"]
+technical = "voice-memory-repeat 0.1.1, dynamic-power 0.2.1, menu-favorites 1.11.1, shift-multi 0.6.2 (replaces legacy 0.4 Shift MULTI default non-destructively; renames 16-01 preview from PWR to HSP)."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/183"]
+
+[[items]]
+section = "Fixed"
+text = "Shift MULTI now dismisses its overlay immediately when you release [F] and cleanly hands DSP-bar/AGC focus back to plain MULTI; fixed cross-patch screen guards and Menu cursor save order across ATAS Tune, Menu Favorites, Profiles, Shift MULTI, Soft-key Pages, and Voice-Memory CQ Repeat."
+mods = ["shift-multi", "atas-tune", "menu-favorites", "profiles", "softkey-pages", "voice-memory-repeat"]
+technical = "shift-multi 0.6.1/0.6.2 and cross-patch guard fixes (Version Info, Scope, Memory Temp, pending Menu edit, and SPLIT RX restore after out-of-band reject)."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/189"]

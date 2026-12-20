@@ -1,0 +1,19 @@
+date = "2026-12-17"
+title = "FAQ Guide, Streamlined Navigation & Presets Search Overhaul"
+surface = "site"
+summary = "Publishes a plain-English FAQ covering saved settings, MARS mods, and FRAM backups, tightens site navigation, and makes Presets search much easier to use."
+covers = [
+  "ft-891-firmware-study:2026-12-17/faq-guide-and-site-nav.toml",
+  "ft-891-firmware-study:2026-12-17/preset-editor-usability.toml",
+]
+links = ["./faq.html", "./presets.html"]
+
+[[items]]
+section = "Added"
+text = "New FAQ guide answering the most common questions before flashing—saved menu settings, memory channels, MARS-modded radios, plain-English internal settings memory (FRAM) backups vs. restore, and returning to stock—plus a collapsible pre-flash summary on Install and cleaner top-level navigation."
+links = ["./faq.html", "./flash.html"]
+
+[[items]]
+section = "Changed"
+text = "Improved Presets usability: search accepts unpadded menu numbers (like 05-6 or 16-1) and common panel terms (pc keying, cat tot, ft8), shows the active mode bank and [F]+turn MULTI binding on the illustrated front panel, groups FRAM backup imports with Select all / Clear controls, and adds Recommended defaults, Copy JSON, and an Included-only filter."
+links = ["./presets.html"]

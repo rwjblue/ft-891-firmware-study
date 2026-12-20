@@ -1,0 +1,33 @@
+date = "2026-12-18"
+title = "Distribution 6: Dynamic TX Power, Voice-Memory CQ Repeat & Favorites Focus Fix"
+surface = "firmware"
+distributionRevision = 6
+summary = "Introduces band- and mode-aware Dynamic TX Power (defaulting on [F]+turn MULTI), adds SSB Voice-Memory CQ Repeat, and fixes Menu Favorites MULTI focus."
+covers = [
+  "ft-891-firmware-study:2026-12-18/firmware-distribution-6.toml",
+  "ft-891-patches:2026-12-18/menu-favorites-flist-focus.toml",
+  "ft-891-patches:2026-12-18/modekeys-v11.toml",
+  "ft-891-patches:2026-12-18/voice-memory-repeat.toml",
+]
+links = ["./mods.html", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Dynamic TX Power (included in Recommended): automatically selects the right power menu (16-01 through 16-06) for your active transmit band and mode—including Split—and becomes the default shortcut for [F]+turn MULTI."
+mods = ["dynamic-power", "shift-multi"]
+technical = "dynamic-power 0.1.0 (MODS → PWR / TOOL:PWR), shift-multi 0.5.0, softkey-pages 2.1.0, and Presets TOOL:PWR support. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/185"]
+
+[[items]]
+section = "Added"
+text = "SSB Voice-Memory CQ Repeat: assign CH1–CH5 to [A], [B], or [C] and long-hold (~1 s) on SSB simplex with F-LIST PB enabled to repeat a recorded voice CQ up to 5 times using Menu 04-04's interval, cancelling immediately on any key, knob, PTT, or band/mode change. Simulator tested only; transmits."
+mods = ["voice-memory-repeat"]
+technical = "voice-memory-repeat 0.1.0 with Badge Bus readout (RP1–RP5 / TX or countdown); short press remains stock one-shot playback."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/103", "https://github.com/rwjblue/ft-891-patches/pull/184"]
+
+[[items]]
+section = "Fixed"
+text = "Recalled adjustable F-LIST favorites (CW speed, width, NB, monitor, processor, etc.) now keep MULTI focused across repeated clicks instead of snapping back to the active plain soft key, and Menu Favorites adds CAT configuration support for community modekeys 1.1."
+mods = ["menu-favorites", "modekeys"]
+technical = "menu-favorites 1.9.2/1.9.3/1.10.0; also updated upstream community modekeys to 1.1 and scope to 1.2."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/658", "https://github.com/fventuri/891flash/pull/21"]
