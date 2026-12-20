@@ -20,7 +20,7 @@ alone. For the file format that can also describe menu values, see
 Read it from the outside in: **where** to put the shortcut (`favorites.B`),
 then **what** it should do (`menu`, `16-03`). On the wire that's
 `FK01W,FAV,B,MENU:1603;`. See [the exchange](configuration-protocol.md)
-for the read, write and verification replies. Menu Favorites 1.7+ (1.10 bundled)
+for the read, write and verification replies. Menu Favorites 1.7+ (1.12 bundled)
 supports this exchange in simulation. No radio connection is needed to try the files.
 
 ## Edit a layout in the browser
@@ -31,7 +31,8 @@ radio. The offline grid starts empty with **Hybrid · Recommended**
 Page 2). Choose **Two pages · 1.x** for the older 6-slot layout,
 **By operating mode · 891flash** for community `modekeys`, or
 **Standard · One set** for one set of A/B/C keys. Choose **Recommended defaults**
-to start from the standard Open Firmware defaults, or **CW example** for a
+to start from all 19 standard Open Firmware defaults (per-mode Page 1, universal
+Page 2, Hold F, and F + turn MULTI), or **CW example** for a
 single-button sample. Hold F shortcuts are shared across pages and modes.
 For the dial, the editor offers **F + turn MULTI** only. Plain MULTI depends
 on having no other function selected, a state that’s hard to reach. If an
@@ -130,7 +131,7 @@ The stock picker follows these panel choices, not a particular installed build:
 - [Favorites and global or community per-mode keys](https://github.com/rwjblue/ft-891-patches/blob/main/patches/menu-favorites/README.md):
   Favorites take any Menu row, one of 39 functions, or `TOOL:PWR` (`0xA5`). Global and community
   `modekeys` 1.0/1.1 A/B/C take all 43 F-LIST functions, not Menu items.
-- [Hybrid Soft-key pages 2.1 (and legacy 1.x)](https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/README.md):
+- [Hybrid Soft-key pages 2.2 (and legacy 1.x)](https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/README.md):
   each key (all 12 per-mode Page 1 slots and 3 universal Page 2 slots in 2.x,
   or 6 global page slots in 1.x) can take any Menu row, F-LIST function, or
   eligible MODS shortcut (`MODS`, `PWR`, `QTUNE`, `SWEEP`). Soft-key pages conflicts with community

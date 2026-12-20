@@ -492,15 +492,29 @@ const recommendedDefaults = Object.freeze({
   radio: "FT-891",
   name: "Recommended Open Firmware defaults",
   configuration: {
-    favorites: {
-      A: { type: "menu", id: "04-01" },
-      B: { type: "menu", id: "16-01" },
-      C: { type: "menu", id: "11-07" },
+    modes: {
+      SSBA: { type: "function", id: "WIDTH" },
+      SSBB: { type: "function", id: "SHIFT" },
+      SSBC: { type: "function", id: "DNF" },
+      CWA: { type: "function", id: "SPEED" },
+      CWB: { type: "function", id: "ZEROIN" },
+      CWC: { type: "function", id: "APF" },
+      DATAA: { type: "function", id: "ATTENUATOR" },
+      DATAB: { type: "function", id: "METER" },
+      DATAC: { type: "function", id: "SHIFT" },
+      FMA: { type: "function", id: "REPEATERSHIFT" },
+      FMB: { type: "function", id: "TONEDCS" },
+      FMC: { type: "function", id: "CTCSS" },
     },
     pages: {
-      P2A: { type: "function", id: "WIDTH" },
-      P2B: { type: "function", id: "DNR" },
-      P2C: { type: "function", id: "MONITOR" },
+      P2A: { type: "function", id: "SPLIT" },
+      P2B: { type: "function", id: "SCOPE" },
+      P2C: { type: "page", id: "MODS" },
+    },
+    favorites: {
+      A: { type: "function", id: "DNR" },
+      B: { type: "function", id: "IPO" },
+      C: { type: "function", id: "WIDTH" },
     },
     multi: {
       SHIFT: { type: "tool", id: "PWR" },
@@ -508,7 +522,7 @@ const recommendedDefaults = Object.freeze({
   },
 });
 $("preset-recommended").addEventListener("click", () => {
-  load(recommendedDefaults, "Example", "Recommended Open Firmware defaults · Page 2, Favorites, and F + turn MULTI. Per-mode Page 1 slots are left alone.");
+  load(recommendedDefaults, "Example", "Recommended Open Firmware defaults · All 19 shortcuts (per-mode Page 1, universal Page 2, Hold F, and F + turn MULTI).");
 });
 function showExample() {
   load(example, "Example", "Example · Only F+B changes. Menu 16-03 opens HF CW power without changing the watts.");

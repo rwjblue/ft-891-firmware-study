@@ -129,19 +129,17 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
       const letter = controlId.toUpperCase();
       const keyId =
         controlId === "a" ? KEY_IDS.A : controlId === "b" ? KEY_IDS.B : KEY_IDS.C;
-      const favLabel = controlId === "a" ? "KEY" : controlId === "b" ? "HSP" : "BFO";
+      const favLabel = controlId === "a" ? "DNR" : controlId === "b" ? "IPO" : "WDH";
       const favDesc =
         controlId === "a"
-          ? "Keyer Type (04-01)"
+          ? "Digital Noise Reduction"
           : controlId === "b"
-            ? "HF SSB Power (16-01)"
-            : "SSB BFO (11-07)";
+            ? "IPO / Preamp"
+            : "Filter Width";
       const parts = [];
       if (hasMenuFav) parts.push(`[F]+[${letter}] defaults to ${favLabel} (${favDesc}).`);
       if (hasMenuFav) {
-        if (controlId === "b") parts.push("Rebind to any power setting (16-01 through 16-06). Check the name before turning.");
-        if (controlId === "c") parts.push("SSB BFO is global, not per VFO.");
-        parts.push("On RX, release F and check the value. Turn MULTI to adjust and save.");
+        parts.push("Rebind to any Menu row, supported F-LIST function, or MODS → PWR (04-01, 11-07, 16-01–16-06, and PWR edit live with MULTI).");
       }
       if (hasSoftPages) parts.push(`Page 1 switches automatically by mode (SSB, CW, DATA, FM/AM); flip to universal Page 2 with [F]+[CLAR]. In Menu browse, tap [${letter}], check the bank, wait at least 0.25 s for the prompt, then tap [${letter}] again to save. Hold in F-LIST to replace.`);
       if (canBindMods) {

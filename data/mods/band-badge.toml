@@ -1,0 +1,42 @@
+# Operator manual & LCD preview specification for Momentary Band Badge (band-badge).
+
+[preview]
+caption = "Briefly shows the active meter band (160, 80M–10M, 6M, MW, GEN) in an unoccupied side badge for ~2 seconds after changing bands on RX, then clears automatically."
+
+[preview.stock]
+topLeft = "USB  RX"
+topRight = ""
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNF"]
+
+[preview.patched]
+topLeft = "USB  RX"
+topRight = ""
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNF"]
+pageBadge = "20M"
+
+[guide]
+mode = "always-on"
+modeBadge = "Automatic · ~2 s after band change"
+group = "Display & Metering"
+tips = [
+  "Designed as a companion to one-press Band Up/Down ([BAND] / [FAST]+[BAND]), which skips the stock BAND SELECT grid. Changing bands through stock BAND SELECT suppresses the badge so it is never redundant.",
+  "Clears immediately on TX, Menu, Scan, Spectrum Scope, Memory, HOME, or QMB, and yields to stock indicators, Voltmeter, P1/P2, and higher-priority side badges.",
+  "MAIN 01-10 only (4 B volatile RAM, no FRAM, no PANEL changes). Simulator tested only.",
+]
+
+[guide.panel]
+lcdZone = "meters"
+lcdLabel = "20M (~2 s)"
+caption = "Step bands with [BAND] or [FAST]+[BAND] (or tune across a band edge) and watch the active meter band appear in a free side badge for ~2 seconds."
+
+[[guide.use]]
+keys = "Change band on RX"
+text = "Shows the active band label (160, 80M, 60M, 40M, 30M, 20M, 17M, 15M, 12M, 10M, 6M, MW, or GEN) in an unoccupied side badge for ~2 seconds, then clears automatically. Rapid band taps refresh the label and timer immediately."

@@ -1258,8 +1258,8 @@ function initModsPage() {
     }
     if (sheet.modIds.includes("menu-favorites")) {
       quickSteps.push([
-        "Use the default favorites for sideband and power",
-        "Hold [F] + tap [C] and turn MULTI to edit global SSB BFO (USB/LSB/AUTO). Hold [F] + tap [B] to adjust HF SSB power live, or [F] + [A] for CW Keyer Type.",
+        "Use Hold [F] favorites for shared RX controls",
+        "Hold [F] + tap [A] for DNR, [F] + [B] for IPO, or [F] + [C] for filter WDH (rebind to Menu 04-01, 11-07, 16-01–16-06, or MODS → PWR for live MULTI editing).",
       ]);
     }
     if (sheet.modIds.includes("softkey-pages")) {
@@ -1320,6 +1320,12 @@ function initModsPage() {
       quickSteps.push([
         "Optional SWR Audio Tone ([F] + [A→M])",
         "Hold [F] + tap [A→M] on normal RX to toggle the falling-pitch SWR audio cue ON/OFF (default OFF; Menu 05-04 volume) for Quick Tune and SWR Sweep. Verify zero TX modulation leakage on a dummy load before on-air use.",
+      ]);
+    }
+    if (sheet.modIds.includes("band-badge")) {
+      quickSteps.push([
+        "Momentary Band Badge on band changes",
+        "Step bands with [BAND] or [FAST]+[BAND] (or tune across a band edge) to see the active meter band (160, 80M–10M, 6M, MW, GEN) in a free side badge for ~2 seconds.",
       ]);
     }
     if (quickSteps.length >= 2) {

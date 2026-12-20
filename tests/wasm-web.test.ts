@@ -81,6 +81,7 @@ test("renamed mods resolve old links and notes, not immutable v2 identifiers", a
       "Clarifier XIT Toggle",
       "Band Scope Auto Level",
       "SWR Audio Tone",
+      "Band Badge",
     ],
   });
   assert.deepEqual(historical.decoded.modIds, mods);

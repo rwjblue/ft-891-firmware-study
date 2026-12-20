@@ -47,6 +47,7 @@ _REMOTE_CATALOG_ENTRY_RE = re.compile(
 BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "atas-tune",
     "badge-bus",
+    "band-badge",
     "band-filters",
     "build-version",
     "cat-atas-tune",

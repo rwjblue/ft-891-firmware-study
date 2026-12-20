@@ -126,6 +126,7 @@ const newSinceDist5 = [
   "Clarifier XIT Toggle",
   "Band Scope Auto Level",
   "SWR Audio Tone",
+  "Band Badge",
 ];
 assert.deepEqual(compare("0CG-00HZR7"), { added: ["Fine Quick Dial"], omitted: newSinceDist5 }); // historical Recommended before Distribution 6/7/9
 assert.deepEqual(compare("0CG-80HZW7"), { added: ["Fine Quick Dial"], omitted: newSinceDist5 }); // custom files aren't catalog mods
@@ -135,7 +136,7 @@ assert.deepEqual(compare("0CB-003ZWF+F3CA"), {
 });
 const empty = compare("0CG-000000");
 assert.deepEqual(empty.added, []);
-assert.equal(empty.omitted.length, 18);
+assert.equal(empty.omitted.length, 19);
 assert.ok(empty.omitted.includes("Voltmeter") && !empty.omitted.includes("[F]-Shift Layer"));
 assert.deepEqual(compare("0CF-004040"), { added: ["Manual SWR Plot (retired)"], omitted: empty.omitted });
 assert.deepEqual(compare("0CB-000010"), { added: ["IF-SHIFT Preserve (retired)"], omitted: empty.omitted });
@@ -408,6 +409,8 @@ const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.upda
 assert.deepEqual(
   dist7Grouped.groups.map(g => ({ title: g.title, versionChange: g.versionChange, hasConsumers: g.consumers.length > 0 })),
   [
+    { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.12.0" }, hasConsumers: false },
+    { title: "Hybrid Soft Keys", versionChange: { before: "2.1.1", after: "2.2.0" }, hasConsumers: false },
     { title: "Mode & Sideband Select", versionChange: { before: "0.2.1", after: "0.3.0" }, hasConsumers: false },
     { title: "MODS Grid", versionChange: null, hasConsumers: true },
   ],

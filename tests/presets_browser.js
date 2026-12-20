@@ -738,9 +738,17 @@
       check(page() === "Page 2" && previewed() === "PAGES,P2B", "return from shared Favorites to the same page");
       click("preset-recommended");
       const rec = (await exported()).configuration;
-      check(rec.favorites.A.id === "04-01" && rec.favorites.B.id === "16-01" && rec.favorites.C.id === "11-07" &&
-        rec.pages.P2A.id === "WIDTH" && rec.pages.P2B.id === "DNR" && rec.pages.P2C.id === "MONITOR" &&
-        rec.multi.SHIFT.type === "tool" && rec.multi.SHIFT.id === "PWR" && !rec.modes, "Recommended Open Firmware defaults template");
+      check(
+        rec.modes?.SSBA?.id === "WIDTH" && rec.modes?.SSBB?.id === "SHIFT" && rec.modes?.SSBC?.id === "DNF" &&
+        rec.modes?.CWA?.id === "SPEED" && rec.modes?.CWB?.id === "ZEROIN" && rec.modes?.CWC?.id === "APF" &&
+        rec.modes?.DATAA?.id === "ATTENUATOR" && rec.modes?.DATAB?.id === "METER" && rec.modes?.DATAC?.id === "SHIFT" &&
+        rec.modes?.FMA?.id === "REPEATERSHIFT" && rec.modes?.FMB?.id === "TONEDCS" && rec.modes?.FMC?.id === "CTCSS" &&
+        rec.pages?.P2A?.id === "SPLIT" && rec.pages?.P2B?.id === "SCOPE" &&
+        rec.pages?.P2C?.type === "page" && rec.pages?.P2C?.id === "MODS" &&
+        rec.favorites?.A?.id === "DNR" && rec.favorites?.B?.id === "IPO" && rec.favorites?.C?.id === "WIDTH" &&
+        rec.multi?.SHIFT?.type === "tool" && rec.multi?.SHIFT?.id === "PWR",
+        "Recommended Open Firmware defaults template (all 19 slots)"
+      );
       let copiedText = "";
       Object.defineProperty(win().navigator, "clipboard", { configurable: true, value: { writeText: async t => { copiedText = t; } } });
       click("preset-copy");

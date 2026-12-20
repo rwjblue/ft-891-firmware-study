@@ -18,7 +18,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "186b031141207b6768b08b8f4761dbeb433ef883";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/279f412c8f2f35ee329f5072da6a88c46f27c2a0";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/032d38a26dbe1d0f7aab184a6429c72d7baed693";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -228,7 +228,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "menu-favorites",
     bitIndex: 8,
-    version: "1.11.1",
+    version: "1.12.0",
     addedDate: "2026-12-10",
     name: "3 Programmable Menu Favorites",
     shortName: "Menu Favorites",
@@ -250,7 +250,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "4cd56457280f685ded048144bfb5c5d78be3805d0ed3aa55e8f1138c1ac9a906",
+      sha256: "431ca9ac867bf51816c92332063f8e0034721265da8ed384bf0e58cbd5e9c598",
     },
   },
   {
@@ -340,7 +340,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "softkey-pages",
     bitIndex: 12,
-    version: "2.1.1",
+    version: "2.2.0",
     addedDate: "2026-12-10",
     name: "Hybrid Per-Mode & Two-Page Soft Keys",
     shortName: "Hybrid Soft Keys",
@@ -363,7 +363,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "8f042df41d025c3eaa6e22242392fb61d7ecff1e025b6226e13a00b08e270fb4",
+      sha256: "2fa02f28e1d181382a0f81e19190dcc3816f5046697e6e88272fab989fca1dc9",
     },
   },
   {
@@ -836,6 +836,33 @@ export const PATCH_CATALOG = Object.freeze([
       sha256: "f0fdad9b8af6897a6ac1d4daa98e64a813152e889350834ad50843158819ceb5",
     },
   },
+  {
+    id: "band-badge",
+    bitIndex: 31,
+    version: "0.1.0",
+    addedDate: "2026-12-20",
+    name: "Momentary Band Badge",
+    shortName: "Band Badge",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/band-badge/README.md`,
+    boards: ["Main"],
+    category: "Display & Metering",
+    simulatable: true,
+    inRecommended: true,
+    requires: [],
+    conflicts: [],
+    footprint: "MAIN · 4 B volatile RAM · no FRAM · no PANEL changes",
+    summary: "Briefly shows the active meter band (160, 80M–10M, 6M, MW, GEN) in a side badge for ~2 s on RX.",
+    stock: "When stepping bands directly with one-press Band Up/Down, the meter band is not labeled separately on the operating screen.",
+    solution: "Displays the active band label in an unoccupied side-badge slot for ~2 seconds after a band change on RX, then clears automatically. Suppresses redundant badges when using stock BAND SELECT and yields to stock indicators, Voltmeter, P1/P2, and higher-priority badges.",
+    gesture: "Automatic on band change (companion to [BAND] / [FAST]+[BAND]) — no setup needed.",
+    source: {
+      type: "local",
+      url: "./patches/band-badge.patch.json",
+      sha256: "192a4f1560e7fc87cc45faa4b38a9913b07aecf269b1c6275718b5b7eeed3513",
+    },
+  },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
 
 export const PATCH_BY_ID = Object.freeze(
@@ -952,6 +979,7 @@ export const RECOMMENDED_PATCH_IDS = Object.freeze([...expandInternalDependencie
   "clar-xit",
   "scope-auto-level",
   "swr-tone",
+  "band-badge",
 ])]);
 
 export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([...expandInternalDependencies([
@@ -988,7 +1016,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     name: "FT-891 Open Firmware (Recommended)",
     shortLabel: "Recommended",
     badge: "Recommended",
-    description: "The complete everyday upgrade: live voltage, dual TX meters, auto-level LCD band scope, opt-in SWR audio tone, per-band USB/LSB, dynamic TX power, per-mode + Page 2 soft keys, Smart Quick Dial, extended VFO dial steps, long-press XIT toggle, voice CQ repeat, per-band filters, profiles, 3 kHz DATA width, and 5 W Quick Tune.",
+    description: "The complete everyday upgrade: live voltage, momentary band badge, dual TX meters, auto-level LCD band scope, opt-in SWR audio tone, per-band USB/LSB, dynamic TX power, per-mode + Page 2 soft keys, Smart Quick Dial, extended VFO dial steps, long-press XIT toggle, voice CQ repeat, per-band filters, profiles, 3 kHz DATA width, and 5 W Quick Tune.",
     patchIds: [...RECOMMENDED_PATCH_IDS],
   },
   {
@@ -1071,13 +1099,14 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "recommended",
     modId: "menu-favorites",
     extraModIds: ["shift-multi"],
-    gesture: "Hold [F] + [A]/[B]/[C] · defaults: Keyer, TX Power, USB/LSB",
-    summary: "Assign Menu items or supported F-LIST actions. The defaults are [F]+[A] Keyer Type (04-01), [F]+[B] HF SSB Power (16-01) and [F]+[C] SSB BFO (11-07, USB/LSB/AUTO).",
-    howTo: "To edit a default, hold [F], tap [A], [B] or [C], then release [F] and turn MULTI (16-01 previews as HSP). Rebind by holding [A]/[B]/[C] in Menu browse, pressing [F]+[A/B/C] in F-LIST or MODS → PWR, or connecting over USB in the browser Presets editor (presets.html).",
+    gesture: "Hold [F] + [A]/[B]/[C] · defaults: DNR, IPO, WDH",
+    summary: "Assign Menu items, MODS → PWR, or supported F-LIST actions. Fresh stock defaults are [F]+[A] DNR, [F]+[B] IPO, and [F]+[C] WDH (filter width); Menu 04-01, 11-07, 16-01–16-06, and PWR edit live with MULTI when bound.",
+    howTo: "Hold [F] + tap [A], [B], or [C] to trigger your shared shortcuts. Rebind by holding [A]/[B]/[C] in Menu browse, pressing [F]+[A/B/C] in F-LIST or MODS → PWR, or connecting over USB in the browser Presets editor (presets.html).",
     keywords: [
       "usb", "lsb", "sideband", "bfo", "11-07", "ssb", "voice", "flip", "toggle", "phone", "jacco",
       "power", "watts", "qrp", "tx power", "16-01", "16-03", "rf power", "pota",
       "cw", "keyer", "straight key", "iambic", "paddle", "bug", "04-01", "morse",
+      "dnr", "ipo", "wdh", "width",
       "favorites", "rebind", "shortcuts", "f-shift", "menu", "customize", "key bindings", "f-list", "CAT", "FK", "presets",
     ],
   },
@@ -1190,6 +1219,17 @@ export const FEATURE_CATALOG = Object.freeze([
     summary: "Opt-in falling-pitch local audio cue (480 Hz at 1.0:1 up to 1040 Hz at 4.0:1+) during Quick Tune and SWR Sweep so you can tune by ear. Simulator tested only — dummy-load RF check required before on-air use.",
     howTo: "Hold [F] + tap [A→M] on normal RX to toggle SWR Tone ON/OFF (persists across power cycles; volume follows Menu 05-04 GENERAL BEEP LEVEL even with MONI OFF). Verify zero TX modulation leakage on a dummy load before on-air use.",
     keywords: ["swr", "tone", "audio", "pitch", "beep", "tune", "quick tune", "sweep", "hands-free", "blind", "tuner", "05-04"],
+  },
+  {
+    id: "band-badge",
+    title: "Momentary Band Badge on Band Changes",
+    taskGroup: "Display & Metering",
+    tier: "recommended",
+    modId: "band-badge",
+    gesture: "Automatic for ~2 s after changing bands on RX",
+    summary: "Briefly shows the active meter band (160, 80M–10M, 6M, MW, GEN) in an unoccupied side badge for ~2 seconds after changing bands on receive.",
+    howTo: "Step bands with [BAND] or [FAST]+[BAND] (or tune across a band edge) to see the meter band briefly in a free side badge. Automatically suppressed when using stock BAND SELECT and clears immediately on TX or Menu.",
+    keywords: ["band", "badge", "meter band", "160", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "mw", "gen", "bandupdown"],
   },
   {
     id: "per-band-filters",
@@ -1644,12 +1684,12 @@ export class PatchIntegrityError extends Error {
 export const GRID_PROVIDERS = [
   {
     id: "badge-bus",
-    version: "0.1.0",
+    version: "0.2.0",
     shortName: "Badge Bus",
     source: {
       type: "local",
       url: "./patches/badge-bus.patch.json",
-      sha256: "2f35527680f3d20fba8aad1b92777be57dfc88ed82d9d639cc43b6998fe58edd",
+      sha256: "fd98207441d47582f43af8ac97602fd1925bdef11703d0bf8b2451cadaea1158",
     },
   },
   {

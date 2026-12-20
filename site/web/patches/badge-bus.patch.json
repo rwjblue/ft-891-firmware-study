@@ -1,8 +1,8 @@
 {
   "id": "badge-bus",
   "name": "FT-891 MAIN Badge Bus",
-  "version": "0.1.0",
-  "note": "Fits temporary readouts into unoccupied side badges on normal operating frames. Requires Display Bus 0.2 or later. No new controls or PANEL changes. Simulator tested only.",
+  "version": "0.2.0",
+  "note": "Fits temporary readouts into unoccupied side badges on normal operating frames (8 client slots). Requires Display Bus 0.2 or later. No new controls or PANEL changes. Simulator tested only.",
   "requires": [
     "display-bus"
   ],
@@ -12,8 +12,8 @@
   "allocations": {
     "main_ram": [
       {
-        "start": 16748352,
-        "end": 16748356,
+        "start": 16748532,
+        "end": 16748540,
         "note": "One last-position hint per slot, never used as an address."
       }
     ],
@@ -21,8 +21,8 @@
     "main_slots": [
       {
         "start": 315392,
-        "end": 315408,
-        "note": "Badge Bus ABI 1: four ordered callbacks, one request each."
+        "end": 315424,
+        "note": "Badge Bus ABI 1: eight ordered callbacks, one request each."
       }
     ],
     "panel_slots": []
@@ -35,11 +35,11 @@
       "regions": [
         {
           "offset": "0x44308",
-          "hex": "0004d010"
+          "hex": "0004d020"
         },
         {
-          "offset": "0x4d010",
-          "hex": "6818a820461c6a3000ff2023737046126a3000ff202b731046086e180008e8634702547001206df40f940b047a050004d0007a0600ff8f4001006d537a23000400005850009a7a230006000058400090730b5860008a6e48000ce8105d300f804a7401006df50f914b080f8201206df0403801206df07a050004d150f2805c0000700caa471c68ea727a175217720fa30ac301206d72010069b001006fb10004403a01006f7000084a247a050004d15918225c00003c0caa471468ea175217720fa30ac301206d72010069b2400e01206d7201006d75188868e8400401006d750b067a250004d0105850ff4c01206d76547018aa1ab36c5b4744ab50451cab5442186e480007732846ecab50460c6b20000222827920f13047dc0fc00ab068094bd40c2247066e0900044bca0cb914290caa46020c9a68611c1946ba0c9a54703c584054445c3850004058445c3c544860385000"
+          "offset": "0x4d020",
+          "hex": "6818a820461c6a3000ff2023737046126a3000ff202b731046086e180008e8634702547001206df40f940b047a050004d0007a0600ff8ff401006d537a23000400005850009a7a230006000058400090730b5860008a6e48000ce8105d300f804a7401006df50f914b080f8201206df0403801206df07a050004d160f2805c0000700caa471c68ea727a175217720fa30ac301206d72010069b001006fb10004403a01006f7000084a247a050004d16918225c00003c0caa471468ea175217720fa30ac301206d72010069b2400e01206d7201006d75188868e8400401006d750b067a250004d0205850ff4c01206d76547018aa1ab36c5b4744ab50451cab5442186e480007732846ecab50460c6b20000222827920f13047dc0fc00ab068094bd40c2247066e0900044bca0cb914290caa46020c9a68611c1946ba0c9a54703c584054445c3850004058445c3c544860385000"
         }
       ]
     }

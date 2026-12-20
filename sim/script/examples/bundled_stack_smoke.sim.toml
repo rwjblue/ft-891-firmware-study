@@ -84,6 +84,43 @@ mask = 0x08
 equals = 0x00
 
 [[step]]
+label = "verify fresh Shift defaults (DNR/IPO/WDH) and Page 2 MODS shortcut"
+action = "assert_cat"
+cmd = "FK01R,FAV,A;"
+equals = "FK01V,FAV,A,FUNC:15;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FK01R,FAV,B;"
+equals = "FK01V,FAV,B,FUNC:05;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FK01R,FAV,C;"
+equals = "FK01V,FAV,C,FUNC:10;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FK01R,PAGES,P2C;"
+equals = "FK01V,PAGES,P2C,PAGE:MODS;"
+
+[[step]]
+label = "bind Shift A/B/C to menu items (04-01, 16-01, 11-07) to exercise live RX menu-favorite editing"
+action = "assert_cat"
+cmd = "FK01W,FAV,A,MENU:0401;"
+equals = "FK01V,FAV,A,MENU:0401;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FK01W,FAV,B,MENU:1601;"
+equals = "FK01V,FAV,B,MENU:1601;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FK01W,FAV,C,MENU:1107;"
+equals = "FK01V,FAV,C,MENU:1107;"
+
+[[step]]
 label = "F+C shows global SSB BFO on RX"
 action = "key_chord"
 held_key = "F"
@@ -149,7 +186,7 @@ hold_ms = 80
 settle_ms = 200
 
 [[step]]
-label = "hold F for Menu now that all three defaults edit on RX"
+label = "hold F for Menu after checking live RX menu-favorite recall"
 action = "key_hold"
 key = "F"
 hold_ms = 2250
@@ -415,7 +452,7 @@ hold_ms = 80
 settle_ms = 200
 
 [[step]]
-label = "recall default HF SSB power, release F without opening Menu"
+label = "recall bound HF SSB power, release F without opening Menu"
 action = "key_chord"
 held_key = "F"
 second_key = "B"
@@ -541,7 +578,7 @@ chord_ms = 120
 settle_ms = 200
 
 [[step]]
-label = "verify soft-key row changed for Page 2 (WDH/DNR/MON)"
+label = "verify soft-key row changed for Page 2 (SPL/SCP/MODS)"
 action = "assert_lcd_changed"
 against = "normal_rx"
 rect = [0, 40, 120, 48]

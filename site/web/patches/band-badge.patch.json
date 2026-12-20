@@ -1,0 +1,48 @@
+{
+  "id": "band-badge",
+  "name": "FT-891 Momentary Band Badge",
+  "version": "0.1.0",
+  "note": "Briefly shows the active meter band (160, 80M..10M, 6M, MW, GEN) in a free side badge for ~2 seconds after changing bands on RX, then clears automatically. Suppresses redundant badges when using the stock BAND SELECT grid. Requires Lifecycle Bus and Badge Bus 0.2. No new controls, stock hooks, PANEL changes, or FRAM. Simulator tested only.",
+  "requires": [
+    "lifecycle-bus",
+    "badge-bus"
+  ],
+  "testing": {
+    "status": "cpu",
+    "tested_version": "0.1",
+    "note": "Simulator-verified in dual-MCU RadioSim (all 13 band labels, bandupdown taps/chords, stock BAND SELECT suppression, TX clear, VFO boundary tuning, stationary expiry, and multi-client Badge Bus coexistence)."
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748678,
+        "end": 16748682,
+        "note": "Volatile band-badge countdown, shown band, last band, and flags."
+      }
+    ],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x4821c",
+          "hex": "00050600"
+        },
+        {
+          "offset": "0x4d010",
+          "hex": "000506f6"
+        },
+        {
+          "offset": "0x50600",
+          "hex": "7a0300ff9086a800470ca801472618886eb8000054706a2900ff8cdae90f18886eb80000017168b8017268b9f880017368b854706a2900ff8cdae90f0173683a4adc6b2000ff23fa586000986a3000ff201173705860008c6a3000ff203173605860006e6a2800ff2023586000766a3000ff202673705860006a6a3000ff202b73105860005e6a2800ff8cd0e87e586000526a3000ff8ce4730058600046017268381c894718017268b9730a463aa90d443c017168b9f8c86eb800005470720a017368ba6e380000472a1a086eb80000547018886eb80000017268b9700a017368ba5470017268b9720a017368ba18886eb8000054700c8846286a2800ff908647206a2800ff9087a80d44161750177010707a01000507280a90010069001a9154701a8054700000c0313630c038304dc036304dc034304dc033304dc032304dc031374dc031354dc031324dc031304de0364d20e04d5720c047454e"
+        }
+      ]
+    }
+  }
+}

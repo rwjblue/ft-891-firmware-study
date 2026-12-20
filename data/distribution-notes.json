@@ -48,6 +48,8 @@
     "2026-12-18/us-60m-vfo.toml": 7,
     "2026-12-18/vfo-dial-steps.toml": 7,
     "2026-12-18/voice-memory-repeat.toml": 6,
+    "2026-12-19/align-recommended-button-defaults.toml": 10,
+    "2026-12-19/band-badge.toml": 10,
     "2026-12-19/mode-select.toml": 9,
     "2026-12-19/scope-auto-level.toml": 9,
     "2026-12-19/swr-tone.toml": 9

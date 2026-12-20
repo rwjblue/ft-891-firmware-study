@@ -23,7 +23,7 @@ topRightAccent = "cyan"
 freq = "14.230.00"
 subLine = "MLT:HF SSB PWR (with Shift MULTI)"
 subAccent = "cyan"
-softKeys = ["KEY", "HSP", "BFO"]
+softKeys = ["DNR", "IPO", "WDH"]
 softKeyAccent = "cyan"
 clarTag = "PG2"
 

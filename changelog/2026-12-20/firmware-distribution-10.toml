@@ -1,0 +1,14 @@
+audience = "operator"
+section = "Added"
+summary = "Updated bundled web patches to Distribution 10: added Recommended Momentary Band Badge (band-badge 0.1.0, briefly showing the active meter band 160/80M–10M/6M/MW/GEN in a free side badge for ~2 seconds after changing bands on RX) with Badge Bus 0.2.0 (8 client slots); aligned fresh-boot button defaults in Hybrid Soft Keys 2.2.0, Menu Favorites 1.12.0, and the Presets page’s Recommended Open Firmware defaults template to the curated 19-slot layout (SSB WDH/SFT/DNF, CW SPD/ZIN/APF, DATA ATT/MTR/SFT, FM RPT/T/D/TNE, Page 2 SPL/SCP/MODS, Hold F DNR/IPO/WDH, F + turn MULTI PWR) while preserving existing saved layouts on upgrade."
+mods = [
+  "band-badge",
+  "badge-bus",
+  "softkey-pages",
+  "menu-favorites",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/219",
+  "https://github.com/rwjblue/ft-891-patches/pull/221",
+]
+distributionRevision = 10

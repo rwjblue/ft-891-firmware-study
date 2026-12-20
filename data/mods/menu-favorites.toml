@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for 3 Programmable Menu Favorites (menu-favorites).
 
 [preview]
-caption = "Defaults: [F]+[A] Keyer Type (04-01), [F]+[B] HF SSB Power (16-01), [F]+[C] SSB BFO (11-07). Power (16-01..16-06), Keyer Type, and BFO edit live on screen with MULTI."
+caption = "Defaults: [F]+[A] DNR, [F]+[B] IPO, [F]+[C] WDH (filter width). Bind any Menu row, supported F-LIST function, or MODS → PWR; 04-01, 11-07, 16-01–16-06, and PWR edit live on screen with MULTI."
 
 [preview.stock]
 
@@ -23,7 +23,7 @@ freq = "7.000.00"
 banner = "HF SSB PWR"
 bannerAccent = "cyan"
 subLine = "50W"
-softKeys = ["SFT", "SCP", "NB"]
+softKeys = ["WDH", "SFT", "DNF"]
 
 [guide]
 mode = "setup-and-use"
@@ -32,13 +32,13 @@ group = "Controls & Shortcuts"
 tips = [
   "Fixed power shortcuts (16-01..16-06) edit the specific menu you bound regardless of band or mode (16-01 previews as HSP); bind MODS → PWR (TOOL:PWR) for automatic active-TX band/mode power (displays AUTO:HF SSB through AUTO:50M OTHER with W suffix).",
   "Recalled adjustable F-LIST favorites (SPD, PRC, MON, NB, PTC, T/D, TNE, DCS, RPT) keep MULTI focused across repeated turns, and dismissing recalled DSP bars cleanly releases temporary focus.",
-  "Menu Favorites 1.11 offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS, modekeys 1.0/1.1), depending on your build. Shift MULTI adds F + turn MULTI on any layout. Check discovery, not the build code.",
+  "Menu Favorites 1.12 offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS, modekeys 1.0/1.1), depending on your build. Shift MULTI adds F + turn MULTI on any layout. Check discovery, not the build code.",
 ]
 
 [guide.panel]
 lcdZone = "banner"
-lcdLabel = "KEY · HSP · BFO"
-caption = "Hold [F] + tap [A], [B], or [C], then turn MULTI to edit power, keyer type, or BFO live."
+lcdLabel = "DNR · IPO · WDH"
+caption = "Hold [F] + tap [A], [B], or [C] for your three shared shortcuts (default DNR, IPO, WDH). When bound to 04-01, 11-07, 16-01–16-06, or PWR, turn MULTI to edit live on screen."
 chord = ["f", "b"]
 controls = [
   { id = "f", action = "hold", label = "1. HOLD" },
@@ -50,7 +50,7 @@ controls = [
 
 [[guide.use]]
 keys = "[F] + [A] / [B] / [C]"
-text = "Defaults: [A] Keyer Type (04-01), [B] HF SSB Power (16-01), [C] Global SSB BFO (11-07)."
+text = "Fresh stock defaults: [A] DNR (Digital Noise Reduction), [B] IPO (Preamp/IPO), [C] WDH (Filter Width). Existing saved favorites stay intact across upgrades."
 
 [[guide.use]]
 keys = "Release [F] → turn MULTI"
