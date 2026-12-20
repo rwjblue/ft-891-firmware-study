@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Added"
+summary = "Modeled H8SX/1658R SCKCR clock-divider scaling (with Iphi >= Pphi/Bphi clamping for CPU slice budgets, WDT, TPU ticks, and sidetone) and MSTPCRA/B/C module-stop gating (TPU0-5, A/D, D/A, TMR0-7, SCI2/4/5/6) in RadioSim (sim/core/ft891_board.{h,c}) with offline unit tests."
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/236",
+]
