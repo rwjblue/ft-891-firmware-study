@@ -2,12 +2,23 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-20
+
+### Added
+
+- Updated bundled web patches to Distribution 10: added Recommended Momentary Band Badge (band-badge 0.1.0, briefly showing the active meter band 160/80M–10M/6M/MW/GEN in a free side badge for ~2 seconds after changing bands on RX) with Badge Bus 0.2.0 (8 client slots); aligned fresh-boot button defaults in Hybrid Soft Keys 2.2.0, Menu Favorites 1.12.0, and the Presets page’s Recommended Open Firmware defaults template to the curated 19-slot layout (SSB WDH/SFT/DNF, CW SPD/ZIN/APF, DATA ATT/MTR/SFT, FM RPT/T/D/TNE, Page 2 SPL/SCP/MODS, Hold F DNR/IPO/WDH, F + turn MULTI PWR) while preserving existing saved layouts on upgrade. [ft-891-patches#219](https://github.com/rwjblue/ft-891-patches/pull/219) [ft-891-patches#221](https://github.com/rwjblue/ft-891-patches/pull/221)
+
 ## 2026-12-19
+
+### Added
+
+- Updated bundled web patches to Distribution 9: added Recommended Band Scope Auto Level (scope-auto-level 0.1.0, adding inverted AUT automatic noise-floor scaling as a 4th [C] softkey mode on the LCD band scope) and SWR Audio Tone (swr-tone 0.1.0, opt-in falling-pitch local audio cue toggled with [F]+[A→M] on RX for Quick Tune and SWR Sweep, default OFF; dummy-load RF isolation check required before on-air use); updated Mode & Sideband Select to 0.3.0 so BAND, MODE, and SSB SIDEBAND lists stay open until MULTI or BAND with 4× faster VFO dial stepping; updated Display Bus to 0.3.0 and preserved callee-saved ER4–ER6 registers in TX Bus 0.4.3 and SWR Sweep 0.4.3; and aligned upstream 891flash patch pins with rwjblue/891flash@186b0311. [ft-891-patches#205](https://github.com/rwjblue/ft-891-patches/pull/205) [ft-891-patches#210](https://github.com/rwjblue/ft-891-patches/pull/210) [ft-891-patches#212](https://github.com/rwjblue/ft-891-patches/pull/212) [ft-891-patches#213](https://github.com/rwjblue/ft-891-patches/pull/213) [ft-891-patches#214](https://github.com/rwjblue/ft-891-patches/pull/214) [ft-891-patches#216](https://github.com/rwjblue/ft-891-patches/pull/216)
 
 ### Changed
 
+- Improved My Firmware What’s New changelog for v2 build codes: per-mod patch notes now carry their first firmware distribution automatically, installed mod updates show exact version diffs, internal shared-bus bumps collapse under Shared framework updates instead of merging unrelated mod headings, new mods show summaries and Recommended badges, and up-to-date v2 builds show the up-to-date card.
 - Retired IF-SHIFT / WIDTH Preserve from new builds, active presets, and simulator selections. Existing installations need no action, and My Firmware still decodes old build codes and manifests. Select Per-Band Filter & DSP Memory explicitly if you want per-band and per-VFO filter and DSP memory. [#588](https://github.com/rwjblue/ft-891-firmware-study/issues/588)
-- Hardened downgrade protection across the site: Web Flasher now requires a live CAT version check before any DSP write outside Lab Mode (?lab=1), requires explicit Menu 18-01/18-03 confirmation before uninspected MAIN or PANEL writes, omits unneeded and downgrade-blocked boards from offline ZIP downloads, shows a persistent browser warning after seeing newer factory firmware (such as DSP V02-08), and surfaces the same warning on My Firmware and Button Presets. [#675](https://github.com/rwjblue/ft-891-firmware-study/issues/675)
+- Hardened downgrade protection across the site: Web Flasher now requires a live CAT version check before any DSP write outside Lab Mode (?lab=1), requires explicit Menu 18-01/18-03 confirmation before uninspected MAIN or PANEL writes, omits unneeded and downgrade-blocked boards from offline ZIP downloads, shows a calm reassuring notice on My Firmware, Button Presets, and Web Flasher when newer factory DSP firmware (such as V02-08) is left untouched by MAIN + PANEL builds, and escalates to a red downgrade block only when a selection targets a newer board. [#675](https://github.com/rwjblue/ft-891-firmware-study/issues/675)
 
 ## 2026-12-18
 

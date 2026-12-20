@@ -2,6 +2,13 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-19
+
+### Added
+
+- Documented the late-production EDSP-UNIT rev 5 (DSP V02-06–V02-08+) hardware revision across hardware, DSP, recovery, sources, FAQ, and status docs, including verified TI TLV320AIC3204 (SLOS602E/SLAA557) zero-PLL clock/RC constraints and SPI Mode 1 vs. I2C bring-up, Macronix MX29GL640EBXEI-70G Bottom Boot sector and DVS EMIFA compatibility, and Stage 2 hardware unknowns. [#688](https://github.com/rwjblue/ft-891-firmware-study/issues/688)
+- Add ft891_sim_observer_restore_checkpoint / RadioSim.restore_observed_checkpoint for consistent same-image mid-session checkpoint restores under native dual-MCU observation. [ft-891-patches#209](https://github.com/rwjblue/ft-891-patches/issues/209)
+
 ## 2026-12-18
 
 ### Added
