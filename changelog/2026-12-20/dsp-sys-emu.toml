@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Added"
+summary = "Added Stage 1 continuous C674x DSP system emulator (tests/ghidra/C674xSysEmu.java) with cached SLEIGH execute-packet interpretation onto primitive registers and L2 RAM, E1-E10 writebacks, 5-slot branch delay queue, SPLOOP buffer, CSR.GIE/TSR.GIE mirroring, IDLE+PDCCMD sleep accounting and deadlock/privilege guards, C64x+ INTC dispatch with B IRP restore, McASP0+EDMA3 3 kHz ping-pong audio, dynamic SPI1/ADC101S021 timing, UART0 FIFOs, Timer64P2, GPIO TX/RX toggle, EMIFA CS2 SBL write-guard, --patch-json overlay support, offline synthetic unit tests in mise run test-ghidra, and tools/check_dsp_sys_emu.py wired into sim-acceptance-dsp."
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/228",
+]

@@ -42,7 +42,7 @@ const NATIVE_EXEMPT_PATTERNS: readonly RegExp[] = [
   /^site\/(?!web\/)/,
   /^tests\/ghidra\//,
   /^tests\/test_dsp_(?!cinit|image|models)[^/]+\.py$/,
-  /^tools\/check_dsp_execution\.py$/,
+  /^tools\/check_dsp_(?:execution|sys_emu)\.py$/,
   /^tools\/dsp_[^/]+_model\.py$/,
   /^tools\/(?:check-public-files|changelog|build-changelog-index|public-changelog|build-web-guides|site-contract|site-html|fetch-web-flasher|study-map|study-progress|preview-site)\.ts$/,
 ];

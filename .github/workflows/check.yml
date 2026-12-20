@@ -149,7 +149,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, rx, io, tx]
+        group: [core, rx, io, tx, sys-emu]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -220,12 +220,16 @@ jobs:
             echo "Could not decode verified stock DSP image" >&2
             exit 1
           fi
-          shadow=()
-          if [ "$DSP_GROUP" = tx ]; then
-            shadow+=(--check-ts-shadow)
+          if [ "$DSP_GROUP" = sys-emu ]; then
+            mise exec -- python -m tools.check_dsp_sys_emu "$RUNNER_TEMP/decoded/AH065_V0205.bin"
+          else
+            shadow=()
+            if [ "$DSP_GROUP" = tx ]; then
+              shadow+=(--check-ts-shadow)
+            fi
+            mise exec -- python -m tools.check_dsp_execution --groups "$DSP_GROUP" \
+              "${shadow[@]}" "$RUNNER_TEMP/decoded/AH065_V0205.bin"
           fi
-          mise exec -- python -m tools.check_dsp_execution --groups "$DSP_GROUP" \
-            "${shadow[@]}" "$RUNNER_TEMP/decoded/AH065_V0205.bin"
 
       - name: Clean up stock firmware files
         if: always()
