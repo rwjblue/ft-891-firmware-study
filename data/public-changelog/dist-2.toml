@@ -1,0 +1,19 @@
+date = "2026-12-16"
+title = "Distribution 2: 10-Character v2 Build Codes"
+surface = "firmware"
+distributionRevision = 2
+maintenance = true
+summary = "Switches new builds to stable 10-character v2 build codes in Menu 18-01 and CAT VS; that identify both the published distribution and selected mods."
+covers = [
+  "ft-891-firmware-study:2026-12-16/flasher-v2-build-codes.toml",
+  "ft-891-firmware-study:2026-12-16/build-code-v2-readers.toml",
+  "ft-891-firmware-study:2026-12-16/firmware-manifest-distribution.toml",
+]
+links = ["./decoder.html", "./flash.html"]
+
+[[items]]
+section = "Changed"
+text = "New builds embed a 10-character v2 code identifying the published firmware distribution and selected mods so identical recipes share the same code across build dates (with exact build dates preserved in manifests and CAT VS;)."
+mods = ["*"]
+technical = "Older v1 build codes continue decoding indefinitely, and existing radios do not need to reflash just for the new code format; downloaded manifests also record distribution.revision."
+links = ["./decoder.html"]

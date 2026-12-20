@@ -1,0 +1,27 @@
+date = "2026-12-15"
+title = "Unified Recommended Experience & Physical FT-891 Simulator Faceplate"
+surface = "simulator"
+historical = true
+summary = "Unified the site around one canonical Recommended firmware, rebuilt the browser simulator to match the physical FT-891 front panel, and added Install polish including Screen Wake Lock and archive ZIP diagnostics."
+covers = [
+  "ft-891-firmware-study:2026-12-15/display-bus.toml",
+  "ft-891-firmware-study:2026-12-15/manual-swr-plot.toml",
+  "ft-891-firmware-study:2026-12-15/mode-select.toml",
+  "ft-891-firmware-study:2026-12-15/product-firmware-experience.toml",
+  "ft-891-firmware-study:2026-12-15/simulator-faceplate-layout.toml",
+  "ft-891-firmware-study:2026-12-15/simulator-softkey-alignment.toml",
+  "ft-891-firmware-study:2026-12-15/swr-sweep.toml",
+  "ft-891-firmware-study:2026-12-15/walkthrough-polish.toml",
+]
+links = ["./simulator.html", "./mods.html"]
+
+[[items]]
+section = "Changed"
+text = "Rebuilt the browser simulator faceplate to match the physical FT-891 layout (synced dual faceplates in Compare vs. Stock, clickable LCD soft-key alignment, and refreshed walkthrough video) and unified Features, Simulator, and Install around one canonical Recommended build (adding Mode & Sideband Select, auto-including Display Bus, and retiring Manual SWR Plot)."
+mods = ["mode-select", "swr-plot", "swr-sweep"]
+links = ["./simulator.html", "https://github.com/rwjblue/ft-891-firmware-study/pull/533"]
+
+[[items]]
+section = "Changed"
+text = "Added sticky Install walkthrough steps, live flash ETA, Screen Wake Lock, active-flash leave guard, completion chime, Complete Archive ZIP diagnostics, pre-filled build report emails, and automatic My Firmware lookup."
+links = ["./flash.html", "./decoder.html"]

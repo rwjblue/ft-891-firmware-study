@@ -1,0 +1,49 @@
+date = "2026-12-16"
+title = "Distribution 3: Hybrid Soft Keys 2.0, Shift MULTI & Per-Band Sideband Memory"
+surface = "firmware"
+distributionRevision = 3
+summary = "Upgrades soft keys to 15 Hybrid slots (per-mode Page 1 + universal Page 2), returns plain MULTI to stock with Shift MULTI, remembers LSB/USB per band and VFO, and adds live CAT button configuration."
+covers = [
+  "ft-891-firmware-study:2026-12-16/hybrid-softkey-pages-and-shift-multi.toml",
+  "ft-891-firmware-study:2026-12-16/menu-favorites-web.toml",
+  "ft-891-patches:2026-12-16/menu-favorites-cat.toml",
+  "ft-891-patches:2026-12-16/mode-select.toml",
+  "ft-891-patches:2026-12-16/mods-page-beep.toml",
+  "ft-891-patches:2026-12-16/shift-multi.toml",
+  "ft-891-patches:2026-12-16/softkey-pages-hybrid.toml",
+]
+links = ["./mods.html", "./presets.html"]
+
+[[items]]
+section = "Changed"
+text = "Hybrid Soft Keys 2.0 combines per-mode Page 1 soft keys (separate SSB, CW, DATA/RTTY, and FM/AM sets) with a universal Page 2 toggled by [F]+[CLAR]—15 slots total supporting F-LIST functions, numbered Menu items, and MODS shortcuts, with non-destructive first-boot migration from earlier Soft-key pages or community modekeys."
+mods = ["softkey-pages"]
+technical = "softkey-pages 2.0, function-pages 0.6 (per-mode/P2 bind banners), and menu-favorites 1.9 (CAT FK v1 hybrid export); conflicts with upstream ft891_modekeys. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/133", "https://github.com/rwjblue/ft-891-patches/pull/163"]
+
+[[items]]
+section = "Changed"
+text = "Shift MULTI 0.4 replaces Idle MULTI: keeps your [F]+turn MULTI shortcut while returning plain MULTI (and long holds) to stock radio behavior."
+mods = ["shift-multi"]
+technical = "shift-multi 0.4; hold [F] and push MULTI on an adjustable F-LIST item or editable Menu row to rebind. Simulator tested."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/70", "https://github.com/rwjblue/ft-891-patches/pull/164"]
+
+[[items]]
+section = "Changed"
+text = "Mode & Sideband Select 0.2 remembers your LSB or USB choice per band and VFO when Menu 11-07 is on AUTO, prevents tuning across 5, 5.5, or 10 MHz from flipping sidebands, and keeps CAT MD01/MD02 aligned with the sideband you hear."
+mods = ["mode-select"]
+technical = "mode-select 0.2; confirming any choice clears a fixed Menu 11-07 override. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/38", "https://github.com/rwjblue/ft-891-patches/pull/166"]
+
+[[items]]
+section = "Added"
+text = "Live CAT button configuration (CAT FK v1) in Menu Favorites lets Presets and CAT tools read and update Shift favorites, Hybrid Soft Keys, modekeys, Shift MULTI, and MODS grid shortcuts on idle receive without triggering the function or changing power."
+mods = ["menu-favorites", "quick-tune", "swr-sweep"]
+technical = "menu-favorites 1.7/1.8/1.9; fresh MODS tool key assignments (QTUNE/SWEEP) can transmit when pressed. Simulator tested only."
+links = ["./presets.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/551"]
+
+[[items]]
+section = "Fixed"
+text = "A short [F] press when exiting the MODS screen now plays the normal key click."
+mods = ["function-pages"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/161"]

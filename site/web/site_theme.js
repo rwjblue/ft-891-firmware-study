@@ -184,12 +184,19 @@
     const loadedBuild = String(rawLoaded).trim().toLowerCase();
     if (!BUILD_COMMIT_RE.test(loadedBuild)) return;
 
+    const distMeta = document.querySelector?.('meta[name="ft891-firmware-distribution"]');
+    const rawLoadedDist = distMeta?.getAttribute?.("content") || distMeta?.content || "";
+    const loadedDist = /^\d+$/.test(String(rawLoadedDist).trim()) ? Number(String(rawLoadedDist).trim()) : 0;
+
     let detectedBuild = "";
+    let detectedDist = 0;
     let dismissedBuild = "";
     let lastCheckAt = Date.now();
     let inFlight = false;
     let bannerEl = null;
+    let badgeEl = null;
     let textEl = null;
+    let changelogLinkEl = null;
     let resizeObserver = null;
 
     function isFlashPage() {
@@ -204,10 +211,23 @@
       return /\/(?:presets|decoder)(?:\.html)?$/.test(pathname);
     }
 
+    function isFirmwareRollout() {
+      return loadedDist > 0 && detectedDist > loadedDist;
+    }
+
     function defaultUpdateCopy() {
+      if (isFirmwareRollout()) {
+        return isFlashPage()
+          ? `Firmware Distribution ${detectedDist} rolled out. Reload before preparing or flashing firmware to get the latest updates.`
+          : `Firmware Distribution ${detectedDist} rolled out. Reload this page to get the latest firmware and site updates.`;
+      }
       return isFlashPage()
-        ? "A newer version of FT-891 Open Firmware rolled out. Reload before preparing or flashing firmware to get the latest fixes."
-        : "A newer version of FT-891 Open Firmware rolled out. Reload this page to get the latest updates and fixes.";
+        ? "A newer version of the site rolled out. Reload before preparing or flashing firmware to get the latest fixes."
+        : "A newer version of the site rolled out. Reload this page for the latest tools and guides.";
+    }
+
+    function updateChangelogHref() {
+      return isFirmwareRollout() ? `./changelog.html#dist-${detectedDist}` : "./changelog.html";
     }
 
     function syncBannerOffset() {
@@ -241,7 +261,9 @@
       if (bannerEl) {
         bannerEl.remove?.();
         bannerEl = null;
+        badgeEl = null;
         textEl = null;
+        changelogLinkEl = null;
       }
       syncBannerOffset();
     }
@@ -262,7 +284,7 @@
 
         const badge = document.createElement("span");
         badge.className = "site-update-badge";
-        badge.textContent = "Update available";
+        badge.textContent = isFirmwareRollout() ? "Firmware update" : "Update available";
 
         const text = document.createElement("span");
         text.className = "site-update-text";
@@ -273,6 +295,11 @@
 
         const actions = document.createElement("div");
         actions.className = "site-update-banner-actions";
+
+        const whatsNew = document.createElement("a");
+        whatsNew.className = "site-update-link";
+        whatsNew.href = updateChangelogHref();
+        whatsNew.textContent = "What’s new";
 
         const reloadBtn = document.createElement("button");
         reloadBtn.type = "button";
@@ -301,7 +328,7 @@
           removeUpdateBanner();
         });
 
-        actions.append(reloadBtn, dismissBtn);
+        actions.append(whatsNew, reloadBtn, dismissBtn);
         inner.append(copy, actions);
         banner.append(inner);
 
@@ -317,14 +344,18 @@
         }
 
         bannerEl = banner;
+        badgeEl = badge;
         textEl = text;
+        changelogLinkEl = whatsNew;
         syncBannerOffset();
         if (typeof ResizeObserver === "function") {
           resizeObserver = new ResizeObserver(() => syncBannerOffset());
           resizeObserver.observe(banner);
         }
-      } else if (textEl) {
-        textEl.textContent = defaultUpdateCopy();
+      } else {
+        if (badgeEl) badgeEl.textContent = isFirmwareRollout() ? "Firmware update" : "Update available";
+        if (textEl) textEl.textContent = defaultUpdateCopy();
+        if (changelogLinkEl) changelogLinkEl.href = updateChangelogHref();
         syncBannerOffset();
       }
 
@@ -341,10 +372,18 @@
       if (!BUILD_COMMIT_RE.test(liveCommit)) return false;
       if (liveCommit === loadedBuild) {
         detectedBuild = "";
+        detectedDist = 0;
         if (bannerEl) removeUpdateBanner();
         return false;
       }
       detectedBuild = liveCommit;
+      const entries = Array.isArray(data?.entries) ? data.entries : [];
+      let maxDist = 0;
+      for (const entry of entries) {
+        const rev = Number(entry?.distributionRevision);
+        if (Number.isSafeInteger(rev) && rev > maxDist) maxDist = rev;
+      }
+      detectedDist = maxDist;
       if (liveCommit !== dismissedBuild) showUpdateBanner();
       return true;
     }

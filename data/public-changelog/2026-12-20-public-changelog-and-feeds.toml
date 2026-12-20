@@ -1,0 +1,18 @@
+date = "2026-12-20"
+title = "Public Changelog Page & Atom Feeds"
+surface = "site"
+summary = "Browse the full history of FT-891 Open Firmware distributions and site updates without needing a build code, or subscribe via Atom feeds."
+covers = [
+  "ft-891-firmware-study:2026-12-20/public-changelog-and-feeds.toml",
+]
+links = ["./changelog.html", "./changelog.xml", "./firmware.xml"]
+
+[[items]]
+section = "Added"
+text = "New public Changelog at /changelog.html grouping firmware distributions and website, manual, Presets, and simulator updates in one filterable timeline with clickable mod links, live verification/RF badges, copyable anchors, and a bridge to My Firmware for personalized build-code checks."
+links = ["./changelog.html", "./decoder.html"]
+
+[[items]]
+section = "Added"
+text = "Static Atom 1.0 feeds at /changelog.xml (all updates) and /firmware.xml (firmware distributions only), plus a What's new link and firmware-vs-site copy on the live site rollout banner."
+links = ["./changelog.xml", "./firmware.xml"]

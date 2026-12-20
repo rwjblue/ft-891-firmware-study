@@ -14,6 +14,9 @@ const cfAnalyticsToken = process.env.FT891_CF_WEB_ANALYTICS_TOKEN?.trim() || "";
 <head>
   <slot name="head"><PageHead page={page} /></slot>
   {siteBuild.commit && <meta name="ft891-site-build" content={siteBuild.commit} />}
+  {siteBuild.distributionRevision > 0 && (
+    <meta name="ft891-firmware-distribution" content={String(siteBuild.distributionRevision)} />
+  )}
   {cfAnalyticsToken && (
     <script
       is:inline

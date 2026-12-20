@@ -1,9 +1,12 @@
 ---
+import siteBuild from "../../.stage/site-build.json";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 import PageScripts from "../components/PageScripts.astro";
 import Backup from "../components/flash/Backup.astro";
 import BoardPlan from "../components/flash/BoardPlan.astro";
+
+const latestDistHref = siteBuild.distributionId ? `./changelog.html#${siteBuild.distributionId}` : "./changelog.html";
 
 const title = "Install & Backup";
 const page = {
@@ -40,6 +43,10 @@ const page = {
           <a href="./faq.html" target="_blank" rel="noopener">FAQ ↗</a>
           <span aria-hidden="true">·</span>
           <a href="./recovery.html" target="_blank" rel="noopener">Recovery guide ↗</a>
+          <span aria-hidden="true">·</span>
+          <a href={latestDistHref}>
+            {siteBuild.distributionRevision > 0 ? `Changelog (Dist ${siteBuild.distributionRevision})` : "Changelog"}
+          </a>
         </p>
       </div>
       <div class="page-header-cta">

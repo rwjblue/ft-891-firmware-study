@@ -1,0 +1,20 @@
+date = "2026-12-20"
+title = "FT-891 Operating Manual, POTA Playbooks & Post-Flash Upgrade Flow"
+surface = "manual"
+summary = "Launches a complete, build-aware FT-891 Operating Manual with POTA playbooks and a 1-page printable Go-Bag Card, plus a guided post-flash Verify & Upgrade Settings workflow."
+covers = [
+  "ft-891-firmware-study:2026-12-20/holistic-operating-manual.toml",
+  "ft-891-firmware-study:2026-12-20/post-flash-settings-upgrade.toml",
+]
+links = ["./manual.html", "./flash.html", "./presets.html"]
+
+[[items]]
+section = "Added"
+text = "Holistic FT-891 Operating Manual at /manual.html: adapts to Recommended Open Firmware, Stock V01-10, or your own Menu 18-01 build code, with an interactive front-panel tour, unified 16-control reference, CW/SSB/Digital POTA Activator playbooks, searchable 159-menu and 43-function appendices, preset-aware My Cockpit personalization, a 1-page printable Go-Bag Cockpit Card, and book print-to-PDF layout."
+links = ["./manual.html"]
+
+[[items]]
+section = "Added"
+text = "Post-flash Verify & Upgrade Settings step on Install and layered upgrade handoffs in Presets: reads your newly flashed build code over USB CAT, offers one-click verified menu upgrades (such as 14-01 Smart Quick Dial AUTO and 11-07 SSB BFO AUTO), supports mod-extended menus in portable v2 presets (while failing closed on stock radios), and preserves existing button layouts while letting legacy Page 1/Page 2 upgraders preview per-mode Page 1 templates."
+technical = "Extends portable v2 presets and My Cockpit for Menu 14-01 (Smart Quick Dial AUTO), 14-02/14-03/14-05 (VFO Dial Steps), and 02-02..02-04 (Eco Backlight Dimming)."
+links = ["./flash.html", "./presets.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/702"]

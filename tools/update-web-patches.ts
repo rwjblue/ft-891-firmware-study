@@ -171,7 +171,8 @@ export async function prepareWebPatchCandidate({
   }
   const notes = changedSource.filter(path => path.startsWith("changelog/"));
   if (notes.length) log(`Upstream changelog files changed:\n  ${notes.join("\n  ")}`);
-  log("Follow-ups: review operator notes and distributionRevision, guides and simulator behavior, " +
+  log("Follow-ups: review operator notes and distributionRevision, curate data/public-changelog/ via " +
+    ".agents/skills/ft891-public-changelog/SKILL.md, check guides and simulator behavior, " +
     "Recommended and historical presets, and the preset action registry if [[actions]] changed.");
 
   const missing = configured.filter(id => !lstatSync(join(source, "patches", id, "patch.toml"), { throwIfNoEntry: false })?.isFile());
@@ -290,6 +291,13 @@ export async function prepareWebPatchCandidate({
     if (note) outputs.push(note);
   }
   log(node(candidate, "tools/build-changelog-index.ts", "--published-patches", source).trimEnd());
+  if (existsSync(join(candidate, "tools/public-changelog.ts"))) {
+    const auditOut = node(candidate, "tools/public-changelog.ts", "--published-patches", source).trimEnd();
+    log(auditOut);
+    if (!auditOut.includes("0 uncovered notes")) {
+      log("Queue public changelog curation: follow .agents/skills/ft891-public-changelog/SKILL.md to bundle curated notes in this distribution PR.");
+    }
+  }
 
   const localVersions = [...new Set([...before.keys(), ...after.keys()])].map(id => ({
     id, name: after.get(id)?.name ?? before.get(id)!.name,

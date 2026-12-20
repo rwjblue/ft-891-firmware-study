@@ -1,0 +1,29 @@
+date = "2026-12-16"
+title = "Button & Menu Presets Editor, Recommended Comparison & Flasher Fixes"
+surface = "presets"
+summary = "Launches the visual Button & Menu Presets editor at /presets.html, adds Recommended comparison to My Firmware, and tightens CAT verification and dependency handling in Install."
+covers = [
+  "ft-891-firmware-study:2026-12-16/button-presets.toml",
+  "ft-891-firmware-study:2026-12-16/decoder-recommended.toml",
+  "ft-891-firmware-study:2026-12-16/cat-verification.toml",
+  "ft-891-firmware-study:2026-12-16/flasher-build-code-limits.toml",
+  "ft-891-firmware-study:2026-12-16/internal-mod-dependencies.toml",
+]
+links = ["./presets.html", "./decoder.html", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Visual Button & Menu Presets editor at /presets.html: edit [A]/[B]/[C] and [F]+turn MULTI shortcuts offline or over USB, import shortcuts from a private 32 KiB FRAM backup, build portable v2 Menu presets with per-change USB review and read-back (compatible with both stock and modified radios), and export dated JSON presets."
+links = ["./presets.html"]
+
+[[items]]
+section = "Added"
+text = "My Firmware now compares any decoded build code against today's Recommended firmware so you can immediately see which mods your radio adds or omits."
+mods = ["*"]
+links = ["./decoder.html"]
+
+[[items]]
+section = "Fixed"
+text = "Install now keeps a verified FT-891 CAT connection visible instead of re-prompting Connect & Verify, automatically checks changed ports, clearly flags selections that exceed build-code limits, auto-includes Key Bus only when needed, and stops invalid share links from silently falling back to Stock or Recommended."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/595"]

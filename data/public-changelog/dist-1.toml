@@ -1,0 +1,32 @@
+date = "2026-12-16"
+title = "Distribution 1: Initial Snapshot Catalog & Peak Meter Holds"
+surface = "firmware"
+distributionRevision = 1
+summary = "Establishes the versioned firmware distribution catalog, adds optional SWR Hold and S-Meter Hold under Display & Metering, and lets you bind MODS tools directly to soft keys."
+covers = [
+  "ft-891-firmware-study:2026-12-16/meter-holds.toml",
+  "ft-891-patches:2026-12-16/mods-shortcuts.toml",
+  "ft-891-patches:2026-12-16/s-meter-hold.toml",
+  "ft-891-patches:2026-12-16/swr-hold.toml",
+]
+links = ["./mods.html", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "SWR Hold (optional, MAIN only): holds the highest valid indicated SWR for 10 seconds after returning to receive regardless of the selected meter, working with the stock PANEL."
+mods = ["swr-hold"]
+technical = "Simulator tested only; browser simulator supplies a virtual detector calibration for SWR Hold."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/143", "https://github.com/rwjblue/ft-891-patches/pull/149"]
+
+[[items]]
+section = "Added"
+text = "S-Meter Hold (optional, MAIN only): keeps the peak receive S-meter reading from the last 5 seconds visible for up to 5 seconds when you transmit, working with the stock PANEL."
+mods = ["s-meter-hold"]
+technical = "Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/144", "https://github.com/rwjblue/ft-891-patches/pull/150"]
+
+[[items]]
+section = "Added"
+text = "Assign Quick Tune, SWR Sweep, or the MODS grid directly to Page 1 or Page 2 soft keys by holding [A], [B], or [C] inside MODS (tap [CLAR] first to assign the MODS grid itself). A direct tool key press can transmit immediately; simulator tested only."
+mods = ["softkey-pages", "quick-tune", "swr-sweep"]
+links = ["https://github.com/rwjblue/ft-891-patches/issues/145"]

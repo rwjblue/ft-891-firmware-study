@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+mods = []
+summary = "Added a public Changelog page (/changelog.html) with filterable firmware distribution milestones, site/manual/simulator updates, clickable mod links, safety badges, copyable release anchors, and Atom feeds (/changelog.xml and /firmware.xml), linked from Guides, the footer, My Firmware, Overview, Install, and the live update banner."
+links = ["https://ft891.n1rwj.com/changelog.html", "https://ft891.n1rwj.com/changelog.xml", "https://ft891.n1rwj.com/firmware.xml"]

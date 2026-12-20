@@ -16,11 +16,11 @@ test("Pages can be dispatched and rebuilds when its inputs change", () => {
   assert.doesNotMatch(paths[1], /CHANGELOG/);
   for (const path of [
     "sim/core/**", "sim/wasm/**", "site/**", "changelog/**",
-    "data/firmware-distributions/**", "data/distribution-notes.json", "data/patches-web.toml", "data/891flash-web.toml", "data/mods/**", "data/configuration/v1/**", "tools/sync_web_patches.py",
+    "data/firmware-distributions/**", "data/distribution-notes.json", "data/public-changelog/**", "data/patches-web.toml", "data/891flash-web.toml", "data/mods/**", "data/configuration/v1/**", "tools/sync_web_patches.py",
     ".npmrc", "package.json", "package-lock.json", "tsconfig.json", "mise.toml", "mise.lock",
     "mise/require-node-tools.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",
     "mise/tasks/build-mod-guides", "mise/tasks/build-changelog-index", "mise/tasks/fetch-web-flasher",
-    "tools/toml.ts", "tools/upstream-flash-pin.ts", "tools/changelog.ts", "tools/build-changelog-index.ts", "tools/build-mod-guides.ts",
+    "tools/toml.ts", "tools/upstream-flash-pin.ts", "tools/changelog.ts", "tools/build-changelog-index.ts", "tools/public-changelog.ts", "tools/build-mod-guides.ts",
     "tools/fetch-web-flasher.ts", "tools/firmware-distribution.ts", "tools/build-web-guides.ts", "tools/sync-web-modules.ts",
     "tools/site-contract.ts", "tools/site-html.ts",
   ]) assert(paths[1].includes(`      - "${path}"\n`), path);

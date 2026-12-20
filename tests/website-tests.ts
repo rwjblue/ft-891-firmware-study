@@ -7,6 +7,7 @@ import "./toml.test.ts";
 import "./changelog.test.ts";
 import "./changelog-workflow.test.ts";
 import "./build-changelog-index.test.ts";
+import "./public-changelog.test.ts";
 import "./build-code-v2.test.ts";
 import "./build-mod-guides.test.ts";
 import "./fetch-web-flasher.test.ts";

@@ -1,0 +1,17 @@
+date = "2026-12-20"
+title = "Distribution 11: Post-Menu Edit Receive Guard Fix"
+surface = "firmware"
+distributionRevision = 11
+summary = "Fixes a bug where editing any numbered Menu setting could disable custom shortcuts, pickers, and overlays until the radio was power-cycled."
+covers = [
+  "ft-891-firmware-study:2026-12-20/firmware-distribution-11.toml",
+  "ft-891-patches:2026-12-20/menu-edit-rx-guards.toml",
+]
+links = ["./flash.html", "./decoder.html"]
+
+[[items]]
+section = "Fixed"
+text = "Editing any numbered Menu setting no longer disables BAND SELECT, MODE SELECT, Momentary Band Badge, live RX Menu Favorites overlays, Operating Profiles, Dynamic TX Power, or SWR Audio Tone until power cycle, while still blocking them safely inside active Menu, Service Alignment, and Factory Reset screens."
+mods = ["mode-select", "band-badge", "menu-favorites", "profiles", "dynamic-power", "swr-tone"]
+technical = "Updated Mode & Sideband Select 0.3.1, Momentary Band Badge 0.1.1, Menu Favorites 1.12.1, Operating Profiles 0.3.3, Dynamic TX Power 0.2.2, and SWR Audio Tone 0.1.1. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/229", "https://github.com/rwjblue/ft-891-patches/pull/230"]

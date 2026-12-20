@@ -267,9 +267,9 @@ function checkIndex(root: string, notes?: string) {
 }
 
 function testOutput(root: string, notes?: string) {
-  test(`${root}: eleven routes and exact asset inventory`, () => {
+  test(`${root}: twelve routes, two feeds and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
-    assert.equal(manifest.size, notes === undefined ? 113 : 117);
+    assert.equal(manifest.size, notes === undefined ? 115 : 119);
     const wasm = readFileSync(join(root, "ft891sim.wasm"));
     assert(wasm.length > 4096);
     assert.deepEqual(wasm.subarray(0, 4), Buffer.from("\0asm"));

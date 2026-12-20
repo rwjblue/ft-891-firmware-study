@@ -28,6 +28,7 @@ const DSP_EXEMPT_PATTERNS: readonly RegExp[] = [
   /^site\//,
   /^sim\/wasm\//,
   /^data\/mods\//,
+  /^data\/public-changelog\//,
   /^data\/(?:891flash|patches)-web\.toml$/,
   /^tsconfig\.json$/,
   // DSP shards run study dsp --decode. The dispatcher and boot decoder are shared with Native & WASM;
@@ -43,7 +44,7 @@ const NATIVE_EXEMPT_PATTERNS: readonly RegExp[] = [
   /^tests\/test_dsp_(?!cinit|image|models)[^/]+\.py$/,
   /^tools\/check_dsp_execution\.py$/,
   /^tools\/dsp_[^/]+_model\.py$/,
-  /^tools\/(?:check-public-files|changelog|build-changelog-index|build-web-guides|site-contract|site-html|fetch-web-flasher|study-map|study-progress|preview-site)\.ts$/,
+  /^tools\/(?:check-public-files|changelog|build-changelog-index|public-changelog|build-web-guides|site-contract|site-html|fetch-web-flasher|study-map|study-progress|preview-site)\.ts$/,
 ];
 
 function isSafeRepoPath(path: string): boolean {

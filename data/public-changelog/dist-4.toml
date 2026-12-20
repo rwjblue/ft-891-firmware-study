@@ -1,0 +1,25 @@
+date = "2026-12-18"
+title = "Distribution 4: CAT ATAS-120A Tune & Idle-ATAS Fix"
+surface = "firmware"
+distributionRevision = 4
+summary = "Adds optional Hamlib/flrig ATAS-120A tuning over stock CAT AC commands and fixes an idle-ATAS busy-mask issue affecting tuning and meter tools."
+covers = [
+  "ft-891-firmware-study:2026-12-18/firmware-distribution-4.toml",
+  "ft-891-patches:2026-12-17/atas-idle-busy-mask.toml",
+  "ft-891-patches:2026-12-17/cat-atas-tune.toml",
+]
+links = ["./mods.html?mod=cat-atas-tune", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "CAT ATAS-120A Tune (optional): with Menu 16-15 set to ATAS, lets Hamlib and flrig Tune buttons start and stop an ATAS-120A tune over stock FT-891 CAT AC commands just like pressing [TNR]. Simulator tested only; a CAT tune start transmits."
+mods = ["cat-atas-tune"]
+technical = "cat-atas-tune 0.1.0 handles AC002;/AC012; to start, AC000; to stop, and AC; status readback; other Menu 16-15 tuner modes keep stock CAT AC behavior."
+links = ["https://github.com/Hamlib/Hamlib/issues/2079", "https://github.com/rwjblue/ft-891-patches/pull/174"]
+
+[[items]]
+section = "Fixed"
+text = "Having Menu 16-15 set to ATAS while idle no longer blocks CAT shortcut configuration, Quick Tune, SWR Sweep, or SWR Hold; active or transmitting ATAS cycles still block them safely."
+mods = ["menu-favorites", "quick-tune", "swr-hold", "swr-sweep"]
+technical = "Idle-ATAS busy-mask fix across Menu Favorites 1.9.1, TX Bus 0.4.1, SWR Hold 0.1.1, SWR Sweep 0.4.1, and Manual SWR Plot 0.1.2. Simulator tested."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/176"]

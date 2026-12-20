@@ -6,7 +6,7 @@ interface Props { page: Page }
 const { page } = Astro.props;
 const isHome = !page.guide && page.slug === "index";
 const isTools = !page.guide && (page.slug === "decoder" || page.slug === "presets");
-const isGuides = Boolean(page.guide);
+const isGuides = Boolean(page.guide) || (!page.guide && page.slug === "changelog");
 const simulator = !page.guide && page.slug === "simulator";
 const toolLinks = [
   { slug: "decoder", label: "My Firmware", desc: "Decode Menu 18-01 & CAT VS;" },
@@ -61,6 +61,11 @@ const guideDescriptions: Readonly<Record<string, string>> = {
           <svg class="nav-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>
         </summary>
         <div class="nav-dropdown">
+          <a href="./changelog.html" class={!page.guide && page.slug === "changelog" ? "active" : undefined}
+            aria-current={!page.guide && page.slug === "changelog" ? "page" : undefined}>
+            <span class="nav-dropdown-label">Changelog</span>
+            <span class="nav-dropdown-desc">Firmware releases &amp; site updates</span>
+          </a>
           {guides.map(({ slug, title }) => (
             <a href={`./${slug}.html`} class={page.guide && page.slug === slug ? "active" : undefined}>
               <span class="nav-dropdown-label">{title}</span>
