@@ -416,6 +416,94 @@ export function checkV2DistributionCapacity(revision: number): string | undefine
   if (revision >= capacity * 0.75) return `Firmware distribution ${revision} uses at least 75% of the v2 wire capacity (${capacity})`;
 }
 
+const STALE_PR_MERGE_ERROR = "The PR test merge is stale. Update the PR from its target branch and run Check again.";
+
+function commitParents(repository: string, ref: string): string[] {
+  const line = execFileSync("git", ["rev-list", "--parents", "-n", "1", "--end-of-options", `${ref}^{commit}`], {
+    cwd: repository,
+    encoding: "utf8",
+  }).trim();
+  return line ? line.split(/\s+/).slice(1) : [];
+}
+
+export function resolveRemoteBranchSha(repository: string, branch: string, remote = "origin"): string | undefined {
+  if (!branch) throw new Error("Missing target branch name");
+  const fullRef = `refs/heads/${branch}`;
+  let output: string;
+  try {
+    output = execFileSync("git", ["ls-remote", "--exit-code", remote, "--", fullRef], {
+      cwd: repository,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "status" in error && error.status === 2) {
+      return undefined;
+    }
+    throw error;
+  }
+  const matches = output
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map(line => line.split("\t"))
+    .filter(([, ref]) => ref === fullRef)
+    .map(([sha]) => sha);
+  if (matches.length === 0) return undefined;
+  if (matches.length !== 1 || !/^[0-9a-f]{40}$/.test(matches[0])) {
+    throw new Error(`Could not resolve remote branch ${remote}/${branch}`);
+  }
+  return matches[0];
+}
+
+export function resolvePullRequestTestMerge(
+  { repository, baseRef, prBaseRef, head = "HEAD", remote = "origin" }: {
+    repository: string;
+    baseRef: string;
+    prBaseRef?: string;
+    head?: string;
+    remote?: string;
+  },
+  resolveRemoteBranch: (repository: string, branch: string, remote: string) => string | undefined = resolveRemoteBranchSha,
+): { base: string; prHead: string; target: string } {
+  if (!baseRef) throw new Error("Missing PR target branch");
+  const parents = commitParents(repository, head);
+  if (parents.length !== 2) {
+    throw new Error(`Expected ${head} to be a 2-parent PR test merge commit (found ${parents.length} parents)`);
+  }
+  const [base, prHead] = parents;
+  const target = resolveRemoteBranch(repository, baseRef, remote);
+  if (!target) throw new Error(`Could not resolve remote branch ${remote}/${baseRef}`);
+  const immediateBaseRef = prBaseRef || baseRef;
+
+  if (immediateBaseRef === baseRef) {
+    if (base !== target) throw new Error(STALE_PR_MERGE_ERROR);
+    return { base, prHead, target };
+  }
+
+  // Upper layer of a native GitHub stack: github.base_ref is the stack trunk
+  // while github.event.pull_request.base.ref is the immediate predecessor PR
+  // branch. GitHub builds refs/pull/<N>/merge as nested 2-parent merges:
+  //   HEAD   = Merge(prHead, S_{k-1})
+  //   HEAD^1 = S_{k-1} = Merge(P_{k-1}, ... Merge(P_1, trunk) ...)
+  const immediateBaseTarget = resolveRemoteBranch(repository, immediateBaseRef, remote);
+  if (!immediateBaseTarget) throw new Error(STALE_PR_MERGE_ERROR);
+  const baseParents = commitParents(repository, base);
+  if (baseParents.length !== 2 || baseParents[1] !== immediateBaseTarget) {
+    throw new Error(STALE_PR_MERGE_ERROR);
+  }
+
+  let cursor = baseParents[0];
+  while (cursor !== target) {
+    const cursorParents = commitParents(repository, cursor);
+    if (cursorParents.length !== 2) {
+      throw new Error(STALE_PR_MERGE_ERROR);
+    }
+    cursor = cursorParents[0];
+  }
+
+  return { base, prHead, target };
+}
+
 export async function checkDistributionPublication(
   { repository, base, prHead, publishedPatches }: {
     repository: string; base: string; prHead?: string; publishedPatches?: string;
@@ -482,24 +570,47 @@ function reportCapacity(revision: number) {
 async function main() {
   const { values } = parseArgs({ options: {
     write: { type: "boolean" }, "check-base": { type: "string" }, "pr-head": { type: "string" },
+    "check-pr": { type: "boolean" }, "base-ref": { type: "string" }, "pr-base-ref": { type: "string" },
     "published-patches": { type: "string" }, "emit-module": { type: "boolean" }, help: { type: "boolean", short: "h" },
   } });
   if (values.help) {
-    console.log("Usage: mise run firmware-distribution [--write | --check-base REF [--pr-head REF] [--published-patches DIR] | --emit-module]\n" +
+    console.log("Usage: mise run firmware-distribution [--write | --check-base REF [--pr-head REF] [--published-patches DIR] | --check-pr --base-ref REF [--pr-base-ref REF] [--published-patches DIR] | --emit-module]\n" +
       "Compare current firmware inputs with the latest snapshot; --write appends a revision only for changed inputs.\n" +
       "--check-base verifies the current tree against a target commit. Provide --pr-head for a PR test merge.\n" +
+      "--check-pr verifies HEAD is a fresh PR test merge (including native GitHub stacks) before checking publication.\n" +
       "--emit-module writes site/web/firmware_distribution.js from validated published history without checking live inputs.");
     return;
   }
   const base = values["check-base"];
   const prHead = values["pr-head"];
+  const checkPr = values["check-pr"];
+  const baseRef = values["base-ref"];
+  const prBaseRef = values["pr-base-ref"];
   const publishedPatches = values["published-patches"];
   if (values["emit-module"]) {
-    if (values.write || base !== undefined || prHead !== undefined || publishedPatches !== undefined) {
-      throw new Error("--emit-module cannot be combined with --write, --check-base, --pr-head or --published-patches");
+    if (values.write || checkPr || base !== undefined || prHead !== undefined ||
+        baseRef !== undefined || prBaseRef !== undefined || publishedPatches !== undefined) {
+      throw new Error("--emit-module cannot be combined with --write, --check-base, --check-pr, --base-ref, --pr-base-ref, --pr-head or --published-patches");
     }
     writeFirmwareDistributionModule();
     return;
+  }
+  if (checkPr) {
+    if (values.write || base !== undefined || prHead !== undefined) {
+      throw new Error("--check-pr cannot be combined with --write, --check-base or --pr-head");
+    }
+    if (!baseRef) throw new Error("--check-pr requires --base-ref");
+    const resolved = resolvePullRequestTestMerge({ repository: root, baseRef, prBaseRef });
+    const verified = await checkDistributionPublication(
+      { repository: root, base: resolved.base, prHead: resolved.prHead, publishedPatches },
+      await loadDistributionInputs(),
+    );
+    reportCapacity(verified.revision);
+    console.log(`Verified firmware distribution ${verified.revision} (${verified.snapshotSha256}) against ${resolved.base}`);
+    return;
+  }
+  if (baseRef !== undefined || prBaseRef !== undefined) {
+    throw new Error("--base-ref and --pr-base-ref require --check-pr");
   }
   if (base !== undefined) {
     if (values.write) throw new Error("--check-base cannot be combined with --write");
@@ -531,7 +642,10 @@ if (import.meta.main) {
   try {
     await main();
   } catch (error) {
-    console.error(`firmware-distribution: ${error instanceof Error ? error.message : error}`);
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(process.env.GITHUB_ACTIONS === "true"
+      ? `::error::firmware-distribution: ${message.replace(/[\r\n]+/g, " ")}`
+      : `firmware-distribution: ${message}`);
     process.exitCode = 1;
   }
 }

@@ -29,17 +29,12 @@ jobs:
         env:
           MISE_AUTO_INSTALL: "false"
           BASE_REF: ${{ github.base_ref }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
           BEFORE: ${{ github.event.before }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             # Check the combined tree, not just the PR diff from its fork point.
-            base=$(git rev-parse HEAD^1)
-            target=$(git ls-remote --exit-code origin "refs/heads/$BASE_REF" | cut -f1)
-            if [[ "$base" != "$target" ]]; then
-              echo "::error::The PR test merge is stale. Update the PR from its target branch and run Check again."
-              exit 1
-            fi
-            mise run firmware-distribution --check-base "$base" --pr-head "$(git rev-parse HEAD^2)"
+            mise run firmware-distribution --check-pr --base-ref="$BASE_REF" --pr-base-ref="$PR_BASE_REF"
           else
             mise run firmware-distribution --check-base "$BEFORE"
           fi
