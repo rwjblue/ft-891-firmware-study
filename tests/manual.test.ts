@@ -18,6 +18,11 @@ const {
   parseManualPageQuery,
 } = await import(new URL("../site/web/manual_chapters.js", import.meta.url).href);
 const { renderSingleLcdSvg } = await import(new URL("../site/web/mod_previews.js", import.meta.url).href);
+const {
+  SAVED_PRESET_PREFIXES,
+  listSavedBrowserPresets,
+  parseCockpitPreset,
+} = await import(new URL("../site/web/manual_cockpit.js", import.meta.url).href);
 
 function collectSvgText(node: { textContent?: string; children?: unknown[] }): string[] {
   const out: string[] = [];
@@ -268,4 +273,70 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   assert.equal(retiredBuild.isStock, false);
   assert.equal(retiredBuild.isPartial, true);
   assert.deepEqual(retiredBuild.retiredMods, ["swr-plot"]);
+});
+
+test("manual_cockpit parses v1 and v2 presets, builds control overrides and menu values, and safely scans browser storage", () => {
+  const v2Preset = JSON.stringify({
+    $schema: "https://ft891.n1rwj.com/schemas/ft-891-preset-v2.json",
+    protocolVersion: 2,
+    radio: "FT-891",
+    name: "POTA CW Running",
+    configuration: {
+      buttons: {
+        modes: {
+          CWA: { type: "function", id: "MESSAGE1" },
+          CWB: { type: "function", id: "SPEED" },
+          CWC: { type: "function", id: "WIDTH" },
+        },
+        pages: {
+          P2A: { type: "tool", id: "QTUNE" },
+          P2B: { type: "tool", id: "PWR" },
+        },
+        favorites: {
+          B: { type: "menu", id: "16-03" },
+        },
+        multi: {
+          SHIFT: { type: "menu", id: "16-03" },
+        },
+      },
+      menuSettings: {
+        "04-01": "ELEKEY-B",
+        "16-03": 25,
+      },
+    },
+  });
+
+  const cockpit = parseCockpitPreset(v2Preset);
+  assert.equal(cockpit.name, "POTA CW Running");
+  assert.equal(cockpit.protocolVersion, 2);
+  assert.equal(cockpit.buttonCount, 7);
+  assert.equal(cockpit.menuCount, 2);
+  assert.equal(cockpit.modeGroups.length, 1);
+  assert.equal(cockpit.modeGroups[0].id, "CW");
+  assert.equal(cockpit.page2.length, 2);
+  assert.equal(cockpit.favorites.length, 1);
+  assert.equal(cockpit.multi.length, 1);
+  assert.equal(cockpit.menuValueById.get("16-03"), "25 W");
+  assert.equal(cockpit.menuValueById.get("04-01"), "ELEKEY-B");
+  assert.ok(cockpit.controlOverrides.a.some((s: string) => /CW:.*CH1/.test(s)));
+  assert.ok(cockpit.controlOverrides.b.some((s: string) => /\[F\]\+B Favorite.*16-03/.test(s)));
+  assert.ok(cockpit.controlOverrides.multi.some((s: string) => /\[F\] \+ turn MULTI.*16-03/.test(s)));
+
+  // Reject malformed preset JSON
+  assert.throws(() => parseCockpitPreset("{not valid"));
+
+  // Safe localStorage scan skips corrupt entries and unrelated keys
+  const store: Record<string, string> & { getItem?: (k: string) => string | null } = {
+    "unrelated-key": "hello",
+    [`${SAVED_PRESET_PREFIXES[2]}POTA CW Running`]: v2Preset,
+    [`${SAVED_PRESET_PREFIXES[1]}Corrupt`]: "{bad json",
+  };
+  Object.defineProperty(store, "getItem", {
+    value: (k: string) => (Object.hasOwn(store, k) ? store[k] : null),
+    enumerable: false,
+  });
+  const saved = listSavedBrowserPresets(store);
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].name, "POTA CW Running");
+  assert.equal(saved[0].protocolVersion, 2);
 });
