@@ -35,6 +35,7 @@
 }
 
 .manual-toolbar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -45,10 +46,12 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
 }
 
 .manual-edition-select {
-  min-width: 210px;
+  min-width: min(210px, 100%);
+  max-width: 100%;
 }
 
 .manual-code-popover {
@@ -85,9 +88,11 @@
   gap: 8px;
 }
 
-.manual-code-row input {
+.manual-code-row input,
+.manual-code-row select {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
 }
 
 .manual-error-inline {
@@ -327,6 +332,11 @@
   width: min(340px, 92vw);
 }
 
+.manual-preset-popover input[type="file"] {
+  max-width: 100%;
+  min-width: 0;
+}
+
 .manual-cockpit {
   margin-bottom: 32px;
   padding: 20px;
@@ -364,7 +374,7 @@
 
 .manual-cockpit-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -544,7 +554,7 @@
 
 .manual-lcd-pair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -572,7 +582,7 @@
 
 .manual-zone-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 14px;
 }
 
@@ -606,7 +616,7 @@
 .manual-dl-cards {
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 14px;
 }
 
@@ -850,7 +860,8 @@
 }
 
 .manual-section-select {
-  min-width: 210px;
+  min-width: min(210px, 100%);
+  max-width: 100%;
 }
 
 .manual-menu-filter-input {
@@ -924,7 +935,7 @@
   margin: 0;
   padding-left: 20px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: 8px 20px;
 }
 
@@ -996,9 +1007,16 @@
     margin-left: 0;
   }
 
+  .manual-code-popover {
+    position: static;
+  }
+
+  .manual-code-form,
+  .manual-preset-popover,
   .manual-export-menu {
     left: 0;
     right: auto;
+    width: min(360px, 100%);
   }
 }
 

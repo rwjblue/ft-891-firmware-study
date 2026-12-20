@@ -24,6 +24,11 @@
       if (!frame.isConnected) document.body.append(frame);
     });
     await frame.contentDocument.fonts.ready;
+    const failed = win().performance.getEntriesByType("resource")
+      .filter(r => new URL(r.name).origin === location.origin && (r.responseStatus === 0 || r.responseStatus >= 400))
+      .map(r => `${new URL(r.name).pathname} (${r.responseStatus})`);
+    check(!failed.length, `presets.html resource load failed: ${failed.join(", ")}`);
+    check($("draft-title").textContent, "presets.js did not initialize");
     check(win().innerWidth === width, `viewport: ${width}`);
     win().confirm = () => false;
   };
@@ -281,7 +286,7 @@
     await open(width);
     const reads = [...$("menu-results").querySelectorAll("button")];
     check($("menu-results").children.length === 159 && reads.length === 151 && reads.every(button => button.disabled),
-      "159-row catalog has 151 eligible reads, disabled offline");
+      `159-row catalog has 151 eligible reads, disabled offline (saw ${$("menu-results").children.length} rows, ${reads.length} read buttons)`);
     set("menu-filter", "sideband");
     check(menuRow("11-07") && !menuRow("04-01") && frame.contentDocument.documentElement.scrollWidth <= width, "menu search by meaning fits");
     set("menu-filter", "17-01");

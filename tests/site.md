@@ -56,7 +56,7 @@ mise run test-site --root site/dist --published-patches "$notes" --manifest
 
 ## Browser pass
 
-Serve the full tree with `python3 -m http.server 0 --bind 127.0.0.1 --directory site/dist`. Use the printed port below. Do not use the public site, a saved browser profile, hardware, firmware or personal data.
+Serve the verified `site/dist` snapshot with `node tools/preview-site.ts --port 0` (uses HTTP/1.1 keep-alive and avoids Python `http.server`'s 5-connection `listen()` backlog dropping concurrent ES module requests on pages like `presets.html`). Use the printed port below. Do not use the public site, a saved browser profile, hardware, firmware or personal data.
 
 ```sh
 base=http://127.0.0.1:PORT

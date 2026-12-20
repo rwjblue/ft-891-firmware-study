@@ -64,11 +64,12 @@ flowchart TD
 
 Use your private Ghidra project or `decomp-export` output to understand the stock routines involved in the feature you want to change (for example, a front-panel button dispatcher or menu shortcut on MAIN `01-10`). Land any newly discovered function and RAM names in [`data/map/`](firmware-map.md) first so the knowledge stays reusable.
 
-Before writing patch code, pin down three concrete facts:
+Before writing patch code, pin down four concrete facts:
 
 - **Hook site(s):** The exact stock instruction(s) you will overwrite with a 4-byte `jsr` or `jmp` detour (for example, a stock call site inside the main task loop or a key handler).
 - **Stock symbols you call or read:** Exact 24-bit addresses of stock routines and RAM globals your code needs.
 - **Caller register and flag contract:** Which registers (`ER0`–`ER6`) and condition-code flags (`CCR`) are live across the hook site. Stock H8SX routines do not uniformly follow GCC's calling convention — see [Observed H8SX calling conventions and ABI](architecture.md#observed-h8sx-calling-conventions-and-abi).
+- **Normal-RX safety guards (`radio_mode_flags` `0xff2023`):** Gate operating-screen hooks with `radio_mode_flags & 0x89` (bit 7 Service Alignment Mode, bit 3 Menu active — covering both Menu browse `0x08` and Menu edit `0x0c` — and bit 0 factory reset) rather than `0x8f`, `0x8d`, or `!= 0`. Stock MAIN `01-10` sets bit 1 (`0x02`, Menu dirty) on any numbered Menu edit and never clears it until reboot, and exiting Menu edit directly via `F` or `BAND` clears bit 3 while leaving bit 2 (`0x04`) set on the operating screen (`0x04` / `0x06`) until Menu is re-opened or the radio is rebooted. See [MULTI knob router](studies/multi-knob.md) and [menu-item side effects](studies/menu-items.md).
 
 ### 2. Claim free flash cave, scratch RAM, and FRAM
 

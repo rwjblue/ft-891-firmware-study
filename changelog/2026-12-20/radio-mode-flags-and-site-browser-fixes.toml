@@ -1,0 +1,7 @@
+audience = "developer"
+section = "Fixed"
+summary = "Documented stock MAIN 01-10 radio_mode_flags (0xff2023) sticky Menu dirty/edit bits and the 0x89 normal-RX guard mask across data/map/MAIN-01-10/cat.tsv, menu-items, multi-knob, and patch-workflow; fixed 320 px grid and narrow-viewport popover overflows on manual.html; switched the browser verification guide to node tools/preview-site.ts so concurrent ES module loads on presets.html are not dropped by Python http.server's listen(5) backlog."
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/229",
+  "https://github.com/rwjblue/ft-891-patches/pull/230",
+]
