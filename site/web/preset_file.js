@@ -3,7 +3,7 @@ import { parsePreset } from "./preset_json.js";
 import { menuRegistry, validMenuPresetValue } from "./preset_menu_registry.js";
 import { buttonConfiguration, describe } from "./preset_model.js";
 
-export function readPreset(bytes, supportedVersions = [1, 2]) {
+export function readPreset(bytes, supportedVersions = [1, 2], options = {}) {
   const preset = parsePreset(bytes, supportedVersions);
   const validate = preset.protocolVersion === 1 ? validateV1 : validateV2;
   if (!validate(preset)) {
@@ -16,8 +16,9 @@ export function readPreset(bytes, supportedVersions = [1, 2]) {
       if (bank === "favorites" && action.excluded) throw new Error(`${action.id} needs a key release and cannot be a Favorite.`);
     }
   }
+  const modIds = options?.modIds;
   for (const [id, value] of Object.entries(menuSettings(preset))) {
-    if (!validMenuPresetValue(id, value)) {
+    if (!validMenuPresetValue(id, value, modIds)) {
       const allowed = menuRegistry[id]?.status === "read-candidate";
       throw new Error(allowed ? `Invalid value for Menu ${id}.` : `Menu ${id} is not available in presets.`);
     }

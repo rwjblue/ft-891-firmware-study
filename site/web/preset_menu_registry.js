@@ -1,8 +1,8 @@
-import { menuValues } from "./preset_menu_values.js";
+import { menuDefinition, menuValues } from "./preset_menu_values.js";
 import { actions } from "./preset_model.js";
 import { actionInfo, actionSearchTags } from "./preset_search.js";
 
-export { decodeMenuReply, encodeMenuSet, validMenuPresetValue } from "./preset_menu_values.js";
+export { decodeMenuReply, encodeMenuSet, menuDefinition, menuDisplayOptions, validMenuPresetValue } from "./preset_menu_values.js";
 
 /**
  * @typedef {import("./preset_menu_values.js").MenuDefinition} MenuDefinition
@@ -90,3 +90,12 @@ for (const action of actions) {
 }
 
 export const menuRegistry = Object.freeze(rows);
+
+/** @param {string} id @param {Iterable<string> | null | undefined} [modIds] @returns {MenuEntry | undefined} */
+export function menuEntryFor(id, modIds) {
+  const base = menuRegistry[id];
+  if (!base || base.status !== "read-candidate") return base;
+  const def = menuDefinition(id, modIds);
+  if (!def || def === menuValues[id]) return base;
+  return Object.freeze({ ...base, ...def });
+}

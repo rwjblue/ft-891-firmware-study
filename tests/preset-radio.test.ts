@@ -18,7 +18,7 @@ function peer(t: TestContext, timeout = 1200, setQuietMs = 10) {
   const keys: Record<string, string> = { "FAV,A": "MENU:0401", "FAV,B": exchange.before[1].split(",")[3].slice(0, -1), "FAV,C": "MENU:1107" };
   const commands: string[] = [];
   const failures: Error[] = [];
-  const queries: Record<string, string> = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;", "VERAH065H;": "VER MV01-10 DSP02-05 LCD01-01;", "TS;": "TS0;", "BY;": "BY00;" };
+  const queries: Record<string, string> = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;", "VERAH065H;": "VER MV01-10 DSP02-05 LCD01-01;", "VS;": "?;", "TS;": "TS0;", "BY;": "BY00;" };
   const menu: Record<string, string> = { "04-01": "3", "07-07": "0", "11-07": "2", "16-03": "050" };
   const state = {
     opens: 0, closes: 0, choices: 0, resources: [...exchange.resources], menu, jumper: "JP08910018FFE7;",
@@ -95,7 +95,7 @@ test("shared F+B exchange: connect only reads, preflight, write once, fresh veri
   const { radio, state, commands, keys, writes, locked } = peer(t);
   const current = await radio.connect(4800);
   assert.deepEqual(current, keys);
-  assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "FK01C,00;", "FK01C,01;", "FK01R,FAV,A;", exchange.before[0], "FK01R,FAV,C;"]);
+  assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "VS;", "FK01C,00;", "FK01C,01;", "FK01R,FAV,A;", exchange.before[0], "FK01R,FAV,C;"]);
   assert.deepEqual(radio.versions, { main: "01-10", dsp: "02-05", panel: "01-01", raw: "VER MV01-10 DSP02-05 LCD01-01;" });
   assert(locked());
   await assert.rejects(new PresetRadio(() => {}).connect(4800), /Another tab/);
@@ -277,11 +277,11 @@ test("CAT-only connection identifies an FT-891 without requesting FK or writing 
   const { radio, commands, locked } = peer(t);
   await radio.cat.connect(4800);
   assert(locked());
-  assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;"]);
+  assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "VS;"]);
   assert.deepEqual(radio.versions, { main: "01-10", dsp: "02-05", panel: "01-01", raw: "VER MV01-10 DSP02-05 LCD01-01;" });
   await radio.close();
   assert(!locked());
-  assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;"]);
+  assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "VS;"]);
 });
 
 test("CAT connection parses newer factory DSP versions and tolerates unsupported VER replies", async t => {
@@ -579,12 +579,12 @@ test("stock and builds without editable FK keys stay connected without enabling 
     await assert.rejects(radio.preview(sample), /compatible button layout/);
     await assert.rejects(radio.browse(destination("FAV,B")), /Unavailable destination/);
     await assert.rejects(radio.apply(null), /Preview/);
-    assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "FK01C,00;"]);
+    assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "VS;", "FK01C,00;"]);
     port.dispatchEvent(new Event("disconnect"));
     await radio.close();
     assert.match(failures[0].message, /USB disconnected/);
     assert(radio.disconnected && !locked());
-    assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "FK01C,00;"]);
+    assert.deepEqual(commands, ["AI;", "TX;", "ID;", "VERAH065H;", "VS;", "FK01C,00;"]);
   });
 });
 
@@ -968,4 +968,50 @@ test("malformed, incomplete and interrupted MODS lists never publish partial cho
     assert.equal(radio.choicesFor(target), undefined);
     assert.deepEqual(writes(), []);
   });
+});
+
+test("PresetCat reads VS; up to 128 bytes and enables mod-aware EX reads and writes", async t => {
+  // Distribution 10 Recommended code (04JGG0000G) includes smart-quick-dial & vfo-dial-steps.
+  const { formatVsReply, BUILD_VERSION_SLOTS } = await import(new URL("../site/.check/build_id.js", import.meta.url).href);
+  const { decodeVersionCode } = await import(new URL("../site/.check/version_report.js", import.meta.url).href);
+  const decoded = decodeVersionCode("04JGG0000G");
+  const longVs = formatVsReply({
+    date: "2026-12-20",
+    commit: "abcdef0",
+    code: decoded.canonicalCode,
+    modIds: decoded.modIds,
+    maxLen: BUILD_VERSION_SLOTS.catVs.maxTextLen,
+  });
+  assert(longVs.length > 56 && longVs.length <= 128);
+  const { radio, state, commands } = peer(t);
+  state.menu["14-01"] = "2"; // 10 kHz under smart-quick-dial
+  state.menu["14-03"] = "2"; // 50 Hz under vfo-dial-steps
+  state.reply = (cmd, normal) => cmd === "VS;" ? longVs : normal;
+  await radio.cat.connect(4800);
+  assert.equal(radio.vsReply, longVs);
+  assert.equal(radio.buildInfo?.decoded?.canonicalCode, "04JGG0000G");
+  assert(radio.installedModIds.includes("smart-quick-dial"));
+  assert(radio.installedModIds.includes("vfo-dial-steps"));
+
+  assert.equal(await radio.cat.readMenu("14-01"), "10 kHz");
+  assert.equal(await radio.cat.readMenu("14-03"), "50 Hz");
+
+  const current = await radio.cat.reviewMenus({ "14-01": "AUTO", "14-03": "100 Hz" });
+  assert.deepEqual(current, { "14-01": "10 kHz", "14-03": "50 Hz" });
+  const states: Record<string, string> = {};
+  await radio.cat.applyMenus(current, { "14-01": "AUTO", "14-03": "100 Hz" }, () => {}, (id: string, s: string) => { states[id] = s; });
+  assert.deepEqual(states, { "14-01": "Verified", "14-03": "Verified" });
+  assert(commands.includes("EX14016;"));
+  assert(commands.includes("EX14031;"));
+  assert.equal(state.menu["14-01"], "6");
+  assert.equal(state.menu["14-03"], "1");
+  await radio.close();
+
+  // On stock (VS; -> ?;), AUTO is still rejected
+  const stockPeer = peer(t);
+  stockPeer.state.menu["14-01"] = "1";
+  await stockPeer.radio.cat.connect(4800);
+  assert.equal(stockPeer.radio.buildInfo, null);
+  assert.equal(await stockPeer.radio.cat.readMenu("14-01"), "100 kHz");
+  await assert.rejects(stockPeer.radio.cat.reviewMenus({ "14-01": "AUTO" }), /Invalid value for Menu 14-01/);
 });

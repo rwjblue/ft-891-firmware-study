@@ -147,6 +147,18 @@ export class PresetRadio {
     return this.cat.versions || null;
   }
 
+  get vsReply() {
+    return this.cat.vsReply || "";
+  }
+
+  get buildInfo() {
+    return this.cat.buildInfo || null;
+  }
+
+  get installedModIds() {
+    return this.cat.installedModIds;
+  }
+
   get hybrid() {
     return Boolean(
       this.available?.some(key => key.bank === "modes") &&

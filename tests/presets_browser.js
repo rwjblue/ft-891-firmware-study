@@ -16,11 +16,11 @@
     field.value = value;
     field.dispatchEvent(new Event(field.tagName === "SELECT" ? "change" : "input"));
   };
-  const open = async width => {
+  const open = async (width, path = "./presets.html") => {
     frame.width = String(width);
     await new Promise(resolve => {
       frame.onload = resolve;
-      frame.src = "./presets.html";
+      frame.src = path;
       if (!frame.isConnected) document.body.append(frame);
     });
     await frame.contentDocument.fonts.ready;
@@ -314,7 +314,7 @@
     const mods = ["PAGE:MODS,Y,001", "TOOL:QTUNE,Y,002", "TOOL:SWEEP,Y,003", "TOOL:PROFL,N,004", "TOOL:PLOT,N,005", "TOOL:NEW,Y,006", "END"];
     const writes = () => commands.filter(cmd => cmd.startsWith("FK01W"));
     let closed = false, requests = 0, stock = false, invalid = false, uncertain = false, port;
-    let verReply = "VER MV01-10 DSP02-05 LCD01-01;";
+    let verReply = "VER MV01-10 DSP02-05 LCD01-01;", vsReply = "?;";
     let menuReply = "EX1603050;", bfoReply = "EX11072;", editMenuReview = false;
     const guards = ["ID;", "AI;", "TS;", "BY;", "TX;"];
     const menuWrites = () => commands.filter(cmd => /^EX\d{4}[^;]+;$/.test(cmd));
@@ -329,7 +329,7 @@
           commands.push(cmd);
           const [op, resource, slot, value] = cmd.slice(0, -1).split(",");
           const key = `${resource},${slot}`;
-          let reply = { "AI;": "AI0;", "TX;": "TX0;", "ID;": invalid ? "ID0651;" : "ID0650;", "VERAH065H;": verReply, "EX1603;": menuReply,
+          let reply = { "AI;": "AI0;", "TX;": "TX0;", "ID;": invalid ? "ID0651;" : "ID0650;", "VERAH065H;": verReply, "VS;": vsReply, "EX1603;": menuReply,
             "TS;": "TS0;", "BY;": "BY00;", "EX1107;": bfoReply, "EX0401;": "EX04013;",
             "FK01C,00;": stock ? "?;" : "FK01C,00,FAV,007,01;", "FK01C,01;": "FK01C,01,END;" }[cmd];
           if (cmd === "EX1107;" && editMenuReview) set("preset-name", "Edited during Menu review");
@@ -455,7 +455,7 @@
     cell("FAV,B").click();
     check(!canBrowse(), "stock can't browse FK choices");
     click("picker-close");
-    check(commands.slice(beforeStock).join() === "AI;,TX;,ID;,VERAH065H;,FK01C,00;", "stock connects without an automatic menu read");
+    check(commands.slice(beforeStock).join() === "AI;,TX;,ID;,VERAH065H;,VS;,FK01C,00;", "stock connects without an automatic menu read");
     set("menu-filter", "05-06");
     check(menuRow("05-06").textContent.includes("Excluded") && !menuRead("05-06"), "protected CAT setup cannot be read");
     set("menu-filter", "cw power");
@@ -473,7 +473,7 @@
     check($("radio-error").textContent.includes("USB disconnected") && $("usb-controls").hidden &&
       menuRead("16-03").disabled && !menuRow("16-03").textContent.includes("Last read:") &&
       JSON.stringify(await exported()) === offlinePreset && JSON.stringify(localStorage) === offlineStorage, "stock values cleared and draft/storage unchanged");
-    check(commands.slice(beforeStock).join("|") === ["AI;", "TX;", "ID;", "VERAH065H;", "FK01C,00;", ...Array(3).fill(["AI;", "TX;", "EX1603;"]).flat()].join("|"),
+    check(commands.slice(beforeStock).join("|") === ["AI;", "TX;", "ID;", "VERAH065H;", "VS;", "FK01C,00;", ...Array(3).fill(["AI;", "TX;", "EX1603;"]).flat()].join("|"),
       "stock connect, browse, manual reads and disconnect issue only the expected queries");
     // Newer factory DSP V02-08 triggers the downgrade warning on presets.html, persists sticky storage, and hides on disconnect.
     verReply = "VER MV01-10 DSP02-08 LCD01-01;";
@@ -496,13 +496,13 @@
     check($("radio-connected").hidden && $("radio-apply").disabled && !$("compare-dialog").open, "v2 never enters FK comparison or apply");
     check(!$('menu-preview').disabled && $("menu-apply").disabled && $("menu-review").hidden &&
       $("menu-scope").textContent.includes("button assignment in this preset will be left untouched") &&
-      commands.slice(beforePortable).join() === "AI;,TX;,ID;,VERAH065H;", "mixed file has explicit Menu-only scope, no reads or writes on connection");
+      commands.slice(beforePortable).join() === "AI;,TX;,ID;,VERAH065H;,VS;", "mixed file has explicit Menu-only scope, no reads or writes on connection");
     menuRead("16-03").click();
     await until(() => menuRow("16-03").textContent.includes("Last read: 50 W"), "v2 stored read");
     check($("menu-desired-16-03").value === "10" && includeMenu("16-03").checked && JSON.stringify(await exported()) === JSON.stringify(v2),
       "reading a different stored value cannot change v2 inclusion or intent");
     await disconnect();
-    check(commands.slice(beforePortable).join() === "AI;,TX;,ID;,VERAH065H;,AI;,TX;,EX1603;" && $("menu-desired-16-03").value === "10" &&
+    check(commands.slice(beforePortable).join() === "AI;,TX;,ID;,VERAH065H;,VS;,AI;,TX;,EX1603;" && $("menu-desired-16-03").value === "10" &&
       !menuRow("16-03").textContent.includes("Last read:"), "v2 never enters FK; disconnect clears only the stored read");
 
     const menuDraft = { ...v2, name: "Synthetic Menu changes", configuration: { ...v2.configuration,
@@ -516,7 +516,7 @@
     };
     await connectPortable();
     check($("menu-review").hidden && $("menu-apply").disabled &&
-      commands.slice(beforeMenu).join() === "AI;,TX;,ID;,VERAH065H;", "connection does not start Menu review or enable Apply");
+      commands.slice(beforeMenu).join() === "AI;,TX;,ID;,VERAH065H;,VS;", "connection does not start Menu review or enable Apply");
     const reviewMenu = async () => {
       const start = commands.length;
       click("menu-preview");
@@ -876,7 +876,61 @@
       cell("PAGES,P2C")?.textContent.includes("Operating profiles"), "clearing the last mode keeps hybrid layout and Page 2 visible");
     const remaining = (await exported()).configuration;
     check(!remaining.modes && remaining.pages.P2C.id === "PROFL" && remaining.favorites.B.id === "16-03", "visible assignments match the export");
-    return `Presets: 1280/390/320, private backup, v1/v2 downloads and reopen, selective Menu editing, invalid files, all sets, conflicts, hybrid, overwrite, blocked storage and ${"serial" in win().navigator ? "FAV, Recommended and sparse simulated USB with MODS" : "no USB"} passed`;
+
+    // Layered upgrade handoff (?upgrade=per-mode-p1): preserves Page 2, Favorites, and Shift MULTI from the radio.
+    await open(1280, "./presets.html?upgrade=per-mode-p1");
+    check(!$("upgrade-handoff-banner").hidden && $("upgrade-handoff-banner").textContent.includes("Per-Mode Page 1 Upgrade"),
+      "per-mode-p1 handoff banner visible");
+    if ("serial" in win().navigator) {
+      check(!$("usb-options").hidden, "upgrade handoff expands USB options");
+      const upgradeKeys = {
+        "MODEKEYS,SSBA": "FUNC:05", "MODEKEYS,SSBB": "FUNC:02", "MODEKEYS,SSBC": "FUNC:04",
+        "MODEKEYS,CWA": "FUNC:05", "MODEKEYS,CWB": "FUNC:02", "MODEKEYS,CWC": "FUNC:04",
+        "MODEKEYS,DATAA": "FUNC:05", "MODEKEYS,DATAB": "FUNC:02", "MODEKEYS,DATAC": "FUNC:04",
+        "MODEKEYS,FMA": "FUNC:05", "MODEKEYS,FMB": "FUNC:02", "MODEKEYS,FMC": "FUNC:04",
+        "PAGES,P2A": "MENU:1603", "PAGES,P2B": "FUNC:08", "PAGES,P2C": "PAGE:MODS",
+        "FAV,A": "FUNC:10", "FAV,B": "MENU:1601", "FAV,C": "FUNC:36",
+        "MULTI,SHIFT": "TOOL:PWR",
+      };
+      const hybridResources = ["FK01C,00,FAV,007,01;", "FK01C,01,MODEKEYS,FFF,02;", "FK01C,02,PAGES,038,03;", "FK01C,03,MULTI,002,04;", "FK01C,04,END;"];
+      let upClosed = false;
+      Object.defineProperty(win().navigator, "serial", { configurable: true, value: Object.assign(new EventTarget(), {
+        async requestPort() {
+          let input;
+          return Object.assign(new EventTarget(), {
+            async open() {},
+            readable: new ReadableStream({ start(c) { input = c; } }),
+            writable: new WritableStream({ write(bytes) {
+              const cmd = new TextDecoder().decode(bytes);
+              const [op, resource, slot] = cmd.slice(0, -1).split(",");
+              const key = `${resource},${slot}`;
+              let reply = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;", "VERAH065H;": "VER MV01-10 DSP02-05 LCD01-01;", "VS;": "?;" }[cmd];
+              if (op === "FK01C") reply = hybridResources[Number(resource)];
+              if (op === "FK01R") reply = `FK01V,${key},${upgradeKeys[key]};`;
+              if (reply) input.enqueue(new TextEncoder().encode(reply));
+            } }),
+            async close() { upClosed = true; },
+          });
+        },
+      }) });
+      set("radio-baud", "4800");
+      click("radio-connect");
+      for (let n = 0; n < 300; n++) {
+        if ($("connection").textContent === "USB connected" && !$("preset-editor").inert) break;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      const staged = (await exported()).configuration;
+      check(staged.modes.CWA.id === "SPEED" && staged.modes.SSBA.id === "WIDTH" &&
+        staged.pages.P2A.id === "16-03" && staged.favorites.B.id === "16-01" && staged.multi.SHIFT.id === "PWR",
+        "layered per-mode-p1 upgrade updates Page 1 while preserving Page 2, Favorites, and Shift MULTI");
+      click("radio-disconnect");
+      for (let n = 0; n < 300; n++) {
+        if (upClosed) break;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      check(upClosed, "layered upgrade port closed cleanly");
+    }
+    return `Presets: 1280/390/320, private backup, v1/v2 downloads and reopen, selective Menu editing, invalid files, all sets, conflicts, hybrid, overwrite, blocked storage, layered upgrade and ${"serial" in win().navigator ? "FAV, Recommended and sparse simulated USB with MODS" : "no USB"} passed`;
   } finally {
     frame.remove();
     for (const name of [cw.name, "Workshop 📻", "Radio snapshot"]) localStorage.removeItem(prefix + name);

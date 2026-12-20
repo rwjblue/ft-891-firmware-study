@@ -28,6 +28,10 @@
 }
 .spread { justify-content: space-between; }
 #presets :is(p,ul):empty { display: none; }
+#presets .preset-upgrade-banner { display: grid; gap: 8px; }
+#presets .preset-upgrade-banner p { margin: 0; }
+#presets .preset-upgrade-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px dashed var(--border); }
+#presets .preset-upgrade-item p { flex: 1 1 240px; }
 #presets :is(#layout-keys,#radio-heading,#radio-error,#preset-files) { scroll-margin-top: 130px; }
 #presets #preset-radio { gap: 8px; padding-block: 14px; }
 #usb-options, #radio-review { display: grid; gap: 12px; }
