@@ -302,7 +302,7 @@ export function renderPublicationCopy(input: PublicationCopyInput): PublicationC
     "</details>",
     "**Publication hold label:** " + `${hold} · **Age eligible from:** ${age} (age gate only; not a merge guarantee).`,
     ...(operator.length ? [
-      "**Public changelog:** Auto-fallback displays these operator notes on `/changelog.html` and the Atom feeds immediately on merge; run `.agents/skills/ft891-public-changelog/SKILL.md` to curate polished release prose when ready.",
+      "**Public changelog:** Do not push `data/public-changelog/` commits onto this frozen `publication/patches-*` PR (head changes invalidate the prepared tree verification and 7-day age gate). Auto-fallback displays these operator notes on `/changelog.html` and the Atom feeds immediately on merge; run `.agents/skills/ft891-public-changelog/SKILL.md` in an immediate follow-up PR on `main` to curate polished release prose.",
     ] : []),
   ].join("\n\n") + "\n";
   if (Buffer.byteLength(body) > maxPrBodyBytes) {

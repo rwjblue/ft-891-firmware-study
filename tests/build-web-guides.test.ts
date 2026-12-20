@@ -724,4 +724,154 @@ test("site-wide lab mode toggles via ?lab=1/?lab=0, persists in storage, stacks 
   const blocked = runPage({ search: "?lab=1", localStorage: undefined });
   assert.equal(blocked.beforePaintLab, "1");
   assert.equal(blocked.body.children[0].id, "site-lab-banner");
+  assert.equal(blocked.cssVars.get("--site-nav-h"), "40px");
+});
+
+test("site update banner distinguishes firmware, maintenance, and site-only rollouts and links to #dist-N", () => {
+  const loadedCommit = "a".repeat(40);
+  const nextCommit = "b".repeat(40);
+
+  class RolloutNode {
+    tag: string;
+    id = "";
+    className = "";
+    type = "";
+    href = "";
+    textContent = "";
+    offsetHeight = 44;
+    style: Record<string, string> = {};
+    children: RolloutNode[] = [];
+    parentNode: RolloutNode | null = null;
+    attributes: Record<string, string> = {};
+    listeners: Record<string, ((event?: unknown) => unknown)[]> = {};
+    constructor(tag: string) { this.tag = tag; }
+    append(...nodes: RolloutNode[]) {
+      for (const node of nodes) {
+        node.parentNode = this;
+        this.children.push(node);
+      }
+    }
+    insertBefore(node: RolloutNode, before: RolloutNode | null) {
+      node.parentNode = this;
+      const idx = before ? this.children.indexOf(before) : -1;
+      if (idx === -1) this.children.push(node);
+      else this.children.splice(idx, 0, node);
+    }
+    remove() {
+      if (!this.parentNode) return;
+      const idx = this.parentNode.children.indexOf(this);
+      if (idx !== -1) this.parentNode.children.splice(idx, 1);
+      this.parentNode = null;
+    }
+    setAttribute(name: string, value: string) { this.attributes[name] = value; }
+    getAttribute(name: string) { return this.attributes[name] ?? null; }
+    addEventListener(name: string, fn: (event?: unknown) => unknown) {
+      (this.listeners[name] ??= []).push(fn);
+    }
+    find(predicate: (node: RolloutNode) => boolean): RolloutNode | null {
+      if (predicate(this)) return this;
+      for (const child of this.children) {
+        const hit = child.find(predicate);
+        if (hit) return hit;
+      }
+      return null;
+    }
+  }
+
+  class FakeCustomEvent {
+    type: string;
+    detail: unknown;
+    constructor(type: string, init?: { detail?: unknown }) {
+      this.type = type;
+      this.detail = init?.detail;
+    }
+  }
+
+  function runRollout(entries: Array<{ distributionRevision?: number; source?: string }>, loadedDist = "12") {
+    const body = new RolloutNode("body");
+    const nav = new RolloutNode("nav");
+    nav.className = "site-nav";
+    const navInner = new RolloutNode("div");
+    nav.append(navInner);
+    body.append(nav);
+
+    const buildMeta = { content: loadedCommit, getAttribute: () => loadedCommit };
+    const distMeta = { content: loadedDist, getAttribute: () => loadedDist };
+    const docListeners: Record<string, ((event?: unknown) => unknown)[]> = {};
+    const globalListeners: Record<string, ((event?: unknown) => unknown)[]> = {};
+    const document = {
+      documentElement: { style: { colorScheme: "", setProperty: () => {}, removeProperty: () => {} } },
+      body: Object.assign(body, { classList: { contains: (cls: string) => cls === "flash-page" } }),
+      createElement: (tag: string) => new RolloutNode(tag),
+      createElementNS: (_ns: string, tag: string) => new RolloutNode(tag),
+      querySelector: (selector: string) => {
+        if (selector === ".nav-inner") return navInner;
+        if (selector === "nav.site-nav") return nav;
+        if (selector === 'meta[name="ft891-site-build"]') return buildMeta;
+        if (selector === 'meta[name="ft891-firmware-distribution"]') return distMeta;
+        return null;
+      },
+      addEventListener: (name: string, fn: (event?: unknown) => unknown) => {
+        (docListeners[name] ??= []).push(fn);
+      },
+    };
+    const sandbox: Record<string, unknown> = {
+      document,
+      CustomEvent: FakeCustomEvent,
+      Date: { now: () => 1_000_000 },
+      location: { protocol: "https:", pathname: "/flash.html", search: "", reload: () => {} },
+      addEventListener: (name: string, fn: (event?: unknown) => unknown) => {
+        (globalListeners[name] ??= []).push(fn);
+      },
+      dispatchEvent: (event: FakeCustomEvent) => {
+        for (const fn of globalListeners[event.type] ?? []) fn(event);
+        return true;
+      },
+    };
+    sandbox.globalThis = sandbox;
+    runInNewContext(read("site/web/site_theme.js"), sandbox);
+    for (const fn of docListeners.DOMContentLoaded ?? []) fn();
+    (sandbox.dispatchEvent as (e: FakeCustomEvent) => boolean)(new FakeCustomEvent("ft891:changelog-index", {
+      detail: {
+        repoVersions: { "ft-891-firmware-study": { commit: nextCommit } },
+        entries,
+      },
+    }));
+    const banner = body.children[0];
+    return {
+      badge: banner.find(n => n.className === "site-update-badge")?.textContent ?? "",
+      text: banner.find(n => n.className === "site-update-text")?.textContent ?? "",
+      linkHref: banner.find(n => n.className === "site-update-link")?.href ?? "",
+    };
+  }
+
+  // Site-only rollout (same distribution revision).
+  const siteOnly = runRollout([{ distributionRevision: 12, source: "ft-891-patches" }]);
+  assert.equal(siteOnly.badge, "Update available");
+  assert.ok(siteOnly.text.includes("newer version of the site"));
+  assert.equal(siteOnly.linkHref, "./changelog.html");
+
+  // Maintenance-only distribution rollout (study-only note at Dist 13).
+  const maint = runRollout([{ distributionRevision: 13, source: "ft-891-firmware-study" }]);
+  assert.equal(maint.badge, "Update available");
+  assert.ok(maint.text.includes("Distribution 13 (maintenance update)"));
+  assert.equal(maint.linkHref, "./changelog.html#dist-13");
+
+  // Full firmware distribution rollout (patch changes at Dist 13).
+  const fw = runRollout([
+    { distributionRevision: 13, source: "ft-891-firmware-study" },
+    { distributionRevision: 13, source: "ft-891-patches" },
+  ]);
+  assert.equal(fw.badge, "Firmware update");
+  assert.ok(fw.text.includes("Firmware Distribution 13 rolled out"));
+  assert.equal(fw.linkHref, "./changelog.html#dist-13");
+
+  // Multi-release jump where an intermediate release has firmware patches and the latest is maintenance-only.
+  const multi = runRollout([
+    { distributionRevision: 7, source: "ft-891-patches" },
+    { distributionRevision: 8, source: "ft-891-firmware-study" },
+  ], "6");
+  assert.equal(multi.badge, "Firmware update");
+  assert.ok(multi.text.includes("Firmware Distribution 8 rolled out"));
+  assert.equal(multi.linkHref, "./changelog.html#dist-8");
 });

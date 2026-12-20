@@ -73,6 +73,18 @@
     }
   }
 
+  function syncNavHeight() {
+    const nav = document.querySelector?.("nav.site-nav");
+    if (!nav) return;
+    const rawH = typeof nav.getBoundingClientRect === "function"
+      ? nav.getBoundingClientRect().height
+      : Number(nav.offsetHeight) || 0;
+    const h = Math.ceil(rawH);
+    if (h > 0) {
+      root.style?.setProperty?.("--site-nav-h", `${h}px`);
+    }
+  }
+
   function setupLabBanner() {
     if (!labActive || labBannerEl) return;
     const banner = document.createElement("div");
@@ -190,6 +202,7 @@
 
     let detectedBuild = "";
     let detectedDist = 0;
+    let detectedDistHasPatchChanges = false;
     let dismissedBuild = "";
     let lastCheckAt = Date.now();
     let inFlight = false;
@@ -212,7 +225,11 @@
     }
 
     function isFirmwareRollout() {
-      return loadedDist > 0 && detectedDist > loadedDist;
+      return loadedDist > 0 && detectedDist > loadedDist && detectedDistHasPatchChanges;
+    }
+
+    function isMaintenanceRollout() {
+      return loadedDist > 0 && detectedDist > loadedDist && !detectedDistHasPatchChanges;
     }
 
     function defaultUpdateCopy() {
@@ -221,13 +238,18 @@
           ? `Firmware Distribution ${detectedDist} rolled out. Reload before preparing or flashing firmware to get the latest updates.`
           : `Firmware Distribution ${detectedDist} rolled out. Reload this page to get the latest firmware and site updates.`;
       }
+      if (isMaintenanceRollout()) {
+        return `Distribution ${detectedDist} (maintenance update) rolled out. Reload this page for the latest tools and catalog metadata.`;
+      }
       return isFlashPage()
         ? "A newer version of the site rolled out. Reload before preparing or flashing firmware to get the latest fixes."
         : "A newer version of the site rolled out. Reload this page for the latest tools and guides.";
     }
 
     function updateChangelogHref() {
-      return isFirmwareRollout() ? `./changelog.html#dist-${detectedDist}` : "./changelog.html";
+      return (isFirmwareRollout() || isMaintenanceRollout())
+        ? `./changelog.html#dist-${detectedDist}`
+        : "./changelog.html";
     }
 
     function syncBannerOffset() {
@@ -373,17 +395,24 @@
       if (liveCommit === loadedBuild) {
         detectedBuild = "";
         detectedDist = 0;
+        detectedDistHasPatchChanges = false;
         if (bannerEl) removeUpdateBanner();
         return false;
       }
       detectedBuild = liveCommit;
       const entries = Array.isArray(data?.entries) ? data.entries : [];
       let maxDist = 0;
+      let anyNewerDistHasPatches = false;
       for (const entry of entries) {
         const rev = Number(entry?.distributionRevision);
-        if (Number.isSafeInteger(rev) && rev > maxDist) maxDist = rev;
+        if (!Number.isSafeInteger(rev) || rev <= 0) continue;
+        if (rev > maxDist) maxDist = rev;
+        if (loadedDist > 0 && rev > loadedDist && entry?.source !== "ft-891-firmware-study") {
+          anyNewerDistHasPatches = true;
+        }
       }
       detectedDist = maxDist;
+      detectedDistHasPatchChanges = anyNewerDistHasPatches;
       if (liveCommit !== dismissedBuild) showUpdateBanner();
       return true;
     }
@@ -493,6 +522,13 @@
       }
     });
     document.querySelector(".nav-inner").append(button);
+    syncNavHeight();
+    const navEl = document.querySelector?.("nav.site-nav");
+    if (navEl && typeof ResizeObserver === "function") {
+      const navObserver = new ResizeObserver(() => syncNavHeight());
+      navObserver.observe(navEl);
+    }
+    globalThis.addEventListener?.("resize", () => syncNavHeight());
     setupLabBanner();
     setupSiteUpdateMonitor();
   });

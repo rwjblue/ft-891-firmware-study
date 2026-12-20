@@ -17,7 +17,7 @@ interface ChangelogLink {
 }
 
 interface ChangelogBadge {
-  kind: "simulator" | "transmits" | "optional";
+  kind: "simulator" | "transmits" | "optional" | "issue";
   label: string;
 }
 
@@ -100,6 +100,35 @@ function entrySections(entry: ChangelogEntry): string {
 function entryMods(entry: ChangelogEntry): string {
   return [...new Set(entry.items.flatMap(i => i.modIds))].join(",");
 }
+
+function dedupeFooterLinks(entry: ChangelogEntry): ChangelogLink[] {
+  const result: ChangelogLink[] = [];
+  const seen = new Set<string>();
+  const add = (link: ChangelogLink) => {
+    const key = link.href.split("#", 1)[0];
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(link);
+  };
+  if (entry.distributionRevision !== undefined && !entry.maintenance) {
+    add({
+      label: entry.distributionRevision === latestDistribution?.revision
+        ? "Install this release →"
+        : "Install latest release →",
+      href: "./flash.html",
+      external: false,
+    });
+    add({
+      label: "Compare with my firmware",
+      href: "./decoder.html",
+      external: false,
+    });
+  }
+  for (const link of entry.links) {
+    add(link);
+  }
+  return result;
+}
 ---
 <SiteLayout page={page}>
   <header class="page-header">
@@ -121,7 +150,8 @@ function entryMods(entry: ChangelogEntry): string {
   </header>
 
   <main class="flash-main">
-    <div class="container changelog-shell">
+    <div class="container">
+      <div class="changelog-shell">
       <section class="panel changelog-bridge" aria-label="Compare against your radio">
         <div class="changelog-bridge-copy">
           <strong>Already running FT-891 Open Firmware?</strong>
@@ -145,7 +175,7 @@ function entryMods(entry: ChangelogEntry): string {
             id="changelog-search"
             type="search"
             class="flash-text-input changelog-search"
-            placeholder="Filter by mod or keyword (e.g. ATAS, CW, eco, presets)…"
+            placeholder="Filter mods or keywords (ATAS, CW, eco…)"
             autocomplete="off"
           />
           <span id="changelog-count" class="small muted" role="status">
@@ -153,6 +183,7 @@ function entryMods(entry: ChangelogEntry): string {
           </span>
         </div>
       </section>
+      <span id="changelog-copy-status" class="sr-only" role="status" aria-live="polite"></span>
 
       <div id="changelog-empty" class="panel changelog-empty hidden" role="status">
         No changelog entries match that filter.
@@ -220,7 +251,7 @@ function entryMods(entry: ChangelogEntry): string {
                       {item.links.map(link => (
                         <a
                           href={link.href}
-                          class="changelog-ref-link"
+                          class={link.external ? "changelog-ref-link" : "changelog-mod-chip changelog-page-chip"}
                           target={link.external ? "_blank" : undefined}
                           rel={link.external ? "noopener noreferrer" : undefined}
                         >
@@ -239,33 +270,25 @@ function entryMods(entry: ChangelogEntry): string {
               ))}
             </ul>
 
-            {(entry.links.length > 0 || entry.distributionRevision !== undefined) && (
-              <footer class="changelog-entry-footer small">
-                {entry.distributionRevision !== undefined && !entry.maintenance && (
-                  <>
-                    <a href="./flash.html">
-                      {entry.distributionRevision === latestDistribution?.revision
-                        ? "Install this release →"
-                        : "Install latest release →"}
-                    </a>
-                    <span aria-hidden="true">·</span>
-                    <a href="./decoder.html">Compare with my firmware</a>
-                  </>
-                )}
-                {entry.links.map((link, idx) => (
-                  <>
-                    {(idx > 0 || (entry.distributionRevision !== undefined && !entry.maintenance)) && <span aria-hidden="true">·</span>}
-                    <a
-                      href={link.href}
-                      target={link.external ? "_blank" : undefined}
-                      rel={link.external ? "noopener noreferrer" : undefined}
-                    >
-                      {link.label}{link.external ? " ↗" : ""}
-                    </a>
-                  </>
-                ))}
-              </footer>
-            )}
+            {(() => {
+              const footerLinks = dedupeFooterLinks(entry);
+              return footerLinks.length > 0 && (
+                <footer class="changelog-entry-footer small">
+                  {footerLinks.map((link, idx) => (
+                    <>
+                      {idx > 0 && <span aria-hidden="true">·</span>}
+                      <a
+                        href={link.href}
+                        target={link.external ? "_blank" : undefined}
+                        rel={link.external ? "noopener noreferrer" : undefined}
+                      >
+                        {link.label}{link.external ? " ↗" : ""}
+                      </a>
+                    </>
+                  ))}
+                </footer>
+              );
+            })()}
           </article>
         ))}
       </section>
@@ -273,7 +296,9 @@ function entryMods(entry: ChangelogEntry): string {
       {historicalEntries.length > 0 && (
         <details id="changelog-archive" class="panel changelog-archive">
           <summary class="changelog-archive-summary">
-            <span>Earlier history (Dec 10–15, pre-v2 builds · {historicalEntries.length} milestones)</span>
+            <span id="changelog-archive-label" data-total={historicalEntries.length}>
+              Earlier history (Dec 10–15, pre-v2 builds · {historicalEntries.length} milestones)
+            </span>
           </summary>
           <p class="small muted changelog-archive-note">
             Historical record from initial development. Some front-panel shortcuts from these early builds were later updated — check the <a href="./manual.html">Operating Manual</a> for current controls.
@@ -330,7 +355,7 @@ function entryMods(entry: ChangelogEntry): string {
                           {item.links.map(link => (
                             <a
                               href={link.href}
-                              class="changelog-ref-link"
+                              class={link.external ? "changelog-ref-link" : "changelog-mod-chip changelog-page-chip"}
                               target={link.external ? "_blank" : undefined}
                               rel={link.external ? "noopener noreferrer" : undefined}
                             >
@@ -348,11 +373,31 @@ function entryMods(entry: ChangelogEntry): string {
                     </li>
                   ))}
                 </ul>
+                {(() => {
+                  const footerLinks = dedupeFooterLinks(entry);
+                  return footerLinks.length > 0 && (
+                    <footer class="changelog-entry-footer small">
+                      {footerLinks.map((link, idx) => (
+                        <>
+                          {idx > 0 && <span aria-hidden="true">·</span>}
+                          <a
+                            href={link.href}
+                            target={link.external ? "_blank" : undefined}
+                            rel={link.external ? "noopener noreferrer" : undefined}
+                          >
+                            {link.label}{link.external ? " ↗" : ""}
+                          </a>
+                        </>
+                      ))}
+                    </footer>
+                  );
+                })()}
               </article>
             ))}
           </div>
         </details>
       )}
+      </div>
     </div>
   </main>
 

@@ -561,12 +561,17 @@ preparation and merge. Do not work around the blocker by landing one side.
 3. Add a [site changelog entry](../CONTRIBUTING.md#changelog) when applicable.
    Link to upstream notes instead of duplicating them in the decoder. Review
    Recommended, historical presets and the preset action registry separately;
-   the batch does not write notes, guides or presets. Then run the
+   the batch does not write notes, guides or presets. For **manual**
+   `update-web-patches` PRs, run the
    [public changelog curation skill](../.agents/skills/ft891-public-changelog/SKILL.md)
    (`mise run public-changelog --published-patches ... --json`) so the
    distribution PR bundles a curated `data/public-changelog/dist-<N>.toml`
    release card (and covers any recent uncovered site updates) for
-   `/changelog.html`, `changelog.xml`, and `firmware.xml`.
+   `/changelog.html`, `changelog.xml`, and `firmware.xml`. For **frozen/routine
+   `publication/patches-*` PRs**, do **not** push `data/public-changelog/` onto
+   the frozen PR branch (`verifyFrozenPublicationMerge` requires the prepared
+   tree bit-for-bit); let auto-fallback display the notes on merge and open an
+   immediate follow-up curation PR on `main`.
 4. Review the [firmware distribution change](build-code-v2.md#record-a-firmware-distribution).
    The batch checks open PRs touching distribution history before appending at
    most one revision, and verifies against fresh study `origin/main`. A query

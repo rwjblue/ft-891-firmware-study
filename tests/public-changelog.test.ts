@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { publishedRevision } from "../tools/build-changelog-index.ts";
 import {
   auditPublicChangelog,
   buildPublicChangelogDataset,
   parseCuratedEntry,
   renderAtomFeed,
+  type CatalogModule,
 } from "../tools/public-changelog.ts";
 import { temporaryRoot } from "./website-fixtures.ts";
 
 const repo = resolve(import.meta.dirname, "..");
 
-test("parseCuratedEntry validates fields, links, covers, and items strictly", () => {
+test("parseCuratedEntry validates fields, links, covers, distribution naming, and items strictly", () => {
   const valid = parseCuratedEntry("dist-1.toml", `
 date = "2026-12-20"
 title = "Distribution 1: Initial Release"
@@ -35,25 +37,27 @@ technical = "eco-dim 0.1.0"
   assert.equal(valid.historical, false);
   assert.equal(valid.items.length, 1);
 
-  for (const [label, toml, pattern] of [
-    ["unknown field", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\nextra=1\n[[items]]\nsection="Added"\ntext="C"', /unknown fields/],
-    ["bad date", 'date="2026-02-30"\ntitle="A"\nsurface="site"\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"', /invalid calendar date/],
-    ["bad surface", 'date="2026-12-20"\ntitle="A"\nsurface="blog"\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"', /surface must be one of/],
-    ["bad cover key", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\ncovers=["bad-key"]\n[[items]]\nsection="Added"\ntext="C"', /invalid covers key/],
-    ["mailto link", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\nlinks=["mailto:test@example.com"]\n[[items]]\nsection="Added"\ntext="C"', /HTTPS or relative site links/],
-    ["unknown mod", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"\nmods=["no-such-mod"]', /unknown mod IDs/],
-    ["unknown dist", 'date="2026-12-20"\ntitle="A"\nsurface="firmware"\ndistributionRevision=99\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"', /unknown firmware distribution revision 99/],
-    ["empty items", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\nitems=[]', /non-empty array/],
+  for (const [label, filename, toml, pattern] of [
+    ["unknown field", "sample.toml", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\nextra=1\n[[items]]\nsection="Added"\ntext="C"', /unknown fields/],
+    ["bad date", "sample.toml", 'date="2026-02-30"\ntitle="A"\nsurface="site"\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"', /invalid calendar date/],
+    ["bad surface", "sample.toml", 'date="2026-12-20"\ntitle="A"\nsurface="blog"\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"', /surface must be one of/],
+    ["bad cover key", "sample.toml", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\ncovers=["bad-key"]\n[[items]]\nsection="Added"\ntext="C"', /invalid covers key/],
+    ["mailto link", "sample.toml", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\nlinks=["mailto:test@example.com"]\n[[items]]\nsection="Added"\ntext="C"', /HTTPS or relative site links/],
+    ["unknown mod", "sample.toml", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"\nmods=["no-such-mod"]', /unknown mod IDs/],
+    ["unknown dist", "dist-99.toml", 'date="2026-12-20"\ntitle="A"\nsurface="firmware"\ndistributionRevision=99\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"', /unknown firmware distribution revision 99/],
+    ["wrong dist filename", "2026-12-20-dist-1.toml", 'date="2026-12-20"\ntitle="A"\nsurface="firmware"\ndistributionRevision=1\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"', /must be named dist-1\.toml/],
+    ["non-firmware dist surface", "dist-1.toml", 'date="2026-12-20"\ntitle="A"\nsurface="site"\ndistributionRevision=1\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"', /must set surface = "firmware"/],
+    ["empty items", "sample.toml", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\nitems=[]', /non-empty array/],
   ] as const) {
     assert.throws(
-      () => parseCuratedEntry("sample.toml", toml, { tagIds: new Set(["eco-dim"]), hasDistribution: rev => rev === 1 }),
+      () => parseCuratedEntry(filename, toml, { tagIds: new Set(["eco-dim"]), hasDistribution: rev => rev === 1 }),
       pattern,
       label,
     );
   }
 });
 
-test("auto-fallback covers uncurated fragments and Atom feeds split all vs firmware cleanly", t => {
+test("auto-fallback covers uncurated fragments and Atom feeds emit distinct sub-day timestamps and hyperlinks", t => {
   const root = temporaryRoot(t);
   const study = join(root, "study");
   const patches = join(root, "patches");
@@ -70,13 +74,12 @@ export const PATCH_CATALOG = [{
 }];
 export const PATCH_BY_ID = {};
 `);
-  copyFileSync(join(repo, "data/firmware-distributions/1.json"), join(study, "data/firmware-distributions/1.json"));
   writeFileSync(join(study, "data/distribution-notes.json"), JSON.stringify({
     schemaVersion: 1,
     patchNotes: { "2026-12-20/qt.toml": 1 },
   }));
   writeFileSync(join(study, "changelog/2026-12-20/site-tweak.toml"),
-    'audience = "operator"\nsection = "Added"\nmods = []\nsummary = "Added site polish & <demo>."\n');
+    'audience = "operator"\nsection = "Added"\nmods = []\nlinks = ["https://github.com/rwjblue/ft-891-firmware-study/pull/700"]\nsummary = "Added site polish & <demo>."\n');
   writeFileSync(join(patches, "changelog/2026-12-20/qt.toml"),
     'audience = "operator"\nsection = "Fixed"\nmods = ["quick-tune"]\nsummary = "Fixed Quick Tune countdown."\n');
 
@@ -105,9 +108,16 @@ export const PATCH_BY_ID = {};
   assert.match(allFeed, /site polish &amp; &lt;demo&gt;/);
   assert.match(allFeed, /dist-1/);
   assert.match(allFeed, /updates-2026-12-20/);
+  assert.match(allFeed, /<updated>2026-12-20T12:01:00Z<\/updated>/);
+  assert.match(allFeed, /<updated>2026-12-20T12:00:00Z<\/updated>/);
+  assert.match(allFeed, /https:\/\/ft891\.n1rwj\.com\/mods\.html\?mod=quick-tune/);
+  assert.match(allFeed, /https:\/\/ft891\.n1rwj\.com\/flash\.html/);
+  assert.match(allFeed, /https:\/\/github\.com\/rwjblue\/ft-891-firmware-study\/pull\/700/);
   assert.match(fwFeed, /<id>https:\/\/ft891\.n1rwj\.com\/firmware\.xml<\/id>/);
   assert.match(fwFeed, /dist-1/);
   assert.doesNotMatch(fwFeed, /updates-2026-12-20/);
+  // Same entry carries the exact same timestamp across both feeds.
+  assert.match(fwFeed, /<updated>2026-12-20T12:01:00Z<\/updated>/);
 });
 
 test("rejects duplicate covers and missing fragment references in study checkout", t => {
@@ -132,7 +142,7 @@ test("rejects duplicate covers and missing fragment references in study checkout
   );
 });
 
-test("merges uncovered distribution notes into existing curated card without duplicate IDs", t => {
+test("merges uncovered distribution notes into existing curated card, marks uncurated, and skips duplicate study rollup", t => {
   const root = temporaryRoot(t);
   const study = join(root, "study");
   const patches = join(root, "patches");
@@ -153,6 +163,8 @@ export const PATCH_BY_ID = {};
     schemaVersion: 1,
     patchNotes: { "2026-12-20/qt-a.toml": 1, "2026-12-20/qt-b.toml": 1 },
   }));
+  writeFileSync(join(study, "changelog/2026-12-20/dist-rollup.toml"),
+    'audience = "operator"\nsection = "Changed"\nmods = ["*"]\ndistributionRevision = 1\nsummary = "Rollup summary."\n');
   writeFileSync(join(patches, "changelog/2026-12-20/qt-a.toml"),
     'audience = "operator"\nsection = "Added"\nmods = ["quick-tune"]\nsummary = "Curated note A."\n');
   writeFileSync(join(patches, "changelog/2026-12-20/qt-b.toml"),
@@ -177,13 +189,143 @@ mods = ["quick-tune"]
   });
   assert.equal(dataset.entries.length, 1);
   assert.equal(dataset.entries[0]!.id, "dist-1");
+  assert.equal(dataset.entries[0]!.uncurated, true);
   assert.equal(dataset.entries[0]!.items.length, 2);
-  assert.equal(dataset.uncoveredCount, 1);
+  assert.ok(!dataset.entries[0]!.items.some(i => i.text === "Rollup summary."));
+  assert.equal(dataset.uncoveredCount, 2);
   assert.deepEqual(dataset.entries.map(e => e.id), [...new Set(dataset.entries.map(e => e.id))]);
 });
 
-test("repository curated public changelog covers all study operator fragments", () => {
-  const audit = auditPublicChangelog([["ft-891-firmware-study", repo]], { studyRoot: repo });
+test("enriches status severity precedence, retired/provider labels, and omits live badges on historical records", t => {
+  const root = temporaryRoot(t);
+  const study = join(root, "study");
+  mkdirSync(join(study, "changelog/2026-12-20"), { recursive: true });
+  mkdirSync(join(study, "data/firmware-distributions"), { recursive: true });
+  copyFileSync(join(repo, "data/firmware-distributions/1.json"), join(study, "data/firmware-distributions/1.json"));
+  mkdirSync(join(study, "data/public-changelog"), { recursive: true });
+  mkdirSync(join(study, "site/web"), { recursive: true });
+
+  writeFileSync(join(study, "site/web/catalog.js"), `
+export const PATCH_CATALOG = [
+  {
+    id: "mod-issue",
+  },
+  {
+    id: "mod-untested",
+  },
+  {
+    id: "mod-cpu",
+  },
+];
+export const PATCH_BY_ID = {};
+export const GRID_PROVIDERS = [
+  {
+    id: "function-pages",
+  },
+];
+export const RETIRED_BUILD_MODS = Object.freeze([
+  Object.freeze({
+    id: "old-mod",
+  }),
+  Object.freeze({
+    id: "already-labeled",
+  }),
+]);
+`);
+
+  writeFileSync(join(study, "data/public-changelog/2026-12-20-current.toml"), `
+date = "2026-12-20"
+title = "Current Entry"
+surface = "site"
+summary = "Tests badge precedence and chip labels."
+
+[[items]]
+section = "Changed"
+text = "Untested followed by cpu must stay Untested."
+mods = ["mod-untested", "mod-cpu"]
+
+[[items]]
+section = "Fixed"
+text = "Issue followed by cpu must show Known issue."
+mods = ["mod-issue", "mod-cpu"]
+
+[[items]]
+section = "Fixed"
+text = "Provider and retired labels avoid duplicates."
+mods = ["function-pages", "old-mod", "already-labeled"]
+`);
+
+  writeFileSync(join(study, "data/public-changelog/2026-12-15-old.toml"), `
+date = "2026-12-15"
+title = "Historical Entry"
+surface = "firmware"
+historical = true
+summary = "Historical pre-v2 note."
+
+[[items]]
+section = "Added"
+text = "Early build note."
+mods = ["mod-issue", "mod-untested"]
+`);
+
+  const catalog: CatalogModule = {
+    PATCH_CATALOG: [
+      { id: "mod-issue", name: "Mod Issue", shortName: "Mod Issue", status: "issue", inRecommended: true },
+      { id: "mod-untested", name: "Mod Untested", shortName: "Mod Untested", status: "untested", inRecommended: false },
+      { id: "mod-cpu", name: "Mod CPU", shortName: "Mod CPU", status: "cpu", inRecommended: true },
+    ],
+    PATCH_BY_ID: {
+      "mod-issue": { id: "mod-issue", name: "Mod Issue", shortName: "Mod Issue", status: "issue", inRecommended: true },
+      "mod-untested": { id: "mod-untested", name: "Mod Untested", shortName: "Mod Untested", status: "untested", inRecommended: false },
+      "mod-cpu": { id: "mod-cpu", name: "Mod CPU", shortName: "Mod CPU", status: "cpu", inRecommended: true },
+    },
+    GRID_PROVIDERS: [
+      { id: "function-pages", shortName: "function-pages" },
+    ],
+    RETIRED_BUILD_MODS: [
+      { id: "old-mod", shortName: "Old Mod" },
+      { id: "already-labeled", shortName: "Legacy Tool (retired)" },
+    ],
+  };
+
+  const dataset = buildPublicChangelogDataset([["ft-891-firmware-study", study]], {
+    studyRoot: study,
+    catalog,
+  });
+
+  const current = dataset.entries.find(e => e.id === "2026-12-20-current")!;
+  const untestedItem = current.items.find(i => i.text.includes("stay Untested"))!;
+  assert.deepEqual(untestedItem.badges, [
+    { kind: "simulator", label: "Untested" },
+    { kind: "optional", label: "Optional" },
+  ]);
+
+  const issueItem = current.items.find(i => i.text.includes("Known issue"))!;
+  assert.deepEqual(issueItem.badges, [
+    { kind: "issue", label: "Known issue" },
+  ]);
+
+  const labelsItem = current.items.find(i => i.text.includes("avoid duplicates"))!;
+  assert.deepEqual(labelsItem.mods.map(m => m.label), [
+    "MODS Pages",
+    "Old Mod (retired)",
+    "Legacy Tool (retired)",
+  ]);
+
+  const historical = dataset.entries.find(e => e.id === "2026-12-15-old")!;
+  assert.deepEqual(historical.items[0]!.badges, []);
+});
+
+test("repository curated public changelog covers all published operator fragments", () => {
+  const sources: [string, string][] = [["ft-891-firmware-study", repo]];
+  const cachedPatches = join(repo, "site/.patch-notes", publishedRevision());
+  if (existsSync(cachedPatches)) {
+    sources.push(["ft-891-patches", cachedPatches]);
+  }
+  const audit = auditPublicChangelog(sources, {
+    studyRoot: repo,
+    requirePublishedPatchNotes: sources.length > 1,
+  });
   assert.ok(audit.curatedCount > 0);
-  assert.equal(audit.uncoveredCount, 0, `Uncovered study notes: ${audit.uncovered.map(n => n.key).join(", ")}`);
+  assert.equal(audit.uncoveredCount, 0, `Uncovered notes: ${audit.uncovered.map(n => n.key).join(", ")}`);
 });

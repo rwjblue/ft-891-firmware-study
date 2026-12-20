@@ -514,7 +514,48 @@
       await open("decoder.html?code=0CC-000QW3");
       check($("#btn-decode-cat").disabled && $("#decode-result").offsetHeight, "manual decode without Serial");
     }
+    const checkChangelog = async () => {
+      await open("changelog.html");
+      const allCards = () => [...frame.contentDocument.querySelectorAll(".changelog-entry")];
+      const visibleCards = () => allCards().filter(el => !el.hidden);
+      check(visibleCards().length > 0, "Changelog renders entries");
+
+      // Fixes filter hides non-fixed items inside visible cards and adds a per-card toggle.
+      $('button[data-filter="fixed"]').click();
+      await until(() => win().location.search.includes("filter=fixed"), "Changelog URL sync for Fixes");
+      const visibleFixed = visibleCards();
+      check(visibleFixed.length > 0, "Changelog Fixes filter matches cards");
+      check(
+        visibleFixed.every(card =>
+          [...card.querySelectorAll(".changelog-item:not([hidden])")].every(li => li.dataset.section === "fixed")
+        ),
+        "Changelog Fixes filter hides non-fixed bullets",
+      );
+      const toggleBtn = visibleFixed.find(card => card.querySelector(".changelog-show-other"))?.querySelector(".changelog-show-other");
+      check(Boolean(toggleBtn), "Changelog Fixes card exposes Show other items toggle");
+      toggleBtn.click();
+      check(toggleBtn.getAttribute("aria-expanded") === "true", "Changelog Show other items expands");
+
+      // Search filters down and auto-opens archive when archived milestones match.
+      const search = $("#changelog-search");
+      $('button[data-filter="all"]').click();
+      search.value = "Dec 11";
+      search.dispatchEvent(new (win().Event)("input", { bubbles: true }));
+      const archive = $("#changelog-archive");
+      check(archive && archive.open && $("#changelog-archive-label").textContent.includes("matching"), "Changelog archive auto-opens with match count");
+
+      // Clearing filter restores archive collapsed state and clears URL params.
+      search.value = "";
+      search.dispatchEvent(new (win().Event)("input", { bubbles: true }));
+      check(!archive.open && !win().location.search, "Changelog clears search and restores archive");
+
+      // Deep-linking to a filtered-out archived card clears filters and opens the archive.
+      await open("changelog.html?filter=fixed#2026-12-15-early-firmware-mods");
+      const archivedTarget = frame.contentDocument.getElementById("2026-12-15-early-firmware-mods");
+      check(archivedTarget && !archivedTarget.hidden && $("#changelog-archive").open, "Changelog hash reveals filtered archived entry");
+    };
+    await checkChangelog();
     await checkLocalPatches();
-    return "Routes, asset requests, focus, selection links, simulator startup, old Flash URL and local patch hashes passed";
+    return "Routes, asset requests, focus, selection links, simulator startup, old Flash URL, changelog UI and local patch hashes passed";
   } finally { frame.remove(); }
 })();

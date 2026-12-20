@@ -243,6 +243,12 @@ function checkShell(page: string, doc: SiteElement, studyCommit: string) {
   assert(doc.attrs.lang === "en" && head && head.children.find(el => el.tag === "title")?.text, "language or title");
   const links = head.children.filter(el => el.tag === "link");
   assert(links.some(el => el.attrs.rel === "icon" && el.attrs.href === "./favicon.svg"), "favicon");
+  for (const feedHref of ["./changelog.xml", "./firmware.xml"]) {
+    assert(
+      links.some(el => el.attrs.rel === "alternate" && el.attrs.type === "application/atom+xml" && el.attrs.href === feedHref),
+      `Atom feed discovery link: ${feedHref}`,
+    );
+  }
   const tags = head.children.filter(el => el.tag === "meta");
   assert(tags.some(el => el.attrs.name === "color-scheme" && el.attrs.content === "light dark"), "theme choices");
   assert(!elements(doc, "base").length, "relative URL base");
@@ -263,6 +269,7 @@ function checkShell(page: string, doc: SiteElement, studyCommit: string) {
   }
   const meta = new Map(tags.map(({ attrs }) => [attrs.property || attrs.name, attrs.content]));
   if (studyCommit) assert.equal(meta.get("ft891-site-build"), studyCommit, "stale site build metadata");
+  assert(/^[1-9]\d*$/.test(meta.get("ft891-firmware-distribution") ?? ""), "firmware distribution metadata");
   const expectedImage = ogImages[page];
   assert(expectedImage && meta.get("og:url") === canonical && meta.get("twitter:card") === "summary_large_image"
     && meta.get("og:image") === site.href + expectedImage && meta.get("twitter:image") === meta.get("og:image"),
