@@ -786,18 +786,21 @@ static void test_wdt_cw_enc3_and_fc50(void)
     CHECK(ft891_board_read_main_ram(b, 0xff2132u) == 3u);
     CHECK(ft891_board_read_main_ram(b, 0xff2134u) == 0xa1u);
 
-    /* Sidetone / key-beep frequency decoding from MAIN RAM + IO_TIER_3 (0xfffff4) */
+    /* Sidetone / key-beep frequency decoding from MAIN RAM + IO_TSTR.CST3 + IO_TIER_3 */
     CHECK(ft891_board_sidetone_hz(b) == 0u);
     b->main_mcu.io[0x0ff4u] = 0x01u;
     b->main_mcu.ram[0xff2462u - FT891_RAM_BASE] = 0x14u; /* 5320 = 0x14c8 -> 880 Hz key beep */
     b->main_mcu.ram[0xff2463u - FT891_RAM_BASE] = 0xc8u;
     b->main_mcu.ram[0xff2471u - FT891_RAM_BASE] = 0x00u; /* attack/sustain */
+    CHECK(ft891_board_sidetone_hz(b) == 0u); /* CST3 (TSTR bit 3) still 0 */
+    b->main_mcu.io[0x0fbcu] |= 0x08u; /* CST3 = 1 */
     CHECK(ft891_board_sidetone_hz(b) == 880u);
     b->main_mcu.ram[0xff2462u - FT891_RAM_BASE] = 0x10u; /* 4232 = 0x1088 -> 700 Hz CW sidetone */
     b->main_mcu.ram[0xff2463u - FT891_RAM_BASE] = 0x88u;
     CHECK(ft891_board_sidetone_hz(b) == 700u);
     b->main_mcu.ram[0xff2471u - FT891_RAM_BASE] = 0x02u; /* decay/off */
     CHECK(ft891_board_sidetone_hz(b) == 0u);
+    b->main_mcu.io[0x0fbcu] &= (uint8_t)~0x08u;
     b->main_mcu.io[0x0ff4u] = 0x00u;
 
     /* Synthetic HF RF spectrum scope on MAIN AN3 (ADDRD @ 0xffff96) when scope_sweep_state != 0 */
@@ -1722,6 +1725,356 @@ static void test_fram_observer_and_ambiguous_transactions(void)
     CHECK(log.evs[10].value == 0x03u && log.evs[10].initiator_pc == 0x046000u);
 }
 
+static void test_sckcr_clock_scaling(void)
+{
+    struct ft891_board *b = (struct ft891_board *)calloc(1u, sizeof(*b));
+    uint8_t main_rom[0x1000];
+    uint8_t panel_rom[0x1000];
+    uint64_t m_insns_stock, p_insns_stock, m_insns_half, p_insns_half;
+    uint64_t m_insns_qtr;
+    uint8_t ticks_stock, ticks_half, ticks_clamped, ticks_fast;
+    CHECK(b != NULL);
+    memset(main_rom, 0xff, sizeof(main_rom));
+    memset(panel_rom, 0xff, sizeof(panel_rom));
+
+    put_be32(main_rom, 0u, 0x000400u);       /* MAIN reset */
+    put_be32(main_rom, 88u * 4u, 0x000500u); /* MAIN TGI0A */
+    put_be32(panel_rom, 0u, 0x000400u);      /* PANEL reset */
+
+    {
+        /* MAIN: enable Mode 2 INTC + TPU0 TGI0A (prio 5), lower EXR=0, busy-spin */
+        static const uint8_t mcode[] = {
+            0x7a, 0x07, 0x00, 0xff, 0xbf, 0x00,             /* mov.l #0xffbf00, er7 */
+            0x01, 0x7d, 0x48, 0x20, 0x00, 0xff, 0xff, 0x32, /* io_intcr = 0x20 */
+            0x01, 0x7d, 0x48, 0x50, 0x00, 0xff, 0xfd, 0x4b, /* io_iprf = 0x50 */
+            0x01, 0x7d, 0x48, 0x01, 0x00, 0xff, 0xff, 0xc4, /* io_tier_0 = 1 */
+            0x01, 0x7d, 0x48, 0x01, 0x00, 0xff, 0xff, 0xbc, /* io_tstr = 1 */
+            0x01, 0x41, 0x07, 0x00,                         /* ldc #0, exr */
+            0x40, 0xfe                                      /* bra . (busy spin) */
+        };
+        /* MAIN TGI0A ISR: increment RAM[0xff2100] and rte */
+        static const uint8_t misr[] = {
+            0x01, 0x00, 0x6d, 0xf0,             /* push er0 */
+            0x6a, 0x28, 0x00, 0xff, 0x21, 0x00, /* mov.b @0xff2100:32, r0l */
+            0x0a, 0x08,                         /* inc.b r0l */
+            0x6a, 0xa8, 0x00, 0xff, 0x21, 0x00, /* mov.b r0l, @0xff2100:32 */
+            0x01, 0x00, 0x6d, 0x70,             /* pop er0 */
+            0x56, 0x70                          /* rte */
+        };
+        /* PANEL: busy-spin loop */
+        static const uint8_t pcode[] = {
+            0x40, 0xfe /* bra . */
+        };
+        memcpy(main_rom + 0x0400u, mcode, sizeof(mcode));
+        memcpy(main_rom + 0x0500u, misr, sizeof(misr));
+        memcpy(panel_rom + 0x0400u, pcode, sizeof(pcode));
+    }
+
+    ft891_board_init(b);
+    ft891_board_load_main_flash(b, main_rom, sizeof(main_rom));
+    ft891_board_load_panel_flash(b, panel_rom, sizeof(panel_rom));
+    ft891_board_reset(b);
+
+    /* Reset default matches FT-891 operating clock SCKCR = 0x0010 (I=x4, P=x2, B=x4). */
+    CHECK(h8sx_read16(&b->main_mcu.cpu, 0xfffdc4u) == 0x0010u);
+    CHECK(h8sx_read16(&b->panel_mcu.cpu, 0xfffdc4u) == 0x0010u);
+    CHECK(ft891_mcu_eff_ick(&b->main_mcu) == 0u);
+    CHECK(ft891_mcu_eff_pck(&b->main_mcu) == 1u);
+    CHECK(ft891_mcu_eff_bck(&b->main_mcu) == 0u);
+
+    /* Reserved bits mask on write and invalid codes (>4) clamp to 4 (x1/4). */
+    h8sx_write16(&b->main_mcu.cpu, 0xfffdc4u, 0xff99u);
+    CHECK(h8sx_read16(&b->main_mcu.cpu, 0xfffdc4u) == 0x0711u);
+    CHECK(ft891_mcu_eff_ick(&b->main_mcu) == 4u);
+    CHECK(ft891_mcu_eff_pck(&b->main_mcu) == 4u);
+    CHECK(ft891_mcu_eff_bck(&b->main_mcu) == 4u);
+
+    /* Restore stock 0x0010 and warm up 1 ms so MAIN enters its busy-spin loop. */
+    h8sx_write16(&b->main_mcu.cpu, 0xfffdc4u, 0x0010u);
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+
+    /* 1) Stock SCKCR = 0x0010 over 20 ms */
+    b->main_mcu.ram[0xff2100u - FT891_RAM_BASE] = 0u;
+    m_insns_stock = b->main_mcu.cpu.insns;
+    p_insns_stock = b->panel_mcu.cpu.insns;
+    CHECK(ft891_board_step_ms(b, 20u) == 0);
+    m_insns_stock = b->main_mcu.cpu.insns - m_insns_stock;
+    p_insns_stock = b->panel_mcu.cpu.insns - p_insns_stock;
+    ticks_stock = ft891_board_read_main_ram(b, 0xff2100u);
+    CHECK(ticks_stock == 20u);
+    CHECK(m_insns_stock == 20u * 16u * FT891_SLICE_INSNS);
+    CHECK(p_insns_stock == 20u * 16u * FT891_SLICE_INSNS);
+
+    /* 2) Half-speed CPU SCKCR = 0x0112 (ICK=1 x2, PCK=1 x2, BCK=2 x1):
+     *    MAIN executes half the insns/ms while TPU0 1 ms ticks stay at 20 and
+     *    PANEL (still at 0x0010) stays at full speed. */
+    h8sx_write16(&b->main_mcu.cpu, 0xfffdc4u, 0x0112u);
+    CHECK(ft891_mcu_eff_ick(&b->main_mcu) == 1u);
+    CHECK(ft891_mcu_eff_pck(&b->main_mcu) == 1u);
+    CHECK(ft891_mcu_eff_bck(&b->main_mcu) == 2u);
+    b->main_mcu.ram[0xff2100u - FT891_RAM_BASE] = 0u;
+    m_insns_half = b->main_mcu.cpu.insns;
+    p_insns_half = b->panel_mcu.cpu.insns;
+    CHECK(ft891_board_step_ms(b, 20u) == 0);
+    m_insns_half = b->main_mcu.cpu.insns - m_insns_half;
+    p_insns_half = b->panel_mcu.cpu.insns - p_insns_half;
+    ticks_half = ft891_board_read_main_ram(b, 0xff2100u);
+    CHECK(ticks_half == 20u);
+    CHECK(m_insns_half == 20u * 16u * (FT891_SLICE_INSNS >> 1));
+    CHECK(p_insns_half == p_insns_stock);
+
+    /* 3) Illegal SCKCR = 0x0210 (ICK=2 x1 < PCK=1 x2, BCK=0 x4):
+     *    hardware clamps eff_pck and eff_bck to 2 (x1), quartering CPU insns
+     *    and halving Pphi-clocked TPU0 ticks (10 ticks over 20 ms). */
+    h8sx_write16(&b->main_mcu.cpu, 0xfffdc4u, 0x0210u);
+    CHECK(ft891_mcu_eff_ick(&b->main_mcu) == 2u);
+    CHECK(ft891_mcu_eff_pck(&b->main_mcu) == 2u);
+    CHECK(ft891_mcu_eff_bck(&b->main_mcu) == 2u);
+    b->main_mcu.ram[0xff2100u - FT891_RAM_BASE] = 0u;
+    m_insns_qtr = b->main_mcu.cpu.insns;
+    CHECK(ft891_board_step_ms(b, 20u) == 0);
+    m_insns_qtr = b->main_mcu.cpu.insns - m_insns_qtr;
+    ticks_clamped = ft891_board_read_main_ram(b, 0xff2100u);
+    CHECK(ticks_clamped == 10u);
+    CHECK(m_insns_qtr == 20u * 16u * (FT891_SLICE_INSNS >> 2));
+
+    /* 4) Fast Pphi SCKCR = 0x0000 (ICK=0 x4, PCK=0 x4): TPU0 ticks double (40/20 ms),
+     *    including when configured with slices_per_ms = 1. */
+    h8sx_write16(&b->main_mcu.cpu, 0xfffdc4u, 0x0000u);
+    CHECK(ft891_mcu_eff_pck(&b->main_mcu) == 0u);
+    b->main_mcu.ram[0xff2100u - FT891_RAM_BASE] = 0u;
+    CHECK(ft891_board_step_ms(b, 20u) == 0);
+    ticks_fast = ft891_board_read_main_ram(b, 0xff2100u);
+    CHECK(ticks_fast == 40u);
+
+    b->slices_per_ms = 1u;
+    b->main_insns_per_slice = 16u * FT891_SLICE_INSNS;
+    b->panel_insns_per_slice = 16u * FT891_SLICE_INSNS;
+    b->main_mcu.ram[0xff2100u - FT891_RAM_BASE] = 0u;
+    CHECK(ft891_board_step_ms(b, 20u) == 0);
+    CHECK(ft891_board_read_main_ram(b, 0xff2100u) == 40u);
+    b->slices_per_ms = 16u;
+    b->main_insns_per_slice = FT891_SLICE_INSNS;
+    b->panel_insns_per_slice = FT891_SLICE_INSNS;
+
+    /* 5) WDT Pphi scaling: at 0x0112 (PCK=1 unchanged) WDT 0xa526 still faults at 380 ms;
+     *    at clamped 0x0210 (eff_pck=2, half Pphi) it runs half speed and faults at 759 ms. */
+    ft891_board_reset(b);
+    h8sx_write16(&b->main_mcu.cpu, 0xfffdc4u, 0x0112u);
+    h8sx_write16(&b->main_mcu.cpu, 0xffffa4u, 0xa526u);
+    CHECK(ft891_board_step_ms(b, 379u) == 0);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffffa5u) == 255u);
+    CHECK(ft891_board_step_ms(b, 1u) != 0 && b->main_mcu.cpu.status == H8SX_FAULT_WDT);
+
+    ft891_board_reset(b);
+    h8sx_write16(&b->main_mcu.cpu, 0xfffdc4u, 0x0210u);
+    h8sx_write16(&b->main_mcu.cpu, 0xffffa4u, 0xa526u);
+    CHECK(ft891_board_step_ms(b, 758u) == 0);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffffa5u) == 255u);
+    CHECK(ft891_board_step_ms(b, 1u) != 0 && b->main_mcu.cpu.status == H8SX_FAULT_WDT);
+
+    free(b);
+}
+
+static void test_mstpcr_module_stop_gating(void)
+{
+    struct ft891_board *b = (struct ft891_board *)calloc(1u, sizeof(*b));
+    uint8_t main_rom[0x1000];
+    uint8_t panel_rom[0x1000];
+    uint8_t cat_msg[3] = { 'I', 'D', ';' };
+    uint8_t ticks_before;
+    CHECK(b != NULL);
+    memset(main_rom, 0xff, sizeof(main_rom));
+    memset(panel_rom, 0xff, sizeof(panel_rom));
+
+    put_be32(main_rom, 0u, 0x000400u);
+    put_be32(main_rom, 88u * 4u, 0x000500u);
+    put_be32(panel_rom, 0u, 0x000400u);
+    {
+        static const uint8_t mcode[] = {
+            0x7a, 0x07, 0x00, 0xff, 0xbf, 0x00,             /* mov.l #0xffbf00, er7 */
+            0x01, 0x7d, 0x48, 0x20, 0x00, 0xff, 0xff, 0x32, /* io_intcr = 0x20 */
+            0x01, 0x7d, 0x48, 0x50, 0x00, 0xff, 0xfd, 0x4b, /* io_iprf = 0x50 */
+            0x01, 0x7d, 0x48, 0x01, 0x00, 0xff, 0xff, 0xc4, /* io_tier_0 = 1 */
+            0x01, 0x7d, 0x48, 0x09, 0x00, 0xff, 0xff, 0xbc, /* io_tstr = 0x09 (TPU0 + TPU3) */
+            0x01, 0x41, 0x07, 0x00,                         /* ldc #0, exr */
+            0x01, 0x80,                                     /* sleep */
+            0x40, 0xfc                                      /* bra sleep */
+        };
+        static const uint8_t misr[] = {
+            0x01, 0x00, 0x6d, 0xf0,
+            0x6a, 0x28, 0x00, 0xff, 0x21, 0x00,
+            0x0a, 0x08,
+            0x6a, 0xa8, 0x00, 0xff, 0x21, 0x00,
+            0x01, 0x00, 0x6d, 0x70,
+            0x56, 0x70
+        };
+        static const uint8_t pcode[] = { 0x01, 0x80, 0x40, 0xfc };
+        memcpy(main_rom + 0x0400u, mcode, sizeof(mcode));
+        memcpy(main_rom + 0x0500u, misr, sizeof(misr));
+        memcpy(panel_rom + 0x0400u, pcode, sizeof(pcode));
+    }
+
+    ft891_board_init(b);
+    ft891_board_load_main_flash(b, main_rom, sizeof(main_rom));
+    ft891_board_load_panel_flash(b, panel_rom, sizeof(panel_rom));
+    ft891_board_reset(b);
+    CHECK(ft891_board_step_ms(b, 5u) == 0);
+    CHECK(ft891_board_read_main_ram(b, 0xff2100u) >= 4u);
+
+    /* 1) SCI6 (MSTPC14 = 0xfffdcc bit 6): stopped blocks reads/writes & FC-50 traffic. */
+    ft891_board_set_fc50(b, 1, 0u);
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdccu, 0x40u); /* MSTPC14 = 1 */
+    h8sx_write8(&b->main_mcu.cpu, 0xfff612u, 0x30u); /* SCR_6 ignored */
+    h8sx_write8(&b->main_mcu.cpu, 0xfff613u, 0xf1u); /* TDR_6 ignored */
+    h8sx_write8(&b->main_mcu.cpu, 0xfff614u, 0x00u); /* SSR_6 ignored */
+    h8sx_write8(&b->main_mcu.cpu, 0xfff618u, 0x55u); /* SEMR_6 ignored */
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfff612u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfff614u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfff618u) == 0u);
+    CHECK(b->main_sci6.scr == 0u);
+    CHECK(ft891_board_step_ms(b, 3u) == 0);
+    CHECK(b->fc50.announced == 0u);
+    CHECK(b->fc50.cmd_count == 0u);
+
+    /* Un-stop SCI6 -> config succeeds, FC-50 announces 0xa1 and accepts 0xf1 bypass. */
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdccu, 0x00u);
+    h8sx_write8(&b->main_mcu.cpu, 0xfff612u, 0x30u); /* SCR_6 TE|RE */
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfff612u) == 0x30u);
+    CHECK(ft891_board_step_ms(b, 2u) == 0);
+    CHECK(b->fc50.announced == 1u);
+    CHECK((h8sx_read8(&b->main_mcu.cpu, 0xfff614u) & 0x40u) != 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfff615u) == 0xa1u);
+    h8sx_write8(&b->main_mcu.cpu, 0xfff614u, 0x80u); /* clear RDRF */
+    test_sci6_send_frame(b, 0xf1u, 0x00u, 0x00u);
+    CHECK(ft891_board_step_ms(b, 2u) == 0);
+    CHECK(b->fc50.cmd_count == 1u && b->fc50.bypassed == 1u);
+
+    /* 2) SCI4 (MSTPB12 = 0xfffdca bit 4), SCI2 (MSTPB10 = bit 2), SCI5 (MSTPC15 = 0xfffdcc bit 7). */
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdcau, 0x14u); /* stop SCI4 + SCI2 */
+    h8sx_write8(&b->main_mcu.cpu, 0xfffe92u, 0x30u); /* SCR_4 ignored */
+    h8sx_write8(&b->main_mcu.cpu, 0xffff62u, 0x30u); /* SCR_2 ignored */
+    h8sx_write8(&b->main_mcu.cpu, 0xfffe84u, 0xaau); /* SEMR_2 ignored */
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfffe92u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff62u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfffe84u) == 0u);
+    CHECK(ft891_board_cat_write(b, cat_msg, sizeof(cat_msg)) == sizeof(cat_msg));
+    CHECK(b->main_sci4.rx_count == 0u); /* dropped while SCI4 stopped */
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdcau, 0x00u);
+    h8sx_write8(&b->main_mcu.cpu, 0xfffe92u, 0x30u);
+    CHECK(ft891_board_cat_write(b, cat_msg, sizeof(cat_msg)) == sizeof(cat_msg));
+    CHECK(b->main_sci4.rx_count == sizeof(cat_msg));
+
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdccu, 0x80u); /* stop SCI5 */
+    h8sx_write8(&b->main_mcu.cpu, 0xfff602u, 0x30u);
+    h8sx_write8(&b->main_mcu.cpu, 0xfff608u, 0x11u);
+    h8sx_write8(&b->main_mcu.cpu, 0xfff60cu, 0x22u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfff602u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfff608u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfff60cu) == 0u);
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdccu, 0x00u);
+
+    /* 3) TPU (MSTPA0 = 0xfffdc9 bit 0): stops 1 ms ticks, sidetone, TPU reads/writes,
+     *    and PANEL TPU1/TPU2 encoder counters (leaving PANEL enc3 at 0xfffb26 unaffected). */
+    h8sx_write8(&b->main_mcu.cpu, 0xfffff4u, 0x01u); /* TIER_3 = 1 */
+    b->main_mcu.ram[0xff2462u - FT891_RAM_BASE] = 0x14u;
+    b->main_mcu.ram[0xff2463u - FT891_RAM_BASE] = 0xc8u; /* 880 Hz */
+    b->main_mcu.ram[0xff2471u - FT891_RAM_BASE] = 0x00u;
+    CHECK(ft891_board_sidetone_hz(b) == 880u);
+
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdc9u, 0x01u); /* MSTPA0 = 1 */
+    CHECK(ft891_board_sidetone_hz(b) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffffbcu) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffffc4u) == 0u);
+    h8sx_write8(&b->main_mcu.cpu, 0xffffc4u, 0x00u); /* ignored while stopped */
+    ticks_before = ft891_board_read_main_ram(b, 0xff2100u);
+    CHECK(ft891_board_step_ms(b, 5u) == 0);
+    CHECK(ft891_board_read_main_ram(b, 0xff2100u) == ticks_before);
+
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdc9u, 0x00u); /* MSTPA0 = 0 -> resumes */
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffffc4u) == 0x01u);
+    CHECK(ft891_board_sidetone_hz(b) == 880u);
+    CHECK(ft891_board_step_ms(b, 5u) == 0);
+    CHECK(ft891_board_read_main_ram(b, 0xff2100u) == (uint8_t)(ticks_before + 5u));
+
+    ft891_board_turn_main_dial(b, 12);
+    ft891_board_turn_multi(b, 3);
+    ft891_board_turn_enc3(b, 5);
+    h8sx_write8(&b->panel_mcu.cpu, 0xfffdc9u, 0x01u); /* PANEL MSTPA0 = 1 */
+    CHECK(h8sx_read16(&b->panel_mcu.cpu, 0xffffd6u) == 0u);
+    CHECK(h8sx_read16(&b->panel_mcu.cpu, 0xffffe6u) == 0u);
+    h8sx_write16(&b->panel_mcu.cpu, 0xffffd6u, 0x1234u); /* ignored */
+    ft891_board_turn_main_dial(b, 5);                  /* ignored while TPU stopped */
+    ft891_board_turn_multi(b, 1);                      /* ignored while TPU stopped */
+    ft891_board_turn_enc3(b, 2);                       /* enc3 is not gated by MSTPA0 */
+    CHECK(b->enc1_count == 12u);
+    CHECK(b->enc2_count == (uint16_t)(0u - 12u));
+    CHECK(h8sx_read16(&b->panel_mcu.cpu, 0xfffb26u) == 7u); /* enc3 unaffected */
+    h8sx_write8(&b->panel_mcu.cpu, 0xfffdc9u, 0x00u);
+    CHECK(h8sx_read16(&b->panel_mcu.cpu, 0xffffd6u) == 12u);
+    CHECK(h8sx_read16(&b->panel_mcu.cpu, 0xffffe6u) == (uint16_t)(0u - 12u));
+
+    /* 4) ADC (MSTPA3 = 0xfffdc9 bit 3) & DAC (MSTPA5 = 0xfffdc9 bit 5). */
+    b->adc_vdd = 0x8au;
+    h8sx_write8(&b->main_mcu.cpu, 0xffffa0u, 0x24u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff98u) == 0x8au);
+    h8sx_write8(&b->main_mcu.cpu, 0xffff68u, 0x55u); /* DADR0 */
+    h8sx_write8(&b->main_mcu.cpu, 0xffff69u, 0x7fu); /* DADR1 */
+    h8sx_write8(&b->main_mcu.cpu, 0xffff6au, 0xc0u); /* DACR01 */
+
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdc9u, 0x28u); /* MSTPA5 | MSTPA3 */
+    b->adc_vdd = 0x42u;
+    h8sx_write8(&b->main_mcu.cpu, 0xffffa0u, 0x24u); /* ignored */
+    h8sx_write8(&b->main_mcu.cpu, 0xffff68u, 0x11u); /* ignored */
+    h8sx_write8(&b->main_mcu.cpu, 0xffff69u, 0x22u); /* ignored */
+    h8sx_write8(&b->main_mcu.cpu, 0xffff6au, 0x00u); /* ignored */
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff98u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffffa0u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff68u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff69u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff6au) == 0u);
+
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdc9u, 0x00u); /* un-stop ADC & DAC */
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff98u) == 0x8au); /* old conversion untouched */
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff68u) == 0x55u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff69u) == 0x7fu);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff6au) == 0xc0u);
+    h8sx_write8(&b->main_mcu.cpu, 0xffffa0u, 0x24u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff98u) == 0x42u); /* new conversion works */
+
+    /* 5) TMR0..7 (MSTPA8, MSTPA9, MSTPC13, MSTPC12) in both io[] and io_ext[],
+     *    leaving adjacent CRC (0xffea4c) and MAIN TPU0 ticks unaffected. */
+    h8sx_write8(&b->main_mcu.cpu, 0xffffb4u, 0x11u); /* TCORA_0 */
+    h8sx_write8(&b->main_mcu.cpu, 0xfffec4u, 0x22u); /* TCORA_2 */
+    h8sx_write8(&b->main_mcu.cpu, 0xffea44u, 0x33u); /* TCORA_4 (io_ext) */
+    h8sx_write8(&b->main_mcu.cpu, 0xffea4cu, 0x77u); /* CRCCR (adjacent to TMR4/5) */
+    h8sx_write8(&b->main_mcu.cpu, 0xffea54u, 0x44u); /* TCORA_6 (io_ext) */
+
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdc8u, 0x03u); /* MSTPA9 | MSTPA8 (TMR0..3) */
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdccu, 0x30u); /* MSTPC13 | MSTPC12 (TMR4..7) */
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffffb4u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfffec4u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffea44u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffea54u) == 0u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffea4cu) == 0x77u); /* CRC ungated */
+    h8sx_write8(&b->main_mcu.cpu, 0xffffb4u, 0xaau);
+    h8sx_write8(&b->main_mcu.cpu, 0xfffec4u, 0xbbu);
+    h8sx_write8(&b->main_mcu.cpu, 0xffea44u, 0xccu);
+    h8sx_write8(&b->main_mcu.cpu, 0xffea54u, 0xddu);
+    ticks_before = ft891_board_read_main_ram(b, 0xff2100u);
+    CHECK(ft891_board_step_ms(b, 4u) == 0);
+    CHECK(ft891_board_read_main_ram(b, 0xff2100u) == (uint8_t)(ticks_before + 4u));
+
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdc8u, 0x00u);
+    h8sx_write8(&b->main_mcu.cpu, 0xfffdccu, 0x00u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffffb4u) == 0x11u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xfffec4u) == 0x22u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffea44u) == 0x33u);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffea54u) == 0x44u);
+
+    free(b);
+}
+
 int main(void)
 {
     test_fram_spi();
@@ -1739,6 +2092,8 @@ int main(void)
     test_virtual_atas_and_fc50_load();
     test_fast_bus_equivalence();
     test_fram_observer_and_ambiguous_transactions();
-    puts("FT-891 virtual board: FRAM, DSP mock, peripherals, ATAS/FC-50, and dual-MCU integration tests passed");
+    test_sckcr_clock_scaling();
+    test_mstpcr_module_stop_gating();
+    puts("FT-891 virtual board: FRAM, DSP mock, peripherals, ATAS/FC-50, SCKCR/MSTPCR, and dual-MCU integration tests passed");
     return 0;
 }

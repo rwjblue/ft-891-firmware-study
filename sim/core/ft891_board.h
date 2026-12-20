@@ -172,6 +172,7 @@ struct ft891_mcu {
     uint8_t io_ext[FT891_IO_EXT_SIZE];
     uint8_t io[FT891_IO_SIZE];
     uint8_t is_panel;
+    uint8_t tpu_phase;       /* Fractional 1 ms TPU tick accumulator (8 units/tick) */
 };
 
 struct ft891_board {
@@ -299,6 +300,12 @@ uint16_t ft891_board_sidetone_hz(const struct ft891_board *b);
 /* Direct memory inspection helpers for tests / scripting */
 uint8_t ft891_board_read_main_ram(const struct ft891_board *b, uint32_t addr);
 uint8_t ft891_board_read_panel_ram(const struct ft891_board *b, uint32_t addr);
+
+/* Effective H8SX/1658R clock divider codes decoded from SCKCR (0xfffdc4..0xfffdc5):
+ * 0=x4, 1=x2, 2=x1, 3=x1/2, 4=x1/4, clamped to honor Iphi >= Pphi and Iphi >= Bphi. */
+uint8_t ft891_mcu_eff_ick(const struct ft891_mcu *m);
+uint8_t ft891_mcu_eff_pck(const struct ft891_mcu *m);
+uint8_t ft891_mcu_eff_bck(const struct ft891_mcu *m);
 
 #ifdef __cplusplus
 }
