@@ -34,6 +34,10 @@ import {
   buildManualBook,
   parseManualPageQuery,
 } from "./manual_chapters.js";
+import {
+  listSavedBrowserPresets,
+  parseCockpitPreset,
+} from "./manual_cockpit.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -109,6 +113,8 @@ function initManualPage() {
     menuFilter: "all", // "all" | "modified" | sectionId ("01".."18")
     menuQuery: "",
     savedPrintMenuState: null,
+    cockpit: null,
+    savedPresets: [],
     book: null,
   };
 
@@ -238,7 +244,11 @@ function initManualPage() {
       if (build.boards.length) metaParts.push(`Boards: ${build.boards.join(" + ")}`);
       if (build.isPartial) metaParts.push("Partial reference (custom/unknown)");
     }
+    if (state.cockpit) {
+      metaParts.push(`Preset: ${state.cockpit.name}`);
+    }
     $("manual-build-meta").textContent = metaParts.join(" · ");
+    $("btn-manual-clear-preset").hidden = !state.cockpit;
 
     const select = $("manual-build-select");
     const customOpt = select.querySelector('option[value="custom"]');
@@ -403,10 +413,259 @@ function initManualPage() {
     }
   }
 
+  function renderCockpitSection() {
+    const host = $("manual-cockpit");
+    host.replaceChildren();
+    const cockpit = state.cockpit;
+    if (!cockpit) {
+      host.hidden = true;
+      return;
+    }
+    host.hidden = false;
+
+    const head = el("div", "manual-cockpit-head");
+    const titles = el("div");
+    titles.append(
+      el("span", "manual-chapter-kicker mono", `MY COCKPIT · PRESET V${cockpit.protocolVersion}`),
+      el("h2", "manual-cockpit-title", cockpit.name),
+      el(
+        "p",
+        "small muted",
+        `${cockpit.buttonCount} custom button ${cockpit.buttonCount === 1 ? "binding" : "bindings"} · ${cockpit.menuCount} saved ${cockpit.menuCount === 1 ? "menu setting" : "menu settings"}. Highlighted throughout Chapter 2 and Chapter 9 below.`
+      )
+    );
+    const actions = el("div", "manual-cockpit-actions");
+    const editLink = el("a", "btn btn-ghost btn-sm", "Edit in Presets →");
+    editLink.href = "./presets.html";
+    const cardBtn = el("button", "btn btn-secondary btn-sm", "Print 1-Page Card");
+    cardBtn.type = "button";
+    cardBtn.addEventListener("click", printCockpitCard);
+    const clearBtn = el("button", "btn btn-ghost btn-sm", "Clear");
+    clearBtn.type = "button";
+    clearBtn.addEventListener("click", () => {
+      state.cockpit = null;
+      renderAll();
+    });
+    actions.append(editLink, cardBtn, clearBtn);
+    head.append(titles, actions);
+    host.appendChild(head);
+
+    const bankGrid = el("div", "manual-cockpit-grid");
+    const addBankCard = (title, rows) => {
+      if (!rows?.length) return;
+      const card = el("div", "manual-info-card");
+      card.appendChild(el("h3", "manual-cockpit-bank-title", title));
+      const dl = el("dl", "manual-cockpit-kv");
+      for (const r of rows) {
+        const line = el("div", "manual-cockpit-kv-row");
+        line.append(
+          el("dt", "mono", r.keyLabel),
+          el("dd", "small", `${r.action.short} — ${r.action.label}`)
+        );
+        dl.appendChild(line);
+      }
+      card.appendChild(dl);
+      bankGrid.appendChild(card);
+    };
+
+    for (const mg of cockpit.modeGroups) {
+      addBankCard(mg.title, mg.keys.map((k) => ({ keyLabel: `[${k.key}]`, action: k.action })));
+    }
+    if (cockpit.page1) {
+      addBankCard("Page 1 Soft Keys", cockpit.page1.map((k) => ({ keyLabel: `[${k.key}]`, action: k.action })));
+    }
+    if (cockpit.page2) {
+      addBankCard("Universal Page 2 ([F]+[CLAR])", cockpit.page2.map((k) => ({ keyLabel: `[${k.key}]`, action: k.action })));
+    }
+    if (cockpit.plain) {
+      addBankCard("Global Soft Keys", cockpit.plain.map((k) => ({ keyLabel: `[${k.key}]`, action: k.action })));
+    }
+    if (cockpit.favorites) {
+      addBankCard("Menu Favorites ([F] + Key)", cockpit.favorites.map((k) => ({ keyLabel: `[F]+[${k.key}]`, action: k.action })));
+    }
+    if (cockpit.multi) {
+      addBankCard(
+        "MULTI Knob Assignments",
+        cockpit.multi.map((k) => ({
+          keyLabel: k.key === "SHIFT" ? "[F] + MULTI" : "MULTI",
+          action: k.action,
+        }))
+      );
+    }
+    if (bankGrid.childElementCount > 0) {
+      host.appendChild(bankGrid);
+    }
+
+    if (cockpit.menus.length > 0) {
+      host.appendChild(el("h3", "manual-subhead", "Preset Menu Settings"));
+      const wrap = el("div", "manual-table-wrap");
+      const table = el("table", "manual-table");
+      const thead = el("thead");
+      const hr = el("tr");
+      hr.append(el("th", "", "Menu"), el("th", "", "Setting"), el("th", "", "Your Value"));
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      const tbody = el("tbody");
+      for (const m of cockpit.menus) {
+        const tr = el("tr");
+        tr.append(
+          el("td", "mono manual-menu-id", m.id),
+          el("td", "manual-menu-name", m.label),
+          el("td", "mono manual-col-key", m.displayValue)
+        );
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      host.appendChild(wrap);
+    }
+  }
+
+  function renderCockpitPrintCard(book) {
+    const host = $("manual-cockpit-card");
+    host.replaceChildren();
+    const { build, grammar } = book;
+    const codeDisplay = build.isStock ? "V01-10 (Stock)" : expectedBuildCode(build) || "Custom";
+    const cockpit = state.cockpit;
+
+    const header = el("div", "cockpit-card-head");
+    header.append(
+      el("div", "cockpit-card-brand mono", "FT-891 GO-BAG COCKPIT CARD · ft891.n1rwj.com/manual.html"),
+      el("h1", "cockpit-card-title", cockpit ? `${cockpit.name} — ${build.label}` : build.label),
+      el("div", "cockpit-card-meta mono", `Menu 18-01: ${codeDisplay} · Hold [F] (${build.ordered.includes("key-bus") ? "~2 s" : "~1 s"}) for Menu · Date: ${build.buildDate || todayIsoLocal()}`)
+    );
+    host.appendChild(header);
+
+    const topGrid = el("div", "cockpit-card-top");
+    const fpBox = el("div", "cockpit-card-fp");
+    fpBox.appendChild(
+      renderFrontPanelSvg(document, buildMasterPanelSpec(build.ordered), {
+        ariaLabel: "FT-891 Cockpit Card front-panel control map",
+      })
+    );
+    topGrid.appendChild(fpBox);
+
+    const chordBox = el("div", "cockpit-card-chords");
+    chordBox.appendChild(el("h2", "", grammar.shiftChords.length ? "Active Shift & Modifier Chords" : "Core [F] Controls"));
+    const ul = el("ul");
+    if (grammar.shiftChords.length) {
+      for (const c of grammar.shiftChords) {
+        const li = el("li");
+        li.append(el("strong", "mono", c.chord), document.createTextNode(` — ${c.action}`));
+        ul.appendChild(li);
+      }
+    } else {
+      for (const r of grammar.fTiming) {
+        const li = el("li");
+        li.append(el("strong", "mono", r.gesture), document.createTextNode(` — ${r.result}`));
+        ul.appendChild(li);
+      }
+    }
+    chordBox.appendChild(ul);
+    topGrid.appendChild(chordBox);
+    host.appendChild(topGrid);
+
+    if (cockpit) {
+      const cols = el("div", "cockpit-card-banks");
+      const pushBank = (title, items) => {
+        if (!items?.length) return;
+        const box = el("div", "cockpit-card-bank");
+        box.appendChild(el("h3", "", title));
+        const list = el("ul");
+        for (const it of items) {
+          const li = el("li");
+          li.append(el("strong", "mono", it.k), document.createTextNode(` ${it.v}`));
+          list.appendChild(li);
+        }
+        box.appendChild(list);
+        cols.appendChild(box);
+      };
+      for (const mg of cockpit.modeGroups) {
+        pushBank(mg.title, mg.keys.map((k) => ({ k: `[${k.key}]`, v: `${k.action.short} (${k.action.label})` })));
+      }
+      if (cockpit.page1) pushBank("Page 1", cockpit.page1.map((k) => ({ k: `[${k.key}]`, v: k.action.full })));
+      if (cockpit.page2) pushBank("Page 2 ([F]+[CLAR])", cockpit.page2.map((k) => ({ k: `[${k.key}]`, v: k.action.full })));
+      if (cockpit.plain) pushBank("Global Soft Keys", cockpit.plain.map((k) => ({ k: `[${k.key}]`, v: k.action.full })));
+      if (cockpit.favorites) pushBank("Menu Favorites", cockpit.favorites.map((k) => ({ k: `[F]+[${k.key}]`, v: k.action.full })));
+      if (cockpit.multi) {
+        pushBank("MULTI", cockpit.multi.map((k) => ({ k: k.key === "SHIFT" ? "[F]+MLT" : "MLT", v: k.action.full })));
+      }
+      if (cockpit.menus.length) {
+        pushBank("Key Menu Values", cockpit.menus.slice(0, 12).map((m) => ({ k: m.id, v: `${m.label}: ${m.displayValue}` })));
+      }
+      host.appendChild(cols);
+    } else {
+      const defBox = el("div", "cockpit-card-banks");
+      for (const [title, text] of [
+        ["Soft Keys ([A]/[B]/[C])", grammar.softKeySummary],
+        ["Tuning (MULTI + MAIN)", grammar.tuningSummary],
+        ["Clarifier ([CLAR])", grammar.clarSummary],
+      ]) {
+        const box = el("div", "cockpit-card-bank");
+        box.append(el("h3", "", title), el("p", "", text));
+        defBox.appendChild(box);
+      }
+      host.appendChild(defBox);
+    }
+
+    host.appendChild(
+      el(
+        "div",
+        "cockpit-card-foot mono",
+        "PGM Switch: RIGHT for normal RX/CAT · Check Menu 18-01 MAIN or CAT VS; · Keep verified FRAM backup & stock ZIP"
+      )
+    );
+  }
+
+  function printCockpitCard() {
+    root.classList.add("is-cockpit-print");
+    const cleanup = () => {
+      root.classList.remove("is-cockpit-print");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
+    window.setTimeout(cleanup, 1500);
+  }
+
+  function refreshSavedPresetsUi() {
+    let storage = null;
+    try {
+      storage = window.localStorage;
+    } catch {
+      storage = null;
+    }
+    state.savedPresets = listSavedBrowserPresets(storage);
+    const sel = $("manual-saved-presets");
+    sel.replaceChildren();
+    if (!state.savedPresets.length) {
+      sel.appendChild(Object.assign(el("option", "", "No saved presets in this browser"), { value: "" }));
+      $("btn-manual-load-saved").disabled = true;
+      return;
+    }
+    for (const item of state.savedPresets) {
+      const suffix = item.protocolVersion === 2 ? " · v2" : " · v1";
+      sel.appendChild(Object.assign(el("option", "", item.name + suffix), { value: item.key }));
+    }
+    $("btn-manual-load-saved").disabled = false;
+  }
+
   function renderToc(book) {
     const nav = $("manual-toc");
     nav.replaceChildren();
     const list = el("ol", "manual-toc-list");
+    if (state.cockpit) {
+      const cli = el("li", "manual-toc-chapter");
+      const ca = el("a", "manual-toc-chapter-link");
+      ca.href = "#manual-cockpit";
+      ca.append(el("span", "manual-toc-num mono", "★"), el("span", "", `My Cockpit: ${state.cockpit.name}`));
+      ca.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        jumpToElement($("manual-cockpit"));
+      });
+      cli.appendChild(ca);
+      list.appendChild(cli);
+    }
     for (const ch of book.chapters) {
       const li = el("li", "manual-toc-chapter");
       const chLink = el("a", "manual-toc-chapter-link");
@@ -708,6 +967,13 @@ function initManualPage() {
           stockNote.append(el("strong", "", "Stock behavior: "), document.createTextNode(ctrl.stockSummary));
           detail.appendChild(stockNote);
         }
+        const presetLines = state.cockpit?.controlOverrides?.[ctrl.id];
+        if (presetLines?.length) {
+          const pBox = el("div", "manual-preset-callout small");
+          pBox.appendChild(el("strong", "", `Your preset (${state.cockpit.name}): `));
+          pBox.appendChild(document.createTextNode(presetLines.join(" · ")));
+          detail.appendChild(pBox);
+        }
         for (const tip of ctrl.tips) {
           const tipP = el("p", "manual-tip small muted");
           tipP.append(el("strong", "", "Tip: "), document.createTextNode(tip));
@@ -982,6 +1248,12 @@ function initManualPage() {
             noteDiv.append(el("strong", "", `${mn.modName}: `), document.createTextNode(mn.text));
             descTd.appendChild(noteDiv);
           }
+          const presetVal = state.cockpit?.menuValueById?.get(item.id);
+          if (presetVal !== undefined) {
+            const pDiv = el("div", "manual-menu-preset-note");
+            pDiv.append(el("strong", "", `Your preset (${state.cockpit.name}): `), el("code", "", presetVal));
+            descTd.appendChild(pDiv);
+          }
           tr.appendChild(descTd);
           tbody.appendChild(tr);
         }
@@ -1215,7 +1487,9 @@ function initManualPage() {
 
     renderBuildBar(book);
     renderPrintCover(book, sheet);
+    renderCockpitPrintCard(book);
     renderNotices(book, sheet);
+    renderCockpitSection();
     renderToc(book);
 
     const host = $("manual-content");
@@ -1310,10 +1584,54 @@ function initManualPage() {
   window.addEventListener("afterprint", restoreMenusAfterPrint);
 
   $("btn-manual-print").addEventListener("click", () => {
+    root.classList.remove("is-cockpit-print");
     prepareFullMenusForPrint();
     window.print();
     window.setTimeout(restoreMenusAfterPrint, 1500);
   });
+
+  $("btn-manual-cockpit-print").addEventListener("click", printCockpitCard);
+
+  $("btn-manual-load-saved").addEventListener("click", () => {
+    const key = $("manual-saved-presets").value;
+    const errEl = $("manual-preset-error");
+    errEl.hidden = true;
+    errEl.textContent = "";
+    const match = state.savedPresets.find((item) => item.key === key);
+    if (!match) return;
+    state.cockpit = match.cockpit;
+    $("manual-preset-details").open = false;
+    renderAll();
+    jumpToElement($("manual-cockpit"));
+  });
+
+  $("manual-preset-file").addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0];
+    const errEl = $("manual-preset-error");
+    errEl.hidden = true;
+    errEl.textContent = "";
+    if (!file) return;
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      state.cockpit = parseCockpitPreset(bytes);
+      $("manual-preset-details").open = false;
+      renderAll();
+      jumpToElement($("manual-cockpit"));
+    } catch (error) {
+      errEl.textContent = error instanceof Error ? error.message : "Could not load preset JSON.";
+      errEl.hidden = false;
+    } finally {
+      ev.target.value = "";
+    }
+  });
+
+  $("btn-manual-clear-preset").addEventListener("click", () => {
+    state.cockpit = null;
+    $("manual-preset-details").open = false;
+    renderAll();
+  });
+
+  refreshSavedPresetsUi();
 
   $("btn-manual-cheat-pdf").addEventListener("click", () => {
     if (!state.book || state.book.build.retiredMods.length > 0) return;

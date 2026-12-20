@@ -60,6 +60,25 @@ const page = {
             </form>
           </details>
 
+          <details id="manual-preset-details" class="manual-code-popover">
+            <summary class="btn btn-ghost btn-sm">My Cockpit / Preset…</summary>
+            <div class="manual-code-form manual-preset-popover">
+              <label for="manual-saved-presets" class="small">Saved in this browser (<a href="./presets.html">Presets</a>)</label>
+              <div class="manual-code-row">
+                <select id="manual-saved-presets" class="flash-select">
+                  <option value="">No saved presets found</option>
+                </select>
+                <button type="button" id="btn-manual-load-saved" class="btn btn-secondary btn-sm" disabled>Load</button>
+              </div>
+              <label for="manual-preset-file" class="small">Or import a Preset JSON (v1 / v2)</label>
+              <input id="manual-preset-file" type="file" accept=".json,application/json" class="small" />
+              <div class="manual-code-row">
+                <button type="button" id="btn-manual-clear-preset" class="btn btn-ghost btn-sm" hidden>Clear active preset</button>
+              </div>
+              <p id="manual-preset-error" class="small manual-error-inline" role="alert" hidden></p>
+            </div>
+          </details>
+
           <label class="manual-diff-toggle" for="manual-diff-toggle">
             <input type="checkbox" id="manual-diff-toggle" />
             <span class="small">Highlight differences from stock</span>
@@ -67,6 +86,7 @@ const page = {
 
           <div class="manual-toolbar-actions">
             <button type="button" id="btn-manual-print" class="btn btn-primary btn-sm">Print / Save PDF</button>
+            <button type="button" id="btn-manual-cockpit-print" class="btn btn-secondary btn-sm">1-Page Cockpit Card</button>
             <button type="button" id="btn-manual-cheat-pdf" class="btn btn-secondary btn-sm">Field Cheat Sheet PDF</button>
             <a id="link-manual-quick-ref" href="./mods.html?view=manual" class="btn btn-ghost btn-sm">Per-Mod Reference</a>
           </div>
@@ -105,7 +125,9 @@ const page = {
       <div id="manual-article" class="manual-article">
         <div id="manual-query-error" class="flash-alert flash-alert-danger" role="alert" hidden></div>
         <section id="manual-print-cover" class="manual-print-cover" aria-label="Printed manual cover page"></section>
+        <section id="manual-cockpit-card" class="manual-cockpit-print-card" aria-label="One-page printable cockpit card"></section>
         <div id="manual-notices" class="manual-notices"></div>
+        <section id="manual-cockpit" class="manual-cockpit" aria-label="Your personalized button and menu cockpit" hidden></section>
         <noscript>
           <section class="panel">
             <h2>JavaScript required for interactive edition switching</h2>

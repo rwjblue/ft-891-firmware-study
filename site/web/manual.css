@@ -276,6 +276,95 @@
   max-width: 900px;
 }
 
+.manual-preset-popover {
+  width: min(340px, 92vw);
+}
+
+.manual-cockpit {
+  margin-bottom: 32px;
+  padding: 20px;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--accent);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scroll-margin-top: 84px;
+}
+
+.manual-cockpit[hidden] {
+  display: none;
+}
+
+.manual-cockpit-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.manual-cockpit-title {
+  margin: 4px 0 4px;
+  font-size: 1.35rem;
+}
+
+.manual-cockpit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.manual-cockpit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.manual-cockpit-bank-title {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--accent);
+}
+
+.manual-cockpit-kv {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.manual-cockpit-kv-row {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.manual-cockpit-kv-row dt {
+  min-width: 72px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.manual-cockpit-kv-row dd {
+  margin: 0;
+}
+
+.manual-preset-callout,
+.manual-menu-preset-note {
+  margin-top: 6px;
+  padding: 5px 9px;
+  border-left: 3px solid var(--emerald);
+  background: var(--panel-2);
+  border-radius: 0 5px 5px 0;
+}
+
+.manual-cockpit-print-card {
+  display: none;
+}
+
 .manual-print-cover {
   display: none;
 }
@@ -1034,5 +1123,105 @@
   a {
     color: #0f172a;
     text-decoration: none;
+  }
+
+  /* 1-Page Printable Go-Bag Cockpit Card mode */
+  .manual-shell.is-cockpit-print .manual-print-cover,
+  .manual-shell.is-cockpit-print .manual-notices,
+  .manual-shell.is-cockpit-print .manual-cockpit,
+  .manual-shell.is-cockpit-print .manual-content {
+    display: none !important;
+  }
+
+  .manual-shell.is-cockpit-print .manual-cockpit-print-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10pt;
+    font-size: 8.5pt;
+  }
+
+  .cockpit-card-head {
+    border-bottom: 1.5pt solid #0369a1;
+    padding-bottom: 6pt;
+  }
+
+  .cockpit-card-brand {
+    font-size: 7.5pt;
+    color: #0369a1;
+    letter-spacing: 0.08em;
+  }
+
+  .cockpit-card-title {
+    margin: 2pt 0;
+    font-size: 15pt;
+  }
+
+  .cockpit-card-meta {
+    font-size: 8pt;
+    color: #475569;
+  }
+
+  .cockpit-card-top {
+    display: grid;
+    grid-template-columns: 1.1fr 0.9fr;
+    gap: 12pt;
+    align-items: start;
+  }
+
+  .cockpit-card-fp .fp-svg {
+    width: 100%;
+    display: block;
+  }
+
+  .cockpit-card-chords h2 {
+    margin: 0 0 4pt;
+    font-size: 9.5pt;
+    color: #0369a1;
+  }
+
+  .cockpit-card-chords ul {
+    margin: 0;
+    padding-left: 14pt;
+    display: flex;
+    flex-direction: column;
+    gap: 3pt;
+  }
+
+  .cockpit-card-banks {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8pt;
+  }
+
+  .cockpit-card-bank {
+    border: 1px solid #cbd5e1;
+    border-radius: 4pt;
+    padding: 6pt 8pt;
+    break-inside: avoid;
+  }
+
+  .cockpit-card-bank h3 {
+    margin: 0 0 4pt;
+    font-size: 8.5pt;
+    color: #0369a1;
+  }
+
+  .cockpit-card-bank ul {
+    margin: 0;
+    padding-left: 12pt;
+    display: flex;
+    flex-direction: column;
+    gap: 2pt;
+  }
+
+  .cockpit-card-bank p {
+    margin: 0;
+  }
+
+  .cockpit-card-foot {
+    border-top: 1px dashed #94a3b8;
+    padding-top: 5pt;
+    font-size: 7.5pt;
+    color: #475569;
   }
 }
