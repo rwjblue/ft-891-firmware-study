@@ -44,6 +44,8 @@ mise run test-multi-knob --main /path/to/AH065_M_V0110.bin
    8. Otherwise → `multi_knob_adjust_dispatch` (`0x00bd20`)
 5. Zeroes `cat_multi_knob_steps` (`0xff2420`) at `0x00b990` and returns.
 
+**`radio_mode_flags` (`0xff2023`) normal-RX guard caveat:** Stock `multi_knob_handler` checks only bits `0`, `3`, and `7` at the top level and inspects bit `2` (Menu edit) only while bit `3` (Menu active) is set. Bit `1` (`0x02`, Menu dirty) is set on any numbered Menu edit and is never cleared by stock MAIN `01-10` until reboot; exiting Menu edit directly via `F` or `BAND` clears bit `3` while leaving bit `2` (`0x04`) set on the operating screen (`0x04` / `0x06`) until Menu is re-opened or the radio is rebooted. Normal-RX safety guards must therefore mask `0x89` (bit 7 Service Alignment Mode, bit 3 Menu active — covering both browse `0x08` and edit `0x0c` — and bit 0 factory reset) rather than `0x8f`, `0x8d`, or `!= 0`.
+
 ## Operating-screen routing & exact idle no-op set (`0x00bd20`–`0x00c14f`)
 
 Inside `multi_knob_adjust_dispatch`, stock firmware resolves an operating-screen `MULTI` rotation in this exact priority order:
