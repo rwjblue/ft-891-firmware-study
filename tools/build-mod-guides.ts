@@ -16,6 +16,7 @@ const VALID_GROUPS = new Set([
   "Display & Metering",
   "Controls & Shortcuts",
   "Tuning & Filters",
+  "Power & Battery",
   "CAT & PC",
   "Filters & Menus",
 ]);

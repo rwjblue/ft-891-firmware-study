@@ -96,7 +96,7 @@ test("the picker resolves all stock IDs, rejects four Favorites and never offers
       eligible++;
     }
   }
-  assert.equal(seen.size, 159 + 43 + 6);
+  assert.equal(seen.size, 159 + 43 + 7);
   assert.equal(eligible, 159 + 39);
   for (const id of ["QTUNE", "SWEEP"]) assert.match(describe({ type: "tool", id }).label, /can transmit/);
   const plot = { ...cw, configuration: { pages: { P1B: { type: "tool", id: "PLOT" } } } };
@@ -105,7 +105,7 @@ test("the picker resolves all stock IDs, rejects four Favorites and never offers
 
 test("the browser ships only the reviewed manifest projection, not the synthetic list", async () => {
   const snapshot = read("data/configuration/mods-actions.json");
-  assert.equal(hash("sha256", snapshot), "d6a2468d53874d2d7f56863b5750504d3026d29d3def07bcaac7b8c8a39214ab");
+  assert.equal(hash("sha256", snapshot), "5d2426ad73f8a3b680448c72db477ce457a5927dc474976bc16007f25e834ce9");
   const { revision, actions } = JSON.parse(snapshot.toString());
   const { registry } = await import(new URL("../site/.check/preset_data.js", import.meta.url).href);
   assert.deepEqual(registry.actions, actions);
@@ -172,6 +172,7 @@ test("panel choices are narrower than the files we preserve", () => {
   assert.match(panelStep(destination("PAGES,P2A"), { type: "page", id: "MODS" }, true), /tap CLAR to target the grid.*hold A alone/);
   assert.match(panelStep(destination("MODEKEYS,CWB"), { type: "tool", id: "QTUNE" }, true), /CW.*highlight QTUNE.*hold B alone/);
   assert.match(panelStep(destination("MODEKEYS,SSBB"), { type: "tool", id: "PWR" }, true), /SSB.*highlight PWR.*hold B alone/);
+  assert.match(panelStep(destination("PAGES,P2C"), { type: "tool", id: "ECO" }, true), /P2.*highlight ECO.*hold C alone/);
   assert.match(panelStep(destination("FAV,B"), { type: "tool", id: "PWR" }), /highlight PWR.*hold F and tap B/);
   assert.match(panelStep(destination("MULTI,SHIFT"), { type: "tool", id: "PWR" }), /highlight PWR.*hold F and promptly push MULTI/);
 });

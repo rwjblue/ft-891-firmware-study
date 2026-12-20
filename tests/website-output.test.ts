@@ -20,8 +20,8 @@ const sha256 = (path: string) => hash("sha256", readFileSync(join(source, path))
 const commit = (cwd: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
 
 const patches = [
-  "atas-tune", "badge-bus", "band-badge", "band-filters", "build-version", "cat-atas-tune", "clar-xit", "data-wide-default", "display-bus", "dual-tx-meter", "dynamic-power", "function-pages",
-  "key-bus", "lifecycle-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scope-auto-level", "scratch-bus", "shift-multi", "smart-quick-dial", "softkey-pages",
+  "atas-tune", "badge-bus", "band-badge", "band-filters", "build-version", "cat-atas-tune", "clar-xit", "data-wide-default", "display-bus", "dual-tx-meter", "dynamic-power", "eco-dim", "function-pages",
+  "idle-sleep", "key-bus", "lifecycle-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scope-auto-level", "scratch-bus", "shift-multi", "smart-quick-dial", "softkey-pages",
   "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "swr-tone", "tx-bus", "us-60m-vfo", "vfo-dial-steps", "voice-memory-repeat",
 ];
 
@@ -269,7 +269,7 @@ function checkIndex(root: string, notes?: string) {
 function testOutput(root: string, notes?: string) {
   test(`${root}: eleven routes and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
-    assert.equal(manifest.size, notes === undefined ? 111 : 115);
+    assert.equal(manifest.size, notes === undefined ? 113 : 117);
     const wasm = readFileSync(join(root, "ft891sim.wasm"));
     assert(wasm.length > 4096);
     assert.deepEqual(wasm.subarray(0, 4), Buffer.from("\0asm"));

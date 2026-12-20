@@ -18,7 +18,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "186b031141207b6768b08b8f4761dbeb433ef883";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/2e0ada650be4fa52b4fca3cdcc715ce21254367c";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/04fbe91e50c80f3a573cd4461d92ffb0508edb74";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -363,7 +363,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "a60cd0818e2806ca28ea91c9cefd11e31270785de3fe39212a830cbb1fb18d4b",
+      sha256: "acbc5e246df38edd679304428207ee13481579595004849a48f66568f1c9ba87",
     },
   },
   {
@@ -861,6 +861,62 @@ export const PATCH_CATALOG = Object.freeze([
       type: "local",
       url: "./patches/band-badge.patch.json",
       sha256: "9b0b9dfb5dba1572a20180e1cb1a3f2fb2df4608a05084b3c7b3f08b6445a58e",
+    },
+  },
+  {
+    id: "idle-sleep",
+    bitIndex: 32,
+    version: "0.1.0",
+    addedDate: "2026-12-20",
+    name: "Runtime CPU Idle Sleep",
+    shortName: "CPU Idle Sleep",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/idle-sleep/README.md`,
+    boards: ["Main", "Panel"],
+    category: "Power & Battery",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional power-saving mod (MAIN + PANEL, mixed-flash safe). Simulator tested only.",
+    requires: [],
+    conflicts: [],
+    footprint: "MAIN + PANEL · 0 B RAM/FRAM · standalone · mixed-flash safe",
+    summary: "Puts MAIN and PANEL MCUs into CPU Sleep mode between idle passes to reduce receive battery draw.",
+    stock: "Both MAIN and PANEL H8SX MCUs busy-spin at ~44.24 MHz even when idle between 1 ms ticks and UART frames.",
+    solution: "Enters CPU Sleep mode (SBYCR.SSBY = 0) at the bottom of idle main-loop passes while keeping all timers, UARTs, PWMs, ADCs, and audio clocks active. Skips sleep during TX, scope sweeps, queued CAT commands, pending ACKs, or pending UART/tick work, and restores PANEL SSBY = 1 on power-loss IRQ0 for clean Software Standby. MAIN and PANEL halves are independent and mixed-flash safe.",
+    gesture: "Always on — no controls or setup required. Simulator tested only; bench current verification pending.",
+    source: {
+      type: "local",
+      url: "./patches/idle-sleep.patch.json",
+      sha256: "bb52c50a0d035d4b3e6f7127da4e7648abf4f1bcd0a9729bef60e9f8caf34da8",
+    },
+  },
+  {
+    id: "eco-dim",
+    bitIndex: 33,
+    version: "0.1.0",
+    addedDate: "2026-12-20",
+    name: "Eco Backlight Dimming",
+    shortName: "Eco Backlight Dim",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/eco-dim/README.md`,
+    boards: ["Main", "Panel"],
+    category: "Power & Battery",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional power-saving mod (MAIN + PANEL, mixed-flash safe; defaults OFF). Simulator tested only.",
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "MAIN + PANEL · 10 B RAM · 4 B FRAM · default OFF · mixed-flash safe",
+    summary: "Two-stage backlight auto-dim and true 0% PWM off (MODS → ECO) with [F]+[FAST] Dark/Wake and manual 00.",
+    stock: "LCD and key backlights stay continuously lit on receive, and Menus 02-02–02-04 cannot be lowered to 00.",
+    solution: "Steps LCD (02-03) and Key (02-02) to min(user, 1) after T idle and true 0% PWM off at 2×T (with PANEL companion; safely renders level 1 on stock PANEL) while keeping LCD glass active and TX/BUSY LED lit at full level during TX. Configure via F → MODS → ECO (OFF, 15s, 30s, 60s, 3m; defaults OFF), toggle Dark/Wake anytime via [F]+[FAST] or assignable TOOL:ECO, and allow manual 00 in Menus 02-02–02-04 and CAT DA/EX (02-01 Contrast stays 1..15). Stage 2 dark swallows the first front-panel action key to prevent blind misfires while passing PTT, CW, PWR/LOCK, and knobs through immediately.",
+    gesture: "Tap [F] → MODS → ECO to pick timeout (OFF, 15s, 30s, 60s, 3m); hold [F] + tap [FAST] (or bind TOOL:ECO) for instant Dark/Wake.",
+    source: {
+      type: "local",
+      url: "./patches/eco-dim.patch.json",
+      sha256: "66efe9131e6179c6f78ad6a025d4f025bc861d67a3c54e365f8375d14781164f",
     },
   },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
@@ -1367,6 +1423,28 @@ export const FEATURE_CATALOG = Object.freeze([
     keywords: ["swr", "sweep", "scan", "graph", "curve", "dip", "bench"],
   },
   {
+    id: "idle-sleep",
+    title: "Runtime CPU Idle Sleep (MAIN + PANEL)",
+    taskGroup: "Power & Battery",
+    tier: "optional",
+    modId: "idle-sleep",
+    gesture: "Always on · 0 B RAM/FRAM · mixed-flash safe",
+    summary: "Optional battery-saver: puts both MAIN and PANEL MCUs into CPU Sleep mode while idle between 1 ms ticks and UART frames without altering clocks, audio, or timing. Simulator tested only.",
+    howTo: "Click “Add to build” below or enable under Customize (Power & Battery). MAIN and PANEL halves are independent and safe to flash separately; bench current measurements are pending.",
+    keywords: ["idle", "sleep", "cpu", "power", "battery", "current", "draw", "lifepo4", "pota", "portable", "standby", "sbycr", "eco"],
+  },
+  {
+    id: "eco-dim",
+    title: "Eco Backlight Dimming & True 0% Off",
+    taskGroup: "Power & Battery",
+    tier: "optional",
+    modId: "eco-dim",
+    gesture: "F → MODS → ECO · [F] + [FAST] Dark/Wake",
+    summary: "Optional battery-saver: two-stage inactivity auto-dim and true 0% PWM backlight off while keeping reflective LCD glass readable, plus manual 00 in Menus 02-02–02-04. Defaults OFF; simulator tested only.",
+    howTo: "Click “Add to build” below or enable under Customize (Power & Battery). Set timeout via F → MODS → ECO (OFF, 15s, 30s, 60s, 3m) or toggle instant Dark/Wake with [F] + [FAST] or a bound TOOL:ECO soft key.",
+    keywords: ["eco", "dim", "backlight", "brightness", "lcd", "dark", "wake", "battery", "power", "02-02", "02-03", "02-04", "pwm", "pota", "portable", "night"],
+  },
+  {
     id: "dsp-panadapter",
     title: "Live ±24 kHz Panadapter over USB (Experimental)",
     taskGroup: "Display & Metering",
@@ -1645,6 +1723,7 @@ export const MOD_CATEGORY_ORDER = Object.freeze([
   "Display & Metering",
   "Front-Panel Controls",
   "Tuning & Filters",
+  "Power & Battery",
   "Panadapter",
 ]);
 

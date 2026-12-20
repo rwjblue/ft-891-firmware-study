@@ -1,0 +1,52 @@
+{
+  "id": "idle-sleep",
+  "name": "FT-891 Runtime CPU Idle Sleep (MAIN + PANEL)",
+  "version": "0.1.0",
+  "note": "Puts both MAIN (01-10) and PANEL (01-01) H8SX/1653R MCUs into CPU Sleep mode (SBYCR.SSBY = 0, SLEEP) at the bottom of each idle main-loop pass instead of busy-spinning at ~44.24 MHz, waking in < 1 us on any timer or UART interrupt. Skips SLEEP during active TX, scope sweeps, queued CAT commands, pending PANEL/MAIN ACKs, pending UART RX bytes, or pending 1 ms ticks, and restores PANEL SBYCR = 0xc8 (SSBY = 1) inside vector_irq0 before Software Standby power-off. Uses 0 B RAM and 0 B FRAM; standalone with independent MAIN and PANEL halves.",
+  "testing": {
+    "status": "cpu",
+    "note": "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests; hardware bench current check pending."
+  },
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x15f2",
+          "hex": "5e050800"
+        },
+        {
+          "offset": "0x50800",
+          "hex": "01006df06a2800ff820547106a2800ff2ec947085e019240580000725e017bba6a2800ff23fc46666a2800ff8a57465e6a2800ff820546566a2800ff2ec9464e6a2800ff202f735846446a2800ffff647368463a6a2800fffe94736846306a2800fff604736846266a2800ff23c46a2000ff23c51c0846166a2800fffdc6e87f6aa800fffdc601006d700180547001006d705470"
+        }
+      ]
+    },
+    "panel": {
+      "base_name": "AH065_P_V0101.bin",
+      "base_size": 393216,
+      "base_sha256": "c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef",
+      "regions": [
+        {
+          "offset": "0x1074",
+          "hex": "5e010a70"
+        },
+        {
+          "offset": "0x7c7a",
+          "hex": "5e010a00"
+        },
+        {
+          "offset": "0x10a00",
+          "hex": "5e00932e01006df001006df101006b2000ff200201006b2100ff20061f90586000446a2800ff2d58e833586000386a2800fffe9473685860002c6a2800ff2d1c6a2000ff2d181c085860001a6a2800fffdc6e87f6aa800fffdc601006d7101006d700180547001006d7101006d7054705e0016bc01006df0f8c86aa800fffdc601006d7054700000"
+        }
+      ]
+    }
+  }
+}

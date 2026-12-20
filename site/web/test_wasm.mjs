@@ -686,6 +686,7 @@ const providerCases = [
   [["menu-favorites", "profiles", "quick-tune", "swr-sweep"],
     ["display-bus", ...gridProviders, "tx-bus", ...sweepProviders]],
   [["dynamic-power"], gridProviders],
+  [["eco-dim"], gridProviders],
   [["voice-memory-repeat"], ["lifecycle-bus", "display-bus", "badge-bus"]],
 ];
 
@@ -731,6 +732,12 @@ async function testCatalogAndBundledPatches() {
   const rAt = togglePatchSelection(new Set(), "atas-tune", true);
   assert.equal(rAt.nextIds.has("key-bus"), true);
   assert.equal(rAt.nextIds.has("atas-tune"), true);
+  const rEco = togglePatchSelection(new Set(), "eco-dim", true);
+  assert.equal(rEco.nextIds.has("key-bus"), true);
+  assert.equal(rEco.nextIds.has("eco-dim"), true);
+  const rSleep = togglePatchSelection(new Set(), "idle-sleep", true);
+  assert.equal(rSleep.nextIds.has("key-bus"), false);
+  assert.equal(rSleep.nextIds.has("idle-sleep"), true);
 
   // Enabling modekeys must swap out softkey-pages
   const r2 = togglePatchSelection(new Set(["key-bus", "softkey-pages"]), "modekeys", true);
@@ -746,7 +753,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 32);
+  assert.equal(localPatches.length, 34);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -1632,6 +1639,9 @@ function testBuildVersionSpecAndDecoder() {
     "clar-xit": 28,
     "scope-auto-level": 29,
     "swr-tone": 30,
+    "band-badge": 31,
+    "idle-sleep": 32,
+    "eco-dim": 33,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -2598,6 +2608,7 @@ async function testFlashUiGateAndHelpers() {
     "dynamic-power": "0.2.2", "smart-quick-dial": "0.1.0", "vfo-dial-steps": "0.1.0",
     "clar-xit": "0.1.0", "us-60m-vfo": "0.1.0", "voice-memory-repeat": "0.1.1",
     "scope-auto-level": "0.1.0", "swr-tone": "0.1.1", "band-badge": "0.1.1",
+    "idle-sleep": "0.1.0", "eco-dim": "0.1.0",
   })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
   assert.equal(patchEvidence("dynamic-power", "0.1").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.10").status, "cpu");
@@ -3778,9 +3789,11 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
     const modIds = canonicalOrderPatchIds(selectedIds, { includeNonSimulatable: true });
     const docs = modIds.map(id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json"))));
     const sweep = tools.includes("swr-sweep");
+    const eco = tools.includes("eco-dim");
+    const patchesPanel = sweep || eco;
     const day = tools.some(id => id.endsWith("-hold")) ? "2026-12-16" : sweep ? "2026-12-15" : date;
     const buildVersion = { ...encode({ date: day, modIds }), templateBytes };
-    const inputs = sweep ? { ...stock, stockPanel: syntheticPanel } : stock;
+    const inputs = patchesPanel ? { ...stock, stockPanel: syntheticPanel } : stock;
     const prepared = await prepareFlashingImages(inputs, docs, { distributionSnapshot, buildVersion, relayBytes });
     const { main, panel, dsp } = prepared.boards;
     const mainProviders = providers.filter(id => id !== "swr-replay");
@@ -3791,6 +3804,11 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
         assert.match(plan.steps.find(s => s.board === "panel").reason, /SWR Sweep/);
       }
       await assert.rejects(prepareFlashingImages({ stockMain: syntheticMain }, docs, { distributionSnapshot, buildVersion, relayBytes }), /PANEL stock/);
+    }
+    if (eco) {
+      const plan = computeFlashingPlan({ selectedIds: modIds, prepared });
+      assert.deepEqual(plan.requiredBoards, ["main", "panel"]);
+      assert.match(plan.steps.find(s => s.board === "panel").reason, /Eco Backlight Dim/);
     }
     const { decoded } = readVs(main.embeddedBuildVersion.vsReply);
     const { patches } = distributionSnapshot.firmware;
@@ -3805,9 +3823,10 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
       }
     }
     assert.deepEqual(readVs(main.embeddedBuildVersion.vsReply).modIds, modIds);
-    assert.deepEqual(panel.appliedPatches, sweep ? ["swr-replay"] : []);
-    assert.equal(panel.modified, sweep);
-    if (!sweep) assert.deepEqual(panel.bytes, stockPanel);
+    const expectedPanelPatches = [...(sweep ? ["swr-replay"] : []), ...(eco ? ["eco-dim"] : [])];
+    assert.deepEqual(panel.appliedPatches, expectedPanelPatches);
+    assert.equal(panel.modified, patchesPanel);
+    if (!patchesPanel) assert.deepEqual(panel.bytes, stockPanel);
     assert.equal(dsp.modified, false);
     assert.deepEqual(dsp.bytes, stockDsp);
   }
@@ -4489,6 +4508,10 @@ function testModsRecommendation() {
   assert.ok(searchFeatures("band scope auto level").some((f) => f.id === "scope-auto-level" && f.tier === "recommended"));
   assert.ok(searchFeatures("swr tone").some((f) => f.id === "swr-tone" && f.tier === "recommended"));
   assert.ok(searchFeatures("swr sweep").some((f) => f.id === "swr-sweep" && f.tier === "optional"));
+  assert.ok(searchFeatures("idle sleep").some((f) => f.id === "idle-sleep" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
+  assert.ok(searchFeatures("eco backlight").some((f) => f.id === "eco-dim" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
+  const powerTask = searchFeatures("", { taskGroup: "Power & Battery" });
+  assert.deepEqual(powerTask.map((f) => f.id), ["idle-sleep", "eco-dim"]);
   const extras = searchFeatures("", { taskGroup: "extras" });
   assert.ok(extras.length >= 4 && extras.every((f) => f.tier === "optional" || f.tier === "lab"));
   for (const feat of FEATURE_CATALOG) {

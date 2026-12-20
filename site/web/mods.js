@@ -1345,6 +1345,12 @@ function initModsPage() {
         "Step bands with [BAND] or [FAST]+[BAND] (or tune across a band edge) to see the active meter band (160, 80M–10M, 6M, MW, GEN) in a free side badge for ~2 seconds.",
       ]);
     }
+    if (sheet.modIds.includes("eco-dim")) {
+      quickSteps.push([
+        "Eco Backlight Dimming (F → MODS → ECO / [F] + [FAST])",
+        "Set an inactivity timeout (OFF, 15s, 30s, 60s, 3m; defaults OFF) via F → MODS → ECO, or hold [F] + tap [FAST] (or a bound ECO soft key) for instant Dark / Wake.",
+      ]);
+    }
     if (quickSteps.length >= 2) {
       const f5m = document.createElement("section");
       f5m.className = "panel manual-first-five";

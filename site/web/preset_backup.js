@@ -10,7 +10,7 @@ const menus = actions.filter(action => action.type === "menu");
 const functions = new Map(actions.filter(action => action.type === "function")
   .map(action => [registry.stock.functions[action.id], action]));
 const mods = new Map([
-  [0xa0, "page:MODS"], [0xa1, "tool:QTUNE"], [0xa2, "tool:SWEEP"], [0xa3, "tool:PROFL"], [0xa4, "tool:PLOT"], [0xa5, "tool:PWR"],
+  [0xa0, "page:MODS"], [0xa1, "tool:QTUNE"], [0xa2, "tool:SWEEP"], [0xa3, "tool:PROFL"], [0xa4, "tool:PLOT"], [0xa5, "tool:PWR"], [0xa6, "tool:ECO"],
 ]);
 const modAction = code => actions.find(item => keyOf(item) === mods.get(code));
 const tagged = code => code >= 0xc0 ? functions.get(code - 0xc0) : code === 0xa5 ? modAction(code) : menus[code];

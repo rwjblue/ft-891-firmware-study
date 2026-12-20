@@ -52,6 +52,7 @@ const dynamic = {
   "tool:PROFL": "Operating profiles",
   "tool:PLOT": "Manual SWR plot",
   "tool:PWR": "Dynamic TX power (active TX band & mode)",
+  "tool:ECO": "Eco backlight dark/wake toggle",
 };
 
 export const keyOf = action => `${action.type}:${action.id}`;
@@ -163,7 +164,7 @@ export function panelStep({ bank, slot, group }, binding, hybrid = false) {
   const { type, id, label } = action;
   if (!offered(bank, action, hybrid)) {
     const title = type === "menu" ? `${id} · ${label}` : label;
-    if ((bank === "pages" || (hybrid && bank === "modes")) && (type === "page" || (type === "tool" && (id === "QTUNE" || id === "SWEEP" || id === "PWR")))) {
+    if ((bank === "pages" || (hybrid && bank === "modes")) && (type === "page" || (type === "tool" && (id === "QTUNE" || id === "SWEEP" || id === "PWR" || id === "ECO")))) {
       const letter = slot.at(-1);
       const select = bank === "pages" ? `Check for ${slot.slice(0, 2)} on receive (F + CLAR to switch).`
         : `Switch to ${group} on Page 1 (F + CLAR if on P2).`;

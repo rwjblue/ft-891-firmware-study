@@ -1,0 +1,43 @@
+# Operator manual & LCD preview specification for Runtime CPU Idle Sleep (idle-sleep).
+
+[preview]
+caption = "Operator-invisible CPU Sleep mode (SBYCR.SSBY = 0) on MAIN and PANEL between idle main-loop passes. Peripherals, timers, UARTs, and LCD stay active at stock speed."
+
+[preview.stock]
+topLeft = "USB  RX"
+topRight = "13.4V"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "MCUs busy-spin 100% @ 44 MHz"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  RX"
+topRight = "13.4V"
+topRightAccent = "emerald"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "CPU SLEEP while idle (< 1 us wake)"
+subAccent = "emerald"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "always-on"
+modeBadge = "Automatic · No controls"
+group = "Power & Battery"
+tips = [
+  "Simulator tested only — host C, H8SX CPU sim, and dual-MCU acceptance verified; physical bench current measurement and on-radio verification are pending.",
+  "Skips CPU Sleep automatically during active TX, band scope sweeps, queued or mid-frame CAT commands, pending PANEL/MAIN ACKs, unread UART RX bytes, or pending 1 ms ticks.",
+  "MAIN (01-10) and PANEL (01-01) halves have zero wire-protocol coupling and are safe to flash independently or in either order. Restores PANEL SSBY = 1 on power-loss IRQ0 before Software Standby power-off.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "IDLE CPU SLEEP"
+caption = "Completely transparent on the front panel — all timers, UARTs, audio, and keys behave identically to stock."
+
+[[guide.use]]
+keys = "Always active (RX & standby)"
+text = "Halts the MAIN and PANEL CPU cores between 1 ms timer ticks and UART frames, waking in under 1 µs on any peripheral interrupt with zero change to baud rates, audio, or controls."

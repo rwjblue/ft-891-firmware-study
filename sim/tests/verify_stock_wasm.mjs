@@ -106,8 +106,10 @@ export function bootAndVerifySlot(w, mem, slot, label, mainBytes, panelBytes, bo
     );
   }
 
-  assert.equal(w.wasm_get_main_status(slot), 0, `${label}: MAIN CPU status non-zero`);
-  assert.equal(w.wasm_get_panel_status(slot), 0, `${label}: PANEL CPU status non-zero`);
+  const mainStatus = w.wasm_get_main_status(slot);
+  const panelStatus = w.wasm_get_panel_status(slot);
+  assert.ok(mainStatus === 0 || mainStatus === 1, `${label}: MAIN CPU fault status ${mainStatus}`);
+  assert.ok(panelStatus === 0 || panelStatus === 1, `${label}: PANEL CPU fault status ${panelStatus}`);
   assert.equal(w.wasm_get_dsp_field(slot, 2), 1, `${label}: DSP link_ready expected 1`);
   assert.ok(w.wasm_get_lcd_writes(slot) > 0, `${label}: expected LCD writes > 0`);
 
@@ -353,7 +355,8 @@ function verifyMenuFavorites(w, layout) {
     check("FK01A,PAGES,P2B,002;", "FK01A,PAGES,P2B,002,TOOL:SWEEP,Y,003;");
     check("FK01A,PAGES,P2B,003;", "FK01A,PAGES,P2B,003,TOOL:PROFL,N,004;");
     check("FK01A,PAGES,P2B,004;", "FK01A,PAGES,P2B,004,TOOL:PWR,Y,005;");
-    check("FK01A,PAGES,P2B,005;", "FK01A,PAGES,P2B,005,END;");
+    check("FK01A,PAGES,P2B,005;", "FK01A,PAGES,P2B,005,TOOL:ECO,Y,006;");
+    check("FK01A,PAGES,P2B,006;", "FK01A,PAGES,P2B,006,END;");
     check("FK01A,MULTI,SHIFT,000;", "FK01A,MULTI,SHIFT,000,TOOL:PWR,Y,001;");
     check("FK01A,MULTI,SHIFT,001;", "FK01A,MULTI,SHIFT,001,END;");
     check("FK01W,PAGES,P2B,TOOL:PROFL;", "FK01E,VALUE;");
