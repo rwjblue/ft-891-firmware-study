@@ -536,18 +536,30 @@
       toggleBtn.click();
       check(toggleBtn.getAttribute("aria-expanded") === "true", "Changelog Show other items expands");
 
-      // Search filters down and auto-opens archive when archived milestones match.
+      // Combined Fixes + keyword matches only cards whose Fixed items match (not hidden non-fix items).
       const search = $("#changelog-search");
-      $('button[data-filter="all"]').click();
-      search.value = "Dec 11";
+      search.value = "swr";
       search.dispatchEvent(new (win().Event)("input", { bubbles: true }));
-      const archive = $("#changelog-archive");
-      check(archive && archive.open && $("#changelog-archive-label").textContent.includes("matching"), "Changelog archive auto-opens with match count");
+      const fixedSwrIds = visibleCards().map(el => el.id);
+      check(fixedSwrIds.includes("dist-11") && !fixedSwrIds.includes("dist-3"), "Changelog Fixes + search excludes non-fix-only matches");
 
-      // Clearing filter restores archive collapsed state and clears URL params.
+      // Search inside a non-all pill auto-opens archive and clearing search collapses it back.
+      search.value = "";
+      $('button[data-filter="firmware"]').click();
+      const archive = $("#changelog-archive");
+      check(archive && !archive.open, "Changelog archive starts collapsed under Firmware pill");
+      search.value = "early";
+      search.dispatchEvent(new (win().Event)("input", { bubbles: true }));
+      check(archive.open && $("#changelog-archive-label").textContent.includes("matching"), "Changelog archive auto-opens with match count");
+
+      // Clearing search while staying on Firmware collapses the auto-opened archive.
       search.value = "";
       search.dispatchEvent(new (win().Event)("input", { bubbles: true }));
-      check(!archive.open && !win().location.search, "Changelog clears search and restores archive");
+      check(!archive.open && win().location.search === "?filter=firmware", "Changelog clearing search restores archive under active pill");
+
+      // Returning to All clears URL params.
+      $('button[data-filter="all"]').click();
+      check(!win().location.search, "Changelog All filter clears URL params");
 
       // Deep-linking to a filtered-out archived card clears filters and opens the archive.
       await open("changelog.html?filter=fixed#2026-12-15-early-firmware-mods");

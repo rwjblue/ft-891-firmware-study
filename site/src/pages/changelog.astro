@@ -75,15 +75,19 @@ const page = {
   imageAlt: "FT-891 Open Firmware — Release History, Firmware Distributions, and Atom Feeds",
 } as const;
 
-function entrySearchText(entry: ChangelogEntry): string {
+function entrySearchText(
+  entry: ChangelogEntry,
+  items: readonly ChangelogItem[] = entry.items,
+  includeSummary = true,
+): string {
   return [
     entry.id,
     entry.date,
     entry.title,
     entry.surface,
-    entry.summary,
+    includeSummary ? entry.summary : "",
     entry.distributionRevision !== undefined ? `distribution ${entry.distributionRevision} dist-${entry.distributionRevision}` : "",
-    ...entry.items.flatMap(item => [
+    ...items.flatMap(item => [
       item.section,
       item.text,
       item.technical ?? "",
@@ -97,8 +101,12 @@ function entrySections(entry: ChangelogEntry): string {
   return [...new Set(entry.items.map(i => i.section.toLowerCase()))].join(",");
 }
 
-function entryMods(entry: ChangelogEntry): string {
-  return [...new Set(entry.items.flatMap(i => i.modIds))].join(",");
+function entryMods(entry: ChangelogEntry, items: readonly ChangelogItem[] = entry.items): string {
+  return [...new Set(items.flatMap(i => i.modIds))].join(",");
+}
+
+function fixedItems(entry: ChangelogEntry): ChangelogItem[] {
+  return entry.items.filter(i => i.section.toLowerCase() === "fixed");
 }
 
 function dedupeFooterLinks(entry: ChangelogEntry): ChangelogLink[] {
@@ -199,6 +207,8 @@ function dedupeFooterLinks(entry: ChangelogEntry): ChangelogLink[] {
             data-sections={entrySections(entry)}
             data-mods={entryMods(entry)}
             data-search={entrySearchText(entry)}
+            data-fixed-mods={entryMods(entry, fixedItems(entry))}
+            data-fixed-search={entrySearchText(entry, fixedItems(entry), false)}
           >
             <header class="changelog-entry-head">
               <div class="changelog-entry-meta">

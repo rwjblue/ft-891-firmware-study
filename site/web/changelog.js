@@ -49,6 +49,13 @@ const searchCorpus = new Map(
   ]),
 );
 
+const fixedSearchCorpus = new Map(
+  entries.map(el => [
+    el,
+    `${el.dataset.fixedSearch || ""} ${expandedModKeywords(el.dataset.fixedMods || "")}`,
+  ]),
+);
+
 function matchesFilter(el, filter) {
   const surface = el.dataset.surface || "";
   const sections = (el.dataset.sections || "").split(",");
@@ -127,7 +134,7 @@ function applyFilters({ syncUrl = true } = {}) {
   for (const el of entries) {
     const inArchive = Boolean(archiveEl && archiveEl.contains(el));
     const okFilter = matchesFilter(el, activeFilter);
-    const corpus = searchCorpus.get(el) || "";
+    const corpus = (onlyFixes ? fixedSearchCorpus.get(el) : searchCorpus.get(el)) || "";
     const okQuery = !terms.length || terms.every(term => corpus.includes(term));
     const visible = okFilter && okQuery;
     el.hidden = !visible;
@@ -148,12 +155,13 @@ function applyFilters({ syncUrl = true } = {}) {
   if (archiveEl) {
     archiveEl.hidden = visibleArchive === 0;
     archiveEl.classList.toggle("hidden", visibleArchive === 0);
-    if (isFiltered && visibleArchive > 0 && (visibleCurrent === 0 || terms.length > 0)) {
+    const shouldAutoOpenArchive = isFiltered && visibleArchive > 0 && (visibleCurrent === 0 || terms.length > 0);
+    if (shouldAutoOpenArchive) {
       if (!archiveEl.open) {
         archiveEl.open = true;
         archiveAutoOpened = true;
       }
-    } else if (!isFiltered && archiveAutoOpened && !archiveUserOpened) {
+    } else if (archiveAutoOpened && !archiveUserOpened) {
       archiveEl.open = false;
       archiveAutoOpened = false;
     }
