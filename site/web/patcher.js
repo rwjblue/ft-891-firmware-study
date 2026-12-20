@@ -196,6 +196,22 @@ export function validatePatchStackMetadata(patchObjects) {
             `${id} (${board}): unsupported target format "${target.format}" (expected "flat")`
           );
         }
+        if (target.requires !== undefined) {
+          if (!Array.isArray(target.requires)) {
+            throw new Error(`${id} (${board}): "requires" must be an array of patch IDs`);
+          }
+          for (const req of target.requires) {
+            if (typeof req !== "string" || !req.trim()) {
+              throw new Error(`${id} (${board}): "requires" entries must be non-empty strings`);
+            }
+            if (idKey(req) === id) {
+              throw new Error(`${id} (${board}): cannot require itself`);
+            }
+            if (!presentIds.has(idKey(req))) {
+              throw new Error(`${id} (${board}): requires missing patch "${req.trim()}"`);
+            }
+          }
+        }
       }
     }
 

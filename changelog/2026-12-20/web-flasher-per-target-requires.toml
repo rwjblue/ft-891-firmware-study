@@ -1,0 +1,7 @@
+audience = "developer"
+section = "Fixed"
+summary = "Advance the WebSerial engine pin (data/891flash-web.toml and FLASH_891_ENGINE_REF) to rwjblue/891flash@ca01f6331f1e so the vendored patch.js supports per-target requires overrides on dual-MCU patches like eco-dim, and validate optional per-target requires in site/web/patcher.js."
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/238",
+  "https://github.com/fventuri/891flash/pull/23",
+]

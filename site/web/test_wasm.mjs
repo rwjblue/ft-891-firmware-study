@@ -538,6 +538,85 @@ async function testPatcher() {
   };
   const okAdj = await applyPatchJsonStack(stockMain, stockPanel, [p1, reqMod, ramAdjacent]);
   assert.equal(okAdj.mainBytes[0x16], 0xcc);
+
+  // Per-target requires (e.g. eco-dim: MAIN-only buses + empty PANEL requires)
+  const ecoLike = {
+    id: "eco-dim-sim",
+    requires: ["p1"],
+    targets: {
+      main: {
+        base_size: 64,
+        requires: ["p1"],
+        regions: [{ offset: "0x18", hex: "dd" }],
+      },
+      panel: {
+        base_size: 64,
+        requires: [],
+        regions: [{ offset: "0x18", hex: "ee" }],
+      },
+    },
+  };
+  const okEco = await applyPatchJsonStack(stockMain, stockPanel, [p1, ecoLike]);
+  assert.equal(okEco.mainBytes[0x18], 0xdd);
+  assert.equal(okEco.panelBytes[0x18], 0xee);
+  assert.throws(
+    () => validatePatchStackMetadata([{ id: "bad-target-req", targets: { panel: { requires: "p1", regions: [] } } }]),
+    /\(panel\): "requires" must be an array/
+  );
+
+  // When vendored 891flash patch.js is present (fetched at site build time),
+  // verify applyPatches stacks eco-dim-style per-target requires on standalone PANEL.
+  const vendorPatchPath = path.join(__dirname, "vendor/891flash/patch.js");
+  if (fs.existsSync(vendorPatchPath)) {
+    const { applyPatches, sha256hex } = await import(
+      new URL("./vendor/891flash/patch.js", import.meta.url).href
+    );
+    const vMain = new Uint8Array(64).fill(0xff);
+    vMain[0] = 0xaa;
+    const vPanel = new Uint8Array(64).fill(0xff);
+    vPanel[0] = 0x55;
+    const vMainHash = await sha256hex(vMain);
+    const vPanelHash = await sha256hex(vPanel);
+    const keyBus = {
+      id: "key-bus",
+      name: "Key Bus",
+      targets: {
+        main: { base_size: 64, base_sha256: vMainHash, regions: [{ offset: "0x10", hex: "11", expect: "ff" }] },
+      },
+    };
+    const ecoDim = {
+      id: "eco-dim",
+      name: "Eco Dim",
+      requires: ["key-bus"],
+      targets: {
+        main: {
+          base_size: 64,
+          base_sha256: vMainHash,
+          requires: ["key-bus"],
+          regions: [{ offset: "0x12", hex: "22", expect: "ff" }],
+        },
+        panel: {
+          base_size: 64,
+          base_sha256: vPanelHash,
+          requires: [],
+          regions: [{ offset: "0x12", hex: "33", expect: "ff" }],
+        },
+      },
+    };
+    const panelRes = await applyPatches(vPanel, [{ patch: ecoDim, target: "panel" }]);
+    assert.equal(panelRes.image[0x12], 0x33);
+    assert.equal(panelRes.applied.length, 1);
+    await assert.rejects(
+      applyPatches(vMain, [{ patch: ecoDim, target: "main" }]),
+      /requires patch "key-bus"/
+    );
+    const mainRes = await applyPatches(vMain, [
+      { patch: keyBus, target: "main" },
+      { patch: ecoDim, target: "main" },
+    ]);
+    assert.equal(mainRes.image[0x10], 0x11);
+    assert.equal(mainRes.image[0x12], 0x22);
+  }
 }
 
 function buildSrec(rtype, addr, data) {
