@@ -2,7 +2,7 @@ date = "2026-12-19"
 title = "Distribution 9: Band Scope Auto Level, SWR Audio Tone & Faster Pickers"
 surface = "firmware"
 distributionRevision = 9
-summary = "Adds automatic band-scope contrast scaling (AUT) to Recommended, adds optional SWR Audio Tone for tuning by ear, and improves BAND/MODE picker responsiveness."
+summary = "Adds automatic band-scope contrast scaling (AUT) and default-OFF SWR Audio Tone to Recommended, and improves BAND/MODE picker responsiveness."
 covers = [
   "ft-891-firmware-study:2026-12-19/firmware-distribution-9.toml",
   "ft-891-patches:2026-12-19/mode-select.toml",
@@ -20,7 +20,7 @@ links = ["https://github.com/rwjblue/ft-891-patches/issues/172", "https://github
 
 [[items]]
 section = "Added"
-text = "SWR Audio Tone (optional, default OFF): plays a falling-pitch local audio cue during Quick Tune and SWR Sweep so you can tune an antenna by ear; toggle with [F]+[A→M] on receive (volume follows Menu 05-04 even when MONI is OFF). Simulator tested only — verify zero TX modulation leakage on a dummy load before on-air use."
+text = "SWR Audio Tone (included in Recommended, default OFF): plays a falling-pitch local audio cue during Quick Tune and SWR Sweep so you can tune an antenna by ear; toggle with [F]+[A→M] on receive (volume follows Menu 05-04 even when MONI is OFF). Simulator tested only — verify zero TX modulation leakage on a dummy load before on-air use."
 mods = ["swr-tone"]
 technical = "swr-tone 0.1.0 (MAIN 01-10, 480 Hz at 1.0:1 up to 1040 Hz at 4.0:1+, 2 B FRAM, Display Bus 0.3 toast); stops immediately on stale readings, warnings, cancel, timeout, pause, or competing PTT."
 links = ["https://github.com/rwjblue/ft-891-patches/issues/130", "https://github.com/rwjblue/ft-891-patches/pull/214"]

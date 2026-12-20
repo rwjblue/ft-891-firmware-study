@@ -34,12 +34,15 @@ mise run public-changelog --published-patches "site/.patch-notes/$rev" --json
 
 If `site/.patch-notes/$rev` does not exist locally yet, run `mise run build-site` once or sparse-checkout `rwjblue/ft-891-patches` at `$rev` (`/changelog/` and `/data/891flash.toml`) into `site/.patch-notes/$rev`.
 
-When running inside a **new firmware distribution PR** (e.g., right after `mise run update-web-patches`), pass the newly pinned candidate patches revision so the distribution PR bundles both the distribution snapshot and its curated public changelog entry in one reviewable diff.
+**Frozen vs. manual distribution PRs:**
+
+- **Manual `update-web-patches` PRs:** pass the newly pinned candidate patches revision so the distribution PR bundles both the distribution snapshot and its curated `data/public-changelog/dist-<N>.toml` entry in one reviewable diff.
+- **Frozen/routine `publication/patches-*` PRs:** do **not** push `data/public-changelog/` commits onto the frozen PR branch — `verifyFrozenPublicationMerge` requires the PR tree to match the prepared batch bit-for-bit and rejects head replacements (invalidating the 7-day age gate). Let auto-fallback display the notes on merge, then open an immediate follow-up curation PR on `main`.
 
 ### 2. Group uncovered notes into operator milestones
 
 - **Firmware Distributions (`surface = "firmware"`):**
-  - Create one milestone file per Distribution (`data/public-changelog/dist-<N>.toml`, with `distributionRevision = <N>`).
+  - Create one milestone file per Distribution, **strictly named `data/public-changelog/dist-<N>.toml`** with `surface = "firmware"` and `distributionRevision = <N>` (the live rollout banner links directly to `./changelog.html#dist-<N>` and `firmware.xml` filters on `surface = "firmware"`).
   - Use the **site publication date** (from the study's distribution note, not the upstream patch merge date) as `date`.
   - **Deduplicate across repos:** put both the study's `firmware-distribution-N.toml` note and all `ft-891-patches` notes mapped to revision `N` in `covers = [...]`, then synthesize one cohesive TL;DR + clean bullets instead of repeating the same change twice.
   - Set `maintenance = true` when a distribution changes only catalog metadata, build-code plumbing, provider resolution, or mod retirements without new radio behavior.
@@ -79,7 +82,7 @@ Editorial guidelines:
 - **Outcome first, jargon in `technical`:** Lead each `text` bullet with what changes for an FT-891 operator on the air or in the browser. Move patch version numbers, register names (`ER4–ER6`), internal bus names (`Badge Bus 0.2.0`, `TX Bus 0.4.3`), protocol codes (`CAT FK v1`, `TOOL:PWR`, `0xa5`), and bench-kit stage numbers into the optional collapsible `technical` field.
 - **Short, scannable bullets:** Aim for 1–2 crisp sentences per `[[items]]` entry — never copy a 1,000-character semicolon-packed raw fragment verbatim.
 - **Prefer site links over raw GitHub blobs:** Link operators to `./mods.html?mod=<id>`, `./manual.html`, `./presets.html`, `./flash.html`, `./decoder.html`, `./faq.html`, or `./simulator.html`. Keep GitHub issue/PR links concise in `links`.
-- **Accurate `mods` tags:** Tag `[[items]]` with canonical catalog mod IDs so `/changelog.html` automatically renders clickable `./mods.html?mod=<id>` chips and live `Simulator-only` / `Transmits RF` / `Optional` badges. Omit internal-only plumbing IDs unless the bullet is specifically about that shared bus.
+- **Accurate `mods` tags & Recommended status:** Tag `[[items]]` with canonical catalog mod IDs so `/changelog.html` automatically renders clickable `./mods.html?mod=<id>` chips and live `Simulator-only` / `Transmits RF` / `Optional` badges. Omit internal-only plumbing IDs unless the bullet is specifically about that shared bus. Always verify `inRecommended` in `site/web/catalog.js` before calling a mod "optional" vs "included in Recommended" — a mod that is `"opt-in / default OFF"` on the radio (like `swr-tone`) can still be `inRecommended: true`.
 - **Complete `covers` accounting:** Every `audience = "operator"` fragment from `study` and pinned `ft-891-patches` must appear in `covers` of exactly one curated file (no duplicates, no omissions).
 
 ### 4. Validate and verify

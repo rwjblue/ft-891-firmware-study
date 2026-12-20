@@ -91,6 +91,7 @@ function build(notes?: string) {
     distributionRevision: publicChangelog.latestDistribution?.revision ?? 0,
     distributionDate: publicChangelog.latestDistribution?.date ?? "",
     distributionId: publicChangelog.latestDistribution?.id ?? "",
+    distributionMaintenance: publicChangelog.latestDistribution?.maintenance ?? false,
   }));
 
   const paths = assetPaths(notes ? loadManifest() : undefined);

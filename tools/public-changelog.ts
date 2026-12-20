@@ -32,6 +32,8 @@ const entryFilenameRe = /^[a-z0-9]+(?:-[a-z0-9]+)*\.toml$/;
 const coverKeyRe = /^(ft-891-firmware-study|ft-891-patches):(\d{4}-\d{2}-\d{2})\/([a-z0-9]+(?:-[a-z0-9]+)*\.toml)$/;
 const dateRe = /^\d{4}-\d{2}-\d{2}$/;
 
+// Mods that initiate or control RF transmission (kept explicit so receive-only
+// tx-bus observers such as swr-tone are not mislabeled as Transmits RF).
 const TX_CAPABLE_MOD_IDS = new Set([
   "atas-tune",
   "cat-atas-tune",
@@ -41,6 +43,10 @@ const TX_CAPABLE_MOD_IDS = new Set([
   "us-60m-vfo",
   "voice-memory-repeat",
 ]);
+
+const PROVIDER_DISPLAY_LABELS: Readonly<Record<string, string>> = {
+  "function-pages": "MODS Pages",
+};
 
 export interface PublishedOperatorFragment extends Fragment {
   key: string;
@@ -91,7 +97,7 @@ export interface PublicChangelogItem {
   modIds: string[];
   technical?: string;
   links: { label: string; href: string; external: boolean }[];
-  badges: { kind: "simulator" | "transmits" | "optional"; label: string }[];
+  badges: { kind: "simulator" | "transmits" | "optional" | "issue"; label: string }[];
 }
 
 export interface PublicChangelogEntry {
@@ -118,6 +124,7 @@ export interface PublicChangelogDataset {
     date: string;
     id: string;
     title: string;
+    maintenance: boolean;
   } | null;
   curatedCount: number;
   uncoveredCount: number;
@@ -340,6 +347,13 @@ export function parseCuratedEntry(
     if (options.hasDistribution && !options.hasDistribution(doc.distributionRevision)) {
       throw new Error(`${path}: unknown firmware distribution revision ${doc.distributionRevision}`);
     }
+    if (doc.surface !== "firmware") {
+      throw new Error(`${path}: entries with distributionRevision must set surface = "firmware"`);
+    }
+    const expectedId = `dist-${doc.distributionRevision}`;
+    if (id !== expectedId) {
+      throw new Error(`${path}: distributionRevision ${doc.distributionRevision} must be named ${expectedId}.toml`);
+    }
     distributionRevision = doc.distributionRevision;
   }
 
@@ -473,14 +487,19 @@ export function readCuratedEntries(
 }
 
 function isTxCapable(mod: CatalogModInfo): boolean {
-  if (TX_CAPABLE_MOD_IDS.has(mod.id)) return true;
-  if (mod.requires?.includes("tx-bus")) return true;
-  return false;
+  return TX_CAPABLE_MOD_IDS.has(mod.id);
 }
+
+const STATUS_SEVERITY: Readonly<Record<string, { rank: number; kind: "issue" | "simulator"; label: string }>> = {
+  issue: { rank: 3, kind: "issue", label: "Known issue" },
+  untested: { rank: 2, kind: "simulator", label: "Untested" },
+  cpu: { rank: 1, kind: "simulator", label: "Simulator-only" },
+};
 
 function enrichItem(
   item: CuratedChangelogItem,
   catalog: CatalogModule,
+  options: { historical?: boolean } = {},
 ): PublicChangelogItem {
   const byId = catalog.PATCH_BY_ID;
   const aliasToCanonical = new Map<string, CatalogModInfo>();
@@ -491,7 +510,8 @@ function enrichItem(
   const retiredById = new Map((catalog.RETIRED_BUILD_MODS ?? []).map(r => [r.id, r]));
 
   const enrichedMods: EnrichedModRef[] = [];
-  const badgeMap = new Map<"simulator" | "transmits" | "optional", string>();
+  const badgeMap = new Map<"simulator" | "transmits" | "optional" | "issue", string>();
+  let worstStatusRank = 0;
 
   for (const rawId of item.mods) {
     if (rawId === "*") continue;
@@ -511,38 +531,51 @@ function enrichItem(
         optional,
         ...(mod.hardwareWarning ? { hardwareWarning: mod.hardwareWarning } : {}),
       });
-      if (mod.status && mod.status !== "bench" && mod.status !== "reported") {
-        badgeMap.set("simulator", mod.status === "untested" ? "Untested" : "Simulator-only");
-      }
-      if (transmits) {
-        badgeMap.set("transmits", "Transmits RF");
-      }
-      if (optional) {
-        badgeMap.set("optional", "Optional");
+      // Historical (pre-v2) records should not be stamped with current-version
+      // verification or optionality badges that did not apply to those builds.
+      if (!options.historical) {
+        if (mod.status && mod.status !== "bench" && mod.status !== "reported") {
+          const sev = STATUS_SEVERITY[mod.status] ?? STATUS_SEVERITY.cpu;
+          if (sev.rank > worstStatusRank) {
+            worstStatusRank = sev.rank;
+            badgeMap.delete("simulator");
+            badgeMap.delete("issue");
+            badgeMap.set(sev.kind, sev.label);
+          }
+        }
+        if (transmits) {
+          badgeMap.set("transmits", "Transmits RF");
+        }
+        if (optional) {
+          badgeMap.set("optional", "Optional");
+        }
       }
       continue;
     }
     const provider = providersById.get(rawId);
     if (provider) {
+      const label = PROVIDER_DISPLAY_LABELS[provider.id] ?? (provider.shortName || provider.name || provider.id);
       enrichedMods.push({
         id: provider.id,
-        label: provider.shortName || provider.name || provider.id,
+        label,
       });
       continue;
     }
     const retired = retiredById.get(rawId);
     if (retired) {
+      const rawLabel = retired.shortName || retired.name || retired.id;
+      const label = /\(retired\)\s*$/i.test(rawLabel) ? rawLabel : `${rawLabel} (retired)`;
       enrichedMods.push({
         id: retired.id,
-        label: `${retired.shortName || retired.name || retired.id} (retired)`,
+        label,
       });
       continue;
     }
-    enrichedMods.push({ id: rawId, label: rawId });
+    enrichedMods.push({ id: rawId, label: PROVIDER_DISPLAY_LABELS[rawId] ?? rawId });
   }
 
-  const badges: { kind: "simulator" | "transmits" | "optional"; label: string }[] = [];
-  for (const kind of ["transmits", "simulator", "optional"] as const) {
+  const badges: { kind: "simulator" | "transmits" | "optional" | "issue"; label: string }[] = [];
+  for (const kind of ["transmits", "issue", "simulator", "optional"] as const) {
     const label = badgeMap.get(kind);
     if (label) badges.push({ kind, label });
   }
@@ -571,10 +604,12 @@ function inferFallbackSurface(fragment: PublishedOperatorFragment): PublicSurfac
 function synthesizeFallbackEntries(
   uncovered: readonly PublishedOperatorFragment[],
   existingCurated: CuratedChangelogEntry[],
-): CuratedChangelogEntry[] {
+): { fallback: CuratedChangelogEntry[]; mutatedIds: Set<string> } {
   const byDist = new Map<number, PublishedOperatorFragment[]>();
   const byDate = new Map<string, PublishedOperatorFragment[]>();
   const curatedByDist = new Map<number, CuratedChangelogEntry>();
+  const pendingCuratedMerges = new Map<number, PublishedOperatorFragment[]>();
+  const mutatedIds = new Set<string>();
   const usedIds = new Set(existingCurated.map(e => e.id));
   for (const entry of existingCurated) {
     if (entry.distributionRevision !== undefined) {
@@ -599,18 +634,10 @@ function synthesizeFallbackEntries(
 
   for (const fragment of uncovered) {
     if (fragment.distributionRevision !== undefined) {
-      const existing = curatedByDist.get(fragment.distributionRevision);
-      if (existing) {
-        existing.covers = [...existing.covers, fragment.key];
-        existing.items = [
-          ...existing.items,
-          {
-            section: fragment.section,
-            text: fragment.summary,
-            mods: fragment.mods,
-            links: fragment.links,
-          },
-        ];
+      if (curatedByDist.has(fragment.distributionRevision)) {
+        const list = pendingCuratedMerges.get(fragment.distributionRevision) ?? [];
+        list.push(fragment);
+        pendingCuratedMerges.set(fragment.distributionRevision, list);
         continue;
       }
       const list = byDist.get(fragment.distributionRevision) ?? [];
@@ -620,6 +647,30 @@ function synthesizeFallbackEntries(
       const list = byDate.get(fragment.date) ?? [];
       list.push(fragment);
       byDate.set(fragment.date, list);
+    }
+  }
+
+  for (const [revision, group] of pendingCuratedMerges.entries()) {
+    const existing = curatedByDist.get(revision)!;
+    existing.covers = [...existing.covers, ...group.map(f => f.key)];
+    // Skip appending a study rollup note as a bullet when patch notes for the same
+    // revision are present (or already covered on the curated card).
+    const hasPatchNotes = group.some(f => f.source === "ft-891-patches") ||
+      existing.covers.some(k => k.startsWith("ft-891-patches:"));
+    const itemsToAppend = hasPatchNotes
+      ? group.filter(f => f.source !== "ft-891-firmware-study")
+      : group;
+    if (itemsToAppend.length > 0) {
+      mutatedIds.add(existing.id);
+      existing.items = [
+        ...existing.items,
+        ...itemsToAppend.map(f => ({
+          section: f.section,
+          text: f.summary,
+          mods: f.mods,
+          links: f.links,
+        })),
+      ];
     }
   }
 
@@ -675,7 +726,7 @@ function synthesizeFallbackEntries(
     });
   }
 
-  return fallback;
+  return { fallback, mutatedIds };
 }
 
 function compareEntries(a: PublicChangelogEntry, b: PublicChangelogEntry): number {
@@ -765,7 +816,7 @@ export function buildPublicChangelogDataset(
     covers: [...entry.covers],
     items: [...entry.items],
   }));
-  const fallbackRaw = synthesizeFallbackEntries(uncovered, curatedCopy);
+  const { fallback: fallbackRaw, mutatedIds } = synthesizeFallbackEntries(uncovered, curatedCopy);
 
   const catalog = options.catalog ?? defaultCatalogModule;
   const sectionOrder = new Map(sections.map((s, i) => [s, i]));
@@ -784,11 +835,11 @@ export function buildPublicChangelogDataset(
     links: entry.links.map(formatLink),
     items: [...entry.items]
       .sort((a, b) => (sectionOrder.get(a.section) ?? 99) - (sectionOrder.get(b.section) ?? 99))
-      .map(item => enrichItem(item, catalog)),
+      .map(item => enrichItem(item, catalog, { historical: entry.historical })),
   });
 
   const entries = [
-    ...curatedCopy.map(e => toPublic(e, false)),
+    ...curatedCopy.map(e => toPublic(e, mutatedIds.has(e.id))),
     ...fallbackRaw.map(e => toPublic(e, true)),
   ].sort(compareEntries);
 
@@ -809,6 +860,7 @@ export function buildPublicChangelogDataset(
           date: latestDistEntry.date,
           id: latestDistEntry.id,
           title: latestDistEntry.title,
+          maintenance: latestDistEntry.maintenance,
         }
       : distributions.length
         ? {
@@ -816,6 +868,7 @@ export function buildPublicChangelogDataset(
             date: latestDate,
             id: `dist-${distributions.at(-1)!.revision}`,
             title: `Distribution ${distributions.at(-1)!.revision}`,
+            maintenance: false,
           }
         : null,
     curatedCount: curated.length,
@@ -834,7 +887,37 @@ function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
-function renderEntryContentHtml(entry: PublicChangelogEntry): string {
+function toAbsoluteUrl(href: string): string {
+  if (href.startsWith("https://") || href.startsWith("http://")) return href;
+  return new URL(href, `${siteOrigin}/`).href;
+}
+
+function buildEntryTimestamps(entries: readonly PublicChangelogEntry[]): Map<string, string> {
+  // Assign deterministic strictly descending sub-day timestamps for entries
+  // sharing a date so feed readers preserve timeline order and <feed><updated>
+  // advances whenever another release ships on the same day.
+  const byDate = new Map<string, PublicChangelogEntry[]>();
+  for (const entry of entries) {
+    const list = byDate.get(entry.date) ?? [];
+    list.push(entry);
+    byDate.set(entry.date, list);
+  }
+  const result = new Map<string, string>();
+  for (const [date, group] of byDate.entries()) {
+    const count = group.length;
+    for (let i = 0; i < count; i += 1) {
+      const offsetMinutes = count - 1 - i;
+      const hours = 12 + Math.floor(offsetMinutes / 60);
+      const minutes = offsetMinutes % 60;
+      const hh = String(hours).padStart(2, "0");
+      const mm = String(minutes).padStart(2, "0");
+      result.set(group[i]!.id, `${date}T${hh}:${mm}:00Z`);
+    }
+  }
+  return result;
+}
+
+function renderEntryContentHtml(entry: PublicChangelogEntry, latestRevision?: number): string {
   const parts: string[] = [`<p>${escapeXml(entry.summary)}</p>`];
   if (entry.items.length) {
     parts.push("<ul>");
@@ -842,11 +925,41 @@ function renderEntryContentHtml(entry: PublicChangelogEntry): string {
       const badgeSuffix = item.badges.length
         ? ` [${item.badges.map(b => escapeXml(b.label)).join(", ")}]`
         : "";
+      const refParts: string[] = [];
+      for (const mod of item.mods) {
+        if (mod.href) {
+          refParts.push(`<a href="${escapeXml(toAbsoluteUrl(mod.href))}">${escapeXml(mod.label)}</a>`);
+        }
+      }
+      for (const link of item.links) {
+        refParts.push(`<a href="${escapeXml(toAbsoluteUrl(link.href))}">${escapeXml(link.label)}</a>`);
+      }
+      const refSuffix = refParts.length ? ` — ${refParts.join(" · ")}` : "";
       const tech = item.technical ? ` <small>(${escapeXml(item.technical)})</small>` : "";
-      parts.push(`<li><strong>${escapeXml(item.section)}:</strong> ${escapeXml(item.text)}${badgeSuffix}${tech}</li>`);
+      parts.push(`<li><strong>${escapeXml(item.section)}:</strong> ${escapeXml(item.text)}${badgeSuffix}${refSuffix}${tech}</li>`);
     }
     parts.push("</ul>");
   }
+  const footerLinks: { label: string; href: string }[] = [];
+  const seenHrefs = new Set<string>();
+  const addFooterLink = (label: string, href: string) => {
+    const abs = toAbsoluteUrl(href);
+    if (seenHrefs.has(abs)) return;
+    seenHrefs.add(abs);
+    footerLinks.push({ label, href: abs });
+  };
+  if (entry.distributionRevision !== undefined && !entry.maintenance) {
+    addFooterLink(
+      entry.distributionRevision === latestRevision ? "Install this release" : "Install latest release",
+      "./flash.html",
+    );
+    addFooterLink("Compare with my firmware", "./decoder.html");
+  }
+  for (const link of entry.links) {
+    addFooterLink(link.label, link.href);
+  }
+  addFooterLink("View on changelog", `./changelog.html#${entry.id}`);
+  parts.push(`<p>${footerLinks.map(l => `<a href="${escapeXml(l.href)}">${escapeXml(l.label)}</a>`).join(" · ")}</p>`);
   return parts.join("\n");
 }
 
@@ -859,10 +972,11 @@ export function renderAtomFeed(dataset: PublicChangelogDataset, kind: "all" | "f
   const feedSubtitle = isFirmware
     ? "Published FT-891 Open Firmware distributions and radio mod updates."
     : "Published FT-891 Open Firmware distributions, web flasher, manual, presets, and simulator updates.";
+  const timestamps = buildEntryTimestamps(dataset.entries);
   const items = (isFirmware
     ? dataset.entries.filter(e => e.surface === "firmware")
     : dataset.entries).slice(0, 50);
-  const updated = items[0]?.date ? `${items[0].date}T00:00:00Z` : "2026-12-10T00:00:00Z";
+  const updated = (items[0] ? timestamps.get(items[0].id) : undefined) ?? "2026-12-10T12:00:00Z";
 
   const linesOut = [
     '<?xml version="1.0" encoding="utf-8"?>',
@@ -881,8 +995,8 @@ export function renderAtomFeed(dataset: PublicChangelogDataset, kind: "all" | "f
 
   for (const entry of items) {
     const entryUrl = `${siteOrigin}/changelog.html#${entry.id}`;
-    const entryUpdated = `${entry.date}T00:00:00Z`;
-    const html = renderEntryContentHtml(entry);
+    const entryUpdated = timestamps.get(entry.id) ?? `${entry.date}T12:00:00Z`;
+    const html = renderEntryContentHtml(entry, dataset.latestDistribution?.revision);
     linesOut.push(
       "  <entry>",
       `    <id>${escapeXml(entryUrl)}</id>`,
