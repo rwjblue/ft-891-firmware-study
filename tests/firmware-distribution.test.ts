@@ -9,7 +9,8 @@ import { recoverDistributionRecipe } from "../site/web/distribution_recipe.js";
 import { buildChangelogIndex, catalogUpstreamPatchesSha256 } from "../tools/build-changelog-index.ts";
 import {
   checkDistributionPublication, checkV2DistributionCapacity, generateDistribution, identifyDistributionPatch,
-  readDistribution, renderFirmwareDistributionModule, serializeDistribution, verifyUpstreamFlashPinForRepo,
+  readDistribution, renderFirmwareDistributionModule, resolvePullRequestTestMerge, resolveRemoteBranchSha,
+  serializeDistribution, verifyUpstreamFlashPinForRepo,
 } from "../tools/firmware-distribution.ts";
 
 type Inputs = Parameters<typeof generateDistribution>[1];
@@ -444,4 +445,266 @@ sha256 = "${modekeysSha}"
     }),
     /legacy \[recommended_sha256\] schema is not supported/,
   );
+});
+
+test("resolvePullRequestTestMerge verifies normal PRs, conventional stacks, and native GitHub stack layers", async t => {
+  const { base: m0, commit, git, repository, write } = await publicationFixture(t);
+  const makeMerge = (into: string, from: string, message: string) => {
+    git("checkout", "--detach", into);
+    git("merge", "--no-ff", "-m", message, from);
+    return git("rev-parse", "HEAD");
+  };
+
+  // Create a 3-layer stack on top of m0: m0 <- p1 <- p2 <- p3
+  git("checkout", "-b", "layer-1", m0);
+  write("docs/layer-1.md", "Layer 1\n");
+  const p1 = commit("Layer 1");
+
+  git("checkout", "-b", "layer-2", p1);
+  write("docs/layer-2.md", "Layer 2\n");
+  const p2 = commit("Layer 2");
+
+  git("checkout", "-b", "layer-3", p2);
+  write("docs/layer-3.md", "Layer 3\n");
+  const p3 = commit("Layer 3");
+
+  // Also create an updated main commit (m1) and an updated layer-2 commit (p2New) for staleness tests.
+  git("checkout", "main");
+  write("docs/main-advance.md", "Advanced main\n");
+  const m1 = commit("Advance main");
+
+  git("checkout", "--detach", p1);
+  write("docs/layer-2-updated.md", "Updated layer 2\n");
+  const p2New = commit("Updated layer 2");
+
+  // Synthetic GitHub stack merge refs against m0:
+  //   s1 = Merge(p1, m0)
+  //   s2 = Merge(p2, s1)
+  //   s3 = Merge(p3, s2)
+  const s1 = makeMerge(m0, p1, `Merge ${p1} into ${m0}`);
+  const s2 = makeMerge(s1, p2, `Merge ${p2} into ${s1}`);
+  const s3 = makeMerge(s2, p3, `Merge ${p3} into ${s2}`);
+
+  const remoteMap = (refs: Record<string, string | undefined>) =>
+    (_repo: string, branch: string) => refs[branch];
+
+  // Normal PR / layer 1 (prBaseRef === baseRef or omitted)
+  assert.deepEqual(
+    resolvePullRequestTestMerge({ repository, baseRef: "main", prBaseRef: "main", head: s1 }, remoteMap({ main: m0 })),
+    { base: m0, prHead: p1, target: m0 },
+  );
+  assert.deepEqual(
+    resolvePullRequestTestMerge({ repository, baseRef: "main", head: s1 }, remoteMap({ main: m0 })),
+    { base: m0, prHead: p1, target: m0 },
+  );
+  // Stale normal PR when main moved forward
+  assert.throws(
+    () => resolvePullRequestTestMerge({ repository, baseRef: "main", prBaseRef: "main", head: s1 }, remoteMap({ main: m1 })),
+    /The PR test merge is stale/,
+  );
+  // Non-merge HEAD is rejected
+  assert.throws(
+    () => resolvePullRequestTestMerge({ repository, baseRef: "main", prBaseRef: "main", head: p1 }, remoteMap({ main: m0 })),
+    /2-parent PR test merge commit/,
+  );
+  // Missing target branch on remote fails closed
+  assert.throws(
+    () => resolvePullRequestTestMerge({ repository, baseRef: "main", prBaseRef: "main", head: s1 }, remoteMap({})),
+    /Could not resolve remote branch origin\/main/,
+  );
+
+  // Conventional unlinked stack PR (baseRef === prBaseRef === "layer-1")
+  const conventional = makeMerge(p1, p2, `Merge ${p2} into ${p1}`);
+  assert.deepEqual(
+    resolvePullRequestTestMerge({ repository, baseRef: "layer-1", prBaseRef: "layer-1", head: conventional }, remoteMap({ "layer-1": p1 })),
+    { base: p1, prHead: p2, target: p1 },
+  );
+  assert.throws(
+    () => resolvePullRequestTestMerge({ repository, baseRef: "layer-1", prBaseRef: "layer-1", head: conventional }, remoteMap({ "layer-1": p2New })),
+    /The PR test merge is stale/,
+  );
+
+  // Native GitHub stack layer 2 and layer 3 pass when both trunk and immediate base are fresh
+  assert.deepEqual(
+    resolvePullRequestTestMerge(
+      { repository, baseRef: "main", prBaseRef: "layer-1", head: s2 },
+      remoteMap({ main: m0, "layer-1": p1 }),
+    ),
+    { base: s1, prHead: p2, target: m0 },
+  );
+  assert.deepEqual(
+    resolvePullRequestTestMerge(
+      { repository, baseRef: "main", prBaseRef: "layer-2", head: s3 },
+      remoteMap({ main: m0, "layer-2": p2 }),
+    ),
+    { base: s2, prHead: p3, target: m0 },
+  );
+
+  // Native stack fails when trunk moved forward
+  assert.throws(
+    () => resolvePullRequestTestMerge(
+      { repository, baseRef: "main", prBaseRef: "layer-2", head: s3 },
+      remoteMap({ main: m1, "layer-2": p2 }),
+    ),
+    /The PR test merge is stale/,
+  );
+  // Native stack fails when immediate base branch moved forward
+  assert.throws(
+    () => resolvePullRequestTestMerge(
+      { repository, baseRef: "main", prBaseRef: "layer-2", head: s3 },
+      remoteMap({ main: m0, "layer-2": p2New }),
+    ),
+    /The PR test merge is stale/,
+  );
+  // Native stack fails when immediate base branch was deleted
+  assert.throws(
+    () => resolvePullRequestTestMerge(
+      { repository, baseRef: "main", prBaseRef: "layer-2", head: s3 },
+      remoteMap({ main: m0 }),
+    ),
+    /The PR test merge is stale/,
+  );
+  // Native stack rejects a non-synthetic 1-parent base commit
+  assert.throws(
+    () => resolvePullRequestTestMerge(
+      { repository, baseRef: "main", prBaseRef: "layer-1", head: conventional },
+      remoteMap({ main: m0, "layer-1": p1 }),
+    ),
+    /The PR test merge is stale/,
+  );
+
+  // Even if the stale trunk commit itself was a 2-parent merge commit, moving main forward is still caught
+  git("checkout", "--detach", m0);
+  write("docs/side.md", "Side branch\n");
+  const side = commit("Side branch");
+  const mergeOnMain = makeMerge(m0, side, "Merge side into main");
+  git("checkout", "--detach", mergeOnMain);
+  write("docs/after-merge.md", "After merge\n");
+  const afterMergeMain = commit("Advance past merge");
+  const staleS1 = makeMerge(mergeOnMain, p1, `Merge ${p1} into ${mergeOnMain}`);
+  const staleS2 = makeMerge(staleS1, p2, `Merge ${p2} into ${staleS1}`);
+  assert.throws(
+    () => resolvePullRequestTestMerge(
+      { repository, baseRef: "main", prBaseRef: "layer-1", head: staleS2 },
+      remoteMap({ main: afterMergeMain, "layer-1": p1 }),
+    ),
+    /The PR test merge is stale/,
+  );
+});
+
+test("native GitHub stack publication check handles stacked distributions, immutability, and concurrent reuse", async t => {
+  const { base: m0, commit, git, record, repository, write } = await publicationFixture(t);
+  const makeMerge = (into: string, from: string, message: string) => {
+    git("checkout", "--detach", into);
+    git("merge", "--no-ff", "-m", message, from);
+    return git("rev-parse", "HEAD");
+  };
+
+  // Layer 1 publishes distribution 2; Layer 2 adds docs only; Layer 3 publishes distribution 3.
+  const inputs2 = fixture({ byte: "cd" });
+  const dist2 = await generate(2, inputs2);
+  git("checkout", "--detach", m0);
+  record(dist2);
+  const p1 = commit("Publish distribution 2 in layer 1");
+
+  write("docs/layer-2.md", "Docs only\n");
+  const p2 = commit("Layer 2 docs on top of distribution 2");
+
+  const inputs3 = fixture({ byte: "ef" });
+  const dist3 = await generate(3, inputs3);
+  record(dist3);
+  const p3 = commit("Publish distribution 3 in layer 3");
+
+  const s1 = makeMerge(m0, p1, `Merge ${p1} into ${m0}`);
+  const s2 = makeMerge(s1, p2, `Merge ${p2} into ${s1}`);
+  const s3 = makeMerge(s2, p3, `Merge ${p3} into ${s2}`);
+
+  const remoteMap = (refs: Record<string, string>) => (_repo: string, branch: string) => refs[branch];
+
+  // Layer 2 (docs-only on top of layer 1's dist2) passes at s2
+  git("checkout", "--detach", s2);
+  const resolved2 = resolvePullRequestTestMerge(
+    { repository, baseRef: "main", prBaseRef: "layer-1" },
+    remoteMap({ main: m0, "layer-1": p1 }),
+  );
+  assert.deepEqual(
+    await checkDistributionPublication({ repository, base: resolved2.base, prHead: resolved2.prHead }, inputs2.inputs, inputs2.load),
+    dist2,
+  );
+
+  // Layer 3 (publishes dist3 on top of layer 1's dist2) passes at s3
+  git("checkout", "--detach", s3);
+  const resolved3 = resolvePullRequestTestMerge(
+    { repository, baseRef: "main", prBaseRef: "layer-2" },
+    remoteMap({ main: m0, "layer-2": p2 }),
+  );
+  assert.deepEqual(
+    await checkDistributionPublication({ repository, base: resolved3.base, prHead: resolved3.prHead }, inputs3.inputs, inputs3.load),
+    dist3,
+  );
+
+  // Layer 2 mutating layer 1's published 2.json is rejected as immutable
+  git("checkout", "--detach", p1);
+  write("data/firmware-distributions/2.json", serializeDistribution(dist2));
+  const p2Mutate = commit("Reformat layer 1 distribution 2");
+  const s2Mutate = makeMerge(s1, p2Mutate, `Merge ${p2Mutate} into ${s1}`);
+  git("checkout", "--detach", s2Mutate);
+  const resolvedMutate = resolvePullRequestTestMerge(
+    { repository, baseRef: "main", prBaseRef: "layer-1" },
+    remoteMap({ main: m0, "layer-1": p1 }),
+  );
+  await assert.rejects(
+    checkDistributionPublication({ repository, base: resolvedMutate.base, prHead: resolvedMutate.prHead }, inputs2.inputs, inputs2.load),
+    /Published distribution is immutable: data\/firmware-distributions\/2\.json/,
+  );
+
+  // Concurrent reuse: main publishes dist2 (identical bytes) while docs layer 1 + dist2 layer 2 were forked from m0
+  git("checkout", "main");
+  record(dist2);
+  const mainWithDist2 = commit("Concurrently publish distribution 2 on main");
+
+  git("checkout", "--detach", m0);
+  write("docs/concurrent-l1.md", "Docs layer 1\n");
+  const c1 = commit("Concurrent stack layer 1");
+  record(dist2);
+  const c2 = commit("Concurrent stack layer 2 proposing distribution 2");
+
+  const cs1 = makeMerge(mainWithDist2, c1, `Merge ${c1} into ${mainWithDist2}`);
+  const cs2 = makeMerge(cs1, c2, `Merge ${c2} into ${cs1}`);
+  git("checkout", "--detach", cs2);
+  const resolvedConcurrent = resolvePullRequestTestMerge(
+    { repository, baseRef: "main", prBaseRef: "concurrent-1" },
+    remoteMap({ main: mainWithDist2, "concurrent-1": c1 }),
+  );
+  await assert.rejects(
+    checkDistributionPublication({ repository, base: resolvedConcurrent.base, prHead: resolvedConcurrent.prHead }, inputs2.inputs, inputs2.load),
+    /Distribution revision already published: data\/firmware-distributions\/2\.json/,
+  );
+});
+
+test("resolveRemoteBranchSha resolves exact remote branch refs via git ls-remote", async t => {
+  const { base: m0, commit, git, repository, write } = await publicationFixture(t);
+  const originDir = mkdtempSync(join(tmpdir(), "firmware-origin-"));
+  t.after(() => rmSync(originDir, { recursive: true, force: true }));
+  execFileSync("git", ["init", "--bare", originDir], { stdio: "pipe" });
+  git("remote", "add", "origin", originDir);
+  git("push", "origin", "main");
+
+  git("checkout", "-b", "rwjblue/layer-1", m0);
+  write("docs/l1.md", "Layer 1\n");
+  const p1 = commit("Layer 1");
+  git("push", "origin", "rwjblue/layer-1");
+
+  assert.equal(resolveRemoteBranchSha(repository, "main"), m0);
+  assert.equal(resolveRemoteBranchSha(repository, "rwjblue/layer-1"), p1);
+  assert.equal(resolveRemoteBranchSha(repository, "rwjblue/missing"), undefined);
+  // Glob pattern must not match rwjblue/layer-1 when queried as a literal branch name.
+  assert.equal(resolveRemoteBranchSha(repository, "rwjblue/*"), undefined);
+});
+
+test("check.yml passes both stack trunk and immediate PR base ref to firmware-distribution --check-pr", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/check.yml", import.meta.url), "utf8");
+  assert.match(workflow, /BASE_REF: \$\{\{ github\.base_ref \}\}\n\s+PR_BASE_REF: \$\{\{ github\.event\.pull_request\.base\.ref \}\}/);
+  assert.match(workflow, /mise run firmware-distribution --check-pr --base-ref="\$BASE_REF" --pr-base-ref="\$PR_BASE_REF"/);
+  assert.match(workflow, /mise run firmware-distribution --check-base "\$BEFORE"/);
 });
