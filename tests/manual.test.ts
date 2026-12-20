@@ -339,4 +339,24 @@ test("manual_cockpit parses v1 and v2 presets, builds control overrides and menu
   assert.equal(saved.length, 1);
   assert.equal(saved[0].name, "POTA CW Running");
   assert.equal(saved[0].protocolVersion, 2);
+
+  // Mod-extended menu values (Smart Quick Dial AUTO, VFO Dial Steps, Eco Dim 0) work in My Cockpit
+  const modV2 = JSON.stringify({
+    $schema: "https://ft891.n1rwj.com/schemas/ft-891-preset-v2.json",
+    protocolVersion: 2,
+    radio: "FT-891",
+    name: "Open Firmware Field",
+    configuration: {
+      menuSettings: {
+        "02-03": 0,
+        "14-01": "AUTO",
+        "14-02": "10 Hz / 1 kHz",
+      },
+    },
+  });
+  const modCockpit = parseCockpitPreset(modV2);
+  assert.equal(modCockpit.menuCount, 3);
+  assert.equal(modCockpit.menuValueById.get("02-03"), "0");
+  assert.equal(modCockpit.menuValueById.get("14-01"), "AUTO");
+  assert.equal(modCockpit.menuValueById.get("14-02"), "10 Hz / 1 kHz");
 });

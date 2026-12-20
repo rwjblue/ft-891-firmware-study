@@ -1,5 +1,5 @@
 import { parseVerReply } from "./fram_backup.js";
-import { decodeMenuReply, encodeMenuSet, menuValues, validMenuPresetValue } from "./preset_menu_values.js";
+import { decodeMenuReply, encodeMenuSet, menuValueRequiredMod, menuValues, validMenuPresetValue } from "./preset_menu_values.js";
 import { acquireRadioLock } from "./radio_lock.js";
 import { parseVersionVsReply } from "./version_report.js";
 
@@ -20,7 +20,12 @@ function menuReadCommand(id) {
 function menuRequests(desired, modIds) {
   return Object.entries(desired).sort(([a], [b]) => a.localeCompare(b)).map(([id, value]) => {
     const read = menuReadCommand(id);
-    if (!validMenuPresetValue(id, value, modIds)) throw new Error(`Invalid value for Menu ${id}.`);
+    if (!validMenuPresetValue(id, value, modIds)) {
+      const requiredMod = menuValueRequiredMod(id, value, modIds);
+      throw new Error(requiredMod
+        ? `Invalid value for Menu ${id}: "${value}" requires ${requiredMod} firmware on the connected radio.`
+        : `Invalid value for Menu ${id}.`);
+    }
     const set = encodeMenuSet(id, value, modIds);
     const prefix = read.slice(0, -1);
     if (typeof set !== "string" || set.length > 46 || !set.startsWith(prefix) || !set.endsWith(";") ||

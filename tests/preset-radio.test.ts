@@ -1007,11 +1007,45 @@ test("PresetCat reads VS; up to 128 bytes and enables mod-aware EX reads and wri
   assert.equal(state.menu["14-03"], "1");
   await radio.close();
 
-  // On stock (VS; -> ?;), AUTO is still rejected
+  // On stock (VS; -> ?;), AUTO is still rejected with a clear firmware requirement message
   const stockPeer = peer(t);
   stockPeer.state.menu["14-01"] = "1";
   await stockPeer.radio.cat.connect(4800);
   assert.equal(stockPeer.radio.buildInfo, null);
   assert.equal(await stockPeer.radio.cat.readMenu("14-01"), "100 kHz");
-  await assert.rejects(stockPeer.radio.cat.reviewMenus({ "14-01": "AUTO" }), /Invalid value for Menu 14-01/);
+  await assert.rejects(
+    stockPeer.radio.cat.reviewMenus({ "14-01": "AUTO" }),
+    /Invalid value for Menu 14-01: "AUTO" requires Smart Quick Dial firmware/,
+  );
+  await stockPeer.radio.close();
+
+  // Saved portable v2 presets with mod-extended menu values work on a matching VS; peer
+  // and fail closed on a stock peer during PresetRadio.reviewMenus() before any writes.
+  const v2Extended = {
+    $schema: "https://ft891.n1rwj.com/schemas/ft-891-preset-v2.json",
+    protocolVersion: 2,
+    radio: "FT-891",
+    name: "Mod-extended POTA",
+    configuration: { menuSettings: { "14-01": "AUTO", "14-03": "50 Hz" } },
+  };
+  const modMenuPeer = peer(t);
+  modMenuPeer.state.menu["14-01"] = "2";
+  modMenuPeer.state.menu["14-03"] = "0";
+  modMenuPeer.state.reply = (cmd, normal) => cmd === "VS;" ? longVs : normal;
+  await modMenuPeer.radio.connect(4800, []);
+  const modPlan = await modMenuPeer.radio.reviewMenus(v2Extended);
+  assert.deepEqual(modPlan.current, { "14-01": "10 kHz", "14-03": "10 Hz" });
+  assert.deepEqual(modPlan.changed, ["14-01", "14-03"]);
+  await modMenuPeer.radio.close();
+
+  const stockMenuPeer = peer(t);
+  stockMenuPeer.state.menu["14-01"] = "1";
+  stockMenuPeer.state.menu["14-03"] = "0";
+  await stockMenuPeer.radio.connect(4800, []);
+  const beforeStockReview = stockMenuPeer.commands.length;
+  await assert.rejects(
+    stockMenuPeer.radio.reviewMenus(v2Extended),
+    /Invalid value for Menu 14-01: "AUTO" requires Smart Quick Dial firmware/,
+  );
+  assert.deepEqual(stockMenuPeer.commands.slice(beforeStockReview), []);
 });

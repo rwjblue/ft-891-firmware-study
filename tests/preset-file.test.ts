@@ -94,3 +94,22 @@ test("one invalid menu row or button bank rejects the entire portable preset", (
   assert.deepEqual(parse({ ...v2, configuration: { buttons: { favorites: { A: { type: "menu", id: "05-06" } } } } }).configuration.buttons,
     { favorites: { A: { type: "menu", id: "05-06" } } });
 });
+
+test("portable v2 presets round-trip mod-extended menu values while explicit stock modIds stays strict", () => {
+  const extended = {
+    ...v2,
+    configuration: {
+      menuSettings: {
+        "02-03": 0,
+        "14-01": "AUTO",
+        "14-02": "10 Hz / 1 kHz",
+        "14-03": "50 Hz",
+        "14-05": "100 Hz",
+      },
+    },
+  };
+  assert.deepEqual(roundTrip(parse(extended)), extended);
+  // Explicitly scoping readPreset to stock firmware (modIds: []) still rejects mod-extended values.
+  assert.throws(() => readPreset(Buffer.from(JSON.stringify(extended)), [2], { modIds: [] }), /Invalid value for Menu/);
+  assert.throws(() => parse({ ...v2, configuration: { menuSettings: { "02-01": 0 } } }), /Invalid value for Menu 02-01/);
+});

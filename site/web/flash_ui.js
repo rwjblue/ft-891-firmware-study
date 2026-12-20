@@ -272,6 +272,25 @@ function extractBoardRadioState(radioVersions, byId) {
 }
 
 /**
+ * Build tailored intro copy for `#result-upgrade-intro` on flash.html so
+ * operators immediately see why running Step 4 is worthwhile for their build.
+ */
+export function describePostFlashUpgradeIntro(selectedIds) {
+  const mods = new Set(selectedIds || []);
+  const highlights = [];
+  if (mods.has("smart-quick-dial")) highlights.push("enable Smart Quick Dial AUTO (Menu 14-01)");
+  if (mods.has("mode-select")) highlights.push("check SSB auto-sideband (Menu 11-07)");
+  if (mods.has("softkey-pages")) highlights.push("review per-mode soft-key layout tips");
+  if (!highlights.length) {
+    return "After flipping PGM back to RIGHT and powering on in normal mode, connect over Enhanced USB CAT to verify your new build code and check for recommended setting upgrades.";
+  }
+  if (highlights.length === 1) {
+    return `After flipping PGM back to RIGHT and powering on in normal mode, connect over Enhanced USB CAT to verify your new build code and ${highlights[0]}.`;
+  }
+  return `After flipping PGM back to RIGHT and powering on in normal mode, connect over Enhanced USB CAT to verify your new build code, ${highlights.slice(0, -1).join(", ")}, and ${highlights.at(-1)}.`;
+}
+
+/**
  * Snapshot pre-flash CAT build identity and optional Step 2 FRAM backup bytes
  * before `invalidateRadioVersionsForBoard()` clears `vsReply` on a live MAIN
  * write, so the post-flash Settings Upgrade planner knows what the radio ran.
@@ -4879,6 +4898,14 @@ function initFlashUi() {
     if (!panel) return;
     panel.classList.toggle("hidden", !visible);
     if (!visible) return;
+
+    const introEl = $("result-upgrade-intro");
+    if (introEl) {
+      const flashedMods = state.prepared?.boards?.main?.appliedPatches?.length
+        ? state.prepared.boards.main.appliedPatches
+        : state.selectedIds;
+      introEl.textContent = describePostFlashUpgradeIntro(flashedMods);
+    }
 
     const canUsb = Boolean(globalThis.navigator?.serial && globalThis.navigator?.locks);
     const checkBtn = $("btn-upgrade-check");

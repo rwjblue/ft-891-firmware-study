@@ -257,7 +257,156 @@
     check(!visible($("force-stock-reinstall-wrap")) && forceStock.disabled, "Open Firmware mode offered stock reinstall override on untouched PANEL");
     check(run.disabled && !visible($("board-setup")) && !visible($("cat-required")) && !visible($("live-write-danger")),
       "untouched PANEL exposed setup or write controls");
-    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, sticky newer-radio warning, downgrade blocking, unneeded-board blocking, Menu 18-01/18-02 gates, Lab-Mode DSP Skip CAT lock, and image check passed";
+
+    // Step 4 post-flash Verify & Upgrade Settings end-to-end flow over simulated Enhanced USB CAT:
+    // tailored intro, build-code mismatch rejection, check -> baseline-mismatch rejection -> clean apply + Presets handoff.
+    const upgradeUrl = "./flash.html?mods=smart-quick-dial,mode-select,softkey-pages,menu-favorites";
+    await new Promise(resolve => { frame.onload = resolve; frame.src = upgradeUrl; });
+    const uWin = frame.contentWindow, u$ = id => uWin.document.getElementById(id);
+    const uVisible = el => el.getClientRects().length > 0;
+    const uUntil = async (pred, label, maxSteps = 600) => {
+      for (let i = 0; i < maxSteps; i++) {
+        if (pred()) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error(label);
+    };
+    await uUntil(() => {
+      const text = u$("build-code-display")?.textContent?.trim() || "";
+      return text.length >= 8 && text !== "—";
+    }, "upgrade build code not rendered");
+    const expectedCode = u$("build-code-display").textContent.trim().split(/\s+/)[0];
+    const importMap = JSON.parse(uWin.document.querySelector('script[type="importmap"]')?.textContent || "{}").imports || {};
+    const { formatVsReply, BUILD_VERSION_SLOTS } = await import(new URL(importMap["./build_id.js"] || "./build_id.js", uWin.location.href).href);
+    const { decodeVersionCode } = await import(new URL(importMap["./version_report.js"] || "./version_report.js", uWin.location.href).href);
+    const decoded = decodeVersionCode(expectedCode);
+    const validVsReply = formatVsReply({
+      date: "2026-12-20",
+      commit: "abcdef0",
+      code: decoded.canonicalCode,
+      modIds: decoded.modIds,
+      maxLen: BUILD_VERSION_SLOTS.catVs.maxTextLen,
+    });
+    const uniformFk = {
+      "FAV,A": "FUNC:08", "FAV,B": "FUNC:01", "FAV,C": "FUNC:10",
+      "MODEKEYS,SSBA": "FUNC:05", "MODEKEYS,SSBB": "FUNC:02", "MODEKEYS,SSBC": "FUNC:04",
+      "MODEKEYS,CWA": "FUNC:05", "MODEKEYS,CWB": "FUNC:02", "MODEKEYS,CWC": "FUNC:04",
+      "MODEKEYS,DATAA": "FUNC:05", "MODEKEYS,DATAB": "FUNC:02", "MODEKEYS,DATAC": "FUNC:04",
+      "MODEKEYS,FMA": "FUNC:05", "MODEKEYS,FMB": "FUNC:02", "MODEKEYS,FMC": "FUNC:04",
+      "PAGES,P2A": "FUNC:10", "PAGES,P2B": "FUNC:08", "PAGES,P2C": "FUNC:03",
+      "MULTI,SHIFT": "TOOL:PWR",
+    };
+    const fkCaps = [
+      "FK01C,00,FAV,007,01;",
+      "FK01C,01,MODEKEYS,FFF,02;",
+      "FK01C,02,PAGES,038,03;",
+      "FK01C,03,MULTI,002,04;",
+      "FK01C,04,END;",
+    ];
+    const makeUpgradePort = (vsReply, menuState) => {
+      const port = Object.assign(new uWin.EventTarget(), {
+        opens: 0,
+        closes: 0,
+        commands: [],
+        getInfo: () => ({ usbVendorId: 0x10c4, usbProductId: 0xea70 }),
+        open() {
+          port.opens++;
+          port.readable = new uWin.ReadableStream({ start: c => { port.controller = c; } });
+          port.writable = new uWin.WritableStream({
+            write: bytes => {
+              const cmd = new TextDecoder().decode(bytes);
+              port.commands.push(cmd);
+              let reply = null;
+              if (cmd === "AI;") reply = "AI0;";
+              else if (cmd === "TX;") reply = "TX0;";
+              else if (cmd === "ID;") reply = "ID0650;";
+              else if (cmd === "VERAH065H;") reply = "VER MV01-10 DSP02-05 LCD01-01;";
+              else if (cmd === "VS;") reply = vsReply;
+              else if (cmd === "TS;") reply = "TS0;";
+              else if (cmd === "BY;") reply = "BY00;";
+              else if (cmd.startsWith("FK01C,")) reply = fkCaps[Number(cmd.slice(6, 8))] || "";
+              else if (cmd.startsWith("FK01R,")) {
+                const slotId = cmd.slice(6, -1);
+                check(slotId in uniformFk, `unexpected FK read: ${cmd}`);
+                reply = `FK01V,${slotId},${uniformFk[slotId]};`;
+              } else {
+                const ex = /^EX(\d{2})(\d{2})([^;]*);$/.exec(cmd);
+                check(Boolean(ex), `unexpected upgrade CAT command: ${cmd}`);
+                const id = `${ex[1]}-${ex[2]}`;
+                check(id in menuState, `unexpected EX menu: ${id}`);
+                if (ex[3]) {
+                  menuState[id] = ex[3];
+                  reply = ""; // Silent EX Set
+                } else {
+                  reply = `EX${ex[1]}${ex[2]}${menuState[id]};`;
+                }
+              }
+              if (reply) port.controller.enqueue(new uWin.TextEncoder().encode(reply));
+            },
+          });
+        },
+        close() {
+          port.closes++;
+        },
+      });
+      return port;
+    };
+    let activeUpgradePort = null;
+    uWin.navigator.serial.requestPort = async () => activeUpgradePort;
+    u$("flash-result").classList.remove("hidden");
+    u$("result-upgrade-panel").classList.remove("hidden");
+
+    // 1. Build-code mismatch (stock VS; -> ?;) fails closed with zero EX writes.
+    const mismatchMenu = { "14-01": "2", "11-07": "0" };
+    activeUpgradePort = makeUpgradePort("?;", mismatchMenu);
+    u$("btn-upgrade-check").click();
+    await uUntil(() => uVisible(u$("result-upgrade-error")) && /did not return an Open Firmware VS; build code/.test(u$("result-upgrade-error").textContent),
+      "upgrade check did not reject missing VS; build code");
+    const introText = u$("result-upgrade-intro").textContent;
+    check(/Smart Quick Dial AUTO \(Menu 14-01\)/.test(introText) &&
+      /SSB auto-sideband \(Menu 11-07\)/.test(introText) &&
+      /per-mode soft-key layout tips/.test(introText),
+      `tailored upgrade intro missing expected highlights: ${introText}`);
+    check(activeUpgradePort.opens === 1 && activeUpgradePort.closes === 1 && !activeUpgradePort.commands.some(c => c.startsWith("EX")),
+      "mismatch check left port open or sent EX commands");
+
+    // 2. Valid check populates 14-01/11-07 + Presets handoff; mutating 14-01 before Apply fails closed with zero writes.
+    const baselineMenu = { "14-01": "2", "11-07": "0" };
+    activeUpgradePort = makeUpgradePort(validVsReply, baselineMenu);
+    u$("btn-upgrade-check").click();
+    await uUntil(() => uVisible(u$("result-upgrade-plan")) && !u$("btn-upgrade-apply").disabled,
+      "valid upgrade check did not render plan");
+    check(u$("result-upgrade-status").textContent.includes(`Verified build code ${decoded.canonicalCode}`),
+      "upgrade status missing verified build code");
+    const checkedBoxes = [...u$("result-upgrade-menus").querySelectorAll('input[type="checkbox"]:checked')];
+    check(checkedBoxes.length === 2, `expected 2 checked upgrade menus, saw ${checkedBoxes.length}`);
+    const handoffLink = u$("result-upgrade-handoffs").querySelector('a[href="./presets.html?upgrade=per-mode-p1"]');
+    check(Boolean(handoffLink), "missing per-mode-p1 Presets handoff link");
+    baselineMenu["14-01"] = "3"; // Radio changed to 50 kHz after check
+    u$("btn-upgrade-apply").click();
+    await uUntil(() => uVisible(u$("result-upgrade-error")) && /Menu 14-01 changed on the radio since checking/.test(u$("result-upgrade-error").textContent),
+      "baseline mismatch did not block apply");
+    check(!activeUpgradePort.commands.includes("EX14016;") && !activeUpgradePort.commands.includes("EX11072;"),
+      "baseline mismatch still sent EX write");
+    check(activeUpgradePort.opens === 1 && activeUpgradePort.closes === 1, "baseline mismatch left port open");
+
+    // 3. Re-check and clean apply writes EX14016; and EX11072;, verifies read-back, and closes cleanly.
+    const applyMenu = { "14-01": "2", "11-07": "0" };
+    activeUpgradePort = makeUpgradePort(validVsReply, applyMenu);
+    u$("btn-upgrade-check").click();
+    await uUntil(() => uVisible(u$("result-upgrade-plan")) && !u$("btn-upgrade-apply").disabled,
+      "re-check did not re-enable apply");
+    u$("btn-upgrade-apply").click();
+    await uUntil(() => u$("result-upgrade-status").textContent.includes("Applied and verified"),
+      "upgrade apply did not complete verification");
+    check(activeUpgradePort.commands.includes("EX14016;") && activeUpgradePort.commands.includes("EX11072;"),
+      "apply did not send expected EX14016; and EX11072; writes");
+    check(applyMenu["14-01"] === "6" && applyMenu["11-07"] === "2", "mock radio state not updated to AUTO");
+    check(u$("result-upgrade-menus").textContent.includes("✓ AUTO") && u$("btn-upgrade-apply").classList.contains("hidden"),
+      "applied settings not marked verified in UI");
+    check(activeUpgradePort.opens === 1 && activeUpgradePort.closes === 1, "clean apply left port open");
+
+    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, sticky newer-radio warning, downgrade blocking, unneeded-board blocking, Menu 18-01/18-02 gates, Lab-Mode DSP Skip CAT lock, image check, and post-flash settings upgrade panel passed";
   } finally {
     localStorage.removeItem("ft891-newer-factory-radio");
     frame.remove();
