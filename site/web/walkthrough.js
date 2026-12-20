@@ -25,7 +25,7 @@ export const WALKTHROUGH_CHAPTERS = Object.freeze([
     tabLabel: "2. Switch key pages",
     actionBadge: "Hold [F] → CLAR",
     caption:
-      "Tap [CLAR] while holding [F]. The same three keys now control width, noise reduction and monitor.",
+      "Tap [CLAR] while holding [F]. The same three keys now control split, scope and the MODS menu.",
   },
   {
     id: "dual-tx",

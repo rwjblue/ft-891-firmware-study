@@ -21,7 +21,7 @@ freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 45
 subLine = "Per-mode P1 · Universal P2"
-softKeys = ["HFP", "SCP", "NB"]
+softKeys = ["WDH", "SFT", "DNF"]
 softKeyAccent = "cyan"
 clarTag = "CLA"
 
@@ -57,7 +57,7 @@ text = "Flips between the current mode’s Page 1 (P1) and universal Page 2 (P2)
 
 [[guide.use]]
 keys = "Tap [A] / [B] / [C]"
-text = "Check the label first. With grid tools installed, MODS opens the grid. QTUNE can transmit immediately. SWEEP requests one automatic pass. Page 2 starts with WDH / DNR / MON."
+text = "Check the label first. Fresh stock installs start with curated per-mode Page 1 defaults (SSB: WDH / SFT / DNF; CW: SPD / ZIN / APF; DATA: ATT / MTR / SFT; FM/AM: RPT / T/D / TNE) and Page 2 SPL / SCP / MODS (or NAR without MODS). With grid tools installed, MODS opens the grid, QTUNE can transmit immediately, and SWEEP requests one automatic pass."
 
 [[guide.use]]
 keys = "Tap [CLAR] alone"
@@ -77,4 +77,4 @@ text = "With a grid tool installed, highlight it without pushing MULTI. PWR, QTU
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "With Menu Favorites 1.11, MODEKEYS (SSBA..FMC) and PAGES (P2A..P2C) configure all 15 slots with F-LIST, Menu, or MODS shortcuts without switching mode or page. Binding a tool does not run it."
+text = "With Menu Favorites 1.12, MODEKEYS (SSBA..FMC) and PAGES (P2A..P2C) configure all 15 slots with F-LIST, Menu, or MODS shortcuts without switching mode or page. Binding a tool does not run it."

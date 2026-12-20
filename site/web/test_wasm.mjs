@@ -746,7 +746,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 31);
+  assert.equal(localPatches.length, 32);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -801,7 +801,7 @@ async function testCatalogAndBundledPatches() {
   const proven = HISTORICAL_PRESETS.find((p) => p.id === "franco-proven");
   assert.deepEqual(proven.patchIds, ["voltmeter", "modekeys", "ifshift_preserve"]);
   assert.equal(patchEvidence("ifshift_preserve", "3.1").status, "bench");
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 19);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 20);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "bench");
   assert.equal(band.statusLabel, "Radio tested");
@@ -1045,14 +1045,12 @@ function testControlsMetaAndKeyboard() {
   const clarPatched = getControlInfo("clar", rec);
   assert.equal(clarPatched.shiftSublabel, "PAGE");
   assert.match(clarPatched.patched, /P1\/P2.*current page.*PG2\/PG1/);
-  assert.equal(getControlInfo("a", rec).shiftSublabel, "KEY");
-  assert.equal(getControlInfo("b", rec).shiftSublabel, "HSP");
-  assert.equal(getControlInfo("c", rec).shiftSublabel, "BFO");
+  assert.equal(getControlInfo("a", rec).shiftSublabel, "DNR");
+  assert.equal(getControlInfo("b", rec).shiftSublabel, "IPO");
+  assert.equal(getControlInfo("c", rec).shiftSublabel, "WDH");
   for (const id of ["a", "b", "c"]) {
-    assert.match(getControlInfo(id, rec).patched, /release F.*Turn MULTI to adjust and save/);
+    assert.match(getControlInfo(id, rec).patched, /04-01, 11-07, 16-01–16-06, and PWR edit live with MULTI/);
   }
-  assert.match(getControlInfo("b", rec).patched, /16-01 through 16-06/);
-  assert.match(getControlInfo("c", rec).patched, /global, not per VFO/);
   assert.match(getControlInfo("c", rec).patched, /LV1 → LV2 → LV3 → AUT/);
   const amPatched = getControlInfo("am", rec);
   assert.equal(amPatched.modEnhanced, true);
@@ -2595,11 +2593,11 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   for (const [id, version] of Object.entries({
     "cat-atas-tune": "0.1.0",
-    "menu-favorites": "1.11.1", "softkey-pages": "2.1.1", "shift-multi": "0.6.2",
+    "menu-favorites": "1.12.0", "softkey-pages": "2.2.0", "shift-multi": "0.6.2",
     "mode-select": "0.3.0", "swr-hold": "0.1.2", "swr-sweep": "0.4.3", profiles: "0.3.2",
     "dynamic-power": "0.2.1", "smart-quick-dial": "0.1.0", "vfo-dial-steps": "0.1.0",
     "clar-xit": "0.1.0", "us-60m-vfo": "0.1.0", "voice-memory-repeat": "0.1.1",
-    "scope-auto-level": "0.1.0", "swr-tone": "0.1.0",
+    "scope-auto-level": "0.1.0", "swr-tone": "0.1.0", "band-badge": "0.1.0",
   })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
   assert.equal(patchEvidence("dynamic-power", "0.1").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.10").status, "cpu");
@@ -4455,7 +4453,7 @@ function testModsRecommendation() {
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
     "data-wide-default", "quick-tune", "mode-select", "voice-memory-repeat",
     "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
-    "scope-auto-level", "swr-tone",
+    "scope-auto-level", "swr-tone", "band-badge",
   ];
   assert.deepEqual(RECOMMENDED_PATCH_IDS, expected);
   assert.deepEqual(MODS_RECOMMENDED_IDS, RECOMMENDED_PATCH_IDS);
@@ -4798,10 +4796,10 @@ function testModsPackBuilderAndPreviews() {
   assert.match(pickerGuide, /MODE SELECT.*LSB.*AUTO.*USB.*per band.*11-07/);
   assert.doesNotMatch(pickerGuide, /\[F\]\s*\+\s*\[C\]/);
   const favorite = MOD_PREVIEW_SPECS["menu-favorites"];
-  assert.match(favorite.caption, /04-01.*16-01.*11-07/);
+  assert.match(favorite.caption, /DNR.*IPO.*WDH/);
   const favorites = ["key-bus", "menu-favorites"];
   const favoriteGuide = formatCheatSheetText(favorites).replace(/\s+/g, " ");
-  assert.match(favoriteGuide, /Keyer Type.*16-01.*11-07/);
+  assert.match(favoriteGuide, /DNR.*IPO.*WDH/);
   assert.match(favoriteGuide, /CAT FK v1.*simulator only.*FK01C,00;.*FAV.*HFP/);
   const favoritePdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(favorites));
   assert.match(favoritePdf, /CAT FK v1 - simulator only/);
@@ -4810,7 +4808,7 @@ function testModsPackBuilderAndPreviews() {
   assert.equal(favorite.patched.subLine, "50W");
   assert.match(MOD_PREVIEW_SPECS["shift-multi"].caption, /Dynamic TX Power/);
   assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.pageBadge, "P1");
-  assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.softKeys[0], "HFP");
+  assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.softKeys[0], "WDH");
   assert.match(formatCheatSheetText(["softkey-pages"]).replace(/\s+/g, " "), /SSB A\?A=OK.*F-LIST/);
   assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.clarTag, "CLA");
   assert.match(MOD_CHEAT_SHEET_ENTRIES["band-filters"][0].desc, /XIT/);

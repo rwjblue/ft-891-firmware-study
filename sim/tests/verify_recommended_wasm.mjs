@@ -23,7 +23,7 @@ import { prepareFlashingImages, sha256Hex } from "../../site/web/patcher.js";
 import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
 import { bootAndVerifySlot, catQuery } from "./verify_stock_wasm.mjs";
 
-const DATE = "2026-12-18";
+const DATE = "2026-12-20";
 const STOCK_ZIP_SHA256 = "24086acc014696e8641467b49657729b04eba60d59e05c4b37e23984a9bdaebc";
 const WEB_DIR = new URL("../../site/web/", import.meta.url);
 const asset = name => fs.readFileSync(new URL(name, WEB_DIR));
@@ -152,30 +152,42 @@ function verifyBootedPreset(w, mem, preset, info, main) {
   w.wasm_set_meters(0, 53, 138, 128, 20, 64, 85, 48);
   step(250);
 
-  // 3. CAT FK v1 capability layout check.
+  // 3. CAT FK v1 capability layout and fresh defaults check.
   checkCat("FK01C,00;", "FK01C,00,FAV,007,01;");
   checkCat("FK01C,01;", "FK01C,01,MODEKEYS,FFF,02;");
   if (preset.hasPages) {
     checkCat("FK01C,02;", "FK01C,02,PAGES,038,03;");
     checkCat("FK01C,03;", "FK01C,03,MULTI,002,04;");
     checkCat("FK01C,04;", "FK01C,04,END;");
+    checkCat("FK01R,MODEKEYS,SSBA;", "FK01V,MODEKEYS,SSBA,FUNC:10;");
+    checkCat("FK01R,MODEKEYS,SSBB;", "FK01V,MODEKEYS,SSBB,FUNC:09;");
+    checkCat("FK01R,MODEKEYS,SSBC;", "FK01V,MODEKEYS,SSBC,FUNC:16;");
+    checkCat("FK01R,PAGES,P2A;", "FK01V,PAGES,P2A,FUNC:04;");
+    checkCat("FK01R,PAGES,P2B;", "FK01V,PAGES,P2B,FUNC:13;");
+    checkCat("FK01R,PAGES,P2C;", "FK01V,PAGES,P2C,PAGE:MODS;");
   } else {
     checkCat("FK01C,02;", "FK01C,02,MULTI,002,03;");
     checkCat("FK01C,03;", "FK01C,03,END;");
     checkCat("FK01R,PAGES,P2A;", "FK01E,RESOURCE;");
   }
+  checkCat("FK01R,FAV,A;", "FK01V,FAV,A,FUNC:15;");
+  checkCat("FK01R,FAV,B;", "FK01V,FAV,B,FUNC:05;");
+  checkCat("FK01R,FAV,C;", "FK01V,FAV,C,FUNC:10;");
+  checkCat("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,TOOL:PWR;");
 
-  // 4. Shift preview: hold [F] shows default KEY, HSP, BFO without entering Menu.
+  // 4. Shift preview: hold [F] shows default DNR, IPO, WDH without entering Menu.
   w.wasm_set_key(0, KEY_IDS.F, 1);
   step(500);
   const shiftLabels = [0, 1, 2].map(key => String.fromCharCode(...Array.from({ length: 4 },
     (_, i) => panelRam(0xff29bf + key * 6 + i))));
-  assert.deepEqual(shiftLabels, ["\x83KEY", "\x83HSP", "\x83BFO"], `${preset.id}: unexpected Shift preview labels`);
+  assert.deepEqual(shiftLabels, ["\x83DNR", "\x83IPO", "\x83WDH"], `${preset.id}: unexpected Shift preview labels`);
   w.wasm_set_key(0, KEY_IDS.F, 0);
   step(250);
   assert.equal(mainRam(0xff2023) & 0x08, 0, `${preset.id}: releasing [F] entered Menu`);
 
-  // 5. Real multi-turn operator interaction: [F]+[B] live power overlay turned 3 detents.
+  // 5. Real multi-turn operator interaction: bind [F]+[B] to 16-01 (HF SSB PWR)
+  //    and turn the live power overlay 3 detents.
+  checkCat("FK01W,FAV,B,MENU:1601;", "FK01V,FAV,B,MENU:1601;");
   w.wasm_set_key(0, KEY_IDS.F, 1);
   step(350);
   w.wasm_set_key(0, KEY_IDS.B, 1);
@@ -225,7 +237,7 @@ function verifyBootedPreset(w, mem, preset, info, main) {
   console.log(
     `PASS WASM ${preset.id} (dist r${info.distribution.revision} ${info.code}, ` +
       `${main.appliedPatches.length} MAIN / ${preset.hasPages ? "HYBRID" : "MODEKEYS"}): ` +
-      `VS ok, RM8 ${rm8High}->${rm8Low}, Shift [KEY/HSP/BFO], [F]+[B] 50->47W, BAND -> ${afterBandUp}`
+      `VS ok, RM8 ${rm8High}->${rm8Low}, Shift [DNR/IPO/WDH], [F]+[B] 50->47W, BAND -> ${afterBandUp}`
   );
 }
 

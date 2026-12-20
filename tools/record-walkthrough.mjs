@@ -521,7 +521,7 @@ async function main() {
       ["record", "start", ch1Raw, "--fps", String(FPS), "--cursor"],
       ["wait", "550"],
       ...batchClickAt(s1HoldF, { duration: 320, steps: 12, seed: 11, holdMs: 50 }),
-      // Pause briefly so Shift Preview (KEY/PWR/BFO/PG2) flashes on the LCD before the fast
+      // Pause briefly so Shift Preview (DNR/IPO/WDH/PG2) flashes on the LCD before the fast
       // --steps 6 glide to physical [CLAR] lands well under the 1.0s long-press MENU timer.
       ["wait", "220"],
       ...batchClickAt(s1Clar, { duration: 160, steps: 6, seed: 12, holdMs: 60 }),

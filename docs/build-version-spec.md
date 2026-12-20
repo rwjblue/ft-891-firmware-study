@@ -183,6 +183,7 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `28` | `clar-xit` | `2026-12-18` |
 | `29` | `scope-auto-level` | `2026-12-19` |
 | `30` | `swr-tone` | `2026-12-19` |
+| `31` | `band-badge` | `2026-12-20` |
 
 A rename keeps the same v1 bit. The catalog carries former IDs from the patch
 manifest as `aliases`. Named links, v1 receipts and historical changelog tags

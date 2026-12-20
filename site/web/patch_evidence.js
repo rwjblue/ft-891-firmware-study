@@ -74,7 +74,13 @@ const LOCAL_HISTORICAL = [
 // local-evidence:start
 const LOCAL_TESTED = [
   { id: "atas-tune", version: "0.2", status: "cpu" },
-  { id: "badge-bus", version: "0.1", status: "cpu" },
+  { id: "badge-bus", version: "0.2", status: "cpu" },
+  {
+    id: "band-badge",
+    version: "0.1",
+    status: "cpu",
+    note: "Simulator-verified in dual-MCU RadioSim (all 13 band labels, bandupdown taps/chords, stock BAND SELECT suppression, TX clear, VFO boundary tuning, stationary expiry, and multi-client Badge Bus coexistence).",
+  },
   { id: "band-filters", version: "1.0", status: "bench" },
   { id: "build-version", version: "1.0", status: "bench" },
   { id: "cat-atas-tune", version: "0.1", status: "cpu" },
@@ -91,7 +97,7 @@ const LOCAL_TESTED = [
   { id: "function-pages", version: "0.7", status: "cpu" },
   { id: "key-bus", version: "1.1", status: "cpu" },
   { id: "lifecycle-bus", version: "0.1", status: "cpu" },
-  { id: "menu-favorites", version: "1.11", status: "cpu" },
+  { id: "menu-favorites", version: "1.12", status: "cpu" },
   { id: "mode-select", version: "0.3", status: "cpu" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "0.3", status: "cpu" },
@@ -111,7 +117,7 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Simulator-verified in dual-MCU RadioSim (Menu 14-01, CAT EX1401, CW/SSB/RTTY/DATA grid snapping, Sticky Quick Dial, soft-key exit, Memory->MT focus clearing, and stacking); awaiting physical radio check.",
   },
-  { id: "softkey-pages", version: "2.1", status: "cpu" },
+  { id: "softkey-pages", version: "2.2", status: "cpu" },
   { id: "swr-hold", version: "0.1", status: "cpu" },
   {
     id: "swr-meter",

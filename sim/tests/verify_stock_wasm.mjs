@@ -339,6 +339,13 @@ function verifyMenuFavorites(w, layout) {
     check("FK01R,KEYS,B;", "FK01E,RESOURCE;");
     check("FK01R,PAGES,P1A;", "FK01E,SLOT;");
     check("FK01R,MULTI,NORMAL;", "FK01E,SLOT;");
+    check("FK01R,MODEKEYS,SSBA;", "FK01V,MODEKEYS,SSBA,FUNC:10;");
+    check("FK01R,MODEKEYS,SSBB;", "FK01V,MODEKEYS,SSBB,FUNC:09;");
+    check("FK01R,MODEKEYS,SSBC;", "FK01V,MODEKEYS,SSBC,FUNC:16;");
+    check("FK01R,PAGES,P2A;", "FK01V,PAGES,P2A,FUNC:04;");
+    check("FK01R,PAGES,P2B;", "FK01V,PAGES,P2B,FUNC:13;");
+    check("FK01R,PAGES,P2C;", "FK01V,PAGES,P2C,PAGE:MODS;");
+    check("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,TOOL:PWR;");
     check("FK01W,MULTI,SHIFT,FUNC:03;", "FK01V,MULTI,SHIFT,FUNC:03;");
     check("FK01W,MODEKEYS,CWB,MENU:1603;", "FK01V,MODEKEYS,CWB,MENU:1603;");
     check("FK01A,PAGES,P2B,000;", "FK01A,PAGES,P2B,000,PAGE:MODS,Y,001;");
@@ -364,6 +371,12 @@ function verifyMenuFavorites(w, layout) {
   }
   check("FK01A,FAV,B,000;", "FK01A,FAV,B,000,TOOL:PWR,Y,001;");
   check("FK01A,FAV,B,001;", "FK01A,FAV,B,001,END;");
+  check("FK01R,FAV,A;", "FK01V,FAV,A,FUNC:15;");
+  check("FK01R,FAV,B;", "FK01V,FAV,B,FUNC:05;");
+  check("FK01R,FAV,C;", "FK01V,FAV,C,FUNC:10;");
+  // Seed FAV,B to MENU:1601 so the shared v1 protocol vectors exercise their
+  // lowercase read + MENU:1601 -> MENU:1603 exchange unchanged.
+  check("FK01W,FAV,B,MENU:1601;", "FK01V,FAV,B,MENU:1601;");
   for (const pair of transport) check(...pair);
   check("FK01Q,FAV,B,FUNC:18;", "FK01Q,FAV,B,FUNC:18,N;");
   check("FK01W,FAV,B,FUNC:18;", "FK01E,VALUE;");
@@ -380,7 +393,7 @@ function verifyMenuFavorites(w, layout) {
   // PANEL operating frame: three inverted Shift labels, six bytes per key.
   const labels = [0, 1, 2].map(key => String.fromCharCode(...Array.from({ length: 4 },
     (_, i) => w.wasm_read_panel_ram(1, 0xff29bf + key * 6 + i))));
-  assert.deepEqual(labels, ["\x83KEY", "\x83HFP", "\x83BFO"]);
+  assert.deepEqual(labels, ["\x83DNR", "\x83HFP", "\x83WDH"]);
   check("FK01W,FAV,B,MENU:1601;", "FK01E,BUSY;");
   w.wasm_set_key(1, KEY_IDS.F, 0);
   step(250);
@@ -481,6 +494,7 @@ async function main() {
   assert.equal(catQuery(w, 1, "FK01C,03;"), "FK01C,03,END;");
   assert.equal(catQuery(w, 1, "FK01A,MODEKEYS,SSBA,000;"), "FK01A,MODEKEYS,SSBA,000,END;");
   assert.equal(catQuery(w, 1, "FK01Q,MODEKEYS,SSBA,PAGE:MODS;"), "FK01Q,MODEKEYS,SSBA,PAGE:MODS,N;");
+  assert.equal(catQuery(w, 1, "FK01R,PAGES,P2C;"), "FK01V,PAGES,P2C,FUNC:07;");
   assert.equal(catQuery(w, 1, "FK01W,PAGES,P2A,TOOL:QTUNE;"), "FK01E,VALUE;");
   await verifyMods(w, mem, extracted, read);
   await verifyHolds(w, mem, extracted, read);

@@ -56,7 +56,7 @@
 
     await load("./flash.html", ".flash-mod-checkbox:checked");
     fresh("#mods-card");
-    check(selection() === "band-filters,bandupdown,clar-xit,data-wide-default,dual-tx-meter,dynamic-power,menu-favorites,mode-select,profiles,quick-tune,scope-auto-level,shift-multi,smart-quick-dial,softkey-pages,swr-tone,vfo-dial-steps,voice-memory-repeat,voltmeter", "bare Flash default");
+    check(selection() === "band-badge,band-filters,bandupdown,clar-xit,data-wide-default,dual-tx-meter,dynamic-power,menu-favorites,mode-select,profiles,quick-tune,scope-auto-level,shift-multi,smart-quick-dial,softkey-pages,swr-tone,vfo-dial-steps,voice-memory-repeat,voltmeter", "bare Flash default");
     await load("./simulator.html", "#patch-checklist input");
     fresh("#setup-workbench");
     check(!$("#select-quick-pack option[value=franco-proven]") && input(replacement).checked && input(current).checked, "quick packs");
