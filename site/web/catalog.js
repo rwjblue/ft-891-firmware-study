@@ -18,7 +18,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "186b031141207b6768b08b8f4761dbeb433ef883";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/032d38a26dbe1d0f7aab184a6429c72d7baed693";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/2e0ada650be4fa52b4fca3cdcc715ce21254367c";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -228,7 +228,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "menu-favorites",
     bitIndex: 8,
-    version: "1.12.0",
+    version: "1.12.1",
     addedDate: "2026-12-10",
     name: "3 Programmable Menu Favorites",
     shortName: "Menu Favorites",
@@ -250,7 +250,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "431ca9ac867bf51816c92332063f8e0034721265da8ed384bf0e58cbd5e9c598",
+      sha256: "2296172f08609b8f587f3364d3ae5c6fa62cc123d9fd79b09a8b3bcda900fc26",
     },
   },
   {
@@ -363,13 +363,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "2fa02f28e1d181382a0f81e19190dcc3816f5046697e6e88272fab989fca1dc9",
+      sha256: "a60cd0818e2806ca28ea91c9cefd11e31270785de3fe39212a830cbb1fb18d4b",
     },
   },
   {
     id: "profiles",
     bitIndex: 13,
-    version: "0.3.2",
+    version: "0.3.3",
     addedDate: "2026-12-11",
     name: "Operating Profiles",
     shortName: "Operating Profiles",
@@ -391,7 +391,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/profiles.patch.json",
-      sha256: "158f03d330b3c768c3073a92fcf8a9f6ce1429c0528b2c633baf7533d86448e0",
+      sha256: "c08ac7a510394d643bbdea0d81ba60d76ee59eced7122c0bf91ea567b64a7d08",
     },
   },
   {
@@ -509,7 +509,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "mode-select",
     bitIndex: 19,
-    version: "0.3.0",
+    version: "0.3.1",
     addedDate: "2026-12-15",
     name: "Mode & Sideband Select",
     shortName: "Mode & Sideband Select",
@@ -530,7 +530,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/mode-select.patch.json",
-      sha256: "e881928d386c29a6c65a0cfc4d1d7b3b3d84ecac1e341dbaa782dabd43c7d57d",
+      sha256: "6610d92940b704a28d6a7dc9cee417d8ad62b05eb1c880f210ce7abf50aa6d36",
     },
   },
   {
@@ -647,7 +647,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "dynamic-power",
     bitIndex: 24,
-    version: "0.2.1",
+    version: "0.2.2",
     addedDate: "2026-12-18",
     name: "Dynamic TX Power (MODS → PWR)",
     shortName: "Dynamic TX Power",
@@ -668,7 +668,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/dynamic-power.patch.json",
-      sha256: "05eeb7a75915960d276a4f65dd32a83a9f4ea7203303af7f2bfa95024ab62bb9",
+      sha256: "f05d800f6a3ee58684d367490c8a69869aff3b9c9a3e134bbff886a42be841aa",
     },
   },
   {
@@ -811,7 +811,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "swr-tone",
     bitIndex: 30,
-    version: "0.1.0",
+    version: "0.1.1",
     addedDate: "2026-12-19",
     name: "SWR Audio Tone (Quick Tune & Sweep)",
     shortName: "SWR Audio Tone",
@@ -833,13 +833,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/swr-tone.patch.json",
-      sha256: "f0fdad9b8af6897a6ac1d4daa98e64a813152e889350834ad50843158819ceb5",
+      sha256: "cda4c1e27c3a456123ebd216228a9c850083cbda115dbc217e994b5e1f7c4ced",
     },
   },
   {
     id: "band-badge",
     bitIndex: 31,
-    version: "0.1.0",
+    version: "0.1.1",
     addedDate: "2026-12-20",
     name: "Momentary Band Badge",
     shortName: "Band Badge",
@@ -860,7 +860,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/band-badge.patch.json",
-      sha256: "192a4f1560e7fc87cc45faa4b38a9913b07aecf269b1c6275718b5b7eeed3513",
+      sha256: "9b0b9dfb5dba1572a20180e1cb1a3f2fb2df4608a05084b3c7b3f08b6445a58e",
     },
   },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));

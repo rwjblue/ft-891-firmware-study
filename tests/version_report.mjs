@@ -398,7 +398,7 @@ const dist7Diff = compareRecipeChangelog({
   },
 });
 assert.equal(dist7Diff.latestRevision, FIRMWARE_DISTRIBUTION.revision);
-assert.deepEqual(dist7Diff.modVersionChanges["mode-select"], { before: "0.2.1", after: "0.3.0" });
+assert.deepEqual(dist7Diff.modVersionChanges["mode-select"], { before: "0.2.1", after: "0.3.1" });
 assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "display-bus" && p.before === "0.2.0" && p.after === "0.3.0"));
 assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "tx-bus" && p.before === "0.4.2" && p.after === "0.4.3"));
 const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.updatesAfterRevision, {
@@ -409,9 +409,11 @@ const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.upda
 assert.deepEqual(
   dist7Grouped.groups.map(g => ({ title: g.title, versionChange: g.versionChange, hasConsumers: g.consumers.length > 0 })),
   [
-    { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.12.0" }, hasConsumers: false },
+    { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.12.1" }, hasConsumers: false },
     { title: "Hybrid Soft Keys", versionChange: { before: "2.1.1", after: "2.2.0" }, hasConsumers: false },
-    { title: "Mode & Sideband Select", versionChange: { before: "0.2.1", after: "0.3.0" }, hasConsumers: false },
+    { title: "Operating Profiles", versionChange: { before: "0.3.2", after: "0.3.3" }, hasConsumers: false },
+    { title: "Mode & Sideband Select", versionChange: { before: "0.2.1", after: "0.3.1" }, hasConsumers: false },
+    { title: "Dynamic TX Power", versionChange: { before: "0.2.1", after: "0.2.2" }, hasConsumers: false },
     { title: "MODS Grid", versionChange: null, hasConsumers: true },
   ],
 );
