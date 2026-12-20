@@ -166,11 +166,73 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   const recBook = buildManualBook(RECOMMENDED_PATCH_IDS);
   assert.equal(recBook.build.isRecommended, true);
   assert.equal(recBook.build.isStock, false);
-  assert.equal(recBook.chapters.length, 3);
+  assert.equal(recBook.chapters.length, 9);
   assert.deepEqual(
     recBook.chapters.map((c: { id: string }) => c.id),
-    ["tour", "controls", "reference"]
+    [
+      "tour",
+      "controls",
+      "basic-operation",
+      "receiver",
+      "antennas-metering",
+      "playbooks",
+      "profiles-presets",
+      "cat-panadapter",
+      "reference",
+    ]
   );
+
+  // Verify Chapter 6 includes dedicated POTA Activator playbooks by mode
+  const playbooks = recBook.chapters.find((c: { id: string }) => c.id === "playbooks");
+  const playbookIds = playbooks.sections.map((s: { id: string }) => s.id);
+  assert.ok(playbookIds.includes("playbook-pota-cw"));
+  assert.ok(playbookIds.includes("playbook-pota-ssb"));
+  assert.ok(playbookIds.includes("playbook-pota-digital"));
+
+  const potaCw = playbooks.sections.find((s: { id: string }) => s.id === "playbook-pota-cw");
+  const potaCwText = [potaCw.intro, ...potaCw.steps.map((s: { title: string; detail: string }) => `${s.title} ${s.detail}`)].join(" ");
+  assert.match(potaCwText, /CW memories|CH1/i);
+  assert.match(potaCwText, /ZIN/i);
+
+  // Verify Stock edition adapts playbooks & CAT extensions cleanly
+  const stockBook = buildManualBook([]);
+  assert.equal(stockBook.chapters.length, 9);
+  const stockCat = stockBook.chapters.find((c: { id: string }) => c.id === "cat-panadapter");
+  const stockCatCmds = stockCat.sections[1].table.rows.map((r: string[]) => r[0]);
+  assert.deepEqual(stockCatCmds, ["VS;"]);
+
+  const recCat = recBook.chapters.find((c: { id: string }) => c.id === "cat-panadapter");
+  const recCatCmds = recCat.sections[1].table.rows.map((r: string[]) => r[0]);
+  assert.ok(recCatCmds.includes("RM8;"));
+  assert.ok(recCatCmds.includes("FK…;"));
+  assert.ok(recCatCmds.includes("EX14010;–EX14016;"));
+
+  // Custom build with Hybrid Soft Keys alone must not advertise FK CAT, QTUNE/PWR, or Shift MULTI
+  const pagesOnlyBook = buildManualBook(["key-bus", "softkey-pages"]);
+  const pagesOnlyCat = pagesOnlyBook.chapters.find((c: { id: string }) => c.id === "cat-panadapter");
+  const pagesOnlyCatCmds = pagesOnlyCat.sections[1].table.rows.map((r: string[]) => r[0]);
+  assert.equal(pagesOnlyCatCmds.includes("FK…;"), false);
+  const pagesOnlyPlaybooks = pagesOnlyBook.chapters.find((c: { id: string }) => c.id === "playbooks");
+  const pagesOnlyPotaSsb = pagesOnlyPlaybooks.sections.find((s: { id: string }) => s.id === "playbook-pota-ssb");
+  const pagesOnlyPotaSsbText = JSON.stringify(pagesOnlyPotaSsb);
+  assert.doesNotMatch(pagesOnlyPotaSsbText, /QTUNE|\[F\] \+ turn MULTI|MODS → PWR|\[[ABC]\] PWR/);
+  assert.match(pagesOnlyPotaSsbText, /Menu 16-01/);
+  const pagesOnlyPotaCw = pagesOnlyPlaybooks.sections.find((s: { id: string }) => s.id === "playbook-pota-cw");
+  const pagesOnlyPotaCwText = JSON.stringify(pagesOnlyPotaCw);
+  assert.doesNotMatch(pagesOnlyPotaCwText, /QTUNE|\[F\] \+ turn MULTI|MODS → PWR|\[[ABC]\] PWR/);
+
+  // Adding Menu Favorites exposes FK…; in Chapter 8
+  const favPagesBook = buildManualBook(["key-bus", "softkey-pages", "menu-favorites"]);
+  const favPagesCat = favPagesBook.chapters.find((c: { id: string }) => c.id === "cat-panadapter");
+  assert.ok(favPagesCat.sections[1].table.rows.some((r: string[]) => r[0] === "FK…;"));
+
+  // Custom build with SWR Sweep must preserve bench-only / shielded-load restrictions
+  const sweepBook = buildManualBook(["swr-sweep"]);
+  const sweepAnt = sweepBook.chapters.find((c: { id: string }) => c.id === "antennas-metering");
+  const sweepText = JSON.stringify(sweepAnt);
+  assert.match(sweepText, /NOT for on-air use/i);
+  assert.match(sweepText, /shielded load/i);
+  assert.match(sweepText, /41 frequencies/i);
 
   const recLcd = buildOperatingLcdScene(RECOMMENDED_PATCH_IDS);
   assert.equal(recLcd.rxScene.topRight, "13.8V");

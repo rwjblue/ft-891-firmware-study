@@ -619,6 +619,85 @@
   margin: 10px 0 0;
 }
 
+/* Operating Chapters & POTA Playbook Cards */
+
+.manual-playbook-card {
+  padding: 18px 20px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.manual-playbook-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.manual-playbook-head h3 {
+  margin: 0;
+  font-size: 1.12rem;
+}
+
+.manual-playbook-intro {
+  margin: 6px 0 0;
+  max-width: 70ch;
+}
+
+.manual-playbook-media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.manual-playbook-fp {
+  margin: 0;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  flex: 1 1 260px;
+  max-width: 380px;
+}
+
+.manual-playbook-fp .fp-svg {
+  width: 100%;
+  display: block;
+}
+
+.manual-playbook-lcd {
+  flex: 1 1 280px;
+  max-width: 400px;
+}
+
+.manual-step-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.manual-step-item {
+  padding-left: 4px;
+}
+
+.manual-step-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.manual-step-item p {
+  margin: 0;
+  max-width: 72ch;
+}
+
 /* Menu Reference Controls & Rows */
 
 .manual-menu-controls {
@@ -740,7 +819,8 @@
 }
 
 .manual-shell.is-diff-mode .manual-control-card.has-mod-diff,
-.manual-shell.is-diff-mode .manual-info-card.has-mod-diff {
+.manual-shell.is-diff-mode .manual-info-card.has-mod-diff,
+.manual-shell.is-diff-mode .manual-playbook-card.has-mod-diff {
   border-left: 3px solid var(--accent);
 }
 
@@ -928,6 +1008,8 @@
   }
 
   .manual-control-card,
+  .manual-playbook-card,
+  .manual-step-item,
   .manual-info-card,
   .manual-dl-card,
   .manual-lcd-card,

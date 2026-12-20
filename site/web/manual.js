@@ -725,6 +725,113 @@ function initManualPage() {
     return section;
   }
 
+  function renderOperatingChapter(ch) {
+    const section = el("section", "manual-chapter");
+    section.id = ch.id;
+    section.setAttribute("aria-labelledby", `${ch.id}-heading`);
+
+    const header = el("header", "manual-chapter-head");
+    header.append(
+      el("span", "manual-chapter-kicker mono", `CHAPTER ${ch.number}`),
+      Object.assign(el("h2", "manual-chapter-title", ch.title), { id: `${ch.id}-heading` }),
+      el("p", "manual-chapter-lead muted", ch.summary)
+    );
+    section.appendChild(header);
+
+    const links = activeLinks();
+    for (const sub of ch.sections) {
+      const subSec = el("section", sub.modIds?.length ? "manual-subsection manual-playbook-card has-mod-diff" : "manual-subsection manual-playbook-card");
+      subSec.id = sub.id;
+
+      const subHead = el("div", "manual-playbook-head");
+      const titleBlock = el("div");
+      const titleRow = el("div", "manual-control-title-row");
+      titleRow.appendChild(el("h3", "", sub.title));
+      appendDiffBadge(titleRow, sub.modIds);
+      titleBlock.appendChild(titleRow);
+      if (sub.intro) titleBlock.appendChild(el("p", "small muted manual-playbook-intro", sub.intro));
+      subHead.appendChild(titleBlock);
+
+      if (sub.simDemo && links.simulator.href) {
+        const simLink = el("a", "btn btn-ghost btn-sm manual-sim-link", "Try in Simulator →");
+        simLink.href = links.simulator.href;
+        subHead.appendChild(simLink);
+      }
+      subSec.appendChild(subHead);
+
+      if (sub.panel || sub.lcd) {
+        const mediaRow = el("div", "manual-playbook-media");
+        if (sub.panel) {
+          const fig = el("figure", "fp-card manual-playbook-fp");
+          fig.appendChild(
+            renderFrontPanelSvg(document, sub.panel, {
+              ariaLabel: `${sub.title} front-panel controls`,
+            })
+          );
+          mediaRow.appendChild(fig);
+        }
+        if (sub.lcd) {
+          const fig = el("figure", "manual-lcd-card manual-playbook-lcd");
+          fig.append(
+            el("figcaption", "small mono manual-lcd-caption", sub.lcd.title),
+            renderSingleLcdSvg(document, sub.lcd.scene, sub.lcd.title, Boolean(sub.lcd.isPatched))
+          );
+          mediaRow.appendChild(fig);
+        }
+        subSec.appendChild(mediaRow);
+      }
+
+      if (sub.steps?.length) {
+        const ol = el("ol", "manual-step-list");
+        for (const step of sub.steps) {
+          const li = el("li", step.modIds?.length ? "manual-step-item has-mod-diff" : "manual-step-item");
+          const head = el("div", "manual-step-title");
+          head.appendChild(el("strong", "", step.title));
+          appendDiffBadge(head, step.modIds);
+          li.append(head, el("p", "small", step.detail));
+          ol.appendChild(li);
+        }
+        subSec.appendChild(ol);
+      }
+
+      if (sub.table) {
+        const wrap = el("div", "manual-table-wrap");
+        const table = el("table", "manual-table");
+        const thead = el("thead");
+        const hr = el("tr");
+        for (const h of sub.table.headers) hr.appendChild(el("th", "", h));
+        thead.appendChild(hr);
+        table.appendChild(thead);
+        const tbody = el("tbody");
+        for (const row of sub.table.rows) {
+          const tr = el("tr");
+          row.forEach((cell, idx) => {
+            tr.appendChild(el("td", idx === 0 ? "mono manual-col-key" : "small", cell));
+          });
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        wrap.appendChild(table);
+        subSec.appendChild(wrap);
+      }
+
+      if (sub.callouts?.length) {
+        for (const c of sub.callouts) {
+          const box = el("div", c.modIds?.length ? "manual-info-card has-mod-diff" : "manual-info-card");
+          const head = el("div", "manual-info-card-head");
+          head.appendChild(el("h4", "", c.title));
+          appendDiffBadge(head, c.modIds);
+          box.append(head, el("p", "small", c.body));
+          subSec.appendChild(box);
+        }
+      }
+
+      section.appendChild(subSec);
+    }
+
+    return section;
+  }
+
   function renderChapter3(ch, book) {
     const section = el("section", "manual-chapter");
     section.id = ch.id;
@@ -1027,8 +1134,12 @@ function initManualPage() {
     const hits = [];
     for (const ch of state.book.chapters) {
       for (const sec of ch.sections) {
-        if (`${ch.title} ${sec.title}`.toLowerCase().includes(q)) {
-          hits.push({ kind: "Section", label: sec.title, sub: `Ch. ${ch.number}`, targetId: sec.id });
+        const stepHay = (sec.steps || []).map((s) => `${s.title} ${s.detail}`).join(" ");
+        const tableHay = (sec.table?.rows || []).flat().join(" ");
+        const calloutHay = (sec.callouts || []).map((c) => `${c.title} ${c.body}`).join(" ");
+        const hay = `${ch.title} ${sec.title} ${sec.intro || ""} ${stepHay} ${tableHay} ${calloutHay}`.toLowerCase();
+        if (hay.includes(q)) {
+          hits.push({ kind: `Ch. ${ch.number}`, label: sec.title, sub: ch.shortTitle, targetId: sec.id });
         }
       }
     }
@@ -1036,6 +1147,12 @@ function initManualPage() {
       const hay = `${ctrl.label} ${ctrl.role} ${ctrl.summary} ${ctrl.gestures.map((g) => `${g.trigger} ${g.effect}`).join(" ")}`.toLowerCase();
       if (hay.includes(q)) {
         hits.push({ kind: "Control", label: ctrl.label, sub: ctrl.role, targetId: `control-${ctrl.id}` });
+      }
+    }
+    for (const fn of state.book.functions.stockFunctions) {
+      const hay = `${fn.shortCode} ${fn.name} ${fn.description} ${fn.tags.join(" ")} ${fn.modNotes.join(" ")}`.toLowerCase();
+      if (hay.includes(q)) {
+        hits.push({ kind: "F-LIST", label: `${fn.shortCode} · ${fn.name}`, sub: fn.category, targetId: "reference-functions" });
       }
     }
     for (const ms of state.book.menuSections) {
@@ -1103,11 +1220,12 @@ function initManualPage() {
 
     const host = $("manual-content");
     host.replaceChildren();
-    host.append(
-      renderChapter1(book.chapters[0], book),
-      renderChapter2(book.chapters[1], book),
-      renderChapter3(book.chapters[2], book)
-    );
+    for (const ch of book.chapters) {
+      if (ch.kind === "tour") host.appendChild(renderChapter1(ch, book));
+      else if (ch.kind === "controls") host.appendChild(renderChapter2(ch, book));
+      else if (ch.kind === "playbook") host.appendChild(renderOperatingChapter(ch));
+      else if (ch.kind === "reference") host.appendChild(renderChapter3(ch, book));
+    }
 
     const searchInput = $("manual-search");
     if (searchInput.value.trim()) {
