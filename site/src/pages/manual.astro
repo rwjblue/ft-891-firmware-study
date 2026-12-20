@@ -85,10 +85,27 @@ const page = {
           </label>
 
           <div class="manual-toolbar-actions">
-            <button type="button" id="btn-manual-print" class="btn btn-primary btn-sm">Print / Save PDF</button>
-            <button type="button" id="btn-manual-cockpit-print" class="btn btn-secondary btn-sm">1-Page Cockpit Card</button>
-            <button type="button" id="btn-manual-cheat-pdf" class="btn btn-secondary btn-sm">Field Cheat Sheet PDF</button>
-            <a id="link-manual-quick-ref" href="./mods.html?view=manual" class="btn btn-ghost btn-sm">Per-Mod Reference</a>
+            <details id="manual-export-details" class="manual-code-popover manual-export-popover">
+              <summary class="btn btn-primary btn-sm">Print / Export ▾</summary>
+              <div class="manual-code-form manual-export-menu" role="group" aria-label="Print and export options">
+                <button type="button" id="btn-manual-print" class="manual-export-item">
+                  <span class="manual-export-title">Full Operating Manual (Print / PDF)</span>
+                  <span class="manual-export-desc small muted">Print or save all 9 chapters tailored to this build &amp; loaded preset.</span>
+                </button>
+                <button type="button" id="btn-manual-cockpit-print" class="manual-export-item">
+                  <span class="manual-export-title">1-Page Go-Bag Card (Print / PDF)</span>
+                  <span class="manual-export-desc small muted">Single laminate-ready sheet: faceplate, chords, shortcuts &amp; key menus.</span>
+                </button>
+                <button type="button" id="btn-manual-cheat-pdf" class="manual-export-item">
+                  <span class="manual-export-title">Mod-Only Summary PDF</span>
+                  <span id="manual-cheat-pdf-desc" class="manual-export-desc small muted">Compact vector PDF listing just the Open Firmware mods in this build.</span>
+                </button>
+                <a id="link-manual-quick-ref" href="./mods.html?view=manual" class="manual-export-item">
+                  <span class="manual-export-title">Per-Mod Web Reference →</span>
+                  <span class="manual-export-desc small muted">Browse features mod-by-mod with interactive Before/After LCD previews.</span>
+                </a>
+              </div>
+            </details>
           </div>
         </div>
       </div>

@@ -52,13 +52,13 @@ const alt = "FT-891 Open Firmware — capabilities, operator’s manual, and cus
     <div class="container page-header-row">
       <div>
         <h1>FT-891 Open Firmware</h1>
-        <p class="section-sub">Discover capabilities by operating task, read your printable Operator’s Manual, or customize what goes on your radio.</p>
+        <p class="section-sub">Discover capabilities by operating task, customize what goes on your radio, or open the build-aware <a id="link-mods-header-manual" href="./manual.html">Operating Manual</a>.</p>
         <a href="./recovery.html" class="small">Safety &amp; recovery guide</a>
       </div>
       <div class="mods-view-bar" role="group" aria-label="Page section">
         <div class="mode-segmented">
           <button type="button" id="btn-view-features" class="mode-seg active" aria-pressed="true">Features</button>
-          <button type="button" id="btn-view-manual" class="mode-seg" aria-pressed="false">Operator’s Manual</button>
+          <button type="button" id="btn-view-manual" class="mode-seg" aria-pressed="false">Per-Mod Reference</button>
           <button type="button" id="btn-view-catalog" class="mode-seg" aria-pressed="false">Customize</button>
         </div>
         <a id="link-top-view-pdf" href="./mods.html?view=pdf" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View PDF</a>
@@ -82,7 +82,7 @@ const alt = "FT-891 Open Firmware — capabilities, operator’s manual, and cus
           <div class="product-banner-actions">
             <a id="features-cta-install" href="./flash.html" class="btn btn-primary">Install Recommended →</a>
             <a id="features-cta-sim" href="./simulator.html" class="btn btn-secondary">Try in Simulator</a>
-            <button type="button" id="features-cta-manual" class="btn btn-ghost">Operator’s Manual</button>
+            <a id="features-cta-manual" href="./manual.html" class="btn btn-ghost">Operating Manual →</a>
             <button type="button" id="features-cta-customize" class="btn btn-ghost">Customize…</button>
           </div>
         </div>
@@ -174,16 +174,16 @@ const alt = "FT-891 Open Firmware — capabilities, operator’s manual, and cus
       <div class="container">
         <div class="section-head section-head-row">
           <div>
-            <span class="section-tag">Operator’s Manual</span>
-            <h2 id="cheat-sheet-heading">Your FT-891 Operator’s Manual</h2>
+            <span class="section-tag">Per-Mod Reference</span>
+            <h2 id="cheat-sheet-heading">Your FT-891 Per-Mod Reference</h2>
             <p id="cheat-sheet-sub" class="section-sub">
-              Front-panel controls, setup steps, and display changes tailored to your firmware configuration.
+              Mod-by-mod controls, setup steps, and display changes tailored to your firmware configuration.
             </p>
           </div>
           <div class="section-head-cta">
             <button type="button" id="btn-manual-back" class="btn btn-ghost btn-sm hidden">← Features</button>
-            <a id="link-full-manual" href="./manual.html" class="btn btn-primary btn-sm">Full Operating Manual →</a>
-            <button type="button" id="btn-copy-manual-link" class="btn btn-ghost btn-sm">Copy Manual Link</button>
+            <a id="link-full-manual" href="./manual.html" class="btn btn-primary btn-sm">Operating Manual →</a>
+            <button type="button" id="btn-copy-manual-link" class="btn btn-ghost btn-sm">Copy Link</button>
             <a id="link-open-pdf" href="./mods.html?view=pdf" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View PDF</a>
             <button type="button" id="btn-download-pdf" class="btn btn-secondary btn-sm">Download PDF</button>
             <button type="button" id="btn-print-cheat" class="btn btn-secondary btn-sm">Print</button>
@@ -209,7 +209,7 @@ const alt = "FT-891 Open Firmware — capabilities, operator’s manual, and cus
         <button type="button" id="btn-mods-clear" class="btn btn-ghost btn-sm">Stock</button>
       </div>
       <div class="pack-dock-actions">
-        <button type="button" id="btn-dock-manual" class="btn btn-ghost btn-sm">Operator’s Manual</button>
+        <a id="btn-dock-manual" href="./manual.html" class="btn btn-ghost btn-sm">Operating Manual →</a>
         <button type="button" id="btn-pack-copy" class="btn btn-ghost btn-sm">Copy link</button>
         <a id="pack-dock-sim" href="./simulator.html" class="btn btn-secondary btn-sm">Try in Simulator</a>
         <a id="pack-dock-flash" href="./flash.html" class="btn btn-primary btn-sm">Install Firmware →</a>
