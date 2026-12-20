@@ -96,7 +96,11 @@ function appendFingerCue(doc, svg, cx, cy, direction, color) {
  * Render a clean-room FT-891 Front Panel control diagram SVG.
  * Highlights specified controls (hold / tap / turn / push) and optional LCD zone.
  */
-export function renderFrontPanelSvg(doc, spec = {}, { ariaLabel = "FT-891 front panel control diagram" } = {}) {
+export function renderFrontPanelSvg(
+  doc,
+  spec = {},
+  { ariaLabel = "FT-891 front panel control diagram", onSelectControl = null } = {}
+) {
   const controls = Array.isArray(spec.controls) ? spec.controls : [];
   const byId = new Map(controls.map((c) => [c.id, c]));
   const svg = svgEl(doc, "svg", {
@@ -197,15 +201,34 @@ export function renderFrontPanelSvg(doc, spec = {}, { ariaLabel = "FT-891 front 
     const hi = byId.get(id);
     const isHold = hi?.action === "hold" || hi?.action === "push-hold";
     const color = isHold ? "#f59e0b" : "#38bdf8";
+    const target = typeof onSelectControl === "function"
+      ? svgEl(doc, "g", {
+          class: "fp-ctrl-link",
+          "data-fp-control": id,
+          role: "button",
+          tabindex: "0",
+          "aria-label": `Jump to ${ctrl.label} reference`,
+        })
+      : svg;
+    if (typeof onSelectControl === "function") {
+      target.addEventListener("click", () => onSelectControl(id));
+      target.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          onSelectControl(id);
+        }
+      });
+      svg.appendChild(target);
+    }
 
     if (ctrl.kind === "knob") {
-      svg.appendChild(svgEl(doc, "circle", {
+      target.appendChild(svgEl(doc, "circle", {
         cx: ctrl.cx, cy: ctrl.cy, r: ctrl.r,
         fill: hi ? (isHold ? "rgba(245, 158, 11, 0.2)" : "rgba(56, 189, 248, 0.2)") : "var(--bg)",
         stroke: hi ? color : "var(--muted)",
         "stroke-width": hi ? 2.2 : 1.3,
       }));
-      svg.appendChild(svgEl(doc, "circle", {
+      target.appendChild(svgEl(doc, "circle", {
         cx: ctrl.cx, cy: ctrl.cy, r: Math.round(ctrl.r * 0.68),
         fill: "none",
         stroke: hi ? color : "var(--border-hi)",
@@ -213,7 +236,7 @@ export function renderFrontPanelSvg(doc, spec = {}, { ariaLabel = "FT-891 front 
       }));
       if (id === "vfo") {
         // Classic FT-891 finger dimple
-        svg.appendChild(svgEl(doc, "circle", {
+        target.appendChild(svgEl(doc, "circle", {
           cx: ctrl.cx + 12, cy: ctrl.cy + 10, r: 5.5,
           fill: "var(--panel-2)", stroke: hi ? color : "var(--muted)", "stroke-width": 1.1,
         }));
@@ -221,16 +244,16 @@ export function renderFrontPanelSvg(doc, spec = {}, { ariaLabel = "FT-891 front 
       // Rotation arrows when action includes turn
       if (hi && (hi.action === "turn" || hi.action === "push-turn")) {
         const rr = ctrl.r + 5;
-        svg.appendChild(svgEl(doc, "path", {
+        target.appendChild(svgEl(doc, "path", {
           d: `M ${ctrl.cx - rr * 0.72} ${ctrl.cy - rr * 0.72} A ${rr} ${rr} 0 0 1 ${ctrl.cx + rr * 0.72} ${ctrl.cy - rr * 0.72}`,
           fill: "none", stroke: color, "stroke-width": 1.8, "stroke-linecap": "round",
         }));
-        svg.appendChild(svgEl(doc, "path", {
+        target.appendChild(svgEl(doc, "path", {
           d: `M ${ctrl.cx + rr * 0.48} ${ctrl.cy - rr * 0.86} L ${ctrl.cx + rr * 0.76} ${ctrl.cy - rr * 0.70} L ${ctrl.cx + rr * 0.56} ${ctrl.cy - rr * 0.45}`,
           fill: "none", stroke: color, "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round",
         }));
       }
-      svg.appendChild(svgEl(doc, "text", {
+      target.appendChild(svgEl(doc, "text", {
         x: ctrl.cx,
         y: id === "af" ? ctrl.cy + ctrl.r + 9 : ctrl.cy + ctrl.r + 11,
         "text-anchor": "middle",
@@ -243,13 +266,13 @@ export function renderFrontPanelSvg(doc, spec = {}, { ariaLabel = "FT-891 front 
     }
 
     // Rectangular button (top-edge or under-LCD soft key)
-    svg.appendChild(svgEl(doc, "rect", {
+    target.appendChild(svgEl(doc, "rect", {
       x: ctrl.x, y: ctrl.y, width: ctrl.w, height: ctrl.h, rx: 3.5,
       fill: hi ? color : "var(--bg)",
       stroke: hi ? color : "var(--muted)",
       "stroke-width": hi ? 1.8 : 1.1,
     }));
-    svg.appendChild(svgEl(doc, "text", {
+    target.appendChild(svgEl(doc, "text", {
       x: ctrl.x + ctrl.w / 2,
       y: ctrl.y + ctrl.h / 2 + 3,
       "text-anchor": "middle",
@@ -260,14 +283,14 @@ export function renderFrontPanelSvg(doc, spec = {}, { ariaLabel = "FT-891 front 
     }, ctrl.label));
 
     if (hi) {
-      if (hi.alsoTap) svg.appendChild(svgEl(doc, "rect", {
+      if (hi.alsoTap) target.appendChild(svgEl(doc, "rect", {
         x: ctrl.x, y: ctrl.y + ctrl.h - 3, width: ctrl.w, height: 3, fill: "#38bdf8",
       }));
       const cx = ctrl.x + ctrl.w / 2;
       if (ctrl.kind === "top") {
-        appendFingerCue(doc, svg, cx, ctrl.y - 3, "down", color);
+        appendFingerCue(doc, target, cx, ctrl.y - 3, "down", color);
       } else {
-        appendFingerCue(doc, svg, cx, ctrl.y + ctrl.h + 4, "up", color);
+        appendFingerCue(doc, target, cx, ctrl.y + ctrl.h + 4, "up", color);
       }
     }
   }
@@ -456,7 +479,7 @@ export function renderModOperatingGuideDom(
   return wrap;
 }
 
-function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
+export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
   if (scene.swrSweep) {
     const plot = doc.createElement("img");
     plot.className = "mod-preview-svg";

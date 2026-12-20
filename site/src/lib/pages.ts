@@ -1,6 +1,7 @@
 export const links = [
   { slug: "index", label: "Overview" },
   { slug: "mods", label: "Features" },
+  { slug: "manual", label: "Manual" },
   { slug: "flash", label: "Install" },
   { slug: "decoder", label: "My Firmware" },
   { slug: "presets", label: "Presets" },

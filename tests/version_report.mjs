@@ -69,9 +69,9 @@ const local = manifestReport(manifest);
 assert.equal(local.manifestMods[1].patchSha256, "private");
 assert.equal(decoderHref(local), "./decoder.html");
 assert.equal(recipeLinks(local).flash, "./flash.html?code=0CB-800003");
-assert.equal(recipeLinks(local).manual, "./mods.html?code=0CB-800003&view=manual");
+assert.equal(recipeLinks(local).manual, "./manual.html?code=0CB-800003");
 assert.equal(recipeLinks(local).manualPdf, "./mods.html?code=0CB-800003&view=pdf");
-assert.equal(recipeLinks(selection).manual, "./mods.html?mods=voltmeter&view=manual");
+assert.equal(recipeLinks(selection).manual, "./manual.html?mods=voltmeter");
 assert.equal(recipeLinks(selection).manualPdf, "./mods.html?mods=voltmeter&view=pdf");
 assert.equal(flash(local).missingCustomPatch, true);
 assert.throws(() => manifestReport({ ...manifest, bundleKind: "backup-only" }));
@@ -200,7 +200,7 @@ for (const plus of ["+", "%2B"]) {
 }
 const v2links = recipeLinks(v2recipe, sameRevision);
 assert.equal(v2links.flash, `./flash.html?code=${v2}%2BF3CA`);
-assert.equal(v2links.manual, `./mods.html?code=${v2}%2BF3CA&view=manual`);
+assert.equal(v2links.manual, `./manual.html?code=${v2}%2BF3CA`);
 assert.equal(v2links.simulator, "./simulator.html?mods=menu-favorites");
 assert.equal(v2links.partial, false);
 const preview = flashBuildPreview({ modIds: v2recipe.decoded.modIds, patchesMain: true, date: "2026-12-11" });

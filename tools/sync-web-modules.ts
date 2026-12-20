@@ -7,7 +7,7 @@ import { simple } from "acorn-walk";
 import { parseToml } from "./toml.ts";
 
 export const pages = {
-  index: "home", mods: "mods", simulator: "app", flash: "flash_ui", decoder: "decoder", presets: "presets",
+  index: "home", mods: "mods", manual: "manual", simulator: "app", flash: "flash_ui", decoder: "decoder", presets: "presets",
 };
 
 function engineRef(): string {

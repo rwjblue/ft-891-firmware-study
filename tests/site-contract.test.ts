@@ -47,6 +47,7 @@ test("each page has one icon and unique, unambiguous social metadata", () => {
   const expectedImages: Record<string, string> = {
     index: `${site}og-card.png`,
     mods: `${site}og-mods.png`,
+    manual: `${site}og-manual.png`,
     simulator: `${site}og-simulator.png`,
     flash: `${site}og-flash.png`,
     decoder: `${site}og-decoder.png`,
@@ -75,7 +76,7 @@ test("each page has one icon and unique, unambiguous social metadata", () => {
     }
     seenImages.add(expectedImage);
   }
-  assert.equal(seenImages.size, 10);
+  assert.equal(seenImages.size, 11);
 });
 
 test("the browser and published v1 schema agree with the shared preset vectors", async () => {
@@ -162,14 +163,14 @@ test("check a prepared offline site without touching the served HTML, index or w
   assert.deepEqual(copied.sort(), [
     "app.js", "build_code_v2.js", "build_id.js", "build_wasm.sh", "catalog.js", "controls_meta.js", "cw_input.js", "decoder.js", "decoder_changes.js", "distribution_recipe.js", "dvs-ch1.mp3", "dvs-ch2.mp3", "dvs_audio.js",
     "demo-walkthrough-poster.jpg", "demo-walkthrough.mp4", "demo-walkthrough.webm", "favicon.svg", "firmware_distribution.js", "flash_ui.js",
-    "fram_backup.js", "fram_restore.js", "ft891sim.wasm", "fw_cache.js", "home.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "mods.js", "og-card.png",
-    "og-decoder.png", "og-faq.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-mods.png",
+    "fram_backup.js", "fram_restore.js", "ft891sim.wasm", "fw_cache.js", "home.js", "manual.css", "manual.js", "manual_chapters.js", "manual_controls.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "mods.js", "og-card.png",
+    "og-decoder.png", "og-faq.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-manual.png", "og-mods.png",
     "og-presets.png", "og-recovery.png", "og-simulator.png",
     "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "presets.css", "presets.js",
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "schemas/ft-891-preset-v2.json", "selection_links.js", "sfl_zip.js", "sha256.js", "sim_helpers.js",
     "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "version_report.js", "walkthrough.js", "wasm_api.c",
   ].sort());
-  assert.equal(copied.length, 103);
+  assert.equal(copied.length, 108);
   const source = (name: string) => ["build_wasm.sh", "wasm_api.c"].includes(name)
     ? join(import.meta.dirname, "../sim/wasm", name) : join(web, name);
   const lines = copied.map(name => {
@@ -177,7 +178,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "10 routes, 103 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "11 routes, 108 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
@@ -268,7 +269,7 @@ test("check a prepared offline site without touching the served HTML, index or w
   await t.test("enforce Cloudflare Web Analytics beacon only when configured and reject raw mailto", t => {
     const token = "73c2d79fa2114ea3b06ee88ecd40a86f";
     const beacon = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${token}"}'></script>`;
-    const pages = ["index.html", "mods.html", "simulator.html", "flash.html", "decoder.html", "presets.html",
+    const pages = ["index.html", "mods.html", "manual.html", "simulator.html", "flash.html", "decoder.html", "presets.html",
       "faq.html", "recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"];
     const originals = new Map(pages.map(name => [name, readFileSync(join(root, name), "utf8")]));
     t.after(() => {

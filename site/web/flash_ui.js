@@ -1591,7 +1591,7 @@ function initFlashUi() {
   }
   const $ = (id) => document.getElementById(id);
   const hasWebSerial = typeof navigator !== "undefined" && "serial" in navigator;
-  const updateNavRecipes = createNavRecipeUpdater(document, ["./mods.html", "./simulator.html", "./flash.html"]);
+  const updateNavRecipes = createNavRecipeUpdater(document, ["./mods.html", "./simulator.html", "./flash.html", "./manual.html"]);
 
   const initial = parseFlashPageQuery(globalThis.location?.search || "");
 
@@ -2609,8 +2609,8 @@ function initFlashUi() {
         nextBtn.dataset.nextBoard = result.next;
         nextBtn.classList.remove("hidden");
       } else if (result.allDone && !state.buildCodeError) {
-        const manualUrl = `${buildContextualModsHref(currentSelectionLinks().mods.query)}#controls-guide`;
-        $("result-link-manual").href = manualUrl;
+        const manualQuery = currentSelectionLinks().mods.query;
+        $("result-link-manual").href = manualQuery ? `./manual.html?${manualQuery}` : "./manual.html";
         $("result-link-decoder").href = decoderHref({
           code: state.buildInfo?.extendedCode || state.buildInfo?.code,
         });
