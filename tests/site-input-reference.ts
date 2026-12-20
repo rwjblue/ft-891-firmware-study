@@ -70,11 +70,11 @@ export const apps = [
   ["manual", "manual", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "manual_chapters", "manual_cockpit", "manual_controls", "manual_pdf", "manual_playbooks", "mod_guides_data", "mod_previews", "preset_data", "preset_file", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_search", "selection_links", "version_report"]],
   ["simulator", "app", ["build_code_v2", "build_id", "controls_meta", "cw_input", "distribution_recipe", "dvs_audio", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher",
     "selection_links", "sfl_zip", "sim_helpers", "supersession", "walkthrough"]],
-  ["flash", "flash_ui", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "fram_restore", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher", "radio_lock",
-    "selection_links", "sfl_zip", "supersession", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
+  ["flash", "flash_ui", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "fram_restore", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher", "preset_cat", "preset_menu_values", "radio_lock",
+    "selection_links", "sfl_zip", "supersession", "upgrade_rules", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
   ["decoder", "decoder", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "radio_lock",
     "selection_links", "supersession", "version_report"]],
-  ["presets", "presets", ["fram_backup", "sha256", "preset_backup", "preset_cat", "preset_data", "preset_file", "preset_radio", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_grid", "preset_panel", "preset_search", "radio_lock"]],
+  ["presets", "presets", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "preset_backup", "preset_cat", "preset_data", "preset_file", "preset_radio", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_grid", "preset_panel", "preset_search", "radio_lock", "selection_links", "upgrade_rules", "version_report"]],
 ] as const;
 
 await init();
@@ -111,7 +111,7 @@ export function referenceScripts(root: string): Record<string, ScriptGraph> {
   const ref = `ref=${pin[1]}`;
   return Object.fromEntries(apps.map(([slug, entry, imports]) => {
     const main = `./${entry}.js`;
-    const paths = [...(slug === "presets" ? [] : common), ...imports].map(name => `./${name}.js`).sort();
+    const paths = [...common, ...imports].map(name => `./${name}.js`).sort();
     checkImports(root, main, [main, ...paths.filter(path => !path.startsWith("./vendor/"))]);
     function url(path: string) {
       if (path.startsWith("./vendor/")) return `${path}?${ref}`;

@@ -146,24 +146,106 @@ export const menuValues = Object.freeze(Object.fromEntries(Object.entries(fields
   }),
 ])));
 
-/** @param {unknown} id */
-const menu = id => typeof id === "string" && Object.hasOwn(menuValues, id) ? menuValues[id] : undefined;
+/**
+ * @param {string} id
+ * @param {number} digits
+ * @param {readonly string[]} options
+ * @param {readonly string[]} [displayOptions]
+ */
+function modChoice(id, digits, options, displayOptions) {
+  const value = displayOptions
+    ? Object.freeze({ type: "enum", options: Object.freeze(options), displayOptions: Object.freeze(displayOptions) })
+    : Object.freeze({ type: "enum", options: Object.freeze(options) });
+  return Object.freeze({
+    firstCode: 0,
+    definition: Object.freeze({
+      read: Object.freeze({
+        command: `EX${id.replace("-", "")};`,
+        encoding: "ascii-decimal",
+        digits,
+      }),
+      value,
+    }),
+  });
+}
 
-/** @param {unknown} id @param {unknown} value */
-export function validMenuPresetValue(id, value) {
-  const spec = menu(id)?.value;
+// Mod-extended EX encodings verified against ft-891-patches and 891flash.
+// Wire indices follow exact firmware EX handlers (note 14-03 keeps 0=10Hz, 1=100Hz for stock compat).
+const modFieldSpecs = Object.freeze({
+  "smart-quick-dial": Object.freeze({
+    "14-01": modChoice(
+      "14-01",
+      1,
+      ["1 kHz", "5 kHz", "10 kHz", "50 kHz", "100 kHz", "500 kHz", "AUTO"],
+      ["AUTO", "1 kHz", "5 kHz", "10 kHz", "50 kHz", "100 kHz", "500 kHz"],
+    ),
+  }),
+  quickdial_fine: Object.freeze({
+    "14-01": modChoice("14-01", 1, ["1 kHz", "5 kHz", "10 kHz", "50 kHz", "100 kHz", "500 kHz"]),
+  }),
+  "vfo-dial-steps": Object.freeze({
+    "14-02": modChoice("14-02", 1, ["2 Hz", "5 Hz", "10 Hz", "50 Hz", "100 Hz", "10 Hz / 1 kHz"]),
+    "14-03": modChoice(
+      "14-03",
+      1,
+      ["10 Hz", "100 Hz", "50 Hz", "10 Hz / 1 kHz"],
+      ["10 Hz", "50 Hz", "100 Hz", "10 Hz / 1 kHz"],
+    ),
+    "14-05": modChoice("14-05", 1, ["2 Hz", "5 Hz", "10 Hz", "50 Hz", "100 Hz", "10 Hz / 1 kHz"]),
+  }),
+});
+
+/** @param {Iterable<string> | null | undefined} modIds */
+function modSet(modIds) {
+  if (!modIds) return null;
+  if (modIds instanceof Set) return modIds.size ? modIds : null;
+  const set = new Set();
+  for (const id of modIds) if (typeof id === "string" && id) set.add(id);
+  return set.size ? set : null;
+}
+
+/** @param {unknown} id @param {Iterable<string> | null | undefined} [modIds] */
+function resolvedEntry(id, modIds) {
+  if (typeof id !== "string" || !Object.hasOwn(menuValues, id)) return undefined;
+  const mods = modSet(modIds);
+  if (mods) {
+    if (id === "14-01") {
+      if (mods.has("smart-quick-dial")) return modFieldSpecs["smart-quick-dial"]["14-01"];
+      if (mods.has("quickdial_fine")) return modFieldSpecs.quickdial_fine["14-01"];
+    }
+    if (mods.has("vfo-dial-steps") && Object.hasOwn(modFieldSpecs["vfo-dial-steps"], id)) {
+      return modFieldSpecs["vfo-dial-steps"][id];
+    }
+  }
+  return { firstCode: fields[id].firstCode, definition: menuValues[id] };
+}
+
+/** @param {unknown} id @param {Iterable<string> | null | undefined} [modIds] @returns {MenuDefinition | undefined} */
+export function menuDefinition(id, modIds) {
+  return resolvedEntry(id, modIds)?.definition;
+}
+
+/** @param {MenuValue | null | undefined} value @returns {readonly string[]} */
+export function menuDisplayOptions(value) {
+  if (value?.type !== "enum") return [];
+  return value.displayOptions ?? value.options;
+}
+
+/** @param {unknown} id @param {unknown} value @param {Iterable<string> | null | undefined} [modIds] */
+export function validMenuPresetValue(id, value, modIds) {
+  const spec = menuDefinition(id, modIds)?.value;
   if (spec?.type === "enum") return typeof value === "string" && spec.options.includes(value);
   return spec?.type === "integer" && typeof value === "number" && Number.isInteger(value)
     && value >= spec.min && value <= spec.max
     && (spec.allowed ? spec.allowed.includes(value) : (value - spec.min) % spec.step === 0);
 }
 
-/** @param {string} id @param {unknown} semanticValue @returns {string | null} */
-export function encodeMenuSet(id, semanticValue) {
-  const entry = menu(id);
-  if (!entry || !validMenuPresetValue(id, semanticValue)) return null;
-  const { read, value } = entry;
-  const raw = typeof semanticValue === "string" && value.type === "enum" ? value.options.indexOf(semanticValue) + fields[id].firstCode
+/** @param {string} id @param {unknown} semanticValue @param {Iterable<string> | null | undefined} [modIds] @returns {string | null} */
+export function encodeMenuSet(id, semanticValue, modIds) {
+  const resolved = resolvedEntry(id, modIds);
+  if (!resolved || !validMenuPresetValue(id, semanticValue, modIds)) return null;
+  const { firstCode, definition: { read, value } } = resolved;
+  const raw = typeof semanticValue === "string" && value.type === "enum" ? value.options.indexOf(semanticValue) + firstCode
     : typeof semanticValue === "number" && value.type === "integer" ? (value.allowed?.indexOf(semanticValue) ?? semanticValue)
       : null;
   if (raw === null) return null;
@@ -174,12 +256,12 @@ export function encodeMenuSet(id, semanticValue) {
 }
 
 /** Decode one complete CAT answer without trimming, clamping or substituting defaults.
- * @param {string} id @param {string} reply @returns {string | number | null}
+ * @param {string} id @param {string} reply @param {Iterable<string> | null | undefined} [modIds] @returns {string | number | null}
  */
-export function decodeMenuReply(id, reply) {
-  const entry = menu(id);
-  if (!entry || typeof reply !== "string") return null;
-  const { read, value } = entry;
+export function decodeMenuReply(id, reply, modIds) {
+  const resolved = resolvedEntry(id, modIds);
+  if (!resolved || typeof reply !== "string") return null;
+  const { firstCode, definition: { read, value } } = resolved;
   const prefix = read.command.slice(0, -1);
   if (reply.length !== prefix.length + read.digits + 1 || !reply.startsWith(prefix) || !reply.endsWith(";")) return null;
   const signed = read.encoding === "ascii-signed-decimal";
@@ -189,7 +271,7 @@ export function decodeMenuReply(id, reply) {
   if (/[^0-9]/.test(digits)) return null;
   const magnitude = Number(digits);
   const raw = sign === "-" && magnitude !== 0 ? -magnitude : magnitude;
-  const semanticValue = value.type === "enum" ? value.options[raw - fields[id].firstCode]
+  const semanticValue = value.type === "enum" ? value.options[raw - firstCode]
     : value.allowed ? value.allowed[raw] : raw;
-  return validMenuPresetValue(id, semanticValue) ? semanticValue : null;
+  return validMenuPresetValue(id, semanticValue, modIds) ? semanticValue : null;
 }

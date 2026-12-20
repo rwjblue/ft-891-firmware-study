@@ -1,0 +1,7 @@
+audience = "operator"
+section = "Added"
+summary = "Added a post-flash Verify & Upgrade Settings step on /flash.html and layered upgrade handoffs on /presets.html: reads installed VS; build codes over Enhanced USB CAT, supports mod-extended Menu 14-01 (Smart Quick Dial AUTO) and 14-02/14-03/14-05 (VFO Dial Steps) options, offers one-click verified EX updates (such as 14-01 → AUTO and 11-07 → AUTO), and preserves existing per-mode soft keys, Page 2, Hold [F] Favorites, and Shift MULTI while inviting legacy global Page 1 / Page 2 upgraders to preview per-mode Page 1 layouts in Presets."
+mods = []
+links = [
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/702",
+]

@@ -7153,6 +7153,101 @@ ul.mod-guide-list {
   color: var(--emerald);
 }
 
+.flash-upgrade-panel {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid color-mix(in srgb, var(--emerald) 35%, var(--border));
+}
+
+.flash-upgrade-head h4 {
+  margin: 0 0 4px;
+  font-size: 0.98rem;
+}
+
+.flash-upgrade-head p {
+  margin: 0 0 10px;
+}
+
+.flash-upgrade-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.flash-upgrade-plan {
+  display: grid;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.flash-upgrade-group {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel-2) 70%, transparent);
+}
+
+.flash-upgrade-group h5 {
+  margin: 0 0 6px;
+  font-size: 0.86rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.flash-upgrade-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.flash-upgrade-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.flash-upgrade-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  flex: 1 1 240px;
+}
+
+.flash-upgrade-check input {
+  margin-top: 3px;
+}
+
+.flash-upgrade-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+
+.flash-upgrade-handoff-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.flash-upgrade-handoff-copy {
+  flex: 1 1 240px;
+}
+
 .flash-chime-control {
   margin-top: 4px;
   padding-top: 8px;

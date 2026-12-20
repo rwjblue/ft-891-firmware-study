@@ -37,8 +37,8 @@
     "mods.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build, ...recipe],
     "manual.html": ["manual.css", "manual.js", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_playbooks.js", "decoder_changes.js", "preset_data.js", "preset_file.js", "preset_json.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_search.js", "changelog_index.json", ...build.filter(n => n !== "supersession.js"), ...recipe],
     "simulator.html": ["app.js", "sim_helpers.js", "controls_meta.js", "cw_input.js", "dvs_audio.js", "walkthrough.js", "ft891sim.wasm", ...files],
-    "flash.html": ["flash_ui.js", "fram_restore.js", "vendor/891flash/meta.json", ...files, ...report],
-    "presets.html": ["presets.css", "presets.js", "preset_backup.js", "fram_backup.js", "sha256.js", "preset_json.js", "preset_file.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "preset_data.js", "preset_cat.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "radio_lock.js"],
+    "flash.html": ["flash_ui.js", "fram_restore.js", "preset_cat.js", "preset_menu_values.js", "upgrade_rules.js", "vendor/891flash/meta.json", ...files, ...report],
+    "presets.html": ["presets.css", "presets.js", "preset_backup.js", "fram_backup.js", "preset_json.js", "preset_file.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "preset_data.js", "preset_cat.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "radio_lock.js", "build_code_v2.js", "build_id.js", "distribution_recipe.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "selection_links.js", "upgrade_rules.js", ...catalog, ...recipe],
     "decoder.html": ["decoder.js", "decoder_changes.js", "fram_backup.js", ...build, ...report],
     "faq.html": [], "recovery.html": [], "how-the-radio-works.html": [], "how-we-studied-it.html": [],
   };

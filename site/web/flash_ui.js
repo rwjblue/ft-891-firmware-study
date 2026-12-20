@@ -43,6 +43,13 @@ import {
   recipeTransferError,
   versionCode,
 } from "./version_report.js";
+import { PresetCat } from "./preset_cat.js";
+import {
+  assertMenuBaselineUnchanged,
+  planSettingsUpgrade,
+  readFkLayoutSnapshot,
+  requiredLiveReads,
+} from "./upgrade_rules.js";
 import {
   UNCERTAIN_WRITE_STORAGE_KEY,
   acquireRadioLock,
@@ -262,6 +269,41 @@ function extractBoardRadioState(radioVersions, byId) {
     };
   }
   return { boards: result };
+}
+
+/**
+ * Snapshot pre-flash CAT build identity and optional Step 2 FRAM backup bytes
+ * before `invalidateRadioVersionsForBoard()` clears `vsReply` on a live MAIN
+ * write, so the post-flash Settings Upgrade planner knows what the radio ran.
+ */
+export function capturePreFlashUpgradeContext(radioVersions, selectedBackup, previous = null) {
+  const vsReply = typeof radioVersions?.vsReply === "string" ? radioVersions.vsReply.trim() : "";
+  const ver = radioVersions?.ver ? { ...radioVersions.ver } : null;
+  const framBytes = selectedBackup?.bytes instanceof Uint8Array ? selectedBackup.bytes : null;
+  if (!vsReply && !ver && !framBytes) return previous || null;
+  return {
+    vsReply: vsReply || previous?.vsReply || "",
+    ver: ver || previous?.ver || null,
+    framBytes: framBytes || previous?.framBytes || null,
+  };
+}
+
+/**
+ * Resolve a pre-flash context snapshot into the `beforeBuild` argument for
+ * `planSettingsUpgrade()`. Returns `null` when no pre-flash inspection occurred.
+ */
+export function resolveBeforeBuildFromContext(context) {
+  if (!context) return null;
+  if (context.vsReply) {
+    try {
+      const parsed = parseVersionVsReply(context.vsReply);
+      if (parsed?.decoded) return parsed;
+    } catch {
+      return null;
+    }
+  }
+  if (context.ver?.main) return { stock: true };
+  return null;
 }
 
 /**
@@ -1623,6 +1665,15 @@ function initFlashUi() {
     failedSyncTarget: "",
     lastPlan: null,
     radioVersions: null,
+    preFlashUpgradeContext: null,
+    upgradeRadio: null,
+    upgradeBusy: false,
+    upgradePlan: null,
+    upgradeSelectedMenus: new Set(),
+    upgradeMenuStatuses: {},
+    upgradeVerifiedCode: "",
+    upgradeStatusText: "",
+    upgradeErrorText: "",
     stockMain: null,
     stockPanel: null,
     stockDsp: null,
@@ -2616,6 +2667,7 @@ function initFlashUi() {
         });
         completeLinksEl.classList.remove("hidden");
       }
+      renderUpgradePanel(Boolean(result.allDone && !state.buildCodeError && state.mode === "patched"));
       msgEl.textContent = result.transition;
       banner.classList.remove("hidden");
     } else if (
@@ -2624,6 +2676,7 @@ function initFlashUi() {
       state.lastCompletedKind === "dry-run" &&
       dryRunStatusFor(state.lastCompletedBoard) === "dry-run"
     ) {
+      renderUpgradePanel(false);
       msgEl.textContent =
         `Dry Run handshake passed for ${state.lastCompletedBoard.toUpperCase()}. No firmware was written or verified.` +
         (state.lastCompletedBoard === "main"
@@ -2632,6 +2685,7 @@ function initFlashUi() {
       nextBtn.classList.add("hidden");
       banner.classList.remove("hidden");
     } else {
+      renderUpgradePanel(false);
       banner.classList.add("hidden");
     }
 
@@ -4588,6 +4642,15 @@ function initFlashUi() {
         assertAuthorized();
         syncFailure = await runGuardedFlash(reusableHeld.transport, record, async connection => {
           state.boardWriteStatus[target] = null;
+          if (target === "main") {
+            state.preFlashUpgradeContext = capturePreFlashUpgradeContext(
+              state.radioVersions,
+              state.selectedBackup,
+              state.preFlashUpgradeContext
+            );
+            void closeUpgradeRadio();
+            resetUpgradeState();
+          }
           state.radioVersions = invalidateRadioVersionsForBoard(state.radioVersions, target);
           renderRadioSnapshotBar();
           state.boardDryRunStatus[target] = null;
@@ -4636,6 +4699,15 @@ function initFlashUi() {
         const writer = async connection => {
           if (!dryRun) {
             state.boardWriteStatus[target] = null;
+            if (target === "main") {
+              state.preFlashUpgradeContext = capturePreFlashUpgradeContext(
+                state.radioVersions,
+                state.selectedBackup,
+                state.preFlashUpgradeContext
+              );
+              void closeUpgradeRadio();
+              resetUpgradeState();
+            }
             state.radioVersions = invalidateRadioVersionsForBoard(state.radioVersions, target);
             renderRadioSnapshotBar();
           }
@@ -4782,11 +4854,342 @@ function initFlashUi() {
     });
   }
   $("fram-baud").addEventListener("change", () => resetCat());
+  function resetUpgradeState() {
+    state.upgradePlan = null;
+    state.upgradeSelectedMenus = new Set();
+    state.upgradeMenuStatuses = {};
+    state.upgradeVerifiedCode = "";
+    state.upgradeStatusText = "";
+    state.upgradeErrorText = "";
+  }
+
+  async function closeUpgradeRadio() {
+    const active = state.upgradeRadio;
+    state.upgradeRadio = null;
+    if (!active) return;
+    try {
+      await active.close();
+    } catch {
+      /* ignore close errors */
+    }
+  }
+
+  function renderUpgradePanel(visible) {
+    const panel = $("result-upgrade-panel");
+    if (!panel) return;
+    panel.classList.toggle("hidden", !visible);
+    if (!visible) return;
+
+    const canUsb = Boolean(globalThis.navigator?.serial && globalThis.navigator?.locks);
+    const checkBtn = $("btn-upgrade-check");
+    const applyBtn = $("btn-upgrade-apply");
+    const disconnectBtn = $("btn-upgrade-disconnect");
+    const statusEl = $("result-upgrade-status");
+    const errorEl = $("result-upgrade-error");
+    const planWrap = $("result-upgrade-plan");
+    const preservedEl = $("result-upgrade-preserved");
+    const menusEl = $("result-upgrade-menus");
+    const handoffsEl = $("result-upgrade-handoffs");
+
+    const radioOpen = Boolean(state.upgradeRadio && !state.upgradeRadio.stopped);
+    const busyAny = Boolean(state.upgradeBusy || state.busy || state.serialBusy || state.framBusy || state.restoreBusy);
+    checkBtn.disabled = !canUsb || busyAny;
+    checkBtn.textContent = state.upgradeBusy
+      ? "Checking radio…"
+      : state.upgradePlan
+        ? "Re-check Radio Settings"
+        : "Verify & Check Settings";
+    disconnectBtn.classList.toggle("hidden", !radioOpen);
+    disconnectBtn.disabled = state.upgradeBusy;
+
+    if (!canUsb) {
+      statusEl.textContent = "USB CAT verification requires Chrome, Edge, or Firefox 151+ with WebSerial and Web Locks.";
+    } else {
+      statusEl.textContent = state.upgradeStatusText || "";
+    }
+    errorEl.textContent = state.upgradeErrorText || "";
+    errorEl.classList.toggle("hidden", !state.upgradeErrorText);
+
+    const plan = state.upgradePlan;
+    if (!plan) {
+      planWrap.classList.add("hidden");
+      applyBtn.classList.add("hidden");
+      applyBtn.disabled = true;
+      return;
+    }
+
+    planWrap.classList.remove("hidden");
+
+    // 1. Preserved customizations
+    preservedEl.replaceChildren();
+    if (plan.preserved.length) {
+      const heading = document.createElement("h5");
+      heading.textContent = "Preserved automatically";
+      const list = document.createElement("ul");
+      list.className = "flash-upgrade-list";
+      for (const item of plan.preserved) {
+        const li = document.createElement("li");
+        const strong = document.createElement("strong");
+        strong.textContent = `✓ ${item.title}`;
+        const detail = document.createElement("div");
+        detail.className = "small muted";
+        detail.textContent = item.detail;
+        li.append(strong, detail);
+        list.append(li);
+      }
+      preservedEl.append(heading, list);
+      preservedEl.classList.remove("hidden");
+    } else {
+      preservedEl.classList.add("hidden");
+    }
+
+    // 2. Recommended Menu updates
+    menusEl.replaceChildren();
+    const pendingUpdates = plan.menuUpdates.filter(u => state.upgradeMenuStatuses[u.menu] !== "Verified");
+    if (plan.menuUpdates.length) {
+      const heading = document.createElement("h5");
+      heading.textContent = "Recommended setting updates";
+      const list = document.createElement("ul");
+      list.className = "flash-upgrade-list";
+      for (const item of plan.menuUpdates) {
+        const li = document.createElement("li");
+        li.className = "flash-upgrade-item";
+        const status = state.upgradeMenuStatuses[item.menu] || "";
+        const label = document.createElement("label");
+        label.className = "flash-upgrade-check";
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.autocomplete = "off";
+        box.checked = state.upgradeSelectedMenus.has(item.menu);
+        box.disabled = state.upgradeBusy || !radioOpen || status === "Verified";
+        box.addEventListener("change", () => {
+          if (box.checked) state.upgradeSelectedMenus.add(item.menu);
+          else state.upgradeSelectedMenus.delete(item.menu);
+          renderUpgradePanel(true);
+        });
+        const copy = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = item.title;
+        const detail = document.createElement("div");
+        detail.className = "small muted";
+        detail.textContent = item.detail;
+        copy.append(title, detail);
+        label.append(box, copy);
+
+        const right = document.createElement("div");
+        right.className = "flash-upgrade-delta mono";
+        right.textContent = status === "Verified"
+          ? `✓ ${item.targetValue}`
+          : `${item.currentValue} → ${item.targetValue}`;
+        if (status && status !== "Verified") {
+          const badge = document.createElement("span");
+          badge.className = "fw-pill";
+          badge.textContent = status;
+          right.append(badge);
+        }
+        li.append(label, right);
+        list.append(li);
+      }
+      menusEl.append(heading, list);
+      menusEl.classList.remove("hidden");
+    } else {
+      menusEl.classList.add("hidden");
+    }
+
+    const selectedCount = pendingUpdates.filter(u => state.upgradeSelectedMenus.has(u.menu)).length;
+    applyBtn.classList.toggle("hidden", pendingUpdates.length === 0);
+    applyBtn.disabled = state.upgradeBusy || !radioOpen || selectedCount === 0;
+    applyBtn.textContent = state.upgradeBusy
+      ? "Applying…"
+      : selectedCount > 0
+        ? `Apply ${selectedCount} Selected ${selectedCount === 1 ? "Setting" : "Settings"}`
+        : "Apply Selected Settings";
+
+    // 3. Optional Presets handoffs
+    handoffsEl.replaceChildren();
+    if (plan.presetHandoffs.length) {
+      const heading = document.createElement("h5");
+      heading.textContent = "Customize button layout";
+      const list = document.createElement("ul");
+      list.className = "flash-upgrade-list";
+      for (const item of plan.presetHandoffs) {
+        const li = document.createElement("li");
+        li.className = "flash-upgrade-handoff-card";
+        const copy = document.createElement("div");
+        copy.className = "flash-upgrade-handoff-copy";
+        const title = document.createElement("strong");
+        title.textContent = item.title;
+        const detail = document.createElement("div");
+        detail.className = "small muted";
+        detail.textContent = item.detail;
+        copy.append(title, detail);
+        const link = document.createElement("a");
+        link.className = "btn btn-secondary btn-sm";
+        link.href = item.href;
+        link.textContent = item.ctaLabel;
+        link.addEventListener("click", () => {
+          void closeUpgradeRadio();
+        });
+        li.append(copy, link);
+        list.append(li);
+      }
+      handoffsEl.append(heading, list);
+      handoffsEl.classList.remove("hidden");
+    } else {
+      handoffsEl.classList.add("hidden");
+    }
+  }
+
+  async function runPostFlashUpgradeCheck() {
+    if (state.upgradeBusy || state.busy || state.serialBusy || state.framBusy || state.restoreBusy) return;
+    await closeUpgradeRadio();
+    resetUpgradeState();
+    state.upgradeBusy = true;
+    state.serialBusy = true;
+    state.upgradeStatusText = "Select the Enhanced USB CAT port to verify your flashed radio…";
+    renderUpgradePanel(true);
+
+    const baud = Number($("fram-baud")?.value) || 38400;
+    const cat = new PresetCat((err) => {
+      if (state.upgradeRadio === cat) {
+        state.upgradeRadio = null;
+        if (err?.message && !state.upgradeErrorText) {
+          state.upgradeErrorText = err.message;
+        }
+        renderUpgradePanel(true);
+      }
+    });
+    state.upgradeRadio = cat;
+
+    try {
+      await cat.connect(baud);
+      const expectedCode = (
+        state.prepared?.boards?.main?.embeddedBuildVersion?.code ||
+        state.buildInfo?.code ||
+        ""
+      ).toUpperCase();
+      const liveCode = (cat.buildInfo?.decoded?.canonicalCode || "").toUpperCase();
+
+      if (expectedCode && !liveCode) {
+        await closeUpgradeRadio();
+        state.upgradeErrorText =
+          `Expected build code ${expectedCode}, but the radio did not return an Open Firmware VS; build code. ` +
+          "Confirm PGM is RIGHT and the radio rebooted in normal mode after flashing MAIN.";
+        state.upgradeStatusText = "";
+        return;
+      }
+      if (expectedCode && liveCode && liveCode !== expectedCode) {
+        await closeUpgradeRadio();
+        state.upgradeErrorText =
+          `Build code mismatch: expected ${expectedCode}, radio reported ${liveCode}. ` +
+          "No settings were changed. Confirm the new MAIN image finished flashing.";
+        state.upgradeStatusText = "";
+        return;
+      }
+
+      const reads = requiredLiveReads(cat.buildInfo);
+      const { liveButtons, availableBanks } = reads.needsButtons
+        ? await readFkLayoutSnapshot(cat)
+        : { liveButtons: null, availableBanks: new Set() };
+      const liveMenus = {};
+      for (const menuId of reads.menus) {
+        liveMenus[menuId] = await cat.readMenu(menuId);
+      }
+
+      const beforeBuild = resolveBeforeBuildFromContext(state.preFlashUpgradeContext);
+      const plan = planSettingsUpgrade({
+        beforeBuild,
+        afterBuild: cat.buildInfo,
+        preFlashFramBytes: state.preFlashUpgradeContext?.framBytes ?? null,
+        liveMenus,
+        liveButtons,
+        availableBanks,
+      });
+
+      state.upgradePlan = plan;
+      state.upgradeVerifiedCode = liveCode;
+      state.upgradeSelectedMenus = new Set(
+        plan.menuUpdates.filter(item => item.defaultSelected).map(item => item.menu)
+      );
+      state.upgradeMenuStatuses = {};
+
+      if (plan.menuUpdates.length === 0) {
+        await closeUpgradeRadio();
+        state.upgradeStatusText = liveCode
+          ? `Verified build code ${liveCode}. ${plan.presetHandoffs.length ? "All recommended menu settings are already up to date — optional layout presets are below." : "All settings are already up to date."}`
+          : "Radio checked. All settings are already up to date.";
+      } else {
+        state.upgradeStatusText = liveCode
+          ? `Verified build code ${liveCode}. Review the recommended setting updates below, then click Apply Selected Settings.`
+          : "Radio checked. Review the recommended setting updates below, then click Apply Selected Settings.";
+      }
+    } catch (err) {
+      await closeUpgradeRadio();
+      state.upgradeErrorText = err?.name === "NotFoundError"
+        ? "Port selection cancelled."
+        : (err?.message || String(err));
+      state.upgradeStatusText = "";
+    } finally {
+      state.upgradeBusy = false;
+      state.serialBusy = false;
+      renderUpgradePanel(true);
+    }
+  }
+
+  async function runPostFlashUpgradeApply() {
+    const cat = state.upgradeRadio;
+    const plan = state.upgradePlan;
+    if (!cat || cat.stopped || !plan || state.upgradeBusy) return;
+    const chosen = plan.menuUpdates.filter(
+      item => state.upgradeSelectedMenus.has(item.menu) && state.upgradeMenuStatuses[item.menu] !== "Verified"
+    );
+    if (!chosen.length) return;
+
+    const reviewedBaseline = Object.fromEntries(chosen.map(item => [item.menu, item.currentValue]));
+    const desired = Object.fromEntries(chosen.map(item => [item.menu, item.targetValue]));
+    state.upgradeBusy = true;
+    state.serialBusy = true;
+    state.upgradeErrorText = "";
+    state.upgradeStatusText = `Applying and verifying ${chosen.length} ${chosen.length === 1 ? "setting" : "settings"} over CAT…`;
+    renderUpgradePanel(true);
+
+    try {
+      const fresh = await cat.reviewMenus(desired);
+      assertMenuBaselineUnchanged(reviewedBaseline, fresh);
+      await cat.applyMenus(
+        reviewedBaseline,
+        desired,
+        () => {
+          if (state.upgradeRadio !== cat || cat.stopped) throw new Error("CAT disconnected.");
+        },
+        (id, status) => {
+          state.upgradeMenuStatuses[id] = status;
+        }
+      );
+      for (const item of chosen) {
+        if (!state.upgradeMenuStatuses[item.menu]) state.upgradeMenuStatuses[item.menu] = "Verified";
+      }
+      await closeUpgradeRadio();
+      state.upgradeStatusText =
+        `Applied and verified ${chosen.length} ${chosen.length === 1 ? "setting" : "settings"} over CAT (port closed).`;
+    } catch (err) {
+      await closeUpgradeRadio();
+      state.upgradeErrorText =
+        `${err?.message || String(err)} No automatic retry or rollback. Re-check settings before trying again.`;
+      state.upgradeStatusText = "";
+    } finally {
+      state.upgradeBusy = false;
+      state.serialBusy = false;
+      renderUpgradePanel(true);
+    }
+  }
+
   globalThis.addEventListener?.("pagehide", () => {
     // Cancel a pending dispatch and close any idle MAIN dry-run session,
     // never interrupting an already running writer.
     state.writeIntent = null;
     if (!state.activeOp && state.heldSession) void releaseHeldSession("pagehide", { silent: true });
+    if (state.upgradeRadio) void closeUpgradeRadio();
   });
   globalThis.addEventListener?.("pageshow", (event) => {
     // Back/forward cache can revive the entire document, including JS state.
@@ -5087,6 +5490,13 @@ function initFlashUi() {
   $("result-btn-download-bundle").addEventListener("click", downloadBundleZip);
   $("btn-download-manual-pdf").addEventListener("click", downloadOperatorManualPdf);
   $("result-btn-manual-pdf").addEventListener("click", downloadOperatorManualPdf);
+  $("btn-upgrade-check")?.addEventListener("click", runPostFlashUpgradeCheck);
+  $("btn-upgrade-apply")?.addEventListener("click", runPostFlashUpgradeApply);
+  $("btn-upgrade-disconnect")?.addEventListener("click", async () => {
+    await closeUpgradeRadio();
+    state.upgradeStatusText = "CAT disconnected.";
+    renderUpgradePanel(true);
+  });
 
   $("btn-download-bin").addEventListener("click", () => {
     const board = state.prepared?.boards?.[state.target];

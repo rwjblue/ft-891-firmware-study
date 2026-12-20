@@ -10,6 +10,13 @@ import { assigned, buttonConfiguration, editorKeys, keyOf, panelStep, setBinding
 import { actionText, setupGrid } from "./preset_grid.js";
 import { menuRegistry, validMenuPresetValue } from "./preset_menu_registry.js";
 import { searchActions } from "./preset_search.js";
+import {
+  UPGRADE_HANDOFFS,
+  assertMenuBaselineUnchanged,
+  parseUpgradeQuery,
+  planSettingsUpgrade,
+  requiredLiveReads,
+} from "./upgrade_rules.js";
 
 const $ = id => document.getElementById(id);
 const name = $("preset-name");
@@ -21,6 +28,10 @@ const savedKey = ({ protocolVersion, name }) => savedPrefixes[protocolVersion] +
 const savedPrefix = key => Object.values(savedPrefixes).find(prefix => key.startsWith(prefix));
 let draft, draftState, radio, current, plan;
 let busy = false, connected = false, shownLayout = layout.value, lastDowngradeWarning = "";
+let pendingUpgradeHandoff = parseUpgradeQuery(globalThis.location?.search || "");
+let upgradeBannerDismissed = false;
+let upgradeMenuChecks = null; // null | Record<string, string | number | null>
+let upgradeApplyNotice = "";
 const bindingAt = ({ bank, slot }) => buttonConfiguration(draft)[bank]?.[slot];
 const original = key => current && bindingFor(key.id, current[key.id]);
 function previous(key) {
@@ -786,10 +797,230 @@ function syncRadioDowngradeWarning() {
   el.hidden = false;
 }
 
+function upgradePresetFor(handoff) {
+  const configuration = {};
+  for (const bank of handoff.banks) {
+    if (recommendedDefaults.configuration[bank]) {
+      configuration[bank] = recommendedDefaults.configuration[bank];
+    }
+  }
+  return {
+    protocolVersion: 1,
+    radio: "FT-891",
+    name: handoff.bannerTitle,
+    configuration,
+  };
+}
+
+function stageLayeredUpgrade(handoff, { preserveDraft = false } = {}) {
+  if (!current || !handoff) return false;
+  const partial = upgradePresetFor(handoff);
+  const problem = incompatible(partial, current);
+  if (problem) {
+    upgradeApplyNotice = `${handoff.bannerTitle}: unavailable on this radio’s current button layout (${problem})`;
+    return false;
+  }
+  if (preserveDraft) {
+    const overlap = changes().some(key => handoff.banks.includes(key.bank));
+    if (overlap && !confirm(`Replace your unsaved edits in ${handoff.bannerTitle} shortcuts with the upgrade preview?`)) {
+      return false;
+    }
+    const base = overlay(draft.protocolVersion === 1 ? draft : blank(handoff.bannerTitle), current);
+    const configuration = { ...base.configuration };
+    for (const [bank, bindings] of Object.entries(partial.configuration)) {
+      configuration[bank] = { ...(configuration[bank] || {}), ...bindings };
+    }
+    showDraft(
+      { ...base, name: draft.name || handoff.bannerTitle, configuration },
+      "Unsaved",
+      `${handoff.bannerTitle} staged. Unaffected edits and other radio shortcuts were preserved.`,
+    );
+  } else {
+    showDraft(
+      overlay(partial, current),
+      "Unsaved",
+      `${handoff.bannerTitle} staged. Only the updated bank shows as pending — your other shortcuts stay untouched from the radio.`,
+    );
+  }
+  upgradeApplyNotice = "";
+  return true;
+}
+
+function syncUpgradeBanner() {
+  const el = $("upgrade-handoff-banner");
+  if (!el) return;
+  el.replaceChildren();
+
+  if (upgradeApplyNotice) {
+    const p = element("p", upgradeApplyNotice);
+    const dismiss = element("button", "Dismiss");
+    dismiss.type = "button";
+    dismiss.className = "btn btn-ghost btn-sm";
+    dismiss.addEventListener("click", () => {
+      upgradeApplyNotice = "";
+      syncUpgradeBanner();
+    });
+    const row = element("div", "");
+    row.className = "preset-row spread";
+    row.append(p, dismiss);
+    el.append(row);
+    el.hidden = false;
+    return;
+  }
+
+  // Case 1: Deep-linked from flash.html (?upgrade=per-mode-p1 | favorites-d10) before connecting
+  if (pendingUpgradeHandoff && !connected) {
+    const title = element("strong", pendingUpgradeHandoff.bannerTitle);
+    const body = element("p", pendingUpgradeHandoff.bannerBody);
+    body.className = "small";
+    const row = element("div", "");
+    row.className = "preset-row";
+    const dismiss = element("button", "Dismiss");
+    dismiss.type = "button";
+    dismiss.className = "btn btn-ghost btn-sm";
+    dismiss.addEventListener("click", () => {
+      pendingUpgradeHandoff = null;
+      syncUpgradeBanner();
+    });
+    row.append(dismiss);
+    el.append(title, body, row);
+    el.hidden = false;
+    return;
+  }
+
+  // Case 2: Connected standalone discovery
+  if (!connected || upgradeBannerDismissed) {
+    el.hidden = true;
+    return;
+  }
+
+  const availableBanks = new Set((radio?.available || []).map(key => key.bank));
+  const livePlan = planSettingsUpgrade({
+    beforeBuild: null,
+    afterBuild: radio?.buildInfo || null,
+    liveMenus: upgradeMenuChecks,
+    liveButtons: current,
+    availableBanks: current ? availableBanks : null,
+  });
+  const reads = requiredLiveReads(radio?.buildInfo || null);
+  const canCheckMenus = reads.menus.length > 0 && upgradeMenuChecks === null;
+
+  if (!livePlan.hasActions && !canCheckMenus) {
+    el.hidden = true;
+    return;
+  }
+
+  const head = element("div", "");
+  head.className = "preset-row spread";
+  head.append(element("strong", "Upgrade tips for your connected firmware"));
+  const dismiss = element("button", "Dismiss");
+  dismiss.type = "button";
+  dismiss.className = "btn btn-ghost btn-sm";
+  dismiss.addEventListener("click", () => {
+    upgradeBannerDismissed = true;
+    syncUpgradeBanner();
+  });
+  head.append(dismiss);
+  el.append(head);
+
+  const actionsRow = element("div", "");
+  actionsRow.className = "preset-row preset-upgrade-actions";
+
+  for (const handoffItem of livePlan.presetHandoffs) {
+    const handoff = UPGRADE_HANDOFFS[handoffItem.handoffKey];
+    if (!handoff) continue;
+    const itemWrap = element("div", "");
+    itemWrap.className = "preset-upgrade-item";
+    const detail = element("p", handoffItem.detail);
+    detail.className = "small";
+    const btn = element("button", `Preview ${handoff.bannerTitle}`);
+    btn.type = "button";
+    btn.className = "btn btn-secondary btn-sm";
+    btn.disabled = busy;
+    btn.addEventListener("click", () => {
+      if (busy || !current) return;
+      if (stageLayeredUpgrade(handoff, { preserveDraft: true })) render();
+    });
+    itemWrap.append(detail, btn);
+    el.append(itemWrap);
+  }
+
+  for (const menuItem of livePlan.menuUpdates) {
+    const itemWrap = element("div", "");
+    itemWrap.className = "preset-upgrade-item";
+    const detail = element(
+      "p",
+      `${menuItem.title}: currently ${menuItem.currentValue} → ${menuItem.targetValue}. ${menuItem.detail}`,
+    );
+    detail.className = "small";
+    const btn = element("button", `Set Menu ${menuItem.menu} to ${menuItem.targetValue}`);
+    btn.type = "button";
+    btn.className = "btn btn-primary btn-sm";
+    btn.disabled = busy;
+    btn.addEventListener("click", () => {
+      if (busy || !connected || !radio) return;
+      if (!confirm(`Write Menu ${menuItem.menu}: ${menuItem.currentValue} → ${menuItem.targetValue} to the radio?\nThere is no automatic retry or rollback.`)) {
+        return;
+      }
+      run(`Writing Menu ${menuItem.menu}…`, async () => {
+        const reviewedBaseline = { [menuItem.menu]: menuItem.currentValue };
+        const desired = { [menuItem.menu]: menuItem.targetValue };
+        const fresh = await radio.cat.reviewMenus(desired);
+        if (fresh[menuItem.menu] !== reviewedBaseline[menuItem.menu]) {
+          if (upgradeMenuChecks) upgradeMenuChecks[menuItem.menu] = fresh[menuItem.menu];
+          menuValues.set(menuItem.menu, fresh[menuItem.menu]);
+        }
+        assertMenuBaselineUnchanged(reviewedBaseline, fresh);
+        await radio.cat.applyMenus(reviewedBaseline, desired, () => {
+          if (!connected || radio.disconnected) throw new Error("Disconnected.");
+        }, () => {});
+        if (upgradeMenuChecks) upgradeMenuChecks[menuItem.menu] = menuItem.targetValue;
+        menuValues.set(menuItem.menu, menuItem.targetValue);
+        return `Verified Menu ${menuItem.menu} = ${menuItem.targetValue}.`;
+      });
+    });
+    itemWrap.append(detail, btn);
+    el.append(itemWrap);
+  }
+
+  if (canCheckMenus) {
+    const btn = element("button", `Check recommended Menu defaults (${reads.menus.join(", ")})`);
+    btn.type = "button";
+    btn.className = "btn btn-secondary btn-sm";
+    btn.disabled = busy;
+    btn.addEventListener("click", () => {
+      if (busy || !connected || !radio) return;
+      run("Checking recommended Menu defaults…", async () => {
+        const checked = {};
+        for (const menuId of reads.menus) {
+          checked[menuId] = await radio.cat.readMenu(menuId);
+          menuValues.set(menuId, checked[menuId]);
+        }
+        upgradeMenuChecks = checked;
+        const nextPlan = planSettingsUpgrade({
+          beforeBuild: null,
+          afterBuild: radio.buildInfo,
+          liveMenus: checked,
+          liveButtons: current,
+          availableBanks: current ? availableBanks : null,
+        });
+        return nextPlan.menuUpdates.length
+          ? `Found ${nextPlan.menuUpdates.length} recommended Menu ${nextPlan.menuUpdates.length === 1 ? "upgrade" : "upgrades"}.`
+          : "All checked Menu defaults are already up to date. No writes sent.";
+      });
+    });
+    actionsRow.append(btn);
+    el.append(actionsRow);
+  }
+
+  el.hidden = false;
+}
+
 function refresh() {
   const count = changes().length;
   $("connection").textContent = connected ? "USB connected" : "Offline";
   syncRadioDowngradeWarning();
+  syncUpgradeBanner();
   $("connect-intro").textContent = current
     ? Object.keys(current).length + " shortcuts read · Stay in idle receive. Don’t use the radio panel."
     : connected ? "FT-891 connected. Menu settings and button assignments use separate USB sessions."
@@ -864,6 +1095,8 @@ async function run(progress, action, { statusNode = message, focusTo } = {}) {
       if (wasConnected) menuStatus.textContent = "Disconnected. Menu values cleared.";
       connected = false;
       menuValues.clear();
+      upgradeMenuChecks = null;
+      upgradeBannerDismissed = false;
       clearMenuReview();
       menuReviewStatus.textContent = "";
       if (wasConnected) message.textContent = "Disconnected.";
@@ -911,9 +1144,21 @@ connect.addEventListener("click", () => {
     const snapshot = await radio.connect(Number($("radio-baud").value), draft.protocolVersion === 1 ? editorKeys : []);
     setOptions(false);
     connected = true;
+    upgradeMenuChecks = null;
+    upgradeBannerDismissed = false;
     if (radio.versions) rememberNewerRadioVersions(radio.versions);
     menuStatus.textContent = "";
     if (!snapshot) return "Connected. No writes sent.";
+    if (pendingUpgradeHandoff) {
+      const handoff = pendingUpgradeHandoff;
+      pendingUpgradeHandoff = null;
+      current = snapshot;
+      if (stageLayeredUpgrade(handoff)) {
+        return `${handoff.bannerTitle} ready to review. Only the updated bank will change — click Review changes below.`;
+      }
+      useRadio();
+      return "Shortcuts read. Requested upgrade bank is not available on this radio.";
+    }
     if (draftState !== "Draft") {
       const problem = incompatible(draft, snapshot);
       $("compare-info").textContent = `Open preset: ${draft.name || "Untitled"}. ${problem || "Compare to keep your edits and fill omitted shortcuts from the radio."}`;
@@ -981,9 +1226,12 @@ apply.addEventListener("click", () => {
   run("Checking, writing and verifying each change…", async () => {
     const result = await radio.apply(confirmed);
     current = result.current;
+    upgradeApplyNotice = "Shortcuts applied! Click “Save locally” below to keep this layout synced with your personalized My Cockpit & 1-Page Go-Bag Card in the Operating Manual.";
     return result.message;
   });
 });
 
 showDraft(blank(""), "Draft", "");
 listSaved();
+if (pendingUpgradeHandoff && supported) setOptions(true);
+syncUpgradeBanner();

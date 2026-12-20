@@ -258,6 +258,26 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
         >Share build report (email)</button>
       </div>
     </div>
+    <div id="result-upgrade-panel" class="flash-upgrade-panel hidden">
+      <div class="flash-upgrade-head">
+        <h4>Verify &amp; upgrade settings (optional)</h4>
+        <p id="result-upgrade-intro" class="small muted">
+          After flipping <code>PGM</code> back to RIGHT and powering on in normal mode, connect over Enhanced USB CAT to verify your new build code and apply recommended setting upgrades.
+        </p>
+      </div>
+      <div class="flash-upgrade-controls">
+        <button type="button" id="btn-upgrade-check" class="btn btn-primary btn-sm">Verify &amp; Check Settings</button>
+        <button type="button" id="btn-upgrade-apply" class="btn btn-primary btn-sm hidden" disabled>Apply Selected Settings</button>
+        <button type="button" id="btn-upgrade-disconnect" class="btn btn-ghost btn-sm hidden">Disconnect CAT</button>
+      </div>
+      <p id="result-upgrade-status" class="small" role="status"></p>
+      <div id="result-upgrade-error" class="flash-alert flash-alert-danger hidden" role="alert"></div>
+      <div id="result-upgrade-plan" class="flash-upgrade-plan hidden">
+        <div id="result-upgrade-preserved" class="flash-upgrade-group hidden"></div>
+        <div id="result-upgrade-menus" class="flash-upgrade-group hidden"></div>
+        <div id="result-upgrade-handoffs" class="flash-upgrade-group hidden"></div>
+      </div>
+    </div>
   </section>
   <div id="dry-next" class="flash-alert flash-alert-info hidden" role="status" tabindex="-1">
     <strong id="dry-next-title">Dry run passed (no firmware written).</strong>

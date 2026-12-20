@@ -1,26 +1,27 @@
 import { parseVerReply } from "./fram_backup.js";
-import { decodeMenuReply, encodeMenuSet, menuRegistry, validMenuPresetValue } from "./preset_menu_registry.js";
+import { decodeMenuReply, encodeMenuSet, menuValues, validMenuPresetValue } from "./preset_menu_values.js";
 import { acquireRadioLock } from "./radio_lock.js";
+import { parseVersionVsReply } from "./version_report.js";
 
-// Keep these rows off the wire even if the registry accidentally authorizes them.
+// Keep these rows off the wire even if menuValues accidentally includes them.
 const excludedMenus = new Set(["05-06", "05-07", "05-08", "05-17", "17-01", "18-01", "18-02", "18-03"]);
 const defaultSetQuietMs = 500; // A bounded observation window, not an acknowledgment or a USB timing guarantee.
 
 function menuReadCommand(id) {
   if (typeof id !== "string" || id.length !== 5 || !/^\d{2}-\d{2}$/.test(id)) throw new Error("Invalid menu number.");
-  const row = menuRegistry[id];
+  const row = Object.hasOwn(menuValues, id) ? menuValues[id] : undefined;
   const command = row?.read?.command;
-  if (excludedMenus.has(id) || row?.status !== "read-candidate" || command !== `EX${id.replace("-", "")};`) {
+  if (excludedMenus.has(id) || !row || command !== `EX${id.replace("-", "")};`) {
     throw new Error(`Menu ${id} is not available for preset CAT reads.`);
   }
   return command;
 }
 
-function menuRequests(desired) {
+function menuRequests(desired, modIds) {
   return Object.entries(desired).sort(([a], [b]) => a.localeCompare(b)).map(([id, value]) => {
     const read = menuReadCommand(id);
-    if (!validMenuPresetValue(id, value)) throw new Error(`Invalid value for Menu ${id}.`);
-    const set = encodeMenuSet(id, value);
+    if (!validMenuPresetValue(id, value, modIds)) throw new Error(`Invalid value for Menu ${id}.`);
+    const set = encodeMenuSet(id, value, modIds);
     const prefix = read.slice(0, -1);
     if (typeof set !== "string" || set.length > 46 || !set.startsWith(prefix) || !set.endsWith(";") ||
         !/^[ -:<-~]+$/.test(set.slice(prefix.length, -1)) || /[^ -~]/.test(set)) {
@@ -44,6 +45,12 @@ export class PresetCat {
     this.timeoutMs = timeoutMs;
     this.setQuietMs = setQuietMs;
     this.versions = null;
+    this.vsReply = "";
+    this.buildInfo = null;
+  }
+
+  get installedModIds() {
+    return this.buildInfo?.decoded?.modIds ?? [];
   }
 
   async connect(baudRate) {
@@ -54,6 +61,9 @@ export class PresetCat {
       await this.requireIdleReceive();
       await this.#requireFt891();
       this.versions = await this.#readVersions();
+      const vs = await this.#readBuildVersion();
+      this.vsReply = vs.vsReply;
+      this.buildInfo = vs.buildInfo;
       this.#ready = true;
     });
   }
@@ -79,13 +89,13 @@ export class PresetCat {
     if (!this.#ready) throw new Error("Connect to an FT-891 before reading menu settings.");
     return this.run(async () => {
       await this.requireIdleReceive();
-      return decodeMenuReply(id, await this.#request(command));
+      return decodeMenuReply(id, await this.#request(command), this.installedModIds);
     });
   }
 
   async reviewMenus(desired) {
     if (!this.#ready) throw new Error("Connect to an FT-891 before reviewing menu settings.");
-    const rows = menuRequests(desired);
+    const rows = menuRequests(desired, this.installedModIds);
     return this.run(async () => {
       await this.#requireMenuConditions();
       const current = {};
@@ -98,7 +108,7 @@ export class PresetCat {
 
   async applyMenus(current, desired, checkSelection, onState) {
     if (!this.#ready) throw new Error("Connect to an FT-891 before writing menu settings.");
-    const rows = menuRequests(desired);
+    const rows = menuRequests(desired, this.installedModIds);
     const baseline = { ...current };
     const changed = rows.filter(({ id, value }) => baseline[id] !== value);
     const checkBaseline = async row => {
@@ -139,7 +149,7 @@ export class PresetCat {
   }
 
   async #readMenuValue({ id, read }) {
-    const value = decodeMenuReply(id, await this.#request(read));
+    const value = decodeMenuReply(id, await this.#request(read), this.installedModIds);
     if (value === null) throw new Error(`Unexpected Menu ${id} reply. No value assumed.`);
     return value;
   }
@@ -154,6 +164,18 @@ export class PresetCat {
     return parseVerReply(reply);
   }
 
+  async #readBuildVersion() {
+    const reply = await this.#request("VS;", 128);
+    if (!reply || reply === "?;") return { vsReply: "", buildInfo: null };
+    try {
+      const parsed = parseVersionVsReply(reply);
+      if (parsed?.decoded) return { vsReply: reply, buildInfo: parsed };
+    } catch {
+      // Unrecognized or non-catalog VS reply: keep raw vsReply, fall back to stock menu schemas.
+    }
+    return { vsReply: reply, buildInfo: null };
+  }
+
   async #requireMenuConditions() {
     await this.#requireFt891();
     await this.#requireAiOff();
@@ -165,7 +187,7 @@ export class PresetCat {
   async #checkPowerLimits(rows) {
     const needsVariant = rows.filter(({ id, value }) => {
       if (!/^16-0[1-6]$/.test(id)) return false;
-      const maxima = menuRegistry[id].value.variantMaxima;
+      const maxima = menuValues[id]?.value?.variantMaxima;
       if (!Array.isArray(maxima) || maxima.length !== 3 || !maxima.every(Number.isFinite)) {
         throw new Error(`Cannot determine the power limit for Menu ${id}.`);
       }
@@ -187,7 +209,7 @@ export class PresetCat {
     const bits = config & 0x18;
     const variant = bits === 0x18 ? 2 : bits === 0 ? 1 : 0;
     for (const { id, value } of needsVariant) {
-      const maximum = menuRegistry[id].value.variantMaxima[variant];
+      const maximum = menuValues[id].value.variantMaxima[variant];
       if (value > maximum) throw new Error(`Menu ${id}: ${value} W exceeds this radio’s ${maximum} W limit.`);
     }
   }
@@ -267,7 +289,8 @@ export class PresetCat {
           if (frame.startsWith("FK") && (frame.length === 4 || terminated) && !frame.startsWith("FK01")) {
             throw new Error("Unsupported FK version. Expected FK01.");
           }
-          if (frame.length > 56 || (frame.length === 56 && !terminated)) throw new Error("Oversized CAT reply.");
+          const limit = pending.maxLen ?? 56;
+          if (frame.length > limit || (frame.length === limit && !terminated)) throw new Error("Oversized CAT reply.");
           if (terminated) {
             pending.complete = true;
             pending.resolve(frame);
@@ -292,7 +315,7 @@ export class PresetCat {
     return this.#request(command);
   }
 
-  async #request(command) {
+  async #request(command, maxReplyLen = 56) {
     if (this.stopped) throw this.stopped;
     if (!this.#writer || this.#pending || this.#interruptSilence || command.length > 46 || command.indexOf(";") !== command.length - 1) {
       throw new Error("Invalid CAT request.");
@@ -302,7 +325,7 @@ export class PresetCat {
     const timeout = new Error("CAT timed out. Check the Enhanced port and Menu 05-06 baud rate.");
     let timer;
     const interrupted = new Promise((_, reject) => {
-      this.#pending = { frame: "", resolve, reject };
+      this.#pending = { frame: "", maxLen: maxReplyLen, resolve, reject };
       timer = setTimeout(() => reject(timeout), this.timeoutMs);
     });
     try {

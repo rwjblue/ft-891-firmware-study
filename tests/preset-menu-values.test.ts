@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeMenuReply, encodeMenuSet, menuValues, validMenuPresetValue } from "../site/web/preset_menu_values.js";
+import { decodeMenuReply, encodeMenuSet, menuDefinition, menuDisplayOptions, menuValues, validMenuPresetValue } from "../site/web/preset_menu_values.js";
 
 const excluded = ["05-06", "05-07", "05-08", "05-17", "17-01", "18-01", "18-02", "18-03"];
 
@@ -112,4 +112,49 @@ test("EX codecs reject exclusions, unvalidated values, and malformed or out-of-e
     ["15-18", "EX1518009;"], ["16-03", "EX1603004;"], ["16-03", "EX1603+50;"]]) {
     assert.equal(decodeMenuReply(id, reply), null, reply);
   }
+});
+
+test("mod-aware menu codecs support smart-quick-dial, quickdial_fine, and vfo-dial-steps while keeping stock strict", () => {
+  // Stock remains strict without modIds
+  assert.equal(validMenuPresetValue("14-01", "AUTO"), false);
+  assert.equal(encodeMenuSet("14-01", "AUTO"), null);
+  assert.equal(decodeMenuReply("14-01", "EX14016;"), null);
+  assert.equal(decodeMenuReply("14-01", "EX14011;"), "100 kHz");
+
+  // quickdial_fine: 0..5 = 1..500 kHz, rejects 6 (AUTO)
+  const fineMods = ["quickdial_fine"];
+  assert.equal(decodeMenuReply("14-01", "EX14012;", fineMods), "10 kHz");
+  assert.equal(encodeMenuSet("14-01", "1 kHz", fineMods), "EX14010;");
+  assert.equal(encodeMenuSet("14-01", "AUTO", fineMods), null);
+  assert.equal(decodeMenuReply("14-01", "EX14016;", fineMods), null);
+
+  // smart-quick-dial: 0..6 with 6 = AUTO, display order puts AUTO first
+  const smartMods = ["smart-quick-dial"];
+  assert.equal(validMenuPresetValue("14-01", "AUTO", smartMods), true);
+  assert.equal(encodeMenuSet("14-01", "AUTO", smartMods), "EX14016;");
+  assert.equal(decodeMenuReply("14-01", "EX14016;", smartMods), "AUTO");
+  assert.equal(decodeMenuReply("14-01", "EX14011;", smartMods), "5 kHz");
+  assert.equal(decodeMenuReply("14-01", "EX14017;", smartMods), null);
+  assert.deepEqual(menuDisplayOptions(menuDefinition("14-01", smartMods)?.value), [
+    "AUTO", "1 kHz", "5 kHz", "10 kHz", "50 kHz", "100 kHz", "500 kHz",
+  ]);
+
+  // vfo-dial-steps: 14-02/14-05 monotonic 0..5, 14-03 non-monotonic (1=100 Hz, 2=50 Hz)
+  const vfoMods = ["vfo-dial-steps"];
+  assert.equal(encodeMenuSet("14-02", "10 Hz / 1 kHz", vfoMods), "EX14025;");
+  assert.equal(decodeMenuReply("14-02", "EX14025;", vfoMods), "10 Hz / 1 kHz");
+  assert.equal(encodeMenuSet("14-05", "50 Hz", vfoMods), "EX14053;");
+  assert.equal(decodeMenuReply("14-05", "EX14053;", vfoMods), "50 Hz");
+  assert.equal(encodeMenuSet("14-03", "10 Hz", vfoMods), "EX14030;");
+  assert.equal(encodeMenuSet("14-03", "100 Hz", vfoMods), "EX14031;");
+  assert.equal(encodeMenuSet("14-03", "50 Hz", vfoMods), "EX14032;");
+  assert.equal(encodeMenuSet("14-03", "10 Hz / 1 kHz", vfoMods), "EX14033;");
+  assert.equal(decodeMenuReply("14-03", "EX14031;", vfoMods), "100 Hz");
+  assert.equal(decodeMenuReply("14-03", "EX14032;", vfoMods), "50 Hz");
+  assert.deepEqual(menuDisplayOptions(menuDefinition("14-03", vfoMods)?.value), [
+    "10 Hz", "50 Hz", "100 Hz", "10 Hz / 1 kHz",
+  ]);
+  // Stock 14-03 rejects 50 Hz
+  assert.equal(validMenuPresetValue("14-03", "50 Hz"), false);
+  assert.equal(encodeMenuSet("11-07", "AUTO"), "EX11072;");
 });
