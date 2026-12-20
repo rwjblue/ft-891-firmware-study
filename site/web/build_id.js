@@ -7,7 +7,7 @@
  * Clean-room MIT implementation.
  */
 
-import { FLASH_891_ENGINE_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, canonicalModId, catalogChoiceIds, catalogSelectionQuery, isDiscoverable, retiredBuildMods } from "./catalog.js";
+import { FLASH_891_ENGINE_TREE_BASE, GRID_PROVIDERS, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, canonicalModId, catalogChoiceIds, catalogSelectionQuery, isDiscoverable, retiredBuildMods } from "./catalog.js";
 import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
 import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
@@ -263,6 +263,9 @@ export function decodeBuildCode(rawCode, { catalog = PATCH_CATALOG, lookupDistri
     return {
       version: 2, revision: recipe.revision, choiceIds: recipe.choiceIds, modIds: recipe.catalogIds,
       patchIds: recipe.patchIds, targets: recipe.targets, distributionChoices: snapshot.firmware.choices,
+      distributionProviders: snapshot.firmware.providers || [],
+      patchVersions: snapshot.versions || {},
+      patchIdentities: snapshot.firmware.patches || {},
       providerConsumers: sharedProviderConsumers(recipe.catalogIds, snapshot.firmware),
       unknownBits: [], custom: recipe.custom, commitSuffix, canonicalCode: recipe.word,
     };
@@ -409,6 +412,7 @@ export function computeWhatsNew({
   changelogIndex,
   catalog = PATCH_CATALOG,
   legacyFirmware = null,
+  latestDistribution = null,
 }) {
   const installedSet = new Set((decoded.modIds || []).map(canonicalModId));
   const buildDate = decoded.date || "";
@@ -423,6 +427,60 @@ export function computeWhatsNew({
   const installedMods = (decoded.modIds || [])
     .map((id) => PATCH_BY_ID[id] || catalog.find((c) => c.id === id) || retiredBuildMods([id])[0] || { id, shortName: id })
     .filter(Boolean);
+
+  const latestRevision = latestDistribution?.revision ?? null;
+  const modVersionChanges = {};
+  const providerVersionChanges = [];
+  if (historicalChoices && latestDistribution && decoded.revision < latestDistribution.revision) {
+    const latestVersions = latestDistribution.versions || {};
+    const latestPatches = latestDistribution.firmware?.patches || {};
+    const beforeVersions = decoded.patchVersions || {};
+    const beforePatches = decoded.patchIdentities || {};
+    const didPatchChange = (beforeId, afterId = beforeId) => {
+      const before = beforeVersions[beforeId];
+      const after = latestVersions[afterId];
+      if (!before || !after) return false;
+      if (before !== after) return true;
+      const beforeSha = beforePatches[beforeId]?.sha256;
+      const afterSha = latestPatches[afterId]?.sha256;
+      return Boolean(beforeSha && afterSha && beforeSha !== afterSha);
+    };
+    const modNameById = new Map(installedMods.map((m) => [m.id, m.shortName || m.id]));
+    for (const mod of installedMods) {
+      const canonical = canonicalModId(mod.id);
+      const afterId = latestVersions[mod.id] ? mod.id : canonical;
+      if (!didPatchChange(mod.id, afterId)) continue;
+      if (mod.internal) {
+        const consumers = installedMods
+          .filter((other) => !other.internal && (other.requires || []).includes(mod.id))
+          .map((other) => other.shortName || other.id);
+        providerVersionChanges.push({
+          id: mod.id,
+          shortName: mod.shortName || mod.id,
+          before: beforeVersions[mod.id],
+          after: latestVersions[afterId],
+          consumers,
+        });
+      } else {
+        modVersionChanges[mod.id] = { before: beforeVersions[mod.id], after: latestVersions[afterId] };
+      }
+    }
+    const providerSet = new Set(decoded.distributionProviders || []);
+    const installedProviders = (decoded.patchIds || []).filter((id) => providerSet.has(id));
+    const providerById = new Map(GRID_PROVIDERS.map((p) => [p.id, p]));
+    for (const id of installedProviders) {
+      if (!didPatchChange(id)) continue;
+      const meta = providerById.get(id);
+      const consumers = [...(providerConsumers?.get(id) || [])].map((cid) => modNameById.get(cid) || cid);
+      providerVersionChanges.push({
+        id,
+        shortName: meta?.shortName || id,
+        before: beforeVersions[id],
+        after: latestVersions[id],
+        consumers,
+      });
+    }
+  }
 
   const updatesAfterDate = [];
   const sameDayUpdates = [];
@@ -465,6 +523,9 @@ export function computeWhatsNew({
     buildDate,
     installedMods,
     providerConsumers,
+    latestRevision,
+    modVersionChanges,
+    providerVersionChanges,
     updatesAfterDate,
     sameDayUpdates,
     updatesAfterRevision: updatesAfterRevision.sort((a, b) => b.distributionRevision - a.distributionRevision),

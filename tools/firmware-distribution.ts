@@ -380,9 +380,12 @@ export function readDistributionHistory(repository = root) {
 export function renderFirmwareDistributionModule(repository = root) {
   const history = readDistributionHistory(repository);
   const { revision, snapshotSha256 } = history.at(-1)!;
-  const recipes = history.map(({ revision, snapshotSha256, firmware }) => {
+  const recipes = history.map(({ revision, snapshotSha256, firmware, provenance }) => {
     const { choices, catalog, presets, providers, automaticMain, patches, rules: { embeddedBuildCode } } = firmware;
-    return { revision, snapshotSha256, firmware: { choices, catalog, presets, providers, automaticMain, patches,
+    const versions = Object.fromEntries(
+      Object.entries(provenance).map(([id, entry]) => [id, entry.version]),
+    );
+    return { revision, snapshotSha256, versions, firmware: { choices, catalog, presets, providers, automaticMain, patches,
       rules: { embeddedBuildCode } } };
   });
   return `export const FIRMWARE_DISTRIBUTION = Object.freeze(${JSON.stringify({ revision, snapshotSha256 })});\n` +

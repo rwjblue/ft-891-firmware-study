@@ -49,8 +49,12 @@ function semanticKey(note: Fragment) {
     note.links ?? [], note.distributionRevision]);
 }
 
-/** Compare committed note trees, not the checkout, commit dates or generated changelogs. */
-export function readPublicationNoteDelta(repository: string, range: FrozenPatchesRange): PublicationNoteDelta {
+function operatorContentKey(note: Fragment) {
+  // Links and file paths do not change what an operator note says or which mods it covers.
+  return JSON.stringify([note.section, note.summary.trim(), [...(note.mods ?? [])].sort()]);
+}
+
+function validateFrozenRangeCommits(repository: string, range: FrozenPatchesRange) {
   validateRange(range);
   const { predecessor, selected } = range;
   if (git(repository, ["rev-parse", "--show-prefix"]).stdout.toString().trim()) {
@@ -61,31 +65,38 @@ export function readPublicationNoteDelta(repository: string, range: FrozenPatche
       throw new Error(`Patch pin ${pin} is not a commit`);
     }
   }
-  if (predecessor === selected) return { predecessor, selected, notes: [] };
-  if (predecessor && git(repository, ["merge-base", "--is-ancestor", predecessor, selected], 1).status === 1) {
+  if (predecessor && predecessor !== selected &&
+      git(repository, ["merge-base", "--is-ancestor", predecessor, selected], 1).status === 1) {
     throw new Error(`Patch pin ${selected} does not descend from ${predecessor}`);
   }
+}
+
+function readNoteTree(repository: string, commit: string, blobs: Map<string, string>) {
+  const result = new Map<string, Fragment>();
+  const tree = git(repository, ["ls-tree", "-r", "-z", "--full-tree", commit, "--", "changelog"]).stdout.toString();
+  for (const entry of nulFields(tree)) {
+    const match = /^100(?:644|755) blob ([0-9a-f]{40})\t(changelog\/[^/]+\/[^/]+)$/.exec(entry);
+    if (!match) throw new Error(`${commit}: expected a regular dated changelog fragment, got ${JSON.stringify(entry)}`);
+    const [, oid, path] = match;
+    let text = blobs.get(oid);
+    if (text === undefined) {
+      text = decodeChangelogText(path, git(repository, ["cat-file", "blob", oid]).stdout);
+      blobs.set(oid, text);
+    }
+    result.set(path, parseFragment(path, text));
+  }
+  return result;
+}
+
+/** Compare committed note trees, not the checkout, commit dates or generated changelogs. */
+export function readPublicationNoteDelta(repository: string, range: FrozenPatchesRange): PublicationNoteDelta {
+  validateFrozenRangeCommits(repository, range);
+  const { predecessor, selected } = range;
+  if (predecessor === selected) return { predecessor, selected, notes: [] };
 
   const blobs = new Map<string, string>();
-  function snapshot(commit: string) {
-    const result = new Map<string, Fragment>();
-    const tree = git(repository, ["ls-tree", "-r", "-z", "--full-tree", commit, "--", "changelog"]).stdout.toString();
-    for (const entry of nulFields(tree)) {
-      const match = /^100(?:644|755) blob ([0-9a-f]{40})\t(changelog\/[^/]+\/[^/]+)$/.exec(entry);
-      if (!match) throw new Error(`${commit}: expected a regular dated changelog fragment, got ${JSON.stringify(entry)}`);
-      const [, oid, path] = match;
-      let text = blobs.get(oid);
-      if (text === undefined) {
-        text = decodeChangelogText(path, git(repository, ["cat-file", "blob", oid]).stdout);
-        blobs.set(oid, text);
-      }
-      result.set(path, parseFragment(path, text));
-    }
-    return result;
-  }
-
-  const before = predecessor ? snapshot(predecessor) : new Map<string, Fragment>();
-  const after = snapshot(selected);
+  const before = predecessor ? readNoteTree(repository, predecessor, blobs) : new Map<string, Fragment>();
+  const after = readNoteTree(repository, selected, blobs);
   const renamed = new Set<string>();
   if (predecessor) {
     const diff = git(repository, ["diff", "--no-ext-diff", "--no-textconv", "--no-relative", "--find-renames=50%", "-l0",
@@ -104,6 +115,56 @@ export function readPublicationNoteDelta(repository: string, range: FrozenPatche
     if (!existing || (existing.change === "added" && change === "updated")) notes.set(key, { ...note, path, change });
   }
   return { predecessor, selected, notes: [...notes.values()] };
+}
+
+/**
+ * Reconcile data/distribution-notes.json against the committed operator note tree
+ * at `selected`, carrying forward existing revisions across unchanged renames,
+ * redates, and link-only edits while stamping new or changed notes with `revision`
+ * and pruning removed or non-decoder fragments.
+ */
+export function reconcileDistributionPatchNotes(
+  repository: string,
+  range: FrozenPatchesRange,
+  existing: Readonly<Record<string, number>>,
+  revision: number,
+): Record<string, number> {
+  if (!Number.isSafeInteger(revision) || revision < 1) {
+    throw new Error("distributionRevision must be a positive integer");
+  }
+  validateFrozenRangeCommits(repository, range);
+  const { predecessor, selected } = range;
+  const blobs = new Map<string, string>();
+  const before = predecessor ? readNoteTree(repository, predecessor, blobs) : new Map<string, Fragment>();
+  const after = readNoteTree(repository, selected, blobs);
+
+  const beforeByContent = new Map<string, number>();
+  for (const [path, note] of before) {
+    if (note.audience !== "operator" || !note.mods?.length) continue;
+    const relPath = path.replace(/^changelog\//, "");
+    const priorRev = existing[relPath];
+    if (priorRev === undefined) continue;
+    const key = operatorContentKey(note);
+    const currentMin = beforeByContent.get(key);
+    if (currentMin === undefined || priorRev < currentMin) beforeByContent.set(key, priorRev);
+  }
+
+  const next: Record<string, number> = {};
+  for (const [path, note] of after) {
+    if (note.audience !== "operator" || !note.mods?.length) continue;
+    const relPath = path.replace(/^changelog\//, "");
+    const beforeNote = before.get(path);
+    const contentKey = operatorContentKey(note);
+    if (beforeNote && beforeNote.audience === "operator" && beforeNote.mods?.length &&
+        existing[relPath] !== undefined && operatorContentKey(beforeNote) === contentKey) {
+      next[relPath] = existing[relPath];
+    } else if (beforeByContent.has(contentKey)) {
+      next[relPath] = beforeByContent.get(contentKey)!;
+    } else {
+      next[relPath] = revision;
+    }
+  }
+  return next;
 }
 
 export interface PublicationVersionRow {

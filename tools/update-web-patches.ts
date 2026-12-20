@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -11,7 +11,13 @@ import {
   publishedRevision,
   webBundleSha256,
 } from "./build-changelog-index.ts";
+import {
+  distributionNotesPath,
+  readDistributionNotes,
+  serializeDistributionNotes,
+} from "./changelog.ts";
 import { readDistributionHistory, serializeDistribution } from "./firmware-distribution.ts";
+import { reconcileDistributionPatchNotes } from "./publication-copy.ts";
 import { parseToml } from "./toml.ts";
 
 const studyRepo = "rwjblue/ft-891-firmware-study";
@@ -23,7 +29,7 @@ const pinPath = "data/patches-web.toml";
 const webPath = "site/web";
 const catalogPath = `${webPath}/catalog.js`;
 const patchesPath = `${webPath}/patches`;
-const bundleMetadata = [pinPath, catalogPath, `${webPath}/patch_evidence.js`, `${webPath}/patcher.js`];
+const bundleMetadata = [pinPath, distributionNotesPath, catalogPath, `${webPath}/patch_evidence.js`, `${webPath}/patcher.js`];
 const localEdits = "Study checkout has local edits other than the exact prepared batch; use a clean checkout";
 const commitSha = /^[0-9a-f]{40}$/;
 
@@ -263,7 +269,21 @@ export async function prepareWebPatchCandidate({
   log(node(candidate, "tools/firmware-distribution.ts", "--check-base", base, "--published-patches", source).trimEnd());
   log(`Distribution ${needsRevision ? next.revision : previous.revision} ` +
     `${needsRevision ? "proposed" : "unchanged"}: ${needsRevision ? next.snapshotSha256 : previous.snapshotSha256}`);
-  const outputs = [...bundleMetadata, ...configured.map(id => `${patchesPath}/${id}.patch.json`)];
+  const outputs = [
+    ...bundleMetadata.filter(path => path !== distributionNotesPath || existsSync(join(candidate, path))),
+    ...configured.map(id => `${patchesPath}/${id}.patch.json`),
+  ];
+  if (existsSync(join(candidate, distributionNotesPath))) {
+    const targetRevision = needsRevision ? next.revision : previous.revision;
+    const existingNotes = readDistributionNotes(candidate) ?? {};
+    const updatedNotes = reconcileDistributionPatchNotes(
+      source,
+      { predecessor: current, selected },
+      existingNotes,
+      targetRevision,
+    );
+    writeFileSync(join(candidate, distributionNotesPath), serializeDistributionNotes(updatedNotes));
+  }
   if (snapshotPath) {
     outputs.push(snapshotPath);
     const note = addDistributionNote?.(previous, next);

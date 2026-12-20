@@ -1,6 +1,5 @@
 audience = "operator"
 section = "Added"
 summary = "Updated bundled web patches to Distribution 4: added optional CAT ATAS-120A tune (cat-atas-tune 0.1.0, allowing Hamlib and flrig Tune buttons via stock FT-891 CAT AC when Menu 16-15 = ATAS) and shipped the idle-ATAS busy-mask fix across Menu Favorites 1.9.1, TX Bus 0.4.1, SWR Hold 0.1.1, and SWR Sweep 0.4.1."
-mods = ["cat-atas-tune", "menu-favorites", "quick-tune", "swr-hold", "swr-sweep"]
+mods = []
 links = ["https://github.com/rwjblue/ft-891-patches/pull/174", "https://github.com/rwjblue/ft-891-patches/pull/176"]
-distributionRevision = 4

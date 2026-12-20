@@ -1,6 +1,6 @@
 import { appendSupersession } from "./supersession.js";
 import { PATCH_BY_ID, canonicalModId, retiredBuildMods } from "./catalog.js";
-import { compareRecommended, groupUpdates, noteText } from "./decoder_changes.js";
+import { compareRecommended, groupDecoderUpdates, noteText } from "./decoder_changes.js";
 import {
   WebSerialCatTransport, findNewerFactoryBoards, formatNewerFactoryWarning,
   queryRadioVersionsOverCat, rememberNewerRadioVersions,
@@ -104,25 +104,72 @@ function readLastFlashedReport() {
   }
 }
 
+function formatVersionDiff({ before, after }) {
+  return before === after ? `${after} (rebuilt)` : `${before} → ${after}`;
+}
+
+function renderGroupHeading(group) {
+  const head = element("div", "", "decoder-group-head");
+  head.append(element("h4", group.title));
+  if (group.versionChange) {
+    head.append(element("span", formatVersionDiff(group.versionChange), "decoder-ver-diff"));
+  } else if (group.versionChanges?.length) {
+    for (const item of group.versionChanges) {
+      head.append(element("span", `${item.shortName} ${formatVersionDiff(item)}`, "decoder-ver-diff"));
+    }
+  }
+  return head;
+}
+
+function renderSharedUpdates(sharedUpdates) {
+  const details = element("details", "", "decoder-general decoder-shared");
+  details.append(element("summary", `Shared framework updates (${sharedUpdates.length})`));
+  const list = element("ul", "", "decoder-notes");
+  for (const item of sharedUpdates) {
+    const li = element("li");
+    li.append(element("strong", item.shortName), " ", element("span", formatVersionDiff(item), "decoder-ver-diff"));
+    if (item.consumers?.length) {
+      li.append(element("p", `Used by ${item.consumers.join(", ")}`, "decoder-group-sub"));
+    }
+    list.append(li);
+  }
+  details.append(list);
+  return details;
+}
+
 function showUpdates(root, status, recipe, index) {
   if (!index) {
     status.textContent = "Changelog unavailable. Reload to try again.";
     return;
   }
-  const { installedMods, providerConsumers, updatesAfterDate, sameDayUpdates, updatesAfterRevision } =
-    compareRecipeChangelog({ decoded: recipe, changelogIndex: index });
+  const {
+    installedMods, providerConsumers, latestRevision, modVersionChanges, providerVersionChanges,
+    updatesAfterDate, sameDayUpdates, updatesAfterRevision,
+  } = compareRecipeChangelog({ decoded: recipe, changelogIndex: index });
   const byRevision = recipe.version === 2;
   const laterUpdates = byRevision ? updatesAfterRevision : updatesAfterDate;
   const later = laterUpdates.length;
   const same = sameDayUpdates.length;
-  if (byRevision) {
-    root.append(element("p", "Only notes that record their first firmware distribution can be compared to a v2 code.", "small muted"));
-    if (!later) {
-      status.textContent = "No later revision-tagged updates";
-      return;
-    }
+  const modDiffCount = Object.keys(modVersionChanges || {}).length;
+  const sharedDiffCount = (providerVersionChanges || []).length;
+
+  if (byRevision && !later && !modDiffCount && !sharedDiffCount) {
+    const onLatest = Boolean(latestRevision && recipe.revision >= latestRevision);
+    status.textContent = onLatest ? "All up to date" : "Installed mods up to date";
+    const card = element("div", "", "decoder-uptodate");
+    const title = element("h3", onLatest ? "🎉 You’re all up to date!" : "Your installed mods are up to date");
+    const body = element(
+      "p",
+      onLatest
+        ? `Your FT-891 build (Distribution ${recipe.revision}) already includes the latest published versions of these mods. As new improvements and fixes ship in future distributions, they’ll appear here — bookmark this URL or check Menu 18-01 anytime before your next flash.`
+        : `None of your installed mods from Distribution ${recipe.revision} have changed in Distribution ${latestRevision}.`,
+      "small",
+    );
+    card.append(title, body);
+    root.append(card);
+    return;
   }
-  if (!later && !same) {
+  if (!byRevision && !later && !same) {
     status.textContent = "All up to date";
     const card = element("div", "", "decoder-uptodate");
     const title = element("h3", "🎉 You’re all up to date!");
@@ -135,31 +182,70 @@ function showUpdates(root, status, recipe, index) {
     root.append(card);
     return;
   }
-  status.textContent = later
-    ? `${later} later update${later === 1 ? "" : "s"}` + (same ? ` · ${same} on the build date` : "")
-    : `${same} update${same === 1 ? "" : "s"} on the build date. None later.`;
+
   const general = element("details", "", "decoder-general");
   let generalCount = 0;
-  for (const [entries, sameDay] of [[laterUpdates, false], [sameDayUpdates, true]]) {
+  let sharedUpdates = [];
+  let modGroupCount = 0;
+
+  const periods = byRevision
+    ? [[laterUpdates, false]]
+    : [[laterUpdates, false], [sameDayUpdates, true]];
+
+  for (const [entries, sameDay] of periods) {
     const title = byRevision ? `After distribution ${recipe.revision}` : sameDay ? `On the build date · ${recipe.date}` : `After ${recipe.date}`;
-    const { groups, general: universal } = groupUpdates(installedMods, entries, providerConsumers);
-    if (groups.length) {
+    const grouped = groupDecoderUpdates(installedMods, entries, {
+      providerConsumers,
+      modVersionChanges: byRevision && !sameDay ? modVersionChanges : {},
+      providerVersionChanges: byRevision && !sameDay ? providerVersionChanges : [],
+    });
+    if (byRevision && !sameDay) sharedUpdates = grouped.sharedUpdates;
+    if (grouped.groups.length) {
+      modGroupCount += grouped.groups.length;
       const section = period(title, sameDay);
-      for (const group of groups) {
-        section.append(element("h4", group.title), noteList(group.entries, sameDay, byRevision));
+      for (const group of grouped.groups) {
+        section.append(renderGroupHeading(group));
+        if (group.consumers.length) {
+          section.append(element("p", `Shared by ${group.consumers.join(", ")}`, "decoder-group-sub"));
+        }
+        if (group.entries.length) {
+          section.append(noteList(group.entries, sameDay, byRevision));
+        } else if (group.versionChange) {
+          const list = element("ul", "", "decoder-notes");
+          list.append(element("li", `Updated from ${group.versionChange.before} to ${group.versionChange.after} (maintenance update).`));
+          section.append(list);
+        }
       }
       root.append(section);
     }
-    if (universal.length) {
+    if (grouped.general.length) {
       const section = period(title, sameDay);
-      section.append(noteList(universal, sameDay, byRevision));
+      section.append(noteList(grouped.general, sameDay, byRevision));
       general.append(section);
-      generalCount += universal.length;
+      generalCount += grouped.general.length;
     }
+  }
+  if (sharedUpdates.length) {
+    root.append(renderSharedUpdates(sharedUpdates));
   }
   if (generalCount) {
     general.prepend(element("summary", `General updates (${generalCount})`));
     root.append(general);
+  }
+
+  if (byRevision) {
+    const parts = [];
+    if (latestRevision && recipe.revision < latestRevision) {
+      parts.push(`Distribution ${recipe.revision} → ${latestRevision}`);
+    }
+    if (modGroupCount) parts.push(`${modGroupCount} mod update${modGroupCount === 1 ? "" : "s"}`);
+    if (sharedUpdates.length) parts.push(`${sharedUpdates.length} shared update${sharedUpdates.length === 1 ? "" : "s"}`);
+    if (generalCount) parts.push(`${generalCount} general update${generalCount === 1 ? "" : "s"}`);
+    status.textContent = parts.join(" · ") || `${later} later update${later === 1 ? "" : "s"}`;
+  } else {
+    status.textContent = later
+      ? `${later} later update${later === 1 ? "" : "s"}` + (same ? ` · ${same} on the build date` : "")
+      : `${same} update${same === 1 ? "" : "s"} on the build date. None later.`;
   }
 }
 
@@ -213,15 +299,27 @@ function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
   // Catalog discovery works even while the index is loading or unavailable.
   if (newMods.length) {
     const section = element("section", "", "decoder-period");
-    const list = element("ul", "", "decoder-notes");
-    section.append(element("h3", recipe.version === 2 ? "Other choices not in this distribution" : "Other catalog additions"), list);
+    const list = element("ul", "", "decoder-notes decoder-new-mods");
+    section.append(
+      element("h3", recipe.version === 2 ? `New mods since distribution ${recipe.revision}` : "Other catalog additions"),
+      list,
+    );
     for (const mod of newMods) {
-      const item = element("li", mod.shortName);
-      const conflicts = installedMods.filter(m => mod.conflictsWith.includes(canonicalModId(m.id)));
-      if (conflicts.length) item.append(` — conflicts with ${conflicts.map(m => m.shortName).join(", ")}`);
-      if (recipe.version !== 2) {
+      const item = element("li");
+      const head = element("div", "", "decoder-new-mod-head");
+      const link = element("a", mod.shortName || mod.id, "decoder-mod-link");
+      link.href = `./mods.html?mod=${encodeURIComponent(mod.id)}`;
+      head.append(link);
+      if (mod.inRecommended) head.append(element("span", "Recommended", "decoder-rec-pill"));
+      if (recipe.version !== 2 && mod.addedDate) {
         const sameDay = mod.addedDate === recipe.date ? " (build date)" : "";
-        item.append(" ", element("span", `Added ${mod.addedDate}${sameDay}`, "small muted"));
+        head.append(element("span", `Added ${mod.addedDate}${sameDay}`, "small muted"));
+      }
+      item.append(head);
+      if (mod.summary) item.append(element("p", mod.summary, "decoder-new-mod-summary"));
+      const conflicts = installedMods.filter(m => mod.conflictsWith.includes(canonicalModId(m.id)));
+      if (conflicts.length) {
+        item.append(element("p", `Conflicts with ${conflicts.map(m => m.shortName).join(", ")}`, "small muted"));
       }
       list.append(item);
     }

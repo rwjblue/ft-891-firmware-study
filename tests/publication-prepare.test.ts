@@ -103,7 +103,8 @@ test("publication-prepare dry run and signed root leave main untouched; retry do
   assert.match(git(f.target, "cat-file", "-p", head), /^gpgsig /m);
   assert.match(git(f.target, "show", `${head}:data/patches-web.toml`), new RegExp(`bundle_revision = "${selected}"\nrevision = "${selected}"`));
   assert.deepEqual(git(f.target, "diff", "--name-only", f.main, head, "--", history).split("\n"), [`${history}/2.json`]);
-  assert.match(git(f.target, "show", `${head}:changelog/2026-03-08/firmware-distribution-2.toml`), /mods = \["atas-tune"\]\n.*\ndistributionRevision = 2/);
+  assert.match(git(f.target, "show", `${head}:changelog/2026-03-08/firmware-distribution-2.toml`), /mods = \[\]\n/);
+  assert.equal(JSON.parse(git(f.target, "show", `${head}:data/distribution-notes.json`)).patchNotes["2026-03-05/first.toml"], 2);
   assert.match(f.pulls[0].body, /1\.0\.0 \| 1\.1\.0/);
   assert.match(f.pulls[0].body, /First operator change/);
   assert.match(f.pulls[0].body, /First developer change/);

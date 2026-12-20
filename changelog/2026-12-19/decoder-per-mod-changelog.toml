@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Changed"
+summary = "Improved My Firmware What’s New changelog for v2 build codes: per-mod patch notes now carry their first firmware distribution automatically, installed mod updates show exact version diffs, internal shared-bus bumps collapse under Shared framework updates instead of merging unrelated mod headings, new mods show summaries and Recommended badges, and up-to-date v2 builds show the up-to-date card."
+mods = []

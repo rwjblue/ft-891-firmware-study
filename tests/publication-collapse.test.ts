@@ -65,7 +65,8 @@ test("publication:collapse regenerates three frozen layers on live main through 
   assert.match(git(f.target, "show", `${head}:data/patches-web.toml`), new RegExp(`bundle_revision = "${top}"\nrevision = "${top}"`));
   assert.equal(git(f.target, "diff", "--name-only", live, head, "--", history), `${history}/2.json`);
   assert.equal(git(f.target, "diff", "--name-only", live, head, "--", "changelog/"), "changelog/2026-03-10/firmware-distribution-2.toml");
-  assert.match(git(f.target, "show", `${head}:changelog/2026-03-10/firmware-distribution-2.toml`), /distributionRevision = 2/);
+  assert.match(git(f.target, "show", `${head}:changelog/2026-03-10/firmware-distribution-2.toml`), /mods = \[\]\n/);
+  assert.equal(JSON.parse(git(f.target, "show", `${head}:data/distribution-notes.json`)).patchNotes["2026-03-09/third.toml"], 2);
   assert.match(replacement.body, /1\.0\.0 \| 1\.3\.0/);
   assert.equal(replacement.body.match(/Corrected operator change/g)?.length, 1);
   assert.equal(replacement.body.match(/First developer change/g)?.length, 1);

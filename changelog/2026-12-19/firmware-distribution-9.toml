@@ -1,14 +1,7 @@
 audience = "operator"
 section = "Added"
 summary = "Updated bundled web patches to Distribution 9: added Recommended Band Scope Auto Level (scope-auto-level 0.1.0, adding inverted AUT automatic noise-floor scaling as a 4th [C] softkey mode on the LCD band scope) and SWR Audio Tone (swr-tone 0.1.0, opt-in falling-pitch local audio cue toggled with [F]+[A→M] on RX for Quick Tune and SWR Sweep, default OFF; dummy-load RF isolation check required before on-air use); updated Mode & Sideband Select to 0.3.0 so BAND, MODE, and SSB SIDEBAND lists stay open until MULTI or BAND with 4× faster VFO dial stepping; updated Display Bus to 0.3.0 and preserved callee-saved ER4–ER6 registers in TX Bus 0.4.3 and SWR Sweep 0.4.3; and aligned upstream 891flash patch pins with rwjblue/891flash@186b0311."
-mods = [
-  "scope-auto-level",
-  "swr-tone",
-  "mode-select",
-  "swr-sweep",
-  "display-bus",
-  "tx-bus",
-]
+mods = []
 links = [
   "https://github.com/rwjblue/ft-891-patches/pull/205",
   "https://github.com/rwjblue/ft-891-patches/pull/210",
@@ -17,4 +10,3 @@ links = [
   "https://github.com/rwjblue/ft-891-patches/pull/214",
   "https://github.com/rwjblue/ft-891-patches/pull/216",
 ]
-distributionRevision = 9

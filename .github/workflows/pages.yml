@@ -29,6 +29,7 @@ on:
       - "changelog/**"
       - "tools/changelog.ts"
       - "data/891flash-web.toml"
+      - "data/distribution-notes.json"
       - "data/patches-web.toml"
       - "data/firmware-distributions/**"
       - "data/mods/**"

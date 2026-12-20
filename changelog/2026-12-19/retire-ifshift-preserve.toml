@@ -1,6 +1,6 @@
 audience = "operator"
 section = "Changed"
 summary = "Retired IF-SHIFT / WIDTH Preserve from new builds, active presets, and simulator selections. Existing installations need no action, and My Firmware still decodes old build codes and manifests. Select Per-Band Filter & DSP Memory explicitly if you want per-band and per-VFO filter and DSP memory."
-mods = ["ifshift_preserve", "band-filters"]
+mods = ["ifshift_preserve"]
 links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/588"]
 distributionRevision = 8

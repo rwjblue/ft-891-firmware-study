@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
-  readPublicationNoteDelta, renderPublicationCopy, type PublicationCopyInput,
+  readPublicationNoteDelta, reconcileDistributionPatchNotes, renderPublicationCopy, type PublicationCopyInput,
   type PublicationNote, type PublicationNoteDelta,
 } from "../tools/publication-copy.ts";
 
@@ -184,4 +184,41 @@ test("publication copy refuses invalid pins, unrelated commits and non-fragment 
   git("switch", "--quiet", "main");
   symlinkSync("legitimate.toml", join(repository, datePath("linked")));
   assert.throws(() => delta(commit("Symlink is not a note"), selected), /regular dated changelog fragment/);
+});
+
+test("reconcileDistributionPatchNotes carries revisions across renames, redates and link-only edits while pruning removed paths", t => {
+  const { repository, note, move, del, commit } = fixture(t);
+  note("steady", "Stays in place.");
+  note("move-me", "Renamed without content change.");
+  note("link-fix", "Link URL gets pinned.", { links: ["https://github.com/rwjblue/ft-891-patches/issues/1"] });
+  note("edited", "Original summary.");
+  note("removed", "Will be deleted.");
+  note("dev-later", "Starts operator, becomes developer.");
+  const before = commit("Distribution 4 pin");
+
+  move("move-me", "redated", "2026-12-17");
+  note("link-fix", "Link URL gets pinned.", { links: ["https://github.com/rwjblue/ft-891-patches/issues/2"] });
+  note("edited", "Updated summary.");
+  del("removed");
+  note("dev-later", "Starts operator, becomes developer.", { audience: "developer" });
+  note("brand-new", "New operator feature.", { date: "2026-12-17" });
+  note("outside-decoder", "Operator note with empty mods.", { mods: [] });
+  const after = commit("Distribution 5 pin");
+
+  const existing = {
+    [`${day}/steady.toml`]: 2,
+    [`${day}/move-me.toml`]: 3,
+    [`${day}/link-fix.toml`]: 4,
+    [`${day}/edited.toml`]: 4,
+    [`${day}/removed.toml`]: 1,
+    [`${day}/dev-later.toml`]: 4,
+  };
+  const reconciled = reconcileDistributionPatchNotes(repository, { predecessor: before, selected: after }, existing, 5);
+  assert.deepEqual(reconciled, {
+    [`${day}/steady.toml`]: 2,
+    "2026-12-17/redated.toml": 3,
+    [`${day}/link-fix.toml`]: 4,
+    [`${day}/edited.toml`]: 5,
+    "2026-12-17/brand-new.toml": 5,
+  });
 });

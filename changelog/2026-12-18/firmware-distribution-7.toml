@@ -1,21 +1,7 @@
 audience = "operator"
 section = "Added"
 summary = "Updated bundled web patches to Distribution 7: added Recommended Smart Quick Dial (smart-quick-dial 0.1.0, superseding quickdial_fine with mode-aware AUTO and sticky Quick Dial), VFO Dial Steps (vfo-dial-steps 0.1.0, adding 50 Hz / 100 Hz / 10Hz/1kHz options in Menu 14-02/14-03/14-05), and Clarifier Long-Press XIT Toggle (clar-xit 0.1.0); promoted SSB Voice-Memory CQ Repeat (voice-memory-repeat 0.1.1) to Recommended; marked Per-Mode Soft Keys (modekeys) superseded by Hybrid Soft Keys (softkey-pages); added optional US 60 m VFO Operation (us-60m-vfo 0.1.0); updated Dynamic TX Power toasts with AUTO labels and consistent W suffix (dynamic-power 0.2.1, menu-favorites 1.11.1, shift-multi 0.6.2); fixed Shift MULTI DSP-bar/AGC handback and instant [F]-release dismissal; and folded cross-patch guard and save-order fixes."
-mods = [
-  "smart-quick-dial",
-  "vfo-dial-steps",
-  "clar-xit",
-  "us-60m-vfo",
-  "voice-memory-repeat",
-  "dynamic-power",
-  "menu-favorites",
-  "shift-multi",
-  "softkey-pages",
-  "profiles",
-  "atas-tune",
-  "quickdial_fine",
-  "modekeys",
-]
+mods = []
 links = [
   "https://github.com/rwjblue/ft-891-patches/pull/191",
   "https://github.com/rwjblue/ft-891-patches/pull/192",
@@ -26,4 +12,3 @@ links = [
   "https://github.com/rwjblue/ft-891-patches/pull/199",
   "https://github.com/rwjblue/ft-891-patches/pull/200",
 ]
-distributionRevision = 7

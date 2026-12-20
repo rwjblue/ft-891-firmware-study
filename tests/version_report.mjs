@@ -3,7 +3,7 @@ import { buildArtifactManifest, buildShareUrl, computeWhatsNew, decodeBuildCode,
 import { encodeBuildCodeV2 } from "../site/web/build_code_v2.js";
 import { RECOMMENDED_PATCH_IDS, resolveSelectionFromQuery } from "../site/web/catalog.js";
 import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "../site/web/firmware_distribution.js";
-import { compareRecommended, groupUpdates, noteText } from "../site/web/decoder_changes.js";
+import { compareRecommended, groupDecoderUpdates, groupUpdates, noteText } from "../site/web/decoder_changes.js";
 import { flashBuildPreview, parseFlashPageQuery } from "../site/web/flash_ui.js";
 import { parseModsPageQuery, summarizeManualBuildChanges } from "../site/web/mods.js";
 import {
@@ -370,3 +370,110 @@ const historicalUpdates = providerUpdates(historicalMixed, providerV2Index);
 assert.deepEqual(historicalUpdates.updatesAfterRevision, [taggedPageClick]);
 assert.deepEqual(providerGroups(historicalUpdates, historicalUpdates.updatesAfterRevision),
   [{ title: "5 W Quick Tune", entries: [taggedPageClick] }]);
+
+// v2 per-distribution version diffs and clean provider grouping
+const dist7Rec = parseVersionInput("032GG0000H").decoded;
+assert.equal(dist7Rec.version, 2);
+assert.equal(dist7Rec.revision, 7);
+const dist7Diff = compareRecipeChangelog({
+  decoded: dist7Rec,
+  changelogIndex: {
+    entries: [
+      {
+        date: "2026-12-19",
+        source: "ft-891-patches",
+        summary: "Mode & Sideband Select 0.3 stays open.",
+        mods: ["mode-select"],
+        distributionRevision: 9,
+      },
+      {
+        date: "2026-12-19",
+        source: "ft-891-patches",
+        summary: "Shared MODS key click.",
+        mods: ["function-pages"],
+        distributionRevision: 9,
+      },
+    ],
+  },
+});
+assert.equal(dist7Diff.latestRevision, FIRMWARE_DISTRIBUTION.revision);
+assert.deepEqual(dist7Diff.modVersionChanges["mode-select"], { before: "0.2.1", after: "0.3.0" });
+assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "display-bus" && p.before === "0.2.0" && p.after === "0.3.0"));
+assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "tx-bus" && p.before === "0.4.2" && p.after === "0.4.3"));
+const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.updatesAfterRevision, {
+  providerConsumers: dist7Diff.providerConsumers,
+  modVersionChanges: dist7Diff.modVersionChanges,
+  providerVersionChanges: dist7Diff.providerVersionChanges,
+});
+assert.deepEqual(
+  dist7Grouped.groups.map(g => ({ title: g.title, versionChange: g.versionChange, hasConsumers: g.consumers.length > 0 })),
+  [
+    { title: "Mode & Sideband Select", versionChange: { before: "0.2.1", after: "0.3.0" }, hasConsumers: false },
+    { title: "MODS Grid", versionChange: null, hasConsumers: true },
+  ],
+);
+assert.ok(dist7Grouped.sharedUpdates.some(u => u.id === "display-bus" && u.shortName === "Display Bus"));
+assert.ok(dist7Grouped.sharedUpdates.some(u => u.id === "tx-bus" && u.shortName === "TX Bus"));
+
+// Multi-mod notes retain per-mod version diffs for covered members without single-mod notes
+const multiGrouped = groupDecoderUpdates(
+  [
+    { id: "menu-favorites", shortName: "Menu Favorites" },
+    { id: "shift-multi", shortName: "Shift MULTI" },
+  ],
+  [
+    {
+      date: "2026-12-18",
+      source: "ft-891-patches",
+      summary: "Shared guard fix across Menu Favorites and Shift MULTI.",
+      mods: ["menu-favorites", "shift-multi"],
+      distributionRevision: 7,
+    },
+  ],
+  {
+    modVersionChanges: {
+      "menu-favorites": { before: "1.10.0", after: "1.11.1" },
+      "shift-multi": { before: "0.5.0", after: "0.6.2" },
+    },
+  },
+);
+assert.equal(multiGrouped.groups.length, 1);
+assert.equal(multiGrouped.groups[0].title, "Menu Favorites + Shift MULTI");
+assert.deepEqual(multiGrouped.groups[0].versionChanges, [
+  { id: "menu-favorites", shortName: "Menu Favorites", before: "1.10.0", after: "1.11.1" },
+  { id: "shift-multi", shortName: "Shift MULTI", before: "0.5.0", after: "0.6.2" },
+]);
+
+// Multi-provider notes retain per-provider version diffs without losing them from sharedUpdates
+const multiProviderGrouped = groupDecoderUpdates(
+  [
+    { id: "menu-favorites", shortName: "Menu Favorites" },
+    { id: "quick-tune", shortName: "5 W Quick Tune" },
+  ],
+  [
+    {
+      date: "2026-12-19",
+      source: "ft-891-patches",
+      summary: "Preserve registers across Display Bus and TX Bus.",
+      mods: ["display-bus", "tx-bus"],
+      distributionRevision: 9,
+    },
+  ],
+  {
+    providerConsumers: new Map([
+      ["display-bus", new Set(["menu-favorites"])],
+      ["tx-bus", new Set(["quick-tune"])],
+    ]),
+    providerVersionChanges: [
+      { id: "display-bus", shortName: "Display Bus", before: "0.2.0", after: "0.3.0", consumers: ["Menu Favorites"] },
+      { id: "tx-bus", shortName: "TX Bus", before: "0.4.2", after: "0.4.3", consumers: ["5 W Quick Tune"] },
+    ],
+  },
+);
+assert.equal(multiProviderGrouped.groups.length, 1);
+assert.equal(multiProviderGrouped.groups[0].title, "Display Bus + TX Bus");
+assert.deepEqual(multiProviderGrouped.groups[0].versionChanges, [
+  { id: "display-bus", shortName: "Display Bus", before: "0.2.0", after: "0.3.0" },
+  { id: "tx-bus", shortName: "TX Bus", before: "0.4.2", after: "0.4.3" },
+]);
+assert.deepEqual(multiProviderGrouped.sharedUpdates, []);
