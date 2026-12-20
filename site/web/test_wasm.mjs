@@ -2593,11 +2593,11 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   for (const [id, version] of Object.entries({
     "cat-atas-tune": "0.1.0",
-    "menu-favorites": "1.12.0", "softkey-pages": "2.2.0", "shift-multi": "0.6.2",
-    "mode-select": "0.3.0", "swr-hold": "0.1.2", "swr-sweep": "0.4.3", profiles: "0.3.2",
-    "dynamic-power": "0.2.1", "smart-quick-dial": "0.1.0", "vfo-dial-steps": "0.1.0",
+    "menu-favorites": "1.12.1", "softkey-pages": "2.2.0", "shift-multi": "0.6.2",
+    "mode-select": "0.3.1", "swr-hold": "0.1.2", "swr-sweep": "0.4.3", profiles: "0.3.3",
+    "dynamic-power": "0.2.2", "smart-quick-dial": "0.1.0", "vfo-dial-steps": "0.1.0",
     "clar-xit": "0.1.0", "us-60m-vfo": "0.1.0", "voice-memory-repeat": "0.1.1",
-    "scope-auto-level": "0.1.0", "swr-tone": "0.1.0", "band-badge": "0.1.0",
+    "scope-auto-level": "0.1.0", "swr-tone": "0.1.1", "band-badge": "0.1.1",
   })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
   assert.equal(patchEvidence("dynamic-power", "0.1").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.10").status, "cpu");

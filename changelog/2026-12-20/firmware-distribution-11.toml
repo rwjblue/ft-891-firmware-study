@@ -1,0 +1,16 @@
+audience = "operator"
+section = "Fixed"
+summary = "Updated bundled web patches to Distribution 11: fixed RX mode guards in Mode & Sideband Select 0.3.1, Momentary Band Badge 0.1.1, Menu Favorites 1.12.1, Operating Profiles 0.3.3, Dynamic TX Power 0.2.2, and SWR Audio Tone 0.1.1 so editing any numbered Menu setting never disables BAND SELECT, MODE SELECT, Band Badge, live RX Menu overlays, Profiles, Dynamic TX Power, or SWR Audio Tone until power cycle."
+mods = [
+  "mode-select",
+  "band-badge",
+  "menu-favorites",
+  "profiles",
+  "dynamic-power",
+  "swr-tone",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/229",
+  "https://github.com/rwjblue/ft-891-patches/pull/230",
+]
+distributionRevision = 11
