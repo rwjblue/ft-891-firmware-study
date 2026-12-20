@@ -8,7 +8,12 @@ import { bindingFor, copyConfiguration, labelFor, menuLabel, menuValueText, Pres
 import { PRESET_MAX_BYTES, VersionError } from "./preset_json.js";
 import { assigned, buttonConfiguration, editorKeys, keyOf, panelStep, setBinding, withButtons } from "./preset_model.js";
 import { actionText, setupGrid } from "./preset_grid.js";
-import { menuRegistry, validMenuPresetValue } from "./preset_menu_registry.js";
+import {
+  menuDisplayOptions,
+  menuRegistry,
+  storedMenuDefinition,
+  validStoredMenuPresetValue,
+} from "./preset_menu_registry.js";
 import { searchActions } from "./preset_search.js";
 import {
   UPGRADE_HANDOFFS,
@@ -213,7 +218,7 @@ function draftProblem() {
     return { field: $("layout-keys"), message: "Choose at least one shortcut or include a Menu setting." };
   }
   for (const [id, value] of Object.entries(menuSettings(draft))) {
-    if (validMenuPresetValue(id, value)) continue;
+    if (validStoredMenuPresetValue(id, value)) continue;
     if (!visibleMenuEditors.has(id)) {
       menuFilter.value = id;
       menuOnlyIncluded.checked = false;
@@ -638,7 +643,7 @@ function refreshMenuControls() {
   $("menu-inclusion-note").textContent = menuEditBlock();
   for (const [id, { input, include, hint, requirement }] of visibleMenuEditors) {
     const selected = Object.hasOwn(menuSettings(draft), id);
-    const valid = validMenuPresetValue(id, menuDesired.get(id));
+    const valid = validStoredMenuPresetValue(id, menuDesired.get(id));
     input.disabled = busy || blocked;
     include.checked = selected;
     include.disabled = input.disabled || (!selected && !valid);
@@ -655,8 +660,19 @@ function changedMenuDraft() {
   status("Unsaved changes.");
 }
 
+const extendedMenuHints = Object.freeze({
+  "02-02": "0 requires Eco Backlight Dimming when writing to a radio.",
+  "02-03": "0 requires Eco Backlight Dimming when writing to a radio.",
+  "02-04": "0 requires Eco Backlight Dimming when writing to a radio.",
+  "14-01": "AUTO and 1–10 kHz require Smart Quick Dial when writing to a radio.",
+  "14-02": "50 Hz, 100 Hz, and 10 Hz / 1 kHz require VFO Dial Steps when writing to a radio.",
+  "14-03": "50 Hz and 10 Hz / 1 kHz require VFO Dial Steps when writing to a radio.",
+  "14-05": "50 Hz, 100 Hz, and 10 Hz / 1 kHz require VFO Dial Steps when writing to a radio.",
+});
+
 function menuEditor(row) {
-  const { id, label, value } = row;
+  const { id, label } = row;
+  const value = storedMenuDefinition(id)?.value ?? row.value;
   const inputId = `menu-desired-${id}`;
   const hint = element("p", "");
   hint.id = `menu-inclusion-${id}`;
@@ -673,6 +689,7 @@ function menuEditor(row) {
   input.autocomplete = "off";
   input.setAttribute("aria-label", `${caption.textContent} for Menu ${id}: ${label}`);
   input.setAttribute("aria-describedby", hint.id);
+  const modHint = Object.hasOwn(extendedMenuHints, id) ? extendedMenuHints[id] : "";
   let requirement;
   if (numberInput) {
     input.type = "number";
@@ -680,12 +697,12 @@ function menuEditor(row) {
     input.min = value.min;
     input.max = value.max;
     input.step = value.step;
-    requirement = `Range: ${value.min}–${value.max}${value.unit ? ` ${value.unit}` : ""}, step ${value.step}.`;
+    requirement = `Range: ${value.min}–${value.max}${value.unit ? ` ${value.unit}` : ""}, step ${value.step}.${modHint ? ` ${modHint}` : ""}`;
   } else {
     input.className = "flash-select";
     input.add(new Option("Choose a value…", ""));
-    for (const option of numeric ? value.allowed : value.options) input.add(new Option(String(option)));
-    requirement = "";
+    for (const option of numeric ? value.allowed : menuDisplayOptions(value)) input.add(new Option(String(option)));
+    requirement = modHint;
   }
   input.value = menuDesired.get(id) ?? "";
   const includeLabel = element("label", "");

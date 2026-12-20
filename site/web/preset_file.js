@@ -1,6 +1,6 @@
 import { schemaUrls, validateV1, validateV2 } from "./preset_data.js";
 import { parsePreset } from "./preset_json.js";
-import { menuRegistry, validMenuPresetValue } from "./preset_menu_registry.js";
+import { menuRegistry, validMenuPresetValue, validStoredMenuPresetValue } from "./preset_menu_registry.js";
 import { buttonConfiguration, describe } from "./preset_model.js";
 
 export function readPreset(bytes, supportedVersions = [1, 2], options = {}) {
@@ -18,7 +18,10 @@ export function readPreset(bytes, supportedVersions = [1, 2], options = {}) {
   }
   const modIds = options?.modIds;
   for (const [id, value] of Object.entries(menuSettings(preset))) {
-    if (!validMenuPresetValue(id, value, modIds)) {
+    const valid = modIds !== undefined
+      ? validMenuPresetValue(id, value, modIds)
+      : validStoredMenuPresetValue(id, value);
+    if (!valid) {
       const allowed = menuRegistry[id]?.status === "read-candidate";
       throw new Error(allowed ? `Invalid value for Menu ${id}.` : `Menu ${id} is not available in presets.`);
     }

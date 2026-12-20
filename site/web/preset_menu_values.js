@@ -256,6 +256,13 @@ export function menuDefinition(id, modIds) {
   return resolvedEntry(id, modIds)?.definition;
 }
 
+export const KNOWN_MENU_MOD_IDS = Object.freeze(["eco-dim", "smart-quick-dial", "vfo-dial-steps"]);
+
+/** @param {unknown} id @returns {MenuDefinition | undefined} */
+export function storedMenuDefinition(id) {
+  return menuDefinition(id, KNOWN_MENU_MOD_IDS);
+}
+
 /** @param {MenuValue | null | undefined} value @returns {readonly string[]} */
 export function menuDisplayOptions(value) {
   if (value?.type !== "enum") return [];
@@ -269,6 +276,27 @@ export function validMenuPresetValue(id, value, modIds) {
   return spec?.type === "integer" && typeof value === "number" && Number.isInteger(value)
     && value >= spec.min && value <= spec.max
     && (spec.allowed ? spec.allowed.includes(value) : (value - spec.min) % spec.step === 0);
+}
+
+/** @param {unknown} id @param {unknown} value */
+export function validStoredMenuPresetValue(id, value) {
+  return validMenuPresetValue(id, value, KNOWN_MENU_MOD_IDS);
+}
+
+/**
+ * Returns the friendly mod name required when `value` is valid in portable
+ * presets (under known Open Firmware mods) but not supported by `modIds`.
+ * Returns `null` when `value` is already supported by `modIds` or invalid.
+ * @param {unknown} id @param {unknown} value @param {Iterable<string> | null | undefined} [modIds]
+ * @returns {string | null}
+ */
+export function menuValueRequiredMod(id, value, modIds) {
+  if (validMenuPresetValue(id, value, modIds)) return null;
+  if (!validStoredMenuPresetValue(id, value)) return null;
+  if (id === "14-01") return value === "AUTO" ? "Smart Quick Dial" : "Smart Quick Dial (or Fine Quick Dial)";
+  if (id === "14-02" || id === "14-03" || id === "14-05") return "VFO Dial Steps";
+  if (id === "02-02" || id === "02-03" || id === "02-04") return "Eco Backlight Dimming";
+  return "compatible Open Firmware";
 }
 
 /** @param {string} id @param {unknown} semanticValue @param {Iterable<string> | null | undefined} [modIds] @returns {string | null} */

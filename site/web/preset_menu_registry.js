@@ -2,7 +2,17 @@ import { menuDefinition, menuValues } from "./preset_menu_values.js";
 import { actions } from "./preset_model.js";
 import { actionInfo, actionSearchTags } from "./preset_search.js";
 
-export { decodeMenuReply, encodeMenuSet, menuDefinition, menuDisplayOptions, validMenuPresetValue } from "./preset_menu_values.js";
+export {
+  KNOWN_MENU_MOD_IDS,
+  decodeMenuReply,
+  encodeMenuSet,
+  menuDefinition,
+  menuDisplayOptions,
+  menuValueRequiredMod,
+  storedMenuDefinition,
+  validMenuPresetValue,
+  validStoredMenuPresetValue,
+} from "./preset_menu_values.js";
 
 /**
  * @typedef {import("./preset_menu_values.js").MenuDefinition} MenuDefinition

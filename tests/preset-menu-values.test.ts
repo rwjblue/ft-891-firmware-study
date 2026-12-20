@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeMenuReply, encodeMenuSet, menuDefinition, menuDisplayOptions, menuValues, validMenuPresetValue } from "../site/web/preset_menu_values.js";
+import {
+  decodeMenuReply,
+  encodeMenuSet,
+  menuDefinition,
+  menuDisplayOptions,
+  menuValueRequiredMod,
+  menuValues,
+  storedMenuDefinition,
+  validMenuPresetValue,
+  validStoredMenuPresetValue,
+} from "../site/web/preset_menu_values.js";
 
 const excluded = ["05-06", "05-07", "05-08", "05-17", "17-01", "18-01", "18-02", "18-03"];
 
@@ -178,4 +188,27 @@ test("mod-aware menu codecs support smart-quick-dial, quickdial_fine, and vfo-di
   assert.equal(encodeMenuSet("02-01", 0, ecoMods), null);
   assert.equal(decodeMenuReply("02-01", "EX020100;", ecoMods), null);
   assert.equal(decodeMenuReply("02-01", "EX020101;", ecoMods), 1);
+
+  // Portable stored helpers accept known Open Firmware mod values while identifying required mods
+  assert.equal(validStoredMenuPresetValue("14-01", "AUTO"), true);
+  assert.equal(validStoredMenuPresetValue("14-01", "1 kHz"), true);
+  assert.equal(validStoredMenuPresetValue("14-02", "10 Hz / 1 kHz"), true);
+  assert.equal(validStoredMenuPresetValue("14-03", "50 Hz"), true);
+  assert.equal(validStoredMenuPresetValue("14-05", "100 Hz"), true);
+  assert.equal(validStoredMenuPresetValue("02-03", 0), true);
+  assert.equal(validStoredMenuPresetValue("02-01", 0), false);
+  assert.equal(validStoredMenuPresetValue("14-01", "BOGUS"), false);
+  assert.deepEqual(menuDisplayOptions(storedMenuDefinition("14-01")?.value), [
+    "AUTO", "1 kHz", "5 kHz", "10 kHz", "50 kHz", "100 kHz", "500 kHz",
+  ]);
+  assert.equal(menuValueRequiredMod("14-01", "AUTO", []), "Smart Quick Dial");
+  assert.equal(menuValueRequiredMod("14-01", "AUTO", ["quickdial_fine"]), "Smart Quick Dial");
+  assert.equal(menuValueRequiredMod("14-01", "AUTO", ["smart-quick-dial"]), null);
+  assert.equal(menuValueRequiredMod("14-01", "1 kHz", []), "Smart Quick Dial (or Fine Quick Dial)");
+  assert.equal(menuValueRequiredMod("14-01", "1 kHz", ["quickdial_fine"]), null);
+  assert.equal(menuValueRequiredMod("14-03", "50 Hz", []), "VFO Dial Steps");
+  assert.equal(menuValueRequiredMod("14-03", "50 Hz", ["vfo-dial-steps"]), null);
+  assert.equal(menuValueRequiredMod("02-03", 0, []), "Eco Backlight Dimming");
+  assert.equal(menuValueRequiredMod("02-03", 0, ["eco-dim"]), null);
+  assert.equal(menuValueRequiredMod("14-01", "BOGUS", []), null);
 });

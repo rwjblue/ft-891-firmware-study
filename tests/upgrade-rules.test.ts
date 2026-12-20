@@ -15,6 +15,7 @@ import {
 
 const {
   capturePreFlashUpgradeContext,
+  describePostFlashUpgradeIntro,
   invalidateRadioVersionsForBoard,
   resolveBeforeBuildFromContext,
 } = await import(new URL("../site/.check/flash_ui.js", import.meta.url).href);
@@ -254,4 +255,18 @@ test("readFkLayoutSnapshot reads hybrid FK layout read-only and tolerates stock 
   const hybrid = await readFkLayoutSnapshot(hybridCat);
   assert.deepEqual(hybrid.liveButtons, slots);
   assert.deepEqual([...hybrid.availableBanks].sort(), ["favorites", "modes", "multi", "pages"]);
+});
+
+test("describePostFlashUpgradeIntro tailors flash.html Step 4 copy to the flashed mod selection", () => {
+  const generic = describePostFlashUpgradeIntro(["voltmeter"]);
+  assert.match(generic, /verify your new build code and check for recommended setting upgrades/);
+
+  const sqdOnly = describePostFlashUpgradeIntro(["smart-quick-dial"]);
+  assert.match(sqdOnly, /verify your new build code and enable Smart Quick Dial AUTO \(Menu 14-01\)\./);
+
+  const twoMods = describePostFlashUpgradeIntro(["smart-quick-dial", "softkey-pages"]);
+  assert.match(twoMods, /enable Smart Quick Dial AUTO \(Menu 14-01\), and review per-mode soft-key layout tips\./);
+
+  const allThree = describePostFlashUpgradeIntro(["smart-quick-dial", "mode-select", "softkey-pages"]);
+  assert.match(allThree, /enable Smart Quick Dial AUTO \(Menu 14-01\), check SSB auto-sideband \(Menu 11-07\), and review per-mode soft-key layout tips\./);
 });
