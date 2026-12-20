@@ -1,4 +1,4 @@
 audience = "operator"
 section = "Added"
-summary = "Added a holistic, build-aware FT-891 Operating Manual at /manual.html defaulting to Recommended firmware (with Stock V01-10 and Menu 18-01 code switching, interactive front-panel tour, unified control reference, searchable 159-menu and 43-function appendices, diff highlight toggle, and book print-to-PDF layout) while keeping the per-mod Field Cheat Sheet PDF intact."
+summary = "Added a holistic, build-aware FT-891 Operating Manual at /manual.html defaulting to Recommended firmware (with Stock V01-10 and Menu 18-01 code switching, interactive front-panel tour, unified 16-control reference, Chapters 3–8 operating workflows including dedicated POTA Activator playbooks for CW/SSB/Digital, searchable 159-menu and 43-function appendices, diff highlight toggle, and book print-to-PDF layout) while keeping the per-mod Field Cheat Sheet PDF intact."
 mods = []

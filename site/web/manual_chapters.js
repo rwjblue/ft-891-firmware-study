@@ -22,6 +22,7 @@ import {
   buildFunctionReference,
   buildMenuReference,
 } from "./manual_controls.js";
+import { buildOperatingChapters } from "./manual_playbooks.js";
 
 /**
  * Parse /manual.html query parameters:
@@ -298,10 +299,13 @@ export function buildManualBook(modIds = RECOMMENDED_PATCH_IDS, { decodedFromUrl
     },
   ];
 
+  const operatingChapters = buildOperatingChapters(build.ordered);
+
   const chapters = [
     {
       number: 1,
       id: "tour",
+      kind: "tour",
       title: "Getting to Know Your FT-891",
       shortTitle: "Radio & Display Tour",
       summary: "Front-panel map, operating display anatomy, indicator LED, and rear connections.",
@@ -317,6 +321,7 @@ export function buildManualBook(modIds = RECOMMENDED_PATCH_IDS, { decodedFromUrl
     {
       number: 2,
       id: "controls",
+      kind: "controls",
       title: "How the Controls Work Together",
       shortTitle: "Controls & Front-Panel Reference",
       summary: "One unified mental model for [F], Shift chords, soft keys, MULTI, and every physical control.",
@@ -329,9 +334,11 @@ export function buildManualBook(modIds = RECOMMENDED_PATCH_IDS, { decodedFromUrl
       zones: CONTROL_ZONES,
       controls,
     },
+    ...operatingChapters.map((ch) => ({ ...ch, kind: "playbook" })),
     {
-      number: 3,
+      number: 2 + operatingChapters.length + 1,
       id: "reference",
+      kind: "reference",
       title: "Complete Menu, Function & Build Reference",
       shortTitle: "Reference Appendices",
       summary: "All 159 numbered menus with build-aware notes, all 43 F-LIST functions + MODS tools, and active build records.",
