@@ -61,6 +61,23 @@ _stock_routine = 0x120
 - **Required top-level metadata:** `name`, `version`, and `note` are all required non-empty strings.
 - **Stack metadata:** A valid lowercase spec directory name becomes the patch ID. Optional top-level `requires` and `conflicts` list unique patch IDs; do not list the patch itself or put an ID in both lists. The builder records these constraints; the stacker checks the full selection.
 - **Allocation claims:** Under `[allocations]`, `main_ram`, `fram`, `main_slots` and `panel_slots` are arrays of nonempty half-open ranges (`start` inclusive, `end` exclusive, optional string `note`). Nonempty claims travel in the JSON; they neither allocate storage nor authorize a write.
+- **External/stock FRAM access (`ft-891-patches`):** Keep `[[allocations.fram]]` for exclusive patch-owned persistent storage in the experimental FRAM arena (`0x5800..0x6000`). When a patch in [`rwjblue/ft-891-patches`](https://github.com/rwjblue/ft-891-patches) intentionally reads or writes shared stock FRAM or performs a read-only migration check of legacy/upstream FRAM, declare `[[allocations.fram_access]]` entries with half-open `start`/`end` inside the 32 KiB FRAM space (`0x0000..0x8000`), `access` (`"read"`, `"write"`, or `"rw"`), and a required non-empty `note`:
+
+  ```toml
+  [[allocations.fram_access]]
+  start = 0x016e
+  end = 0x0171
+  access = "write"
+  note = "Sync stock soft_key_assignments[0..2] on flush"
+
+  [[allocations.fram_access]]
+  start = 0x5600
+  end = 0x560e
+  access = "read"
+  note = "Read-only migration check of upstream modekeys FRAM"
+  ```
+
+  In `ft-891-patches`, `tools/check_allocations.py` rejects `fram_access` spans that overlap a patch's own `allocations.fram` or any `write`/`rw` span that intersects `experimental_fram` or collides with an allocated FRAM range, `tools/acceptance_contracts.py` enforces the declared read/write permissions at runtime under `--assert-contracts`, and `tools/patchbuild.py` omits `fram_access` from emitted `.patch.json` when empty.
 - **Pointers and expectations:** Each `[[target.<board>.ptr]]` writes a four-byte big-endian linked symbol address at an even offset. Unlike a place, its `over` defaults to `"stock"`. A hook, pointer or bytes edit may declare `expect` as hex matching its exact length. Only use synthetic or erased examples in public specs; keep stock bytes private.
 - **Addresses and overlap:** `address` is a decoded flash file offset. Every `place` and `hook` must start on an even address; literal `bytes` may start at any offset. All writes must fit inside the 393,216-byte image and must not overlap.
 - **Source and header lists:** `sources` lists `.s` and `.c` files relative to the spec directory (no symlinks, and filenames cannot start with `-` or `@`). `headers` is optional; list every local `.h` file needed by C sources (including transitive local includes), because only declared sources and headers enter the offline compiler container.
