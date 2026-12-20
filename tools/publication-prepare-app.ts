@@ -61,7 +61,7 @@ export function stageAppPublicationBranch({ candidate, git, env }: Pick<Publicat
   const snapshot = `data/firmware-distributions/${revision}.json`;
   const note = `changelog/${cut.day}/firmware-distribution-${revision}.toml`;
   const generated = new Set(outputs);
-  const metadata = new Set(["data/patches-web.toml", "site/web/catalog.js", "site/web/patch_evidence.js", "site/web/patcher.js"]);
+  const metadata = new Set(["data/patches-web.toml", "data/distribution-notes.json", "site/web/catalog.js", "site/web/patch_evidence.js", "site/web/patcher.js"]);
   const delta = inStudy("diff-tree", "-r", "--raw", "-z", "--no-commit-id", "--no-abbrev", "--no-renames", baseTree, tree, "--").split("\0");
   const changes = [];
   // Validate the complete delta before reading any blob or contacting the write API.

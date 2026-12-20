@@ -120,7 +120,7 @@
     for (const fail of [async () => { throw new Error("offline"); }, async () => new Response(null, { status: 503 }), async () => Response.json({})]) {
       await fixture(fail, "0CB-000010");
       await until(() => status()?.includes("unavailable"), "failed index");
-      check(updates().innerText.includes("conflicts with IF-SHIFT Preserve (retired)") && visible("decode-actions"), "offline conflict / recipe");
+      check(updates().innerText.includes("Conflicts with IF-SHIFT Preserve (retired)") && visible("decode-actions"), "offline conflict / recipe");
     }
     await fixture(() => new Promise(resolve => { finish = resolve; }));
     $("decode-clear").click();
@@ -282,6 +282,14 @@
     const { encodeBuildCodeV2 } = await import(codecUrl.name);
     const current = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
     const currentCode = encodeBuildCodeV2(current, ["menu-favorites", "scope"], true);
+    manual(encodeBuildCodeV2(current, current.firmware.presets.recommended, false));
+    await until(() => status()?.includes("All up to date"), "latest v2 up-to-date result");
+    check(Boolean(updates().querySelector(".decoder-updates .decoder-uptodate")), "latest v2 up-to-date card");
+    check(updates().textContent.includes(`Distribution ${FIRMWARE_DISTRIBUTION.revision}`), "latest v2 distribution mention");
+    manual("032GG0000H");
+    await until(() => updates().textContent.includes("0.2.1 → 0.3.0"), "dist 7 version diff");
+    check(updates().textContent.includes("Shared framework updates"), "dist 7 collapsed shared framework updates");
+    check(updates().textContent.includes("New mods since distribution 7") && updates().textContent.includes("Recommended"), "dist 7 new mods with summaries");
     manual(`VS${realV2Date},f3ca8bd,${currentCode},key-bus,...,custom;`);
     const action = decoderActions().querySelector('a[href^="./simulator.html"]');
     check(action.search === "?mods=menu-favorites" && action.textContent.includes("only") &&

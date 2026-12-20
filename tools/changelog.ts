@@ -1,9 +1,10 @@
-import { lstatSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { readDistributionHistory } from "./firmware-distribution.ts";
 import { parseToml } from "./toml.ts";
 
 export const sections = ["Added", "Changed", "Fixed"];
+export const distributionNotesPath = "data/distribution-notes.json";
 export interface Fragment {
   date: string;
   audience: "operator" | "developer";
@@ -12,6 +13,11 @@ export interface Fragment {
   mods?: string[];
   links?: string[];
   distributionRevision?: number;
+}
+
+export interface DistributionNotesManifest {
+  schemaVersion: 1;
+  patchNotes: Record<string, number>;
 }
 
 export function readText(path: string): string {
@@ -147,16 +153,69 @@ function validateNote(
   }
 }
 
-export function readFragments(root: string, tagIds: ReadonlySet<string>): Fragment[] {
+const relativeNotePath = /^(\d{4}-\d{2}-\d{2})\/([a-z0-9]+(?:-[a-z0-9]+)*\.toml)$/;
+
+function validateRelativeNotePath(relPath: string, source: string) {
+  const match = relativeNotePath.exec(relPath);
+  if (!match) throw new Error(`${source}: invalid patch note path ${JSON.stringify(relPath)}`);
+  validateDate(match[1]);
+}
+
+export function readDistributionNotes(
+  root: string,
+  hasDistribution?: (revision: number) => boolean,
+): Record<string, number> | undefined {
+  const fullPath = join(root, distributionNotesPath);
+  if (!existsSync(fullPath)) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readText(fullPath));
+  } catch (error) {
+    throw new Error(`${fullPath}: ${error instanceof Error ? error.message : error}`);
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`${fullPath}: expected a JSON object`);
+  }
+  const { schemaVersion, patchNotes, ...extra } = parsed as Record<string, unknown>;
+  if (Object.keys(extra).length || schemaVersion !== 1 || !patchNotes || typeof patchNotes !== "object" || Array.isArray(patchNotes)) {
+    throw new Error(`${fullPath}: expected schemaVersion 1 and patchNotes map`);
+  }
+  const result: Record<string, number> = {};
+  for (const [relPath, revision] of Object.entries(patchNotes as Record<string, unknown>)) {
+    validateRelativeNotePath(relPath, fullPath);
+    if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) {
+      throw new Error(`${fullPath}: ${relPath}: distributionRevision must be a positive integer`);
+    }
+    if (hasDistribution && !hasDistribution(revision)) {
+      throw new Error(`${fullPath}: ${relPath}: unknown firmware distribution revision ${revision}`);
+    }
+    result[relPath] = revision;
+  }
+  return result;
+}
+
+export function serializeDistributionNotes(patchNotes: Readonly<Record<string, number>>): string {
+  const sorted = Object.fromEntries(Object.entries(patchNotes).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  const manifest: DistributionNotesManifest = { schemaVersion: 1, patchNotes: sorted };
+  return JSON.stringify(manifest, null, 2) + "\n";
+}
+
+export interface ReadFragmentsOptions {
+  patchNoteRevisions?: Readonly<Record<string, number>>;
+  requirePatchNoteRevision?: boolean;
+  hasDistribution?: (revision: number) => boolean;
+}
+
+export function readFragments(root: string, tagIds: ReadonlySet<string>, options: ReadFragmentsOptions = {}): Fragment[] {
   const directory = join(root, "changelog");
   const stat = lstatSync(directory, { throwIfNoEntry: false });
   if (!stat?.isDirectory()) throw new Error(`${directory}: expected a real directory`);
   // Only revision-tagged notes require this repository's publication history.
   let revisions: Set<number> | undefined;
-  const hasDistribution = (revision: number) => {
+  const hasDistribution = options.hasDistribution ?? ((revision: number) => {
     revisions ??= new Set(readDistributionHistory(root).map(snapshot => snapshot.revision));
     return revisions.has(revision);
-  };
+  });
   const notes: Fragment[] = [];
   for (const date of readdirSync(directory).sort().reverse()) {
     const day = join(directory, date);
@@ -165,7 +224,21 @@ export function readFragments(root: string, tagIds: ReadonlySet<string>): Fragme
     for (const filename of readdirSync(day).sort()) {
       const path = join(day, filename);
       if (!lstatSync(path).isFile()) throw new Error(`${path}: expected a lowercase descriptive-slug.toml file`);
-      notes.push(parseFragment(path, readText(path), { tagIds, hasDistribution }));
+      const fragment = parseFragment(path, readText(path), { tagIds, hasDistribution });
+      if (options.patchNoteRevisions && fragment.audience === "operator" && fragment.mods?.length &&
+          fragment.distributionRevision === undefined) {
+        const relPath = `${date}/${filename}`;
+        const mapped = options.patchNoteRevisions[relPath];
+        if (mapped !== undefined) {
+          if (!hasDistribution(mapped)) {
+            throw new Error(`${path}: unknown firmware distribution revision ${mapped}`);
+          }
+          fragment.distributionRevision = mapped;
+        } else if (options.requirePatchNoteRevision) {
+          throw new Error(`${path}: missing distributionRevision mapping in ${distributionNotesPath}`);
+        }
+      }
+      notes.push(fragment);
     }
   }
   return notes;

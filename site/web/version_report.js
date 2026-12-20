@@ -26,8 +26,13 @@ export function parseVersionVsReply(reply, { lookupDistribution = lookupFirmware
 }
 
 export function compareRecipeChangelog({ decoded, changelogIndex }) {
-  const legacyFirmware = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision).firmware;
-  return computeWhatsNew({ decoded, changelogIndex, legacyFirmware });
+  const latestDistribution = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
+  return computeWhatsNew({
+    decoded,
+    changelogIndex,
+    legacyFirmware: latestDistribution?.firmware,
+    latestDistribution,
+  });
 }
 
 export function decoderHref({ decoded, versions, manifestMods, code = versionCode(decoded) } = {}, options) {

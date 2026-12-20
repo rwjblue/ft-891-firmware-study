@@ -3,7 +3,15 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { loadChangelogTagIds, readFragments, readText, render, sections } from "./changelog.ts";
+import {
+  loadChangelogTagIds,
+  readDistributionNotes,
+  readFragments,
+  readText,
+  render,
+  sections,
+} from "./changelog.ts";
+import { readDistributionHistory } from "./firmware-distribution.ts";
 import { parseToml } from "./toml.ts";
 import { catalogUpstreamPatchesSha256 } from "./upstream-flash-pin.ts";
 
@@ -123,14 +131,35 @@ function bundledPatches(webDir: string) {
   return Object.fromEntries(patches);
 }
 
-export function buildChangelogIndex(sources: readonly (readonly [string, string])[], catalogJs = defaultCatalog) {
+export function buildChangelogIndex(
+  sources: readonly (readonly [string, string])[],
+  catalogJs = defaultCatalog,
+  options: { requirePublishedPatchNotes?: boolean; distributionNotesRoot?: string } = {},
+) {
   const tagIds = loadChangelogTagIds(catalogJs);
   const entries: Entry[] = [];
   const repoVersions = new Map<string, { commit: string; short: string }>();
+  const studyRoot = options.distributionNotesRoot ??
+    sources.find(([source]) => source === "ft-891-firmware-study")?.[1];
+  let revisions: Set<number> | undefined;
+  const hasDistribution = studyRoot
+    ? (revision: number) => {
+        revisions ??= new Set(readDistributionHistory(studyRoot).map(snapshot => snapshot.revision));
+        return revisions.has(revision);
+      }
+    : undefined;
+  const patchNoteRevisions = studyRoot ? readDistributionNotes(studyRoot, hasDistribution) : undefined;
   for (const [source, root] of sources) {
     const commit = gitHeadCommit(root);
     if (commit) repoVersions.set(source, { commit, short: commit.slice(0, 8) });
-    for (const { links, audience, ...note } of readFragments(root, tagIds)) {
+    const fragmentOptions = source === "ft-891-patches" && patchNoteRevisions
+      ? {
+          patchNoteRevisions,
+          requirePatchNoteRevision: Boolean(options.requirePublishedPatchNotes),
+          hasDistribution,
+        }
+      : undefined;
+    for (const { links, audience, ...note } of readFragments(root, tagIds, fragmentOptions)) {
       if (audience === "operator" && note.mods?.length) entries.push({ source, ...note, mods: note.mods });
     }
   }
@@ -223,7 +252,10 @@ Index operator updates from dated TOML notes.
   } else if (!values["study-only"] && existsSync(sibling)) {
     sources.push(["ft-891-patches", dirname(sibling)]);
   }
-  const index = buildChangelogIndex(sources, catalog);
+  const index = buildChangelogIndex(sources, catalog, {
+    requirePublishedPatchNotes: published !== undefined,
+    distributionNotesRoot: study,
+  });
   if (published !== undefined && index.sources.some(label => !index.repoVersions[label])) {
     throw new Error("publication requires both repository revisions");
   }

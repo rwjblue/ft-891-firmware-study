@@ -94,6 +94,10 @@ export function publicationFixture(t: { after: (fn: () => void) => void }) {
   for (const [id, bytes] of raw) write(target, `${web}/patches/${id}.patch.json`, bytes);
   write(target, "data/patches-web.toml", `bundle_revision = "${pin}"\nrevision = "${pin}"\n` +
     `bundle_sha256 = "${webBundleSha256(join(target, web))}"\n`);
+  write(target, "data/distribution-notes.json", JSON.stringify({
+    schemaVersion: 1,
+    patchNotes: { "2026-03-01/published.toml": 1 },
+  }, null, 2) + "\n");
   write(target, `${web}/catalog.js`, `export const PATCHES_REPO_BASE = "https://github.com/${patches}/blob/${pin}";
 export const PATCH_CATALOG = [
   {

@@ -265,3 +265,56 @@ test("CLI emits only the verified revision or a diagnostic; failed requests neve
     assert.ok(!existsSync(out));
   }
 });
+
+test("distribution-notes.json stamps distributionRevision onto ft-891-patches operator notes and fails closed on published builds", t => {
+  const root = fixture(t);
+  const study = join(root, "study");
+  const patches = join(root, "patches");
+  mkdirSync(join(study, "changelog/2026-12-19"), { recursive: true });
+  mkdirSync(join(study, "data/firmware-distributions"), { recursive: true });
+  mkdirSync(join(patches, "changelog/2026-12-19"), { recursive: true });
+  copyFileSync(join(repo, "data/firmware-distributions/1.json"), join(study, "data/firmware-distributions/1.json"));
+  copyFileSync(join(repo, "data/firmware-distributions/2.json"), join(study, "data/firmware-distributions/2.json"));
+  writeFileSync(
+    join(patches, "changelog/2026-12-19/mode-select.toml"),
+    'audience = "operator"\nsection = "Changed"\nsummary = "Mode select improvement."\nmods = ["mode-select"]\n',
+  );
+  writeFileSync(
+    join(study, "data/distribution-notes.json"),
+    JSON.stringify({ schemaVersion: 1, patchNotes: { "2026-12-19/mode-select.toml": 2 } }, null, 2) + "\n",
+  );
+  const sources = [["ft-891-firmware-study", study], ["ft-891-patches", patches]] as const;
+  const indexed = buildChangelogIndex(sources, join(web, "catalog.js"), { requirePublishedPatchNotes: true });
+  assert.deepEqual(indexed.entries, [{
+    source: "ft-891-patches",
+    date: "2026-12-19",
+    section: "Changed",
+    summary: "Mode select improvement.",
+    mods: ["mode-select"],
+    distributionRevision: 2,
+  }]);
+
+  writeFileSync(
+    join(patches, "changelog/2026-12-19/unmapped.toml"),
+    'audience = "operator"\nsection = "Fixed"\nsummary = "Unmapped fix."\nmods = ["mode-select"]\n',
+  );
+  // Local preview without requirePublishedPatchNotes tolerates an unmapped draft note.
+  const local = buildChangelogIndex(sources, join(web, "catalog.js"));
+  assert.equal(local.entries.length, 2);
+  assert.equal(local.entries.find(e => e.summary === "Unmapped fix.")?.distributionRevision, undefined);
+  // Published builds fail closed on unmapped operator patch notes.
+  assert.throws(
+    () => buildChangelogIndex(sources, join(web, "catalog.js"), { requirePublishedPatchNotes: true }),
+    /unmapped\.toml: missing distributionRevision mapping/,
+  );
+
+  // Unknown distribution revision in data/distribution-notes.json fails closed.
+  writeFileSync(
+    join(study, "data/distribution-notes.json"),
+    JSON.stringify({ schemaVersion: 1, patchNotes: { "2026-12-19/mode-select.toml": 99 } }, null, 2) + "\n",
+  );
+  assert.throws(
+    () => buildChangelogIndex(sources, join(web, "catalog.js")),
+    /unknown firmware distribution revision 99/,
+  );
+});
