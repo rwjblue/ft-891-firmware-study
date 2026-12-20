@@ -1040,6 +1040,7 @@ export const CHEAT_SHEET_GROUPS = Object.freeze([
   "Controls & Shortcuts",
   "Display & Metering",
   "Filters & Menus",
+  "Power & Battery",
   "CAT & PC",
 ]);
 

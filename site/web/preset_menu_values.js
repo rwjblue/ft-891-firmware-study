@@ -169,9 +169,37 @@ function modChoice(id, digits, options, displayOptions) {
   });
 }
 
+/**
+ * @param {string} id
+ * @param {number} digits
+ * @param {number} min
+ * @param {number} max
+ * @param {number} [step]
+ * @param {string} [unit]
+ */
+function modInteger(id, digits, min, max, step = 1, unit = "") {
+  const value = Object.freeze({ type: "integer", min, max, step, unit });
+  return Object.freeze({
+    firstCode: 0,
+    definition: Object.freeze({
+      read: Object.freeze({
+        command: `EX${id.replace("-", "")};`,
+        encoding: min < 0 ? "ascii-signed-decimal" : "ascii-decimal",
+        digits,
+      }),
+      value,
+    }),
+  });
+}
+
 // Mod-extended EX encodings verified against ft-891-patches and 891flash.
 // Wire indices follow exact firmware EX handlers (note 14-03 keeps 0=10Hz, 1=100Hz for stock compat).
 const modFieldSpecs = Object.freeze({
+  "eco-dim": Object.freeze({
+    "02-02": modInteger("02-02", 2, 0, 15),
+    "02-03": modInteger("02-03", 2, 0, 15),
+    "02-04": modInteger("02-04", 2, 0, 15),
+  }),
   "smart-quick-dial": Object.freeze({
     "14-01": modChoice(
       "14-01",
@@ -212,6 +240,9 @@ function resolvedEntry(id, modIds) {
     if (id === "14-01") {
       if (mods.has("smart-quick-dial")) return modFieldSpecs["smart-quick-dial"]["14-01"];
       if (mods.has("quickdial_fine")) return modFieldSpecs.quickdial_fine["14-01"];
+    }
+    if (mods.has("eco-dim") && Object.hasOwn(modFieldSpecs["eco-dim"], id)) {
+      return modFieldSpecs["eco-dim"][id];
     }
     if (mods.has("vfo-dial-steps") && Object.hasOwn(modFieldSpecs["vfo-dial-steps"], id)) {
       return modFieldSpecs["vfo-dial-steps"][id];

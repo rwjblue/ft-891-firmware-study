@@ -72,6 +72,8 @@ test("inspectBackup keeps shared stock bytes, saved pages and seeded classes sep
 test("typed overrides survive without a page bank; never uncover hidden functions under damaged or future records", async () => {
   const bytes = synthetic();
   for (let slot = 0; slot < 5; slot++) override(bytes, slot, "M", 0xa0 + slot);
+  override(bytes, 5, "M", 0xa6);
+  assert.deepEqual(backupDraft((await inspectBackup(bytes)).rows).configuration.pages.P2C, tool("ECO"));
   override(bytes, 5, "M", 0xa5);
   assert.deepEqual(backupDraft((await inspectBackup(bytes)).rows).configuration.pages, {
     P1A: { type: "page", id: "MODS" }, P1B: tool("QTUNE"), P1C: tool("SWEEP"), P2A: tool("PROFL"), P2B: tool("PLOT"), P2C: tool("PWR"),
@@ -81,7 +83,7 @@ test("typed overrides survive without a page bank; never uncover hidden function
   bytes.set([0x50, 0, 0, 1, 2, 3, 4, 5], 0x5807);
   bytes[0x5b83] ^= 1;
   bytes[0x5b85] = 0;
-  override(bytes, 2, "M", 0xa6);
+  override(bytes, 2, "M", 0xa7);
   override(bytes, 3, "K", 159);
   override(bytes, 4, "X", 0x86);
   bytes[0x5b97] ^= 1;

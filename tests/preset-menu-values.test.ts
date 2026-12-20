@@ -157,4 +157,25 @@ test("mod-aware menu codecs support smart-quick-dial, quickdial_fine, and vfo-di
   // Stock 14-03 rejects 50 Hz
   assert.equal(validMenuPresetValue("14-03", "50 Hz"), false);
   assert.equal(encodeMenuSet("11-07", "AUTO"), "EX11072;");
+
+  // eco-dim: 02-02/02-03/02-04 allow 00..15 while 02-01 LCD Contrast stays strictly 01..15
+  const ecoMods = ["eco-dim"];
+  for (const id of ["02-02", "02-03", "02-04"]) {
+    const wire0 = `EX${id.replace("-", "")}00;`;
+    const wire15 = `EX${id.replace("-", "")}15;`;
+    assert.equal(validMenuPresetValue(id, 0), false, `stock rejects 0 for ${id}`);
+    assert.equal(decodeMenuReply(id, wire0), null, `stock rejects ${wire0}`);
+    assert.equal(validMenuPresetValue(id, 0, ecoMods), true, `eco-dim allows 0 for ${id}`);
+    assert.equal(encodeMenuSet(id, 0, ecoMods), wire0, id);
+    assert.equal(decodeMenuReply(id, wire0, ecoMods), 0, id);
+    assert.equal(encodeMenuSet(id, 15, ecoMods), wire15, id);
+    assert.equal(decodeMenuReply(id, wire15, ecoMods), 15, id);
+    assert.equal(encodeMenuSet(id, -1, ecoMods), null, id);
+    assert.equal(encodeMenuSet(id, 16, ecoMods), null, id);
+    assert.equal(menuDefinition(id, ecoMods)?.value, menuDefinition(id, ecoMods)?.value);
+  }
+  assert.equal(validMenuPresetValue("02-01", 0, ecoMods), false);
+  assert.equal(encodeMenuSet("02-01", 0, ecoMods), null);
+  assert.equal(decodeMenuReply("02-01", "EX020100;", ecoMods), null);
+  assert.equal(decodeMenuReply("02-01", "EX020101;", ecoMods), 1);
 });

@@ -1,0 +1,61 @@
+# Operator manual & LCD preview specification for Eco Backlight Dimming (eco-dim).
+
+[preview]
+caption = "Configure inactivity auto-dim in F → MODS → ECO (OFF, 15s, 30s, 60s, 3m; default OFF), or toggle instant Dark / Wake anytime with [F] + [FAST] or a bound ECO soft key."
+
+[preview.stock]
+topLeft = "USB  RX"
+topRight = "BL: 05"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "Backlight always on (min 01)"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "ECO TIMEOUT"
+grid = ["OFF", "15S", "30S", "60S"]
+selectedCell = "30S"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Default OFF · F → MODS → ECO"
+group = "Power & Battery"
+tips = [
+  "Simulator tested only — bench current measurements and physical hardware verification are pending.",
+  "Two-stage curve: after T idle, LCD (02-03) and Key (02-02) dim to min(user, 1) with zero key-swallow; after 2×T, both drop to true 0% PWM off (with patched PANEL; stock PANEL safely renders level 1 with zero ROM underflow). TX/BUSY LED (02-04) always shines at your configured level during TX.",
+  "Stage 2 dark swallows the first press of a front-panel action key (A/B/C, F, BAND, etc.) so shortcuts cannot misfire blindly; PTT, CW key, PWR/LOCK, mic keys, VFO, MULTI, and RF/SQL pass through immediately.",
+  "Saved stock Menu 02-01–02-04 settings are never overwritten by auto-dim; power-on always starts awake, and Menu 02-01 LCD Contrast stays strictly 1..15. Manual 00 is also enabled in Menus 02-02–02-04 and CAT DA/EX.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "ECO: 30S / DARK"
+caption = "Hold [F] + tap [FAST] to toggle instant Dark / Wake, or open F → MODS → ECO to set the auto-dim timeout."
+chord = ["f", "fast"]
+controls = [
+  { id = "f", action = "hold", label = "1. HOLD [F]" },
+  { id = "fast", action = "tap", label = "2. TAP [FAST]" },
+  { id = "multi", action = "push-turn", label = "MODS → ECO" },
+]
+
+[[guide.use]]
+keys = "Hold [F] + tap [FAST]"
+text = "Instantly toggles between Stage 2 Dark (0% backlight) and Active (your configured brightness) without changing your saved auto-dim timeout."
+
+[[guide.use]]
+keys = "Bound ECO soft key"
+text = "With Hybrid Soft Keys, pressing a bound ECO key on RX toggles instant Dark / Wake just like [F] + [FAST]."
+
+[[guide.use]]
+keys = "Smart wake"
+text = "Front-panel buttons, VFO, MULTI, RF/SQL, PWR/LOCK, mic keys, Mic PTT, CAT DA writes, and HI-SWR/TOT/APO alarms wake the display. AF Gain, S-meter/squelch, CAT polls, DATA/CAT PTT, and CW keying while dark do not wake the backlight."
+
+[[guide.setup]]
+keys = "Tap [F] → MODS → ECO"
+text = "Opens the 5-option timeout picker (OFF, 15S, 30S, 60S, 3M). Turn MULTI to choose and push MULTI to save (persisted in FRAM, separate from Operating Profiles; fresh boot defaults to OFF)."
+
+[[guide.setup]]
+keys = "Bind ECO to P1 / P2"
+text = "On the MODS grid, highlight ECO and hold [A], [B], or [C] (or assign TOOL:ECO over CAT FK01) for one-tap Dark / Wake."

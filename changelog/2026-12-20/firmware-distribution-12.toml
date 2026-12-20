@@ -1,0 +1,17 @@
+audience = "operator"
+section = "Added"
+summary = "Updated bundled web patches to Distribution 12 and added a new Power & Battery section on the Mods page: enrolled optional, simulator-tested Runtime CPU Idle Sleep (idle-sleep 0.1.0, MAIN + PANEL, mixed-flash safe) and Eco Backlight Dimming (eco-dim 0.1.0, MAIN + PANEL, two-stage inactivity auto-dim and true 0% PWM off via F → MODS → ECO and [F]+[FAST] / assignable TOOL:ECO in Hybrid Soft Keys 2.2.0, defaulting OFF), plus upstream radio_mode_flags RX guard hardening. Both power mods remain opt-in outside Recommended pending hardware bench verification."
+mods = [
+  "idle-sleep",
+  "eco-dim",
+  "softkey-pages",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/223",
+  "https://github.com/rwjblue/ft-891-patches/issues/225",
+  "https://github.com/rwjblue/ft-891-patches/issues/226",
+  "https://github.com/rwjblue/ft-891-patches/pull/231",
+  "https://github.com/rwjblue/ft-891-patches/pull/232",
+  "https://github.com/rwjblue/ft-891-patches/pull/233",
+]
+distributionRevision = 12

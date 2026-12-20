@@ -78,7 +78,7 @@
     selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "voice-memory-repeat"]) {
+    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "idle-sleep", "eco-dim", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "voice-memory-repeat"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
@@ -121,8 +121,23 @@
         check(!badges.includes("Known issue"), "unconfirmed idle-multi issue warning removed");
         check($("#modal-mod-guide").textContent.includes("CW SPEED"), "programmable speed");
       }
+      if (id === "idle-sleep" || id === "eco-dim") {
+        check(badges.includes("Simulator tested") && !badges.includes("In Recommended"), "optional power mod evidence: " + id);
+      }
       $("#btn-modal-close").click();
     }
+
+    // Power & Battery filter pills in both Customize and Features views
+    $("#filter-power").click();
+    const powerCards = [...frame.contentDocument.querySelectorAll("#catalog-grid .mod-card")].map(c => c.id);
+    check(powerCards.length === 2 && powerCards.includes("mod-idle-sleep") && powerCards.includes("mod-eco-dim"), "Customize Power & Battery filter");
+    $("#filter-0").click();
+    $("#btn-view-features").click();
+    $("#task-filter-power").click();
+    const powerFeats = [...frame.contentDocument.querySelectorAll("#features-grid .feature-card")].map(c => c.id);
+    check(powerFeats.length === 2 && powerFeats.includes("feature-idle-sleep") && powerFeats.includes("feature-eco-dim"), "Features Power & Battery filter");
+    $("#task-filter-all").click();
+    $("#btn-view-catalog").click();
 
     await load("./mods.html?mod=swr-plot&feature=manual-swr-plot", "#features-grid .feature-card");
     check(!$("#mod-swr-plot, #feature-manual-swr-plot") && !$("#link-modal-sim").search.includes("swr-plot"), "retired details link does not open a feature or mod");
