@@ -114,6 +114,53 @@
   margin-left: auto;
 }
 
+.manual-export-menu {
+  left: auto;
+  right: 0;
+  width: min(340px, 92vw);
+  padding: 6px;
+  gap: 4px;
+}
+
+.manual-export-item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  text-decoration: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.manual-export-item:hover:not(:disabled),
+.manual-export-item:focus-visible:not(:disabled) {
+  background: var(--panel-2);
+  border-color: var(--border);
+  text-decoration: none;
+}
+
+.manual-export-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.manual-export-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.manual-export-desc {
+  line-height: 1.35;
+}
+
 /* ── Two-column Web Book Layout ──────────────────────────────────────────── */
 
 .manual-layout {
@@ -947,6 +994,11 @@
 
   .manual-toolbar-actions {
     margin-left: 0;
+  }
+
+  .manual-export-menu {
+    left: 0;
+    right: auto;
   }
 }
 

@@ -277,16 +277,23 @@ function initManualPage() {
     updateNavRecipes(links.nav);
 
     const cheatPdfBtn = $("btn-manual-cheat-pdf");
+    const cheatPdfDesc = $("manual-cheat-pdf-desc");
     const hasRetired = build.retiredMods.length > 0;
     cheatPdfBtn.disabled = hasRetired;
     cheatPdfBtn.title = hasRetired
-      ? "Field Cheat Sheet PDF is unavailable for build codes containing retired features; use Print / Save PDF instead."
+      ? "Mod-Only Summary PDF is unavailable for build codes containing retired features; use Full Operating Manual (Print / PDF) instead."
       : "";
+    cheatPdfDesc.textContent = hasRetired
+      ? "Unavailable for builds containing retired features — use Full Operating Manual (Print / PDF) instead."
+      : "Compact vector PDF listing just the Open Firmware mods in this build.";
 
     const quickRef = $("link-manual-quick-ref");
     if (links.mods.query) {
       const q = new URLSearchParams(links.mods.query);
       q.set("view", "manual");
+      quickRef.href = `./mods.html?${q}`;
+    } else if (state.decodedFromUrl?.canonicalCode) {
+      const q = new URLSearchParams({ code: state.decodedFromUrl.canonicalCode, view: "manual" });
       quickRef.href = `./mods.html?${q}`;
     } else {
       quickRef.href = "./mods.html?view=manual";
@@ -1583,14 +1590,36 @@ function initManualPage() {
   window.addEventListener("beforeprint", prepareFullMenusForPrint);
   window.addEventListener("afterprint", restoreMenusAfterPrint);
 
+  const exportDetails = $("manual-export-details");
+  const closeExportMenu = () => {
+    exportDetails.open = false;
+  };
+
+  document.addEventListener("click", (ev) => {
+    if (exportDetails.open && !exportDetails.contains(ev.target)) {
+      closeExportMenu();
+    }
+  });
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && exportDetails.open) {
+      closeExportMenu();
+      exportDetails.querySelector("summary")?.focus();
+    }
+  });
+
   $("btn-manual-print").addEventListener("click", () => {
+    closeExportMenu();
     root.classList.remove("is-cockpit-print");
     prepareFullMenusForPrint();
     window.print();
     window.setTimeout(restoreMenusAfterPrint, 1500);
   });
 
-  $("btn-manual-cockpit-print").addEventListener("click", printCockpitCard);
+  $("btn-manual-cockpit-print").addEventListener("click", () => {
+    closeExportMenu();
+    printCockpitCard();
+  });
 
   $("btn-manual-load-saved").addEventListener("click", () => {
     const key = $("manual-saved-presets").value;
@@ -1635,6 +1664,7 @@ function initManualPage() {
 
   $("btn-manual-cheat-pdf").addEventListener("click", () => {
     if (!state.book || state.book.build.retiredMods.length > 0) return;
+    closeExportMenu();
     const { build } = state.book;
     const code = expectedBuildCode(build);
     const pdfBytes = buildOperatorManualPdf(build.ordered, {

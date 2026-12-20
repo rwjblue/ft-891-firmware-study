@@ -403,9 +403,9 @@ function initModsPage() {
   }
 
   function currentFullManualHref() {
-    const code = state.cheatScope !== "all" ? currentCodeString() : "";
+    const code = currentCodeString();
     if (code) return `./manual.html?code=${encodeURIComponent(code)}`;
-    if (state.selectionError) return "./manual.html";
+    if (state.selectionError) return "";
     const ordered = canonicalOrderPatchIds([...state.selectedIds], explorer);
     if (isRecommendedSelection(ordered)) return "./manual.html";
     const query = catalogSelectionQuery(ordered);
@@ -416,7 +416,10 @@ function initModsPage() {
     const pdfHref = currentPdfHref();
     const blocked = state.selectionError && !state.fromCode && state.cheatScope !== "all";
     for (const id of ["link-top-view-pdf", "link-open-pdf"]) setRecipeHref($(id), blocked ? "" : pdfHref);
-    setRecipeHref($("link-full-manual"), currentFullManualHref());
+    const fullManualHref = currentFullManualHref();
+    for (const id of ["link-mods-header-manual", "features-cta-manual", "btn-dock-manual", "link-full-manual"]) {
+      setRecipeHref($(id), fullManualHref);
+    }
     for (const id of ["btn-copy-manual-link", "btn-download-pdf", "btn-print-cheat"]) $(id).disabled = Boolean(blocked);
   }
 
@@ -515,8 +518,11 @@ function initModsPage() {
     $("btn-pack-copy").hidden = blocked || (!ordered.length && !hasCustom);
     $("filter-selected").textContent = `Selected (${count})`;
     $("cheat-scope-selected").textContent = isRec ? "Recommended Firmware" : `Current Build (${count})`;
-    $("btn-view-manual").textContent = "Operator’s Manual";
-    $("btn-dock-manual").textContent = "Operator’s Manual";
+    $("btn-view-manual").textContent = "Per-Mod Reference";
+    const fullManualHref = currentFullManualHref();
+    for (const id of ["link-mods-header-manual", "features-cta-manual", "btn-dock-manual", "link-full-manual"]) {
+      setRecipeHref($(id), fullManualHref);
+    }
     $("pack-dock-count").textContent = blocked ? "Invalid selection" : isRec
       ? "Recommended firmware"
       : hasCustom ? `Custom build · ${label} + custom patches` : count
@@ -1065,7 +1071,7 @@ function initModsPage() {
     }
 
     if (state.selectionError && !state.fromCode && state.cheatScope !== "all") {
-      $("cheat-sheet-heading").textContent = "Operator’s Manual unavailable";
+      $("cheat-sheet-heading").textContent = "Per-Mod Reference unavailable";
       $("cheat-sheet-sub").textContent = state.selectionError;
       return;
     }
@@ -1085,14 +1091,14 @@ function initModsPage() {
     const visibleSheetMods = sheet.modIds.filter((id) => !isPlumbingPatch(PATCH_BY_ID[id]));
     $("cheat-sheet-heading").textContent =
       state.cheatScope === "all"
-        ? `Complete Feature Reference (${visibleSheetMods.length} Features)`
+        ? `Complete Per-Mod Reference (${visibleSheetMods.length} Features)`
         : isRecBuild
-          ? "FT-891 Open Firmware — Operator’s Manual"
+          ? "FT-891 Open Firmware — Per-Mod Reference"
           : sheet.modIds.length > 0
-            ? `Custom Operator’s Manual (${visibleSheetMods.length} ${visibleSheetMods.length === 1 ? "Feature" : "Features"}${partialTag})`
+            ? `Custom Per-Mod Reference (${visibleSheetMods.length} ${visibleSheetMods.length === 1 ? "Feature" : "Features"}${partialTag})`
             : meta.isPartial
-              ? `FT-891 Operator’s Manual (${meta.hasUnknown ? "Unrecognized Bits" : "Custom Patches"} · ${meta.buildCode})`
-              : "FT-891 Operator’s Manual (Stock Firmware)";
+              ? `FT-891 Per-Mod Reference (${meta.hasUnknown ? "Unrecognized Bits" : "Custom Patches"} · ${meta.buildCode})`
+              : "FT-891 Per-Mod Reference (Stock Firmware)";
 
     const partialReasons = [];
     if (meta.hasCustom) partialReasons.push("custom patches");
@@ -1824,8 +1830,6 @@ function initModsPage() {
   $("btn-view-catalog").addEventListener("click", () => setModsView("customize", { scroll: true }));
   $("btn-view-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
   $("btn-manual-back").addEventListener("click", () => setModsView("features", { scroll: true }));
-  $("btn-dock-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
-  $("features-cta-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
   $("features-cta-customize").addEventListener("click", () => setModsView("customize", { scroll: true }));
 
   $("btn-download-pdf").addEventListener("click", downloadCurrentManualPdf);
