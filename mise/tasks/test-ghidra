@@ -47,6 +47,20 @@ fi
 smoke C674xPacketSmoke C6000:LE:32:default 320
 echo 'C674x packet smoke passed: compact headers, ordinary loops and predicated register BNOP'
 
+sysemu_in="$scratch/C674xSysEmu.blank"
+sysemu_res="$scratch/C674xSysEmu.result"
+dd if=/dev/zero of="$sysemu_in" bs=4096 count=1 2>/dev/null
+if ! "$ghidra/support/analyzeHeadless" "$scratch/project" C674xSysEmu \
+    -import "$sysemu_in" -loader BinaryLoader -loader-baseAddr 0x11800000 \
+    -processor C6000:LE:32:default -noanalysis \
+    -scriptPath "$root/tests/ghidra;$root/tools/ghidra" \
+    -postScript C674xSysEmu.java --selftest "$sysemu_res" -deleteProject >"$scratch/headless.log" 2>&1 ||
+    ! grep -qx PASS "$sysemu_res" 2>/dev/null; then
+  tail -n 60 "$scratch/headless.log" >&2
+  exit 1
+fi
+echo 'C674x sys-emu smoke passed: IDLE/PDCCMD, deadlocks, user-mode guard, INT5/6/7+B IRP, SPI1 timing, EMIFA guard and SPLOOP'
+
 mkdir "$scratch/export"
 dd if=/dev/zero of="$scratch/export.blank" bs=1280 count=1 2>/dev/null
 if ! "$ghidra/support/analyzeHeadless" "$scratch/project" SyntheticDecomp \
