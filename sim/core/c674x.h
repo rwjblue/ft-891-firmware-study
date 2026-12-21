@@ -107,6 +107,7 @@ enum c674x_ctrl_reg {
 #define C674X_OP_POOL_CAP    65536u
 #define C674X_COLD_POOL_CAP  8192u
 #define C674X_CODE_PG_WORDS  8u /* 512 pages * 512 B = 256 KiB L2 */
+#define C674X_MAX_GUARD_PCS  8u
 
 /* Pre-decoded dense operation kinds (shared by interpreter cache & AOT transpiler) */
 enum c674x_op_kind {
@@ -356,12 +357,19 @@ struct c674x_bus {
     uint32_t l2_base;
     uint32_t l2_size;
     /* Optional L2 RAM write observer (called BEFORE updating l2_ram; NULL disables).
-     * If watch_write_hi > watch_write_lo, only called for writes overlapping [lo, hi). */
+     * If either watch range has hi > lo, only called for writes overlapping one of
+     * [watch_write_lo, watch_write_hi) or [watch_write2_lo, watch_write2_hi).
+     * If both ranges have hi <= lo, called for all L2 RAM writes. */
     void (*on_l2_write)(void *ctx, uint32_t addr, unsigned size, uint64_t val);
     uint32_t watch_write_lo;
     uint32_t watch_write_hi;
-    /* Optional interrupt acceptance notification (NULL disables) */
+    uint32_t watch_write2_lo;
+    uint32_t watch_write2_hi;
+    /* Optional interrupt acceptance and B.S2 IRP return notifications (NULL disables) */
     void (*on_irq_accept)(void *ctx, unsigned irq_num);
+    void (*on_irq_return)(void *ctx);
+    /* Optional guarded-PC entry callback (called before executing a PC in cpu->guard_pcs) */
+    void (*on_guard_pc)(void *ctx, uint32_t pc);
 };
 
 struct c674x_cpu {
@@ -393,6 +401,12 @@ struct c674x_cpu {
     uint8_t watch_pc_hit;
     uint8_t stop_on_breakpoint;
     uint32_t breakpoint_pc;
+
+    /* Optional guarded PC trap list (e.g. DVS NOR flash writer entrypoints) */
+    uint32_t guard_pcs[C674X_MAX_GUARD_PCS];
+    uint32_t guard_pc_min;
+    uint32_t guard_pc_max;
+    uint8_t guard_pc_count;
 
     /* Live cycle stop limit for c674x_run_cycles (peripherals may lower it dynamically) */
     uint64_t run_limit;
@@ -449,6 +463,9 @@ void c674x_irq(struct c674x_cpu *cpu, unsigned irq_num);
 
 /* Record a fault from a bus/peripheral callback (e.g., PDCCMD privilege or EMIFA flash guard) */
 void c674x_set_fault(struct c674x_cpu *cpu, enum c674x_status status, uint32_t addr);
+
+/* Configure optional guarded PCs (pass count=0 to disable). */
+void c674x_set_guard_pcs(struct c674x_cpu *cpu, const uint32_t *pcs, unsigned count);
 
 /* Commit all writebacks scheduled for cpu->cycle (useful after breakpoint stops in tests) */
 void c674x_commit_writebacks(struct c674x_cpu *cpu);

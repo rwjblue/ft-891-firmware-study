@@ -76,6 +76,15 @@ static inline uint16_t read_l2_u16(const struct ft891_dsp_board *b, uint32_t add
     return (uint16_t)((uint16_t)b->l2_ram[off] | ((uint16_t)b->l2_ram[off + 1u] << 8));
 }
 
+static inline uint32_t read_l2_u32(const struct ft891_dsp_board *b, uint32_t addr)
+{
+    uint32_t off = addr - FT891_DSP_L2_BASE;
+    return (uint32_t)b->l2_ram[off]
+         | ((uint32_t)b->l2_ram[off + 1u] << 8)
+         | ((uint32_t)b->l2_ram[off + 2u] << 16)
+         | ((uint32_t)b->l2_ram[off + 3u] << 24);
+}
+
 static inline void write_l2_u32(struct ft891_dsp_board *b, uint32_t addr, uint32_t val)
 {
     uint32_t off = addr - FT891_DSP_L2_BASE;
@@ -167,10 +176,16 @@ static void inject_uart_rx_bytes(struct ft891_dsp_board *b, const uint8_t *bytes
     }
 }
 
+static void maybe_arm_deferred_timed_cmd(struct ft891_dsp_board *b);
+
 static uint32_t uart0_read(struct ft891_dsp_board *b, uint32_t off)
 {
     switch (off) {
-    case 0x00u: return (uint32_t)fifo_pop(&b->uart_rx);
+    case 0x00u: {
+        uint32_t v = (uint32_t)fifo_pop(&b->uart_rx);
+        maybe_arm_deferred_timed_cmd(b);
+        return v;
+    }
     case 0x04u: return b->uart_ier;
     case 0x08u: {
         uint32_t fifo_bits = ((b->uart_fcr & 1u) != 0u) ? 0xc0u : 0x00u;
@@ -230,7 +245,10 @@ static void uart0_write(struct ft891_dsp_board *b, uint32_t off, uint32_t val)
     }
     case 0x08u:
         b->uart_fcr = val & 0xffu;
-        if ((val & 0x02u) != 0u) fifo_clear(&b->uart_rx);
+        if ((val & 0x02u) != 0u) {
+            fifo_clear(&b->uart_rx);
+            maybe_arm_deferred_timed_cmd(b);
+        }
         if ((val & 0x04u) != 0u) fifo_clear(&b->uart_tx);
         break;
     case 0x0cu: b->uart_lcr = val & 0xffu; break;
@@ -283,6 +301,101 @@ static void complete_spi1_transfer(struct ft891_dsp_board *b)
     }
 }
 
+/* ---- Profiler helpers ---- */
+
+static void prof_record_minmax(uint64_t val,
+                               uint64_t *count,
+                               uint64_t *min_out,
+                               uint64_t *max_out,
+                               uint64_t *sum_out)
+{
+    if (*count == 0ULL) {
+        *min_out = val;
+        *max_out = val;
+    } else {
+        if (val < *min_out) *min_out = val;
+        if (val > *max_out) *max_out = val;
+    }
+    (*count)++;
+    *sum_out += val;
+}
+
+static void prof_sync_gp1(struct ft891_dsp_board *b)
+{
+    uint64_t now = b->cpu.cycle;
+    if (now > b->profile.gp1_last_cycle) {
+        uint64_t dt = now - b->profile.gp1_last_cycle;
+        if ((b->gpio_out01 & (1u << 16)) != 0u) {
+            b->profile.gp1_0_high_cycles += dt;
+        }
+        if ((b->gpio_out01 & (1u << 17)) != 0u) {
+            b->profile.gp1_1_high_cycles += dt;
+        }
+        b->profile.gp1_last_cycle = now;
+    }
+}
+
+static void prof_on_gpio01_change(struct ft891_dsp_board *b, uint32_t prev, uint32_t next)
+{
+    uint64_t now = b->cpu.cycle;
+    uint32_t diff = prev ^ next;
+    if ((diff & (1u << 16)) != 0u) {
+        if ((next & (1u << 16)) != 0u) {
+            b->profile.gp1_0_rise_cycle = now;
+            b->profile.gp1_0_active = 1u;
+        } else if (b->profile.gp1_0_active) {
+            uint64_t dur = (now >= b->profile.gp1_0_rise_cycle)
+                               ? (now - b->profile.gp1_0_rise_cycle)
+                               : 0ULL;
+            prof_record_minmax(dur,
+                               &b->profile.gp1_0_pulse_count,
+                               &b->profile.gp1_0_cycles_min,
+                               &b->profile.gp1_0_cycles_max,
+                               &b->profile.gp1_0_cycles_sum);
+            b->profile.gp1_0_active = 0u;
+        }
+    }
+    if ((diff & (1u << 17)) != 0u) {
+        if ((next & (1u << 17)) != 0u) {
+            b->profile.gp1_1_rise_cycle = now;
+            b->profile.gp1_1_active = 1u;
+        } else if (b->profile.gp1_1_active) {
+            uint64_t dur = (now >= b->profile.gp1_1_rise_cycle)
+                               ? (now - b->profile.gp1_1_rise_cycle)
+                               : 0ULL;
+            prof_record_minmax(dur,
+                               &b->profile.gp1_1_pulse_count,
+                               &b->profile.gp1_1_cycles_min,
+                               &b->profile.gp1_1_cycles_max,
+                               &b->profile.gp1_1_cycles_sum);
+            if (dur > FT891_DSP_FRAME4MS_BUDGET_CYCLES) {
+                b->profile.frame4ms_overruns++;
+            }
+            b->profile.gp1_1_active = 0u;
+        }
+    }
+}
+
+void ft891_dsp_board_finalize_profile(struct ft891_dsp_board *b)
+{
+    prof_sync_gp1(b);
+    if (!b->profile.finalized) {
+        if (b->profile.in_int5 && b->cpu.cycle > b->profile.int5_start_cycle) {
+            uint64_t dur = b->cpu.cycle - b->profile.int5_start_cycle;
+            if (dur > FT891_DSP_INT5_BUDGET_CYCLES) {
+                b->profile.int5_overruns++;
+            }
+        }
+        if (b->profile.gp1_1_active && b->cpu.cycle > b->profile.gp1_1_rise_cycle) {
+            uint64_t dur = b->cpu.cycle - b->profile.gp1_1_rise_cycle;
+            if (dur > FT891_DSP_FRAME4MS_BUDGET_CYCLES) {
+                b->profile.frame4ms_overruns++;
+            }
+        }
+        b->profile.finalized = 1u;
+    }
+}
+
 /* ---- McASP0 + EDMA3CC 3 kHz ping-pong audio ---- */
 
 static void maybe_start_audio_stream(struct ft891_dsp_board *b)
@@ -295,6 +408,10 @@ static void maybe_start_audio_stream(struct ft891_dsp_board *b)
     if (rx_active && tx_active && edma_rx) {
         b->audio_stream_started = 1u;
         b->next_audio_cycle = b->cpu.cycle + FT891_DSP_AUDIO_PERIOD;
+        b->profile.dma_tick_count = 0ULL;
+        b->profile.frame4ms_window_cycle_start = b->cpu.cycle;
+        b->profile.frame4ms_window_active_start = b->cpu.active_cycles;
+        b->profile.frame4ms_window_audio_overruns_start = b->audio_frame_overruns;
     }
 }
 
@@ -318,6 +435,36 @@ static void run_audio_dma_transfer(struct ft891_dsp_board *b)
 {
     b->next_audio_cycle = b->cpu.cycle + FT891_DSP_AUDIO_PERIOD;
 
+    /* Per-4 ms AF-frame (12 exact 122,880-cycle DMA ticks) active-cycle profiling */
+    b->profile.dma_tick_count++;
+    if ((b->profile.dma_tick_count % FT891_DSP_FRAME4MS_INT5_TICKS) == 0ULL) {
+        uint64_t delta_total = (b->cpu.cycle >= b->profile.frame4ms_window_cycle_start)
+                                   ? (b->cpu.cycle - b->profile.frame4ms_window_cycle_start)
+                                   : 0ULL;
+        uint64_t delta_active = (b->cpu.active_cycles >= b->profile.frame4ms_window_active_start)
+                                    ? (b->cpu.active_cycles - b->profile.frame4ms_window_active_start)
+                                    : 0ULL;
+        /* Subtract any small pipeline-drain overshoot in the wall-cycle window so a
+         * busy-wait main loop with 0 IDLE cycles is not falsely flagged on IRQ drain jitter. */
+        if (delta_total > FT891_DSP_FRAME4MS_BUDGET_CYCLES
+            && delta_active > FT891_DSP_FRAME4MS_BUDGET_CYCLES) {
+            uint64_t excess = delta_total - FT891_DSP_FRAME4MS_BUDGET_CYCLES;
+            delta_active = (delta_active > excess) ? (delta_active - excess) : 0ULL;
+        }
+        prof_record_minmax(delta_active,
+                           &b->profile.frame4ms_count,
+                           &b->profile.frame4ms_active_min,
+                           &b->profile.frame4ms_active_max,
+                           &b->profile.frame4ms_active_sum);
+        if (delta_active > FT891_DSP_FRAME4MS_BUDGET_CYCLES
+            || b->audio_frame_overruns > b->profile.frame4ms_window_audio_overruns_start) {
+            b->profile.frame4ms_overruns++;
+        }
+        b->profile.frame4ms_window_cycle_start = b->cpu.cycle;
+        b->profile.frame4ms_window_active_start = b->cpu.active_cycles;
+        b->profile.frame4ms_window_audio_overruns_start = b->audio_frame_overruns;
+    }
+
     /* Channel 0 (RX): McASP0 -> L2 RAM using live PaRAM 0 */
     if ((b->edma_eer & 1u) != 0u) {
         uint32_t opt0 = b->edma_param[0];
@@ -330,9 +477,25 @@ static void run_audio_dma_transfer(struct ft891_dsp_board *b)
         if (dst0 >= FT891_DSP_L2_BASE && dst0 <= FT891_DSP_L2_END
             && total <= FT891_DSP_L2_END - dst0) {
             uint32_t off;
-            for (off = 0u; off + 4u <= total; off += 4u) {
-                int32_t sample = (int32_t)(dsp_sin((double)(b->rx_sample_counter++) * 0.13089969) * 32768.0);
-                write_l2_u32(b, dst0 + off, (uint32_t)sample);
+            if (b->audio_rx_cb != NULL) {
+                for (off = 0u; off + 8u <= total; off += 8u) {
+                    int32_t s0 = 0, s1 = 0;
+                    b->audio_rx_cb(b->audio_cb_ctx, &s0, &s1);
+                    write_l2_u32(b, dst0 + off, (uint32_t)s0);
+                    write_l2_u32(b, dst0 + off + 4u, (uint32_t)s1);
+                    b->rx_sample_counter += 2ULL;
+                }
+                if (off + 4u <= total) {
+                    int32_t s0 = 0, s1 = 0;
+                    b->audio_rx_cb(b->audio_cb_ctx, &s0, &s1);
+                    write_l2_u32(b, dst0 + off, (uint32_t)s0);
+                    b->rx_sample_counter++;
+                }
+            } else {
+                for (off = 0u; off + 4u <= total; off += 4u) {
+                    int32_t sample = (int32_t)(dsp_sin((double)(b->rx_sample_counter++) * 0.13089969) * 32768.0);
+                    write_l2_u32(b, dst0 + off, (uint32_t)sample);
+                }
             }
         }
         reload_param_set(b, 0u, link0);
@@ -362,6 +525,18 @@ static void run_audio_dma_transfer(struct ft891_dsp_board *b)
             for (i = 0u; i < total; ++i) {
                 b->tx_audio_checksum ^= (uint64_t)b->l2_ram[base_off + i];
                 b->tx_audio_checksum *= 0x100000001b3ULL;
+            }
+            if (b->audio_tx_cb != NULL) {
+                uint32_t off;
+                for (off = 0u; off + 8u <= total; off += 8u) {
+                    int32_t s0 = (int32_t)read_l2_u32(b, src1 + off);
+                    int32_t s1 = (int32_t)read_l2_u32(b, src1 + off + 4u);
+                    b->audio_tx_cb(b->audio_cb_ctx, s0, s1);
+                }
+                if (off + 4u <= total) {
+                    int32_t s0 = (int32_t)read_l2_u32(b, src1 + off);
+                    b->audio_tx_cb(b->audio_cb_ctx, s0, 0);
+                }
             }
             b->tx_audio_blocks++;
         }
@@ -588,13 +763,42 @@ static inline void sync_cpu_run_limit(struct ft891_dsp_board *b)
     }
 }
 
+static void maybe_arm_deferred_timed_cmd(struct ft891_dsp_board *b)
+{
+    if (b->timed_cmd_next < b->timed_cmd_count) {
+        const struct ft891_dsp_timed_cmd *tc = &b->timed_cmds[b->timed_cmd_next];
+        if (b->cpu.cycle >= tc->trigger_cycle
+            && (unsigned)b->uart_rx.count + (unsigned)tc->len <= FT891_DSP_UART_FIFO_CAP) {
+            b->next_timed_cmd_cycle = b->cpu.cycle;
+            sync_cpu_run_limit(b);
+        }
+    }
+}
+
+static int board_stop_conditions_met(const struct ft891_dsp_board *b)
+{
+    if (b->target_min_int5 <= 0) return 0;
+    if ((int64_t)b->int5_frames < b->target_min_int5) return 0;
+    if (b->active_uart_cmd >= 0 || b->next_uart_cmd < b->uart_cmd_count) return 0;
+    if (b->timed_cmd_next < b->timed_cmd_count) return 0;
+    if (b->timed_cmds_injected > 0ULL) {
+        if (b->uart_rx.count != 0u || b->uart_tx_busy) return 0;
+        if (b->cpu.cycle < b->timed_cmd_settle_until_cycle) return 0;
+        if (b->audio_stream_started && b->int5_frames < b->timed_cmd_settle_until_int5) return 0;
+    }
+    if (b->tx_toggle_enabled && !b->rx_return_observed) return 0;
+    return 1;
+}
+
+int ft891_dsp_board_target_reached(const struct ft891_dsp_board *b)
+{
+    if (b->target_min_int5 <= 0) return 1;
+    return board_stop_conditions_met(b);
+}
+
 static void maybe_check_stop_soon(struct ft891_dsp_board *b, uint64_t stop_at)
 {
-    if (b->target_min_int5 > 0
-        && (int64_t)b->int5_frames >= b->target_min_int5
-        && b->active_uart_cmd < 0
-        && b->next_uart_cmd >= b->uart_cmd_count
-        && (!b->tx_toggle_enabled || b->rx_return_observed)) {
+    if (board_stop_conditions_met(b)) {
         if (stop_at < b->cpu.run_limit) {
             b->cpu.run_limit = stop_at;
         }
@@ -605,15 +809,41 @@ void ft891_dsp_board_mmio_write(struct ft891_dsp_board *b, uint32_t addr, unsign
 {
     uint32_t val = (uint32_t)raw_val;
 
-    /* EMIFA CS2 NOR flash write-guard (0x60000000..0x603fffff) */
-    if (addr >= FT891_DSP_EMIFA_CS2_BASE && addr < FT891_DSP_EMIFA_CS2_END) {
+    /* EMIFA NOR flash write-guard (0x60000000..0x68ffffff) */
+    if (addr >= FT891_DSP_EMIFA_CS2_BASE && addr < FT891_DSP_EMIFA_GUARD_END) {
+        if (addr >= FT891_DSP_EMIFA_NOR_END) {
+            /* 0x68000000..0x68007fff are EMIFA controller config MMRs (written by stock
+             * dsp_main before GIE=1: AWCC 0x68000004, CE2CFG 0x68000010). Guard any
+             * post-boot write or any write above 0x68007fff. */
+            if (addr < FT891_DSP_EMIFA_CFG_END && b->cpu.gie_enabled_cycle == UINT64_MAX) {
+                return;
+            }
+            b->emifa_writes++;
+            if (b->dvs_flash_guard) {
+                b->dvs_guard_trip = FT891_DSP_GUARD_EMIFA_NOR;
+                b->dvs_guard_pc = b->cpu.pc;
+                b->dvs_guard_addr = addr;
+                c674x_set_fault(&b->cpu, C674X_FAULT_FLASH_WRITE, addr);
+            }
+            return;
+        }
         b->emifa_writes++;
         if (addr < FT891_DSP_EMIFA_SBL_END) {
             b->emifa_sbl_faults++;
+            b->dvs_guard_trip = FT891_DSP_GUARD_EMIFA_SBL;
+            b->dvs_guard_pc = b->cpu.pc;
+            b->dvs_guard_addr = addr;
             c674x_set_fault(&b->cpu, C674X_FAULT_FLASH_WRITE, addr);
             return;
         }
-        {
+        if (b->dvs_flash_guard) {
+            b->dvs_guard_trip = FT891_DSP_GUARD_EMIFA_NOR;
+            b->dvs_guard_pc = b->cpu.pc;
+            b->dvs_guard_addr = addr;
+            c674x_set_fault(&b->cpu, C674X_FAULT_FLASH_WRITE, addr);
+            return;
+        }
+        if (addr < FT891_DSP_EMIFA_CS2_END) {
             unsigned i;
             for (i = 0u; i < size; ++i) {
                 dvs_write_byte(b, addr + i, (uint8_t)(raw_val >> (i * 8u)));
@@ -724,10 +954,14 @@ void ft891_dsp_board_mmio_write(struct ft891_dsp_board *b, uint32_t addr, unsign
     /* GPIO */
     if ((addr & 0xfffff000u) == FT891_DSP_GPIO_BASE) {
         uint32_t off = addr & 0xffu;
-        if (off == 0x14u) b->gpio_out01 = val;
-        else if (off == 0x18u) b->gpio_out01 |= val;
-        else if (off == 0x1cu) b->gpio_out01 &= ~val;
-        else if (off == 0x8cu) b->gpio_out67 = val;
+        if (off == 0x14u || off == 0x18u || off == 0x1cu) {
+            uint32_t prev = b->gpio_out01;
+            prof_sync_gp1(b);
+            if (off == 0x14u) b->gpio_out01 = val;
+            else if (off == 0x18u) b->gpio_out01 |= val;
+            else b->gpio_out01 &= ~val;
+            prof_on_gpio01_change(b, prev, b->gpio_out01);
+        } else if (off == 0x8cu) b->gpio_out67 = val;
         else if (off == 0x90u) b->gpio_out67 |= val;
         else if (off == 0x94u) b->gpio_out67 &= ~val;
         else if ((off >> 2) < 64u) b->gpio_regs[off >> 2] = val;
@@ -804,6 +1038,26 @@ static void bus_mmio_write(void *ctx, uint32_t addr, unsigned size, uint64_t val
 static void bus_on_l2_write(void *ctx, uint32_t addr, unsigned size, uint64_t val)
 {
     struct ft891_dsp_board *b = (struct ft891_dsp_board *)ctx;
+    /* Guard unexpected writes to dsp_dvs_state (0x11833300..0x11833327).
+     * Stock DSP-02-05 performs 11 legitimate initialization writes inside dsp_dvs_init
+     * (0x1180af44..0x1180afbf) during pre-GIE boot and zero writes afterward in RX/TX. */
+    if (addr < FT891_DSP_ADDR_DVS_STATE_HI && addr + size > FT891_DSP_ADDR_DVS_STATE_LO) {
+        int stock_boot_init = (b->cpu.gie_enabled_cycle == UINT64_MAX
+                               && b->cpu.pc >= FT891_DSP_ADDR_DVS_INIT_LO
+                               && b->cpu.pc < FT891_DSP_ADDR_DVS_INIT_HI);
+        if (stock_boot_init) {
+            b->dvs_state_init_writes++;
+        } else {
+            b->dvs_state_unexpected_writes++;
+            if (b->dvs_flash_guard) {
+                b->dvs_guard_trip = FT891_DSP_GUARD_DVS_STATE_WRITE;
+                b->dvs_guard_pc = b->cpu.pc;
+                b->dvs_guard_addr = addr;
+                c674x_set_fault(&b->cpu, C674X_FAULT_FLASH_WRITE, addr);
+                return;
+            }
+        }
+    }
     if (size != 2u) return;
     if (addr == FT891_DSP_ADDR_AUDIO_FRAME_READY) {
         uint16_t prev = read_l2_u16(b, FT891_DSP_ADDR_AUDIO_FRAME_READY);
@@ -829,8 +1083,14 @@ static void bus_on_irq_accept(void *ctx, unsigned irq_num)
 {
     struct ft891_dsp_board *b = (struct ft891_dsp_board *)ctx;
     if (irq_num < 16u) b->wakeups[irq_num]++;
+    b->profile.irq_depth++;
     if (irq_num == 5u) {
         b->int5_frames++;
+        if (!b->profile.in_int5) {
+            b->profile.in_int5 = 1u;
+            b->profile.int5_depth = b->profile.irq_depth;
+            b->profile.int5_start_cycle = b->cpu.cycle;
+        }
         if (b->next_uart_cmd == 0u && b->uart_cmd_count > 0u
             && b->next_uart_cmd_inject_cycle == UINT64_MAX
             && b->int5_frames >= 3u) {
@@ -845,6 +1105,52 @@ static void bus_on_irq_accept(void *ctx, unsigned irq_num)
         maybe_check_stop_soon(b, b->cpu.cycle);
     }
     if (irq_num == 7u) b->int7_wakeups++;
+}
+
+static void bus_on_irq_return(void *ctx)
+{
+    struct ft891_dsp_board *b = (struct ft891_dsp_board *)ctx;
+    if (b->profile.in_int5 && b->profile.irq_depth == b->profile.int5_depth) {
+        /* B.S2 IRP takes 5 delay slots before returning to IRP (lands at cycle + 6) */
+        uint64_t end_cycle = b->cpu.cycle + 6ULL;
+        uint64_t dur = (end_cycle >= b->profile.int5_start_cycle)
+                           ? (end_cycle - b->profile.int5_start_cycle)
+                           : 0ULL;
+        prof_record_minmax(dur,
+                           &b->profile.int5_count,
+                           &b->profile.int5_cycles_min,
+                           &b->profile.int5_cycles_max,
+                           &b->profile.int5_cycles_sum);
+        if (dur > FT891_DSP_INT5_BUDGET_CYCLES) {
+            b->profile.int5_overruns++;
+        }
+        b->profile.in_int5 = 0u;
+    }
+    if (b->profile.irq_depth > 0u) {
+        b->profile.irq_depth--;
+    }
+}
+
+static void bus_on_guard_pc(void *ctx, uint32_t pc)
+{
+    struct ft891_dsp_board *b = (struct ft891_dsp_board *)ctx;
+    b->dvs_guard_trip = FT891_DSP_GUARD_DVS_WRITER_PC;
+    b->dvs_guard_pc = pc;
+    b->dvs_guard_addr = pc;
+    c674x_set_fault(&b->cpu, C674X_FAULT_FLASH_WRITE, pc);
+}
+
+static void sync_dvs_guards(struct ft891_dsp_board *b)
+{
+    if (b->dvs_flash_guard) {
+        c674x_set_guard_pcs(&b->cpu, b->dvs_writer_pcs, b->dvs_writer_pc_count);
+        b->cpu.bus.watch_write2_lo = FT891_DSP_ADDR_DVS_STATE_LO;
+        b->cpu.bus.watch_write2_hi = FT891_DSP_ADDR_DVS_STATE_HI;
+    } else {
+        c674x_set_guard_pcs(&b->cpu, NULL, 0u);
+        b->cpu.bus.watch_write2_lo = 0u;
+        b->cpu.bus.watch_write2_hi = 0u;
+    }
 }
 
 /* ---- Lifecycle & Configuration ---- */
@@ -901,6 +1207,12 @@ static void reset_peripherals(struct ft891_dsp_board *b)
     b->next_uart_cmd = 0u;
     b->next_uart_cmd_inject_cycle = UINT64_MAX;
     b->uart_max_reply_latency_cycles = 0u;
+    b->timed_cmd_count = 0u;
+    b->timed_cmd_next = 0u;
+    b->timed_cmds_injected = 0ULL;
+    b->next_timed_cmd_cycle = UINT64_MAX;
+    b->timed_cmd_settle_until_cycle = 0ULL;
+    b->timed_cmd_settle_until_int5 = 0ULL;
 
     for (i = 0u; i < 0x500u; ++i) b->mcasp_regs[i] = 0u;
     b->mcasp_gblctl = 0u;
@@ -915,6 +1227,9 @@ static void reset_peripherals(struct ft891_dsp_board *b)
     b->tx_audio_blocks = 0u;
     b->tx_audio_checksum = 0xcbf29ce484222325ULL;
     b->rx_sample_counter = 0u;
+    b->audio_cb_ctx = NULL;
+    b->audio_rx_cb = NULL;
+    b->audio_tx_cb = NULL;
 
     for (i = 0u; i < 64u; ++i) b->gpio_regs[i] = 0u;
     b->gpio_regs[0x10u >> 2] = 0xffffffffu;
@@ -953,6 +1268,23 @@ static void reset_peripherals(struct ft891_dsp_board *b)
     b->emifa_writes = 0u;
     b->emifa_sbl_faults = 0u;
 
+    b->dvs_flash_guard = 1u;
+    b->dvs_guard_trip = FT891_DSP_GUARD_NONE;
+    b->dvs_guard_pc = 0u;
+    b->dvs_guard_addr = 0u;
+    b->dvs_writer_pcs[0] = FT891_DSP_ADDR_DVS_FLASH_ERASE;
+    b->dvs_writer_pcs[1] = FT891_DSP_ADDR_DVS_RECORD_APPEND;
+    b->dvs_writer_pcs[2] = FT891_DSP_ADDR_DVS_RECORD_FLUSH;
+    b->dvs_writer_pc_count = 3u;
+    b->dvs_state_init_writes = 0ULL;
+    b->dvs_state_unexpected_writes = 0ULL;
+
+    {
+        uint8_t *pp = (uint8_t *)&b->profile;
+        size_t k;
+        for (k = 0u; k < sizeof(b->profile); ++k) pp[k] = 0u;
+    }
+
     b->max_cycles = 6000000ULL;
     b->target_min_int5 = -1;
     b->reached_main = 0u;
@@ -962,12 +1294,18 @@ static void reset_peripherals(struct ft891_dsp_board *b)
     b->cpu.watch_pc = FT891_DSP_ADDR_MAIN;
     b->cpu.watch_pc_cycle = -1;
     b->cpu.watch_pc_hit = 0u;
+    sync_dvs_guards(b);
 }
 
 void ft891_dsp_board_init(struct ft891_dsp_board *b)
 {
     uint32_t i;
     struct c674x_bus bus;
+    {
+        uint8_t *bp = (uint8_t *)&bus;
+        size_t k;
+        for (k = 0u; k < sizeof(bus); ++k) bp[k] = 0u;
+    }
     for (i = 0u; i < FT891_DSP_L2_SIZE; ++i) b->l2_ram[i] = 0u;
     bus.ctx = b;
     bus.mmio_read = bus_mmio_read;
@@ -978,7 +1316,11 @@ void ft891_dsp_board_init(struct ft891_dsp_board *b)
     bus.on_l2_write = bus_on_l2_write;
     bus.watch_write_lo = FT891_DSP_ADDR_TX_ACTIVE & ~3u;
     bus.watch_write_hi = FT891_DSP_ADDR_AUDIO_FRAME_READY + 4u;
+    bus.watch_write2_lo = FT891_DSP_ADDR_DVS_STATE_LO;
+    bus.watch_write2_hi = FT891_DSP_ADDR_DVS_STATE_HI;
     bus.on_irq_accept = bus_on_irq_accept;
+    bus.on_irq_return = bus_on_irq_return;
+    bus.on_guard_pc = bus_on_guard_pc;
     c674x_init(&b->cpu, bus);
     c674x_attach_cache(&b->cpu, &b->pkt_cache);
     reset_peripherals(b);
@@ -1035,6 +1377,83 @@ void ft891_dsp_board_add_default_uart_script(struct ft891_dsp_board *b)
     (void)ft891_dsp_board_add_uart_cmd(b, "smeter", cmd_smeter, 1u, 2u);
 }
 
+int ft891_dsp_board_add_timed_uart_cmd(struct ft891_dsp_board *b,
+                                       uint64_t trigger_cycle,
+                                       const uint8_t *bytes,
+                                       uint8_t len)
+{
+    uint8_t pos, i;
+    if (b->timed_cmd_count >= FT891_DSP_TIMED_CMD_MAX
+        || bytes == NULL || len == 0u || len > FT891_DSP_UART_CMD_BYTES) {
+        return 0;
+    }
+    pos = b->timed_cmd_count;
+    while (pos > b->timed_cmd_next
+           && b->timed_cmds[pos - 1u].trigger_cycle > trigger_cycle) {
+        b->timed_cmds[pos] = b->timed_cmds[pos - 1u];
+        pos--;
+    }
+    b->timed_cmds[pos].trigger_cycle = trigger_cycle;
+    for (i = 0u; i < len; ++i) b->timed_cmds[pos].bytes[i] = bytes[i];
+    b->timed_cmds[pos].len = len;
+    b->timed_cmds[pos].injected = 0u;
+    b->timed_cmd_count++;
+    if (b->timed_cmd_next < b->timed_cmd_count) {
+        b->next_timed_cmd_cycle = b->timed_cmds[b->timed_cmd_next].trigger_cycle;
+    }
+    return 1;
+}
+
+void ft891_dsp_board_set_audio_callbacks(struct ft891_dsp_board *b,
+                                         void *ctx,
+                                         ft891_dsp_audio_rx_cb rx_cb,
+                                         ft891_dsp_audio_tx_cb tx_cb)
+{
+    b->audio_cb_ctx = ctx;
+    b->audio_rx_cb = rx_cb;
+    b->audio_tx_cb = tx_cb;
+}
+
+void ft891_dsp_board_set_rx_unmuted(struct ft891_dsp_board *b, int unmuted)
+{
+    if (unmuted) {
+        b->gpio_in01 |= (1u << 9);
+    } else {
+        b->gpio_in01 &= ~(1u << 9);
+    }
+}
+
+void ft891_dsp_board_set_dvs_flash_guard(struct ft891_dsp_board *b, int enabled)
+{
+    b->dvs_flash_guard = enabled ? 1u : 0u;
+    sync_dvs_guards(b);
+}
+
+void ft891_dsp_board_set_dvs_writer_pcs(struct ft891_dsp_board *b,
+                                        const uint32_t *pcs,
+                                        unsigned count)
+{
+    unsigned i;
+    if (count > FT891_DSP_MAX_GUARD_PCS) count = FT891_DSP_MAX_GUARD_PCS;
+    b->dvs_writer_pc_count = (uint8_t)((pcs != NULL) ? count : 0u);
+    for (i = 0u; i < b->dvs_writer_pc_count; ++i) {
+        b->dvs_writer_pcs[i] = pcs[i];
+    }
+    sync_dvs_guards(b);
+}
+
+const char *ft891_dsp_guard_trip_name(uint8_t trip)
+{
+    switch (trip) {
+    case FT891_DSP_GUARD_NONE:            return "none";
+    case FT891_DSP_GUARD_EMIFA_SBL:       return "emifa_sbl_write";
+    case FT891_DSP_GUARD_EMIFA_NOR:       return "emifa_nor_write";
+    case FT891_DSP_GUARD_DVS_WRITER_PC:   return "dvs_writer_entry";
+    case FT891_DSP_GUARD_DVS_STATE_WRITE: return "dvs_state_unexpected_write";
+    default:                              return "unknown";
+    }
+}
+
 void ft891_dsp_board_set_tx_toggle(struct ft891_dsp_board *b, int64_t start_int5, int64_t end_int5)
 {
     b->tx_toggle_enabled = 1u;
@@ -1051,6 +1470,7 @@ static uint64_t earliest_pending_event_cycle(const struct ft891_dsp_board *b)
     if (b->next_timer2_cycle < e) e = b->next_timer2_cycle;
     if (b->next_uart_tx_done_cycle < e) e = b->next_uart_tx_done_cycle;
     if (b->next_uart_cmd_inject_cycle < e) e = b->next_uart_cmd_inject_cycle;
+    if (b->next_timed_cmd_cycle < e) e = b->next_timed_cmd_cycle;
     return e;
 }
 
@@ -1088,6 +1508,34 @@ void ft891_dsp_board_service_peripherals(struct ft891_dsp_board *b)
                     b->next_uart_cmd_inject_cycle = cyc + 40000ULL;
                 }
             }
+        }
+    }
+    if (cyc >= b->next_timed_cmd_cycle) {
+        while (b->timed_cmd_next < b->timed_cmd_count
+               && cyc >= b->timed_cmds[b->timed_cmd_next].trigger_cycle) {
+            struct ft891_dsp_timed_cmd *tc = &b->timed_cmds[b->timed_cmd_next];
+            if ((unsigned)b->uart_rx.count + (unsigned)tc->len > FT891_DSP_UART_FIFO_CAP) {
+                /* Wait for the DSP to drain UART0 RX FIFO rather than overflowing it */
+                break;
+            }
+            b->timed_cmd_next++;
+            tc->injected = 1u;
+            b->timed_cmds_injected++;
+            inject_uart_rx_bytes(b, tc->bytes, tc->len);
+            /* Keep running at least one 4 ms AF-frame after injection so the DSP
+             * can drain UART0 RX, dispatch the command, and emit updated audio. */
+            b->timed_cmd_settle_until_cycle =
+                (cyc <= UINT64_MAX - FT891_DSP_FRAME4MS_BUDGET_CYCLES)
+                    ? (cyc + FT891_DSP_FRAME4MS_BUDGET_CYCLES)
+                    : UINT64_MAX;
+            b->timed_cmd_settle_until_int5 =
+                b->int5_frames + (uint64_t)FT891_DSP_FRAME4MS_INT5_TICKS;
+        }
+        if (b->timed_cmd_next < b->timed_cmd_count) {
+            uint64_t next_cyc = b->timed_cmds[b->timed_cmd_next].trigger_cycle;
+            b->next_timed_cmd_cycle = (next_cyc > cyc) ? next_cyc : UINT64_MAX;
+        } else {
+            b->next_timed_cmd_cycle = UINT64_MAX;
         }
     }
     if (b->tx_toggle_enabled) {
@@ -1142,11 +1590,7 @@ int ft891_dsp_board_run(struct ft891_dsp_board *b)
 
         ft891_dsp_board_service_peripherals(b);
 
-        if (b->target_min_int5 > 0
-            && (int64_t)b->int5_frames >= b->target_min_int5
-            && b->active_uart_cmd < 0
-            && b->next_uart_cmd >= b->uart_cmd_count
-            && (!b->tx_toggle_enabled || b->rx_return_observed)) {
+        if (board_stop_conditions_met(b)) {
             break;
         }
         if (b->stop_on_breakpoint && b->cpu.pc == b->breakpoint_pc
@@ -1173,8 +1617,9 @@ int ft891_dsp_board_run(struct ft891_dsp_board *b)
                 }
                 if (st == C674X_IDLE) {
                     st = handle_board_idle(b);
-                    if (st != C674X_OK) return st;
+                    if (st != C674X_OK) { ft891_dsp_board_finalize_profile(b); return st; }
                 } else if (st != C674X_OK) {
+                    ft891_dsp_board_finalize_profile(b);
                     return st;
                 }
                 continue;
@@ -1183,6 +1628,11 @@ int ft891_dsp_board_run(struct ft891_dsp_board *b)
 
         next_evt = earliest_pending_event_cycle(b);
         limit = (next_evt < b->max_cycles) ? next_evt : b->max_cycles;
+        if (b->timed_cmd_count > 0u
+            && b->timed_cmd_settle_until_cycle > b->cpu.cycle
+            && b->timed_cmd_settle_until_cycle < limit) {
+            limit = b->timed_cmd_settle_until_cycle;
+        }
         if (limit <= b->cpu.cycle) {
             limit = b->cpu.cycle + 1ULL;
         }
@@ -1194,8 +1644,9 @@ int ft891_dsp_board_run(struct ft891_dsp_board *b)
         }
         if (st == C674X_IDLE) {
             st = handle_board_idle(b);
-            if (st != C674X_OK) return st;
+            if (st != C674X_OK) { ft891_dsp_board_finalize_profile(b); return st; }
         } else if (st != C674X_OK) {
+            ft891_dsp_board_finalize_profile(b);
             return st;
         }
     }
@@ -1203,5 +1654,6 @@ int ft891_dsp_board_run(struct ft891_dsp_board *b)
         b->reached_main = 1u;
         b->reached_main_cycle = b->cpu.watch_pc_cycle;
     }
+    ft891_dsp_board_finalize_profile(b);
     return b->cpu.status;
 }

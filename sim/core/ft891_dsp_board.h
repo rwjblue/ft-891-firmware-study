@@ -39,21 +39,101 @@ extern "C" {
 #define FT891_DSP_EMIFA_CS2_BASE 0x60000000u
 #define FT891_DSP_EMIFA_SBL_END  0x60180000u
 #define FT891_DSP_EMIFA_CS2_END  0x60400000u
+#define FT891_DSP_EMIFA_NOR_END  0x68000000u
+#define FT891_DSP_EMIFA_CFG_END  0x68008000u
+#define FT891_DSP_EMIFA_GUARD_END 0x69000000u
 
-#define FT891_DSP_CPU_HZ         368640000ULL
-#define FT891_DSP_SYSCLK2_HZ     (FT891_DSP_CPU_HZ / 2ULL)
-#define FT891_DSP_AUDIO_PERIOD   122880ULL /* 3 kHz @ 368.64 MHz */
+#define FT891_DSP_CPU_HZ         UINT64_C(368640000)
+#define FT891_DSP_SYSCLK2_HZ     (FT891_DSP_CPU_HZ / UINT64_C(2))
+#define FT891_DSP_AUDIO_PERIOD   UINT64_C(122880) /* 3 kHz @ 368.64 MHz */
+#define FT891_DSP_AUDIO_SAMPLE_RATE 96000u /* 32 stereo frames per 3 kHz INT5 */
+#define FT891_DSP_INT5_BUDGET_CYCLES    FT891_DSP_AUDIO_PERIOD
+#define FT891_DSP_FRAME4MS_INT5_TICKS   12u
+#define FT891_DSP_FRAME4MS_BUDGET_CYCLES (UINT64_C(12) * FT891_DSP_AUDIO_PERIOD) /* 1,474,560 cycles */
 
-/* Public FT-891 DSP 02-05 RAM observation addresses (data/map/DSP-02-05/) */
+/* Public FT-891 DSP 02-05 RAM & DVS guard addresses (data/map/DSP-02-05/) */
 #define FT891_DSP_ADDR_TX_ACTIVE         0x11825c86u
 #define FT891_DSP_ADDR_AUDIO_FRAME_READY 0x11825c9cu
 #define FT891_DSP_ADDR_MAIN              0x11815000u
 #define FT891_DSP_ADDR_ENTRY             0x11816f00u
+#define FT891_DSP_ADDR_DVS_STATE_LO      0x11833300u
+#define FT891_DSP_ADDR_DVS_STATE_HI      0x11833328u
+#define FT891_DSP_ADDR_DVS_INIT_LO       0x1180af44u
+#define FT891_DSP_ADDR_DVS_INIT_HI       0x1180afc0u
+#define FT891_DSP_ADDR_DVS_FLASH_ERASE   0x1180ac34u
+#define FT891_DSP_ADDR_DVS_RECORD_APPEND 0x1180ab28u
+#define FT891_DSP_ADDR_DVS_RECORD_FLUSH  0x1180aa78u
 
 #define FT891_DSP_UART_FIFO_CAP  16u
 #define FT891_DSP_UART_MAX_CMDS  16u
 #define FT891_DSP_UART_CMD_BYTES 16u
+#define FT891_DSP_TIMED_CMD_MAX  64u
 #define FT891_DSP_DVS_STORE_CAP  256u
+#define FT891_DSP_MAX_GUARD_PCS  C674X_MAX_GUARD_PCS
+
+enum ft891_dsp_guard_trip {
+    FT891_DSP_GUARD_NONE = 0,
+    FT891_DSP_GUARD_EMIFA_SBL = 1,
+    FT891_DSP_GUARD_EMIFA_NOR = 2,
+    FT891_DSP_GUARD_DVS_WRITER_PC = 3,
+    FT891_DSP_GUARD_DVS_STATE_WRITE = 4
+};
+
+/* Freestanding audio injection / capture callbacks (96 kHz stereo 24-bit PCM in 32-bit slots:
+ * slot0 = RX 3rd-IF in / RX AF out, slot1 = TX mic in / TX IF out). */
+typedef void (*ft891_dsp_audio_rx_cb)(void *ctx, int32_t *slot0, int32_t *slot1);
+typedef void (*ft891_dsp_audio_tx_cb)(void *ctx, int32_t slot0, int32_t slot1);
+
+struct ft891_dsp_timed_cmd {
+    uint64_t trigger_cycle;
+    uint8_t bytes[FT891_DSP_UART_CMD_BYTES];
+    uint8_t len;
+    uint8_t injected;
+};
+
+struct ft891_dsp_profile {
+    /* Per-INT5 ISR cycles (entry -> B.S2 IRP landing) vs. 122,880 cycle budget */
+    uint64_t int5_count;
+    uint64_t int5_cycles_min;
+    uint64_t int5_cycles_max;
+    uint64_t int5_cycles_sum;
+    uint64_t int5_overruns;
+
+    /* Per-4 ms AF-frame (12 INT5 DMA ticks) active cycles vs. 1,474,560 cycle budget */
+    uint64_t frame4ms_count;
+    uint64_t frame4ms_active_min;
+    uint64_t frame4ms_active_max;
+    uint64_t frame4ms_active_sum;
+    uint64_t frame4ms_overruns;
+
+    /* Hardware load-pin tracking: GP1[0] (gpio_out01 bit 16) and GP1[1] (bit 17) */
+    uint64_t gp1_0_high_cycles;
+    uint64_t gp1_1_high_cycles;
+    uint64_t gp1_0_pulse_count;
+    uint64_t gp1_0_cycles_min;
+    uint64_t gp1_0_cycles_max;
+    uint64_t gp1_0_cycles_sum;
+    uint64_t gp1_1_pulse_count;
+    uint64_t gp1_1_cycles_min;
+    uint64_t gp1_1_cycles_max;
+    uint64_t gp1_1_cycles_sum;
+
+    /* Internal live state */
+    uint8_t in_int5;
+    uint8_t irq_depth;
+    uint8_t int5_depth;
+    uint8_t gp1_0_active;
+    uint8_t gp1_1_active;
+    uint8_t finalized;
+    uint64_t int5_start_cycle;
+    uint64_t dma_tick_count;
+    uint64_t frame4ms_window_cycle_start;
+    uint64_t frame4ms_window_active_start;
+    uint64_t frame4ms_window_audio_overruns_start;
+    uint64_t gp1_last_cycle;
+    uint64_t gp1_0_rise_cycle;
+    uint64_t gp1_1_rise_cycle;
+};
 
 struct ft891_dsp_fifo {
     uint8_t buf[FT891_DSP_UART_FIFO_CAP];
@@ -140,6 +220,15 @@ struct ft891_dsp_board {
     uint64_t next_uart_cmd_inject_cycle;
     uint64_t uart_max_reply_latency_cycles;
 
+    /* Timed UART0 command injection (--cmd <ms>:<hex>) */
+    struct ft891_dsp_timed_cmd timed_cmds[FT891_DSP_TIMED_CMD_MAX];
+    uint8_t timed_cmd_count;
+    uint8_t timed_cmd_next;
+    uint64_t timed_cmds_injected;
+    uint64_t next_timed_cmd_cycle;
+    uint64_t timed_cmd_settle_until_cycle;
+    uint64_t timed_cmd_settle_until_int5;
+
     /* McASP0 (0x01d00000) + 3 kHz ping-pong audio */
     uint32_t mcasp_regs[0x500];
     uint32_t mcasp_gblctl;
@@ -154,6 +243,9 @@ struct ft891_dsp_board {
     uint64_t tx_audio_blocks;
     uint64_t tx_audio_checksum;
     uint64_t rx_sample_counter;
+    void *audio_cb_ctx;
+    ft891_dsp_audio_rx_cb audio_rx_cb;
+    ft891_dsp_audio_tx_cb audio_tx_cb;
 
     /* GPIO (0x01e26000) */
     uint32_t gpio_regs[64];
@@ -195,6 +287,19 @@ struct ft891_dsp_board {
     uint64_t emifa_writes;
     uint64_t emifa_sbl_faults;
 
+    /* Fail-loudly DVS flash safety guards (enabled by default; opt-out via --allow-dvs-flash) */
+    uint8_t dvs_flash_guard;
+    uint8_t dvs_guard_trip;
+    uint32_t dvs_guard_pc;
+    uint32_t dvs_guard_addr;
+    uint32_t dvs_writer_pcs[FT891_DSP_MAX_GUARD_PCS];
+    uint8_t dvs_writer_pc_count;
+    uint64_t dvs_state_init_writes;
+    uint64_t dvs_state_unexpected_writes;
+
+    /* Strict 368.64 MHz C6746 CPU-budget & load-pin profiler */
+    struct ft891_dsp_profile profile;
+
     /* Run bounds & observation */
     uint64_t max_cycles;
     int64_t target_min_int5;
@@ -223,6 +328,38 @@ int ft891_dsp_board_add_uart_cmd(struct ft891_dsp_board *b,
 /* Add the standard 3-command FT-891 DSP probe script (0xf0, 0x31 0x01 0x00, 0xa1). */
 void ft891_dsp_board_add_default_uart_script(struct ft891_dsp_board *b);
 
+/* Schedule a raw UART0 DSP command packet at an exact simulated CPU cycle.
+ * Returns 1 on success, 0 if queue is full or len is invalid (0 or >16). */
+int ft891_dsp_board_add_timed_uart_cmd(struct ft891_dsp_board *b,
+                                       uint64_t trigger_cycle,
+                                       const uint8_t *bytes,
+                                       uint8_t len);
+
+/* Attach freestanding McASP0 RX/TX audio callbacks (NULL restores default sine / no capture). */
+void ft891_dsp_board_set_audio_callbacks(struct ft891_dsp_board *b,
+                                         void *ctx,
+                                         ft891_dsp_audio_rx_cb rx_cb,
+                                         ft891_dsp_audio_tx_cb tx_cb);
+
+/* Control GP0[9] (bit 9 of gpio_in01, active-low CW/TX key mute input).
+ * Set unmuted=1 to pull GP0[9] high so stock DSP-02-05 unmutes RX IF audio. */
+void ft891_dsp_board_set_rx_unmuted(struct ft891_dsp_board *b, int unmuted);
+
+/* Enable or disable fail-loudly DVS flash guards (EMIFA NOR, DVS writer PCs, dsp_dvs_state).
+ * Note: SBL region [0x60000000, 0x60180000) always remains protected. */
+void ft891_dsp_board_set_dvs_flash_guard(struct ft891_dsp_board *b, int enabled);
+
+/* Override the guarded DVS NOR flash writer entrypoint PCs (defaults to DSP-02-05 writers). */
+void ft891_dsp_board_set_dvs_writer_pcs(struct ft891_dsp_board *b,
+                                        const uint32_t *pcs,
+                                        unsigned count);
+
+/* Human-readable name for enum ft891_dsp_guard_trip. */
+const char *ft891_dsp_guard_trip_name(uint8_t trip);
+
+/* Flush final GP1[0..1] cycle accounting and check in-flight overruns. */
+void ft891_dsp_board_finalize_profile(struct ft891_dsp_board *b);
+
 /* Enable scripted GPIO bit-28 TX/RX toggle on [start_int5, end_int5). */
 void ft891_dsp_board_set_tx_toggle(struct ft891_dsp_board *b, int64_t start_int5, int64_t end_int5);
 
@@ -236,6 +373,10 @@ void ft891_dsp_board_service_peripherals(struct ft891_dsp_board *b);
 /* Run until max_cycles, target_min_int5 + script completion, breakpoint, or fault.
  * Returns final b->cpu.status (C674X_OK on clean completion). */
 int ft891_dsp_board_run(struct ft891_dsp_board *b);
+
+/* Returns 1 if all configured run targets (INT5 count, scripted & timed UART0
+ * commands including post-injection settle, and TX toggle) have been met. */
+int ft891_dsp_board_target_reached(const struct ft891_dsp_board *b);
 
 #ifdef __cplusplus
 }

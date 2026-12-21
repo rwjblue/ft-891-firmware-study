@@ -141,6 +141,26 @@ static void fault_insn(struct c674x_cpu *cpu, enum c674x_status status,
     }
 }
 
+void c674x_set_guard_pcs(struct c674x_cpu *cpu, const uint32_t *pcs, unsigned count)
+{
+    unsigned i;
+    if (count > C674X_MAX_GUARD_PCS) count = C674X_MAX_GUARD_PCS;
+    cpu->guard_pc_count = (uint8_t)count;
+    if (count == 0u || pcs == NULL) {
+        cpu->guard_pc_count = 0u;
+        cpu->guard_pc_min = 0xffffffffu;
+        cpu->guard_pc_max = 0u;
+        return;
+    }
+    cpu->guard_pc_min = pcs[0];
+    cpu->guard_pc_max = pcs[0];
+    for (i = 0u; i < count; ++i) {
+        cpu->guard_pcs[i] = pcs[i];
+        if (pcs[i] < cpu->guard_pc_min) cpu->guard_pc_min = pcs[i];
+        if (pcs[i] > cpu->guard_pc_max) cpu->guard_pc_max = pcs[i];
+    }
+}
+
 void c674x_init(struct c674x_cpu *cpu, struct c674x_bus bus)
 {
     uint8_t *p = (uint8_t *)cpu;
@@ -179,6 +199,9 @@ void c674x_reset(struct c674x_cpu *cpu)
     cpu->gie_enabled_cycle = UINT64_MAX;
     cpu->watch_pc_cycle = -1;
     cpu->watch_pc_hit = 0u;
+    cpu->guard_pc_min = 0xffffffffu;
+    cpu->guard_pc_max = 0u;
+    cpu->guard_pc_count = 0u;
     cpu->run_limit = 0u;
     for (i = 0u; i < C674X_WB_RING_SIZE; ++i) {
         cpu->wb[i].count = 0u;
@@ -504,16 +527,25 @@ static inline void cache_check_l2_write(struct c674x_cpu *cpu, uint32_t off, uin
     }
 }
 
+static inline int l2_write_watched(const struct c674x_bus *bus, uint32_t addr, uint32_t size)
+{
+    int has1 = (bus->watch_write_hi > bus->watch_write_lo);
+    int has2 = (bus->watch_write2_hi > bus->watch_write2_lo);
+    if (!has1 && !has2) return 1;
+    if (has1 && addr < bus->watch_write_hi && addr + size > bus->watch_write_lo) return 1;
+    if (has2 && addr < bus->watch_write2_hi && addr + size > bus->watch_write2_lo) return 1;
+    return 0;
+}
+
 static void mem_write(struct c674x_cpu *cpu, uint32_t addr, unsigned size, uint64_t val)
 {
     if (C674X_LIKELY(in_l2(cpu, addr, (uint32_t)size))) {
         uint32_t off = addr - cpu->bus.l2_base;
         uint8_t *p = cpu->bus.l2_ram + off;
         if (cpu->bus.on_l2_write != NULL) {
-            if (C674X_UNLIKELY(cpu->bus.watch_write_hi <= cpu->bus.watch_write_lo ||
-                               (addr < cpu->bus.watch_write_hi &&
-                                addr + (uint32_t)size > cpu->bus.watch_write_lo))) {
+            if (C674X_UNLIKELY(l2_write_watched(&cpu->bus, addr, (uint32_t)size))) {
                 cpu->bus.on_l2_write(cpu->bus.ctx, addr, size, val);
+                if (C674X_UNLIKELY(cpu->status != C674X_OK)) return;
             }
         }
         cache_check_l2_write(cpu, off, (uint32_t)size);
@@ -3527,6 +3559,9 @@ static void exec_insn32(struct c674x_cpu *cpu, const struct c674x_insn *ci,
             schedule_write(cpu, 1u, (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_TSR),
                            restored_tsr, 0xffffffffu);
             schedule_branch(cpu, cpu->ctrl[C674X_CTRL_IRP]);
+            if (cpu->bus.on_irq_return != NULL) {
+                cpu->bus.on_irq_return(cpu->bus.ctx);
+            }
             return;
         }
         if ((w & 0x0fffffffu) == 0x001c00e2u || (w & 0x0fffffffu) == 0x001c00e3u) {
@@ -4130,10 +4165,9 @@ static inline void l2_write32_fast(struct c674x_cpu *cpu, uint32_t addr, uint32_
     if (C674X_LIKELY(off <= cpu->bus.l2_size - 4u && cpu->bus.l2_ram != NULL)) {
         uint8_t *p = cpu->bus.l2_ram + off;
         if (C674X_UNLIKELY(cpu->bus.on_l2_write != NULL
-                           && (cpu->bus.watch_write_hi <= cpu->bus.watch_write_lo
-                               || (addr < cpu->bus.watch_write_hi
-                                   && addr + 4u > cpu->bus.watch_write_lo)))) {
+                           && l2_write_watched(&cpu->bus, addr, 4u))) {
             cpu->bus.on_l2_write(cpu->bus.ctx, addr, 4u, val);
+            if (C674X_UNLIKELY(cpu->status != C674X_OK)) return;
         }
         cache_check_l2_write(cpu, off, 4u);
         p[0] = (uint8_t)val;
@@ -4152,10 +4186,9 @@ static inline void l2_write64_fast(struct c674x_cpu *cpu, uint32_t addr, uint64_
         uint8_t *p = cpu->bus.l2_ram + off;
         unsigned i;
         if (C674X_UNLIKELY(cpu->bus.on_l2_write != NULL
-                           && (cpu->bus.watch_write_hi <= cpu->bus.watch_write_lo
-                               || (addr < cpu->bus.watch_write_hi
-                                   && addr + 8u > cpu->bus.watch_write_lo)))) {
+                           && l2_write_watched(&cpu->bus, addr, 8u))) {
             cpu->bus.on_l2_write(cpu->bus.ctx, addr, 8u, val);
+            if (C674X_UNLIKELY(cpu->status != C674X_OK)) return;
         }
         cache_check_l2_write(cpu, off, 8u);
         for (i = 0u; i < 8u; ++i) p[i] = (uint8_t)(val >> (i * 8u));
@@ -4170,10 +4203,9 @@ static inline void l2_write16_fast(struct c674x_cpu *cpu, uint32_t addr, uint32_
     if (C674X_LIKELY(off <= cpu->bus.l2_size - 2u && cpu->bus.l2_ram != NULL)) {
         uint8_t *p = cpu->bus.l2_ram + off;
         if (C674X_UNLIKELY(cpu->bus.on_l2_write != NULL
-                           && (cpu->bus.watch_write_hi <= cpu->bus.watch_write_lo
-                               || (addr < cpu->bus.watch_write_hi
-                                   && addr + 2u > cpu->bus.watch_write_lo)))) {
+                           && l2_write_watched(&cpu->bus, addr, 2u))) {
             cpu->bus.on_l2_write(cpu->bus.ctx, addr, 2u, val & 0xffffu);
+            if (C674X_UNLIKELY(cpu->status != C674X_OK)) return;
         }
         cache_check_l2_write(cpu, off, 2u);
         p[0] = (uint8_t)val;
@@ -4188,10 +4220,9 @@ static inline void l2_write8_fast(struct c674x_cpu *cpu, uint32_t addr, uint32_t
     uint32_t off = addr - cpu->bus.l2_base;
     if (C674X_LIKELY(off < cpu->bus.l2_size && cpu->bus.l2_ram != NULL)) {
         if (C674X_UNLIKELY(cpu->bus.on_l2_write != NULL
-                           && (cpu->bus.watch_write_hi <= cpu->bus.watch_write_lo
-                               || (addr < cpu->bus.watch_write_hi
-                                   && addr + 1u > cpu->bus.watch_write_lo)))) {
+                           && l2_write_watched(&cpu->bus, addr, 1u))) {
             cpu->bus.on_l2_write(cpu->bus.ctx, addr, 1u, val & 0xffu);
+            if (C674X_UNLIKELY(cpu->status != C674X_OK)) return;
         }
         cache_check_l2_write(cpu, off, 1u);
         cpu->bus.l2_ram[off] = (uint8_t)val;
@@ -6005,11 +6036,34 @@ static C674X_NOINLINE int handle_cached_ctrl(struct c674x_cpu *cpu,
     return C674X_OK;
 }
 
+static inline int check_guard_pc(struct c674x_cpu *cpu)
+{
+    uint32_t pc = cpu->pc;
+    unsigned i;
+    if (C674X_LIKELY(cpu->guard_pc_count == 0u || pc < cpu->guard_pc_min || pc > cpu->guard_pc_max)) {
+        return 0;
+    }
+    for (i = 0u; i < cpu->guard_pc_count; ++i) {
+        if (cpu->guard_pcs[i] == pc) {
+            if (cpu->bus.on_guard_pc != NULL) {
+                cpu->bus.on_guard_pc(cpu->bus.ctx, pc);
+            } else {
+                c674x_set_fault(cpu, C674X_FAULT_FLASH_WRITE, pc);
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static inline int execute_packet_at_pc(struct c674x_cpu *cpu)
 {
     if (C674X_UNLIKELY(!cpu->watch_pc_hit && cpu->watch_pc != 0u && cpu->pc == cpu->watch_pc)) {
         cpu->watch_pc_hit = 1u;
         cpu->watch_pc_cycle = (int64_t)cpu->cycle;
+    }
+    if (C674X_UNLIKELY(check_guard_pc(cpu))) {
+        return cpu->status;
     }
 
     if (C674X_LIKELY(cpu->cache != NULL)) {
@@ -6304,10 +6358,13 @@ int c674x_run_cycles(struct c674x_cpu *cpu, uint64_t cycle_limit)
             }
         }
 
-        /* 7. Watchpoint & inline cached packet fetch */
+        /* 7. Watchpoint, guarded-PC check & inline cached packet fetch */
         if (C674X_UNLIKELY(!cpu->watch_pc_hit && cpu->watch_pc != 0u && cpu->pc == cpu->watch_pc)) {
             cpu->watch_pc_hit = 1u;
             cpu->watch_pc_cycle = (int64_t)cpu->cycle;
+        }
+        if (C674X_UNLIKELY(check_guard_pc(cpu))) {
+            return cpu->status;
         }
 
         if (C674X_LIKELY(cache != NULL)) {
