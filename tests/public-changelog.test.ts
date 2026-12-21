@@ -100,7 +100,7 @@ export const PATCH_BY_ID = {};
   assert.ok(distEntry);
   assert.equal(distEntry.surface, "firmware");
   assert.ok(distEntry.items[0]!.badges.some(b => b.kind === "transmits"));
-  assert.ok(distEntry.items[0]!.badges.some(b => b.kind === "simulator"));
+  assert.ok(distEntry.items[0]!.badges.some(b => b.kind === "simulator" && b.label === "Simulator tested" && b.href === "./faq.html#what-do-the-test-status-badges-mean"));
 
   const allFeed = renderAtomFeed(dataset, "all");
   const fwFeed = renderAtomFeed(dataset, "firmware");
@@ -295,15 +295,22 @@ mods = ["mod-issue", "mod-untested"]
 
   const current = dataset.entries.find(e => e.id === "2026-12-20-current")!;
   const untestedItem = current.items.find(i => i.text.includes("stay Untested"))!;
-  assert.deepEqual(untestedItem.badges, [
-    { kind: "simulator", label: "Untested" },
-    { kind: "optional", label: "Optional" },
-  ]);
+  assert.deepEqual(
+    untestedItem.badges.map(({ kind, label, href }) => ({ kind, label, href })),
+    [
+      { kind: "simulator", label: "Untested", href: "./faq.html#what-do-the-test-status-badges-mean" },
+      { kind: "optional", label: "Optional", href: "./faq.html#what-do-the-test-status-badges-mean" },
+    ],
+  );
+  assert.ok(untestedItem.badges.every(b => typeof b.title === "string" && b.title.length > 0));
 
   const issueItem = current.items.find(i => i.text.includes("Known issue"))!;
-  assert.deepEqual(issueItem.badges, [
-    { kind: "issue", label: "Known issue" },
-  ]);
+  assert.deepEqual(
+    issueItem.badges.map(({ kind, label, href }) => ({ kind, label, href })),
+    [
+      { kind: "issue", label: "Known issue", href: "./faq.html#what-do-the-test-status-badges-mean" },
+    ],
+  );
 
   const labelsItem = current.items.find(i => i.text.includes("avoid duplicates"))!;
   assert.deepEqual(labelsItem.mods.map(m => m.label), [

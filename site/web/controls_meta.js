@@ -515,7 +515,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "",
         stock: "Detected at power-on (Menu 16-15 EXT + AC001;). Matches antenna SWR (< 5:1) down to ~1.1:1 on TUNE, remembers tuned frequencies, and paints WAIT across the digits when spinning VFO.",
         patched: hasWaitDefer
-          ? "The simulator-only fix defers WAIT during dial motion."
+          ? "The simulator-tested fix defers WAIT during dial motion."
           : "Same as Stock FC-50 external tuner.",
         gesture: "Check Virtual FC-50 + Power Cycle (or click Demo 8) to watch Stock WAIT vs. Patched live; drag TX SWR slider and tune to test relay matching or HI-SWR abort.",
         modEnhanced: hasWaitDefer,

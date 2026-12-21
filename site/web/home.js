@@ -5,6 +5,7 @@
  */
 
 import { PATCH_BY_ID } from "./catalog.js";
+import { evidenceDefinition } from "./patch_evidence.js";
 import { mountWalkthroughPlayer } from "./walkthrough.js";
 
 for (const badge of document.querySelectorAll("[data-evidence]")) {
@@ -13,10 +14,12 @@ for (const badge of document.querySelectorAll("[data-evidence]")) {
   if (!needsBadge) {
     badge.hidden = true;
     badge.textContent = "";
+    badge.removeAttribute("title");
     continue;
   }
   badge.hidden = false;
   badge.textContent = mod.statusLabel;
+  badge.title = evidenceDefinition(mod.status).summary;
   badge.classList.add(mod.status === "cpu" || mod.status === "partial" ? "badge-cpu" : "badge-untested");
 }
 

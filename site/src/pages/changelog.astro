@@ -19,6 +19,8 @@ interface ChangelogLink {
 interface ChangelogBadge {
   kind: "simulator" | "transmits" | "optional" | "issue";
   label: string;
+  title?: string;
+  href?: string;
 }
 
 interface ChangelogItem {
@@ -256,7 +258,22 @@ function dedupeFooterLinks(entry: ChangelogEntry): ChangelogLink[] {
                         )
                       ))}
                       {item.badges.map(badge => (
-                        <span class={`changelog-safety-badge changelog-safety-${badge.kind}`}>{badge.label}</span>
+                        badge.href ? (
+                          <a
+                            href={badge.href}
+                            class={`changelog-safety-badge changelog-safety-${badge.kind}`}
+                            title={badge.title}
+                          >
+                            {badge.label}
+                          </a>
+                        ) : (
+                          <span
+                            class={`changelog-safety-badge changelog-safety-${badge.kind}`}
+                            title={badge.title}
+                          >
+                            {badge.label}
+                          </span>
+                        )
                       ))}
                       {item.links.map(link => (
                         <a

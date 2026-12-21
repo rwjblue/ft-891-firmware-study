@@ -7995,6 +7995,21 @@ a.changelog-mod-chip:hover {
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.02em;
+  text-decoration: none;
+}
+
+a.changelog-safety-badge:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+a.status-badge {
+  text-decoration: none;
+}
+
+a.status-badge:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .changelog-safety-transmits,

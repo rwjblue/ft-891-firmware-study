@@ -7,6 +7,7 @@ import {
   PATCH_CATALOG,
   RETIRED_BUILD_MODS,
 } from "../site/web/catalog.js";
+import { EVIDENCE_DEFINITIONS, EVIDENCE_FAQ_HREF } from "../site/web/patch_evidence.js";
 import { publishedNotes, publishedRevision } from "./build-changelog-index.ts";
 import {
   distributionNotesPath,
@@ -90,6 +91,13 @@ export interface EnrichedModRef {
   hardwareWarning?: string;
 }
 
+export interface PublicChangelogBadge {
+  kind: "simulator" | "transmits" | "optional" | "issue";
+  label: string;
+  title?: string;
+  href?: string;
+}
+
 export interface PublicChangelogItem {
   section: string;
   text: string;
@@ -97,7 +105,7 @@ export interface PublicChangelogItem {
   modIds: string[];
   technical?: string;
   links: { label: string; href: string; external: boolean }[];
-  badges: { kind: "simulator" | "transmits" | "optional" | "issue"; label: string }[];
+  badges: PublicChangelogBadge[];
 }
 
 export interface PublicChangelogEntry {
@@ -490,10 +498,28 @@ function isTxCapable(mod: CatalogModInfo): boolean {
   return TX_CAPABLE_MOD_IDS.has(mod.id);
 }
 
-const STATUS_SEVERITY: Readonly<Record<string, { rank: number; kind: "issue" | "simulator"; label: string }>> = {
-  issue: { rank: 3, kind: "issue", label: "Known issue" },
-  untested: { rank: 2, kind: "simulator", label: "Untested" },
-  cpu: { rank: 1, kind: "simulator", label: "Simulator-only" },
+const STATUS_SEVERITY: Readonly<Record<string, { rank: number; kind: "issue" | "simulator"; label: string; title: string; href: string }>> = {
+  issue: {
+    rank: 3,
+    kind: "issue",
+    label: EVIDENCE_DEFINITIONS.issue.label,
+    title: EVIDENCE_DEFINITIONS.issue.summary,
+    href: EVIDENCE_FAQ_HREF,
+  },
+  untested: {
+    rank: 2,
+    kind: "simulator",
+    label: EVIDENCE_DEFINITIONS.untested.label,
+    title: EVIDENCE_DEFINITIONS.untested.summary,
+    href: EVIDENCE_FAQ_HREF,
+  },
+  cpu: {
+    rank: 1,
+    kind: "simulator",
+    label: EVIDENCE_DEFINITIONS.cpu.label,
+    title: EVIDENCE_DEFINITIONS.cpu.summary,
+    href: EVIDENCE_FAQ_HREF,
+  },
 };
 
 function enrichItem(
@@ -510,7 +536,7 @@ function enrichItem(
   const retiredById = new Map((catalog.RETIRED_BUILD_MODS ?? []).map(r => [r.id, r]));
 
   const enrichedMods: EnrichedModRef[] = [];
-  const badgeMap = new Map<"simulator" | "transmits" | "optional" | "issue", string>();
+  const badgeMap = new Map<"simulator" | "transmits" | "optional" | "issue", PublicChangelogBadge>();
   let worstStatusRank = 0;
 
   for (const rawId of item.mods) {
@@ -540,14 +566,29 @@ function enrichItem(
             worstStatusRank = sev.rank;
             badgeMap.delete("simulator");
             badgeMap.delete("issue");
-            badgeMap.set(sev.kind, sev.label);
+            badgeMap.set(sev.kind, {
+              kind: sev.kind,
+              label: sev.label,
+              title: sev.title,
+              href: sev.href,
+            });
           }
         }
         if (transmits) {
-          badgeMap.set("transmits", "Transmits RF");
+          badgeMap.set("transmits", {
+            kind: "transmits",
+            label: "Transmits RF",
+            title: "This feature can key the transmitter; follow its dummy-load and RF-isolation guidance before on-air use.",
+            href: EVIDENCE_FAQ_HREF,
+          });
         }
         if (optional) {
-          badgeMap.set("optional", "Optional");
+          badgeMap.set("optional", {
+            kind: "optional",
+            label: "Optional",
+            title: "Not selected in the Recommended build by default, but selectable and flashable in Customize or Install.",
+            href: EVIDENCE_FAQ_HREF,
+          });
         }
       }
       continue;
@@ -574,10 +615,10 @@ function enrichItem(
     enrichedMods.push({ id: rawId, label: PROVIDER_DISPLAY_LABELS[rawId] ?? rawId });
   }
 
-  const badges: { kind: "simulator" | "transmits" | "optional" | "issue"; label: string }[] = [];
+  const badges: PublicChangelogBadge[] = [];
   for (const kind of ["transmits", "issue", "simulator", "optional"] as const) {
-    const label = badgeMap.get(kind);
-    if (label) badges.push({ kind, label });
+    const badge = badgeMap.get(kind);
+    if (badge) badges.push(badge);
   }
 
   return {

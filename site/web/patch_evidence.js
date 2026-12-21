@@ -181,6 +181,35 @@ const LABELS = {
   untested: "Untested",
 };
 
+export const EVIDENCE_FAQ_HREF = "./faq.html#what-do-the-test-status-badges-mean";
+
+export const EVIDENCE_DEFINITIONS = Object.freeze({
+  bench: Object.freeze({
+    status: "bench",
+    label: LABELS.bench,
+    summary: "Verified on a physical FT-891 for this minor version. Ready to flash.",
+  }),
+  cpu: Object.freeze({
+    status: "cpu",
+    label: LABELS.cpu,
+    summary: "Verified in the dual-MCU firmware simulator, not yet re-checked on a physical FT-891 for this version. Can be flashed to your radio — back up FRAM first and test carefully.",
+  }),
+  untested: Object.freeze({
+    status: "untested",
+    label: LABELS.untested,
+    summary: "Bundled, but not yet verified on a physical radio or in automated simulator tests for this version. Can be flashed, but treat as experimental.",
+  }),
+  issue: Object.freeze({
+    status: "issue",
+    label: LABELS.issue,
+    summary: "A hardware or functional problem has been reported for this version. Read the attached warning before flashing.",
+  }),
+});
+
+export function evidenceDefinition(status) {
+  return EVIDENCE_DEFINITIONS[status] || EVIDENCE_DEFINITIONS.untested;
+}
+
 const MAJOR_MINOR_RE = /^(\d+\.\d+)(?:\.\d+)?$/;
 
 export function majorMinor(version) {

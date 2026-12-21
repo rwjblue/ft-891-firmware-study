@@ -21,6 +21,7 @@ import {
   PatchIntegrityError,
 } from "./catalog.js";
 import { selectionLinks, setRecipeHref } from "./selection_links.js";
+import { evidenceDefinition } from "./patch_evidence.js";
 import {
   KEY_IDS,
   ONE_SHOT_F_TARGETS,
@@ -943,6 +944,7 @@ function renderPresetAndChecklist(noteMsg = "") {
     const tag = document.createElement("span");
     tag.className = "patch-check-tag " + (p.status === "bench" ? "tag-franco" : "tag-rwj");
     tag.textContent = p.statusLabel;
+    tag.title = evidenceDefinition(p.status).summary;
 
     lbl.append(left, tag);
     list.appendChild(lbl);

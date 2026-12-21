@@ -233,14 +233,18 @@ for (const slug of Object.keys(guides)) {
   });
 }
 
-test("faq guide covers settings, MARS, FRAM and is linked from Install and Overview", () => {
+test("faq guide covers settings, MARS, FRAM, and test status badges and is linked from Install, Overview, and Changelog", () => {
   const faq = read("site/.check/faq.html");
   assert.ok(faq.includes('id="will-flashing-wipe-my-menu-settings-or-memory-channels"'));
   assert.ok(faq.includes('id="does-it-work-on-a-mars-modded-ft-891"'));
   assert.ok(faq.includes('id="what-is-fram-and-can-the-sites-backup-tool-restore-it"'));
+  assert.ok(faq.includes('id="what-do-the-test-status-badges-mean"'));
+  assert.ok(faq.includes("Radio tested") && faq.includes("Simulator tested") && faq.includes("Untested") && faq.includes("Known issue"));
   assert.ok(faq.includes('href="./recovery.html#before-changing-firmware"'));
   assert.ok(read("site/.check/flash.html").includes('href="./faq.html"'));
-  assert.ok(read("site/.check/index.html").includes('href="./faq.html"'));
+  assert.ok(read("site/.check/index.html").includes('href="./faq.html#what-do-the-test-status-badges-mean"'));
+  assert.ok(read("site/.check/changelog.html").includes('href="./faq.html#what-do-the-test-status-badges-mean"'));
+  assert.ok(!read("site/.check/changelog.html").includes("Simulator-only"));
 });
 
 test("recovery links reach the stop instructions and evidence", () => {

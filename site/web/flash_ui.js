@@ -30,6 +30,7 @@ import {
   togglePatchSelection,
 } from "./catalog.js";
 import { createNavRecipeUpdater, selectionLinks, setRecipeHref } from "./selection_links.js";
+import { EVIDENCE_FAQ_HREF, evidenceDefinition } from "./patch_evidence.js";
 import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "./firmware_distribution.js";
 import { appendSupersession } from "./supersession.js";
 import { renderFrontPanelSvg } from "./mod_previews.js";
@@ -2132,6 +2133,20 @@ function initFlashUi() {
     const visibleChoices = catalogChoices(state.selectedIds).filter(item => !isPlumbingPatch(item));
     const groups = groupFlashModsByEvidence(visibleChoices);
 
+    if (groups.length > 0) {
+      const legend = document.createElement("p");
+      legend.className = "small muted";
+      legend.style.margin = "0 0 8px";
+      legend.append("Grouped by hardware verification — all listed mods can be flashed. ");
+      const helpLink = document.createElement("a");
+      helpLink.href = EVIDENCE_FAQ_HREF;
+      helpLink.target = "_blank";
+      helpLink.rel = "noopener";
+      helpLink.textContent = "What do test status badges mean? ↗";
+      legend.appendChild(helpLink);
+      container.appendChild(legend);
+    }
+
     for (const grp of groups) {
       if (grp.items.length === 0) continue;
       const section = document.createElement("div");
@@ -2142,6 +2157,7 @@ function initFlashUi() {
       const title = document.createElement("span");
       title.className = "flash-mod-group-title";
       title.textContent = grp.title;
+      title.title = evidenceDefinition(grp.id).summary;
       const grpSelected = grp.items.filter((m) => state.selectedIds.has(m.id)).length;
       const count = document.createElement("span");
       count.className = "small muted";
@@ -2932,7 +2948,7 @@ function initFlashUi() {
       note.href = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay-build.md";
       note.target = "_blank";
       note.rel = "noopener";
-      note.textContent = `MAIN includes buffered PANEL relay ${relay.version} (simulator only) ↗`;
+      note.textContent = `MAIN includes buffered PANEL relay ${relay.version} (simulator tested) ↗`;
       boardSummaryEl.appendChild(note);
     }
 
