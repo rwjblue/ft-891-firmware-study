@@ -28,6 +28,7 @@ import {
   togglePatchSelection,
 } from "./catalog.js";
 import { createNavRecipeUpdater, selectionLinks, setRecipeHref } from "./selection_links.js";
+import { EVIDENCE_FAQ_HREF, evidenceDefinition } from "./patch_evidence.js";
 import { appendSupersession } from "./supersession.js";
 import {
   MOD_GUIDES,
@@ -777,6 +778,7 @@ function initModsPage() {
       const status = document.createElement("span");
       status.className = "mod-evidence";
       status.textContent = badgeParts.join(" · ");
+      if (needsEvidenceBadge(p)) status.title = evidenceDefinition(p.status).summary;
       card.append(status, title, summary);
     } else {
       card.append(title, summary);
@@ -1471,8 +1473,10 @@ function initModsPage() {
         modBtn.dataset.cheatEntryKey = MOD_GUIDES[mod.id]?.use?.[0]?.keys || mod.shortName;
         modBtn.textContent = "Details";
         if (needsEvidenceBadge(mod)) {
-          const evidence = document.createElement("span");
+          const evidence = document.createElement("a");
           evidence.className = "small";
+          evidence.href = EVIDENCE_FAQ_HREF;
+          evidence.title = evidenceDefinition(mod.status).summary;
           evidence.textContent = mod.statusLabel;
           titleWrap.appendChild(evidence);
         }
@@ -1511,10 +1515,12 @@ function initModsPage() {
     const badges = $("modal-mod-badges");
     badges.replaceChildren();
     if (needsEvidenceBadge(p)) {
-      const stBadge = document.createElement("span");
+      const stBadge = document.createElement("a");
+      stBadge.href = EVIDENCE_FAQ_HREF;
       stBadge.className = `status-badge ${
         ["cpu", "partial"].includes(p.status) ? "badge-cpu" : "badge-untested"
       }`;
+      stBadge.title = evidenceDefinition(p.status).summary;
       stBadge.textContent = p.statusLabel;
       badges.appendChild(stBadge);
     }

@@ -67,3 +67,23 @@ The FT-891 has three separate processors — **MAIN**, **PANEL**, and **DSP** �
 ## Can I try everything before touching my radio?
 
 **Yes.** Open the [Live Simulator](https://ft891.n1rwj.com/simulator.html) and load your official December 2022 Yaesu firmware ZIP. It runs the real MAIN and PANEL firmware locally in your browser via WebAssembly — including a side-by-side **Compare vs. Stock** mode — so you can test every shortcut, menu, and display change with zero hardware risk.
+
+## What do the test status badges mean?
+
+**Yes — you can flash `Simulator tested` mods to your radio.** Test status badges describe how much physical hardware testing a mod’s current minor version has received, not whether the mod can be installed.
+
+| Badge | What it means | Can I flash it? |
+| --- | --- | --- |
+| **Radio tested** | Verified on a physical FT-891 for this minor version. | Yes — ready to flash. |
+| **Simulator tested** | Verified in our H8SX CPU and dual-MCU firmware simulator, but not yet re-checked on a physical FT-891 for this minor version. | Yes — can be flashed to your radio. Back up FRAM first and test carefully. |
+| **Untested** | Bundled, but not yet verified on a physical radio or in automated simulator tests for this version. | Yes, but treat as experimental. |
+| **Known issue** | A hardware or functional problem has been reported for this version. | Read the attached warning before flashing. |
+
+**Why does a mod sometimes drop back to `Simulator tested`?** Verification status is tracked by `major.minor` version (`1.0.0` → `1.0.1` keeps its status, while a feature update like `1.0` → `1.1` or `2.0` resets automatically until that new version is re-verified on a physical radio).
+
+A few other labels you may see alongside test status mean separate things:
+
+- **Optional:** Not checked in the Recommended build by default, but still selectable and flashable in **Customize** or **Install**.
+- **Transmits RF / Bench use only:** The feature can key the transmitter (such as 5 W Quick Tune or SWR Sweep); follow its dummy-load and RF-isolation guidance before on-air use.
+- **Not in browser simulator:** Some hardware features (such as the experimental ±24 kHz DSP Panadapter) can be flashed to a compatible radio but are not simulated in the browser.
+- **Lab mode (`?lab=1`):** An opt-in browser flag for unfinished or experimental site tools.

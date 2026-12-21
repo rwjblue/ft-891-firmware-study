@@ -287,7 +287,12 @@ function checkShell(page: string, doc: SiteElement, studyCommit: string) {
 const anchors: Record<string, string[]> = {
   "index.html": ["ecosystem", "faq"],
   "mods.html": ["controls-guide"],
-  "faq.html": ["will-flashing-wipe-my-menu-settings-or-memory-channels", "does-it-work-on-a-mars-modded-ft-891", "what-is-fram-and-can-the-sites-backup-tool-restore-it"],
+  "faq.html": [
+    "will-flashing-wipe-my-menu-settings-or-memory-channels",
+    "does-it-work-on-a-mars-modded-ft-891",
+    "what-is-fram-and-can-the-sites-backup-tool-restore-it",
+    "what-do-the-test-status-badges-mean",
+  ],
   "recovery.html": ["before-changing-firmware", "if-programming-fails", "why-main-and-panel-differ"],
   "how-the-radio-works.html": ["three-processors-two-paths"],
 };
