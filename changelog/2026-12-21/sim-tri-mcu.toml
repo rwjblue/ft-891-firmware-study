@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Added"
+summary = "Added always-on Tri-MCU RadioSim (MAIN + PANEL + real TMS320C6746 DSP whenever DSP firmware is loaded via --dsp / ft891_board_load_dsp_{bin,dat}), wiring MAIN SCI2 <-> DSP UART0, PI7 DRST reset, GP1[12] TX/RX, GP0[9] RX unmute/CW key, SPI1 S-meter, exact 368.64 MHz drift-free DSP clock synchronization, automatic Tier 3 native AOT (with --no-aot opt-out, AOT preservation across CPU reset, and 10-cycle DP writeback folding fix), WAV I/O & assert_dsp_rt CLI/API/TUI support, slim __wasm__ DSP footprint (1.52 MiB ft891_dsp_board), -Wl,--export-table WASM JIT bridge (sim/wasm/wasm_dsp_jit_bridge.c), and clean-room browser C674x-to-WebAssembly bytecode JIT (site/web/c674x_wasm_jit.js) with WebAssembly.validate() tail-call feature probe and C99 interpreter fallback."
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/228",
+]

@@ -339,7 +339,7 @@ class TuiController:
                 if not (dvs.empty_mask & (1 << i)) and dvs.duration_ms[i] > 0
             ]
             dvs_str = " ".join(slots) if slots else "EMPTY"
-        return [
+        lines = [
             f"DSP {d.version_major:02d}-{d.version_minor:02d} [{tx_str}] "
             f"RX:{d.rx_mode_name:<6} TX:{d.tx_mode_name:<6} "
             f"W(LSB/USB/CW):{d.width_code[0]}/{d.width_code[1]}/{d.width_code[2]} "
@@ -352,6 +352,17 @@ class TuiController:
             f"FWD:0x{self.meters.fwd_power:02x} REV:0x{self.meters.rev_power:02x} | "
             f"DVS:{dvs_str} | FRAM r:{st.fram_read_count} w:{st.fram_write_count} | HELD:{held}",
         ]
+        rt = self.sim.dsp_rt_status()
+        if rt.attached:
+            aot_tag = "AOT" if rt.aot_active else "INT"
+            lines.append(
+                f"C6746[{aot_tag}] cyc:{rt.total_cycles:,} act:{rt.active_cycles:,} "
+                f"megpd:{rt.megpd_sleep_cycles:,} INT5:{rt.int5_frames} "
+                f"UART:{rt.uart_rx_count}/{rt.uart_tx_count} "
+                f"ovf:{rt.audio_frame_overruns}/{rt.int5_overruns}/{rt.frame4ms_overruns} "
+                f"emifa:{rt.emifa_writes}"
+            )
+        return lines
 
 
 def _safe_addstr(win: curses.window, y: int, x: int, text: str, attr: int = 0) -> None:
@@ -498,6 +509,39 @@ def build_parser() -> argparse.ArgumentParser:
         help="Decoded PANEL 01-01 .bin image (393,216 bytes, user-supplied).",
     )
     p.add_argument(
+        "--dsp",
+        type=Path,
+        default=None,
+        help="Optional DSP 02-05 .dat boot-table or decoded 256 KiB L2 .bin image (Tri-MCU mode).",
+    )
+    p.add_argument(
+        "--no-aot",
+        action="store_true",
+        help="Disable automatic native Tier 3 AOT for the real C6746 DSP.",
+    )
+    p.add_argument(
+        "--dsp-wav-in",
+        type=Path,
+        default=None,
+        help="Optional RIFF WAV file injected into real DSP McASP0 RX.",
+    )
+    p.add_argument(
+        "--dsp-wav-out",
+        type=Path,
+        default=None,
+        help="Optional output RIFF WAV path capturing real DSP 96 kHz McASP0 TX AF audio.",
+    )
+    p.add_argument(
+        "--dsp-fail-on-overrun",
+        action="store_true",
+        help="Fault if the real C6746 DSP reports any audio/INT5/4ms overrun.",
+    )
+    p.add_argument(
+        "--allow-dvs-flash",
+        action="store_true",
+        help="Opt out of default fail-loudly DVS NOR flash guards.",
+    )
+    p.add_argument(
         "--patch",
         action="append",
         default=[],
@@ -530,9 +574,22 @@ def main(argv: list[str] | None = None) -> int:
         args.main, args.panel, args.patch, profile=args.profile
     )
     label = f"PATCHED ({len(applied)})" if applied else "STOCK"
+    dsp_img = args.dsp.read_bytes() if args.dsp is not None else None
+    if dsp_img is not None:
+        label += "+DSP"
     fram_data = args.fram.read_bytes() if (args.fram and args.fram.exists()) else None
 
-    with RadioSim(main_img, panel_img, fram_data=fram_data) as sim:
+    with RadioSim(
+        main_img,
+        panel_img,
+        dsp_image=dsp_img,
+        dsp_aot=not args.no_aot,
+        dsp_allow_dvs_flash=args.allow_dvs_flash,
+        dsp_fail_on_overrun=args.dsp_fail_on_overrun,
+        dsp_wav_in=args.dsp_wav_in,
+        dsp_wav_out=args.dsp_wav_out,
+        fram_data=fram_data,
+    ) as sim:
         if fram_data is not None:
             sim.power_cycle(seed_power_on=True)
         sim.boot_to_operating()

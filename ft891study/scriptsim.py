@@ -49,9 +49,10 @@ class ScriptResult:
     steps_run: int
     records: list[StepRecord] = field(default_factory=list)
     error: str | None = None
+    dsp_rt: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "name": self.name,
             "passed": self.passed,
             "sim_ms": self.sim_ms,
@@ -68,6 +69,9 @@ class ScriptResult:
                 for r in self.records
             ],
         }
+        if self.dsp_rt is not None:
+            out["dsp_rt"] = self.dsp_rt
+        return out
 
 
 def _require_int(step: Mapping[str, Any], key: str, where: str) -> int:
@@ -242,6 +246,7 @@ _READ_ONLY_ACTIONS = frozenset(
         "assert_panel_ram",
         "assert_fram",
         "assert_dsp",
+        "assert_dsp_rt",
         "assert_leds",
         "assert_wdt",
         "assert_fc50",
@@ -581,6 +586,58 @@ def run_script(
                         f"{where}: assert_dsp requires at least one DSP field predicate"
                     )
                 detail = ", ".join(checked_fields)
+            elif action == "assert_dsp_rt":
+                rt = sim.dsp_rt_status()
+                checked_rt: list[str] = []
+                for fld in (
+                    "attached",
+                    "reached_main",
+                    "aot_active",
+                    "dvs_flash_guard",
+                ):
+                    if fld in raw_step:
+                        got = getattr(rt, fld)
+                        exp = bool(raw_step[fld])
+                        if got != exp:
+                            raise ScriptAssertionError(
+                                f"{where}: dsp_rt.{fld} = {got!r}, expected {exp!r}"
+                            )
+                        checked_rt.append(f"{fld}={got!r}")
+                for fld in (
+                    "emifa_writes",
+                    "emifa_sbl_faults",
+                    "audio_frame_overruns",
+                    "int5_overruns",
+                    "frame4ms_overruns",
+                ):
+                    if fld in raw_step:
+                        got = getattr(rt, fld)
+                        exp = _require_int(raw_step, fld, where)
+                        if got != exp:
+                            raise ScriptAssertionError(
+                                f"{where}: dsp_rt.{fld} = {got}, expected {exp}"
+                            )
+                        checked_rt.append(f"{fld}={got}")
+                for key, fld in (
+                    ("min_total_cycles", "total_cycles"),
+                    ("min_int5_frames", "int5_frames"),
+                    ("min_megpd_sleep_cycles", "megpd_sleep_cycles"),
+                    ("min_uart_rx_count", "uart_rx_count"),
+                    ("min_uart_tx_count", "uart_tx_count"),
+                ):
+                    if key in raw_step:
+                        lo = _require_int(raw_step, key, where)
+                        got = getattr(rt, fld)
+                        if got < lo:
+                            raise ScriptAssertionError(
+                                f"{where}: dsp_rt.{fld} = {got}, expected >= {lo}"
+                            )
+                        checked_rt.append(f"{fld}={got}>={lo}")
+                if not checked_rt:
+                    raise ValueError(
+                        f"{where}: assert_dsp_rt requires at least one predicate"
+                    )
+                detail = ", ".join(checked_rt)
             elif action == "assert_leds":
                 st = sim.status()
                 checked_leds: list[str] = []
@@ -851,6 +908,13 @@ def run_script(
                 )
             )
     except Exception as exc:
+        rt_dict = None
+        try:
+            rt = sim.dsp_rt_status()
+            if getattr(rt, "attached", False):
+                rt_dict = rt.to_dict()
+        except Exception:
+            rt_dict = None
         return ScriptResult(
             name=name,
             passed=False,
@@ -858,14 +922,23 @@ def run_script(
             steps_run=len(records),
             records=records,
             error=str(exc),
+            dsp_rt=rt_dict,
         )
 
+    rt_dict = None
+    try:
+        rt = sim.dsp_rt_status()
+        if getattr(rt, "attached", False):
+            rt_dict = rt.to_dict()
+    except Exception:
+        rt_dict = None
     return ScriptResult(
         name=name,
         passed=True,
         sim_ms=sim.status().sim_ms,
         steps_run=len(records),
         records=records,
+        dsp_rt=rt_dict,
     )
 
 
@@ -884,6 +957,51 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         type=Path,
         help="Decoded PANEL 01-01 .bin image (user-supplied).",
+    )
+    p.add_argument(
+        "--dsp",
+        type=Path,
+        default=None,
+        help="Optional DSP 02-05 .dat boot-table or decoded 256 KiB L2 .bin image (enables always-on Tri-MCU).",
+    )
+    p.add_argument(
+        "--no-aot",
+        action="store_true",
+        help="Disable automatic native Tier 3 AOT for the real C6746 DSP (use C99 interpreter).",
+    )
+    p.add_argument(
+        "--dsp-wav-in",
+        type=Path,
+        default=None,
+        help="Optional RIFF WAV file injected into real DSP McASP0 RX (resampled to 96 kHz).",
+    )
+    p.add_argument(
+        "--dsp-wav-out",
+        type=Path,
+        default=None,
+        help="Optional output RIFF WAV path capturing real DSP 96 kHz McASP0 TX AF audio.",
+    )
+    p.add_argument(
+        "--dsp-wav-bits",
+        type=int,
+        choices=(16, 24),
+        default=16,
+        help="Bit depth for --dsp-wav-out (16 or 24, default 16).",
+    )
+    p.add_argument(
+        "--dsp-wav-out-stereo",
+        action="store_true",
+        help="Write stereo [slot0, slot1] WAV for --dsp-wav-out (default mono slot0).",
+    )
+    p.add_argument(
+        "--dsp-fail-on-overrun",
+        action="store_true",
+        help="Fail the run if the real C6746 DSP reports any audio/INT5/4ms CPU-budget overrun.",
+    )
+    p.add_argument(
+        "--allow-dvs-flash",
+        action="store_true",
+        help="Opt out of default fail-loudly DVS NOR flash guards (SBL stays protected).",
     )
     p.add_argument(
         "--patch",
@@ -918,12 +1036,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     main_img, panel_img, applied = load_radio_images(
         args.main, args.panel, args.patch, profile=args.profile
     )
+    dsp_img = args.dsp.read_bytes() if args.dsp is not None else None
+    sim_kwargs: dict[str, Any] = {
+        "dsp_image": dsp_img,
+        "dsp_aot": not args.no_aot,
+        "dsp_allow_dvs_flash": args.allow_dvs_flash,
+        "dsp_fail_on_overrun": args.dsp_fail_on_overrun,
+        "dsp_wav_in": args.dsp_wav_in,
+        "dsp_wav_out": args.dsp_wav_out,
+        "dsp_wav_bits": args.dsp_wav_bits,
+        "dsp_wav_out_stereo": args.dsp_wav_out_stereo,
+    }
 
     results: list[ScriptResult] = []
-    if len(args.script) == 1:
-        script_data = load_script(args.script[0])
-        with RadioSim(main_img, panel_img) as sim:
-            results.append(run_script(sim, script_data))
+    if len(args.script) == 1 or dsp_img is not None:
+        for script_path in args.script:
+            script_data = load_script(script_path)
+            with RadioSim(main_img, panel_img, **sim_kwargs) as sim:
+                results.append(run_script(sim, script_data))
     else:
         boot_cache: dict[tuple[int, int], tuple[bytes, int]] = {}
         with RadioSim(main_img, panel_img) as sim:

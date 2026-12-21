@@ -9,14 +9,17 @@ SRCS=(
   "$ROOT/sim/core/h8sx.c"
   "$ROOT/sim/core/fram.c"
   "$ROOT/sim/core/dsp_mock.c"
+  "$ROOT/sim/core/c674x.c"
+  "$ROOT/sim/core/ft891_dsp_board.c"
   "$ROOT/sim/core/ft891_board.c"
   "$ROOT/sim/wasm/wasm_api.c"
+  "$ROOT/sim/wasm/wasm_dsp_jit_bridge.c"
 )
 
 if command -v zig >/dev/null 2>&1; then
   zig cc -target wasm32-freestanding -std=c99 -O2 \
     -Wall -Wextra -Werror -pedantic \
-    -nostdlib -Wl,--no-entry -Wl,--export-dynamic -Wl,--strip-all \
+    -nostdlib -Wl,--no-entry -Wl,--export-dynamic -Wl,--export-table -Wl,--strip-all \
     -I"$ROOT/sim/core" \
     "${SRCS[@]}" \
     -o "$OUT"
@@ -31,7 +34,7 @@ elif command -v clang >/dev/null 2>&1 && command -v wasm-ld >/dev/null 2>&1; the
       -I"$ROOT/sim/core" -c "$s" -o "$obj"
     OBJS+=("$obj")
   done
-  wasm-ld --no-entry --export-dynamic --strip-all "${OBJS[@]}" -o "$OUT"
+  wasm-ld --no-entry --export-dynamic --export-table --strip-all "${OBJS[@]}" -o "$OUT"
 else
   echo "error: need either 'zig' or 'clang'+'wasm-ld' to build ft891sim.wasm" >&2
   exit 1

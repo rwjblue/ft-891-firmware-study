@@ -126,11 +126,74 @@ struct ft891_sim_dsp_cmd {
     uint16_t _pad2;
 };
 
+/* Real C6746 DSP runtime, profiler, and DVS guard status (populated when DSP is loaded). */
+struct ft891_sim_dsp_rt_status {
+    uint8_t attached;
+    uint8_t in_reset;
+    uint8_t cpu_status;
+    uint8_t reached_main;
+    uint8_t aot_active;
+    uint8_t aot_cache_hit;
+    uint8_t dvs_flash_guard;
+    uint8_t dvs_guard_trip;
+    uint32_t pc;
+    uint32_t fault_pc;
+    uint32_t fault_addr;
+    uint32_t dvs_guard_pc;
+    uint32_t dvs_guard_addr;
+    uint32_t _pad0;
+    uint64_t total_cycles;
+    uint64_t active_cycles;
+    uint64_t idle_cycles;
+    uint64_t megpd_sleep_cycles;
+    uint64_t packets_executed;
+    uint64_t int5_frames;
+    uint64_t audio_frames_published;
+    uint64_t audio_frames_consumed;
+    uint64_t audio_frame_overruns;
+    uint64_t emifa_writes;
+    uint64_t emifa_sbl_faults;
+    uint64_t uart_rx_count;
+    uint64_t uart_tx_count;
+    uint64_t spi1_transfers;
+    uint64_t int5_count;
+    uint64_t int5_cycles_min;
+    uint64_t int5_cycles_max;
+    uint64_t int5_cycles_sum;
+    uint64_t int5_overruns;
+    uint64_t frame4ms_count;
+    uint64_t frame4ms_active_min;
+    uint64_t frame4ms_active_max;
+    uint64_t frame4ms_active_sum;
+    uint64_t frame4ms_overruns;
+    uint64_t gp1_0_high_cycles;
+    uint64_t gp1_1_high_cycles;
+    uint64_t tx_audio_blocks;
+    uint64_t tx_audio_checksum;
+};
+
 FT891_API struct ft891_sim *ft891_sim_create(void);
 FT891_API void ft891_sim_destroy(struct ft891_sim *sim);
 
 FT891_API void ft891_sim_load_main(struct ft891_sim *sim, const uint8_t *buf, size_t len);
 FT891_API void ft891_sim_load_panel(struct ft891_sim *sim, const uint8_t *buf, size_t len);
+FT891_API int ft891_sim_load_dsp_bin(struct ft891_sim *sim,
+                                     const uint8_t *buf,
+                                     size_t len,
+                                     uint32_t entry_pc);
+FT891_API int ft891_sim_load_dsp_dat(struct ft891_sim *sim, const uint8_t *dat, size_t len);
+FT891_API void ft891_sim_detach_dsp(struct ft891_sim *sim);
+FT891_API void ft891_sim_set_dsp_options(struct ft891_sim *sim,
+                                         int enable_aot,
+                                         int allow_dvs_flash,
+                                         int fail_on_overrun);
+FT891_API int ft891_sim_set_dsp_audio_rx_pcm(struct ft891_sim *sim,
+                                             const int32_t *interleaved_pairs,
+                                             size_t frame_count);
+FT891_API void ft891_sim_set_dsp_audio_tx_capture(struct ft891_sim *sim, int enable);
+FT891_API size_t ft891_sim_drain_dsp_audio_tx_pcm(struct ft891_sim *sim,
+                                                  int32_t *out_pairs,
+                                                  size_t max_frames);
 FT891_API void ft891_sim_reset(struct ft891_sim *sim);
 FT891_API int ft891_sim_step_ms(struct ft891_sim *sim, uint32_t ms);
 
@@ -186,6 +249,7 @@ FT891_API void ft891_sim_seed_fram_power_on(struct ft891_sim *sim);
 /* RAM inspection */
 FT891_API uint8_t ft891_sim_read_main_ram(const struct ft891_sim *sim, uint32_t addr);
 FT891_API uint8_t ft891_sim_read_panel_ram(const struct ft891_sim *sim, uint32_t addr);
+FT891_API uint8_t ft891_sim_read_dsp_l2(const struct ft891_sim *sim, uint32_t addr);
 
 /* Raw MAIN I/O backing byte, not a bus read or a pin level. Returns zero
  * outside the two backing arrays and need not reflect modeled peripherals. */
@@ -194,13 +258,17 @@ FT891_API uint8_t ft891_sim_main_io_shadow(const struct ft891_sim *sim, uint32_t
 /* Telemetry snapshots */
 FT891_API void ft891_sim_get_status(const struct ft891_sim *sim, struct ft891_sim_status *out);
 FT891_API void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp_summary *out);
+FT891_API void ft891_sim_get_dsp_rt_status(const struct ft891_sim *sim,
+                                           struct ft891_sim_dsp_rt_status *out);
 FT891_API void ft891_sim_get_dvs_state(const struct ft891_sim *sim, struct ft891_sim_dvs_state *out);
 FT891_API void ft891_sim_get_rx_filter(const struct ft891_sim *sim, struct ft891_sim_rx_filter *out);
 FT891_API size_t ft891_sim_get_dsp_log(const struct ft891_sim *sim,
                                        struct ft891_sim_dsp_cmd *out,
                                        size_t max_entries);
 
-/* Full board state snapshot/restore for fast isolated test resets. */
+/* Full dual-MCU board state snapshot/restore for fast isolated test resets.
+ * Tri-MCU sessions with an attached DSP board are not yet supported:
+ * ft891_sim_snapshot returns 0 and ft891_sim_restore returns -1 when DSP is attached. */
 FT891_API size_t ft891_sim_state_size(void);
 FT891_API size_t ft891_sim_snapshot(const struct ft891_sim *sim, uint8_t *out, size_t len);
 FT891_API int ft891_sim_restore(struct ft891_sim *sim, const uint8_t *buf, size_t len);

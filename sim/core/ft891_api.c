@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "c674x_aot.h"
 #include "ft891_board.h"
 
 struct ft891_sim_hash128 {
@@ -15,8 +16,25 @@ struct ft891_sim_hash128 {
     uint64_t h2;
 };
 
+struct ft891_sim_dsp_pcm {
+    int32_t *rx_pairs;
+    size_t rx_count;
+    size_t rx_pos;
+    int32_t *tx_pairs;
+    size_t tx_count;
+    size_t tx_cap;
+    uint8_t tx_capture_enabled;
+    uint8_t tx_oom;
+};
+
 struct ft891_sim {
     struct ft891_board board;
+    struct ft891_dsp_board *dsp_board; /* Lazily allocated when DSP firmware is loaded */
+    struct c674x_aot *dsp_aot;         /* Native Tier 3 AOT handle (auto-attached unless no_aot) */
+    struct ft891_sim_dsp_pcm dsp_pcm;
+    uint8_t dsp_no_aot;
+    uint8_t dsp_allow_dvs_flash;
+    uint8_t dsp_fail_on_overrun;
     uint8_t has_executed;
     uint8_t obs_enabled;
     uint8_t obs_fram_enabled;
@@ -149,10 +167,110 @@ struct ft891_sim *ft891_sim_create(void)
     return sim;
 }
 
+static int32_t sim_clamp_s24(int32_t v)
+{
+    if (v > 8388607) return 8388607;
+    if (v < -8388608) return -8388608;
+    return v;
+}
+
+static void sim_dsp_audio_rx_cb(void *ctx, int32_t *slot0, int32_t *slot1)
+{
+    struct ft891_sim *sim = (struct ft891_sim *)ctx;
+    if (sim->dsp_pcm.rx_pairs != NULL && sim->dsp_pcm.rx_pos < sim->dsp_pcm.rx_count) {
+        size_t idx = sim->dsp_pcm.rx_pos++;
+        *slot0 = sim->dsp_pcm.rx_pairs[idx * 2u];
+        *slot1 = sim->dsp_pcm.rx_pairs[idx * 2u + 1u];
+    } else {
+        *slot0 = 0;
+        *slot1 = 0;
+    }
+}
+
+static void sim_dsp_audio_tx_cb(void *ctx, int32_t slot0, int32_t slot1)
+{
+    struct ft891_sim *sim = (struct ft891_sim *)ctx;
+    if (!sim->dsp_pcm.tx_capture_enabled || sim->dsp_pcm.tx_oom) {
+        return;
+    }
+    if (sim->dsp_pcm.tx_count >= sim->dsp_pcm.tx_cap) {
+        size_t new_cap = (sim->dsp_pcm.tx_cap == 0u) ? 4096u : (sim->dsp_pcm.tx_cap * 2u);
+        int32_t *grown;
+        if (new_cap < sim->dsp_pcm.tx_cap || new_cap > SIZE_MAX / (2u * sizeof(int32_t))) {
+            sim->dsp_pcm.tx_oom = 1u;
+            return;
+        }
+        grown = (int32_t *)realloc(sim->dsp_pcm.tx_pairs, new_cap * 2u * sizeof(int32_t));
+        if (grown == NULL) {
+            sim->dsp_pcm.tx_oom = 1u;
+            return;
+        }
+        sim->dsp_pcm.tx_pairs = grown;
+        sim->dsp_pcm.tx_cap = new_cap;
+    }
+    sim->dsp_pcm.tx_pairs[sim->dsp_pcm.tx_count * 2u] = sim_clamp_s24(slot0);
+    sim->dsp_pcm.tx_pairs[sim->dsp_pcm.tx_count * 2u + 1u] = sim_clamp_s24(slot1);
+    sim->dsp_pcm.tx_count++;
+}
+
+static void sim_sync_dsp_audio_callbacks(struct ft891_sim *sim)
+{
+    if (sim == NULL || sim->board.dsp == NULL) {
+        return;
+    }
+    ft891_dsp_board_set_audio_callbacks(
+        sim->board.dsp,
+        sim,
+        sim->dsp_pcm.rx_pairs != NULL ? sim_dsp_audio_rx_cb : NULL,
+        sim->dsp_pcm.tx_capture_enabled ? sim_dsp_audio_tx_cb : NULL);
+}
+
+static int sim_ensure_dsp_attached(struct ft891_sim *sim)
+{
+    if (sim->dsp_board == NULL) {
+        sim->dsp_board = (struct ft891_dsp_board *)calloc(1u, sizeof(*sim->dsp_board));
+        if (sim->dsp_board == NULL) {
+            return 0;
+        }
+        ft891_dsp_board_init(sim->dsp_board);
+    }
+    if (sim->board.dsp != sim->dsp_board) {
+        ft891_board_attach_dsp(&sim->board, sim->dsp_board);
+    }
+    return 1;
+}
+
+static void sim_refresh_dsp_aot(struct ft891_sim *sim)
+{
+    if (sim->dsp_aot != NULL) {
+        c674x_aot_destroy(sim->dsp_aot);
+        sim->dsp_aot = NULL;
+    }
+    if (sim->board.dsp == NULL) {
+        return;
+    }
+    ft891_dsp_board_set_dvs_flash_guard(sim->board.dsp, sim->dsp_allow_dvs_flash ? 0 : 1);
+    sim_sync_dsp_audio_callbacks(sim);
+    if (!sim->dsp_no_aot && c674x_aot_supported()) {
+        struct c674x_aot_options opts;
+        memset(&opts, 0, sizeof(opts));
+        opts.entry_pc = sim->board.dsp_entry_pc;
+        sim->dsp_aot = c674x_aot_attach(&sim->board.dsp->cpu, &opts);
+    }
+}
+
 void ft891_sim_destroy(struct ft891_sim *sim)
 {
     if (sim != NULL) {
         ft891_sim_observer_disable(sim);
+        if (sim->dsp_aot != NULL) {
+            c674x_aot_destroy(sim->dsp_aot);
+            sim->dsp_aot = NULL;
+        }
+        free(sim->dsp_board);
+        sim->dsp_board = NULL;
+        free(sim->dsp_pcm.rx_pairs);
+        free(sim->dsp_pcm.tx_pairs);
         free(sim);
     }
 }
@@ -171,6 +289,145 @@ void ft891_sim_load_panel(struct ft891_sim *sim, const uint8_t *buf, size_t len)
         return;
     }
     ft891_board_load_panel_flash(&sim->board, buf, len);
+}
+
+int ft891_sim_load_dsp_bin(struct ft891_sim *sim,
+                           const uint8_t *buf,
+                           size_t len,
+                           uint32_t entry_pc)
+{
+    if (sim == NULL || buf == NULL || len == 0u) {
+        return 0;
+    }
+    if (!sim_ensure_dsp_attached(sim)) {
+        return 0;
+    }
+    if (sim->dsp_aot != NULL) {
+        c674x_aot_destroy(sim->dsp_aot);
+        sim->dsp_aot = NULL;
+    }
+    if (!ft891_board_load_dsp_bin(&sim->board, buf, len, entry_pc)) {
+        return 0;
+    }
+    sim_refresh_dsp_aot(sim);
+    return 1;
+}
+
+int ft891_sim_load_dsp_dat(struct ft891_sim *sim, const uint8_t *dat, size_t len)
+{
+    if (sim == NULL || dat == NULL || len == 0u) {
+        return 0;
+    }
+    if (!sim_ensure_dsp_attached(sim)) {
+        return 0;
+    }
+    if (sim->dsp_aot != NULL) {
+        c674x_aot_destroy(sim->dsp_aot);
+        sim->dsp_aot = NULL;
+    }
+    if (!ft891_board_load_dsp_dat(&sim->board, dat, len)) {
+        return 0;
+    }
+    sim_refresh_dsp_aot(sim);
+    return 1;
+}
+
+void ft891_sim_detach_dsp(struct ft891_sim *sim)
+{
+    if (sim == NULL) {
+        return;
+    }
+    if (sim->dsp_aot != NULL) {
+        c674x_aot_destroy(sim->dsp_aot);
+        sim->dsp_aot = NULL;
+    }
+    ft891_board_detach_dsp(&sim->board);
+}
+
+void ft891_sim_set_dsp_options(struct ft891_sim *sim,
+                               int enable_aot,
+                               int allow_dvs_flash,
+                               int fail_on_overrun)
+{
+    uint8_t next_no_aot;
+    if (sim == NULL) {
+        return;
+    }
+    next_no_aot = enable_aot ? 0u : 1u;
+    sim->dsp_allow_dvs_flash = allow_dvs_flash ? 1u : 0u;
+    sim->dsp_fail_on_overrun = fail_on_overrun ? 1u : 0u;
+    if (sim->board.dsp != NULL) {
+        ft891_dsp_board_set_dvs_flash_guard(sim->board.dsp, sim->dsp_allow_dvs_flash ? 0 : 1);
+        if (next_no_aot != sim->dsp_no_aot) {
+            sim->dsp_no_aot = next_no_aot;
+            sim_refresh_dsp_aot(sim);
+        }
+    } else {
+        sim->dsp_no_aot = next_no_aot;
+    }
+}
+
+int ft891_sim_set_dsp_audio_rx_pcm(struct ft891_sim *sim,
+                                   const int32_t *interleaved_pairs,
+                                   size_t frame_count)
+{
+    if (sim == NULL) {
+        return 0;
+    }
+    free(sim->dsp_pcm.rx_pairs);
+    sim->dsp_pcm.rx_pairs = NULL;
+    sim->dsp_pcm.rx_count = 0u;
+    sim->dsp_pcm.rx_pos = 0u;
+    if (interleaved_pairs != NULL && frame_count > 0u) {
+        int32_t *copy;
+        if (frame_count > SIZE_MAX / (2u * sizeof(int32_t))) {
+            return 0;
+        }
+        copy = (int32_t *)malloc(frame_count * 2u * sizeof(int32_t));
+        if (copy == NULL) {
+            return 0;
+        }
+        memcpy(copy, interleaved_pairs, frame_count * 2u * sizeof(int32_t));
+        sim->dsp_pcm.rx_pairs = copy;
+        sim->dsp_pcm.rx_count = frame_count;
+    }
+    sim_sync_dsp_audio_callbacks(sim);
+    return 1;
+}
+
+void ft891_sim_set_dsp_audio_tx_capture(struct ft891_sim *sim, int enable)
+{
+    if (sim == NULL) {
+        return;
+    }
+    sim->dsp_pcm.tx_capture_enabled = enable ? 1u : 0u;
+    if (!enable) {
+        sim->dsp_pcm.tx_count = 0u;
+        sim->dsp_pcm.tx_oom = 0u;
+    }
+    sim_sync_dsp_audio_callbacks(sim);
+}
+
+size_t ft891_sim_drain_dsp_audio_tx_pcm(struct ft891_sim *sim,
+                                        int32_t *out_pairs,
+                                        size_t max_frames)
+{
+    size_t n;
+    if (sim == NULL || sim->dsp_pcm.tx_count == 0u) {
+        return 0u;
+    }
+    if (out_pairs == NULL || max_frames == 0u) {
+        return sim->dsp_pcm.tx_count;
+    }
+    n = (sim->dsp_pcm.tx_count < max_frames) ? sim->dsp_pcm.tx_count : max_frames;
+    memcpy(out_pairs, sim->dsp_pcm.tx_pairs, n * 2u * sizeof(int32_t));
+    if (n < sim->dsp_pcm.tx_count) {
+        memmove(sim->dsp_pcm.tx_pairs,
+                sim->dsp_pcm.tx_pairs + n * 2u,
+                (sim->dsp_pcm.tx_count - n) * 2u * sizeof(int32_t));
+    }
+    sim->dsp_pcm.tx_count -= n;
+    return n;
 }
 
 void ft891_sim_reset(struct ft891_sim *sim)
@@ -204,6 +461,14 @@ int ft891_sim_step_ms(struct ft891_sim *sim, uint32_t ms)
     rc = ft891_board_step_ms(&sim->board, ms);
     if (rc != 0) {
         return FT891_SIM_STEP_FAULT;
+    }
+    if (sim->dsp_fail_on_overrun && sim->board.dsp != NULL) {
+        const struct ft891_dsp_board *d = sim->board.dsp;
+        if (d->audio_frame_overruns > 0ULL
+            || d->profile.int5_overruns > 0ULL
+            || d->profile.frame4ms_overruns > 0ULL) {
+            return FT891_SIM_STEP_FAULT;
+        }
     }
     if (sim->obs_enabled && sim->obs_overflow) {
         return FT891_SIM_STEP_OBS_ERROR;
@@ -424,6 +689,14 @@ uint8_t ft891_sim_read_panel_ram(const struct ft891_sim *sim, uint32_t addr)
     return ft891_board_read_panel_ram(&sim->board, addr);
 }
 
+uint8_t ft891_sim_read_dsp_l2(const struct ft891_sim *sim, uint32_t addr)
+{
+    if (sim == NULL) {
+        return 0u;
+    }
+    return ft891_board_read_dsp_l2(&sim->board, addr);
+}
+
 uint8_t ft891_sim_main_io_shadow(const struct ft891_sim *sim, uint32_t addr)
 {
     if (sim == NULL) {
@@ -498,7 +771,7 @@ void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp
     if (sim == NULL || out == NULL) {
         return;
     }
-    s = &sim->board.dsp.state;
+    s = &sim->board.dsp_mock.state;
     memset(out, 0, sizeof(*out));
     out->version_major = s->version_major;
     out->version_minor = s->version_minor;
@@ -528,13 +801,72 @@ void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp
     out->poll_count = s->poll_count;
 }
 
+void ft891_sim_get_dsp_rt_status(const struct ft891_sim *sim,
+                                 struct ft891_sim_dsp_rt_status *out)
+{
+    const struct ft891_dsp_board *d;
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    if (sim == NULL || sim->board.dsp == NULL) {
+        return;
+    }
+    d = sim->board.dsp;
+    out->attached = 1u;
+    out->in_reset = sim->board.dsp_in_reset;
+    out->cpu_status = d->cpu.status;
+    out->reached_main = d->reached_main;
+    out->aot_active = (d->cpu.aot_run != NULL) ? 1u : 0u;
+    if (sim->dsp_aot != NULL) {
+        struct c674x_aot_stats st;
+        c674x_aot_get_stats(sim->dsp_aot, &st);
+        out->aot_cache_hit = st.cache_hit ? 1u : 0u;
+    }
+    out->dvs_flash_guard = d->dvs_flash_guard;
+    out->dvs_guard_trip = d->dvs_guard_trip;
+    out->pc = d->cpu.pc;
+    out->fault_pc = d->cpu.fault_pc;
+    out->fault_addr = d->cpu.fault_addr;
+    out->dvs_guard_pc = d->dvs_guard_pc;
+    out->dvs_guard_addr = d->dvs_guard_addr;
+    out->total_cycles = d->cpu.cycle;
+    out->active_cycles = d->cpu.active_cycles;
+    out->idle_cycles = d->cpu.idle_cycles;
+    out->megpd_sleep_cycles = d->megpd_sleep_cycles;
+    out->packets_executed = d->cpu.packets_executed;
+    out->int5_frames = d->int5_frames;
+    out->audio_frames_published = d->audio_frames_published;
+    out->audio_frames_consumed = d->audio_frames_consumed;
+    out->audio_frame_overruns = d->audio_frame_overruns;
+    out->emifa_writes = d->emifa_writes;
+    out->emifa_sbl_faults = d->emifa_sbl_faults;
+    out->uart_rx_count = d->uart_rx_count;
+    out->uart_tx_count = d->uart_tx_count;
+    out->spi1_transfers = d->spi1_transfers;
+    out->int5_count = d->profile.int5_count;
+    out->int5_cycles_min = d->profile.int5_cycles_min;
+    out->int5_cycles_max = d->profile.int5_cycles_max;
+    out->int5_cycles_sum = d->profile.int5_cycles_sum;
+    out->int5_overruns = d->profile.int5_overruns;
+    out->frame4ms_count = d->profile.frame4ms_count;
+    out->frame4ms_active_min = d->profile.frame4ms_active_min;
+    out->frame4ms_active_max = d->profile.frame4ms_active_max;
+    out->frame4ms_active_sum = d->profile.frame4ms_active_sum;
+    out->frame4ms_overruns = d->profile.frame4ms_overruns;
+    out->gp1_0_high_cycles = d->profile.gp1_0_high_cycles;
+    out->gp1_1_high_cycles = d->profile.gp1_1_high_cycles;
+    out->tx_audio_blocks = d->tx_audio_blocks;
+    out->tx_audio_checksum = d->tx_audio_checksum;
+}
+
 void ft891_sim_get_rx_filter(const struct ft891_sim *sim, struct ft891_sim_rx_filter *out)
 {
     const struct ft891_dsp_mock *d;
     if (sim == NULL || out == NULL) {
         return;
     }
-    d = &sim->board.dsp;
+    d = &sim->board.dsp_mock;
     out->rebuilds = d->filter_rebuilds;
     out->width_op = d->filter_op;
     out->width_code = d->filter_op ? d->filter_code : 0u;
@@ -547,7 +879,7 @@ void ft891_sim_get_dvs_state(const struct ft891_sim *sim, struct ft891_sim_dvs_s
     if (sim == NULL || out == NULL) {
         return;
     }
-    d = &sim->board.dsp;
+    d = &sim->board.dsp_mock;
     out->mode = d->dvs_mode;
     out->active_ch = d->dvs_active_ch;
     out->empty_mask = d->dvs_empty_mask;
@@ -573,7 +905,7 @@ size_t ft891_sim_get_dsp_log(const struct ft891_sim *sim,
     if (sim == NULL || out == NULL || max_entries == 0u) {
         return 0u;
     }
-    d = &sim->board.dsp;
+    d = &sim->board.dsp_mock;
     total = d->log_total;
     count = (total < FT891_DSP_LOG_SIZE) ? total : FT891_DSP_LOG_SIZE;
     if (count > max_entries) {
@@ -605,7 +937,12 @@ size_t ft891_sim_snapshot(const struct ft891_sim *sim, uint8_t *out, size_t len)
     size_t main_obs_off;
     size_t panel_obs_off;
     size_t fram_obs_off;
+    size_t dsp_ptr_off;
     if (sim == NULL || out == NULL || len < sizeof(sim->board)) {
+        return 0u;
+    }
+    if (sim->board.dsp != NULL) {
+        /* Snapshot only covers struct ft891_board (dual-MCU); reject Tri-MCU until DSP state is serialized. */
         return 0u;
     }
     memcpy(out, &sim->board, sizeof(sim->board));
@@ -619,11 +956,13 @@ size_t ft891_sim_snapshot(const struct ft891_sim *sim, uint8_t *out, size_t len)
     panel_obs_off = offsetof(struct ft891_board, panel_mcu) + offsetof(struct ft891_mcu, cpu) +
                     offsetof(struct h8sx_cpu, observer);
     fram_obs_off = offsetof(struct ft891_board, fram) + offsetof(struct ft891_fram, observer);
+    dsp_ptr_off = offsetof(struct ft891_board, dsp);
     memset(out + main_bus_off, 0, sizeof(struct h8sx_bus));
     memset(out + panel_bus_off, 0, sizeof(struct h8sx_bus));
     memset(out + main_obs_off, 0, sizeof(struct h8sx_observer *));
     memset(out + panel_obs_off, 0, sizeof(struct h8sx_observer *));
     memset(out + fram_obs_off, 0, sizeof(struct ft891_fram_observer *));
+    memset(out + dsp_ptr_off, 0, sizeof(struct ft891_dsp_board *));
     return sizeof(sim->board);
 }
 
@@ -632,11 +971,16 @@ int ft891_sim_restore(struct ft891_sim *sim, const uint8_t *buf, size_t len)
     if (sim == NULL || buf == NULL || len != sizeof(sim->board)) {
         return -1;
     }
+    if (sim->board.dsp != NULL) {
+        /* Reject restoring a dual-MCU board snapshot into a Tri-MCU session with an attached DSP. */
+        return -1;
+    }
     if (sim->obs_enabled) {
         /* Reject observed restore until epoch, image, and observer state can be restored consistently. */
         return FT891_SIM_STEP_OBS_ERROR;
     }
     memcpy(&sim->board, buf, sizeof(sim->board));
+    sim->board.dsp = NULL;
     sim->board.main_mcu.cpu.observer = NULL;
     sim->board.panel_mcu.cpu.observer = NULL;
     sim->board.fram.observer = NULL;
@@ -894,7 +1238,7 @@ int ft891_sim_observer_restore_checkpoint(struct ft891_sim *sim,
     if (sim == NULL || buf == NULL || len != sizeof(sim->board)) {
         return -1;
     }
-    if (!sim->obs_enabled) {
+    if (!sim->obs_enabled || sim->board.dsp != NULL) {
         return -1;
     }
     /* Only restore checkpoints captured from identical MAIN and PANEL flash images. */
@@ -927,6 +1271,7 @@ int ft891_sim_observer_restore_checkpoint(struct ft891_sim *sim,
         return FT891_SIM_STEP_OBS_ERROR;
     }
     memcpy(&sim->board, buf, sizeof(sim->board));
+    sim->board.dsp = NULL;
     sim->board.main_mcu.cpu.observer = NULL;
     sim->board.panel_mcu.cpu.observer = NULL;
     sim->board.fram.observer = NULL;

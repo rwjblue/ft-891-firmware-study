@@ -21,6 +21,7 @@
 #define IO_PORTF       0xffff4eu
 #define IO_PFDR        0xffff5eu
 #define IO_PORTI       0xfffba1u
+#define IO_PIDR        0xfffba5u
 #define IO_ADDRA       0xffff90u
 #define IO_ADDRH_LO    0xffff9fu
 #define IO_ADCSR       0xffffa0u
@@ -1284,6 +1285,81 @@ static uint8_t main_read8(void *ctx, uint32_t addr)
     return 0xffu;
 }
 
+static void dsp_reset_attached(struct ft891_board *b)
+{
+    struct ft891_dsp_board *d = b->dsp;
+    uint8_t guard_enabled;
+    uint32_t guard_pcs[FT891_DSP_MAX_GUARD_PCS];
+    uint8_t guard_pc_count;
+    void *audio_ctx;
+    ft891_dsp_audio_rx_cb audio_rx;
+    ft891_dsp_audio_tx_cb audio_tx;
+    uint32_t mock_adc;
+    uint64_t t2_presc;
+    uint8_t tx_tog;
+    int64_t tx_s, tx_e;
+    int (*saved_aot_run)(struct c674x_cpu *, uint64_t);
+    void *saved_aot_ctx;
+    void (*saved_aot_invalidate)(struct c674x_cpu *);
+    void (*saved_aot_check_l2_write)(struct c674x_cpu *, uint32_t, uint32_t);
+    const uint64_t *saved_aot_pkt_hw_mask;
+    uint64_t saved_aot_code_page_mask[C674X_CODE_PG_WORDS];
+    unsigned i;
+
+    if (d == NULL) {
+        return;
+    }
+    guard_enabled = d->dvs_flash_guard;
+    guard_pc_count = d->dvs_writer_pc_count;
+    for (i = 0u; i < guard_pc_count && i < FT891_DSP_MAX_GUARD_PCS; ++i) {
+        guard_pcs[i] = d->dvs_writer_pcs[i];
+    }
+    audio_ctx = d->audio_cb_ctx;
+    audio_rx = d->audio_rx_cb;
+    audio_tx = d->audio_tx_cb;
+    mock_adc = d->mock_adc_sample;
+    t2_presc = d->timer2_prescale;
+    tx_tog = d->tx_toggle_enabled;
+    tx_s = d->tx_toggle_start_int5;
+    tx_e = d->tx_toggle_end_int5;
+
+    /* Preserve attached AOT/JIT hooks across CPU reset (L2 code did not change;
+     * loading a new DSP image invalidates AOT via ft891_dsp_board_load_* first). */
+    saved_aot_run = d->cpu.aot_run;
+    saved_aot_ctx = d->cpu.aot_ctx;
+    saved_aot_invalidate = d->cpu.aot_invalidate;
+    saved_aot_check_l2_write = d->cpu.aot_check_l2_write;
+    saved_aot_pkt_hw_mask = d->cpu.aot_pkt_hw_mask;
+    for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
+        saved_aot_code_page_mask[i] = d->cpu.aot_code_page_mask[i];
+    }
+    d->cpu.aot_invalidate = NULL;
+
+    ft891_dsp_board_reset(d);
+
+    d->cpu.aot_run = saved_aot_run;
+    d->cpu.aot_ctx = saved_aot_ctx;
+    d->cpu.aot_invalidate = saved_aot_invalidate;
+    d->cpu.aot_check_l2_write = saved_aot_check_l2_write;
+    d->cpu.aot_pkt_hw_mask = saved_aot_pkt_hw_mask;
+    for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
+        d->cpu.aot_code_page_mask[i] = saved_aot_code_page_mask[i];
+    }
+
+    d->cpu.pc = b->dsp_entry_pc ? b->dsp_entry_pc : FT891_DSP_ADDR_ENTRY;
+    ft891_dsp_board_set_dvs_writer_pcs(d, guard_pcs, guard_pc_count);
+    ft891_dsp_board_set_dvs_flash_guard(d, guard_enabled ? 1 : 0);
+    ft891_dsp_board_set_audio_callbacks(d, audio_ctx, audio_rx, audio_tx);
+    ft891_dsp_board_set_rx_unmuted(d, b->dsp_rx_unmuted ? 1 : 0);
+    d->mock_adc_sample = mock_adc;
+    d->timer2_prescale = t2_presc ? t2_presc : 1ULL;
+    if (tx_tog) {
+        ft891_dsp_board_set_tx_toggle(d, tx_s, tx_e);
+    }
+    b->dsp_target_cycles = 0ULL;
+    b->dsp_f0_pending = 0u;
+}
+
 static void main_write8(void *ctx, uint32_t addr, uint8_t val)
 {
     struct ft891_board *b = (struct ft891_board *)ctx;
@@ -1309,6 +1385,7 @@ static void main_write8(void *ctx, uint32_t addr, uint8_t val)
     if (addr >= FT891_IO_BASE) {
         uint32_t sci_off = 0;
         struct ft891_sci *sci;
+        uint8_t prev_io;
         if (mcu_addr_stopped(m, addr)) {
             return;
         }
@@ -1322,10 +1399,23 @@ static void main_write8(void *ctx, uint32_t addr, uint8_t val)
         } else if (addr == IO_SCKCR_LO) {
             val &= 0x77u;
         }
+        prev_io = m->io[addr - FT891_IO_BASE];
         m->io[addr - FT891_IO_BASE] = val;
         switch (addr) {
         case IO_INTCR:
             m->cpu.intm = (uint8_t)((val >> 4) & 0x03u);
+            break;
+        case IO_PIDR:
+            if (b->dsp != NULL) {
+                uint8_t prev_drst = (uint8_t)((prev_io & 0x80u) != 0u);
+                uint8_t next_drst = (uint8_t)((val & 0x80u) != 0u);
+                if (prev_drst && !next_drst) {
+                    b->dsp_in_reset = 1u;
+                } else if (!prev_drst && next_drst && b->dsp_in_reset) {
+                    b->dsp_in_reset = 0u;
+                    dsp_reset_attached(b);
+                }
+            }
             break;
         case IO_PFDR:
 #if !defined(__wasm__)
@@ -1551,7 +1641,13 @@ void ft891_board_init(struct ft891_board *b)
 
     ft891_fram_init(&b->fram);
     ft891_fram_seed_power_on(&b->fram);
-    ft891_dsp_init(&b->dsp);
+    ft891_dsp_init(&b->dsp_mock);
+    b->dsp = NULL;
+    b->dsp_entry_pc = FT891_DSP_ADDR_ENTRY;
+    b->dsp_in_reset = 0u;
+    b->dsp_f0_pending = 0u;
+    b->dsp_rx_unmuted = 1u;
+    b->dsp_target_cycles = 0ULL;
 
     sci_init(&b->main_sci5, 0xfff600u, VEC_ERI5, VEC_RXI5, VEC_TXI5, IPR_OFF_SCI5, 0u);
     sci_init(&b->panel_sci4, 0xfffe90u, VEC_ERI4, VEC_RXI4, VEC_TXI4, IPR_OFF_SCI4, 4u);
@@ -1581,7 +1677,7 @@ void ft891_board_init(struct ft891_board *b)
     b->adc_alc = 0x40u;
     b->adc_id_current = 0x50u;
     b->adc_fm_smeter = 53u; /* ~S3 idle noise floor */
-    b->dsp.state.smeter_raw = smeter_strength_to_dsp_raw(53u);
+    b->dsp_mock.state.smeter_raw = smeter_strength_to_dsp_raw(53u);
     b->panel_adc_an0 = 0x80u;
 
     b->slices_per_ms = 16u;
@@ -1631,6 +1727,61 @@ void ft891_board_load_panel_flash(struct ft891_board *b, const uint8_t *buf, siz
     }
 }
 
+void ft891_board_attach_dsp(struct ft891_board *b, struct ft891_dsp_board *dsp)
+{
+    if (b == NULL) {
+        return;
+    }
+    b->dsp = dsp;
+    b->dsp_in_reset = 0u;
+    b->dsp_f0_pending = 0u;
+    b->dsp_target_cycles = 0ULL;
+    if (dsp != NULL) {
+        if (dsp->cpu.bus.l2_ram != dsp->l2_ram) {
+            ft891_dsp_board_init(dsp);
+        }
+        ft891_dsp_board_set_rx_unmuted(dsp, b->dsp_rx_unmuted ? 1 : 0);
+    }
+}
+
+void ft891_board_detach_dsp(struct ft891_board *b)
+{
+    if (b == NULL) {
+        return;
+    }
+    b->dsp = NULL;
+    b->dsp_in_reset = 0u;
+    b->dsp_f0_pending = 0u;
+    b->dsp_target_cycles = 0ULL;
+}
+
+int ft891_board_load_dsp_bin(struct ft891_board *b, const uint8_t *buf, size_t len, uint32_t entry_pc)
+{
+    if (b == NULL || b->dsp == NULL || buf == NULL || len == 0u) {
+        return 0;
+    }
+    ft891_dsp_board_load_l2(b->dsp, buf, len);
+    b->dsp_entry_pc = entry_pc ? entry_pc : FT891_DSP_ADDR_ENTRY;
+    b->dsp_in_reset = 0u;
+    dsp_reset_attached(b);
+    return 1;
+}
+
+int ft891_board_load_dsp_dat(struct ft891_board *b, const uint8_t *dat, size_t len)
+{
+    uint32_t entry_pc = FT891_DSP_ADDR_ENTRY;
+    if (b == NULL || b->dsp == NULL || dat == NULL || len == 0u) {
+        return 0;
+    }
+    if (!ft891_dsp_board_load_dat(b->dsp, dat, len, &entry_pc)) {
+        return 0;
+    }
+    b->dsp_entry_pc = entry_pc;
+    b->dsp_in_reset = 0u;
+    dsp_reset_attached(b);
+    return 1;
+}
+
 void ft891_board_reset(struct ft891_board *b)
 {
     b->main_mcu.invalid_writes = b->panel_mcu.invalid_writes = 0u;
@@ -1646,7 +1797,13 @@ void ft891_board_reset(struct ft891_board *b)
     mcu_init_clock_defaults(&b->main_mcu);
     mcu_init_clock_defaults(&b->panel_mcu);
     ft891_fram_reset_bus(&b->fram);
-    ft891_dsp_reset_runtime(&b->dsp);
+    ft891_dsp_reset_runtime(&b->dsp_mock);
+    b->dsp_in_reset = 0u;
+    b->dsp_f0_pending = 0u;
+    b->dsp_target_cycles = 0ULL;
+    if (b->dsp != NULL) {
+        dsp_reset_attached(b);
+    }
 
     sci_reset(&b->main_sci5);
     sci_reset(&b->panel_sci4);
@@ -1702,31 +1859,78 @@ static void pump_wires(struct ft891_board *b)
             }
         }
     }
-    /* MAIN SCI2 <-> DSP mock */
-    if (m_sci2_run) {
-        while (sci_pop_tx(&b->main_sci2, &byte_val)) {
-            ft891_dsp_rx_byte(&b->dsp, byte_val);
+    /* MAIN SCI2 <-> DSP (always-on real C6746 DSP when attached, else dsp_mock) */
+    if (b->dsp != NULL) {
+        if (!b->dsp->tx_toggle_enabled) {
+            uint8_t tx_active = ((b->main_mcu.ram[0xff2011u - FT891_RAM_BASE] & 0x80u) != 0u
+                                 || b->dsp_mock.state.tx_active != 0u) ? 1u : 0u;
+            if (tx_active) {
+                b->dsp->gpio_in01 &= ~(1u << 28); /* GP1[12] low = TX */
+            } else {
+                b->dsp->gpio_in01 |= (1u << 28);  /* GP1[12] high = RX */
+            }
         }
-    }
-    if (m_sci2_run
-        && b->dsp.dvs_pending_valid
-        && (b->main_sci2.scr & SCI_SCR_RE) != 0u
-        && b->main_sci2.tx_count == 0u
-        && !b->main_sci2.tx_busy
-        && !b->main_sci2.tdr_written
-        && b->main_sci2.rx_count == 0u
-        && (b->main_sci2.ssr & SCI_SSR_RDRF) == 0u) {
-        /* Avoid colliding with MAIN's expected 1-byte poll replies (0xff2d43)
-         * or in-flight ACK / 2-byte receive state (0xff202c bits 4..3). */
-        uint8_t expect_mode = b->main_mcu.ram[0xff2d43u - FT891_RAM_BASE];
-        uint8_t link_flags = b->main_mcu.ram[0xff202cu - FT891_RAM_BASE];
-        if (expect_mode == 0u && (link_flags & 0x18u) == 0u) {
-            (void)ft891_dsp_try_emit_async(&b->dsp);
+        {
+            int cw_keyed = (b->cw_dot || b->cw_dash || b->tx_req) ? 1 : 0;
+            ft891_dsp_board_set_rx_unmuted(b->dsp, (b->dsp_rx_unmuted && !cw_keyed) ? 1 : 0);
         }
-    }
-    while (ft891_dsp_pop_tx(&b->dsp, &byte_val)) {
         if (m_sci2_run) {
-            (void)sci_push_rx(&b->main_sci2, byte_val);
+            while (sci_pop_tx(&b->main_sci2, &byte_val)) {
+                uint8_t was_link_ready = b->dsp_mock.state.link_ready;
+                uint8_t was_rx_pos = b->dsp_mock.rx_pos;
+                uint8_t discard = 0u;
+                if (!b->dsp_in_reset) {
+                    ft891_dsp_board_uart_push_rx(b->dsp, byte_val);
+                }
+                /* Passive wire-tap into dsp_mock for telemetry/assertions; discard mock TX */
+                ft891_dsp_rx_byte(&b->dsp_mock, byte_val);
+                b->dsp_mock.state.link_ready = was_link_ready;
+                if (was_rx_pos == 0u) {
+                    b->dsp_f0_pending = (byte_val == 0xf0u) ? 2u : 0u;
+                }
+                while (ft891_dsp_pop_tx(&b->dsp_mock, &discard)) {
+                }
+            }
+        }
+        while (!b->dsp_in_reset && ft891_dsp_board_uart_pop_tx(b->dsp, &byte_val)) {
+            if (b->dsp_f0_pending == 2u) {
+                b->dsp_mock.state.version_minor = byte_val;
+                b->dsp_f0_pending = 1u;
+            } else if (b->dsp_f0_pending == 1u) {
+                b->dsp_mock.state.version_major = byte_val;
+                b->dsp_mock.state.link_ready = 1u;
+                b->dsp_f0_pending = 0u;
+            }
+            if (m_sci2_run) {
+                (void)sci_push_rx(&b->main_sci2, byte_val);
+            }
+        }
+    } else {
+        if (m_sci2_run) {
+            while (sci_pop_tx(&b->main_sci2, &byte_val)) {
+                ft891_dsp_rx_byte(&b->dsp_mock, byte_val);
+            }
+        }
+        if (m_sci2_run
+            && b->dsp_mock.dvs_pending_valid
+            && (b->main_sci2.scr & SCI_SCR_RE) != 0u
+            && b->main_sci2.tx_count == 0u
+            && !b->main_sci2.tx_busy
+            && !b->main_sci2.tdr_written
+            && b->main_sci2.rx_count == 0u
+            && (b->main_sci2.ssr & SCI_SSR_RDRF) == 0u) {
+            /* Avoid colliding with MAIN's expected 1-byte poll replies (0xff2d43)
+             * or in-flight ACK / 2-byte receive state (0xff202c bits 4..3). */
+            uint8_t expect_mode = b->main_mcu.ram[0xff2d43u - FT891_RAM_BASE];
+            uint8_t link_flags = b->main_mcu.ram[0xff202cu - FT891_RAM_BASE];
+            if (expect_mode == 0u && (link_flags & 0x18u) == 0u) {
+                (void)ft891_dsp_try_emit_async(&b->dsp_mock);
+            }
+        }
+        while (ft891_dsp_pop_tx(&b->dsp_mock, &byte_val)) {
+            if (m_sci2_run) {
+                (void)sci_push_rx(&b->main_sci2, byte_val);
+            }
         }
     }
     /* MAIN SCI4 -> Host CAT ring */
@@ -1898,6 +2102,19 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
             if (cpu_faulted(&b->main_mcu.cpu) || cpu_faulted(&b->panel_mcu.cpu)) {
                 return -1;
             }
+            if (b->dsp != NULL && !b->dsp_in_reset) {
+                uint64_t dsp_per_ms = FT891_DSP_CPU_HZ / 1000ULL; /* 368,640 cycles/ms */
+                uint64_t dsp_slice = dsp_per_ms / (uint64_t)slices
+                                     + ((s < (uint32_t)(dsp_per_ms % (uint64_t)slices)) ? 1ULL : 0ULL);
+                b->dsp_target_cycles += dsp_slice;
+                if (b->dsp->cpu.cycle < b->dsp_target_cycles) {
+                    int dsp_st = ft891_dsp_board_step_cycles(
+                        b->dsp, b->dsp_target_cycles - b->dsp->cpu.cycle);
+                    if (dsp_st != C674X_OK && dsp_st != C674X_IDLE) {
+                        return -1;
+                    }
+                }
+            }
 
             pump_wires(b);
             {
@@ -1936,7 +2153,9 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
 
         b->sim_ms++;
         fc50_tick_ms(&b->fc50);
-        ft891_dsp_tick_ms(&b->dsp);
+        if (b->dsp == NULL) {
+            ft891_dsp_tick_ms(&b->dsp_mock);
+        }
         atas_tick_ms(b);
     }
 
@@ -2078,8 +2297,11 @@ void ft891_board_set_meters(struct ft891_board *b,
                             uint8_t id_adc,
                             uint8_t tx_comp_raw)
 {
-    b->dsp.state.smeter_raw = smeter_strength_to_dsp_raw(smeter_raw);
-    b->dsp.state.tx_comp_raw = tx_comp_raw;
+    b->dsp_mock.state.smeter_raw = smeter_strength_to_dsp_raw(smeter_raw);
+    b->dsp_mock.state.tx_comp_raw = tx_comp_raw;
+    if (b->dsp != NULL) {
+        b->dsp->mock_adc_sample = (uint32_t)smeter_raw << 2;
+    }
     b->adc_fm_smeter = smeter_raw;
     b->adc_vdd = vdd_adc;
     b->adc_fwd_power = fwd_power_adc;
@@ -2092,7 +2314,7 @@ void ft891_board_set_dvs_playback(struct ft891_board *b,
                                   uint32_t duration_ms,
                                   uint8_t empty_mask)
 {
-    ft891_dsp_set_dvs_playback(&b->dsp, duration_ms, empty_mask);
+    ft891_dsp_set_dvs_playback(&b->dsp_mock, duration_ms, empty_mask);
 }
 
 void ft891_board_set_dvs_channel(struct ft891_board *b,
@@ -2100,7 +2322,7 @@ void ft891_board_set_dvs_channel(struct ft891_board *b,
                                  uint32_t duration_ms,
                                  int empty)
 {
-    ft891_dsp_set_dvs_channel(&b->dsp, ch, duration_ms, empty);
+    ft891_dsp_set_dvs_channel(&b->dsp_mock, ch, duration_ms, empty);
 }
 
 size_t ft891_board_cat_write(struct ft891_board *b, const uint8_t *data, size_t len)
@@ -2185,4 +2407,12 @@ uint8_t ft891_board_read_panel_ram(const struct ft891_board *b, uint32_t addr)
         return 0u;
     }
     return b->panel_mcu.ram[addr - FT891_RAM_BASE];
+}
+
+uint8_t ft891_board_read_dsp_l2(const struct ft891_board *b, uint32_t addr)
+{
+    if (b == NULL || b->dsp == NULL) {
+        return 0u;
+    }
+    return ft891_dsp_board_read_l2(b->dsp, addr);
 }

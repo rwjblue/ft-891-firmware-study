@@ -82,7 +82,7 @@ void c674x_aot_get_stats(const struct c674x_aot *aot, struct c674x_aot_stats *ou
 #define AOT_PATH_SEP '/'
 #endif
 
-#define AOT_TRANSPILER_VERSION "ft891sim-c674x-aot-v10"
+#define AOT_TRANSPILER_VERSION "ft891sim-c674x-aot-v11"
 #define AOT_CHUNK_MAX_PKTS     64u
 #define AOT_MAX_SHARDS         8u
 #define AOT_MAX_SPLOOP_SHARDS  4u
@@ -3356,8 +3356,9 @@ static void emit_superblock(FILE *fp,
             if ((uint32_t)sb->pkt_t[k] == t) { cur_pkt = (int)k; break; }
         }
 
-        /* A. Incoming WB from before superblock (OFF_WB_SLOW_MASK == 0 guarantees no CSR/IER/IFR/AMR/FADCR/FMCR!) */
-        if (t >= 1u && t <= 5u) {
+        /* A. Incoming WB from before superblock (OFF_WB_SLOW_MASK == 0 guarantees no CSR/IER/IFR/AMR/FADCR/FMCR;
+         *    DP ops like ADDDP/SUBDP/MPYDP have latencies up to 10 cycles!) */
+        if (t >= 1u && t <= 10u) {
             fprintf(fp,
                     "        if (AOT_UNLIKELY((wbm & (uint16_t)(1u << ((cyc + %uULL) & 15u))) != 0u)) wbm = (uint16_t)aot_wb_commit_fn(cpu, rt, cyc + %uULL);\n",
                     t, t);
@@ -3679,7 +3680,7 @@ static void emit_leaf_fn(FILE *fp,
         for (k = 0u; k < sb->count; ++k) {
             if ((uint32_t)sb->pkt_t[k] == t) { cur_pkt = (int)k; break; }
         }
-        if (t >= 1u && t <= 5u) {
+        if (t >= 1u && t <= 10u) {
             fprintf(fp,
                     "    if (AOT_UNLIKELY((wbm & (uint16_t)(1u << ((cyc + %uULL) & 15u))) != 0u)) wbm = (uint16_t)aot_wb_commit_fn(cpu, rt, cyc + %uULL);\n",
                     t, t);
