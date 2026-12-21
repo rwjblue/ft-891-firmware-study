@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Changed"
+summary = "Advance the WebSerial engine pin (data/891flash-web.toml, FLASH_891_ENGINE_REF, and PANEL_ENGINE_SHA256) to rwjblue/891flash@aaefc8e3671e so vendored patch.js and flash.js support dat-l2 multi-DSP patch stacking, legacy dat lifting, and hardened validateDSP() L2/size guards."
+links = [
+  "https://github.com/fventuri/891flash/pull/24",
+]
