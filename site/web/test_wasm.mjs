@@ -571,10 +571,11 @@ async function testPatcher() {
   );
 
   // When vendored 891flash patch.js is present (fetched at site build time),
-  // verify applyPatches stacks eco-dim-style per-target requires on standalone PANEL.
+  // verify applyPatches stacks eco-dim-style per-target requires on standalone PANEL
+  // and supports dat-l2 DSP stacking plus hardened validateDSP().
   const vendorPatchPath = path.join(__dirname, "vendor/891flash/patch.js");
   if (fs.existsSync(vendorPatchPath)) {
-    const { applyPatches, sha256hex } = await import(
+    const { applyPatches, parseDSP, serializeDSP, sha256hex } = await import(
       new URL("./vendor/891flash/patch.js", import.meta.url).href
     );
     const vMain = new Uint8Array(64).fill(0xff);
@@ -622,6 +623,59 @@ async function testPatcher() {
     ]);
     assert.equal(mainRes.image[0x10], 0x11);
     assert.equal(mainRes.image[0x12], 0x22);
+
+    // dat-l2 multi-DSP stacking in vendored 891flash/patch.js
+    const stockDsp = serializeDSP(0x11802000, [
+      { addr: 0x11802000, data: new Uint8Array(32).fill(0x11) },
+    ]);
+    const stockDspHash = await sha256hex(stockDsp);
+    const dspModA = {
+      id: "dsp-a",
+      name: "DSP A",
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          base_size: stockDsp.length,
+          base_sha256: stockDspHash,
+          sections: [{ address: "0x1183e000", hex: "a1a2a3a4" }],
+          regions: [{ offset: "0x11802004", expect: "1111", hex: "aabb" }],
+        },
+      },
+    };
+    const dspModB = {
+      id: "dsp-b",
+      name: "DSP B",
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          base_size: stockDsp.length,
+          base_sha256: stockDspHash,
+          sections: [{ address: "0x1183d000", hex: "b1b2b3b4" }],
+          regions: [{ offset: "0x1180200c", expect: "1111", hex: "ccdd" }],
+        },
+      },
+    };
+    const dspStacked = await applyPatches(stockDsp, [
+      { patch: dspModA, target: "dsp" },
+      { patch: dspModB, target: "dsp" },
+    ]);
+    const parsedStacked = parseDSP(dspStacked.image);
+    assert.equal(parsedStacked.sections.length, 3);
+    assert.equal(parsedStacked.sections[0].data[4], 0xaa);
+    assert.equal(parsedStacked.sections[0].data[12], 0xcc);
+
+    const vendorFlashPath = path.join(__dirname, "vendor/891flash/flash.js");
+    if (fs.existsSync(vendorFlashPath)) {
+      const { validateDSP } = await import(
+        new URL("./vendor/891flash/flash.js", import.meta.url).href
+      );
+      validateDSP(dspStacked.image);
+      const lowL2 = serializeDSP(0x11802000, [
+        { addr: 0x11800000, data: new Uint8Array(4) },
+        { addr: 0x11802000, data: new Uint8Array(8) },
+      ]);
+      assert.throws(() => validateDSP(lowL2), /l2_unloaded_low/);
+    }
   }
 }
 
