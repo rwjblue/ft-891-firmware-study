@@ -69,7 +69,7 @@ export const apps = [
   ["mods", "mods", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "selection_links", "supersession", "version_report"]],
   ["manual", "manual", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "manual_chapters", "manual_cockpit", "manual_controls", "manual_pdf", "manual_playbooks", "menu_bus_data", "mod_guides_data", "mod_previews", "preset_data", "preset_file", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_search", "selection_links", "version_report"]],
   ["simulator", "app", ["build_code_v2", "build_id", "c674x_wasm_jit", "controls_meta", "cw_input", "distribution_recipe", "dvs_audio", "fram_backup", "fw_cache", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "patcher",
-    "selection_links", "sfl_zip", "sim_helpers", "supersession", "walkthrough"]],
+    "selection_links", "sfl_zip", "sim_helpers", "sim_runtime_helpers", "sim_worker", "supersession", "walkthrough"]],
   ["flash", "flash_ui", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "fram_restore", "fw_cache", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "patcher", "preset_cat", "preset_menu_values", "radio_lock",
     "selection_links", "sfl_zip", "supersession", "upgrade_rules", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
   ["decoder", "decoder", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "radio_lock",
@@ -80,17 +80,36 @@ export const apps = [
 
 await init();
 
+const WORKER_LEAF_IMPORTS: Readonly<Record<string, string>> = {
+  "`./c674x_wasm_jit.js${qJit}`": "./c674x_wasm_jit.js",
+  "`./sim_runtime_helpers.js${qHelpers}`": "./sim_runtime_helpers.js",
+  "`./dvs_audio.js${qDvs}`": "./dvs_audio.js",
+};
+const WORKER_LEAF_MODULES = new Set(Object.values(WORKER_LEAF_IMPORTS));
+
 // Independently check reachability against the reviewed browser boundaries.
 // Only read listed local files, and never run any of the candidate scripts.
 function checkImports(root: string, entry: string, paths: string[]) {
   const found = new Set([entry]);
   const lazy: string[] = [];
+  const workerDynamic: string[] = [];
   for (const file of found) {
     const code = readFileSync(join(root, file), "utf8");
-    for (const edge of parse(code, file)[0]) {
-      if (edge.type === "import-meta") continue;
+    const edges = parse(code, file)[0].filter(edge => edge.type !== "import-meta");
+    if (WORKER_LEAF_MODULES.has(file)) {
+      assert.equal(edges.length, 0, `${file}: worker leaf module must have zero outgoing imports`);
+    }
+    for (const edge of edges) {
       if (edge.type === "dynamic" && edge.glob && file === "./flash_ui.js") {
         lazy.push(code.slice(edge.start, edge.end));
+        continue;
+      }
+      if (edge.type === "dynamic" && file === "./sim_worker.js") {
+        const expr = code.slice(edge.start, edge.end);
+        const target = WORKER_LEAF_IMPORTS[expr];
+        assert(target && paths.includes(target), `${file}: unexpected dynamic worker import ${expr}`);
+        workerDynamic.push(expr);
+        found.add(target);
         continue;
       }
       assert(edge.specifier && paths.includes(edge.specifier), `${file}: unexpected import ${edge.specifier}`);
@@ -102,6 +121,8 @@ function checkImports(root: string, entry: string, paths: string[]) {
     '`./vendor/891flash/flash.js?ref=${FLASH_891_ENGINE_REF}`',
     '`./vendor/891flash/transport.js?ref=${FLASH_891_ENGINE_REF}`',
   ] : [], `${entry}: unexpected lazy writer imports`);
+  assert.deepEqual(workerDynamic.sort(), entry === "./app.js" ? Object.keys(WORKER_LEAF_IMPORTS).sort() : [],
+    `${entry}: unexpected worker dynamic imports`);
 }
 
 type ScriptGraph = { src: string; imports: Record<string, string> };

@@ -234,7 +234,7 @@ struct ft891_board {
     uint8_t dsp_in_reset;            /* 1 while MAIN PI7 (DRST) holds DSP in reset */
     uint8_t dsp_f0_pending;          /* Remaining 0xf0 version reply bytes (0..2) from real DSP */
     uint8_t dsp_rx_unmuted;          /* 1 = GP0[9] high (RX unmuted) when key up */
-    uint8_t _dsp_pad;
+    uint8_t dsp_sync_slices;         /* Remaining fine-grained DSP sync slices after UART/GPIO activity */
     uint64_t dsp_target_cycles;      /* Exact cumulative 368.64 MHz DSP cycle target */
 };
 

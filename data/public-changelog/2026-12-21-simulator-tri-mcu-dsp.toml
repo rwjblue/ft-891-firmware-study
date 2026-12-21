@@ -11,5 +11,5 @@ links = ["./simulator.html"]
 section = "Added"
 text = "Always-on Tri-MCU simulation in the browser: dropping Yaesu’s December 2022 ZIP (or loading a standalone DSP .dat file in Setup) now runs the real C6746 DSP alongside MAIN and PANEL with live engine, sleep, load, overrun, and EMIFA guard telemetry in Bench & Developer Tools."
 mods = []
-technical = "Extracts and caches AH065_V0205.dat alongside MAIN and PANEL, applies dat/dat-l2 DSP patches via patcher.js, attaches the tiered C674x-to-WebAssembly bytecode JIT (c674x_wasm_jit.js) asynchronously after ~40 INT5 frames with graceful C99 interpreter and mock fallback, and keeps Compare vs. Stock isolated on a single g_wasm_dsp slot."
+technical = "Runs ft891sim.wasm and the tiered C674x-to-WebAssembly bytecode JIT (c674x_wasm_jit.js) inside a content-hashed dedicated Web Worker (sim_worker.js) with double-buffered JIT table hot-swapping, batched Tri-MCU DSP sync slices, pure self-loop fast-forward, dirty-checked LCD repaints, and throttled Bench Tools telemetry; extracts and caches AH065_V0205.dat alongside MAIN and PANEL, applies dat/dat-l2 DSP patches via patcher.js, and keeps Compare vs. Stock isolated on a single g_wasm_dsp slot."
 links = ["./simulator.html"]

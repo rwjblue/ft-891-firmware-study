@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Added"
-summary = "Run the real FT-891 TMS320C6746 DSP firmware automatically alongside MAIN and PANEL in the live browser simulator whenever the Yaesu ZIP or a standalone DSP .dat is loaded, with non-blocking WebAssembly JIT acceleration, live DSP engine/sleep/load telemetry, and automatic C99 or mock fallback."
+summary = "Run the real FT-891 TMS320C6746 DSP firmware automatically alongside MAIN and PANEL in a dedicated Web Worker in the live browser simulator whenever the Yaesu ZIP or a standalone DSP .dat is loaded, with double-buffered WebAssembly JIT hot-swapping, dirty-checked LCD rendering, live DSP engine/sleep/load telemetry, and automatic C99 or mock fallback."
 mods = []
 links = ["https://ft891.n1rwj.com/simulator.html"]

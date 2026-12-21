@@ -1358,6 +1358,7 @@ static void dsp_reset_attached(struct ft891_board *b)
     }
     b->dsp_target_cycles = 0ULL;
     b->dsp_f0_pending = 0u;
+    b->dsp_sync_slices = 0u;
 }
 
 static void main_write8(void *ctx, uint32_t addr, uint8_t val)
@@ -1410,7 +1411,12 @@ static void main_write8(void *ctx, uint32_t addr, uint8_t val)
                 uint8_t prev_drst = (uint8_t)((prev_io & 0x80u) != 0u);
                 uint8_t next_drst = (uint8_t)((val & 0x80u) != 0u);
                 if (prev_drst && !next_drst) {
+                    if (b->dsp->cpu.cycle < b->dsp_target_cycles) {
+                        (void)ft891_dsp_board_step_cycles(
+                            b->dsp, b->dsp_target_cycles - b->dsp->cpu.cycle);
+                    }
                     b->dsp_in_reset = 1u;
+                    b->dsp_sync_slices = 0u;
                 } else if (!prev_drst && next_drst && b->dsp_in_reset) {
                     b->dsp_in_reset = 0u;
                     dsp_reset_attached(b);
@@ -1647,6 +1653,7 @@ void ft891_board_init(struct ft891_board *b)
     b->dsp_in_reset = 0u;
     b->dsp_f0_pending = 0u;
     b->dsp_rx_unmuted = 1u;
+    b->dsp_sync_slices = 0u;
     b->dsp_target_cycles = 0ULL;
 
     sci_init(&b->main_sci5, 0xfff600u, VEC_ERI5, VEC_RXI5, VEC_TXI5, IPR_OFF_SCI5, 0u);
@@ -1735,6 +1742,7 @@ void ft891_board_attach_dsp(struct ft891_board *b, struct ft891_dsp_board *dsp)
     b->dsp = dsp;
     b->dsp_in_reset = 0u;
     b->dsp_f0_pending = 0u;
+    b->dsp_sync_slices = 0u;
     b->dsp_target_cycles = 0ULL;
     if (dsp != NULL) {
         if (dsp->cpu.bus.l2_ram != dsp->l2_ram) {
@@ -1752,6 +1760,7 @@ void ft891_board_detach_dsp(struct ft891_board *b)
     b->dsp = NULL;
     b->dsp_in_reset = 0u;
     b->dsp_f0_pending = 0u;
+    b->dsp_sync_slices = 0u;
     b->dsp_target_cycles = 0ULL;
 }
 
@@ -1800,6 +1809,7 @@ void ft891_board_reset(struct ft891_board *b)
     ft891_dsp_reset_runtime(&b->dsp_mock);
     b->dsp_in_reset = 0u;
     b->dsp_f0_pending = 0u;
+    b->dsp_sync_slices = 0u;
     b->dsp_target_cycles = 0ULL;
     if (b->dsp != NULL) {
         dsp_reset_attached(b);
@@ -2106,13 +2116,44 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
                 uint64_t dsp_per_ms = FT891_DSP_CPU_HZ / 1000ULL; /* 368,640 cycles/ms */
                 uint64_t dsp_slice = dsp_per_ms / (uint64_t)slices
                                      + ((s < (uint32_t)(dsp_per_ms % (uint64_t)slices)) ? 1ULL : 0ULL);
+                int need_sync = (s + 1u == slices)
+                                || (b->dsp_sync_slices > 0u)
+                                || (!b->dsp->reached_main)
+                                || (b->dsp->stop_on_breakpoint != 0u)
+                                || (b->dsp_f0_pending > 0u)
+                                || (b->dsp->uart_rx.count > 0u)
+                                || (b->dsp->uart_tx.count > 0u)
+                                || (b->dsp->uart_tx_busy != 0u);
+                if (!mcu_mstp_sci2(&b->main_mcu)
+                    && (b->main_sci2.tx_count > 0u || b->main_sci2.tx_busy || b->main_sci2.tdr_written)) {
+                    need_sync = 1;
+                    b->dsp_sync_slices = (uint8_t)((slices > 255u) ? 255u : slices);
+                }
+                if (!b->dsp->tx_toggle_enabled) {
+                    uint8_t tx_active = ((b->main_mcu.ram[0xff2011u - FT891_RAM_BASE] & 0x80u) != 0u
+                                         || b->dsp_mock.state.tx_active != 0u) ? 1u : 0u;
+                    uint32_t want_gp12 = tx_active ? 0u : (1u << 28);
+                    if ((b->dsp->gpio_in01 & (1u << 28)) != want_gp12) {
+                        need_sync = 1;
+                    }
+                }
+                {
+                    int cw_keyed = (b->cw_dot || b->cw_dash || b->tx_req) ? 1 : 0;
+                    uint32_t want_gp09 = (b->dsp_rx_unmuted && !cw_keyed) ? (1u << 9) : 0u;
+                    if ((b->dsp->gpio_in01 & (1u << 9)) != want_gp09) {
+                        need_sync = 1;
+                    }
+                }
                 b->dsp_target_cycles += dsp_slice;
-                if (b->dsp->cpu.cycle < b->dsp_target_cycles) {
+                if (need_sync && b->dsp->cpu.cycle < b->dsp_target_cycles) {
                     int dsp_st = ft891_dsp_board_step_cycles(
                         b->dsp, b->dsp_target_cycles - b->dsp->cpu.cycle);
                     if (dsp_st != C674X_OK && dsp_st != C674X_IDLE) {
                         return -1;
                     }
+                }
+                if (b->dsp_sync_slices > 0u) {
+                    b->dsp_sync_slices--;
                 }
             }
 
