@@ -893,8 +893,19 @@ int main(int argc, char **argv)
     board->max_cycles = max_cycles;
     board->target_min_int5 = min_int5;
     board->timer2_prescale = timer2_prescale ? timer2_prescale : 1ULL;
+    uint8_t *dvs_nor_buf = NULL;
     if (allow_dvs_flash) {
+        dvs_nor_buf = (uint8_t *)malloc(FT891_DSP_DVS_NOR_SIZE);
+        if (!dvs_nor_buf) {
+            free(wav_ctx.rx_pairs);
+            free(board);
+            fprintf(stderr, "out of memory\n");
+            return 1;
+        }
+        memset(dvs_nor_buf, 0xff, FT891_DSP_DVS_NOR_SIZE);
+        ft891_dsp_board_attach_dvs_nor(board, dvs_nor_buf, FT891_DSP_DVS_NOR_SIZE);
         ft891_dsp_board_set_dvs_flash_guard(board, 0);
+        ft891_dsp_board_set_dvs_cfi(board, 1);
     }
     if (use_uart_script) {
         ft891_dsp_board_add_default_uart_script(board);
@@ -968,6 +979,7 @@ int main(int argc, char **argv)
         c674x_aot_destroy(aot);
         free(wav_ctx.rx_pairs);
         free(wav_ctx.tx_pairs);
+        free(dvs_nor_buf);
         free(board);
         return 1;
     }
@@ -977,6 +989,7 @@ int main(int argc, char **argv)
             c674x_aot_destroy(aot);
             free(wav_ctx.rx_pairs);
             free(wav_ctx.tx_pairs);
+            free(dvs_nor_buf);
             free(board);
             return 1;
         }
@@ -990,6 +1003,7 @@ int main(int argc, char **argv)
             c674x_aot_destroy(aot);
             free(wav_ctx.rx_pairs);
             free(wav_ctx.tx_pairs);
+            free(dvs_nor_buf);
             free(board);
             return 1;
         }
@@ -1019,6 +1033,7 @@ int main(int argc, char **argv)
     c674x_aot_destroy(aot);
     free(wav_ctx.rx_pairs);
     free(wav_ctx.tx_pairs);
+    free(dvs_nor_buf);
     free(board);
     return exit_code;
 }

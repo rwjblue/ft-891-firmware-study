@@ -39,6 +39,10 @@ extern "C" {
 #define FT891_DSP_EMIFA_CS2_BASE 0x60000000u
 #define FT891_DSP_EMIFA_SBL_END  0x60180000u
 #define FT891_DSP_EMIFA_CS2_END  0x60400000u
+#define FT891_DSP_DVS_NOR_SIZE   (FT891_DSP_EMIFA_CS2_END - FT891_DSP_EMIFA_SBL_END)
+#define FT891_DSP_CFI_SECTOR_SIZE 0x10000u
+#define FT891_DSP_CFI_WBUF_PAGE_SIZE 32u /* MX29GL640E 16-word (32-byte) write-buffer page */
+#define FT891_DSP_CFI_WBUF_MAX   16u     /* MX29GL640E 16-halfword write-buffer limit */
 #define FT891_DSP_EMIFA_NOR_END  0x68000000u
 #define FT891_DSP_EMIFA_CFG_END  0x68008000u
 #define FT891_DSP_EMIFA_GUARD_END 0x69000000u
@@ -77,6 +81,18 @@ enum ft891_dsp_guard_trip {
     FT891_DSP_GUARD_EMIFA_NOR = 2,
     FT891_DSP_GUARD_DVS_WRITER_PC = 3,
     FT891_DSP_GUARD_DVS_STATE_WRITE = 4
+};
+
+enum ft891_dsp_cfi_state {
+    FT891_DSP_CFI_IDLE = 0,
+    FT891_DSP_CFI_UNLOCK1 = 1,
+    FT891_DSP_CFI_UNLOCK2 = 2,
+    FT891_DSP_CFI_ERASE_SETUP = 3,
+    FT891_DSP_CFI_ERASE_UNLOCK1 = 4,
+    FT891_DSP_CFI_ERASE_UNLOCK2 = 5,
+    FT891_DSP_CFI_WBUF_COUNT = 6,
+    FT891_DSP_CFI_WBUF_DATA = 7,
+    FT891_DSP_CFI_WBUF_CONFIRM = 8
 };
 
 /* Freestanding audio injection / capture callbacks (96 kHz stereo 24-bit PCM in 32-bit slots:
@@ -285,6 +301,18 @@ struct ft891_dsp_board {
     /* EMIFA CS2 (0x60000000..0x603fffff) write-guard & DVS backing */
     struct ft891_dsp_dvs_byte dvs_store[FT891_DSP_DVS_STORE_CAP];
     uint32_t dvs_store_count;
+    uint8_t *dvs_nor_buf;
+    uint32_t dvs_nor_size;
+    uint8_t dvs_cfi_enabled;
+    uint8_t dvs_cfi_state;
+    uint8_t dvs_cfi_wbuf_expected;
+    uint8_t dvs_cfi_wbuf_loaded;
+    uint32_t dvs_cfi_sector_base;
+    uint32_t dvs_cfi_wbuf_page_base;
+    uint32_t dvs_cfi_wbuf_addr[FT891_DSP_CFI_WBUF_MAX];
+    uint16_t dvs_cfi_wbuf_data[FT891_DSP_CFI_WBUF_MAX];
+    uint64_t dvs_cfi_sectors_erased;
+    uint64_t dvs_cfi_wbuf_programs;
     uint64_t emifa_writes;
     uint64_t emifa_sbl_faults;
 
@@ -369,6 +397,21 @@ void ft891_dsp_board_set_rx_unmuted(struct ft891_dsp_board *b, int unmuted);
 /* Enable or disable fail-loudly DVS flash guards (EMIFA NOR, DVS writer PCs, dsp_dvs_state).
  * Note: SBL region [0x60000000, 0x60180000) always remains protected. */
 void ft891_dsp_board_set_dvs_flash_guard(struct ft891_dsp_board *b, int enabled);
+
+/* Attach an optional caller-owned flat DVS NOR buffer covering [0x60180000, 0x60180000 + size)
+ * (typically FT891_DSP_DVS_NOR_SIZE = 2.5 MiB, initialized to 0xFF). Pass NULL to detach. */
+void ft891_dsp_board_attach_dvs_nor(struct ft891_dsp_board *b, uint8_t *buf, uint32_t size);
+
+/* Enable or disable JEDEC CFI NOR command-sequence decoding for EMIFA CS2 writes.
+ * Active only when dvs_flash_guard == 0; SBL region [0x60000000, 0x60180000) remains
+ * permanently protected against all non-unlock writes, erases, and write-buffer commands. */
+void ft891_dsp_board_set_dvs_cfi(struct ft891_dsp_board *b, int enabled);
+
+/* Copy up to `len` bytes from the DVS NOR region [0x60180000, 0x60400000) into `out`. */
+size_t ft891_dsp_board_read_dvs_nor(const struct ft891_dsp_board *b,
+                                    uint32_t addr,
+                                    uint8_t *out,
+                                    size_t len);
 
 /* Override the guarded DVS NOR flash writer entrypoint PCs (defaults to DSP-02-05 writers). */
 void ft891_dsp_board_set_dvs_writer_pcs(struct ft891_dsp_board *b,

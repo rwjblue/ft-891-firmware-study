@@ -1235,6 +1235,167 @@ static void test_dvs_writer_and_state_guards(void)
     }
 }
 
+/* ---- Test 14: JEDEC CFI NOR Flash State Machine & SBL Protection ---- */
+static void test_dvs_cfi_nor_flash(void)
+{
+    uint8_t *nor = (uint8_t *)malloc(FT891_DSP_DVS_NOR_SIZE);
+    CHECK(nor != NULL);
+
+    /* 14a: Write-buffer programming (16 halfwords), real NOR old&new ANDing, and 64 KiB sector erase */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        uint32_t base0 = 0x60180000u; /* CH1 sector 0 */
+        uint32_t base1 = 0x60190000u; /* CH1 sector 1 */
+        uint8_t out[4];
+        unsigned i;
+
+        memset(nor, 0xff, FT891_DSP_DVS_NOR_SIZE);
+        ft891_dsp_board_attach_dvs_nor(b, nor, FT891_DSP_DVS_NOR_SIZE);
+        ft891_dsp_board_set_dvs_flash_guard(b, 0);
+        ft891_dsp_board_set_dvs_cfi(b, 1);
+
+        /* Erased flash reads 0xFFFF */
+        CHECK(ft891_dsp_board_mmio_read(b, base0, 2u) == 0xffffu);
+
+        /* 16-word write-buffer burst at base0 using odd unlock address 0x60000555 */
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        ft891_dsp_board_mmio_write(b, 0x60000555u, 2u, 0x0055u);
+        ft891_dsp_board_mmio_write(b, base0, 2u, 0x0025u);
+        ft891_dsp_board_mmio_write(b, base0, 2u, 0x000fu); /* 16 words */
+        for (i = 0u; i < 16u; ++i) {
+            ft891_dsp_board_mmio_write(b, base0 + i * 2u, 2u, (uint16_t)(0x55a0u + i));
+        }
+        /* Data must NOT be committed until 0x29 confirm */
+        CHECK(ft891_dsp_board_mmio_read(b, base0, 2u) == 0xffffu);
+        ft891_dsp_board_mmio_write(b, base0, 2u, 0x0029u);
+        CHECK(b->cpu.status == C674X_OK);
+        CHECK(b->emifa_sbl_faults == 0u);
+        CHECK(b->dvs_cfi_wbuf_programs == 1u);
+        CHECK(b->dvs_cfi_state == FT891_DSP_CFI_IDLE);
+        for (i = 0u; i < 16u; ++i) {
+            CHECK(ft891_dsp_board_mmio_read(b, base0 + i * 2u, 2u) == (uint16_t)(0x55a0u + i));
+        }
+
+        /* Real NOR AND-programming: programming 0x0FF0 over 0x55A0 yields 0x05A0 */
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        ft891_dsp_board_mmio_write(b, 0x60000554u, 2u, 0x0055u);
+        ft891_dsp_board_mmio_write(b, base0, 2u, 0x0025u);
+        ft891_dsp_board_mmio_write(b, base0, 2u, 0x0000u); /* 1 word */
+        ft891_dsp_board_mmio_write(b, base0, 2u, 0x0ff0u);
+        ft891_dsp_board_mmio_write(b, base0, 2u, 0x0029u);
+        CHECK(b->cpu.status == C674X_OK);
+        CHECK(b->dvs_cfi_wbuf_programs == 2u);
+        CHECK(ft891_dsp_board_mmio_read(b, base0, 2u) == 0x05a0u);
+
+        /* Also program 1 word in adjacent sector 1 to verify sector erase isolation */
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        ft891_dsp_board_mmio_write(b, 0x60000554u, 2u, 0x0055u);
+        ft891_dsp_board_mmio_write(b, base1, 2u, 0x0025u);
+        ft891_dsp_board_mmio_write(b, base1, 2u, 0x0000u);
+        ft891_dsp_board_mmio_write(b, base1, 2u, 0x1234u);
+        ft891_dsp_board_mmio_write(b, base1, 2u, 0x0029u);
+        CHECK(ft891_dsp_board_read_dvs_nor(b, base1, out, 2u) == 2u);
+        CHECK(out[0] == 0x34u && out[1] == 0x12u);
+
+        /* 17-word burst (count=16 > MX29GL640E 16-word max) must abort without programming */
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        ft891_dsp_board_mmio_write(b, 0x60000554u, 2u, 0x0055u);
+        ft891_dsp_board_mmio_write(b, base0 + 0x40u, 2u, 0x0025u);
+        ft891_dsp_board_mmio_write(b, base0 + 0x40u, 2u, 0x0010u); /* 17 words */
+        CHECK(b->dvs_cfi_state == FT891_DSP_CFI_IDLE);
+
+        /* Burst crossing a 32-byte write-buffer page (0x6018005E -> 0x60180060) must abort */
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        ft891_dsp_board_mmio_write(b, 0x60000554u, 2u, 0x0055u);
+        ft891_dsp_board_mmio_write(b, base0 + 0x5eu, 2u, 0x0025u);
+        ft891_dsp_board_mmio_write(b, base0 + 0x5eu, 2u, 0x0001u); /* 2 words */
+        ft891_dsp_board_mmio_write(b, base0 + 0x5eu, 2u, 0x1111u);
+        ft891_dsp_board_mmio_write(b, base0 + 0x60u, 2u, 0x2222u);
+        ft891_dsp_board_mmio_write(b, base0 + 0x5eu, 2u, 0x0029u);
+        CHECK(b->dvs_cfi_state == FT891_DSP_CFI_IDLE);
+        CHECK(b->dvs_cfi_wbuf_programs == 3u);
+        CHECK(ft891_dsp_board_mmio_read(b, base0 + 0x5eu, 2u) == 0xffffu);
+        CHECK(ft891_dsp_board_mmio_read(b, base0 + 0x60u, 2u) == 0xffffu);
+
+        /* 6-cycle JEDEC sector erase on sector 0 clears base0 back to 0xFFFF, keeps base1 intact */
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        ft891_dsp_board_mmio_write(b, 0x60000555u, 2u, 0x0055u);
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x0080u);
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        ft891_dsp_board_mmio_write(b, 0x60000555u, 2u, 0x0055u);
+        ft891_dsp_board_mmio_write(b, base0, 2u, 0x0030u);
+        CHECK(b->cpu.status == C674X_OK);
+        CHECK(b->emifa_sbl_faults == 0u);
+        CHECK(b->dvs_cfi_sectors_erased == 1u);
+        CHECK(ft891_dsp_board_mmio_read(b, base0, 2u) == 0xffffu);
+        CHECK(ft891_dsp_board_mmio_read(b, base1, 2u) == 0x1234u);
+
+        /* Reset clears CFI FSM state while preserving NOR flash contents */
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        CHECK(b->dvs_cfi_state == FT891_DSP_CFI_UNLOCK1);
+        ft891_dsp_board_reset(b);
+        CHECK(b->dvs_cfi_state == FT891_DSP_CFI_IDLE);
+        CHECK(b->dvs_nor_buf == nor);
+        CHECK(ft891_dsp_board_mmio_read(b, base1, 2u) == 0x1234u);
+        free(b);
+    }
+
+    /* 14b: Unlock followed by SBL sector erase (< 0x60180000) MUST hard-fault */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        ft891_dsp_board_set_dvs_flash_guard(b, 0);
+        ft891_dsp_board_set_dvs_cfi(b, 1);
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        ft891_dsp_board_mmio_write(b, 0x60000554u, 2u, 0x0055u);
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x0080u);
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        ft891_dsp_board_mmio_write(b, 0x60000554u, 2u, 0x0055u);
+        ft891_dsp_board_mmio_write(b, 0x60170000u, 2u, 0x0030u);
+        CHECK(b->cpu.status == C674X_FAULT_FLASH_WRITE);
+        CHECK(b->dvs_guard_trip == FT891_DSP_GUARD_EMIFA_SBL);
+        CHECK(b->emifa_sbl_faults == 1u);
+        CHECK(b->dvs_cfi_sectors_erased == 0u);
+        free(b);
+    }
+
+    /* 14c: Unlock followed by SBL write-buffer setup (< 0x60180000) MUST hard-fault */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        ft891_dsp_board_set_dvs_flash_guard(b, 0);
+        ft891_dsp_board_set_dvs_cfi(b, 1);
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        ft891_dsp_board_mmio_write(b, 0x60000554u, 2u, 0x0055u);
+        ft891_dsp_board_mmio_write(b, 0x60000000u, 2u, 0x0025u);
+        CHECK(b->cpu.status == C674X_FAULT_FLASH_WRITE);
+        CHECK(b->dvs_guard_trip == FT891_DSP_GUARD_EMIFA_SBL);
+        CHECK(b->emifa_sbl_faults == 1u);
+        free(b);
+    }
+
+    /* 14d: Non-unlock write to SBL or unlock write while dvs_flash_guard == 1 MUST hard-fault */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        ft891_dsp_board_set_dvs_cfi(b, 1);
+        /* Default dvs_flash_guard == 1 still blocks even 0x60000AAA = 0xAA */
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x00aau);
+        CHECK(b->cpu.status == C674X_FAULT_FLASH_WRITE);
+        CHECK(b->dvs_guard_trip == FT891_DSP_GUARD_EMIFA_SBL);
+        CHECK(b->emifa_sbl_faults == 1u);
+
+        /* With guard disabled and CFI enabled, non-unlock write to 0x60000AAA still faults */
+        ft891_dsp_board_reset(b);
+        ft891_dsp_board_set_dvs_flash_guard(b, 0);
+        ft891_dsp_board_set_dvs_cfi(b, 1);
+        ft891_dsp_board_mmio_write(b, 0x60000aaau, 2u, 0x1234u);
+        CHECK(b->cpu.status == C674X_FAULT_FLASH_WRITE);
+        CHECK(b->dvs_guard_trip == FT891_DSP_GUARD_EMIFA_SBL);
+        CHECK(b->emifa_sbl_faults == 1u);
+        free(b);
+    }
+
+    free(nor);
+}
+
 int main(void)
 {
     test_vliw_and_latencies();
@@ -1250,6 +1411,7 @@ int main(void)
     test_audio_callbacks_and_timed_cmds();
     test_cpu_budget_profiler();
     test_dvs_writer_and_state_guards();
-    printf("C674x CPU + DSP board: 13 test suites passed\n");
+    test_dvs_cfi_nor_flash();
+    printf("C674x CPU + DSP board: 14 test suites passed\n");
     return 0;
 }

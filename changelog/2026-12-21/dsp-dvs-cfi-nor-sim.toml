@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Model EMIFA CS2 JEDEC CFI NOR sector erase and write-buffer programming with 2.5 MiB DVS backing when allow_dvs_flash is enabled, keeping SBL flash (< 0x60180000) hard-fault guarded."
