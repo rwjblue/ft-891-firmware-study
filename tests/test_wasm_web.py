@@ -36,8 +36,11 @@ BUNDLED_PATCHES = (
     "build-version.patch.json",
     "dual-tx-meter.patch.json",
     "band-filters.patch.json",
+    "band-key.patch.json",
     "data-wide-default.patch.json",
+    "dsp-idle.patch.json",
     "dynamic-power.patch.json",
+    "menu-bus.patch.json",
     "voice-memory-repeat.patch.json",
 )
 

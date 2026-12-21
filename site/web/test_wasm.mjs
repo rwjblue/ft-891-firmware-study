@@ -819,20 +819,23 @@ const sweepProviders = ["scratch-bus", "swr-meter", "swr-replay"];
 const providerCases = [
   [[], []],
   [["menu-favorites"], ["display-bus"]],
-  [["swr-hold"], ["display-bus", "badge-bus", "swr-meter"]],
-  [["s-meter-hold"], ["display-bus", "badge-bus"]],
-  [["swr-hold", "s-meter-hold"], ["display-bus", "badge-bus", "swr-meter"]],
+  [["swr-hold"], ["display-bus", "badge-bus", "swr-meter", "menu-bus"]],
+  [["s-meter-hold"], ["display-bus", "badge-bus", "menu-bus"]],
+  [["swr-hold", "s-meter-hold"], ["display-bus", "badge-bus", "swr-meter", "menu-bus"]],
   [["profiles"], gridProviders],
   [["quick-tune"], [...gridProviders, "tx-bus", "display-bus"]],
   [["profiles", "quick-tune"], [...gridProviders, "tx-bus", "display-bus"]],
   [["swr-sweep"], [...gridProviders, ...sweepProviders, "tx-bus"]],
   [["swr-sweep", "swr-hold", "s-meter-hold"],
-    [...gridProviders, ...sweepProviders, "tx-bus", "display-bus", "badge-bus"]],
+    [...gridProviders, ...sweepProviders, "tx-bus", "display-bus", "badge-bus", "menu-bus"]],
   [["quick-tune", "swr-sweep"], [...gridProviders, "tx-bus", "display-bus", ...sweepProviders]],
   [["menu-favorites", "profiles", "quick-tune", "swr-sweep"],
     ["display-bus", ...gridProviders, "tx-bus", ...sweepProviders]],
   [["dynamic-power"], gridProviders],
-  [["eco-dim"], gridProviders],
+  [["eco-dim"], ["lifecycle-bus", "menu-bus"]],
+  [["atas-tune"], ["menu-bus"]],
+  [["swr-tone"], ["tx-bus", "swr-meter", "menu-bus"]],
+  [["band-key"], ["menu-bus"]],
   [["voice-memory-repeat"], ["lifecycle-bus", "display-bus", "badge-bus"]],
 ];
 
@@ -876,14 +879,21 @@ async function testCatalogAndBundledPatches() {
   assert.equal(rQt.nextIds.has("key-bus"), true);
   assert.equal(rQt.nextIds.has("quick-tune"), true);
   const rAt = togglePatchSelection(new Set(), "atas-tune", true);
-  assert.equal(rAt.nextIds.has("key-bus"), true);
+  assert.equal(rAt.nextIds.has("key-bus"), false);
   assert.equal(rAt.nextIds.has("atas-tune"), true);
+  const rBk = togglePatchSelection(new Set(["bandupdown"]), "band-key", true);
+  assert.equal(rBk.nextIds.has("key-bus"), true);
+  assert.equal(rBk.nextIds.has("band-key"), true);
+  assert.equal(rBk.nextIds.has("bandupdown"), false);
   const rEco = togglePatchSelection(new Set(), "eco-dim", true);
   assert.equal(rEco.nextIds.has("key-bus"), true);
   assert.equal(rEco.nextIds.has("eco-dim"), true);
   const rSleep = togglePatchSelection(new Set(), "idle-sleep", true);
   assert.equal(rSleep.nextIds.has("key-bus"), false);
   assert.equal(rSleep.nextIds.has("idle-sleep"), true);
+  const rDspIdle = togglePatchSelection(new Set(), "dsp-idle", true);
+  assert.equal(rDspIdle.nextIds.has("key-bus"), false);
+  assert.equal(rDspIdle.nextIds.has("dsp-idle"), true);
 
   // Enabling modekeys must swap out softkey-pages
   const r2 = togglePatchSelection(new Set(["key-bus", "softkey-pages"]), "modekeys", true);
@@ -899,15 +909,15 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 34);
+  assert.equal(localPatches.length, 37);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
     const stack = await loadSimulatorStack(ids, readPatch);
     assert.deepEqual(stack.map(p => p.id), [...providers, ...ids]);
-    assert.doesNotMatch(catalogSelectionQuery(tools), /key-bus|function-pages|lifecycle-bus|tx-bus|display-bus|badge-bus|swr-meter/);
+    assert.doesNotMatch(catalogSelectionQuery(tools), /key-bus|function-pages|lifecycle-bus|tx-bus|display-bus|badge-bus|swr-meter|menu-bus/);
   }
-  const seenOffsets = { main: new Set(), panel: new Set() };
+  const seenOffsets = { main: new Set(), panel: new Set(), dsp: new Set() };
   const localPatchObjs = [];
   for (const p of localPatches) {
     const bytes = fs.readFileSync(path.join(__dirname, p.source.url));
@@ -921,10 +931,20 @@ async function testCatalogAndBundledPatches() {
     }
     localPatchObjs.push(obj);
     for (const [board, tgt] of Object.entries(obj.targets)) {
-      for (const reg of tgt.regions) {
+      for (const reg of tgt.regions ?? []) {
         assert.equal("expect" in reg, false, `${p.id} must not bundle stock expect bytes`);
         const off = parseInt(reg.offset, 16);
         const len = reg.hex.length / 2;
+        for (let i = 0; i < len; i++) {
+          const a = off + i;
+          assert.equal(seenOffsets[board].has(a), false, `bundled patch collision at ${board} 0x${a.toString(16)}`);
+          seenOffsets[board].add(a);
+        }
+      }
+      for (const sec of tgt.sections ?? []) {
+        assert.equal("expect" in sec, false, `${p.id} must not bundle stock expect bytes`);
+        const off = parseInt(sec.address, 16);
+        const len = sec.hex.length / 2;
         for (let i = 0; i < len; i++) {
           const a = off + i;
           assert.equal(seenOffsets[board].has(a), false, `bundled patch collision at ${board} 0x${a.toString(16)}`);
@@ -964,7 +984,8 @@ async function testCatalogAndBundledPatches() {
   assert.match(FLASH_891_ENGINE_REF, /^[0-9a-f]{40}$/);
   assert.equal(band.source.url, `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches/ft891_bandupdown.patch.json`);
   assert.match(band.source.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(parseFlashPageQuery("").selectedIds.has(band.id), true);
+  assert.equal(parseFlashPageQuery("").selectedIds.has(band.id), false);
+  assert.equal(parseFlashPageQuery("").selectedIds.has("band-key"), true);
 
   // URL query parameter resolution for deep links into simulator.html
   const qDefault = resolveSelectionFromQuery("");
@@ -977,7 +998,7 @@ async function testCatalogAndBundledPatches() {
     assert.deepEqual(resolveSelectionFromQuery("?mods=" + id).patchIds, new Set([id]));
     assert.deepEqual(parseFlashPageQuery("?mods=" + id).selectedIds, new Set([id]));
     assert.deepEqual((await loadSimulatorStack([id], readPatch)).map(p => p.id),
-      ["display-bus", "badge-bus", ...(id === "swr-hold" ? ["swr-meter"] : []), id]);
+      ["display-bus", "badge-bus", ...(id === "swr-hold" ? ["swr-meter"] : []), "menu-bus", id]);
   }
   assert.equal(qDefault.view, null);
   assert.equal(qDefault.theme, null);
@@ -1026,7 +1047,7 @@ async function testCatalogAndBundledPatches() {
   assert.equal(qQuickTune.demo, "quick-tune");
   const qAtas = resolveSelectionFromQuery("?mods=atas-tune&demo=atas-tune");
   assert.equal(qAtas.hasExplicitSelection, true);
-  assert.equal(qAtas.patchIds.has("key-bus"), true);
+  assert.equal(qAtas.patchIds.has("key-bus"), false);
   assert.equal(qAtas.patchIds.has("atas-tune"), true);
   assert.equal(qAtas.demo, "atas-tune");
 }
@@ -1206,9 +1227,8 @@ function testControlsMetaAndKeyboard() {
   }
   assert.match(getControlInfo("c", rec).patched, /LV1 → LV2 → LV3 → AUT/);
   const amPatched = getControlInfo("am", rec);
-  assert.equal(amPatched.modEnhanced, true);
-  assert.equal(amPatched.shiftSublabel, "TONE");
-  assert.match(amPatched.patched, /SWR Audio Tone/);
+  assert.equal(amPatched.modEnhanced, false);
+  assert.equal(amPatched.shiftSublabel, "");
 
   // Peripheral control inspector metadata (CW, RF/SQL, AF, FC-50, Audio)
   assert.equal(getControlInfo("fc50", rec).modEnhanced, false);
@@ -1220,8 +1240,10 @@ function testControlsMetaAndKeyboard() {
   const recWithAtas = new Set([...rec, "atas-tune"]);
   assert.equal(getControlInfo("atas", rec).sublabel, "40m–6m WHIP");
   assert.equal(getControlInfo("atas", recWithAtas).sublabel, "SOFT LAND");
+  assert.match(getControlInfo("atas", recWithAtas).patched, /Menu 19-01/);
   assert.equal(getControlInfo("atas", empty).sublabel, "40m–6m WHIP");
-  assert.equal(getControlInfo("vm", recWithAtas).shiftSublabel, "ATAS");
+  assert.equal(getControlInfo("vm", recWithAtas).shiftSublabel, "");
+  assert.equal(getControlInfo("vm", recWithAtas).modEnhanced, false);
   assert.equal(getControlInfo("cw-dot", rec).sublabel, "IO_PORT2");
   assert.equal(getControlInfo("cw-dash", rec).label, "CW Dash Paddle");
   assert.equal(getControlInfo("rfsql", rec).sublabel, "ENC3");
@@ -1709,7 +1731,7 @@ function testSimHelpersMissionsAndSignals() {
   }
   assert.deepEqual(matchMissionsForInteraction({ type: "mods-open", tool: "PROFL" }, rec, completed), ["open-profiles"]);
   assert.deepEqual(matchMissionsForInteraction({ type: "mods-open", tool: "QTUNE" }, rec, completed), ["quick-tune"]);
-  assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 9, fHeld: true }, new Set([...rec, "atas-tune"]), completed), ["atas-tune"]);
+  assert.deepEqual(matchMissionsForInteraction({ type: "atas-target-change", targetIdx: 1 }, new Set([...rec, "atas-tune"]), completed), ["atas-tune"]);
 }
 
 function testWalkthroughChapters() {
@@ -1788,6 +1810,8 @@ function testBuildVersionSpecAndDecoder() {
     "band-badge": 31,
     "idle-sleep": 32,
     "eco-dim": 33,
+    "band-key": 34,
+    "dsp-idle": 35,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -2748,13 +2772,18 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   for (const [id, version] of Object.entries({
+    "atas-tune": "0.4.0",
+    "band-filters": "1.1.0",
+    "band-key": "0.2.0",
     "cat-atas-tune": "0.1.0",
-    "menu-favorites": "1.12.1", "softkey-pages": "2.2.0", "shift-multi": "0.6.2",
-    "mode-select": "0.3.1", "swr-hold": "0.1.2", "swr-sweep": "0.4.3", profiles: "0.3.3",
-    "dynamic-power": "0.2.2", "smart-quick-dial": "0.1.0", "vfo-dial-steps": "0.1.0",
-    "clar-xit": "0.1.0", "us-60m-vfo": "0.1.0", "voice-memory-repeat": "0.1.1",
-    "scope-auto-level": "0.1.0", "swr-tone": "0.1.1", "band-badge": "0.1.1",
-    "idle-sleep": "0.1.0", "eco-dim": "0.1.0",
+    "data-wide-default": "0.2.0",
+    "dsp-idle": "0.2.0",
+    "menu-favorites": "1.12.2", "softkey-pages": "2.2.1", "shift-multi": "0.6.2",
+    "mode-select": "0.3.1", "swr-hold": "0.2.0", "s-meter-hold": "0.2.0", "swr-sweep": "0.4.3", profiles: "0.3.3",
+    "dynamic-power": "0.2.2", "smart-quick-dial": "0.2.0", "vfo-dial-steps": "0.1.0",
+    "clar-xit": "0.1.0", "us-60m-vfo": "0.1.1", "voice-memory-repeat": "0.1.2",
+    "scope-auto-level": "0.2.0", "swr-tone": "0.3.0", "band-badge": "0.1.1",
+    "idle-sleep": "0.2.0", "eco-dim": "0.3.0",
   })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
   assert.equal(patchEvidence("dynamic-power", "0.1").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.10").status, "cpu");
@@ -4213,7 +4242,7 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
   const result = await prepareFlashingImages(stock, [wide, custom], {
     distributionSnapshot, buildVersion: { ...mixed, commit: "a7f2", templateBytes }, relayBytes,
   });
-  assert.deepEqual(result.boards.main.appliedPatches, [wide.id, custom.id, "build-version", "panel-relay"]);
+  assert.deepEqual(result.boards.main.appliedPatches, ["menu-bus", wide.id, custom.id, "build-version", "panel-relay"]);
   await assert.rejects(prepareFlashingImages(stock, [custom, wide], {
     distributionSnapshot, buildVersion: { ...mixed, commit: "a7f2", templateBytes }, relayBytes,
   }), /selected patches/);
@@ -4289,6 +4318,7 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
     "display-bus",
     "badge-bus",
     "swr-meter",
+    "menu-bus",
     "lifecycle-bus",
     "key-bus",
     "menu-favorites",
@@ -4634,11 +4664,11 @@ async function testZipWriterAndBundle() {
 
 function testModsRecommendation() {
   const expected = [
-    "voltmeter", "bandupdown", "key-bus", "menu-favorites",
+    "voltmeter", "key-bus", "menu-favorites",
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
     "data-wide-default", "quick-tune", "mode-select", "voice-memory-repeat",
     "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
-    "scope-auto-level", "swr-tone", "band-badge",
+    "scope-auto-level", "swr-tone", "band-badge", "band-key",
   ];
   assert.deepEqual(RECOMMENDED_PATCH_IDS, expected);
   assert.deepEqual(MODS_RECOMMENDED_IDS, RECOMMENDED_PATCH_IDS);
@@ -4676,8 +4706,10 @@ function testModsRecommendation() {
   assert.ok(searchFeatures("swr sweep").some((f) => f.id === "swr-sweep" && f.tier === "optional"));
   assert.ok(searchFeatures("idle sleep").some((f) => f.id === "idle-sleep" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
   assert.ok(searchFeatures("eco backlight").some((f) => f.id === "eco-dim" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
+  assert.ok(searchFeatures("dsp idle").some((f) => f.id === "dsp-idle" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
   const powerTask = searchFeatures("", { taskGroup: "Power & Battery" });
-  assert.deepEqual(powerTask.map((f) => f.id), ["idle-sleep", "eco-dim"]);
+  assert.deepEqual(powerTask.map((f) => f.id), ["idle-sleep", "eco-dim", "dsp-idle"]);
+  assert.equal(resolveFeatureId("band-up-down"), "band-key");
   const extras = searchFeatures("", { taskGroup: "extras" });
   assert.ok(extras.length >= 4 && extras.every((f) => f.tier === "optional" || f.tier === "lab"));
   for (const feat of FEATURE_CATALOG) {
@@ -4976,11 +5008,13 @@ function testModsPackBuilderAndPreviews() {
   assert.equal(sideband.selectedCell, "AUTO");
   const holds = ["swr-hold", "s-meter-hold"];
   const holdGuide = formatCheatSheetText(holds).replace(/\s+/g, " ");
-  assert.match(holdGuide, /10 seconds after you unkey/);
-  assert.match(holdGuide, /first 5 seconds of TX/);
+  assert.match(holdGuide, /highest valid SWR from that transmission \(default 10 s\)/);
+  assert.match(holdGuide, /19-08 SWR HOLD \(EX1908\)/);
+  assert.match(holdGuide, /peak signal from your last five seconds of listening \(default 5 s display\)/);
+  assert.match(holdGuide, /19-09 SMETER HOLD \(EX1909\)/);
   const holdPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(holds));
-  assert.match(holdPdf, /First 10 seconds of RX - Simulator tested/);
-  assert.match(holdPdf, /First 5 seconds of TX - Simulator tested/);
+  assert.match(holdPdf, /Default 10 s - Menu 19-08 \/ CAT EX1908 - Simulator tested/);
+  assert.match(holdPdf, /Default 5 s - Menu 19-09 \/ CAT EX1909 - Simulator tested/);
   const pickerGuide = formatCheatSheetText(["mode-select"]).replace(/\s+/g, " ");
   assert.match(pickerGuide, /MODE SELECT.*LSB.*AUTO.*USB.*per band.*11-07/);
   assert.doesNotMatch(pickerGuide, /\[F\]\s*\+\s*\[C\]/);

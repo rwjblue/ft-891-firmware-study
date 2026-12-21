@@ -1,0 +1,1099 @@
+{
+  "firmware": {
+    "automaticMain": [
+      "build-version",
+      "panel-relay"
+    ],
+    "buildVersionSlots": {
+      "catVs": {
+        "maxLen": 128,
+        "maxTextLen": 127,
+        "offset": 274464,
+        "padByte": 0
+      },
+      "menu": {
+        "maxLen": 10,
+        "offset": 274432,
+        "padByte": 32
+      },
+      "verCode": {
+        "maxLen": 15,
+        "offset": 274449,
+        "padByte": 32
+      }
+    },
+    "catalog": [
+      {
+        "bitIndex": 0,
+        "conflicts": [],
+        "id": "voltmeter",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 1,
+        "conflicts": [
+          "band-key"
+        ],
+        "id": "bandupdown",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 2,
+        "conflicts": [
+          "smart-quick-dial"
+        ],
+        "id": "quickdial_fine",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 3,
+        "conflicts": [],
+        "id": "waitdefer",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 4,
+        "conflicts": [
+          "softkey-pages"
+        ],
+        "id": "modekeys",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 6,
+        "conflicts": [],
+        "id": "scope",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 7,
+        "conflicts": [],
+        "id": "key-bus",
+        "internal": true,
+        "requires": []
+      },
+      {
+        "bitIndex": 8,
+        "conflicts": [],
+        "id": "menu-favorites",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 9,
+        "conflicts": [],
+        "id": "shift-multi",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 10,
+        "conflicts": [],
+        "id": "dual-tx-meter",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 11,
+        "conflicts": [],
+        "id": "band-filters",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 12,
+        "conflicts": [
+          "modekeys"
+        ],
+        "id": "softkey-pages",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 13,
+        "conflicts": [],
+        "id": "profiles",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 14,
+        "conflicts": [],
+        "id": "data-wide-default",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 15,
+        "conflicts": [],
+        "id": "quick-tune",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 16,
+        "conflicts": [],
+        "id": "atas-tune",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 22,
+        "conflicts": [],
+        "id": "cat-atas-tune",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 19,
+        "conflicts": [],
+        "id": "mode-select",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 20,
+        "conflicts": [],
+        "id": "swr-hold",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 21,
+        "conflicts": [],
+        "id": "s-meter-hold",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 18,
+        "conflicts": [],
+        "id": "swr-sweep",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 23,
+        "conflicts": [],
+        "id": "voice-memory-repeat",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 24,
+        "conflicts": [],
+        "id": "dynamic-power",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 25,
+        "conflicts": [],
+        "id": "us-60m-vfo",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 26,
+        "conflicts": [
+          "quickdial_fine"
+        ],
+        "id": "smart-quick-dial",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 27,
+        "conflicts": [],
+        "id": "vfo-dial-steps",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 28,
+        "conflicts": [],
+        "id": "clar-xit",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 29,
+        "conflicts": [],
+        "id": "scope-auto-level",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 30,
+        "conflicts": [],
+        "id": "swr-tone",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 31,
+        "conflicts": [],
+        "id": "band-badge",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 32,
+        "conflicts": [],
+        "id": "idle-sleep",
+        "internal": false,
+        "requires": []
+      },
+      {
+        "bitIndex": 33,
+        "conflicts": [],
+        "id": "eco-dim",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 34,
+        "conflicts": [
+          "bandupdown"
+        ],
+        "id": "band-key",
+        "internal": false,
+        "requires": [
+          "key-bus"
+        ]
+      },
+      {
+        "bitIndex": 35,
+        "conflicts": [],
+        "id": "dsp-idle",
+        "internal": false,
+        "requires": []
+      }
+    ],
+    "choices": [
+      "voltmeter",
+      "bandupdown",
+      "quickdial_fine",
+      "waitdefer",
+      "modekeys",
+      "scope",
+      "menu-favorites",
+      "shift-multi",
+      "dual-tx-meter",
+      "band-filters",
+      "softkey-pages",
+      "profiles",
+      "data-wide-default",
+      "quick-tune",
+      "atas-tune",
+      "cat-atas-tune",
+      "mode-select",
+      "swr-hold",
+      "s-meter-hold",
+      "swr-sweep",
+      "voice-memory-repeat",
+      "dynamic-power",
+      "us-60m-vfo",
+      "smart-quick-dial",
+      "vfo-dial-steps",
+      "clar-xit",
+      "scope-auto-level",
+      "swr-tone",
+      "band-badge",
+      "idle-sleep",
+      "eco-dim",
+      "band-key",
+      "dsp-idle"
+    ],
+    "patches": {
+      "atas-tune": {
+        "conflicts": [],
+        "requires": [
+          "menu-bus"
+        ],
+        "sha256": "c3b93733d0ee6b2d2c3ed5d58eb0402058f4d715168f0eeed031f7d8a91de9e9",
+        "targets": [
+          "main"
+        ]
+      },
+      "badge-bus": {
+        "conflicts": [],
+        "requires": [
+          "display-bus"
+        ],
+        "sha256": "6f8dff5fc353c1cc29c7adebce87a433d10fe38243e5dcb075144ad86653260a",
+        "targets": [
+          "main"
+        ]
+      },
+      "band-badge": {
+        "conflicts": [],
+        "requires": [
+          "lifecycle-bus",
+          "badge-bus"
+        ],
+        "sha256": "90c17599b7b5f04ed1823f9aeb7c52afe13688f94f38ce592dcc960b7708aca2",
+        "targets": [
+          "main"
+        ]
+      },
+      "band-filters": {
+        "conflicts": [
+          "ifshift_preserve"
+        ],
+        "requires": [
+          "menu-bus"
+        ],
+        "sha256": "54c67a688948f8043e6753880fe0721e622e0ea566cb42727d185c8e3a6b6f6f",
+        "targets": [
+          "main"
+        ]
+      },
+      "band-key": {
+        "conflicts": [
+          "bandupdown"
+        ],
+        "requires": [
+          "key-bus",
+          "menu-bus"
+        ],
+        "sha256": "296e2eff3f26460ed0237c92569a93b6e27fdb5bfcfab0737c88f3ee65abd7b7",
+        "targets": [
+          "main"
+        ]
+      },
+      "bandupdown": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "035a05e78a2e4ce97d7a885caa475c048e705518c035d1c89ad46e09e1a862fd",
+        "targets": [
+          "main"
+        ]
+      },
+      "build-version": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "314c13dbe489bd54296f171a57410c470f7ee22a176641c3e53c714cd613c176",
+        "targets": [
+          "main"
+        ]
+      },
+      "cat-atas-tune": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "3d0b8cf092f3f89bc6cf95e1dd432f1decf7b754ac396c454f5943e11262e735",
+        "targets": [
+          "main"
+        ]
+      },
+      "clar-xit": {
+        "conflicts": [],
+        "requires": [
+          "key-bus"
+        ],
+        "sha256": "8bb1a0aff9dbfda770a94e78a2f8b8284e4117cf68ceb13e9ea48dd85ad3f9bb",
+        "targets": [
+          "main"
+        ]
+      },
+      "data-wide-default": {
+        "conflicts": [],
+        "requires": [
+          "menu-bus"
+        ],
+        "sha256": "fe3b4702cdde27eaaf7baba891b50ddbba2aa49afed1f27139d5469e4b83e9d2",
+        "targets": [
+          "main"
+        ]
+      },
+      "display-bus": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "21d423beb0e2618c62499bdf65aec35916cea238ebd38be3b0c0276cfe7d80b6",
+        "targets": [
+          "main"
+        ]
+      },
+      "dsp-idle": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "b294a658c0b3bda7b0d9e030a5035a2f38fc42fa3f298d5d190ef2f786e14cb2",
+        "targets": [
+          "dsp"
+        ]
+      },
+      "dual-tx-meter": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "e59bd9fcf27801cc993fc00b1a82c9dcf67250c3722adcccb0f4fdc98f24963f",
+        "targets": [
+          "main",
+          "panel"
+        ]
+      },
+      "dynamic-power": {
+        "conflicts": [],
+        "requires": [
+          "function-pages"
+        ],
+        "sha256": "8f73d25af1e7578b30bd470a0dcb7ed8c369677737dee9c9d04e97b7f95c1fb3",
+        "targets": [
+          "main"
+        ]
+      },
+      "eco-dim": {
+        "conflicts": [],
+        "requires": [
+          "key-bus",
+          "lifecycle-bus",
+          "menu-bus"
+        ],
+        "sha256": "e639ebe1bef8079c7283036f6591227e73451d502cd4b434dca6a0d754ddf8e7",
+        "targets": [
+          "main",
+          "panel"
+        ]
+      },
+      "function-pages": {
+        "conflicts": [],
+        "requires": [
+          "key-bus",
+          "lifecycle-bus"
+        ],
+        "sha256": "032ff6f89c8ce951f8fa2696b219818b2dfc09805d45a2ed1dd0c481886a8e6a",
+        "targets": [
+          "main"
+        ]
+      },
+      "idle-sleep": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "229970674e5d73b0ee695add38782a8fb3a731a33cfe381bbab457dce4e34a55",
+        "targets": [
+          "main",
+          "panel"
+        ]
+      },
+      "key-bus": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "c652532d4c2347d899bf1afcbe1d75ab662fb413867cf2e47e897850cfcd7046",
+        "targets": [
+          "main"
+        ]
+      },
+      "lifecycle-bus": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "935274dbd0650fd4828e5e5f016087af1f1b04fd7e50edd305dfe17a0b7824b4",
+        "targets": [
+          "main"
+        ]
+      },
+      "menu-bus": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "76dd19e639e8de827ad4e573fae59e2e48c1803cc9e23d3223f48d076f5e9bb9",
+        "targets": [
+          "main"
+        ]
+      },
+      "menu-favorites": {
+        "conflicts": [],
+        "requires": [
+          "key-bus",
+          "display-bus"
+        ],
+        "sha256": "1820a5e6236303ea78600352f10a51b19043d739eeb0f3657892d724df61627b",
+        "targets": [
+          "main"
+        ]
+      },
+      "mode-select": {
+        "conflicts": [],
+        "requires": [
+          "key-bus"
+        ],
+        "sha256": "1ef50b332ed469d693468808f5da0b2866ff06858efcf06ffb2013438668bc3e",
+        "targets": [
+          "main"
+        ]
+      },
+      "modekeys": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "57fde25fa5c9e220b18ebac9292e4cc3db3ab04f570d26e1d1f641df142b201c",
+        "targets": [
+          "main"
+        ]
+      },
+      "panel-relay": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "d1644ed088567e4aa3b5855fd3edaeb10553526ee606370a320f6e13f7c36c6e",
+        "targets": [
+          "main"
+        ]
+      },
+      "profiles": {
+        "conflicts": [],
+        "requires": [
+          "function-pages"
+        ],
+        "sha256": "9549a67487e3ca66d838e53009fc384094e9b11330f79290db00615da19656dd",
+        "targets": [
+          "main"
+        ]
+      },
+      "quick-tune": {
+        "conflicts": [],
+        "requires": [
+          "key-bus",
+          "function-pages",
+          "tx-bus",
+          "display-bus"
+        ],
+        "sha256": "fc20513eab2894d168bbf4f76f275e370627aeb6b2e890cfd1275bda1d0680ac",
+        "targets": [
+          "main"
+        ]
+      },
+      "quickdial_fine": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "ab63c99aa12c81add701b7c243938e3f37390c7db7766429b27a586abb94928f",
+        "targets": [
+          "main"
+        ]
+      },
+      "s-meter-hold": {
+        "conflicts": [],
+        "requires": [
+          "badge-bus",
+          "menu-bus"
+        ],
+        "sha256": "e397323e61b3286712d1c6b9303db8af036e61d25f91a4c2383baa2823a0eef9",
+        "targets": [
+          "main"
+        ]
+      },
+      "scope": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "ca92f3280c0fcd115f6140a768f2202ed54e7fd6fcf354f029d8acc8b99a4945",
+        "targets": [
+          "main",
+          "dsp"
+        ]
+      },
+      "scope-auto-level": {
+        "conflicts": [],
+        "requires": [
+          "menu-bus"
+        ],
+        "sha256": "ecaac1ae6a536907ce55345f3a1d4f4bae4b2d044db3437c08f5f05289a3b6e1",
+        "targets": [
+          "main"
+        ]
+      },
+      "scratch-bus": {
+        "conflicts": [],
+        "requires": [
+          "lifecycle-bus"
+        ],
+        "sha256": "c5913fdf119c475caa8dfe4424549aec390ab24c21613ebec758330620ecdfd3",
+        "targets": [
+          "main"
+        ]
+      },
+      "shift-multi": {
+        "conflicts": [],
+        "requires": [
+          "key-bus"
+        ],
+        "sha256": "e74096b8a716083c5f0f9df18e84cb99eb89a6408b9d4fe71fa7176291154eb1",
+        "targets": [
+          "main"
+        ]
+      },
+      "smart-quick-dial": {
+        "conflicts": [
+          "quickdial_fine"
+        ],
+        "requires": [],
+        "sha256": "07bf4488ec58675c85da6a6d61ac03de965524b2d80c71f680b0b58797595d59",
+        "targets": [
+          "main"
+        ]
+      },
+      "softkey-pages": {
+        "conflicts": [
+          "modekeys"
+        ],
+        "requires": [
+          "key-bus"
+        ],
+        "sha256": "de4d2b3c775c958c10b500e05322f21ca08feea2cc53eb68c75a2d56cbe6da71",
+        "targets": [
+          "main"
+        ]
+      },
+      "swr-hold": {
+        "conflicts": [],
+        "requires": [
+          "badge-bus",
+          "swr-meter",
+          "menu-bus"
+        ],
+        "sha256": "1a1949c413d6f848e3c0c733fd4cfa4af86d795f7668f3f427edb23c950b3156",
+        "targets": [
+          "main"
+        ]
+      },
+      "swr-meter": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "c751b77140e9434221ff92826829640c6ca7eb84bbe376a92b3bb344fbee3035",
+        "targets": [
+          "main"
+        ]
+      },
+      "swr-replay": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "85e8243a81ce49b814cb5983c19b00ee093eda6d4b0ed07167445ff98907a787",
+        "targets": [
+          "panel"
+        ]
+      },
+      "swr-sweep": {
+        "conflicts": [],
+        "requires": [
+          "key-bus",
+          "function-pages",
+          "lifecycle-bus",
+          "scratch-bus",
+          "swr-meter",
+          "swr-replay",
+          "tx-bus"
+        ],
+        "sha256": "7521408db467e0cdf4ae848c52c3435d6ab1be79af86d6de62c2c1c9139dbcd9",
+        "targets": [
+          "main"
+        ]
+      },
+      "swr-tone": {
+        "conflicts": [],
+        "requires": [
+          "tx-bus",
+          "swr-meter",
+          "menu-bus"
+        ],
+        "sha256": "f7fe4fbfff3abe25191a50878beadeae997e038c0230272fb13b08fc5fb81ab6",
+        "targets": [
+          "main"
+        ]
+      },
+      "tx-bus": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "b9ffa93b9aa779582fe6cd42dbaf20746816bcfc4dec3ae99d79129e3f528efd",
+        "targets": [
+          "main"
+        ]
+      },
+      "us-60m-vfo": {
+        "conflicts": [],
+        "requires": [
+          "badge-bus"
+        ],
+        "sha256": "a3acd380e98de3f3a172b355a8c313c3ca37b1e009d3adb0bbbfa1f60e5f14d4",
+        "targets": [
+          "main"
+        ]
+      },
+      "vfo-dial-steps": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "39cd1ef5c187bb71dcc252416c84cd8bfa579f6e9e19c3c8e82c192ec2e71fd3",
+        "targets": [
+          "main"
+        ]
+      },
+      "voice-memory-repeat": {
+        "conflicts": [],
+        "requires": [
+          "key-bus",
+          "lifecycle-bus",
+          "badge-bus"
+        ],
+        "sha256": "3a7ea7255b7db4da1bb64dd7b592cf5d0eafe322dec82d3ebed7d45703948702",
+        "targets": [
+          "main"
+        ]
+      },
+      "voltmeter": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "c700d0f4f426b23205d7f9746a12ec709755123222527837d7d1b800bc89b42e",
+        "targets": [
+          "main",
+          "panel"
+        ]
+      },
+      "waitdefer": {
+        "conflicts": [],
+        "requires": [],
+        "sha256": "510864b6174666fdbb550cef686dbc12cd3b45e01ef81f42e2e72385c541614b",
+        "targets": [
+          "main"
+        ]
+      }
+    },
+    "presets": {
+      "recommended": [
+        "voltmeter",
+        "menu-favorites",
+        "shift-multi",
+        "dual-tx-meter",
+        "band-filters",
+        "softkey-pages",
+        "profiles",
+        "data-wide-default",
+        "quick-tune",
+        "mode-select",
+        "voice-memory-repeat",
+        "dynamic-power",
+        "smart-quick-dial",
+        "vfo-dial-steps",
+        "clar-xit",
+        "scope-auto-level",
+        "swr-tone",
+        "band-badge",
+        "band-key"
+      ],
+      "recommended-modekeys": [
+        "voltmeter",
+        "bandupdown",
+        "quickdial_fine",
+        "modekeys",
+        "menu-favorites",
+        "shift-multi",
+        "dual-tx-meter",
+        "band-filters",
+        "profiles",
+        "data-wide-default",
+        "quick-tune",
+        "mode-select",
+        "dynamic-power"
+      ],
+      "rwjblue-suite": [
+        "menu-favorites",
+        "shift-multi",
+        "dual-tx-meter",
+        "band-filters",
+        "softkey-pages",
+        "profiles",
+        "data-wide-default",
+        "quick-tune",
+        "atas-tune"
+      ],
+      "stock": []
+    },
+    "providers": [
+      "badge-bus",
+      "display-bus",
+      "function-pages",
+      "lifecycle-bus",
+      "menu-bus",
+      "scratch-bus",
+      "swr-meter",
+      "swr-replay",
+      "tx-bus"
+    ],
+    "rules": {
+      "embeddedBuildCode": "v2",
+      "exactConflicts": "reject",
+      "internal": "expand-after-conflicts; explicit-in-links-only-if-required",
+      "namedLinkConflicts": "last-choice-wins",
+      "patchApplication": "891flash-json-stack-v1",
+      "stackOrder": "shared-dependencies-first-depth-first-for-catalog-and-custom, catalog-order, custom-order, automatic-main-if-main-targeted"
+    },
+    "stock": {
+      "dsp": {
+        "sha256": "c5ca7361d8baa5891994c54baf94b1f879a7e504bc2a3f8f3e4181c7f7d53600",
+        "size": 124260,
+        "version": "DSP 02-05"
+      },
+      "main": {
+        "sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+        "size": 393216,
+        "version": "MAIN 01-10"
+      },
+      "panel": {
+        "sha256": "c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef",
+        "size": 393216,
+        "version": "PANEL 01-01"
+      }
+    }
+  },
+  "firmwareSha256": "de76fdb5ff76b3c3fb441dffb41a7aad52012d82fad7ef8564c82e4a04eb4754",
+  "provenance": {
+    "atas-tune": {
+      "sha256": "e27cb10f56847e147218802729e390579d74b7da648250fea71ba3aafc60afc1",
+      "url": "./patches/atas-tune.patch.json",
+      "version": "0.4.0"
+    },
+    "badge-bus": {
+      "sha256": "fd98207441d47582f43af8ac97602fd1925bdef11703d0bf8b2451cadaea1158",
+      "url": "./patches/badge-bus.patch.json",
+      "version": "0.2.0"
+    },
+    "band-badge": {
+      "sha256": "9b0b9dfb5dba1572a20180e1cb1a3f2fb2df4608a05084b3c7b3f08b6445a58e",
+      "url": "./patches/band-badge.patch.json",
+      "version": "0.1.1"
+    },
+    "band-filters": {
+      "sha256": "cf534e1b151bf885740229a82ba4be8b05c1f74ea271048fa95a1a140cba2f07",
+      "url": "./patches/band-filters.patch.json",
+      "version": "1.1.0"
+    },
+    "band-key": {
+      "sha256": "75971defa936c5297c237b25d3fcb7b88630f244a45815b246c526fffe2f5749",
+      "url": "./patches/band-key.patch.json",
+      "version": "0.2.0"
+    },
+    "bandupdown": {
+      "sha256": "6bb37a85a868e4bf6236e324de492b3e61719b1eb5426984f628e36ba7198aec",
+      "url": "https://raw.githubusercontent.com/rwjblue/891flash/ca01f6331f1e4e3ce2350af477bc786b30283465/patches/ft891_bandupdown.patch.json",
+      "version": "1.1"
+    },
+    "build-version": {
+      "sha256": "0d14c9f806d46c51b5d40edf3fdb2d8364d41dbca2da983a8c9cfda589f4b912",
+      "url": "./patches/build-version.patch.json",
+      "version": "1.0.0"
+    },
+    "cat-atas-tune": {
+      "sha256": "e86923183282a82c3939a6c2274515cf7765d23ec81570ce93612749e35ecb0e",
+      "url": "./patches/cat-atas-tune.patch.json",
+      "version": "0.1.0"
+    },
+    "clar-xit": {
+      "sha256": "6c547ea6d1bf8a3ce98e79b0b88cd7eaf75d4a0f7366086a65da135d0b65e6a1",
+      "url": "./patches/clar-xit.patch.json",
+      "version": "0.1.0"
+    },
+    "data-wide-default": {
+      "sha256": "069e8ea4c1a7a1315c62b79f7f39adec2fa963daeaa8bc3328a5aba32255f321",
+      "url": "./patches/data-wide-default.patch.json",
+      "version": "0.2.0"
+    },
+    "display-bus": {
+      "sha256": "7708597528d0f6531d83c714401578d01941505f266ec0ed782529716bbb4de8",
+      "url": "./patches/display-bus.patch.json",
+      "version": "0.3.0"
+    },
+    "dsp-idle": {
+      "sha256": "9f1a7e33e3cfdd91872961f51c23717b7c2043c6f1526b63f13e47b2ebddd92e",
+      "url": "./patches/dsp-idle.patch.json",
+      "version": "0.2.0"
+    },
+    "dual-tx-meter": {
+      "sha256": "d8518a006d95b6b94e9bee8b6b85eed874348ebca08c428be74fc0d676f4609d",
+      "url": "./patches/dual-tx-meter.patch.json",
+      "version": "1.0.0"
+    },
+    "dynamic-power": {
+      "sha256": "f05d800f6a3ee58684d367490c8a69869aff3b9c9a3e134bbff886a42be841aa",
+      "url": "./patches/dynamic-power.patch.json",
+      "version": "0.2.2"
+    },
+    "eco-dim": {
+      "sha256": "ecfab0fa606594d06fdf731eaa5fed7aceeb62fe51a7f0d8ad2091fa6d807d6b",
+      "url": "./patches/eco-dim.patch.json",
+      "version": "0.3.0"
+    },
+    "function-pages": {
+      "sha256": "7aea18e437c9c3705dc6a89a75acb69701768f2274148292f07f733273bf2618",
+      "url": "./patches/function-pages.patch.json",
+      "version": "0.7.1"
+    },
+    "idle-sleep": {
+      "sha256": "bd99869c17044c2dd878f84449dfa78c20ca8bb4e4eced2a5d0a82e6414caee9",
+      "url": "./patches/idle-sleep.patch.json",
+      "version": "0.2.0"
+    },
+    "key-bus": {
+      "sha256": "773a18cb03ffb627964ba2360588d015aa01a873309fed8902859e2970e75522",
+      "url": "./patches/key-bus.patch.json",
+      "version": "1.1.1"
+    },
+    "lifecycle-bus": {
+      "sha256": "91699acdb453e9b580e04400e79eb606b6414a4966bc70702bf43d05c5d4a4ac",
+      "url": "./patches/lifecycle-bus.patch.json",
+      "version": "0.1.0"
+    },
+    "menu-bus": {
+      "sha256": "1e0863c50ab1a02d555e9161eb340b0407f834acfcebc6fc0eddf31ba0860439",
+      "url": "./patches/menu-bus.patch.json",
+      "version": "0.1.0"
+    },
+    "menu-favorites": {
+      "sha256": "11a29b66221ad0232a0a02ac24a1292f1016443e7b041961ffb632510aa17ad8",
+      "url": "./patches/menu-favorites.patch.json",
+      "version": "1.12.2"
+    },
+    "mode-select": {
+      "sha256": "6610d92940b704a28d6a7dc9cee417d8ad62b05eb1c880f210ce7abf50aa6d36",
+      "url": "./patches/mode-select.patch.json",
+      "version": "0.3.1"
+    },
+    "modekeys": {
+      "sha256": "fa23f0e3a45d2681364d66c55d0798fa97335902ee4e25903c06a01f23970cb4",
+      "url": "https://raw.githubusercontent.com/rwjblue/891flash/ca01f6331f1e4e3ce2350af477bc786b30283465/patches/ft891_modekeys.patch.json",
+      "version": "1.1"
+    },
+    "panel-relay": {
+      "sha256": "b9612d3b629cb39d1bbbfa50f563351b2be7550e0ea6e61774e485d2a3885ea8",
+      "url": "./patches/panel-relay.patch.json",
+      "version": "0.1.0"
+    },
+    "profiles": {
+      "sha256": "c08ac7a510394d643bbdea0d81ba60d76ee59eced7122c0bf91ea567b64a7d08",
+      "url": "./patches/profiles.patch.json",
+      "version": "0.3.3"
+    },
+    "quick-tune": {
+      "sha256": "380e9c9fb17a27c6038a95ded0470bf9308382fc8bd23a395fdc654cabc923df",
+      "url": "./patches/quick-tune.patch.json",
+      "version": "2.3.0"
+    },
+    "quickdial_fine": {
+      "sha256": "e29da754790473c44126552c91286f0bf3e726559fe42365145a6ba690ed565a",
+      "url": "https://raw.githubusercontent.com/rwjblue/891flash/ca01f6331f1e4e3ce2350af477bc786b30283465/patches/ft891_quickdial_fine.patch.json",
+      "version": "1.4"
+    },
+    "s-meter-hold": {
+      "sha256": "6e30a961e6d539338aef785f2a97b2dbcbff748360119934c9ec84650283659b",
+      "url": "./patches/s-meter-hold.patch.json",
+      "version": "0.2.0"
+    },
+    "scope": {
+      "sha256": "e7e349ca2c31bcf911fa98c873068c64407b298a3e7d7ac35f7329d4005289d3",
+      "url": "https://raw.githubusercontent.com/rwjblue/891flash/ca01f6331f1e4e3ce2350af477bc786b30283465/patches/ft891_scope.patch.json",
+      "version": "1.2"
+    },
+    "scope-auto-level": {
+      "sha256": "7bd89b823482c72ae59f1ffe9f563f971b7b72deb8d93fe52404d00cb8fcce19",
+      "url": "./patches/scope-auto-level.patch.json",
+      "version": "0.2.0"
+    },
+    "scratch-bus": {
+      "sha256": "6bc8d8a07a33591944f8826decd3716839710305ec3e77f48d72b8c0cecd870e",
+      "url": "./patches/scratch-bus.patch.json",
+      "version": "0.1.0"
+    },
+    "shift-multi": {
+      "sha256": "1098d76a6b79db1cf88e68e46f0b83086e859cf82e0993733caa5182940ef770",
+      "url": "./patches/shift-multi.patch.json",
+      "version": "0.6.2"
+    },
+    "smart-quick-dial": {
+      "sha256": "2fe4aef81c942cea6cebbb6ee881706866afd8f0f6eef140c8f7ae01e4942d7a",
+      "url": "./patches/smart-quick-dial.patch.json",
+      "version": "0.2.0"
+    },
+    "softkey-pages": {
+      "sha256": "d5d30048abc515e0f98a7d8b428504078918f34d5b6eaa3662bdce9682d06360",
+      "url": "./patches/softkey-pages.patch.json",
+      "version": "2.2.1"
+    },
+    "swr-hold": {
+      "sha256": "786416c19e07885912cf48af91ccf79d3ceee7490fa9497f153a3e93ff9bc929",
+      "url": "./patches/swr-hold.patch.json",
+      "version": "0.2.0"
+    },
+    "swr-meter": {
+      "sha256": "f0fd835abdb52d40375d4e3fd43cda99d3c95988533b3aefdfb1aaca55c9528e",
+      "url": "./patches/swr-meter.patch.json",
+      "version": "0.1.0"
+    },
+    "swr-replay": {
+      "sha256": "4dfee38fa58527ba054f4e689a20b57f86c8a03f14ef9c4e24cf75c985ac1a33",
+      "url": "./patches/swr-replay.patch.json",
+      "version": "0.3.0"
+    },
+    "swr-sweep": {
+      "sha256": "78a74fb0f37d876760455514ec8891e305a30e92a0327e2abb6a21b208b28b46",
+      "url": "./patches/swr-sweep.patch.json",
+      "version": "0.4.3"
+    },
+    "swr-tone": {
+      "sha256": "64e0bdc6301d33cf9066438599f55302b678d288ae38e5b5a0c9b2f44d3639ee",
+      "url": "./patches/swr-tone.patch.json",
+      "version": "0.3.0"
+    },
+    "tx-bus": {
+      "sha256": "c407613043cb802d5cd2f8b4e0e154fc2216fd5b4fd257aadcd1114e2a0ba962",
+      "url": "./patches/tx-bus.patch.json",
+      "version": "0.4.3"
+    },
+    "us-60m-vfo": {
+      "sha256": "bf34dd760ee0231fd5ec4b9ab8d23d69fad31d93474cd6f4c41adf2835701234",
+      "url": "./patches/us-60m-vfo.patch.json",
+      "version": "0.1.1"
+    },
+    "vfo-dial-steps": {
+      "sha256": "17aed071614f1dab11b98fd55eeeae2b44fb303f3d5b795b3e95511aba99c65a",
+      "url": "./patches/vfo-dial-steps.patch.json",
+      "version": "0.1.0"
+    },
+    "voice-memory-repeat": {
+      "sha256": "044a44938c52f92625e06900fe8e8d871538b1cc63a4bf4c8e2e71d528ddf71e",
+      "url": "./patches/voice-memory-repeat.patch.json",
+      "version": "0.1.2"
+    },
+    "voltmeter": {
+      "sha256": "a00d6ea01db681387289392b431cc6f679bbafa2241b7311e92fbb76ce388929",
+      "url": "https://raw.githubusercontent.com/rwjblue/891flash/ca01f6331f1e4e3ce2350af477bc786b30283465/patches/ft891_voltmeter.patch.json",
+      "version": "1.0"
+    },
+    "waitdefer": {
+      "sha256": "1835c905c03ccffafa8534213609c6b4baba6cf53feeae549c3e2e9adbce0777",
+      "url": "https://raw.githubusercontent.com/rwjblue/891flash/ca01f6331f1e4e3ce2350af477bc786b30283465/patches/ft891_waitdefer.patch.json",
+      "version": "1.3"
+    }
+  },
+  "revision": 13,
+  "schemaVersion": 1,
+  "snapshotSha256": "8dcf0cbaa807a3a51050438c2fb3a460a0aa17b91518f4e7547147da4d6d90de"
+}

@@ -1,8 +1,11 @@
 {
   "id": "scope-auto-level",
   "name": "FT-891 Band Scope Auto Level",
-  "version": "0.1.0",
-  "note": "Adds automatic noise-floor tracking and contrast scaling (AUT) to the built-in LCD band scope as a 4th [C] softkey mode (LV1 -> LV2 -> LV3 -> AUT -> LV1). Defaults ON on fresh flash, persists across power cycles in 2 B FRAM (0x5B62..0x5B63), keeps stock scope_and_panel_flags (0xFF8D04 / FRAM 0x0184) strictly within 0..2 (LV3 fallback) for clean stock rollback, and rescales outgoing 0x21 / 0x70 scope frames non-destructively without modifying scope_bins_buf (0xFF8A59) so tapping [C] A/B compares instantly on a frozen trace. Standalone MAIN 01-10 mod (0 B PANEL flash, no key-bus dependency, disjoint from ft891_scope). Simulator tested only.",
+  "version": "0.2.0",
+  "note": "Adds automatic noise-floor tracking and contrast scaling (AUT) to the built-in LCD band scope as a 4th [C] softkey mode (LV1 -> LV2 -> LV3 -> AUT -> LV1) and Menu 19-03 / CAT EX1903 toggle. Defaults ON on fresh flash, persists across power cycles in 2 B FRAM (0x5B62..0x5B63), keeps stock scope_and_panel_flags (0xFF8D04 / FRAM 0x0184) strictly within 0..2 (LV3 fallback) for clean stock rollback, and rescales outgoing 0x21 / 0x70 scope frames non-destructively without modifying scope_bins_buf (0xFF8A59) so tapping [C] A/B compares instantly on a frozen trace. MAIN 01-10 mod (0 B PANEL flash, requires menu-bus, no key-bus dependency, disjoint from ft891_scope). Simulator tested only.",
+  "requires": [
+    "menu-bus"
+  ],
   "testing": {
     "status": "cpu",
     "note": "Simulator-verified in dual-MCU RadioSim (noisy band + weak signals, quiet-band MIN_SPAN=64 clamp, single strong adjacent spike p98 clipping, out-of-band zeros, instant [C] A/B toggle preserving raw scope_bins_buf, inverted AUT softkey LCD rendering, FRAM persistence across power cycles, stock rollback invariance, startup 0x70 scope path, and stacking with UPSTREAM_RECOMMENDED + ft891_scope)."
@@ -45,7 +48,11 @@
         },
         {
           "offset": "0x4fc00",
-          "hex": "6b2000ff8ff079205341473801006df21acf79015b620f220ff35e00379c6878a8a946086e780001a8024502f8016aa800ff8ff20acf01006d72790053416ba000ff8ff0547001006df21acff9a968f96ef8000179015b620f220ff35e00387c0acf01006d7254705c00ff946a2800ff8ff2a800587000d6188868a80fa37a1b00b2f88301736cb8f84101736cb8f85501736cb8f85401736cb8f82001736cb801736cb87a3f01001a800ff3f94001036db01a0946f80fa57a1d000f0fd3f9971a806c380af068010a0168811a0946f06878a897587000720ff318881800194418996c310818a4004608a82645080c0cf401a89444080a0046e8f9ff40020c0918c9a9404402f9400c911101f4977a060004fe5c6858a80047201cc8431618c81c984414fb1850b019330c1b093051900a084006f8014002f819175017700ae0680801736cd81a0446ca7a1f010054705e025d9601006df001006df101006df201006df301006df401006df501006df67a0200ff27fc5c00feee01006d7601006d7501006d7401006d7301006d7201006d7101006d70547001006df25e025daa01006df001006df101006df201006df301006df401006df501006df601006f72001c5c00fea201006d7601006d7501006d7401006d7301006d7201006d7101006d700acf547001006df001006df101006df201006df35c00fe066a2800ff8ff2a800471e18886aa800ff8ff25c00fe366a2800ff8d04e8fcc8026aa800ff8d0440266a2800ff8d04e803a802461af8016aa800ff8ff25c00fe0c6a2800ff8d04e8fc6aa800ff8d0401006d7301006d7201006d7101006d705a0027d000343941495159616971798189939da5adb5bdc5cdd5dde5edfa0000"
+          "hex": "6b2000ff8ff079205341473801006df21acf79015b620f220ff35e00379c6878a8a946086e780001a8024502f8016aa800ff8ff20acf01006d72790053416ba000ff8ff0547001006df21acff9a968f96ef8000179015b620f220ff35e00387c0acf01006d7254705c00ff946a2800ff8ff2a800587000d6188868a80fa37a1b00b2f88301736cb8f84101736cb8f85501736cb8f85401736cb8f82001736cb801736cb87a3f01001a800ff3f94001036db01a0946f80fa57a1d000f0fd3f9971a806c380af068010a0168811a0946f06878a897587000720ff318881800194418996c310818a4004608a82645080c0cf401a89444080a0046e8f9ff40020c0918c9a9404402f9400c911101f4977a060004fe946858a80047201cc8431618c81c984414fb1850b019330c1b093051900a084006f8014002f819175017700ae0680801736cd81a0446ca7a1f010054705e025d9601006df001006df101006df201006df301006df401006df501006df67a0200ff27fc5c00feee01006d7601006d7501006d7401006d7301006d7201006d7101006d70547001006df25e025daa01006df001006df101006df201006df301006df401006df501006df601006f72001c5c00fea201006d7601006d7501006d7401006d7301006d7201006d7101006d700acf547001006df001006df101006df201006df35c00fe066a2800ff8ff2a800471e18886aa800ff8ff25c00fe366a2800ff8d04e8fcc8026aa800ff8d0440266a2800ff8d04e803a802461af8016aa800ff8ff25c00fe0c6a2800ff8d04e8fc6aa800ff8d0401006d7301006d7201006d7101006d705a0027d06df05c00fd9e6d70a800470aa801470ea802471854706a2800ff8ff254700c084702f8016aa800ff8ff254706a2800ff8ff25800fdb4000000343941495159616971798189939da5adb5bdc5cdd5dde5edfa00000100010001010000000000000004fe5c53434f5045204155544f204c564c2000"
+        },
+        {
+          "offset": "0x51008",
+          "hex": "0004feb0"
         }
       ]
     }

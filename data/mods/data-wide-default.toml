@@ -1,7 +1,7 @@
-# Operator manual & LCD preview specification for DATA Mode 3000 Hz Default Width (data-wide-default).
+# Operator manual & LCD preview specification for DATA Mode Default IF Width (data-wide-default).
 
 [preview]
-caption = "Sets DATA-U and DATA-L default normal IF width to 3000 Hz instead of 500 Hz. NAR stays 300 Hz and manual WDH still covers 50–3000 Hz."
+caption = "Sets DATA-U and DATA-L default normal IF width to 3000 Hz (configurable 500–3000 Hz live in Menu 19-07 DATA WIDTH / CAT EX1907). NAR stays 300 Hz and manual WDH still covers 50–3000 Hz."
 
 [preview.stock]
 topLeft = "DATA-U  DEFAULT"
@@ -21,20 +21,28 @@ topRightAccent = "cyan"
 freq = "14.074.00"
 meterLabel = "S"
 meterPercent = 50
-subLine = "Default WDH: 3000Hz (NAR 300Hz)"
+subLine = "19-07 DATA WIDTH: 3000Hz (NAR 300Hz)"
 subAccent = "cyan"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]
 mode = "always-on"
-modeBadge = "Always on in DATA-U / DATA-L"
+modeBadge = "Default 3000 Hz · Menu 19-07 / CAT EX1907"
 group = "Tuning & Filters"
+tips = [
+  "Committing a new width in Menu 19-07 triggers an immediate VFO/DSP refresh when DATA-U or DATA-L is active.",
+  "NAR narrow mode always stays at stock 300 Hz, and manual WDH adjustments (50–3000 Hz) remain untouched.",
+]
 
 [guide.panel]
 lcdZone = "filter"
-lcdLabel = "DATA 3000Hz"
-caption = "DATA-U and DATA-L open at 3000 Hz automatically for a full digital waterfall."
+lcdLabel = "19-07 DATA WIDTH"
+caption = "DATA-U and DATA-L open at 3000 Hz automatically; adjust the default anytime from 500 to 3000 Hz in Menu 19-07."
 
 [[guide.use]]
 keys = "Select DATA-U or DATA-L"
-text = "Opens at 3000 Hz by default instead of 500 Hz. NAR stays 300 Hz, and manual WDH still adjusts from 50 to 3000 Hz."
+text = "Opens at your configured default width (3000 Hz out of the box) instead of stock 500 Hz. NAR stays 300 Hz, and manual WDH still adjusts from 50 to 3000 Hz."
+
+[[guide.setup]]
+keys = "Menu 19-07 DATA WIDTH (CAT EX1907)"
+text = "Pick 500Hz (0), 800Hz (1), 1200Hz (2), 1400Hz (3), 1700Hz (4), 2000Hz (5), 2400Hz (6), or 3000Hz (7, default) with live VFO refresh."

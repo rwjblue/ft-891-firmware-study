@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Runtime CPU Idle Sleep (idle-sleep).
 
 [preview]
-caption = "Operator-invisible CPU Sleep mode (SBYCR.SSBY = 0) on MAIN and PANEL between idle main-loop passes. Peripherals, timers, UARTs, and LCD stay active at stock speed."
+caption = "Operator-invisible CPU Sleep mode (SBYCR.SSBY = 0), halved post-boot clocks (SCKCR = 0x0112: 22.12 MHz Iphi/Pphi), and unused MAIN timer/SCI6 module stops. Peripherals, UARTs, audio, and LCD stay at stock timing."
 
 [preview.stock]
 topLeft = "USB  RX"
@@ -19,7 +19,7 @@ topRightAccent = "emerald"
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "CPU SLEEP while idle (< 1 us wake)"
+subLine = "22 MHz SCKCR + CPU SLEEP + MSTPCR"
 subAccent = "emerald"
 softKeys = ["WDH", "SFT", "DNR"]
 
@@ -28,7 +28,8 @@ mode = "always-on"
 modeBadge = "Automatic · No controls"
 group = "Power & Battery"
 tips = [
-  "Simulator tested only — host C, H8SX CPU sim, and dual-MCU acceptance verified; physical bench current measurement and on-radio verification are pending.",
+  "Simulator tested only — host C, H8SX CPU sim, and dual-MCU acceptance verified (including SCKCR clock scaling, MSTPCR gating, and FC-50 tuner attach/tune/detach); physical bench current measurement is pending.",
+  "Reduces post-boot clocks to SCKCR = 0x0112 (Iphi = Pphi = 22.12 MHz, Bphi = 11.06 MHz) with zero change to peripheral baud rates, 1 ms ticks, PWMs, or WDT, and stops unused MAIN 8-bit timers (TMR0..7) plus idle SCI6 (cleanly re-enabled on FC-50 tuner init).",
   "Skips CPU Sleep automatically during active TX, band scope sweeps, queued or mid-frame CAT commands, pending PANEL/MAIN ACKs, unread UART RX bytes, or pending 1 ms ticks.",
   "MAIN (01-10) and PANEL (01-01) halves have zero wire-protocol coupling and are safe to flash independently or in either order. Restores PANEL SSBY = 1 on power-loss IRQ0 before Software Standby power-off.",
 ]
@@ -40,4 +41,4 @@ caption = "Completely transparent on the front panel — all timers, UARTs, audi
 
 [[guide.use]]
 keys = "Always active (RX & standby)"
-text = "Halts the MAIN and PANEL CPU cores between 1 ms timer ticks and UART frames, waking in under 1 µs on any peripheral interrupt with zero change to baud rates, audio, or controls."
+text = "Halts the MAIN and PANEL CPU cores between 1 ms timer ticks and UART frames, runs post-boot clocks at 22.12 MHz, and gates off unused MAIN timers and idle SCI6 with zero change to baud rates, audio, or controls."

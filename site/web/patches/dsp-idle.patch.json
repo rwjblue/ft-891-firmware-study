@@ -1,0 +1,83 @@
+{
+  "id": "dsp-idle",
+  "name": "FT-891 DSP Idle Sleep, SPI1 Throttle & DNR/DNF Gating (DSP 02-05 / CS4270 only)",
+  "version": "0.2.0",
+  "note": "Simulator-verified DSP power-reduction mod for DSP 02-05 (CS4270 codec hardware only \u2014 incompatible with V02-06 and rev-5 V02-08 TLV320AIC3204 radios). Throttles SPI1/INT7 S-meter ADC polling from ~48 kHz to 250 Hz (with matching LED1 blink threshold and continuous AGC/S-meter averaging), gates dsp_dnr_update and dsp_auto_notch_run off when DNR/DNF are disabled (with click-free state resets on disable and an in-place [-0.9f, +0.9f] audio limiter matching stock DNF-OFF behavior), and puts the TMS320C6746 CPU into megamodule power-down IDLE (PDCCMD.MEGPD = 1) between idle main-loop passes while keeping UART0, active TX, and DVS/NOR flash awake. Uses 352 B DSP L2 cave (0x1183E000), 0 B L2 RAM, and 0 MAIN/PANEL changes; stacks cleanly with ft891_scope under the 128 KiB 2-sector NOR ceiling.",
+  "testing": {
+    "status": "cpu",
+    "note": "Verified offline (C674x assembly, static hazard audit, AH065_V0205.dat solo + ft891_scope stacking) and on the native C99 C674x system emulator (bit-exact TX audio checksum, MEGPD sleep, 250 Hz SPI1, DNR/DNF toggle resets, and [-0.9f, +0.9f] clamp). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only."
+  },
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": [],
+    "dsp_l2_cave": [
+      {
+        "start": 293855232,
+        "end": 293855584,
+        "note": "dsp_idle_loop + dsp_dnr_gate + dsp_auto_notch_gate C674x cave (352 B, 11 non-compact fetch packets)"
+      }
+    ],
+    "dsp_l2_ram": []
+  },
+  "targets": {
+    "dsp": {
+      "base_name": "AH065_V0205.dat",
+      "base_size": 124260,
+      "base_sha256": "c5ca7361d8baa5891994c54baf94b1f879a7e504bc2a3f8f3e4181c7f7d53600",
+      "format": "dat-l2",
+      "dsp_release": "02-05",
+      "hardware_guard": {
+        "codec": "CS4270",
+        "compatible_versions": [
+          "02-05"
+        ],
+        "incompatible_versions": [
+          "02-06",
+          "02-08"
+        ]
+      },
+      "sections": [
+        {
+          "address": "0x1183e000",
+          "hex": "1264a11f284eae0068c188000402040000600000100700d000800000281cf00068f88000f840080174020401924c8d1f10fcff0f0080000028239900e8c18800040204000060000010f8ffcf008000002843ae0068c18800040204000060000010f4ffcf0080000028889900e8c18800040204000060000010f4ffcf0080000028008000e8c080006402040128008001e800800100200000f84f0c01740204010020000000e0010010ecff0f00800000284b9000e8c18800040204000060000090299fcf0080000028e3fa0068c18800040204000060000010e89ecf0080000062030c0000800000284c9000e8c188000402040000600000103c92cf008000002803900068c18800540204002833b30268b39f022833330368b35f032a180000640290035ae003000040000060ee9400a0ee180174029082740210a312000020408910020060000062030c000080000000000000000000000000000000000000"
+        }
+      ],
+      "regions": [
+        {
+          "offset": "0x1180928c",
+          "hex": "13cd6910"
+        },
+        {
+          "offset": "0x11809294",
+          "hex": "13c66910"
+        },
+        {
+          "offset": "0x11812ed0",
+          "hex": "9239f61f"
+        },
+        {
+          "offset": "0x11812ed4",
+          "hex": "00000000"
+        },
+        {
+          "offset": "0x11812f00",
+          "hex": "a9198000"
+        },
+        {
+          "offset": "0x11812f64",
+          "hex": "00000000"
+        },
+        {
+          "offset": "0x11812f68",
+          "hex": "5aa31c00"
+        },
+        {
+          "offset": "0x11815170",
+          "hex": "10d45100"
+        }
+      ]
+    }
+  }
+}

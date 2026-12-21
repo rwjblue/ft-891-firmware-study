@@ -1,0 +1,65 @@
+date = "2026-12-21"
+title = "Distribution 13: Menu Group 19 (MODS), Band Key Mode & DSP Idle Sleep"
+surface = "firmware"
+distributionRevision = 13
+summary = "Introduces native Menu Group 19 (MODS, 19-01–19-09 / CAT EX19XX) across nine mods, replaces Band Up/Down in Recommended with runtime-selectable Band Key Mode, adds optional DSP Idle Sleep for DSP 02-05 (CS4270) units, and upgrades CPU Idle Sleep and Smart Quick Dial."
+covers = [
+  "ft-891-firmware-study:2026-12-21/firmware-distribution-13.toml",
+  "ft-891-patches:2026-12-20/dsp-idle.toml",
+  "ft-891-patches:2026-12-20/menu-edit-and-tuner-guards.toml",
+  "ft-891-patches:2026-12-20/smart-quick-dial-auto-default.toml",
+  "ft-891-patches:2026-12-21/dsp-idle-phase2-dnr-dnf.toml",
+  "ft-891-patches:2026-12-21/menu-bus-key-cleanup.toml",
+  "ft-891-patches:2026-12-21/menu-bus-wave1.toml",
+  "ft-891-patches:2026-12-21/menu-bus-wave2.toml",
+]
+links = ["./manual.html", "./mods.html", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Menu Group 19 (MODS · 19-01 through 19-09 and CAT EX1901–EX1909): installed mods now expose native numbered menu settings right after 18-03 LCD VERSION — ATAS Target (19-01), SWR Tone (19-02), Scope Auto Level (19-03), Eco Dim (19-04), Band Key Mode (19-05), Band Filters (19-06), DATA Default Width (19-07), SWR Hold (19-08), and S-Meter Hold (19-09) — with rollback-safe cursor clamping if you ever restore stock firmware."
+mods = ["atas-tune", "swr-tone", "scope-auto-level", "eco-dim", "band-key", "band-filters", "data-wide-default", "swr-hold", "s-meter-hold"]
+technical = "Shared MAIN Menu Bus provider (menu-bus 0.1.0, bus_abi = 1, 96 descriptor slots at 0x51000..0x51180); updates atas-tune 0.4.0, swr-tone 0.3.0, scope-auto-level 0.2.0, eco-dim 0.3.0, band-key 0.2.0, band-filters 1.1.0, data-wide-default 0.2.0, swr-hold 0.2.0, and s-meter-hold 0.2.0. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/247", "https://github.com/rwjblue/ft-891-patches/pull/249", "https://github.com/rwjblue/ft-891-patches/pull/250"]
+
+[[items]]
+section = "Added"
+text = "Band Key Mode (included in Recommended, superseding Band Up/Down): keeps one-press [BAND] up / [FAST]+[BAND] down by default (UP-DN) while letting you switch back to the stock Band Select picker anytime in Menu 19-05 BAND KEY (CAT EX1905), and cleanly respects Eco Dim wake and menus."
+mods = ["band-key", "bandupdown"]
+technical = "band-key 0.2.0 (MAIN 01-10, key-bus slots 11/12 + menu-bus slot 4, 4 B RAM, 2 B FRAM); supersedes upstream bandupdown in Recommended. Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/250", "https://github.com/rwjblue/ft-891-patches/pull/253"]
+
+[[items]]
+section = "Added"
+text = "DSP Idle Sleep & DNR/DNF Gating (optional, DSP 02-05 / CS4270 hardware ONLY — kept outside Recommended): throttles DSP S-meter SPI1 polling to 250 Hz, gates DNR and DNF off when disabled, and puts the DSP into low-power IDLE sleep between receive frames. Never flash on late-production factory V02-06 or V02-08 radios — verify Menu 18-02 shows 02-05 first."
+mods = ["dsp-idle"]
+technical = "dsp-idle 0.2.0 (DSP 02-05 dat-l2, 352 B L2 cave, 0 B L2 RAM; 70.9% active-RX MEGPD sleep in C674x emulator; stacks with ft891_scope under 128 KiB NOR limit). Simulator tested only; physical radio bench verification pending."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/244", "https://github.com/rwjblue/ft-891-patches/pull/251"]
+
+[[items]]
+section = "Changed"
+text = "Simplified front-panel controls now handled by Menu Group 19: Smart ATAS Tune (19-01), SWR Audio Tone (19-02), and Eco Backlight Dimming (19-04) drop their redundant legacy chords ([F]+[V/M], [F]+[A→M], [F]+[FAST], and MODS → ECO), freeing those keys and removing Key Bus dependencies from Smart ATAS Tune and SWR Audio Tone."
+mods = ["atas-tune", "swr-tone", "eco-dim"]
+technical = "atas-tune 0.4.0 drops [F]+[V/M] and key-bus; swr-tone 0.3.0 drops [F]+[A→M], key-bus, and display-bus; eco-dim 0.3.0 drops [F]+[FAST], MODS → ECO / TOOL:ECO (0xA6 retired), and function-pages. Operating Manual, Cheat Sheet, mod guides, and Simulator updated to match."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/253"]
+
+[[items]]
+section = "Changed"
+text = "Runtime CPU Idle Sleep (optional) now also halves post-boot MAIN/PANEL system clocks to 22.12 MHz and stops unused MAIN timers and idle tuner UART (re-enabling automatically for FC-50) for deeper battery savings without changing baud rates, audio, or timing."
+mods = ["idle-sleep"]
+technical = "idle-sleep 0.2.0 (MAIN + PANEL, SCKCR = 0x0112, TMR0..7 and idle SCI6 MSTPCR gating, 0 B RAM/FRAM). Simulator tested only; physical bench current measurement pending."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/240"]
+
+[[items]]
+section = "Changed"
+text = "Smart Quick Dial now aligns both front-panel [CLAR] reset and the Menu 14-01 default indicator on AUTO (500 Hz CW/DATA, 1 kHz SSB) instead of 10 kHz, matching the Web Flasher upgrade default while keeping stock rollback safe."
+mods = ["smart-quick-dial"]
+technical = "smart-quick-dial 0.2.0 (EX14016; = AUTO default; stock rollback 6 & 3 = 2 = 500 kHz). Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/235"]
+
+[[items]]
+section = "Fixed"
+text = "Fixed plain [A]/[B]/[C] Menu-pin recalls and MODS launches after exiting Menu edit directly without MULTI, masked sticky FC-50 tuner status bits in RX guards for Menu Favorites, Voice CQ Repeat, and SWR Audio Tone, and fixed a US 60 m VFO band-step symbol binding."
+mods = ["softkey-pages", "menu-favorites", "voice-memory-repeat", "swr-tone", "us-60m-vfo"]
+technical = "softkey-pages 2.2.1, menu-favorites 1.12.2, voice-memory-repeat 0.1.2, swr-tone 0.3.0, and us-60m-vfo 0.1.1 (band_step_flags = 0xFF2016). Simulator tested only."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/234"]

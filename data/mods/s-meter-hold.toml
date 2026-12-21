@@ -1,5 +1,5 @@
 [preview]
-caption = "When you key up to reply, see the peak signal from your last five seconds of listening. The example shows two free slots on the left."
+caption = "When you key up to reply, see the peak signal from your last five seconds of listening (default 5 s TX display; configurable OFF / 3s–10s in Menu 19-09 SMETER HOLD / CAT EX1909)."
 
 [preview.stock]
 topLeft = "USB  TX"
@@ -22,18 +22,22 @@ sideBadge = ["S9", "+10"]
 
 [guide]
 mode = "always-on"
-modeBadge = "First 5 seconds of TX"
+modeBadge = "Default 5 s · Menu 19-09 / CAT EX1909"
 group = "Display & Metering"
 tips = [
-  "This is a memory aid, not an automatic signal report. Retuning, changing mode or VFO, or leaving the operating screen starts a new listening window.",
+  "This is a memory aid, not an automatic signal report. Retuning, changing mode or VFO, or leaving the operating screen starts a new 5 s listening window.",
   "Stock labels and warnings take priority. If there’s no room, the reading stays hidden and the timer keeps running.",
 ]
 
 [guide.panel]
 lcdZone = "meters"
-lcdLabel = "S9 / +10"
-caption = "Look for the frozen reading during the first five seconds of TX. Unkeying clears it."
+lcdLabel = "S9 / +10 · 19-09"
+caption = "Look for the frozen reading while transmitting (customize TX display time in Menu 19-09). Unkeying clears it."
 
 [[guide.use]]
 keys = "Start TX"
-text = "For the first 5 seconds of TX, look for the peak signal from your last five seconds of listening. PK over S7 means a peak of S7. S9 over +10 means 10 dB over S9. With one free row you see S7 or +10."
+text = "When you transmit, look for the peak signal from your last five seconds of listening (default 5 s display). PK over S7 means a peak of S7. S9 over +10 means 10 dB over S9. With one free row you see S7 or +10."
+
+[[guide.setup]]
+keys = "Menu 19-09 SMETER HOLD (CAT EX1909)"
+text = "Choose OFF (0), 3s (1), 5s (2, default), or 10s (3) for how long the pre-TX peak S-meter badge stays visible while transmitting (RX lookback stays 5 s)."

@@ -143,9 +143,17 @@ function identifyPatch(patch, idx) {
     if (board.toLowerCase() !== "main") continue;
     for (const region of target.regions ?? []) offsets.add(parseOffset(region.offset, "MAIN offset"));
   }
-  const matches = UPSTREAM_PATCHES.filter(([, name, a, b]) =>
-    (offsets.has(a) && offsets.has(b)) || name === patch.name?.trim()
-  );
+  const declaredConflicts = Array.isArray(patch.conflicts)
+    ? new Set(patch.conflicts.filter((c) => typeof c === "string").map(idKey))
+    : null;
+  const matches = UPSTREAM_PATCHES.filter(([id, name, a, b]) => {
+    if (name === patch.name?.trim()) return true;
+    if (!(offsets.has(a) && offsets.has(b))) return false;
+    // A labelled successor hooking the same stock call sites (for example band-filters
+    // replacing retired ifshift_preserve) explicitly declares conflicts with that upstream ID.
+    if (patch.id && declaredConflicts?.has(idKey(id))) return false;
+    return true;
+  });
   if (!matches.length) return patch;
   const id = matches[0][0];
   if (matches.length > 1 || (patch.id && idKey(patch.id) !== idKey(id))) {

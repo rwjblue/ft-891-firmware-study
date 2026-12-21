@@ -127,12 +127,13 @@ const newSinceDist5 = [
   "Band Scope Auto Level",
   "SWR Audio Tone",
   "Band Badge",
+  "Band Key Mode",
 ];
-assert.deepEqual(compare("0CG-00HZR7"), { added: ["Fine Quick Dial"], omitted: newSinceDist5 }); // historical Recommended before Distribution 6/7/9
-assert.deepEqual(compare("0CG-80HZW7"), { added: ["Fine Quick Dial"], omitted: newSinceDist5 }); // custom files aren't catalog mods
-assert.deepEqual(compare("0CG-00HVWQ"), { added: ["Fine Quick Dial", "Per-Mode Soft Keys"], omitted: ["Hybrid Soft Keys", ...newSinceDist5] });
+assert.deepEqual(compare("0CG-00HZR7"), { added: ["Band Up/Down", "Fine Quick Dial"], omitted: newSinceDist5 }); // historical Recommended before Distribution 6/7/9/13
+assert.deepEqual(compare("0CG-80HZW7"), { added: ["Band Up/Down", "Fine Quick Dial"], omitted: newSinceDist5 }); // custom files aren't catalog mods
+assert.deepEqual(compare("0CG-00HVWQ"), { added: ["Band Up/Down", "Fine Quick Dial", "Per-Mode Soft Keys"], omitted: ["Hybrid Soft Keys", ...newSinceDist5] });
 assert.deepEqual(compare("0CB-003ZWF+F3CA"), {
-  added: ["Fine Quick Dial", "WAIT Defer (opt-in)", "Smart ATAS Tune"], omitted: ["Mode & Sideband Select", ...newSinceDist5],
+  added: ["Band Up/Down", "Fine Quick Dial", "WAIT Defer (opt-in)", "Smart ATAS Tune"], omitted: ["Mode & Sideband Select", ...newSinceDist5],
 });
 const empty = compare("0CG-000000");
 assert.deepEqual(empty.added, []);
@@ -268,7 +269,7 @@ const advanced = { currentRevision: second.revision, lookupDistribution: rev => 
 const old = parseVersionInput("002GG00006", advanced);
 assert.deepEqual(old.decoded.choiceIds, first.firmware.presets.recommended);
 assert.ok(old.decoded.modIds.includes("key-bus"));
-assert.deepEqual(compareRecommended(old.decoded), { added: ["Fine Quick Dial"], omitted: newSinceDist5 });
+assert.deepEqual(compareRecommended(old.decoded), { added: ["Band Up/Down", "Fine Quick Dial"], omitted: newSinceDist5 });
 assert.deepEqual(recipeLinks(old, advanced), {});
 for (const parse of [q => parseFlashPageQuery(q, advanced), q => parseModsPageQuery(q, "", advanced)]) {
   const stale = parse("?code=002GG00006");
@@ -409,11 +410,15 @@ const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.upda
 assert.deepEqual(
   dist7Grouped.groups.map(g => ({ title: g.title, versionChange: g.versionChange, hasConsumers: g.consumers.length > 0 })),
   [
-    { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.12.1" }, hasConsumers: false },
-    { title: "Hybrid Soft Keys", versionChange: { before: "2.1.1", after: "2.2.0" }, hasConsumers: false },
+    { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.12.2" }, hasConsumers: false },
+    { title: "Per-Band Filters", versionChange: { before: "1.0.0", after: "1.1.0" }, hasConsumers: false },
+    { title: "Hybrid Soft Keys", versionChange: { before: "2.1.1", after: "2.2.1" }, hasConsumers: false },
     { title: "Operating Profiles", versionChange: { before: "0.3.2", after: "0.3.3" }, hasConsumers: false },
+    { title: "DATA Default Width", versionChange: { before: "0.1.0", after: "0.2.0" }, hasConsumers: false },
     { title: "Mode & Sideband Select", versionChange: { before: "0.2.1", after: "0.3.1" }, hasConsumers: false },
+    { title: "Voice CQ Repeat", versionChange: { before: "0.1.1", after: "0.1.2" }, hasConsumers: false },
     { title: "Dynamic TX Power", versionChange: { before: "0.2.1", after: "0.2.2" }, hasConsumers: false },
+    { title: "Smart Quick Dial", versionChange: { before: "0.1.0", after: "0.2.0" }, hasConsumers: false },
     { title: "MODS Grid", versionChange: null, hasConsumers: true },
   ],
 );

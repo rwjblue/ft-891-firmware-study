@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Per-Band Filter & DSP Memory (band-filters).
 
 [preview]
-caption = "Preserves per-band filters (WDH, SFT, DNR, CW APF) and Clarifier across band hops, VFO swaps, and memory recalls."
+caption = "Preserves per-band filters (WDH, SFT, DNR, CW APF) and Clarifier across band hops, VFO swaps, and memory recalls. Switch ALL / SFT+WDH / OFF live in Menu 19-06 BAND FILTERS (CAT EX1906)."
 
 [preview.stock]
 topLeft = "CW-U 40→20→40"
@@ -20,23 +20,23 @@ topRightAccent = "cyan"
 freq = "7.032.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "WDH 400 · DNR 3 · APF ON"
+subLine = "19-06: ALL · WDH 400 · DNR 3 · APF"
 subAccent = "cyan"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]
 mode = "always-on"
-modeBadge = "Always on · No setup"
+modeBadge = "Default ALL · Menu 19-06 / CAT EX1906"
 group = "Tuning & Filters"
 tips = [
-  "Check XIT and your transmit frequency after recalling a band or swapping VFOs before transmitting.",
-  "Restore stock MAIN firmware before ever entering Service Alignment Mode.",
+  "Check XIT and your transmit frequency after recalling a band or swapping VFOs before transmitting in ALL mode.",
+  "Set Menu 19-06 BAND FILTERS to OFF to restore stock filter reset behavior (including safe Service Alignment Mode without reflashing).",
 ]
 
 [guide.panel]
 lcdZone = "filter"
-lcdLabel = "WDH · DNR · APF"
-caption = "Filters, DSP, and Clarifier stay remembered per band and VFO automatically."
+lcdLabel = "19-06 BAND FILTERS"
+caption = "Filters, DSP, and Clarifier stay remembered per band and VFO automatically; switch ALL / SFT+WDH / OFF in Menu 19-06."
 controls = [
   { id = "band", action = "tap", label = "BAND" },
   { id = "ab", action = "tap", label = "A/B" },
@@ -45,3 +45,7 @@ controls = [
 [[guide.use]]
 keys = "Band / VFO switch"
 text = "Automatically recalls your per-band WDH, SFT, DNR, CW APF, and Clarifier settings instead of resetting them."
+
+[[guide.setup]]
+keys = "Menu 19-06 BAND FILTERS (CAT EX1906)"
+text = "Choose ALL (default, EX19062;: preserves all filters, DSP, and Clarifier), SFT+WDH (EX19061;: preserves Shift & Width only while resetting DNR/Notch/APF/Clarifier), or OFF (EX19060;: stock reset)."

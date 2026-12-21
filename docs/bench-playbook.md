@@ -147,7 +147,7 @@ Combine only individually verified Step 2A–2C mods with individually qualified
 
 ### Step 2F — ATAS (separate live-antenna test)
 
-Only after hardening and simulator abort tests, use `key-bus` and `atas-tune` with a real grounded ATAS-120A, suitable direct DC path and current-limited supply. Remove the dummy load and any instruments that block or short coax bias. Observe licensing and RF exposure limits. Check `[F]+[V/M]` target selection before tuning; monitor the 10 W tune cycle and motor current. Verify operator abort stops both carrier and motor drive before attempting convergence. Stop on sustained high SWR, excessive current, unexpected motion or failure to unkey. Do not combine the TX tests until each passes independently.
+Only after hardening and simulator abort tests, use `atas-tune` (with `menu-bus`) with a real grounded ATAS-120A, suitable direct DC path and current-limited supply. Remove the dummy load and any instruments that block or short coax bias. Observe licensing and RF exposure limits. Check Menu `19-01 ATAS TARGET` (`CAT EX1901`) target selection before tuning; monitor the 10 W tune cycle and motor current. Verify operator abort stops both carrier and motor drive before attempting convergence. Stop on sustained high SWR, excessive current, unexpected motion or failure to unkey. Do not combine the TX tests until each passes independently.
 
 ---
 

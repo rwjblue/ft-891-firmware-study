@@ -367,6 +367,7 @@ jobs:
                       "--patch", "site/web/patches/function-pages.patch.json",
                       "--patch", "site/web/patches/display-bus.patch.json",
                       "--patch", "site/web/patches/tx-bus.patch.json",
+                      "--patch", "site/web/patches/menu-bus.patch.json",
                       "--patch", "site/web/patches/menu-favorites.patch.json",
                       "--patch", "site/web/patches/softkey-pages.patch.json",
                       "--patch", "site/web/patches/shift-multi.patch.json",

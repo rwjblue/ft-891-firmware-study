@@ -83,7 +83,7 @@
     let finish;
     await fixture(() => new Promise(resolve => { finish = resolve; }));
     check(status().includes("Loading") && !updates().innerText.includes("unavailable"), "premature failure");
-    check(recommended().includes("Omits: Operating Profiles") && recommended().includes("Smart Quick Dial") && !recommended().includes("Adds:"), "comparison while loading");
+    check(recommended().includes("Omits: Operating Profiles") && recommended().includes("Smart Quick Dial") && recommended().includes("Band Key Mode") && recommended().includes("Adds: Band Up/Down"), "comparison while loading");
     manual("0CB-000003");
     check(updates().innerText.includes("Added 2026-12-11 (build date)"), "loading hid discovery");
     win().history.back();
@@ -141,7 +141,7 @@
     await fresh("?code=0CG-00HVWQ");
     check(recommended().includes("This recipe vs. today’s Recommended") && recommended().includes("Per-Mode Soft Keys") &&
       recommended().includes("Omits: Hybrid Soft Keys"), "recipe compared with current Recommended");
-    manual("04TGG00001");
+    manual("06AGG0000W");
     check(recommended().includes("Same operator-facing catalog mods") && recommended().includes("Custom patches aren’t compared") &&
       !/Adds:|Omits:/.test(recommended()), "custom catalog match only");
     manual("0CG-40HZW7");

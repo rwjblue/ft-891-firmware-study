@@ -48,12 +48,12 @@
       <div class="cheat-desc">Tap F through to MODS. Turn to QTUNE and push MULTI to request a carrier immediately (up to 5 W, 10 s). Watch SWR and the countdown. Push again to stop.</div>
     </div>
     <div class="cheat-row" data-requires-mod="atas-tune">
-      <div class="cheat-key"><code>[F] + [V/M]</code> (F + V)</div>
-      <div class="cheat-desc">Cycle the Smart ATAS Tune SWR target for the virtual antenna.</div>
+      <div class="cheat-key"><code>Menu 19-01</code> (EX1901)</div>
+      <div class="cheat-desc">Set the persisted Smart ATAS Tune SWR stop target (<code>&lt;=1.5</code>, <code>&lt;=1.8</code>, <code>&lt;=2.0</code>, <code>MIN DIP</code>, <code>&lt;=1.3</code>).</div>
     </div>
     <div class="cheat-row" data-requires-mod="data-wide-default">
-      <div class="cheat-key"><code>DATA-U / DATA-L</code></div>
-      <div class="cheat-desc">DATA Wide Default opens the normal filter to 3 kHz. NAR stays narrow.</div>
+      <div class="cheat-key"><code>Menu 19-07</code> (DATA)</div>
+      <div class="cheat-desc">DATA Default Width opens DATA-U/L at 3 kHz by default (configurable 500–3000 Hz in Menu <code>19-07</code> / <code>EX1907</code>). NAR stays 300 Hz.</div>
     </div>
     <div class="cheat-row" data-requires-mod="profiles">
       <div class="cheat-key"><code>MODS → PROFL</code></div>
@@ -64,12 +64,16 @@
       <div class="cheat-desc">From OFF, turns Clarifier ON directly in temporary <strong>TX (XIT)</strong> mode without modifying Menu <code>05-18</code>; while ON, toggles <code>RX ↔ TX</code> keeping the offset intact. Short-press on release toggles saved <code>05-18</code> mode or OFF.</div>
     </div>
     <div class="cheat-row" data-requires-mod="scope-auto-level">
-      <div class="cheat-key"><code>Scope → [C]</code></div>
-      <div class="cheat-desc">Cycles <code>LV1 → LV2 → LV3 → AUT</code> on the built-in LCD band scope. Inverted <strong>AUT</strong> tracks the noise floor automatically (defaults ON; instant A/B compare on a frozen trace).</div>
+      <div class="cheat-key"><code>Scope → [C]</code> / <code>19-03</code></div>
+      <div class="cheat-desc">Cycles <code>LV1 → LV2 → LV3 → AUT</code> on the built-in LCD band scope (or toggle in Menu <code>19-03</code> / <code>EX1903</code>). Inverted <strong>AUT</strong> tracks the noise floor automatically (defaults ON).</div>
     </div>
     <div class="cheat-row" data-requires-mod="swr-tone">
-      <div class="cheat-key"><code>[F] + [A→M]</code></div>
-      <div class="cheat-desc">Toggles optional <strong>SWR Audio Tone</strong> ON/OFF on normal RX (default OFF; Menu <code>05-04</code> beep level). Plays a falling 1040–480 Hz cue during Quick Tune and SWR Sweep; verify zero RF leakage on a dummy load before on-air use.</div>
+      <div class="cheat-key"><code>Menu 19-02</code> (EX1902)</div>
+      <div class="cheat-desc">Toggles optional <strong>SWR Audio Tone</strong> ON/OFF (default OFF; Menu <code>05-04</code> beep level). Plays a falling 1040–480 Hz cue during Quick Tune and SWR Sweep; verify zero RF leakage on a dummy load before on-air use.</div>
+    </div>
+    <div class="cheat-row" data-requires-mod="eco-dim">
+      <div class="cheat-key"><code>Menu 19-04</code> (EX1904)</div>
+      <div class="cheat-desc">Sets <strong>Eco Backlight Dimming</strong> inactivity timeout (<code>OFF</code>, <code>15 SEC</code>, <code>30 SEC</code>, <code>60 SEC</code>, <code>3 MIN</code>; default OFF), plus manual <code>00</code> in Menus <code>02-02–02-04</code>.</div>
     </div>
     <div class="cheat-row" data-requires-mod="band-badge">
       <div class="cheat-key"><code>Change band</code></div>
@@ -87,9 +91,9 @@
       <div class="cheat-key"><code>60 m VFO (US)</code></div>
       <div class="cheat-desc">Enables simplex CW/USB/DATA-U VFO TX on unmodified US units across the 2026 60 m sub-band (≤ 9 W clamp, including <code>M-503/508</code>) and four 100 W channels.</div>
     </div>
-    <div class="cheat-row" data-requires-mod="bandupdown">
+    <div class="cheat-row" data-requires-mod="band-key,bandupdown">
       <div class="cheat-key"><code>[BAND] / [FAST]+[BAND]</code></div>
-      <div class="cheat-desc">Tap to step up / down one band. Hold BAND alone for MODE SELECT.</div>
+      <div class="cheat-desc">Tap to step up / down one band. Hold BAND alone for MODE SELECT. With Band Key Mode, switch <code>UP-DN</code> ↔ <code>PICKER</code> anytime in Menu <code>19-05</code> (<code>EX1905</code>).</div>
     </div>
     <div class="cheat-row">
       <div class="cheat-key"><code>Menu / Mode</code></div>

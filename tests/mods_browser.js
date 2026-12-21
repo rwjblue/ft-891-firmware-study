@@ -2,11 +2,11 @@
 // on a fresh local mods.html served by mise run sim-web. No firmware or port needed.
 (async () => {
   const recommendedVisible = [
-    "voltmeter", "bandupdown", "menu-favorites",
+    "voltmeter", "menu-favorites",
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages",
     "profiles", "data-wide-default", "quick-tune", "mode-select",
     "voice-memory-repeat", "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
-    "scope-auto-level", "swr-tone", "band-badge",
+    "scope-auto-level", "swr-tone", "band-badge", "band-key",
   ];
   const check = (ok, label) => { if (!ok) throw new Error(label); };
   const frame = document.createElement("iframe");
@@ -72,13 +72,13 @@
     check($("#pack-dock-count").textContent === "Recommended firmware", "Recommended dock title");
     check(!$("#pref-addon-sweep").checked, "Sweep is opt-in");
     $("#pref-addon-sweep").click();
-    selection([...recommendedVisible.slice(0, -8), "swr-sweep", ...recommendedVisible.slice(-8)]);
+    selection([...recommendedVisible.slice(0, -9), "swr-sweep", ...recommendedVisible.slice(-9)]);
     check($("#pack-dock-boards").textContent.includes("transmits automatically"), "Sweep warning");
     button.click();
     selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "idle-sleep", "eco-dim", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "voice-memory-repeat"]) {
+    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "voice-memory-repeat"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
@@ -121,7 +121,7 @@
         check(!badges.includes("Known issue"), "unconfirmed idle-multi issue warning removed");
         check($("#modal-mod-guide").textContent.includes("CW SPEED"), "programmable speed");
       }
-      if (id === "idle-sleep" || id === "eco-dim") {
+      if (id === "idle-sleep" || id === "eco-dim" || id === "dsp-idle") {
         check(badges.includes("Simulator tested") && !badges.includes("In Recommended"), "optional power mod evidence: " + id);
       }
       $("#btn-modal-close").click();
@@ -130,12 +130,12 @@
     // Power & Battery filter pills in both Customize and Features views
     $("#filter-power").click();
     const powerCards = [...frame.contentDocument.querySelectorAll("#catalog-grid .mod-card")].map(c => c.id);
-    check(powerCards.length === 2 && powerCards.includes("mod-idle-sleep") && powerCards.includes("mod-eco-dim"), "Customize Power & Battery filter");
+    check(powerCards.length === 3 && powerCards.includes("mod-idle-sleep") && powerCards.includes("mod-eco-dim") && powerCards.includes("mod-dsp-idle"), "Customize Power & Battery filter");
     $("#filter-0").click();
     $("#btn-view-features").click();
     $("#task-filter-power").click();
     const powerFeats = [...frame.contentDocument.querySelectorAll("#features-grid .feature-card")].map(c => c.id);
-    check(powerFeats.length === 2 && powerFeats.includes("feature-idle-sleep") && powerFeats.includes("feature-eco-dim"), "Features Power & Battery filter");
+    check(powerFeats.length === 3 && powerFeats.includes("feature-idle-sleep") && powerFeats.includes("feature-eco-dim") && powerFeats.includes("feature-dsp-idle"), "Features Power & Battery filter");
     $("#task-filter-all").click();
     $("#btn-view-catalog").click();
 

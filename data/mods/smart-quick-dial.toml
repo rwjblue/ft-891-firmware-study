@@ -38,7 +38,7 @@ group = "Tuning & Filters"
 tips = [
   "In AUTO, LSB/USB step 1 kHz and CW/RTTY/DATA step 500 Hz with stock grid-snapping rounding; AM (14-06) and FM (14-07) stay stock.",
   "In Memory, MT, HOME, QMB, or PMS, turning the Main VFO dial still clears focus like stock so Memory → MT behaves normally.",
-  "Supersedes upstream Fine Quick-Dial Steps (quickdial_fine) and aligns [CLAR] reset and the default indicator on 10kHz.",
+  "Supersedes upstream Fine Quick-Dial Steps (quickdial_fine) and aligns [CLAR] reset and the Menu 14-01 default indicator on AUTO (EX14016;).",
 ]
 
 [guide.panel]
@@ -56,8 +56,8 @@ text = "Press MULTI once on VFO to arm Quick Dial. Turn MULTI for coarse grid st
 
 [[guide.use]]
 keys = "CAT EX1401;"
-text = "Accepts EX14010; through EX14016; (0=1kHz, 1=5kHz, 2=10kHz default, 3=50kHz, 4=100kHz, 5=500kHz, 6=AUTO) and rejects 7–9."
+text = "Accepts EX14010; through EX14016; (0=1kHz, 1=5kHz, 2=10kHz, 3=50kHz, 4=100kHz, 5=500kHz, 6=AUTO default) and rejects 7–9."
 
 [[guide.setup]]
 keys = "Menu 14-01 QUICK DIAL"
-text = "Hold [F] (~2 s) to open Menu, scroll to 14-01, push MULTI, and choose AUTO (one click below 1kHz) or 1, 5, 10 (default), 50, 100, or 500 kHz. Push MULTI to save and tap [F] to exit."
+text = "Hold [F] (~2 s) to open Menu, scroll to 14-01, push MULTI, and choose AUTO (default, one click below 1kHz) or 1, 5, 10, 50, 100, or 500 kHz. Push MULTI to save and tap [F] to exit."
