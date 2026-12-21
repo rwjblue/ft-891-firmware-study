@@ -192,9 +192,9 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
   if (hasBandUp) {
     shiftChords.push({
       chord: "Hold [FAST] + tap [BAND]",
-      action: "One-Press Band Down",
+      action: hasBandKey ? "Band Down (UP-DN only)" : "One-Press Band Down",
       detail: hasBandKey
-        ? "Steps down one amateur band in default UP-DN mode (blocked during TX; repeats while [FAST] held). Plain tap [BAND] steps up; hold [BAND] alone opens MODE SELECT; switch to stock PICKER anytime in Menu 19-05 BAND KEY."
+        ? "Set Menu 19-05 BAND KEY to UP-DN first. Tap [BAND] to step up or hold [FAST] and tap [BAND] repeatedly to step down (blocked during TX). PICKER is the default."
         : "Steps down one amateur band (blocked during TX). Plain tap [BAND] steps up; hold [BAND] alone opens MODE SELECT.",
       modIds: modsList(set, ["band-key", "bandupdown"]),
     });
@@ -706,8 +706,10 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
       zone: "top-edge",
       label: "[BAND] Band / Mode",
       shortLabel: "BAND",
-      role: hasBandUp && hasModeSelect ? "Band Up · Hold Mode & USB/LSB" : hasBandUp ? "One-Press Band Up · Hold Mode" : "Band & Mode Picker",
-      summary: hasBandUp
+      role: hasBandKey ? "Band Picker or Stepping · Hold Mode" : hasBandUp && hasModeSelect ? "Band Up · Hold Mode & USB/LSB" : hasBandUp ? "One-Press Band Up · Hold Mode" : "Band & Mode Picker",
+      summary: hasBandKey
+        ? "Tap for Band Select (PICKER, default) or choose UP-DN in Menu 19-05 for one-press stepping. Hold [BAND] for MODE SELECT."
+        : hasBandUp
         ? "Tap to step up one band, hold [FAST] + tap [BAND] to step down, or hold [BAND] alone to open MODE SELECT" +
           (hasModeSelect ? " (with direct LSB / AUTO / USB selection)." : ".")
         : "Tap to select a band with the main dial; hold ~1 s to open MODE SELECT" +
@@ -717,8 +719,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
         {
           trigger: "Tap [BAND]",
           effect: hasBandUp
-            ? "Steps up one amateur band immediately (blocked during TX)." +
-              (hasBandKey ? " Switch between UP-DN (default) and the stock Band Select PICKER anytime in Menu 19-05 BAND KEY." : "") +
+            ? (hasBandKey ? "PICKER (default) opens Band Select. Turn the main dial to choose a band. UP-DN steps up one band (blocked during TX)." : "Steps up one amateur band immediately (blocked during TX).") +
               (hasBandBadge ? " Momentary Band Badge flashes the active meter band (for example 20M) in a free side badge for ~2 s on RX." : "") +
               (hasBandFilters ? " Per-Band Filter & DSP Memory preserves your WIDTH, SHIFT, DNR, Notch, APF, and Clarifier for each band (configurable in Menu 19-06)." : hasIfShift ? " Preserves SSB IF Shift and Width per band." : "")
             : "Opens the band picker; turn the Main Dial or tap a band, then confirm.",
@@ -729,7 +730,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
               {
                 trigger: "Hold [FAST] + tap [BAND]",
                 effect:
-                  "Steps down one amateur band immediately (blocked during TX)." +
+                  (hasBandKey ? "In UP-DN only: " : "") + "Steps down one amateur band immediately (blocked during TX)." +
                   (hasBandBadge ? " Momentary Band Badge briefly shows the active meter band on RX." : ""),
                 modIds: modsList(set, ["band-key", "bandupdown", "band-badge"]),
               },
@@ -744,20 +745,20 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
         },
       ],
       tips: [
-        ...(hasBandKey ? ["Prefer the stock Band Select picker? Switch Menu 19-05 BAND KEY (CAT EX1905) from UP-DN to PICKER anytime without reflashing."] : []),
+        ...(hasBandKey ? ["Switch Menu 19-05 BAND KEY without reflashing: PICKER (CAT EX19050;) or UP-DN (EX19051;). Saved choices survive upgrades. Press [CLAR] while editing to restore PICKER, then click MULTI to save."] : []),
         ...(hasModeSelect ? ["With Mode & Sideband Select, you never need to edit global Menu 11-07 just to put 40 m on USB or 20 m on LSB."] : []),
         ...(hasBandFilters ? ["Per-Band Filter & DSP Memory stores filter settings independently per band (Menu 19-06: ALL / SFT+WDH / OFF) so hopping from 40 m to 20 m and back never resets your narrow filter or DNR."] : []),
       ],
       modEnhanced: hasBandUp || hasBandBadge || hasModeSelect || hasBandFilters || hasIfShift,
       touchingMods: modsList(set, ["band-key", "bandupdown", "band-badge", "mode-select", "band-filters", "ifshift_preserve"]),
       panelSpec: {
-        controls: hasBandUp
+        controls: hasBandUp && !hasBandKey
           ? [
               { id: "fast", action: "hold", label: "FAST" },
               { id: "band", action: "tap", label: "BAND" },
             ]
           : [{ id: "band", action: "tap", label: "BAND" }],
-        chord: hasBandUp ? ["fast", "band"] : undefined,
+        chord: hasBandUp && !hasBandKey ? ["fast", "band"] : undefined,
         lcdZone: hasModeSelect ? "banner" : "",
         lcdLabel: hasModeSelect ? "BAND / LSB-AUTO-USB" : "",
       },
@@ -769,11 +770,11 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
       zone: "top-edge",
       label: "[FAST] Fast Step",
       shortLabel: "FAST",
-      role: hasBandUp ? "Fast Tuning · +BAND Down" : "Fast Tuning Toggle",
+      role: hasBandKey ? "Fast Tuning · Band Down in UP-DN" : hasBandUp ? "Fast Tuning · +BAND Down" : "Fast Tuning Toggle",
       summary:
         "Toggles fast tuning steps on the Main Dial" +
         (hasVfoSteps ? " (snapping to 500 Hz or 1 kHz grids when using the extended Menu 14-02/14-03/14-05 steps)" : "") +
-        (hasBandUp ? " and acts as the modifier for [FAST]+[BAND] one-press Band Down." : "."),
+        (hasBandKey ? ". In UP-DN (Menu 19-05), hold [FAST] and tap [BAND] to step down." : hasBandUp ? " and acts as the modifier for [FAST]+[BAND] one-press Band Down." : "."),
       stockSummary: "Toggles 10× fast tuning steps on the Main VFO dial.",
       gestures: [
         {
@@ -787,7 +788,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
           ? [
               {
                 trigger: "Hold [FAST] + tap [BAND]",
-                effect: "Steps down one amateur band without toggling your FAST indicator.",
+                effect: (hasBandKey ? "In UP-DN only: " : "") + "Steps down one amateur band without toggling your FAST indicator.",
                 modIds: modsList(set, ["band-key", "bandupdown"]),
               },
             ]

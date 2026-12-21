@@ -1,5 +1,5 @@
 {
-  "revision": "57fd8460ed2248ad4060baf24d744d8308818cd0",
+  "revision": "867e3f2846441a4aa72ef591dfc65a96618cb0e3",
   "items": [
     {
       "menu": "19-01",
@@ -156,7 +156,7 @@
       "path": "patches/band-key/patch.toml",
       "title": "BAND KEY",
       "kind": "enum",
-      "default": 1,
+      "default": 0,
       "min": 0,
       "max": 1,
       "step": 1,
@@ -172,7 +172,7 @@
         {
           "value": 1,
           "label": "UP-DN",
-          "description": "Tap [BAND] for band up, [FAST]+[BAND] for band down, hold [BAND] for Mode Select (default)."
+          "description": "Tap [BAND] for band up, [FAST]+[BAND] for band down, hold [BAND] for Mode Select."
         }
       ]
     },

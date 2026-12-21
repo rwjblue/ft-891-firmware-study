@@ -1,0 +1,17 @@
+date = "2026-12-21"
+title = "Distribution 14: Choose how the BAND key works"
+surface = "firmware"
+distributionRevision = 14
+summary = "With Band Key Mode in Recommended, tapping [BAND] now opens Band Select by default. Switch between PICKER and UP-DN in Menu 19-05 without reflashing. Upgrading keeps your saved choice."
+covers = [
+  "ft-891-firmware-study:2026-12-21/firmware-distribution-14.toml",
+  "ft-891-patches:2026-12-21/band-key-default.toml",
+]
+links = ["./mods.html?mod=band-key", "./manual.html"]
+
+[[items]]
+section = "Changed"
+text = "For one-press stepping, set 19-05 BAND KEY to UP-DN: tap [BAND] to go up, or hold [FAST] and tap [BAND] to go down. To restore PICKER, press [CLAR] while editing 19-05 and click MULTI to save."
+mods = ["band-key"]
+technical = "Band Key Mode 0.3.0 (MAIN, simulator tested only). CAT: EX1905; reads the setting, EX19050; selects PICKER and EX19051; selects UP-DN."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/256"]

@@ -1193,8 +1193,12 @@ function testControlsMetaAndKeyboard() {
   // Dynamic mod-aware labels & inspector copy
   const bandPatched = getControlInfo("band", rec);
   assert.equal(bandPatched.modEnhanced, true);
-  assert.equal(bandPatched.sublabel, "↑ / FAST+↓");
-  assert.equal(bandPatched.fastSublabel, "BAND ↓");
+  assert.equal(bandPatched.sublabel, "BAND/MODE");
+  assert.equal(bandPatched.fastSublabel, "");
+  assert.match(bandPatched.patched, /PICKER, default.*UP-DN.*19-05/);
+  const legacyBand = getControlInfo("band", new Set(["bandupdown"]));
+  assert.equal(legacyBand.sublabel, "↑ / FAST+↓");
+  assert.equal(legacyBand.fastSublabel, "BAND ↓");
   assert.match(bandPatched.patched, /Band Up/);
   assert.match(bandPatched.patched, /MODE SELECT/);
   for (const control of ["band", "mode", "multi", "vfo"]) {
@@ -2774,7 +2778,7 @@ async function testFlashUiGateAndHelpers() {
   for (const [id, version] of Object.entries({
     "atas-tune": "0.4.0",
     "band-filters": "1.1.0",
-    "band-key": "0.2.0",
+    "band-key": "0.3.0",
     "cat-atas-tune": "0.1.0",
     "data-wide-default": "0.2.0",
     "dsp-idle": "0.2.0",

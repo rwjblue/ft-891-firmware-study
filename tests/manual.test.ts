@@ -102,7 +102,7 @@ test("buildControlReference synthesizes all 16 physical front-panel controls for
   assert.equal(byId.vm_write.modEnhanced, false);
   assert.equal(byId.vm.modEnhanced, false);
   assert.equal(byId.band.modEnhanced, true);
-  assert.match(byId.band.summary, /FAST.*BAND/i);
+  assert.match(byId.band.summary, /PICKER, default.*UP-DN.*19-05/);
 
   const stock = buildControlReference([]);
   assert.equal(stock.length, 16);
@@ -142,6 +142,9 @@ test("buildMenuReference covers all 159 stock menus plus Group 19 MODS with buil
     group19.items.map((i: { id: string }) => i.id),
     ["19-02", "19-03", "19-05", "19-06", "19-07"]
   );
+  const bandKey = group19.items.find((item: { id: string }) => item.id === "19-05");
+  assert.equal(bandKey.defaultLabel, "PICKER");
+  assert.equal(bandKey.cat, "EX1905");
 
   const recNotes = buildMenuAnnotations(RECOMMENDED_PATCH_IDS);
   for (const id of ["04-01", "04-04", "05-04", "05-18", "11-07", "14-01", "14-02", "14-03", "14-05", "16-01", "16-06", "18-01"]) {

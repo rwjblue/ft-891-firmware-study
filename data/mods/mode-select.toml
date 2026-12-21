@@ -43,4 +43,4 @@ text = "Hold BAND, release and click MULTI twice to restore AUTO. Press F or PTT
 
 [[guide.use]]
 keys = "BAND SELECT"
-text = "When the band picker is open, turn either knob (VFO dial moves 4× faster than stock), then click MULTI or press BAND again to accept (F or PTT cancels). With Band Up/Down installed, tapping BAND still steps up instead."
+text = "Turn either knob (VFO dial moves 4× faster than stock), then click MULTI or press BAND again to accept (F or PTT cancels). With Band Key Mode, choose PICKER (default) in Menu 19-05. UP-DN or the older Band Up/Down mod steps up instead."

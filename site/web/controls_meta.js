@@ -72,7 +72,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const canBindMods = hasSoftPages && (hasProfiles || hasQuickTune || hasSweep || hasDynamicPower);
   const hasAtasTune = hasPatch(selectedPatchIds, "atas-tune");
   const hasBandKey = hasPatch(selectedPatchIds, "band-key");
-  const hasBandUp = hasBandKey || hasPatch(selectedPatchIds, "bandupdown");
+  const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
   const hasPicker = hasPatch(selectedPatchIds, "mode-select");
   const pickerHelp = "Choose SSB for LSB / AUTO / USB. Turn either knob (VFO dial moves 4× faster), then click MULTI or press BAND to choose (F or PTT cancels). Lists stay open until you choose. AUTO starts selected. Saves per band and VFO and restores Menu 11-07 to AUTO.";
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
@@ -204,7 +204,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         patched: (() => {
           const notes = [];
           if (hasBandKey) {
-            notes.push("Default UP-DN: tap for Band Up · [FAST]+[BAND] for Band Down (blocked during TX) · Hold [BAND] alone for MODE SELECT. Switch to stock PICKER anytime in Menu 19-05 BAND KEY.");
+            notes.push("Tap for Band Select (PICKER, default). Choose UP-DN in Menu 19-05 BAND KEY for Band Up with [BAND] and Band Down with [FAST]+[BAND] (blocked during TX). Hold [BAND] for MODE SELECT in either mode.");
           } else if (hasBandUp) {
             notes.push("Tap for Band Up · [FAST]+[BAND] for Band Down (both blocked during TX) · Hold [BAND] alone for MODE SELECT.");
           }
@@ -218,13 +218,14 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           ? "Tap BAND (D) for Band Up · FAST + BAND (S+D) for Band Down · Hold BAND for MODE SELECT"
           : "Tap BAND to choose a band or hold it to choose a mode") +
           (hasPicker ? ", then turn the VFO dial or MULTI." : ", then turn the main dial."),
-        modEnhanced: hasBandUp || hasBandFilters || hasPicker,
+        modEnhanced: hasBandKey || hasBandUp || hasBandFilters || hasPicker,
       };
 
     case "fast": {
       const fastParts = [];
       if (hasVfoSteps) fastParts.push("With VFO Dial Steps (Menu 14-02/14-03/14-05 set to 50Hz, 100Hz, or 10Hz/1kHz), tunes in 500 Hz or 1 kHz grid-snapped steps.");
-      if (hasBandUp) fastParts.push("Also acts as shift modifier with [BAND] for one-press Band Down.");
+      if (hasBandKey) fastParts.push("In UP-DN (Menu 19-05), hold [FAST] and tap [BAND] to step down one band.");
+      else if (hasBandUp) fastParts.push("Also acts as shift modifier with [BAND] for one-press Band Down.");
       return {
         id: "fast",
         keyId: KEY_IDS.FAST,
@@ -237,7 +238,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           ? "Toggles Fast tuning · " + fastParts.join(" ")
           : "Same as Stock Fast tuning toggle.",
         gesture: "Tap FAST to toggle fast tuning." + (hasBandUp ? " Hold keyboard S + D for Band Down." : ""),
-        modEnhanced: hasBandUp || hasVfoSteps,
+        modEnhanced: hasBandKey || hasBandUp || hasVfoSteps,
       };
     }
 
@@ -250,11 +251,13 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         sublabel: hasBandUp ? "BAND ↓" : "HOLD",
         shiftSublabel: "",
         stock: "Holds [FAST] down for two-key combos.",
-        patched: hasBandUp
+        patched: hasBandKey
+          ? "Choose UP-DN in Menu 19-05 to enable Band Down. Click Hold [FAST], then tap BAND."
+          : hasBandUp
           ? "One-shot helper for Band Down: click Hold [FAST], then tap BAND to step down one band (auto-releases)."
           : "Holds [FAST] down without needing Shift+Click.",
         gesture: hasBandUp ? "Click once, then tap BAND to step down a band." : "Click once to hold FAST. Press Esc to release.",
-        modEnhanced: hasBandUp,
+        modEnhanced: hasBandKey || hasBandUp,
       };
 
     case "qmb":
