@@ -5,12 +5,13 @@ import type { Page } from "../lib/pages";
 interface Props { page: Page }
 const { page } = Astro.props;
 const isHome = !page.guide && page.slug === "index";
-const isTools = !page.guide && (page.slug === "decoder" || page.slug === "presets");
+const isTools = !page.guide && (page.slug === "decoder" || page.slug === "presets" || page.slug === "sdk");
 const isGuides = Boolean(page.guide) || (!page.guide && page.slug === "changelog");
 const simulator = !page.guide && page.slug === "simulator";
 const toolLinks = [
   { slug: "decoder", label: "My Firmware", desc: "Decode Menu 18-01 & CAT VS;" },
   { slug: "presets", label: "Presets", desc: "Plan & share button layouts" },
+  { slug: "sdk", label: "Custom Heads & SDK", desc: "ESP32 heads, wire tap & Rust CAT" },
 ] as const;
 const guideDescriptions: Readonly<Record<string, string>> = {
   faq: "Saved menus, MARS mods & backups",

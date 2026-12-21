@@ -100,7 +100,7 @@ test("the six app footers group feedback, mod ideas and coffee without changing 
   const coffee = "https://buymeacoffee.com/n1rwj";
   const topics = (node: SiteElement) => elements(node, "button")
     .filter(el => "data-feedback-email" in el.attrs).map(el => el.attrs["data-feedback-topic"]);
-  for (const slug of [...apps.map(([name]) => name), ...referenceGuides().map(({ slug }) => slug)]) {
+  for (const slug of [...apps.map(([name]) => name), "sdk", ...referenceGuides().map(({ slug }) => slug)]) {
     const doc = parsePage(slug, read(study, `${slug}.html`));
     const guide = guideLinks.includes(`./${slug}.html`);
     const support = elements(doc, "a").filter(a => a.attrs.href === coffee);
@@ -161,7 +161,7 @@ test("guide links are direct children and the risk notice is in the page footer"
 
 function checkPages(root: string) {
   const guides = new Map(referenceGuides().map(({ slug, article }) => [slug, article]));
-  for (const slug of [...apps.map(([slug]) => slug), ...guides.keys()]) {
+  for (const slug of [...apps.map(([slug]) => slug), "sdk", ...guides.keys()]) {
     const html = read(root, `${slug}.html`);
     const doc = checkPageLinks(slug, html);
     checkStructure(slug, doc);
@@ -267,9 +267,9 @@ function checkIndex(root: string, notes?: string) {
 }
 
 function testOutput(root: string, notes?: string) {
-  test(`${root}: twelve routes, two feeds and exact asset inventory`, () => {
+  test(`${root}: thirteen routes, two feeds and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
-    assert.equal(manifest.size, notes === undefined ? 123 : 127);
+    assert.equal(manifest.size, notes === undefined ? 125 : 129);
     const wasm = readFileSync(join(root, "ft891sim.wasm"));
     assert(wasm.length > 4096);
     assert.deepEqual(wasm.subarray(0, 4), Buffer.from("\0asm"));

@@ -24,7 +24,7 @@ export type Page = {
   ogImage?: string;
 } | {
   guide?: false;
-  slug: typeof links[number]["slug"];
+  slug: typeof links[number]["slug"] | "sdk";
   title: string;
   description: string;
   socialTitle: string;

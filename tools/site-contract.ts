@@ -36,7 +36,8 @@ const entries = new Map([
   ["flash.html", "flash_ui"], ["decoder.html", "decoder"], ["presets.html", "presets"], ["changelog.html", "changelog"],
 ]);
 const guideRoutes = new Set(["faq.html", "recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"]);
-export const routes = new Set([...entries.keys(), ...guideRoutes]);
+const staticRoutes = new Set(["sdk.html"]);
+export const routes = new Set([...entries.keys(), ...guideRoutes, ...staticRoutes]);
 export const feeds = new Set(["changelog.xml", "firmware.xml"]);
 // Match sync_web_patches.BUNDLED_PATCH_IDS, never a glob of the candidate.
 const bundledPatchIds = [
@@ -53,13 +54,14 @@ const ogImages: Readonly<Record<string, string>> = {
   "decoder.html": "og-decoder.png",
   "presets.html": "og-presets.png",
   "changelog.html": "og-changelog.png",
+  "sdk.html": "og-sdk.png",
   "faq.html": "og-faq.png",
   "recovery.html": "og-recovery.png",
   "how-the-radio-works.html": "og-how-the-radio-works.png",
   "how-we-studied-it.html": "og-how-we-studied-it.png",
 };
 export const assets = new Set([
-  "style.css", "favicon.svg", "swr-sweep.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
+  "tokens.css", "style.css", "favicon.svg", "swr-sweep.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
   "demo-walkthrough-poster.jpg", "dvs-ch1.mp3", "dvs-ch2.mp3", "ft891sim.wasm", "build_code_v2.js", "build_id.js", "c674x_wasm_jit.js", "catalog.js", "controls_meta.js", "cw_input.js", "dvs_audio.js",
   "decoder_changes.js", "distribution_recipe.js", "firmware_distribution.js", "fram_backup.js", "fram_restore.js", "fw_cache.js", "manual.css", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_pdf.js", "manual_playbooks.js", "menu_bus_data.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "selection_links.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "sim_runtime_helpers.js", "sim_worker.js", "site_theme.js",
@@ -265,7 +267,8 @@ function checkShell(page: string, doc: SiteElement, studyCommit: string) {
   const active = elements(doc, "a").filter(a => a.attrs["aria-current"] === "page").map(a => a.attrs.href);
   assert(equal(active, ["./" + page]), "active route");
   const footer = body.children.find(el => el.tag === "footer");
-  for (const section of entries.has(page) ? [nav, footer] : [nav]) {
+  const fullShell = entries.has(page) || staticRoutes.has(page);
+  for (const section of fullShell ? [nav, footer] : [nav]) {
     assert(section, "missing navigation or footer");
     const names = new Set(elements(section, "a").filter(text).map(a => a.attrs.href));
     for (const name of entries.keys()) assert(names.has("./" + name), "navigation links or names");
@@ -277,7 +280,7 @@ function checkShell(page: string, doc: SiteElement, studyCommit: string) {
   assert(expectedImage && meta.get("og:url") === canonical && meta.get("twitter:card") === "summary_large_image"
     && meta.get("og:image") === site.href + expectedImage && meta.get("twitter:image") === meta.get("og:image"),
     "social metadata");
-  if (entries.has(page)) {
+  if (fullShell) {
     assert(footer);
     checkAttribution(page, doc, nav, footer, meta);
   } else {
@@ -371,11 +374,12 @@ function checkScripts(
   const styles = head.children.filter(el => el.tag === "link" && el.attrs.rel === "stylesheet");
   const pageCss: Record<string, string> = { "presets.html": "./presets.css", "manual.html": "./manual.css" };
   if (pageCss[page]) assert.equal(styles.at(-1)?.attrs.href, pageCss[page]);
+  const tokensHref = styles.at(pageCss[page] ? -3 : -2)?.attrs.href;
   const href = styles.at(pageCss[page] ? -2 : -1)?.attrs.href;
   const query: Record<string, string> = {
     "mods.html": "?ui=279", "flash.html": "?ui=279", "decoder.html": "?ui=279", "simulator.html": "?ui=279",
   };
-  assert(href === "./style.css" + (query[page] ?? "")
+  assert(tokensHref === "./tokens.css" && href === "./style.css" + (query[page] ?? "")
     && head.children.indexOf(theme) < head.children.indexOf(styles[0]), "expected theme before CSS and exact stylesheet URL");
   let beacon: SiteElement | undefined;
   if (analyticsToken) {

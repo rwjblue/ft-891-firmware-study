@@ -1,0 +1,8 @@
+audience = "developer"
+section = "Added"
+summary = "Document the 115,200 8N2 MAIN SCI5 <-> PANEL SCI4 wire protocol (framing, boot handshake, key/encoder inputs, and all 11 screen/status commands), add /sdk.html showcasing the clean-room ft891-rs Rust workspace, and extract shared site/web/tokens.css design tokens."
+links = [
+  "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/main-panel-protocol.md",
+  "https://ft891.n1rwj.com/sdk.html",
+  "https://github.com/rwjblue/ft891-rs",
+]

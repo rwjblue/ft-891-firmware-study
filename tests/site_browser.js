@@ -41,6 +41,7 @@
     "presets.html": ["presets.css", "presets.js", "preset_backup.js", "fram_backup.js", "preset_json.js", "preset_file.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "preset_data.js", "preset_cat.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "radio_lock.js", "build_code_v2.js", "build_id.js", "distribution_recipe.js", "manual_pdf.js", "menu_bus_data.js", "mod_guides_data.js", "mod_previews.js", "selection_links.js", "upgrade_rules.js", ...catalog, ...recipe],
     "decoder.html": ["decoder.js", "decoder_changes.js", "fram_backup.js", ...build, ...report],
     "changelog.html": ["changelog.js", ...catalog],
+    "sdk.html": [],
     "faq.html": [], "recovery.html": [], "how-the-radio-works.html": [], "how-we-studied-it.html": [],
   };
   const resources = () => win().performance.getEntriesByType("resource");
@@ -52,7 +53,7 @@
   };
   const ogCards = [
     "og-card.png", "og-mods.png", "og-manual.png", "og-simulator.png", "og-flash.png",
-    "og-decoder.png", "og-presets.png", "og-changelog.png", "og-faq.png", "og-recovery.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png",
+    "og-decoder.png", "og-presets.png", "og-changelog.png", "og-sdk.png", "og-faq.png", "og-recovery.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png",
   ];
   const probes = new Set(["", "favicon.svg", "changelog.xml", "firmware.xml", ...ogCards, ...media, ...Object.keys(routes)]);
   const checkType = async name => {
@@ -278,7 +279,7 @@
   };
   const coldVisit = async (page, files) => {
     await open(page);
-    const names = ["site_theme.js", "style.css", ...files];
+    const names = ["site_theme.js", "tokens.css", "style.css", ...files];
     const allowed = new Set([...names, "favicon.svg"]);
     if (files.includes("walkthrough.js")) media.forEach(name => allowed.add(name));
     await until(() => {

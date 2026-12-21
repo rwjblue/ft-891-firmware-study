@@ -23,7 +23,7 @@ LCD, LEDs       ⇄   (H8SX/1653)  ⇄    (H8SX/1653)  ⇄   (TI C674x)
                                   CAT    FRAM    RF controls
 ```
 
-These are control links. MAIN sends display fields to PANEL and receives key and encoder reports. It sends commands and polls to DSP and receives acknowledgments and replies. See the [PANEL frame study](studies/panel-frame20.md), [MAIN–DSP protocol](main-dsp-protocol.md), [DSP analysis](dsp.md) and [evidence limits](status.md).
+These are control links. MAIN sends display fields to PANEL and receives key and encoder reports. It sends commands and polls to DSP and receives acknowledgments and replies. See the [MAIN–PANEL protocol](main-panel-protocol.md), [PANEL frame study](studies/panel-frame20.md), [MAIN–DSP protocol](main-dsp-protocol.md), [DSP analysis](dsp.md) and [evidence limits](status.md).
 
 MAIN and PANEL share the same Renesas H8SX/1653 chip family and memory map (`0x000000`–`0x05ffff` flash, `0xff2000`–`0xffbfff` RAM, `0xffea00`–`0xfffeff` and `0xffff20`–`0xffffff` I/O registers), but they have **completely separate address spaces** — address `0x5a72` in MAIN and `0x5a72` in PANEL are unrelated code.
 
