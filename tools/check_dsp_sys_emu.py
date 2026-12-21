@@ -38,10 +38,12 @@ DEFAULT_BACKEND = "native"
 NATIVE_SOURCES = (
     SIM_DIR / "c674x_run.c",
     SIM_CORE_DIR / "c674x.c",
+    SIM_CORE_DIR / "c674x_aot.c",
     SIM_CORE_DIR / "ft891_dsp_board.c",
 )
 NATIVE_HEADERS = (
     SIM_CORE_DIR / "c674x.h",
+    SIM_CORE_DIR / "c674x_aot.h",
     SIM_CORE_DIR / "ft891_dsp_board.h",
 )
 
@@ -285,6 +287,8 @@ def ensure_native_runner() -> Path:
         "-o",
         str(tmp_bin),
     ]
+    if os.name == "posix" and os.uname().sysname == "Linux":
+        cmd.append("-ldl")
     subprocess.run(cmd, check=True)
     os.replace(tmp_bin, binary)
     return binary
@@ -389,6 +393,7 @@ def _run_sys_emu_native(
     tx_toggle: str | None,
     resolved_patches: list[Path],
     resolved_dat: Path | None,
+    aot: bool = True,
 ) -> dict[str, Any]:
     runner = ensure_native_runner()
     patched_l2, patch_ids = apply_patch_jsons(decoded, resolved_patches, resolved_dat)
@@ -414,6 +419,7 @@ def _run_sys_emu_native(
             str(timer2_prescale),
             "--tx-toggle",
             tx_toggle or "",
+            "--aot" if aot else "--no-aot",
             "--out-json",
             str(out_json),
         ]
@@ -534,6 +540,7 @@ def run_sys_emu(
     patch_jsons: list[Path] | None = None,
     stock_dat: Path | None = None,
     verify_stock: bool = True,
+    aot: bool = True,
 ) -> dict[str, Any]:
     """Run C674x DSP system emulation via the native C99 core or Ghidra Java oracle."""
     image = image.resolve(strict=True)
@@ -551,6 +558,7 @@ def run_sys_emu(
             tx_toggle=tx_toggle,
             resolved_patches=resolved_patches,
             resolved_dat=resolved_dat,
+            aot=aot,
         )
     if backend == "ghidra":
         return _run_sys_emu_ghidra(
@@ -598,6 +606,19 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="raw stock AH065_V0205.dat (only required if overlaying a legacy format='dat' patch)",
     )
+    cli.add_argument(
+        "--aot",
+        dest="aot",
+        action="store_true",
+        default=True,
+        help="enable Tier 3 static AOT accelerator on native backend (default)",
+    )
+    cli.add_argument(
+        "--no-aot",
+        dest="aot",
+        action="store_false",
+        help="disable static AOT accelerator on native backend (use C99 interpreter)",
+    )
     cli.add_argument("--out-json", type=Path, default=None)
     cli.add_argument("--json", action="store_true", help="emit raw JSON metrics")
     cli.add_argument(
@@ -620,6 +641,7 @@ def main(argv: list[str] | None = None) -> int:
             patch_jsons=args.patch_json,
             stock_dat=args.stock_dat,
             verify_stock=True,
+            aot=args.aot,
         )
         validate_completion_metrics(metrics, min_int5=args.min_int5)
         if not args.skip_stock_assertions and not args.patch_json:

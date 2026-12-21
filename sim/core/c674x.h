@@ -108,6 +108,92 @@ enum c674x_ctrl_reg {
 #define C674X_COLD_POOL_CAP  8192u
 #define C674X_CODE_PG_WORDS  8u /* 512 pages * 512 B = 256 KiB L2 */
 
+/* Pre-decoded dense operation kinds (shared by interpreter cache & AOT transpiler) */
+enum c674x_op_kind {
+    C674X_OP_END = 0,
+    C674X_OP_SKIP_IF_FALSE,
+    C674X_OP_NOP,
+    C674X_OP_COLD32,
+    C674X_OP_COLD16,
+    /* Moves & Immediates */
+    C674X_OP_MV,
+    C674X_OP_MVK,
+    C674X_OP_MVKH,
+    /* Integer ALU (E1 -> stack-local bypass buffer) */
+    C674X_OP_ADD_RR,
+    C674X_OP_ADD_RI,
+    C674X_OP_SUB_RR,
+    C674X_OP_SUB_IR,
+    C674X_OP_AND_RR,
+    C674X_OP_AND_RI,
+    C674X_OP_ANDN_RR,
+    C674X_OP_OR_RR,
+    C674X_OP_OR_RI,
+    C674X_OP_XOR_RR,
+    C674X_OP_XOR_RI,
+    C674X_OP_SHL_RI,
+    C674X_OP_SHL_RR,
+    C674X_OP_SHR_RI,
+    C674X_OP_SHR_RR,
+    C674X_OP_SHRU_RI,
+    C674X_OP_SHRU_RR,
+    C674X_OP_EXT_I,
+    C674X_OP_EXTU_I,
+    C674X_OP_SET_I,
+    C674X_OP_CLR_I,
+    C674X_OP_CMPEQ_RR,
+    C674X_OP_CMPEQ_RI,
+    C674X_OP_CMPLT_RR,
+    C674X_OP_CMPLT_RI,
+    C674X_OP_CMPGT_RR,
+    C674X_OP_CMPGT_RI,
+    C674X_OP_CMPLTU_RR,
+    C674X_OP_CMPLTU_RI,
+    C674X_OP_CMPGTU_RR,
+    C674X_OP_CMPGTU_RI,
+    C674X_OP_ADD2,
+    C674X_OP_SUB2,
+    C674X_OP_LMBD_I,
+    C674X_OP_LMBD_R,
+    /* Fast Loads & Stores (inline L2 RAM + MMIO fallback + optional pre/post inc/dec)
+     * aux encoding for LD/ST:
+     *   bits 1:0 = addr mode: 0 = base + imm (no update), 1 = *--base[imm] (pre-add imm, update),
+     *                         2 = *base++[imm] (xfer=base, post-add imm, update)
+     *   bit 2    = may use AMR circular addressing (base in A4..A7 or B4..B7)
+     */
+    C674X_OP_LDW_IMM,
+    C674X_OP_LDH_IMM,
+    C674X_OP_LDHU_IMM,
+    C674X_OP_LDB_IMM,
+    C674X_OP_LDBU_IMM,
+    C674X_OP_LDDW_IMM,
+    C674X_OP_STW_IMM,
+    C674X_OP_STH_IMM,
+    C674X_OP_STB_IMM,
+    C674X_OP_STDW_IMM,
+    /* Multiplies */
+    C674X_OP_MPY32,
+    C674X_OP_MPY,
+    C674X_OP_MPYU,
+    C674X_OP_MPYH,
+    C674X_OP_MPYHL,
+    C674X_OP_MPYLH,
+    /* Floating-Point (native IEEE-754 fast path when RMODE bits == 0) */
+    C674X_OP_ADDSP,
+    C674X_OP_SUBSP,
+    C674X_OP_MPYSP,
+    C674X_OP_MPYSP2DP,
+    C674X_OP_SPDP,
+    C674X_OP_DPSP,
+    C674X_OP_INTSP,
+    C674X_OP_INTDP,
+    /* Branches */
+    C674X_OP_B_IMM,
+    C674X_OP_B_REG,
+    C674X_OP_CALLP,
+    C674X_OP_COUNT
+};
+
 /* Pre-decoded operation (16 bytes) for zero-decode fast execution */
 struct c674x_op {
     uint8_t op;         /* Dense internal opcode enum */
@@ -158,6 +244,22 @@ struct c674x_insn {
     uint8_t ready_cycles;  /* 1, 2 (ADDDP/SUBDP/MPYSPDP/CMP*DP), or 4 (MPYDP) */
     uint8_t late_count;    /* Number of valid entries in late_regs[] (0..4) */
     uint8_t late_regs[4];  /* GPR slots read after E1 for ready_cycles > 1 */
+};
+
+/* Speculatively decoded execute packet for static AOT transpilation */
+struct c674x_decoded_pkt {
+    uint32_t pc;
+    uint32_t next_pc;
+    uint8_t op_count;
+    uint8_t span;
+    uint8_t spmask_bits;
+    uint8_t has_ctrl;      /* bit 0: has IDLE, bit 1: has SPLOOP */
+    uint8_t cold_count;
+    uint8_t raw_count;
+    uint32_t insn_addrs[8];
+    struct c674x_op ops[16];
+    struct c674x_insn cold_insns[10];
+    struct c674x_insn ctrl_insn;
 };
 
 /* Instruction flags */
@@ -298,6 +400,7 @@ struct c674x_cpu {
     /* 16-slot cycle-indexed register writeback ring + bitmask */
     struct c674x_wb_slot wb[C674X_WB_RING_SIZE];
     uint16_t wb_mask;
+    uint16_t wb_slow_mask;
     uint32_t total_pending_wb;
 
     /* Deferred DP evaluation slots (late-read hazards) */
@@ -314,6 +417,16 @@ struct c674x_cpu {
 
     /* Optional halfword-indexed pre-decoded packet cache (NULL disables) */
     struct c674x_pkt_cache *cache;
+
+    /* Optional Tier 3 static AOT accelerator hooks (NULL when disabled or on wasm32).
+     * aot_run returns -1 to request a single-cycle interpreter fallback, or a
+     * c674x_status value (C674X_OK / C674X_IDLE / C674X_FAULT_*) to return. */
+    uint64_t aot_code_page_mask[C674X_CODE_PG_WORDS];
+    const uint64_t *aot_pkt_hw_mask;
+    void *aot_ctx;
+    int (*aot_run)(struct c674x_cpu *cpu, uint64_t cycle_limit);
+    void (*aot_invalidate)(struct c674x_cpu *cpu);
+    void (*aot_check_l2_write)(struct c674x_cpu *cpu, uint32_t off, uint32_t size);
 
     /* Memory & peripheral bus */
     struct c674x_bus bus;
@@ -355,6 +468,32 @@ int c674x_step_cycle(struct c674x_cpu *cpu);
  * breakpoint_pc is reached, IDLE halts the core, or a fault occurs.
  */
 int c674x_run_cycles(struct c674x_cpu *cpu, uint64_t cycle_limit);
+
+/* Speculative packet and SPLOOP decode helpers for static AOT transpilation.
+ * Neither mutates cpu execution state or raises faults on invalid code. */
+int c674x_decode_packet_ops(struct c674x_cpu *cpu, uint32_t pc, struct c674x_decoded_pkt *out);
+int c674x_decode_sploop_tpl(struct c674x_cpu *cpu,
+                            const struct c674x_insn *sl,
+                            uint32_t body_start_pc,
+                            struct c674x_sploop_tpl *tpl);
+
+/* Runtime helpers exported by the freestanding core for AOT-compiled modules. */
+void c674x_rt_exec_cold32(struct c674x_cpu *cpu, const struct c674x_insn *ci);
+void c674x_rt_exec_cold16(struct c674x_cpu *cpu, const struct c674x_insn *ci);
+int c674x_rt_handle_ctrl(struct c674x_cpu *cpu,
+                         uint8_t has_ctrl,
+                         const struct c674x_insn *ctrl_ci,
+                         uint32_t next_pc,
+                         uint8_t span);
+void c674x_rt_accept_irq(struct c674x_cpu *cpu, unsigned irq_num);
+void c674x_rt_fp_slow_sp(struct c674x_cpu *cpu,
+                         uint8_t op_kind,
+                         uint32_t a,
+                         uint32_t b,
+                         uint8_t dst,
+                         uint8_t aux);
+void c674x_rt_fp_slow_dpsp(struct c674x_cpu *cpu, uint64_t raw, uint8_t dst, uint8_t aux);
+void c674x_rt_check_l2_write(struct c674x_cpu *cpu, uint32_t off, uint32_t size);
 
 #ifdef __cplusplus
 }
