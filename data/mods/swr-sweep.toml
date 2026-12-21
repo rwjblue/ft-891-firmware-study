@@ -35,19 +35,27 @@ text = "Step through to MODS. Turn MULTI until SWEEP is highlighted."
 
 [[guide.use]]
 keys = "Press MULTI"
-text = "Press once for one pass (RUN). Hold about a second and release to repeat until stopped (RPT). Holding for two seconds cancels. Between passes, SWEEP returns to the starting frequency for a receive break."
+text = "Press once for one pass (RUN). Hold about a second and release to repeat until stopped (RPT). Holding for two seconds cancels. RPT with RX is a rest, not a stop. Each new pass clears the old trace. SWEEP returns to the exact starting frequency between passes."
 
 [[guide.use]]
 keys = "Pause and inspect"
-text = "Press MULTI during a pass or break to freeze the graph. Turn to inspect in 5 kHz steps. Press for a new pass, hold and release to repeat, or tap [F] to exit."
+text = "Press MULTI during a pass or break to freeze the graph. Turn to inspect in 1–5 kHz steps. Press for a new pass, hold and release to repeat, tap [F] for MODS or hold [F] to close."
 
 [[guide.setup]]
 keys = "Simulator"
-text = "Start with the stock ZIP. The virtual radios start at 14.200 MHz USB with a frequency-dependent load. No radio is connected."
+text = "Start with the stock ZIP. The virtual radios start at 14.200 MHz USB with a synthetic load. Try 10.125 MHz for a narrow span or 50.125 MHz for 6 m. No radio is connected."
 
 [[guide.setup]]
 keys = "Bench limits"
-text = "Matched MAIN + PANEL only. Use either simplex VFO in SSB, CW, AM, FM, RTTY or DATA. The center rounds to the nearest kHz and must be within 7.101–7.199 or 14.101–14.249 MHz. Not for on-air use. Read the bench card before evaluating."
+text = "Update MAIN and PANEL together. Use either simplex VFO in SSB, CW, AM, FM, RTTY or DATA on 160, 80, 40, 30, 20, 17, 15, 12, 10 or 6 m. No 60 m. Read the bench card first. Not for on-air use."
+
+[[guide.setup]]
+keys = "Near a band edge"
+text = "SWEEP centers on the nearest kHz and fits the widest span it can (200, 160, 120, 80 or 40 kHz) inside both the radio and bench limits. If necessary it shifts the 40 kHz window inward. For example, at 10.105 MHz it can cover 10.101–10.141 MHz."
+
+[[guide.setup]]
+keys = "If refused"
+text = "Press MULTI or tap F to return. NO SWEEP RANGE means there is no eligible span. For USE SIMPLEX VFO, turn off split and clarifier. CHECK SWR CAL means stop and check calibration. For SWEEP BUSY, finish the other operation first."
 
 [[guide.setup]]
 keys = "After tuning"

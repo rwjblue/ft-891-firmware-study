@@ -175,7 +175,25 @@ function makeAb(session) {
         if (code === 0) resolvePromise(stdout);
         else reject(new Error(`agent-browser batch failed (${code}): ${stderr || stdout}`));
       });
-      child.stdin.end(JSON.stringify(commands));
+      // A busy DSP worker can advance much more slowly than wall time.
+      // Hold keys through debounce and let SWEEP finish on the radio's clock.
+      child.stdin.end(JSON.stringify(commands.flatMap(([op, ...args]) => {
+        if (op !== "wait") return [[op, ...args]];
+        const waits = [];
+        // Bound each browser evaluation even for a full 41-point pass.
+        for (let ms = Number(args[0]); ms > 0; ms -= 1000) {
+          waits.push(["eval", `(async () => {
+            const time = () => parseFloat(document.getElementById("meta-time-1").textContent);
+            const target = time() + ${Math.min(ms, 1000) / 1000};
+            const deadline = performance.now() + 25000;
+            while (time() < target) {
+              if (performance.now() > deadline) throw Error("Simulator clock stalled");
+              await new Promise(requestAnimationFrame);
+            }
+          })()`]);
+        }
+        return waits;
+      })));
     });
   return { ab, abEval, abBatch };
 }

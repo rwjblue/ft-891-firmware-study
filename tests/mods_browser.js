@@ -78,7 +78,7 @@
     selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "voice-memory-repeat"]) {
+    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "cat-dvs-upload", "voice-memory-repeat"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
@@ -95,6 +95,10 @@
           $("#link-modal-sim").search === "?mods=softkey-pages&demo=softkey-flip", "page bindings, TX warning and standalone demo");
       }
       if (id === "quick-tune") check($("#modal-mod-guide").textContent.includes("Do not press to preview"), "Quick Tune shortcut warning");
+      if (id === "cat-dvs-upload") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(guide.includes("18-02") && guide.includes("02-05") && guide.includes("upload erases"), "DVS hardware and overwrite warnings");
+      }
       if (id === "mode-select") {
         const grid = $("#modal-mod-preview .is-patched svg").getAttribute("aria-label");
         check(grid.includes("LSB, AUTO (selected), USB") && badges.includes("Simulator tested"), "sideband picker and evidence");
@@ -173,7 +177,7 @@
     await load("./mods.html?mods=key-bus,profiles,quick-tune&view=manual", "[data-cheat-mod-id]");
     const entry = $("[data-cheat-mod-id=quick-tune]").closest(".manual-entry");
     check(entry.querySelector(".manual-entry-title").parentElement.textContent.includes("Simulator tested"), "printable evidence");
-    check(entry.textContent.includes("50 Ω") && entry.textContent.includes("requests at most 5 W"), "Quick Tune limits");
+    check(entry.textContent.includes("50 Ω") && entry.textContent.includes("19-11") && entry.textContent.includes("19-12") && entry.textContent.includes("AUTO"), "Quick Tune limits");
     check(entry.textContent.includes("TUNE 7s") && entry.textContent.includes("INTERRUPT"), "Quick Tune countdown and stop reasons");
     check($("#mods-main").textContent.includes("Tap F: MODS · Push / Turn MULTI"), "mixed F legend");
     await load("./mods.html?mods=voltmeter,dual-tx-meter&view=manual", "[data-cheat-mod-id]");

@@ -29,6 +29,10 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "quick-tune", version: "2.3", status: "cpu" },
+  { id: "swr-replay", version: "0.3", status: "cpu", note: "PANEL CPU and RadioSim only." },
+  { id: "swr-sweep", version: "0.4", status: "cpu" },
+  { id: "tx-bus", version: "0.4", status: "cpu" },
   { id: "dynamic-power", version: "0.1", status: "cpu" },
   { id: "menu-favorites", version: "1.10", status: "cpu" },
   { id: "shift-multi", version: "0.5", status: "cpu" },
@@ -86,6 +90,12 @@ const LOCAL_TESTED = [
   { id: "build-version", version: "1.0", status: "bench" },
   { id: "cat-atas-tune", version: "0.1", status: "cpu" },
   {
+    id: "cat-dvs-upload",
+    version: "0.1",
+    status: "cpu",
+    note: "Verified offline (H8SX + C674x assembly, static hazard & NOR-write audit, IMA-ADPCM codec parity, ft891_scope + dsp-idle stacking under 128 KiB 2-sector NOR ceiling) and in Tri-MCU RadioSim acceptance (CH1-CH5 erase, Raw bit-exact upload/readback/playback, Processed PROC+EQ+Passband upload/readback/playback, zero SBL faults). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
+  },
+  {
     id: "clar-xit",
     version: "0.1",
     status: "cpu",
@@ -126,7 +136,7 @@ const LOCAL_TESTED = [
   { id: "mode-select", version: "0.3", status: "cpu" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "0.3", status: "cpu" },
-  { id: "quick-tune", version: "2.3", status: "cpu" },
+  { id: "quick-tune", version: "2.5", status: "cpu" },
   { id: "s-meter-hold", version: "0.2", status: "cpu" },
   {
     id: "scope-auto-level",
@@ -152,18 +162,18 @@ const LOCAL_TESTED = [
   },
   {
     id: "swr-replay",
-    version: "0.3",
+    version: "0.4",
     status: "cpu",
     note: "PANEL CPU and RadioSim only.",
   },
-  { id: "swr-sweep", version: "0.4", status: "cpu" },
+  { id: "swr-sweep", version: "0.5", status: "cpu" },
   {
     id: "swr-tone",
     version: "0.3",
     status: "cpu",
     note: "Simulator-verified in host C, H8SX CPU sim, and dual-MCU RadioSim (default-OFF FRAM persistence, Menu 19-02 / CAT EX1902 toggle, Quick Tune USB MONI=OFF falling-pitch curve 3.0->2.0->1.5->1.0:1, Menu 05-04 volume tracking & mute, SWR Sweep live chirps/gaps/pause/abort/frozen-review silence, every fault/qualification gate, stock key-beep & CW sidetone non-interference, and full-stack Recommended Pack compatibility). Physical dummy-load + second-receiver RF isolation bench check required before on-air use.",
   },
-  { id: "tx-bus", version: "0.4", status: "cpu" },
+  { id: "tx-bus", version: "0.6", status: "cpu" },
   {
     id: "us-60m-vfo",
     version: "0.1",

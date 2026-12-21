@@ -1185,9 +1185,9 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
     modsTools.push({
       id: "QTUNE",
       shortCode: "QTUNE",
-      name: "Quick Tune (5 W CW carrier)",
+      name: "Quick Tune (CW carrier)",
       category: "MODS Page",
-      description: "Requests an immediate CW tuning carrier capped at 5 W with a 10 s automatic cutoff for external tuners.",
+      description: "Requests a CW carrier immediately. Check 19-11 (5–10 W ceiling) and 19-12 (AUTO or fixed 2–20 s) first. AUTO stops on steady low indicated SWR or at 10 s.",
       modId: "quick-tune",
       transmits: true,
     });
@@ -1199,7 +1199,7 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
       name: "SWR Sweep (Bench Only)",
       category: "MODS Page",
       description:
-        "Bench-only automatic TX sweep across 41 frequencies (200 kHz, <= 5 W) plotting an on-LCD SWR curve. Simulator tested only — use a rated shielded load, never an antenna or analyzer; not for on-air use.",
+        "Bench-only automatic TX sweep across 41 frequencies (40–200 kHz, 5 W ceiling) plotting an on-LCD SWR curve. Simulator tested only — use a rated shielded load, never an antenna or analyzer; not for on-air use.",
       modId: "swr-sweep",
       transmits: true,
     });

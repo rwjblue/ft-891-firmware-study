@@ -194,7 +194,7 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   },
   {
     id: "quick-tune",
-    title: "Trigger 5 W Quick Tune",
+    title: "Trigger Quick Tune",
     instruction: "Tap F to MODS. Turn to QTUNE and push MULTI once to start a simulated carrier immediately. Push again to stop.",
     spotlightControls: ["f", "multi"],
     inspectControl: "multi",

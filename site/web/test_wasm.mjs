@@ -200,6 +200,8 @@ import {
   getActiveMissions,
   bootedMainPatchIds,
   captureBootRecipe,
+  seedSweepBench,
+  sweepReflectedAdc,
   sweepTxHz,
   demoAvailable,
   matchMissionsForInteraction,
@@ -426,6 +428,14 @@ function testSweepSelection() {
   main.setUint32(0x23a6, 7_184_000);
   const wasm = { wasm_read_main_ram: (slot, addr) => slot === 1 ? main.getUint8(addr - 0xff0000) : 0 };
   assert.equal(sweepTxHz(wasm, 1), 7_184_000);
+
+  const fram = new Uint8Array(256).fill(255);
+  seedSweepBench({ memory: fram, wasm_fram_ptr: () => 0, wasm_fram_size: () => fram.length }, 1);
+  assert.deepEqual([fram[0xdf], fram[0xe3], fram[0xe7]], [128, 128, 128]);
+  assert.deepEqual([fram[0x3b], fram[0x3c], fram[0xd1], fram[0xd2]], [255, 192, 32, 255]);
+  for (const hz of [1_900_000, 7_140_000, 10_125_000, 14_170_000, 50_125_000]) {
+    assert.ok(sweepReflectedAdc(hz, 100) < sweepReflectedAdc(hz + 20_000, 100));
+  }
 
   const query = "?mods=profiles,swr-sweep";
   const selected = new Set(["profiles", "key-bus", "swr-sweep"]);
@@ -825,14 +835,14 @@ const providerCases = [
   [["s-meter-hold"], ["display-bus", "badge-bus", "menu-bus"]],
   [["swr-hold", "s-meter-hold"], ["display-bus", "badge-bus", "swr-meter", "menu-bus"]],
   [["profiles"], gridProviders],
-  [["quick-tune"], [...gridProviders, "tx-bus", "display-bus"]],
-  [["profiles", "quick-tune"], [...gridProviders, "tx-bus", "display-bus"]],
+  [["quick-tune"], [...gridProviders, "tx-bus", "display-bus", "menu-bus", "swr-meter"]],
+  [["profiles", "quick-tune"], [...gridProviders, "tx-bus", "display-bus", "menu-bus", "swr-meter"]],
   [["swr-sweep"], [...gridProviders, ...sweepProviders, "tx-bus"]],
   [["swr-sweep", "swr-hold", "s-meter-hold"],
     [...gridProviders, ...sweepProviders, "tx-bus", "display-bus", "badge-bus", "menu-bus"]],
-  [["quick-tune", "swr-sweep"], [...gridProviders, "tx-bus", "display-bus", ...sweepProviders]],
+  [["quick-tune", "swr-sweep"], [...gridProviders, "tx-bus", "display-bus", "menu-bus", "swr-meter", "scratch-bus", "swr-replay"]],
   [["menu-favorites", "profiles", "quick-tune", "swr-sweep"],
-    ["display-bus", ...gridProviders, "tx-bus", ...sweepProviders]],
+    ["display-bus", ...gridProviders, "tx-bus", "menu-bus", "swr-meter", "scratch-bus", "swr-replay"]],
   [["dynamic-power"], gridProviders],
   [["eco-dim"], ["lifecycle-bus", "menu-bus"]],
   [["atas-tune"], ["menu-bus"]],
@@ -911,7 +921,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 37);
+  assert.equal(localPatches.length, 38);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -1818,6 +1828,7 @@ function testBuildVersionSpecAndDecoder() {
     "eco-dim": 33,
     "band-key": 34,
     "dsp-idle": 35,
+    "cat-dvs-upload": 36,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -2784,8 +2795,9 @@ async function testFlashUiGateAndHelpers() {
     "cat-atas-tune": "0.1.0",
     "data-wide-default": "0.2.0",
     "dsp-idle": "0.2.0",
+    "cat-dvs-upload": "0.1.0",
     "menu-favorites": "1.12.2", "softkey-pages": "2.2.1", "shift-multi": "0.6.2",
-    "mode-select": "0.3.1", "swr-hold": "0.2.0", "s-meter-hold": "0.2.0", "swr-sweep": "0.4.3", profiles: "0.3.3",
+    "mode-select": "0.3.1", "swr-hold": "0.2.0", "s-meter-hold": "0.2.0", "swr-sweep": "0.5.0", profiles: "0.3.3",
     "dynamic-power": "0.2.2", "smart-quick-dial": "0.2.0", "vfo-dial-steps": "0.1.0",
     "clar-xit": "0.1.0", "us-60m-vfo": "0.1.1", "voice-memory-repeat": "0.1.2",
     "scope-auto-level": "0.2.0", "swr-tone": "0.3.0", "band-badge": "0.1.1",
@@ -2809,6 +2821,7 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence("swr-sweep", "0.1").status, "cpu");
   assert.equal(patchEvidence("swr-sweep", "0.2").status, "cpu");
   assert.equal(patchEvidence("swr-sweep", "0.3").status, "cpu");
+  assert.equal(patchEvidence("swr-sweep", "0.4").status, "cpu");
   assert.ok(cpuGroup.items.some((m) => m.id === "shift-multi"));
   assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quickdial_fine"));
@@ -2831,7 +2844,8 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence(voltmeter.id, voltmeter.version).status, "bench");
 
   const quickTune = cpuGroup.items.find((m) => m.id === "quick-tune");
-  assert.equal(quickTune.version, "2.3.0");
+  assert.equal(quickTune.version, "2.5.0");
+  assert.equal(patchEvidence("quick-tune", "2.3").status, "cpu");
   assert.equal(patchEvidence("quick-tune", "2.2").status, "cpu");
   assert.equal(patchEvidence("quick-tune", "2.1").status, "cpu");
   assert.equal(patchEvidence("quick-tune", "2.0").status, "cpu");
@@ -2904,7 +2918,9 @@ async function testFlashUiGateAndHelpers() {
   const longLink = "https://ft891.n1rwj.com/mods.html?mods=" + MODS_RECOMMENDED_IDS.map(encodeURIComponent).join("%2C");
   const gridPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(["key-bus", "quick-tune"], { shareUrl: longLink }));
   assert.match(gridPdf, /50 ohm/);
-  assert.match(gridPdf, /5 W request limit.*Simulator tested/);
+  assert.match(gridPdf, /10 W ceiling.*Simulator tested/);
+  assert.match(gridPdf, /EX1911/);
+  assert.match(gridPdf, /EX1912/);
   const rows = gridPdf.split("(Pack Link:) Tj")[1].split("\n").filter(line => line.startsWith("(") && line.endsWith(") Tj"));
   let link = "";
   for (const row of rows) {
@@ -5002,6 +5018,9 @@ function testModsPackBuilderAndPreviews() {
   assert.match(combined, /QTUNE/);
   assert.match(combined, /without\s+confirmation/);
   assert.match(combined, /TUNE\s+7s/);
+  assert.match(combined, /19-11/);
+  assert.match(combined, /19-12/);
+  assert.match(combined, /STABLE/);
   assert.match(combined, /INTERRUPT/);
   assert.doesNotMatch(combined, /QMB|A\/B/);
   assert.equal(MOD_PREVIEW_SPECS["quick-tune"].patched.selectedCell, "QTUNE");

@@ -468,12 +468,12 @@ export function buildOperatingChapters(
           ...(hasQuickTune
             ? [
                 {
-                  title: "5 W Quick Tune carrier (MODS → QTUNE)",
+                  title: "Quick Tune carrier (MODS → QTUNE)",
                   detail:
                     (hasSoftPages
                       ? "Tap [F] to the MODS page and select QTUNE (or press a bound QTUNE soft key). "
                       : "Tap [F] to the MODS page and select QTUNE. ") +
-                    "The radio immediately requests a CW carrier capped at <= 5 W with a 10 s safety cutoff, then restores your prior mode and power automatically. Press any key or PTT to stop early.",
+                    "Pressing the tool requests a CW carrier immediately. First check Menu 19-11 (5–10 W ceiling, default 5 W) and 19-12 (AUTO by default or fixed 2, 3, 5, 10, 15 or 20 s). Lower power limits still apply. AUTO stops on steady low indicated SWR or at 10 s. Choose fixed time to tune through a dip. Press MULTI again to cancel. STABLE does not confirm a match or a return to receive.",
                   modIds: activeMods(set, ["quick-tune", "softkey-pages"]),
                 },
               ]
@@ -483,7 +483,7 @@ export function buildOperatingChapters(
                 {
                   title: "Bench-Only SWR Sweep (MODS → SWEEP — Shielded Load Only)",
                   detail:
-                    "Bench only — NOT for on-air use. SWEEP transmits automatically across 41 frequencies (200 kHz, <= 5 W) to plot an LCD SWR curve with a LOW marker and 5 kHz inspection cursor. Simulator tested only (not hardware-qualified for on-air operation): always terminate into a rated shielded load (never an antenna or analyzer), run matched MAIN + PANEL firmware on simplex VFO with Split and Clarifier OFF within 7.101–7.199 or 14.101–14.249 MHz, and never leave repeat (RPT) unattended.",
+                    "Bench only — NOT for on-air use. SWEEP transmits automatically on 41 frequencies (40–200 kHz, 1–5 kHz steps, 5 W ceiling). Use a rated shielded load, never an antenna or analyzer. Update MAIN + PANEL together. Use simplex VFO with Split and Clarifier OFF on 160, 80, 40, 30, 20, 17, 15, 12, 10 or 6 m. The span narrows near band edges. Press MULTI to freeze and turn to inspect. RPT restarts after RX and clears the trace. Never leave it unattended. Simulator tested only.",
                   modIds: ["swr-sweep"],
                 },
               ]
@@ -660,7 +660,7 @@ export function buildOperatingChapters(
             detail: "Park your run frequency in [QMB] (hold 1 s) before chasing a spotted P2P. Hop bands with " +
               (hasBandKey ? "[BAND] (in UP-DN, [FAST]+[BAND] steps down)" : hasBandUp ? "[BAND] / [FAST]+[BAND]" : "[BAND]") +
               ", touch up your field antenna with " +
-              (hasQuickTune ? "MODS → QTUNE (5 W carrier" + (hasSwrTone ? " + optional Menu 19-02 SWR Audio Tone)" : ")") : "low-power CW") +
+              (hasQuickTune ? "MODS → QTUNE (check 19-11 and 19-12 first" + (hasSwrTone ? " + optional Menu 19-02 SWR Audio Tone)" : ")") : "low-power CW") +
               ", tap ZIN to zero-beat the other activator fast, log the P2P, and jump back to your run band" +
               (hasBandFilters ? " with all CW filters restored intact." : "."),
             modIds: activeMods(set, ["band-key", "bandupdown", "quick-tune", "swr-tone", "band-filters"]),
@@ -700,9 +700,9 @@ export function buildOperatingChapters(
         intro: "Voice activations eat battery and vocal cords fast. Combine voice memory CQs, low-power antenna checks, and close SWR/battery monitoring for effortless park runs.",
         steps: [
           {
-            title: "Antenna check & tune in 10 seconds",
+            title: "Antenna check & tune",
             detail: hasQuickTune
-              ? "Run MODS → QTUNE (5 W CW carrier, 10 s cutoff) while watching " +
+              ? "Check 19-11 and 19-12, then run MODS → QTUNE (defaults: 5 W ceiling and AUTO) while watching " +
                 (hasDualTx ? "simultaneous PO + SWR bars" : "the SWR meter") +
                 (hasSwrTone ? " (or listening to Menu 19-02 SWR Audio Tone while adjusting a manual tuner)" : "") +
                 " before spotting yourself."
@@ -875,7 +875,7 @@ export function buildOperatingChapters(
         title: "CAT Commands & Open Firmware Extensions",
         modIds: [
           ...new Set([
-            ...activeMods(set, ["voltmeter", "menu-favorites", "smart-quick-dial", "quickdial_fine", "vfo-dial-steps", "scope", "cat-atas-tune"]),
+            ...activeMods(set, ["voltmeter", "menu-favorites", "smart-quick-dial", "quickdial_fine", "vfo-dial-steps", "scope", "cat-atas-tune", "cat-dvs-upload"]),
             ...activeCustomMenus.map((i) => i.modId),
           ]),
         ],
@@ -910,6 +910,9 @@ export function buildOperatingChapters(
                 : []),
             ...(hasVfoSteps
               ? [["EX1402 / EX1403 / EX1405", "Accepts extended VFO dial step indices (0–5 on 14-02/14-05; 0–3 on 14-03 preserving stock numbering).", "VFO Dial Steps"]]
+              : []),
+            ...(has(set, "cat-dvs-upload")
+              ? [["DS01…;", "USB CAT voice memories CH1–CH5. MAIN + DSP 02-05 (CS4270) only. Never downgrade. On idle receive use dvs_upload.py to probe, then download a backup before upload erases the channel. Processed uses the TX audio chain; Raw bypasses it. Simulator tested only.", "DVS over USB CAT"]]
               : []),
             ...(hasCatAtas
               ? [["AC / ATAS CAT", "Triggers and monitors ATAS-120A tuning directly over CAT.", "CAT ATAS Tune"]]

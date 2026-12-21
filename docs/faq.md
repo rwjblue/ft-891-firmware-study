@@ -13,7 +13,7 @@ A few intentional behavior notes in the Recommended build:
 - **SSB sideband selection:** Holding `BAND` → `SSB` and picking `LSB` or `USB` saves the sideband per band and VFO while keeping Menu `11-07 SSB BFO` on `AUTO` so other bands stay standard.
 - **DATA filter default:** `DATA-U` and `DATA-L` default to `3000 Hz` instead of stock `500 Hz` so digital waterfalls aren’t clipped (and can be tuned anywhere from `500 Hz` to `3000 Hz` in Menu `19-07 DATA WIDTH`); manual `WDH` adjustments and `NAR` (`300 Hz`) still work normally.
 - **Per-band filter memory:** IF width, shift, DNR, Contour, Notch, APF, and Clarifier stay remembered per band and VFO instead of resetting on band changes (configurable `ALL` / `SFT+WDH` / `OFF` in Menu `19-06 BAND FILTERS`).
-- **Menu Group 19 (`MODS`):** Installed Open Firmware mods expose their own native numbered settings (`19-01`–`19-09` and CAT `EX1901`–`EX1909`) right after `18-03 LCD VERSION`, with rollback-safe cursor persistence if you restore stock firmware.
+- **Menu Group 19 (`MODS`):** Installed Open Firmware mods expose their own native numbered settings (`19-01`–`19-09` plus Quick Tune’s `19-11` and `19-12`; CAT `EX1901`–`EX1909`, `EX1911` and `EX1912`) right after `18-03 LCD VERSION`, with rollback-safe cursor persistence if you restore stock firmware.
 - **Clarifier XIT toggle:** Holding `[CLAR]` (~1 s) on RX turns Clarifier on in temporary TX (XIT) mode or flips `RX ↔ TX` in RAM without modifying your saved Menu `05-18 CLAR SELECT`.
 - **Smart Quick Dial & VFO Dial Steps:** Extended step choices in Menu `14-01` (`AUTO` default / `1–500 kHz`) and `14-02`/`14-03`/`14-05` (`50Hz`, `100Hz`, `10Hz/1kHz`) stay inside the stock menu block and roll back cleanly to valid stock settings if you reinstall Yaesu firmware.
 
@@ -54,7 +54,7 @@ Your December 2022 Yaesu update ZIP, patched images, and internal memory backups
 
 The FT-891 has three separate processors — **MAIN**, **PANEL**, and **DSP** — explained in [How the radio works](how-the-radio-works.md).
 
-- **Which boards change:** Depends on the features you choose. Standard mods (including the Recommended build) touch **MAIN** only (or **MAIN + PANEL** for display features like Live Supply Voltage and Dual TX Meters) and **never touch DSP**. Only optional DSP mods — the experimental ±24 kHz Panadapter and DSP Idle Sleep (`dsp-idle`) — update **DSP**, and both strictly require confirmed `18-02 DSP VERSION` `V02-05` (`CS4270` codec — never downgrade a factory `V02-06+` radio such as `V02-08`). The [Install page](https://ft891.n1rwj.com/flash.html) tells you exactly which boards your selection needs and walks you through them one at a time, starting MAIN in **Dry Run** by default.
+- **Which boards change:** Depends on the features you choose. Standard mods (including the Recommended build) touch **MAIN** only (or **MAIN + PANEL** for display features like Live Supply Voltage and Dual TX Meters) and **never touch DSP**. Only optional DSP mods — the experimental ±24 kHz Panadapter, DSP Idle Sleep (`dsp-idle`) and [USB CAT voice memory transfer](https://ft891.n1rwj.com/mods.html?mod=cat-dvs-upload) — update **DSP**, and all three strictly require confirmed `18-02 DSP VERSION` `V02-05` (`CS4270` codec — never downgrade a factory `V02-06+` radio such as `V02-08`). The [Install page](https://ft891.n1rwj.com/flash.html) tells you exactly which boards your selection needs and walks you through them one at a time, starting MAIN in **Dry Run** by default.
 - **Checking what’s installed:** Every build embeds a short build code shown in **Menu 18-01 MAIN** and returned by CAT `VS;`. Paste that code into [My Firmware](https://ft891.n1rwj.com/decoder.html) to see every installed feature, open its tailored Operator’s Manual, and check what has changed since you flashed.
 
 ## Will CAT software, digital modes, or my tuner keep working?
@@ -85,6 +85,6 @@ The FT-891 has three separate processors — **MAIN**, **PANEL**, and **DSP** �
 A few other labels you may see alongside test status mean separate things:
 
 - **Optional:** Not checked in the Recommended build by default, but still selectable and flashable in **Customize** or **Install**.
-- **Transmits RF / Bench use only:** The feature can key the transmitter (such as 5 W Quick Tune or SWR Sweep); follow its dummy-load and RF-isolation guidance before on-air use.
+- **Transmits RF / Bench use only:** The feature can key the transmitter (such as Quick Tune or SWR Sweep). Quick Tune defaults to a 5 W ceiling and AUTO; check Menu 19-11 and 19-12 before starting. SWR Sweep is for a rated shielded load only, never on air.
 - **Not in browser simulator:** Some PC-host features (such as the experimental ±24 kHz DSP Panadapter) can be flashed to a compatible `DSP 02-05` radio but are not simulated in the browser.
 - **Lab mode (`?lab=1`):** An opt-in browser flag for unfinished or experimental site tools.

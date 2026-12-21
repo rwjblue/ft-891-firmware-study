@@ -18,7 +18,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "790c7db19453c19e5c42564c5a55b99ff286d1e6";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/867e3f2846441a4aa72ef591dfc65a96618cb0e3";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/27d89df26e1d485b96989ffe2781b5413bd43740";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -426,10 +426,10 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "quick-tune",
     bitIndex: 15,
-    version: "2.3.0",
+    version: "2.5.0",
     addedDate: "2026-12-11",
-    name: "Quick Tune · 5 W CW carrier",
-    shortName: "5 W Quick Tune",
+    name: "Quick Tune · adjustable CW carrier",
+    shortName: "Quick Tune",
     author: "Robert Jackson (N1RWJ)",
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/quick-tune/README.md`,
@@ -439,16 +439,16 @@ export const PATCH_CATALOG = Object.freeze([
     inRecommended: true,
     requires: ["key-bus"],
     conflicts: [],
-    footprint: "Main · up to 5 W requested · 10 s cutoff · simulator tested only",
+    footprint: "Main · 5–10 W ceiling · AUTO or 2–20 s · simulator tested only",
     summary: "Press MULTI on QTUNE or a bound QTUNE key on receive to start a CW carrier immediately.",
     stock: "Tuning a manual tuner normally takes several mode and power changes.",
-    solution: "Requests the lower of 5 W and your power setting for up to 10 seconds. A brief message explains why the request stopped when the screen is clear.",
+    solution: "Set a ceiling in Menu 19-11 (default 5 W). Lower power limits still apply. Menu 19-12 defaults to AUTO: stop on steady low indicated SWR or after 10 seconds. Choose a fixed time for manual tuning.",
     gesture: "Check the transmit frequency first. Tap F to MODS, turn to QTUNE and press MULTI once. An assigned QTUNE key also starts immediately. No confirmation. Press again to stop.",
     demoId: "quick-tune",
     source: {
       type: "local",
       url: "./patches/quick-tune.patch.json",
-      sha256: "380e9c9fb17a27c6038a95ded0470bf9308382fc8bd23a395fdc654cabc923df",
+      sha256: "60f9cd4d066cbb4e636e0f65a1ff094f3b95686632f24199a42018a609b0a6eb",
     },
   },
   {
@@ -594,7 +594,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "swr-sweep",
     bitIndex: 18,
-    version: "0.4.3",
+    version: "0.5.0",
     addedDate: "2026-12-15",
     name: "SWR Sweep",
     shortName: "SWR Sweep",
@@ -608,15 +608,15 @@ export const PATCH_CATALOG = Object.freeze([
     recommendedNote: "Experimental. Transmits automatically. Simulator tested only.",
     requires: ["key-bus"],
     conflicts: [],
-    footprint: "MAIN + PANEL · 41 points · 5 kHz steps · no saved graphs",
-    summary: "Automatically transmits on 41 frequencies across 200 kHz. Bench evaluation only, not for on-air use.",
+    footprint: "MAIN + PANEL · 41 points · 1–5 kHz steps · no saved graphs",
+    summary: "Transmits automatically on 41 frequencies over 40–200 kHz on ten bands. Shielded bench only, never on air.",
     stock: "The stock meter shows SWR at the current transmit frequency.",
-    solution: "Watch the graph fill from left to right. SWEEP returns to the starting frequency and marks the lowest valid reading.",
+    solution: "SWEEP fits the graph to the band, marks the lowest valid reading and returns to the starting frequency. Each repeat clears the previous trace. Update MAIN and PANEL together.",
     gesture: "F → MODS → SWEEP. Press MULTI for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect. Tap F to exit. An assigned SWEEP key requests one pass only.",
     source: {
       type: "local",
       url: "./patches/swr-sweep.patch.json",
-      sha256: "78a74fb0f37d876760455514ec8891e305a30e92a0327e2abb6a21b208b28b46",
+      sha256: "7296b6ce1b157fd4ab7ffee90c66c6cde59402b2f5d62ef28a9a62cfe3722431",
     },
   },
   {
@@ -978,6 +978,35 @@ export const PATCH_CATALOG = Object.freeze([
       sha256: "9f1a7e33e3cfdd91872961f51c23717b7c2043c6f1526b63f13e47b2ebddd92e",
     },
   },
+  {
+    id: "cat-dvs-upload",
+    bitIndex: 36,
+    version: "0.1.0",
+    addedDate: "2026-12-21",
+    name: "USB CAT voice memory upload & backup",
+    shortName: "DVS over USB CAT",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/cat-dvs-upload/README.md`,
+    boards: ["Main", "DSP"],
+    category: "Tuning & Filters",
+    simulatable: false,
+    inRecommended: false,
+    recommendedNote: "Optional PC tool · DSP 02-05 (CS4270) only · simulator tested only",
+    requires: [],
+    conflicts: [],
+    footprint: "MAIN 01-10 + DSP 02-05 · USB CAT · separate Python utility",
+    summary: "Back up voice memories CH1–CH5 or load a WAV clip from a computer over USB CAT.",
+    stock: "Recording a voice memory requires the hand microphone.",
+    solution: "Use the companion dvs_upload.py tool to read a channel or replace it with a clip. Processed uses your speech processor, TX EQ and passband settings. Raw bypasses that processing.",
+    gesture: "Check Menu 18-02 first. On idle receive, probe and download the channel before uploading. Upload erases the selected channel by default. No browser file transfer.",
+    hardwareWarning: "Only for confirmed DSP 02-05 (CS4270). Never downgrade a factory V02-06 or newer radio, including V02-08: it can lock the radio. Physical testing pending.",
+    source: {
+      type: "local",
+      url: "./patches/cat-dvs-upload.patch.json",
+      sha256: "603503a617492214a815a7dae4e19176f0b379e06cc47d2ed141671c8d29defa",
+    },
+  },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
 
 export const PATCH_BY_ID = Object.freeze(
@@ -1131,7 +1160,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     name: "FT-891 Open Firmware (Recommended)",
     shortLabel: "Recommended",
     badge: "Recommended",
-    description: "The complete everyday upgrade: Menu Group 19 (MODS) settings, live voltage, momentary band badge, runtime Band Key mode, dual TX meters, auto-level LCD band scope, opt-in SWR audio tone, per-band USB/LSB, dynamic TX power, per-mode + Page 2 soft keys, Smart Quick Dial, extended VFO dial steps, long-press XIT toggle, voice CQ repeat, per-band filters, profiles, configurable DATA width, and 5 W Quick Tune.",
+    description: "The complete everyday upgrade: Menu Group 19 (MODS) settings, live voltage, momentary band badge, runtime Band Key mode, dual TX meters, auto-level LCD band scope, opt-in SWR audio tone, per-band USB/LSB, dynamic TX power, per-mode + Page 2 soft keys, Smart Quick Dial, extended VFO dial steps, long-press XIT toggle, voice CQ repeat, per-band filters, profiles, configurable DATA width, and adjustable Quick Tune.",
     patchIds: [...RECOMMENDED_PATCH_IDS],
   },
   {
@@ -1370,14 +1399,14 @@ export const FEATURE_CATALOG = Object.freeze([
   },
   {
     id: "quick-tune",
-    title: "5 W Quick Tune Carrier for Manual Tuners",
+    title: "Quick Tune · Automatic or Fixed Carrier",
     taskGroup: "Tuning, Filters & Digital",
     tier: "recommended",
     modId: "quick-tune",
     gesture: "Tap [F] → MODS → QTUNE",
-    summary: "Request a CW carrier for up to 10 seconds while watching SWR. Quick Tune requests at most 5 W. Output has not been verified on a radio with this version.",
+    summary: "Set the power ceiling (19-11) and duration (19-12). Defaults: 5 W and AUTO, which stops on steady low indicated SWR or at 10 seconds. Simulator tested only.",
     howTo: "Check the transmit frequency first. Tap [F] to MODS, turn MULTI to QTUNE and press once to start. Watch the countdown. Press again to stop. Mode and power settings stay unchanged.",
-    keywords: ["tune", "tuner", "quick tune", "qtune", "carrier", "swr", "5w", "5 w", "cw", "manual tuner", "antenna"],
+    keywords: ["tune", "tuner", "quick tune", "qtune", "carrier", "swr", "5w", "5 w", "19-11", "19-12", "ex1911", "ex1912", "cw", "manual tuner", "antenna"],
   },
   {
     id: "band-key",
@@ -1477,7 +1506,7 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "optional",
     modId: "swr-sweep",
     gesture: "Tap [F] → MODS → SWEEP",
-    summary: "Automatically transmits on 41 frequencies and graphs SWR across 200 kHz. Simulator tested only. Not for on-air use.",
+    summary: "Automatically transmits on 41 frequencies and graphs SWR across 40–200 kHz. Simulator tested only. Shielded load only, not for on-air use.",
     howTo: "Press MULTI for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect and tap F to exit.",
     keywords: ["swr", "sweep", "scan", "graph", "curve", "dip", "bench"],
   },
@@ -1513,6 +1542,17 @@ export const FEATURE_CATALOG = Object.freeze([
     summary: "Optional DSP battery-saver for confirmed DSP 02-05 (CS4270) units only: throttles SPI1 to 250 Hz, gates DNR/DNF off when disabled, and puts the C6746 DSP into MEGPD idle sleep. Never flash on factory V02-06/V02-08 radios.",
     howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (Power & Battery); stacks cleanly with DSP-FFT Panadapter. Simulator tested only — physical bench verification pending.",
     keywords: ["dsp", "idle", "sleep", "megpd", "spi1", "dnr", "dnf", "power", "battery", "cs4270", "02-05", "pota", "portable"],
+  },
+  {
+    id: "cat-dvs-upload",
+    title: "Transfer DVS Voice Memories over USB CAT",
+    taskGroup: "Tuning, Filters & Digital",
+    tier: "optional",
+    modId: "cat-dvs-upload",
+    gesture: "PC utility · MAIN + DSP 02-05 only",
+    summary: "Back up CH1–CH5 and load WAV clips with the companion Python tool. Simulator tested only.",
+    howTo: "Verify Menu 18-02 shows 02-05 (CS4270). Never downgrade a newer DSP. Download the channel first: upload erases it by default.",
+    keywords: ["voice", "memory", "dvs", "wav", "upload", "backup", "cat", "ds01", "usb", "dsp"],
   },
   {
     id: "dsp-panadapter",
@@ -1864,22 +1904,22 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "swr-replay",
-    version: "0.3.0",
+    version: "0.4.0",
     shortName: "SWEEP renderer",
     source: {
       type: "local",
       url: "./patches/swr-replay.patch.json",
-      sha256: "4dfee38fa58527ba054f4e689a20b57f86c8a03f14ef9c4e24cf75c985ac1a33",
+      sha256: "4812bc9f851270b69a2c1fedb8066d9020edf035885b0daf43b7b97c30e1f53e",
     },
   },
   {
     id: "tx-bus",
-    version: "0.4.3",
+    version: "0.6.0",
     shortName: "TX Bus",
     source: {
       type: "local",
       url: "./patches/tx-bus.patch.json",
-      sha256: "c407613043cb802d5cd2f8b4e0e154fc2216fd5b4fd257aadcd1114e2a0ba962",
+      sha256: "a235084b59326c6c404b9d00fa5a345a02b176407f74a4efeefb4fa7cd685f19",
     },
   },
   {

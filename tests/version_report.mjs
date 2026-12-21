@@ -319,7 +319,7 @@ const providerUpdates = (decoded, index = providerIndex) => compareRecipeChangel
 const providerGroups = (updates, entries = updates.updatesAfterDate) =>
   groupUpdates(updates.installedMods, entries, updates.providerConsumers).groups;
 const currentConsumers = [
-  ["profiles", "Operating Profiles"], ["quick-tune", "5 W Quick Tune"], ["swr-sweep", "SWR Sweep"],
+  ["profiles", "Operating Profiles"], ["quick-tune", "Quick Tune"], ["swr-sweep", "SWR Sweep"],
 ];
 for (const [id, title] of currentConsumers) {
   const updates = providerUpdates(v1With(["key-bus", id]));
@@ -338,7 +338,7 @@ const withConsumers = v1With(["key-bus", ...currentConsumers.map(([id]) => id)],
 const mixedTags = { ...pageClick, mods: ["function-pages", "profiles", "lifecycle-bus"] };
 const mixedIndex = { entries: [mixedTags] };
 const sameDayProvider = providerUpdates(withConsumers, mixedIndex);
-const sharedTitle = "Operating Profiles + 5 W Quick Tune + SWR Sweep";
+const sharedTitle = "Operating Profiles + Quick Tune + SWR Sweep";
 assert.deepEqual(sameDayProvider.sameDayUpdates, [mixedTags]);
 assert.deepEqual(providerGroups(sameDayProvider, sameDayProvider.sameDayUpdates), [{ title: sharedTitle, entries: [mixedTags] }]);
 assert.deepEqual(summarizeManualBuildChanges({ decoded: withConsumers, changelogIndex: mixedIndex }).sameDay,
@@ -371,7 +371,7 @@ assert.ok(historicalMixed.patchIds.includes("function-pages"));
 const historicalUpdates = providerUpdates(historicalMixed, providerV2Index);
 assert.deepEqual(historicalUpdates.updatesAfterRevision, [taggedPageClick]);
 assert.deepEqual(providerGroups(historicalUpdates, historicalUpdates.updatesAfterRevision),
-  [{ title: "5 W Quick Tune", entries: [taggedPageClick] }]);
+  [{ title: "Quick Tune", entries: [taggedPageClick] }]);
 
 // v2 per-distribution version diffs and clean provider grouping
 const dist7Rec = parseVersionInput("032GG0000H").decoded;
@@ -401,7 +401,7 @@ const dist7Diff = compareRecipeChangelog({
 assert.equal(dist7Diff.latestRevision, FIRMWARE_DISTRIBUTION.revision);
 assert.deepEqual(dist7Diff.modVersionChanges["mode-select"], { before: "0.2.1", after: "0.3.1" });
 assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "display-bus" && p.before === "0.2.0" && p.after === "0.3.0"));
-assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "tx-bus" && p.before === "0.4.2" && p.after === "0.4.3"));
+assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "tx-bus" && p.before === "0.4.2" && p.after === "0.6.0"));
 const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.updatesAfterRevision, {
   providerConsumers: dist7Diff.providerConsumers,
   modVersionChanges: dist7Diff.modVersionChanges,
@@ -415,6 +415,7 @@ assert.deepEqual(
     { title: "Hybrid Soft Keys", versionChange: { before: "2.1.1", after: "2.2.1" }, hasConsumers: false },
     { title: "Operating Profiles", versionChange: { before: "0.3.2", after: "0.3.3" }, hasConsumers: false },
     { title: "DATA Default Width", versionChange: { before: "0.1.0", after: "0.2.0" }, hasConsumers: false },
+    { title: "Quick Tune", versionChange: { before: "2.3.0", after: "2.5.0" }, hasConsumers: false },
     { title: "Mode & Sideband Select", versionChange: { before: "0.2.1", after: "0.3.1" }, hasConsumers: false },
     { title: "Voice CQ Repeat", versionChange: { before: "0.1.1", after: "0.1.2" }, hasConsumers: false },
     { title: "Dynamic TX Power", versionChange: { before: "0.2.1", after: "0.2.2" }, hasConsumers: false },

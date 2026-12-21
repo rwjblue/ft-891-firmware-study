@@ -1324,8 +1324,8 @@ function initModsPage() {
     }
     if (sheet.modIds.includes("profiles") || sheet.modIds.includes("quick-tune") || sheet.modIds.includes("dynamic-power")) {
       quickSteps.push([
-        "Open MODS for Power, Profiles & 5 W Quick Tune",
-        "Tap [F] to the MODS page, then turn MULTI to PWR (active TX band/mode power), PROFL (4 saved setups), or QTUNE (requests a CW carrier immediately, up to 5 W with a 10 s cutoff).",
+        "Open MODS for Power, Profiles & Quick Tune",
+        "Tap [F] to the MODS page, then turn MULTI to PWR (active TX band/mode power), PROFL (4 saved setups), or QTUNE (requests a CW carrier immediately; check 19-11 and 19-12 first, defaults 5 W and AUTO).",
       ]);
     }
     if (sheet.modIds.includes("voice-memory-repeat")) {
