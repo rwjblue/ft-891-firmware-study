@@ -5,6 +5,8 @@
  * Clean-room MIT implementation.
  */
 
+export const DVS_MODULE_URL = import.meta.url;
+
 export const DVS_MODE = Object.freeze({
   IDLE: 0,
   ERASING: 1,

@@ -209,11 +209,13 @@ import {
   selectDspTargetSlot,
   shouldRebootForDspViewChange,
   readDspRtSnapshot,
+  readDspJitPollState,
   formatDspRtTelemetry,
   formatSimFaultMessage,
   createDspJitController,
   computeAdaptiveStepBudget,
 } from "./sim_helpers.js";
+import { createSimWorkerRuntime } from "./sim_worker.js";
 import {
   MOD_CHEAT_SHEET_ENTRIES,
   MOD_GUIDES,
@@ -5472,18 +5474,192 @@ async function testWasmTriMcuAndJit() {
     assert.equal(aborted.aborted, true);
     assert.equal(w.wasm_get_dsp_rt_field(1, 4), 0);
 
-    // Normal attach + safe re-compile while already attached
+    // Normal attach + double-buffered non-detaching hot-swap recompile
     const cmpJit = await compileAndAttachWasmJit(w, { fromCache: true });
     assert.equal(cmpJit.attached, true);
     assert.equal(w.wasm_get_dsp_rt_field(1, 4), 1);
     assert.equal(w.wasm_step_ms(0, 2), 0);
     assert.equal(w.wasm_step_ms(1, 2), 0);
-    const reCmpJit = await compileAndAttachWasmJit(w, { fromCache: true });
+
+    // Verify active JIT stays live (aot_active === 1) while a recompile is in flight
+    const origCompileHot = WebAssembly.compile;
+    let sawLiveDuringRecompile = false;
+    WebAssembly.compile = async (bytes) => {
+      if (w.wasm_get_dsp_rt_field(1, 4) === 1) {
+        assert.equal(w.wasm_step_ms(1, 1), 0);
+        sawLiveDuringRecompile = w.wasm_get_dsp_rt_field(1, 4) === 1;
+      }
+      return origCompileHot.call(WebAssembly, bytes);
+    };
+    let reCmpJit;
+    try {
+      reCmpJit = await compileAndAttachWasmJit(w, { fromCache: true });
+    } finally {
+      WebAssembly.compile = origCompileHot;
+    }
+    assert.equal(sawLiveDuringRecompile, true, "live JIT bank must remain active during async recompile");
     assert.equal(reCmpJit.attached, true);
     assert.equal(w.wasm_step_ms(1, 2), 0);
     detachWasmJit(w);
   }
   w.wasm_detach_dsp(1);
+
+  // 8. Pure L2-RAM polling self-loop fast-forward parity (C99 interpreter vs. WASM JIT)
+  if (supportsWasmTailCall()) {
+    // 0x11800400: MVK 0x2000, A0; MVKH 0x11800000, A0;
+    // 0x11800408 (loop): LDW *+A0(0), A1; NOP 4; [!A1] B +2 (0x11800408); NOP 5
+    const encBImmPred = (creg, z, disp21, s = 0) =>
+      (((creg & 7) << 29) | ((z & 1) << 28) | ((disp21 & 0x1fffff) << 7) | 0x10 | ((s & 1) << 1)) >>> 0;
+    const pollWords = [
+      encMvk(0x2000, 0, 0),
+      encMvkh(0x1180, 0, 0),
+      encLdw(0, 0, 1, 0, 0),
+      encNop(4),
+      encBImmPred(4, 1, 2, 0), // creg=4 (A1), z=1 ([!A1]), PCE1=0x11800400 + (2<<2) = 0x11800408
+      encNop(5),
+    ];
+    const pollDat = buildDat(pollWords);
+    const runPoll = async (withJit) => {
+      w.wasm_init(0);
+      mem.set(pair0.mainRom, w.wasm_main_flash_ptr(0));
+      mem.set(pair0.panelRom, w.wasm_panel_flash_ptr(0));
+      mem.set(pollDat, w.wasm_dsp_dat_ptr());
+      assert.equal(w.wasm_load_dsp_dat(0, pollDat.length), 1);
+      w.wasm_reset(0);
+      // Warm 1 ms on C99 to populate packet cache, or run directly
+      assert.equal(w.wasm_step_ms(0, 1), 0);
+      if (withJit) {
+        const res = await compileAndAttachWasmJit(w, { fromCache: true });
+        assert.equal(res.attached, true);
+      }
+      assert.equal(w.wasm_step_ms(0, 2), 0);
+      const out = {
+        pc: w.wasm_get_dsp_rt_field(0, 7) >>> 0,
+        cycLo: w.wasm_get_dsp_rt_field(0, 12) >>> 0,
+        cycHi: w.wasm_get_dsp_rt_field(0, 13) >>> 0,
+        actLo: w.wasm_get_dsp_rt_field(0, 14) >>> 0,
+        actHi: w.wasm_get_dsp_rt_field(0, 15) >>> 0,
+        a0: readDspGpr(0),
+        a1: readDspGpr(1),
+      };
+      detachWasmJit(w);
+      w.wasm_detach_dsp(0);
+      return out;
+    };
+    const c99Out = await runPoll(false);
+    const jitOut = await runPoll(true);
+    assert.deepEqual(jitOut, c99Out, "pure self-loop fast-forward must match C99 interpreter bit-for-bit");
+
+    // 8b. Pending writeback on loop entry must NOT fast-forward across live-in mutation
+    // Self-contained L2 setup so DRST reload preserves memory:
+    //   [0x11802000] = 0x11802008, [0x11802004] = 0, [0x11802008] = 1
+    //   0x11800424: LDW *+A2(0), A0 (5-cycle delayed writeback to live-in A0!)
+    //   0x11800428 (loop, PCE1=0x11800420, disp=2 -> 0x11800428):
+    //               LDW *+A0(0), A1; NOP 4; [!A1] B +2; NOP 5; IDLE
+    const wbPollWords = [
+      encMvk(0x2008, 3, 0),      // 0x11800400: A3 = 0x11802008
+      encMvkh(0x1180, 3, 0),     // 0x11800404
+      encMvk(0x2000, 2, 0),      // 0x11800408: A2 = 0x11802000
+      encMvkh(0x1180, 2, 0),     // 0x1180040c
+      encStw(3, 2, 0, 0, 0),     // 0x11800410: [0x11802000] = 0x11802008
+      encMvk(1, 4, 0),           // 0x11800414: A4 = 1
+      encStw(4, 3, 0, 0, 0),     // 0x11800418: [0x11802008] = 1
+      encMvk(0x2004, 0, 0),      // 0x1180041c: A0 = 0x11802004
+      encMvkh(0x1180, 0, 0),     // 0x11800420 (PCE1 = 0x11800420)
+      encLdw(2, 0, 0, 0, 0),     // 0x11800424: LDW *+A2(0), A0 (lands during iter 1)
+      encLdw(0, 0, 1, 0, 0),     // 0x11800428: loop entry -> LDW *+A0(0), A1
+      encNop(4),                 // 0x1180042c
+      encBImmPred(4, 1, 2, 0),   // 0x11800430: [!A1] B 0x11800428
+      encNop(5),                 // 0x11800434
+      encMvk(0x5555, 5, 0),      // 0x11800438: sentinel A5 = 0x5555 (reached only if loop exits!)
+      encBImmPred(0, 0, 7, 0),   // 0x1180043c: unconditional B 0x1180043c (clean exit spin)
+      encNop(5),                 // 0x11800440
+    ];
+    const wbPollDat = buildDat(wbPollWords);
+    const runWbPoll = async (withJit) => {
+      w.wasm_init(0);
+      mem.set(pair0.mainRom, w.wasm_main_flash_ptr(0));
+      mem.set(pair0.panelRom, w.wasm_panel_flash_ptr(0));
+      mem.set(wbPollDat, w.wasm_dsp_dat_ptr());
+      assert.equal(w.wasm_load_dsp_dat(0, wbPollDat.length), 1);
+      w.wasm_reset(0);
+      if (withJit) {
+        const res = await compileAndAttachWasmJit(w, { entryPc: 0x11800400, fromCache: false });
+        assert.equal(res.attached, true);
+      }
+      assert.equal(w.wasm_step_ms(0, 1), 0);
+      const out = {
+        pc: w.wasm_get_dsp_rt_field(0, 7) >>> 0,
+        a0: readDspGpr(0),
+        a1: readDspGpr(1),
+        a5: readDspGpr(5),
+        actLo: w.wasm_get_dsp_rt_field(0, 14) >>> 0,
+      };
+      detachWasmJit(w);
+      w.wasm_detach_dsp(0);
+      return out;
+    };
+    const wbC99 = await runWbPoll(false);
+    const wbJit = await runWbPoll(true);
+    assert.equal(wbC99.a0, 0x11802008);
+    assert.equal(wbC99.a1, 1);
+    assert.equal(wbC99.a5, 0x5555, "delayed writeback to A0 must exit loop and reach sentinel");
+    assert.deepEqual(wbJit, wbC99, "pending writeback on pure self-loop entry must match C99 bit-for-bit");
+
+    // 9. Live JIT inline store must watch newly-staged higher-offset code pages during hot recompile
+    // Active JIT at 0x11800400 (page 2, maxCodeOff=0x600) repeatedly stores to 0x11800c00 (page 6).
+    const smcLoopWords = [
+      encMvk(0x0c00, 0, 0),
+      encMvkh(0x1180, 0, 0),
+      encMvk(0x1234, 1, 0),
+      encStw(1, 0, 0, 0, 0),    // STW A1, *+A0(0) -> writes 0x11800c00
+      encBImmPred(0, 0, 3, 0),  // unconditional B +3 -> 0x1180040c
+      encNop(5),
+    ];
+    const smcDat = buildDat(smcLoopWords);
+    w.wasm_init(0);
+    mem.set(pair0.mainRom, w.wasm_main_flash_ptr(0));
+    mem.set(pair0.panelRom, w.wasm_panel_flash_ptr(0));
+    mem.set(smcDat, w.wasm_dsp_dat_ptr());
+    assert.equal(w.wasm_load_dsp_dat(0, smcDat.length), 1);
+    w.wasm_reset(0);
+    // Write a non-zero NOP instruction at 0x11800c00 so static discovery at 0x11800c00 discovers page 6
+    const l2View = new DataView(w.memory.buffer, w.wasm_dsp_l2_ptr(), 0x40000);
+    l2View.setUint32(0x0c00, encNop(1), true);
+    l2View.setUint32(0x0c04, encBImmPred(0, 0, 0, 0), true); // B +0 (self-loop at 0x11800c00)
+    l2View.setUint32(0x0c08, encNop(5), true);
+
+    const activeJit = await compileAndAttachWasmJit(w, { entryPc: 0x11800400, fromCache: false });
+    assert.equal(activeJit.attached, true);
+    assert.equal(activeJit.max_code_off, 0x600, "initial active JIT covers only page 2");
+
+    // Start hot recompile targeting page 6 (0x11800c00); while compile is in flight, step live JIT
+    // so its inline STW writes to 0x11800c00. Live JIT must catch the staged page write!
+    const origCompileSmc = WebAssembly.compile;
+    let liveActiveDuringStep = false;
+    let genBefore = 0;
+    let genAfter = 0;
+    WebAssembly.compile = async (bytes) => {
+      genBefore = w.wasm_get_aot_code_gen() >>> 0;
+      assert.equal(w.wasm_step_ms(0, 1), 0);
+      genAfter = w.wasm_get_aot_code_gen() >>> 0;
+      liveActiveDuringStep = w.wasm_get_dsp_rt_field(0, 4) === 1;
+      return origCompileSmc.call(WebAssembly, bytes);
+    };
+    let stagedRes;
+    try {
+      stagedRes = await compileAndAttachWasmJit(w, { entryPc: 0x11800c00, fromCache: false });
+    } finally {
+      WebAssembly.compile = origCompileSmc;
+    }
+    assert.ok(genAfter > genBefore, "live JIT store to higher-offset staged page must bump aot_code_gen");
+    assert.equal(liveActiveDuringStep, true, "staged-only SMC must keep active JIT bank live");
+    assert.equal(stagedRes.aborted, true);
+    assert.equal(stagedRes.reason, "smc-during-compile");
+    assert.equal(stagedRes.attached, true);
+    detachWasmJit(w);
+    w.wasm_detach_dsp(0);
+  }
 }
 
 async function testWebSimTriMcuHelpers() {
@@ -5640,12 +5816,84 @@ async function testWebSimTriMcuHelpers() {
   assert.equal(ctrl.isAttached(), false);
   assert.equal(ctrl.slot, -1);
 
+  // Lightweight 6-field JIT poll helper matches full DSP runtime snapshot
+  const pollSnap = readDspJitPollState(fakeWasm, 1);
+  assert.equal(pollSnap.attached, true);
+  assert.equal(pollSnap.inReset, false);
+  assert.equal(pollSnap.cpuStatus, 0);
+  assert.equal(pollSnap.aotActive, false);
+  assert.equal(pollSnap.int5Frames, 80);
+  assert.equal(pollSnap.pktCacheCount, 620);
+
+  // Double-buffered JIT controller keeps live JIT attached during cold-path recompile
+  let dbDetachCalls = 0;
+  let dbCancelCalls = 0;
+  const dbWasm = {
+    wasm_cancel_staged_aot: () => { dbCancelCalls++; },
+    wasm_get_aot_active: () => 1,
+  };
+  let dbResolve = null;
+  const dbCtrl = createDspJitController({
+    compileFn: async (_w, _opts) => new Promise((resolve) => {
+      dbResolve = resolve;
+    }),
+    detachFn: () => { dbDetachCalls++; },
+    supportsTailCallFn: () => true,
+    warmupInt5Frames: 40,
+    recompileCacheDelta: 100,
+    recompileCooldownMs: 1000,
+  });
+  dbCtrl.reset(dbWasm, 1);
+  assert.equal(dbDetachCalls, 1); // reset detaches once
+  const dbP1 = dbCtrl.maybeTrigger(dbWasm, { attached: true, inReset: false, cpuStatus: 0, aotActive: false, int5Frames: 40, pktCacheCount: 400 }, 100);
+  await Promise.resolve();
+  dbResolve({ supported: true, attached: true, pkt_count: 400 });
+  await dbP1;
+  assert.equal(dbCtrl.isAttached(), true);
+  const detachBeforeHotSwap = dbDetachCalls;
+  const dbP2 = dbCtrl.maybeTrigger(dbWasm, { attached: true, inReset: false, cpuStatus: 0, aotActive: true, int5Frames: 120, pktCacheCount: 550 }, 5000);
+  assert.ok(dbP2);
+  await Promise.resolve();
+  assert.equal(dbCtrl.isCompiling(), true);
+  assert.equal(dbCtrl.isAttached(), true, "double-buffered recompile must keep prior JIT attached while compiling");
+  assert.equal(dbDetachCalls, detachBeforeHotSwap, "must not detach active JIT before hot-swap");
+  dbResolve({ supported: true, attached: true, pkt_count: 550 });
+  await dbP2;
+  assert.equal(dbCtrl.isAttached(), true);
+  assert.equal(dbCancelCalls, 0);
+
   // Adaptive frame pacing: fast JIT runs 1x RT, slow C99 throttles without locking up
   const fastBudget = computeAdaptiveStepBudget({ pendingSimMs: 16.5, msPerSimMs: 0.3, maxFrameWallMs: 14 });
   assert.equal(fastBudget.dt, 16);
   const slowBudget = computeAdaptiveStepBudget({ pendingSimMs: 50, msPerSimMs: 5.0, maxFrameWallMs: 14 });
   assert.equal(slowBudget.dt, 2);
   assert.ok(slowBudget.nextPending <= 2, "excess backlog shed when behind real time");
+
+  // Dedicated Web Worker runtime protocol (offline init with versioned leaf URLs -> read-fram -> forget)
+  const wasmBytes = fs.readFileSync(path.join(__dirname, "ft891sim.wasm"));
+  const emitted = [];
+  const runtime = createSimWorkerRuntime((msg) => emitted.push(msg));
+  const testVersions = {
+    jit: "0123456789abcdef",
+    helpers: "fedcba9876543210",
+    dvs: "abcdef0123456789",
+  };
+  await runtime.handleMessage({
+    type: "init",
+    reqId: 1,
+    wasmBytes: wasmBytes.buffer.slice(wasmBytes.byteOffset, wasmBytes.byteOffset + wasmBytes.byteLength),
+    versions: testVersions,
+  });
+  const readyMsg = emitted.find((m) => m.type === "ready" && m.reqId === 1);
+  assert.ok(readyMsg, "worker runtime emits ready after init");
+  assert.ok(readyMsg.loadedUrls.jit.endsWith(`c674x_wasm_jit.js?v=${testVersions.jit}`), "worker loads versioned JIT module");
+  assert.ok(readyMsg.loadedUrls.helpers.endsWith(`sim_runtime_helpers.js?v=${testVersions.helpers}`), "worker loads versioned runtime helpers");
+  assert.ok(readyMsg.loadedUrls.dvs.endsWith(`dvs_audio.js?v=${testVersions.dvs}`), "worker loads versioned DVS module");
+  await runtime.handleMessage({ type: "read-fram", reqId: 2, slot: 1 });
+  const framMsg = emitted.find((m) => m.type === "fram-data" && m.reqId === 2);
+  assert.ok(framMsg && framMsg.bytes instanceof Uint8Array && framMsg.bytes.length === 32768);
+  await runtime.handleMessage({ type: "forget" });
+  runtime.stopLoop();
 }
 
 await testWasmDualSlot();

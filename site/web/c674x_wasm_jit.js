@@ -10,6 +10,8 @@
 //  5. Direct Tail-Call WebAssembly Dispatch (`return_call` / `return_call_indirect`) with
 //     runtime WebAssembly.validate() feature probe and graceful C99 interpreter fallback.
 
+export const JIT_MODULE_URL = import.meta.url;
+
 // Minimal valid WebAssembly module exercising tail-call opcode `return_call` (0x12).
 // Validated via WebAssembly.validate() before emitting tail-call JIT bytecode.
 export const WASM_TAIL_CALL_PROBE = new Uint8Array([
@@ -86,7 +88,7 @@ const W = {
   i32_add: 0x6a, i32_sub: 0x6b, i32_mul: 0x6c, i32_div_s: 0x6d,
   i32_and: 0x71, i32_or: 0x72, i32_xor: 0x73,
   i32_shl: 0x74, i32_shr_s: 0x75, i32_shr_u: 0x76,
-  i64_add: 0x7c, i64_sub: 0x7d,
+  i64_add: 0x7c, i64_sub: 0x7d, i64_mul: 0x7e, i64_div_u: 0x80,
   i64_and: 0x83, i64_or: 0x84, i64_shl: 0x86, i64_shr_u: 0x88,
   f32_add: 0x92, f32_sub: 0x93, f32_mul: 0x94,
   f64_neg: 0x9a, f64_add: 0xa0, f64_sub: 0xa1, f64_mul: 0xa2,
@@ -237,9 +239,16 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     return { supported: false, attached: false, fallback: "c99-interpreter", reason: "missing-wasm-jit-exports" };
   }
 
-  // Detach any previously installed JIT module before mutating shared bridge tables
-  // so concurrent ticks during async WebAssembly.compile() stay safely on C99.
-  detachWasmJit(mainExports);
+  const hasDoubleBufferedSwap = typeof mainExports.wasm_cancel_staged_aot === "function";
+  const wasActiveBeforeCompile =
+    hasDoubleBufferedSwap &&
+    typeof mainExports.wasm_get_aot_active === "function" &&
+    mainExports.wasm_get_aot_active() !== 0;
+  // On legacy single-bank bridges, detach before mutating shared tables.
+  // On double-buffered bridges, keep the active JIT live during async compile!
+  if (!wasActiveBeforeCompile) {
+    detachWasmJit(mainExports);
+  }
 
   const tDisc0 = performance.now();
   const pktCount = fromCache
@@ -250,10 +259,14 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
   const codeGenAtDisc = hasCodeGen ? (mainExports.wasm_get_aot_code_gen() >>> 0) : 0;
 
   if (pktCount === 0) {
-    detachWasmJit(mainExports);
+    if (wasActiveBeforeCompile) {
+      mainExports.wasm_cancel_staged_aot();
+    } else {
+      detachWasmJit(mainExports);
+    }
     return {
       supported: true,
-      attached: false,
+      attached: Boolean(wasActiveBeforeCompile && mainExports.wasm_get_aot_active() !== 0),
       fallback: "c99-interpreter",
       reason: "no-discovered-packets",
       from_cache: fromCache,
@@ -273,6 +286,14 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
   const pcToChunkPtr = mainExports.wasm_pc_to_chunk_ptr();
   const pcToSploopPtr = mainExports.wasm_pc_to_sploop_ptr();
   const codePageMaskPtr = mainExports.wasm_code_page_mask_ptr();
+  const watchMaskPtr =
+    typeof mainExports.wasm_code_page_mask_watch_ptr === "function"
+      ? mainExports.wasm_code_page_mask_watch_ptr()
+      : codePageMaskPtr;
+  const maxCodeOffPtr =
+    typeof mainExports.wasm_max_code_off_ptr === "function"
+      ? mainExports.wasm_max_code_off_ptr()
+      : 0;
   const cntPtr = (counters && typeof mainExports.wasm_jit_counters_ptr === "function")
     ? mainExports.wasm_jit_counters_ptr()
     : 0;
@@ -296,6 +317,15 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
           break;
         }
       }
+    }
+  }
+
+  function emitMaxCodeOff(c) {
+    if (maxCodeOffPtr) {
+      c.i32c(0);
+      c.ld32(maxCodeOffPtr);
+    } else {
+      c.i32c(maxCodeOff);
     }
   }
 
@@ -723,10 +753,10 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
           c.call(IMP.rt_on_l2_write);
         c.b(W.end);
       c.b(W.end);
-      c.get(4); c.i32c(maxCodeOff); c.b(W.i32_lt_u);
+      c.get(4); emitMaxCodeOff(c); c.b(W.i32_lt_u);
       c.b2(W.if_, T.void);
         c.get(4); c.i32c(9); c.b(W.i32_shr_u); c.tee(5);
-        c.i32c(6); c.b(W.i32_shr_u); c.i32c(3); c.b(W.i32_shl); c.ld64(codePageMaskPtr);
+        c.i32c(6); c.b(W.i32_shr_u); c.i32c(3); c.b(W.i32_shl); c.ld64(watchMaskPtr);
         c.i64c(1n); c.get(5); c.i32c(63); c.b(W.i32_and); c.b(W.i64_extend_i32_u); c.b(W.i64_shl);
         c.b(W.i64_and); c.i64c(0n); c.b(W.i64_ne);
         c.b2(W.if_, T.void); c.get(0); c.get(4); c.i32c(size); c.call(IMP.rt_check_l2_write); c.b(W.end);
@@ -1101,28 +1131,29 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
   }
 
   // Inline L2 Read/Write helpers shared by BOTH Folded SBs and General Micro-Chunks!
-  function emitFastL2Read(c, op, addrLoc, tmpLoc, cycEmit) {
+  function emitFastL2Read(c, op, addrLoc, tmpLoc, cycEmit, mmioFlagLoc = -1) {
+    const markMmio = () => { if (mmioFlagLoc >= 0) { c.i32c(1); c.set(mmioFlagLoc); } };
     if (op.op === K.LDW_IMM) {
       c.get(addrLoc); c.i32c(~3); c.b(W.i32_and); c.i32c(L2_BASE); c.b(W.i32_sub); c.tee(tmpLoc);
       c.i32c(L2_SIZE - 4); c.b(W.i32_le_u);
       c.b2(W.if_, T.i32); c.get(tmpLoc); c.ld32(l2RamPtr);
-      c.b(W.else_); c.get(0); cycEmit(); c.get(addrLoc); c.call(FN.l2_rd32); c.b(W.end);
+      c.b(W.else_); markMmio(); c.get(0); cycEmit(); c.get(addrLoc); c.call(FN.l2_rd32); c.b(W.end);
     } else if (op.op === K.LDDW_IMM) {
       c.get(addrLoc); c.i32c(L2_BASE); c.b(W.i32_sub); c.tee(tmpLoc);
       c.i32c(L2_SIZE - 8); c.b(W.i32_le_u);
       c.b2(W.if_, T.i64); c.get(tmpLoc); c.ld64(l2RamPtr, 0);
-      c.b(W.else_); c.get(0); cycEmit(); c.get(addrLoc); c.call(FN.l2_rd64); c.b(W.end);
+      c.b(W.else_); markMmio(); c.get(0); cycEmit(); c.get(addrLoc); c.call(FN.l2_rd64); c.b(W.end);
     } else if (op.op === K.LDH_IMM || op.op === K.LDHU_IMM) {
       c.get(addrLoc); c.i32c(L2_BASE); c.b(W.i32_sub); c.tee(tmpLoc);
       c.i32c(L2_SIZE - 2); c.b(W.i32_le_u);
       c.b2(W.if_, T.i32); c.get(tmpLoc); c.ld16u(l2RamPtr, 0);
-      c.b(W.else_); c.get(0); cycEmit(); c.get(addrLoc); c.call(FN.l2_rd16); c.b(W.end);
+      c.b(W.else_); markMmio(); c.get(0); cycEmit(); c.get(addrLoc); c.call(FN.l2_rd16); c.b(W.end);
       if (op.op === K.LDH_IMM) { c.i32c(16); c.b(W.i32_shl); c.i32c(16); c.b(W.i32_shr_s); }
     } else {
       c.get(addrLoc); c.i32c(L2_BASE); c.b(W.i32_sub); c.tee(tmpLoc);
       c.i32c(L2_SIZE - 1); c.b(W.i32_le_u);
       c.b2(W.if_, T.i32); c.get(tmpLoc); c.ld8u(l2RamPtr);
-      c.b(W.else_); c.get(0); cycEmit(); c.get(addrLoc); c.call(FN.l2_rd8); c.b(W.end);
+      c.b(W.else_); markMmio(); c.get(0); cycEmit(); c.get(addrLoc); c.call(FN.l2_rd8); c.b(W.end);
       if (op.op === K.LDB_IMM) { c.i32c(24); c.b(W.i32_shl); c.i32c(24); c.b(W.i32_shr_s); }
     }
   }
@@ -1137,7 +1168,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     if (size === 4 || size === 8) {
       c.get(addrLoc); c.i32c(L2_BASE); c.b(W.i32_sub); c.tee(tmpLoc);
       c.i32c(L2_SIZE - size); c.b(W.i32_le_u);
-      c.get(tmpLoc); c.i32c(maxCodeOff); c.b(W.i32_ge_u); c.b(W.i32_and);
+      c.get(tmpLoc); emitMaxCodeOff(c); c.b(W.i32_ge_u); c.b(W.i32_and);
       c.get(addrLoc); c.i32c(wBase); c.b(W.i32_sub); c.i32c(wSpan | 0); c.b(W.i32_ge_u); c.b(W.i32_and);
       if (hasW2) {
         c.get(addrLoc); c.i32c(w2Base); c.b(W.i32_sub); c.i32c(w2Span | 0); c.b(W.i32_ge_u); c.b(W.i32_and);
@@ -1177,14 +1208,98 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     c.get(0); c.get(P_PKT); c.st64(O.PKTS);
   }
 
+  // Check whether a folded superblock is a provably side-effect-free self-loop
+  // (zero stores/calls/cold/FP/base-mutation, disjoint written vs live-in regs).
+  // When executing purely from L2 RAM with no pending WB/BR/IRQ/breakpoint, whole
+  // idle spin iterations before `limit` can be fast-forwarded with exact cycle/packet parity.
+  function analyzePureSelfLoop(sp) {
+    if (cntPtr || sp.hasStore || sp.hasFp || sp.totalCyc < 2) return null;
+    const startPc = sp.sbPkts[0].pc;
+    const fallPc = sp.sbPkts[sp.nPkts - 1].next_pc;
+    let selfEdge = null;
+    if (sp.brKind === "imm" && sp.brImm === startPc) selfEdge = "imm";
+    else if (sp.brKind === "cond_imm" && sp.brImm === startPc) selfEdge = "cond_taken";
+    else if (sp.brKind === "cond_imm" && fallPc === startPc) selfEdge = "cond_fall";
+    else return null;
+    if (watchPcConst && sp.sbPkts.some((p) => p.pc === watchPcConst)) return null;
+
+    const uncondDefAt = new Map();
+    const liveIn = new Set();
+    const written = new Set();
+    const noteRead = (r, curT) => {
+      if (r === undefined || r === null || r === 0xff || r >= 64) return;
+      const defT = uncondDefAt.get(r);
+      if (defT === undefined || defT > curT) liveIn.add(r);
+    };
+    const noteWrite = (r, landT, uncond) => {
+      if (r === undefined || r === null || r >= 64) return;
+      if (landT > sp.totalCyc) return false;
+      written.add(r);
+      if (uncond) {
+        const prev = uncondDefAt.get(r);
+        if (prev === undefined || landT < prev) uncondDefAt.set(r, landT);
+      }
+      return true;
+    };
+
+    for (let pi = 0; pi < sp.sched.length; pi++) {
+      const { t: curT, pkt: curPkt } = sp.sched[pi];
+      if (pi === sp.brIssuePkt && sp.brKind === "cond_imm") {
+        noteRead(sp.brReg & 0xff, curT);
+      }
+      for (const op of curPkt.ops) {
+        if (op.op === K.NOP || op.op === K.END || op.op === K.B_IMM) continue;
+        if (op.op === K.CALLP || op.op === K.B_REG || op.op === K.COLD32 || op.op === K.COLD16) return null;
+        if (op.op >= K.STW_IMM && op.op <= K.STDW_IMM) return null;
+        if (op.op >= K.ADDSP && op.op <= K.INTDP) return null;
+        if (op.op >= K.CMPEQSP && op.op <= K.CMPLTSP) return null;
+
+        const isPred = op.pred_reg !== 0xff;
+        if (isPred) noteRead(op.pred_reg, curT);
+
+        if (op.op >= K.MV && op.op <= K.LMBD_R) {
+          const usesS1 = !(op.op === K.MV || op.op === K.MVK || op.op === K.MVKH
+            || op.op === K.ADD_RI || op.op === K.SUB_IR || op.op === K.AND_RI || op.op === K.OR_RI || op.op === K.XOR_RI
+            || op.op === K.SHL_RI || op.op === K.SHR_RI || op.op === K.SHRU_RI
+            || op.op === K.EXT_I || op.op === K.EXTU_I || op.op === K.SET_I || op.op === K.CLR_I
+            || op.op === K.CMPEQ_RI || op.op === K.CMPLT_RI || op.op === K.CMPGT_RI
+            || op.op === K.CMPLTU_RI || op.op === K.CMPGTU_RI || op.op === K.LMBD_I);
+          const usesS2 = !(op.op === K.MVK || op.op === K.MVKH);
+          if (usesS1) noteRead(op.src1, curT);
+          if (usesS2) noteRead(op.src2, curT);
+          if (op.op === K.MVKH) noteRead(op.dst, curT);
+          if (!noteWrite(op.dst, curT + 1, !isPred)) return null;
+        } else if (op.op >= K.LDW_IMM && op.op <= K.LDDW_IMM) {
+          if ((op.aux & 3) !== 0) return null;
+          noteRead(op.src2, curT);
+          if (!noteWrite(op.dst, curT + 5, !isPred)) return null;
+          if (op.op === K.LDDW_IMM && !noteWrite(op.dst + 1, curT + 5, !isPred)) return null;
+        } else if (op.op >= K.MPY32 && op.op <= K.MPYLH) {
+          noteRead(op.src1, curT);
+          noteRead(op.src2, curT);
+          const lat = op.op === K.MPY32 ? 4 : 2;
+          if (!noteWrite(op.dst, curT + lat, !isPred)) return null;
+        } else {
+          return null;
+        }
+      }
+    }
+    for (const r of written) {
+      if (liveIn.has(r)) return null;
+    }
+    return selfEdge;
+  }
+
   // ---- Step 3: Emit L_WBM-Tolerant Folded Superblock Functions ($sb_0 .. $sb_{numSbs-1}) ----
   for (let sbid = 0; sbid < numSbs; sbid++) {
     const sp = sbs[sbid];
+    const pureSelfEdge = analyzePureSelfLoop(sp);
     const S_TMP64 = 7, S_TA = 8, S_TB = 9, S_ADDR = 10, S_ENT = 11, S_BRT = 12, S_RES = 13;
     const S_VALS = 14;
     const S_FLGS = S_VALS + sp.needVals;
-    const S_FDA = S_FLGS + sp.needFlags, S_FDB = S_FDA + 1, S_FD = S_FDA + 2;
-    const nI32Locals = 6 + sp.needVals + sp.needFlags;
+    const S_MMIO = pureSelfEdge ? (S_FLGS + sp.needFlags) : -1;
+    const S_FDA = S_FLGS + sp.needFlags + (pureSelfEdge ? 1 : 0), S_FDB = S_FDA + 1, S_FD = S_FDA + 2;
+    const nI32Locals = 6 + sp.needVals + sp.needFlags + (pureSelfEdge ? 1 : 0);
     const genCid = Math.floor(sp.startIdx / GEN_CHUNK_SZ);
     const genLid = sp.startIdx % GEN_CHUNK_SZ;
     const c = new ByteBuf(512);
@@ -1198,6 +1313,10 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       c.get(0); c.get(1); c.i32c(genLid); c.get(P_CYC); c.get(P_ACT); c.get(P_PKT); c.get(P_FLAGS);
       c.rcall(GEN_FN_BASE + genCid);
     c.b(W.end);
+    // Track whether the iteration is unsafe to fast-forward: non-zero if entry
+    // had any pending writebacks (which could mutate live-ins mid-iteration) or
+    // if any load in the superblock fell back to MMIO.
+    if (S_MMIO >= 0) { c.get(P_FLAGS); c.set(S_MMIO); }
 
     incCnt(c, 3);
     const commitsAt = new Map();
@@ -1329,7 +1448,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
           if (amode !== 0) { c.get(S_TB); c.set(S_VALS + bvs); if (bfs >= 0) { c.i32c(1); c.set(S_FLGS + bfs); } }
           c.get(amode === 2 ? S_TA : S_TB); c.set(S_ADDR);
           if (isLoad) {
-            emitFastL2Read(c, op, S_ADDR, S_TA, cycEmit);
+            emitFastL2Read(c, op, S_ADDR, S_TA, cycEmit, S_MMIO);
             if (isDw) {
               c.set(S_TMP64);
               c.get(S_TMP64); c.b(W.i32_wrap_i64); c.set(S_VALS + vs);
@@ -1402,6 +1521,24 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       }
     }
 
+    function emitPureSelfLoopSkip() {
+      if (!pureSelfEdge || anyRemain) return;
+      c.get(P_FLAGS); c.b(W.i32_eqz);
+      c.get(S_MMIO); c.b(W.i32_eqz); c.b(W.i32_and);
+      c.get(0); c.ld8u(O.STOP_ON_BP); c.b(W.i32_eqz); c.b(W.i32_and);
+      c.get(P_CYC); c.i64c(BigInt(sp.totalCyc)); c.b(W.i64_add); c.get(1); c.b(W.i64_lt_u); c.b(W.i32_and);
+      c.b2(W.if_, T.void);
+        c.get(1); c.get(P_CYC); c.b(W.i64_sub); c.i64c(1n); c.b(W.i64_sub);
+        c.i64c(BigInt(sp.totalCyc)); c.b(W.i64_div_u); c.tee(S_TMP64);
+        c.i64c(BigInt(sp.totalCyc)); c.b(W.i64_mul);
+        c.get(P_CYC); c.b(W.i64_add); c.set(P_CYC);
+        c.get(S_TMP64); c.i64c(BigInt(sp.totalCyc)); c.b(W.i64_mul);
+        c.get(P_ACT); c.b(W.i64_add); c.set(P_ACT);
+        c.get(S_TMP64); c.i64c(BigInt(sp.nPkts)); c.b(W.i64_mul);
+        c.get(P_PKT); c.b(W.i64_add); c.set(P_PKT);
+      c.b(W.end);
+    }
+
     if (sp.brKind === "reg") {
       c.get(S_BRT); c.i32c(L2_BASE); c.b(W.i32_sub); c.tee(S_TA);
       c.i32c(L2_SIZE); c.b(W.i32_lt_u); c.get(S_TA); c.i32c(1); c.b(W.i32_and); c.b(W.i32_eqz); c.b(W.i32_and);
@@ -1422,11 +1559,17 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     } else if (sp.brKind === "cond_imm") {
       const fallPc = sp.sbPkts[sp.nPkts - 1].next_pc;
       c.get(S_BRT);
-      c.b2(W.if_, T.void); emitSbTailConst(sp.brImm);
-      c.b(W.else_); emitSbTailConst(fallPc); c.b(W.end);
+      c.b2(W.if_, T.void);
+        if (pureSelfEdge === "cond_taken") emitPureSelfLoopSkip();
+        emitSbTailConst(sp.brImm);
+      c.b(W.else_);
+        if (pureSelfEdge === "cond_fall") emitPureSelfLoopSkip();
+        emitSbTailConst(fallPc);
+      c.b(W.end);
       c.b(W.unreachable);
     } else {
       const nextPc = sp.brKind === "imm" ? sp.brImm : sp.sbPkts[sp.nPkts - 1].next_pc;
+      if (pureSelfEdge === "imm") emitPureSelfLoopSkip();
       emitSbTailConst(nextPc);
     }
 
@@ -2105,7 +2248,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
                   const w2Span = hasW2 ? ((watchW2Hi - watchW2Lo + 3) >>> 0) : 0;
                   const w2Base = hasW2 ? ((watchW2Lo - 3) | 0) : 0;
                   c.get(S_ADDR); c.i32c(L2_BASE); c.b(W.i32_sub); c.tee(S_TA); c.i32c(L2_SIZE - 4); c.b(W.i32_le_u);
-                  c.get(S_TA); c.i32c(maxCodeOff); c.b(W.i32_ge_u); c.b(W.i32_and);
+                  c.get(S_TA); emitMaxCodeOff(c); c.b(W.i32_ge_u); c.b(W.i32_and);
                   c.get(S_ADDR); c.i32c(wBase); c.b(W.i32_sub); c.i32c(wSpan | 0); c.b(W.i32_ge_u); c.b(W.i32_and);
                   if (hasW2) {
                     c.get(S_ADDR); c.i32c(w2Base); c.b(W.i32_sub); c.i32c(w2Span | 0); c.b(W.i32_ge_u); c.b(W.i32_and);
@@ -2484,10 +2627,18 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
   const abortedAfterCompile = typeof shouldAbort === "function" && shouldAbort();
   const smcAfterCompile = hasCodeGen && ((mainExports.wasm_get_aot_code_gen() >>> 0) !== codeGenAtDisc);
   if (abortedAfterCompile || smcAfterCompile) {
-    if (smcAfterCompile && !abortedAfterCompile) detachWasmJit(mainExports);
+    if (hasDoubleBufferedSwap) {
+      if (!abortedAfterCompile) mainExports.wasm_cancel_staged_aot();
+    } else if (smcAfterCompile && !abortedAfterCompile) {
+      detachWasmJit(mainExports);
+    }
+    const stillActive =
+      !abortedAfterCompile &&
+      typeof mainExports.wasm_get_aot_active === "function" &&
+      mainExports.wasm_get_aot_active() !== 0;
     return {
       supported: true,
-      attached: false,
+      attached: stillActive,
       aborted: true,
       fallback: "c99-interpreter",
       reason: abortedAfterCompile ? "aborted" : "smc-during-compile",
@@ -2501,10 +2652,18 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
   const abortedAfterInst = typeof shouldAbort === "function" && shouldAbort();
   const smcAfterInst = hasCodeGen && ((mainExports.wasm_get_aot_code_gen() >>> 0) !== codeGenAtDisc);
   if (abortedAfterInst || smcAfterInst) {
-    if (smcAfterInst && !abortedAfterInst) detachWasmJit(mainExports);
+    if (hasDoubleBufferedSwap) {
+      if (!abortedAfterInst) mainExports.wasm_cancel_staged_aot();
+    } else if (smcAfterInst && !abortedAfterInst) {
+      detachWasmJit(mainExports);
+    }
+    const stillActive =
+      !abortedAfterInst &&
+      typeof mainExports.wasm_get_aot_active === "function" &&
+      mainExports.wasm_get_aot_active() !== 0;
     return {
       supported: true,
-      attached: false,
+      attached: stillActive,
       aborted: true,
       fallback: "c99-interpreter",
       reason: abortedAfterInst ? "aborted" : "smc-during-compile",

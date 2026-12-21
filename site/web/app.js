@@ -18,11 +18,8 @@ import {
 } from "./patcher.js";
 import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
-import {
-  compileAndAttachWasmJit,
-  detachWasmJit,
-  supportsWasmTailCall,
-} from "./c674x_wasm_jit.js";
+import { JIT_MODULE_URL } from "./c674x_wasm_jit.js";
+import { SIM_WORKER_URL } from "./sim_worker.js";
 import {
   ACTIVE_PRESETS,
   catalogChoices,
@@ -59,40 +56,33 @@ import {
   sanitizeMidiChannel,
 } from "./cw_input.js";
 import {
+  RUNTIME_HELPERS_URL,
   SIGNAL_PRESETS,
   formatSMeter,
   formatTxPower,
   formatSwr,
   formatVoltage,
   getActiveMissions,
-  captureBootRecipe, seedHoldBench, seedSweepBench, tuneSweepBench, sweepReflectedAdc, sweepTxHz,
+  captureBootRecipe,
   demoAvailable,
   bootedMainPatchIds,
   matchMissionsForInteraction,
-  selectedModsTool,
-  computeLiveRxSignal,
   computeRxAudioParams,
   selectDspTargetSlot,
   shouldRebootForDspViewChange,
-  readDspRtSnapshot,
   formatDspRtTelemetry,
-  formatSimFaultMessage,
-  createDspJitController,
-  computeAdaptiveStepBudget,
-  DSP_JIT_WARMUP_INT5_FRAMES,
 } from "./sim_helpers.js";
 import {
+  DVS_MODULE_URL,
   DVS_MODE,
   DVS_CHANNELS,
   DVS_MAX_RECORD_MS,
   DEFAULT_CW_MEMORY_1,
   createDvsSlotBank,
-  readDvsSnapshot,
   reconcileDvsTransition,
   concatPcmChunks,
   shouldResumeDvsPlayback,
   formatDvsTelemetry,
-  seedCwKeyerMemory1,
 } from "./dvs_audio.js";
 import { mountWalkthroughPlayer } from "./walkthrough.js";
 
@@ -121,8 +111,10 @@ const DSP_MODE_NAMES = {
 };
 
 const state = {
-  wasm: null,
-  memory: null,
+  worker: null,
+  workerReady: false,
+  workerNextReqId: 1,
+  workerReqs: new Map(),
   stockMain: null,
   stockPanel: null,
   stockDsp: null,
@@ -144,8 +136,17 @@ const state = {
   prebuiltPanel: null,
   prebuiltDsp: null,
   dspSlot: -1,
-  dspJit: null,
-  simMsPerWallCost: 0.25,
+  dspJitStatus: null,
+  slotSnaps: [null, null],
+  benchSnaps: [null, null],
+  benchDirty: [true, true],
+  lcdFbs: [new Uint8Array((LCD_W * LCD_H) / 8), new Uint8Array((LCD_W * LCD_H) / 8)],
+  lcdImgCache: [null, null],
+  lcdRenderKey: ["", ""],
+  metaTextCache: [
+    { time: "", vdd: "", rxOn: null, txOn: null },
+    { time: "", vdd: "", rxOn: null, txOn: null },
+  ],
   hasPatched: false,
   bootedPatchIds: new Set(),
   viewMode: "patched", // "patched" | "both" | "stock"
@@ -168,9 +169,9 @@ const state = {
   booting: false,
   running: false,
   paused: false,
+  bfcachePaused: false,
   rafId: null,
-  lastFrameTs: 0,
-  pendingSimMs: 0,
+  renderPending: false,
   cwDot: false,
   cwDash: false,
   cwInput: createKeyerInputState(),
@@ -391,9 +392,56 @@ function isKeyPressedOnSlot(slot, keyId) {
   );
 }
 
+function postWorker(msg, transfer = []) {
+  if (!state.worker) return;
+  state.worker.postMessage(msg, transfer);
+}
+
+function callWorker(type, payload = {}, transfer = []) {
+  if (!state.worker) {
+    return Promise.reject(new Error("WebAssembly simulator worker is not running"));
+  }
+  const reqId = state.workerNextReqId++;
+  return new Promise((resolve, reject) => {
+    state.workerReqs.set(reqId, { resolve, reject });
+    state.worker.postMessage({ ...payload, type, reqId }, transfer);
+  });
+}
+
+function currentMetersConfig() {
+  const baseSmeter = Number($("sl-smeter")?.value ?? 53) & 0xff;
+  const vddDv = Number($("sl-vdd")?.value ?? 138);
+  const vddAdc = Math.max(0, Math.min(255, vddDv));
+  const fwd = Number($("sl-fwd")?.value ?? 128) & 0xff;
+  const rev = Number($("sl-rev")?.value ?? 32) & 0xff;
+  const afPot = Number($("sl-af")?.value ?? 128) & 0xff;
+  const fc50Attached = Boolean($("chk-fc50")?.checked);
+  const atasAttached = Boolean($("chk-atas")?.checked);
+  const rawSwr10 =
+    fwd > rev
+      ? Math.max(10, Math.min(99, Math.round((10 * (fwd + rev)) / (fwd - rev))))
+      : 99;
+  return { baseSmeter, vddDv, vddAdc, fwd, rev, afPot, fc50Attached, rawSwr10, atasAttached };
+}
+
+function currentCwKeyState() {
+  const snap = state.cwInput.snapshot();
+  const targets = targetSlots("shared");
+  return [0, 1].map((s) => ({
+    slot: s,
+    dot: Boolean(targets.includes(s) && snap.cwDot),
+    dash: Boolean(targets.includes(s) && snap.cwDash),
+    txReq: false,
+  }));
+}
+
+function getSlotSimMs(slot) {
+  return state.slotSnaps[slot]?.simMs ?? 0;
+}
+
 function syncKeyState(slot, keyId) {
-  if (!state.wasm || !state.slots[slot].active) return;
-  state.wasm.wasm_set_key(slot, keyId, isKeyPressedOnSlot(slot, keyId) ? 1 : 0);
+  if (!state.workerReady || !state.slots[slot].active) return;
+  postWorker({ type: "set-key", slot, keyId, pressed: isKeyPressedOnSlot(slot, keyId) });
 }
 
 function syncPttState(slot) {
@@ -402,7 +450,9 @@ function syncPttState(slot) {
   const active = Boolean(st.pttLatched || st.keyboardPtt || st.midiPtt);
   if (st.ptt !== active) {
     st.ptt = active;
-    state.wasm?.wasm_set_ptt(slot, active ? 1 : 0, 0);
+    if (state.workerReady) {
+      postWorker({ type: "set-ptt", slot, micPtt: active, dataPtt: false });
+    }
     return true;
   }
   return false;
@@ -435,24 +485,20 @@ function clearSlotInputs(slot) {
   st.pttLatched = false;
   st.keyboardPtt = false;
   st.midiPtt = false;
-  if (state.wasm) {
-    for (const k of keysToRelease) {
-      state.wasm.wasm_set_key(slot, k, 0);
-    }
-    state.wasm.wasm_set_ptt(slot, 0, 0);
-    state.wasm.wasm_set_cw_key(slot, 0, 0, 0);
+  if (state.workerReady) {
+    postWorker({ type: "clear-slot-inputs", slot, keys: [...keysToRelease] });
   }
 }
 
 function isSlotInCwMode(slot) {
-  if (!state.wasm || !state.slots[slot]?.active) return false;
-  const rxMode = state.wasm.wasm_get_dsp_field(slot, 4);
+  if (!state.workerReady || !state.slots[slot]?.active) return false;
+  const rxMode = state.slotSnaps[slot]?.rxMode;
   return rxMode === 2 || rxMode === 7;
 }
 
 function isSlotKyrEnabled(slot) {
-  if (!state.wasm || !state.slots[slot]?.active) return false;
-  return (state.wasm.wasm_read_main_ram(slot, 0xff8cd4) & 0x40) !== 0;
+  if (!state.workerReady || !state.slots[slot]?.active) return false;
+  return Boolean(state.slotSnaps[slot]?.kyrOn);
 }
 
 function syncCwKeyToActiveSlots() {
@@ -463,19 +509,20 @@ function syncCwKeyToActiveSlots() {
   const dashBtn = $("btn-cw-dash");
   if (dotBtn) dotBtn.classList.toggle("ptt-on", snap.cwDot);
   if (dashBtn) dashBtn.classList.toggle("ptt-on", snap.cwDash);
-  if (!state.wasm) return;
+  if (!state.workerReady) return;
   const targets = targetSlots("shared");
   let pttChanged = false;
   let patchedPttTurnedOn = false;
   for (let s = 0; s < 2; s++) {
     if (!state.slots[s].active) continue;
     const activeTarget = targets.includes(s);
-    state.wasm.wasm_set_cw_key(
-      s,
-      activeTarget && snap.cwDot ? 1 : 0,
-      activeTarget && snap.cwDash ? 1 : 0,
-      0
-    );
+    postWorker({
+      type: "set-cw-key",
+      slot: s,
+      dot: Boolean(activeTarget && snap.cwDot),
+      dash: Boolean(activeTarget && snap.cwDash),
+      txReq: false,
+    });
     const nextMidiPtt = Boolean(activeTarget && snap.midiPtt);
     const wasPtt = state.slots[s].ptt;
     state.slots[s].midiPtt = nextMidiPtt;
@@ -591,7 +638,7 @@ function maybeReleaseOneShotAfterKey(targetKeyId, releasedSlots) {
 
     st.oneShotKeyId = null;
     const releaseGen = bumpLatchGen(st, shiftKeyId);
-    const nowMs = state.wasm.wasm_get_sim_ms(s);
+    const nowMs = getSlotSimMs(s);
     // Keep shift held ~80ms past chord target release so firmware registers cleanly
     st.scheduledActions.push({
       atMs: nowMs + 80,
@@ -606,47 +653,38 @@ function maybeReleaseOneShotAfterKey(targetKeyId, releasedSlots) {
 }
 
 function applyMetersToActiveSlots() {
-  const smeter = Number($("sl-smeter").value) & 0xff;
-  const vddDv = Number($("sl-vdd").value);
-  const vddAdc = Math.max(0, Math.min(255, vddDv));
-  const fwd = Number($("sl-fwd").value) & 0xff;
-  const rev = Number($("sl-rev").value) & 0xff;
-  const afPot = Number($("sl-af").value) & 0xff;
-  const fc50Attached = Boolean($("chk-fc50")?.checked);
-  const atasAttached = Boolean($("chk-atas")?.checked);
-  const rawSwr10 =
-    fwd > rev
-      ? Math.max(10, Math.min(99, Math.round((10 * (fwd + rev)) / (fwd - rev))))
-      : 99;
+  const m = currentMetersConfig();
 
-  $("val-smeter").textContent = formatSMeter(smeter);
-  $("val-vdd").textContent = formatVoltage(vddDv);
-  $("val-fwd").textContent = formatTxPower(fwd);
-  $("val-rev").textContent = formatSwr(fwd, rev);
+  $("val-smeter").textContent = formatSMeter(m.baseSmeter);
+  $("val-vdd").textContent = formatVoltage(m.vddDv);
+  $("val-fwd").textContent = formatTxPower(m.fwd);
+  $("val-rev").textContent = formatSwr(m.fwd, m.rev);
   if ($("val-af")) {
-    $("val-af").textContent = `${Math.round((afPot / 255) * 100)}%`;
+    $("val-af").textContent = `${Math.round((m.afPot / 255) * 100)}%`;
   }
-  const afPct = `${Math.round((afPot / 255) * 100)}%`;
+  const afPct = `${Math.round((m.afPot / 255) * 100)}%`;
   for (const el of document.querySelectorAll(".fp-af-range")) {
-    if (Number(el.value) !== afPot) el.value = String(afPot);
+    if (Number(el.value) !== m.afPot) el.value = String(m.afPot);
   }
   for (const el of document.querySelectorAll(".fp-af-val")) {
     el.textContent = afPct;
   }
 
-  if (!state.wasm) return;
-  for (let s = 0; s < 2; s++) {
-    if (state.slots[s].active) {
-      state.wasm.wasm_set_meters(s, smeter, vddAdc, fwd, rev, 0x40, 0x55, 0x30);
-      state.wasm.wasm_set_af_pot(s, afPot);
-      state.wasm.wasm_set_fc50(s, fc50Attached ? 1 : 0, 800);
-      state.wasm.wasm_set_fc50_load(s, fc50Attached ? rawSwr10 : 0, 11, 600);
-      state.wasm.wasm_set_atas(s, atasAttached ? 1 : 0, -1, 12, 45, 0);
-    }
-  }
-  if (state.running && !state.booting) {
-    updateLiveRxMeters(true);
-  }
+  if (!state.workerReady) return;
+  postWorker({
+    type: "set-meters-config",
+    config: {
+      baseSmeter: m.baseSmeter,
+      vddAdc: m.vddAdc,
+      fwd: m.fwd,
+      rev: m.rev,
+      afPot: m.afPot,
+      fc50Attached: m.fc50Attached,
+      rawSwr10: m.rawSwr10,
+      atasAttached: m.atasAttached,
+    },
+    force: Boolean(state.running && !state.booting),
+  });
 }
 
 function renderSignalPresets() {
@@ -791,9 +829,9 @@ function recordUserInteraction(event) {
   if (!state.running || state.booting || state.viewMode === "stock") return;
   // Count a user push only after the requested tool actually opens.
   if (event.type === "key-press" && event.keyId === KEY_IDS.MULTI_PUSH && !event.fHeld) {
-    const tool = selectedModsTool(state.wasm);
+    const tool = state.slotSnaps[1]?.modsTool ?? null;
     if (tool) state.slots[1].scheduledActions.push({
-      atMs: state.wasm.wasm_get_sim_ms(1) + 180,
+      atMs: getSlotSimMs(1) + 180,
       run: () => {
         if (modIsOpen(tool)) recordUserInteraction({ type: "mods-open", tool });
       },
@@ -1010,7 +1048,7 @@ function selectPreset(presetId, { autoReboot = false } = {}) {
     state.selectedPatchIds = new Set(preset.patchIds);
     renderPresetAndChecklist(`Selected ${preset.name}.`);
   }
-  if (autoReboot && state.stockMain && state.stockPanel && state.wasm) {
+  if (autoReboot && state.stockMain && state.stockPanel && state.workerReady) {
     if (state.booting) {
       state.pendingAutoReboot = true;
     } else {
@@ -1043,7 +1081,7 @@ function stepVfoForScope(scope, delta) {
   if (!state.running || state.booting) return;
   const slots = targetSlots(scope);
   for (const s of slots) {
-    state.wasm.wasm_turn_main_dial(s, delta);
+    postWorker({ type: "turn-dial", slot: s, delta });
   }
   rotateKnobVisual(scope, "vfo", delta > 0 ? 1 : -1);
 }
@@ -1052,7 +1090,7 @@ function stepMultiForScope(scope, detent) {
   if (!state.running || state.booting) return;
   const slots = targetSlots(scope);
   for (const s of slots) {
-    state.wasm.wasm_turn_multi(s, detent);
+    postWorker({ type: "turn-multi", slot: s, delta: detent });
   }
   rotateKnobVisual(scope, "multi", detent);
   if (slots.includes(1)) {
@@ -1070,7 +1108,7 @@ function stepMultiForScope(scope, detent) {
 function stepRfSqlForScope(scope, delta) {
   if (!state.running || state.booting) return;
   for (const s of targetSlots(scope)) {
-    state.wasm.wasm_turn_enc3(s, delta);
+    postWorker({ type: "turn-enc3", slot: s, delta });
   }
 }
 
@@ -1622,7 +1660,7 @@ function buildControlsForScope(scope, rootEl) {
       showInspector(id);
       if (!state.running || state.booting) return;
       for (const s of targetSlots(scope)) {
-        const nowMs = state.wasm.wasm_get_sim_ms(s);
+        const nowMs = getSlotSimMs(s);
         state.slots[s].scheduledReleases.push({ keyId, releaseAtMs: nowMs + holdMs });
         syncKeyState(s, keyId);
       }
@@ -1824,18 +1862,23 @@ function refreshButtonHighlights() {
 
 /* ── LCD & Telemetry Rendering ─────────────────────────────────────────── */
 
-function getLcdView(slot) {
-  const ptr = state.wasm.wasm_lcd_ptr(slot);
-  const len = state.wasm.wasm_lcd_size();
-  return new Uint8Array(state.memory.buffer, ptr, len);
-}
+function renderSlotLcd(slot, compareFb = null, compareWrites = -1) {
+  const snap = state.slotSnaps[slot];
+  if (!snap) return;
+  const themeName = $("select-theme").value || "cyan";
+  const renderKey = `${snap.lcdWrites}:${compareFb ? compareWrites : -1}:${themeName}`;
+  if (state.lcdRenderKey[slot] === renderKey) return;
+  state.lcdRenderKey[slot] = renderKey;
 
-function renderSlotLcd(slot, compareFb = null) {
   const canvas = $(`lcd-${slot}`);
   const ctx = canvas.getContext("2d");
-  const fb = getLcdView(slot);
-  const theme = LCD_THEMES[$("select-theme").value] || LCD_THEMES.cyan;
-  const img = ctx.createImageData(LCD_W * LCD_SCALE, LCD_H * LCD_SCALE);
+  const fb = state.lcdFbs[slot];
+  const theme = LCD_THEMES[themeName] || LCD_THEMES.cyan;
+  let img = state.lcdImgCache[slot];
+  if (!img) {
+    img = ctx.createImageData(LCD_W * LCD_SCALE, LCD_H * LCD_SCALE);
+    state.lcdImgCache[slot] = img;
+  }
   const data = img.data;
   const W = LCD_W * LCD_SCALE;
 
@@ -1864,81 +1907,60 @@ function renderSlotLcd(slot, compareFb = null) {
 }
 
 function renderSlotTelemetry(slot) {
-  const w = state.wasm;
-  const simMs = w.wasm_get_sim_ms(slot);
-  const leds = w.wasm_get_leds(slot);
-  const vddDv = w.wasm_get_vdd_dv(slot);
-  const txActive = w.wasm_get_dsp_field(slot, 3) !== 0;
+  const snap = state.slotSnaps[slot];
+  if (!snap) return;
 
-  const timeText = `${(simMs / 1000).toFixed(2)}s`;
-  const vddText = `${(vddDv / 10).toFixed(1)}V`;
-  const rxOn = (leds & 0x80) !== 0 && !txActive;
-  const txOn = (leds & 0x40) !== 0 || txActive;
+  const timeText = `${(snap.simMs / 1000).toFixed(2)}s`;
+  const vddText = `${(snap.vddDv / 10).toFixed(1)}V`;
+  const rxOn = (snap.leds & 0x80) !== 0 && !snap.txActive;
+  const txOn = (snap.leds & 0x40) !== 0 || snap.txActive;
+  const mc = state.metaTextCache[slot];
 
-  $(`meta-time-${slot}`).textContent = timeText;
-  $(`meta-vdd-${slot}`).textContent = vddText;
-  $(`led-rx-${slot}`).classList.toggle("rx-on", rxOn);
-  $(`led-tx-${slot}`).classList.toggle("tx-on", txOn);
-
-  const unitLedBar = $(`controls-${slot}`)?.querySelector(".fp-led-bar");
-  if (unitLedBar) {
-    unitLedBar.classList.toggle("rx-on", rxOn);
-    unitLedBar.classList.toggle("tx-on", txOn);
+  if (mc.time !== timeText) {
+    mc.time = timeText;
+    $(`meta-time-${slot}`).textContent = timeText;
+  }
+  if (mc.vdd !== vddText) {
+    mc.vdd = vddText;
+    $(`meta-vdd-${slot}`).textContent = vddText;
+  }
+  if (mc.rxOn !== rxOn) {
+    mc.rxOn = rxOn;
+    $(`led-rx-${slot}`).classList.toggle("rx-on", rxOn);
+    $(`controls-${slot}`)?.querySelector(".fp-led-bar")?.classList.toggle("rx-on", rxOn);
+  }
+  if (mc.txOn !== txOn) {
+    mc.txOn = txOn;
+    $(`led-tx-${slot}`).classList.toggle("tx-on", txOn);
+    $(`controls-${slot}`)?.querySelector(".fp-led-bar")?.classList.toggle("tx-on", txOn);
   }
 
-  // Only repaint the DSP debug tiles if the Bench Tools drawer is open
+  // Only repaint the DSP debug tiles if the Bench Tools drawer is open and a throttled bench snapshot arrived
   const benchDrawer = $("bench-tools-drawer");
   if (benchDrawer && !benchDrawer.open) return;
+  const bench = state.benchSnaps[slot];
+  if (!bench || !state.benchDirty[slot]) return;
+  state.benchDirty[slot] = false;
 
-  const rxMode = w.wasm_get_dsp_field(slot, 4);
-  const txMode = w.wasm_get_dsp_field(slot, 5);
-  const rxModeName = DSP_MODE_NAMES[rxMode] || `0x${rxMode.toString(16)}`;
-  const txModeName = DSP_MODE_NAMES[txMode] || `0x${txMode.toString(16)}`;
-  let ifShift = w.wasm_get_dsp_field(slot, 8);
-  if (ifShift & 0x8000) ifShift -= 1 << 16;
-  const cwPitch = w.wasm_get_dsp_field(slot, 9) * 10;
-  const dnr = w.wasm_get_dsp_field(slot, 10);
-  const dnf = w.wasm_get_dsp_field(slot, 11);
-  const notch = w.wasm_get_dsp_field(slot, 12);
-  const nb = w.wasm_get_dsp_field(slot, 16);
-  const cmds = w.wasm_get_dsp_field(slot, 17);
-  const wLsb = w.wasm_get_dsp_field(slot, 20);
-  const wUsb = w.wasm_get_dsp_field(slot, 21);
-  const wCw = w.wasm_get_dsp_field(slot, 22);
-  const wdtMain = w.wasm_get_board_field(slot, 0);
-  const wdtPanel = w.wasm_get_board_field(slot, 1);
-  const wdtMainGap = w.wasm_get_board_field(slot, 2);
-  const wdtPanelGap = w.wasm_get_board_field(slot, 3);
-  const fcAttached = w.wasm_get_board_field(slot, 8) !== 0;
-  const fcWait = w.wasm_get_board_field(slot, 9) !== 0;
-  const fcCmds = w.wasm_get_board_field(slot, 10);
-  const fcMatched = w.wasm_get_board_field(slot, 16) !== 0;
-  const fcBypassed = w.wasm_get_board_field(slot, 17) !== 0;
-  const fcSwr10 = w.wasm_get_board_field(slot, 18);
-  const fcMem = w.wasm_get_board_field(slot, 19);
-  const atasAttached = w.wasm_get_board_field(slot, 21) !== 0;
-  const atasDir = w.wasm_get_board_field(slot, 22);
-  const atasPosUm = w.wasm_get_board_field(slot, 23);
-  const atasSwr10 = w.wasm_get_board_field(slot, 25);
-  const fcLabel = !fcAttached
+  const rxModeName = DSP_MODE_NAMES[snap.rxMode] || `0x${snap.rxMode.toString(16)}`;
+  const txModeName = DSP_MODE_NAMES[bench.txMode] || `0x${bench.txMode.toString(16)}`;
+  const fcLabel = !bench.fcAttached
     ? "OFF"
-    : fcWait
-      ? `WAIT (${fcSwr10 >= 10 ? `${(fcSwr10 / 10).toFixed(1)}:1` : fcCmds})`
-      : fcMatched
-        ? `MATCH ${(fcSwr10 / 10).toFixed(1)}:1 (${fcMem}m)`
-        : fcBypassed && fcSwr10 >= 10
-          ? `BYP ${(fcSwr10 / 10).toFixed(1)}:1`
-          : `ON (${fcCmds})`;
-  const atasDirTag = atasDir === 1 ? "UP" : atasDir === 2 ? "DN" : "IDLE";
-  const atasLabel = !atasAttached
+    : bench.fcWait
+      ? `WAIT (${bench.fcSwr10 >= 10 ? `${(bench.fcSwr10 / 10).toFixed(1)}:1` : bench.fcCmds})`
+      : bench.fcMatched
+        ? `MATCH ${(bench.fcSwr10 / 10).toFixed(1)}:1 (${bench.fcMem}m)`
+        : bench.fcBypassed && bench.fcSwr10 >= 10
+          ? `BYP ${(bench.fcSwr10 / 10).toFixed(1)}:1`
+          : `ON (${bench.fcCmds})`;
+  const atasDirTag = bench.atasDir === 1 ? "UP" : bench.atasDir === 2 ? "DN" : "IDLE";
+  const atasLabel = !bench.atasAttached
     ? "OFF"
-    : `${(atasPosUm / 1000).toFixed(1)}mm ${atasDirTag} ${(atasSwr10 / 10).toFixed(1)}:1`;
-  const dvsSnap = readDvsSnapshot(w, slot);
-  const dvsLabel = formatDvsTelemetry(dvsSnap);
-  const dspRt = readDspRtSnapshot(w, slot);
+    : `${(bench.atasPosUm / 1000).toFixed(1)}mm ${atasDirTag} ${(bench.atasSwr10 / 10).toFixed(1)}:1`;
+  const dvsLabel = formatDvsTelemetry(snap.dvs);
   const dspRtTiles = formatDspRtTelemetry(
-    dspRt,
-    state.dspSlot === slot ? state.dspJit?.status() : null
+    bench.dspRt,
+    state.dspSlot === slot ? state.dspJitStatus : null
   );
   const esc = (t) =>
     String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1953,15 +1975,15 @@ function renderSlotTelemetry(slot) {
   const dspEl = $(`dsp-${slot}`);
   dspEl.innerHTML =
     rtHtml +
-    `<div class="dsp-kv"><strong>STATE</strong> ${txActive ? "TX" : "RX"}</div>` +
+    `<div class="dsp-kv"><strong>STATE</strong> ${snap.txActive ? "TX" : "RX"}</div>` +
     `<div class="dsp-kv"><strong>MODE</strong> ${rxModeName}/${txModeName}</div>` +
-    `<div class="dsp-kv"><strong>WIDTH</strong> L:${wLsb} U:${wUsb} C:${wCw}</div>` +
-    `<div class="dsp-kv"><strong>SHIFT</strong> ${ifShift * 10 >= 0 ? "+" : ""}${ifShift * 10}Hz</div>` +
-    `<div class="dsp-kv"><strong>PITCH</strong> ${cwPitch}Hz</div>` +
-    `<div class="dsp-kv"><strong>DNR/NB</strong> ${dnr}/${nb}</div>` +
-    `<div class="dsp-kv"><strong>NOTCH</strong> DNF:${dnf} M:${notch}</div>` +
-    `<div class="dsp-kv"><strong>DSP CMDS</strong> ${cmds}</div>` +
-    `<div class="dsp-kv" title="Watchdog kicks (MAIN / PANEL) · peak gap ${wdtMainGap}/${wdtPanelGap} ms"><strong>WDT</strong> ${wdtMain}/${wdtPanel}</div>` +
+    `<div class="dsp-kv"><strong>WIDTH</strong> L:${bench.wLsb} U:${bench.wUsb} C:${bench.wCw}</div>` +
+    `<div class="dsp-kv"><strong>SHIFT</strong> ${snap.ifShift * 10 >= 0 ? "+" : ""}${snap.ifShift * 10}Hz</div>` +
+    `<div class="dsp-kv"><strong>PITCH</strong> ${snap.cwPitch}Hz</div>` +
+    `<div class="dsp-kv"><strong>DNR/NB</strong> ${snap.dnr}/${bench.nb}</div>` +
+    `<div class="dsp-kv"><strong>NOTCH</strong> DNF:${bench.dnf} M:${bench.notch}</div>` +
+    `<div class="dsp-kv"><strong>DSP CMDS</strong> ${bench.cmds}</div>` +
+    `<div class="dsp-kv" title="Watchdog kicks (MAIN / PANEL) · peak gap ${bench.wdtMainGap}/${bench.wdtPanelGap} ms"><strong>WDT</strong> ${bench.wdtMain}/${bench.wdtPanel}</div>` +
     `<div class="dsp-kv" title="Virtual FC-50 external tuner on MAIN SCI6"><strong>FC-50</strong> ${fcLabel}</div>` +
     `<div class="dsp-kv" title="Virtual ATAS-120A motorized antenna (0–500 mm whip extension & live SWR)"><strong>ATAS</strong> ${atasLabel}</div>` +
     `<div class="dsp-kv" title="Virtual DVS voice memories (CH1–CH5)"><strong>DVS</strong> ${dvsLabel}</div>`;
@@ -1997,6 +2019,11 @@ function setViewMode(mode) {
   updateViewLayout();
   updateFaceplateLegends();
   syncCwKeyToActiveSlots();
+  postWorker({
+    type: "set-ui-state",
+    viewMode: state.viewMode,
+    benchOpen: Boolean($("bench-tools-drawer")?.open),
+  });
   if (state.running && !state.booting) {
     if (shouldRebootForDspViewChange(mode, state.dspSlot, hasDspForViewMode(mode))) {
       bootRadios();
@@ -2006,18 +2033,29 @@ function setViewMode(mode) {
   }
 }
 
+function scheduleRender() {
+  if (state.renderPending) return;
+  state.renderPending = true;
+  state.rafId = requestAnimationFrame(() => {
+    state.renderPending = false;
+    state.rafId = null;
+    renderVisibleNow();
+  });
+}
+
 function renderVisibleNow() {
   const mode = state.viewMode;
   const visibleSlots = mode === "stock" ? [0] : mode === "patched" ? [1] : [0, 1];
   const benchOpen = Boolean($("bench-tools-drawer")?.open);
   const showDiff =
     $("chk-diff").checked && visibleSlots.includes(0) && visibleSlots.includes(1);
-  const stockFb = showDiff && state.slots[0].active ? new Uint8Array(getLcdView(0)) : null;
+  const stockFb = showDiff && state.slots[0].active && state.slotSnaps[0] ? state.lcdFbs[0] : null;
+  const stockWrites = showDiff && state.slotSnaps[0] ? state.slotSnaps[0].lcdWrites : -1;
   if (visibleSlots.includes(0) && state.slots[0].active) {
-    renderSlotLcd(0, null);
+    renderSlotLcd(0, null, -1);
   }
   if (visibleSlots.includes(1) && state.slots[1].active) {
-    renderSlotLcd(1, stockFb);
+    renderSlotLcd(1, stockFb, stockWrites);
   }
   const telemetrySlots = benchOpen ? [0, 1] : visibleSlots;
   for (const s of telemetrySlots) {
@@ -2066,7 +2104,7 @@ function updateViewLayout() {
 }
 
 function syncControlButtons() {
-  const readyToBoot = Boolean(!state.selectionError && !state.booting && state.wasm && state.stockMain && state.stockPanel);
+  const readyToBoot = Boolean(!state.selectionError && !state.booting && state.workerReady && state.stockMain && state.stockPanel);
   const interactive = Boolean(state.running && !state.booting);
   const bootBtn = $("btn-boot");
   bootBtn.disabled = !readyToBoot;
@@ -2114,54 +2152,7 @@ function syncControlButtons() {
   $("guided-bar").classList.toggle("hidden", !hasDemos);
 }
 
-/* ── Boot & Execution Loop ─────────────────────────────────────────────── */
-
-async function stepBootAnimated(slots, totalMs = 6200) {
-  const hasActiveDsp = state.dspSlot >= 0 && slots.includes(state.dspSlot);
-  let done = 0;
-  while (done < totalMs) {
-    let chunkMs = 500;
-    if (hasActiveDsp) {
-      const rt = readDspRtSnapshot(state.wasm, state.dspSlot);
-      if (state.dspJit?.isAttached()) {
-        chunkMs = 200;
-      } else if (rt.attached && !rt.inReset) {
-        chunkMs = 25;
-      } else {
-        chunkMs = 50;
-      }
-    }
-    const step = Math.min(chunkMs, totalMs - done);
-    for (const s of slots) {
-      const rc = state.wasm.wasm_step_ms(s, step);
-      if (rc !== 0) {
-        throw new Error(formatSimFaultMessage(state.wasm, s));
-      }
-      renderSlotLcd(s, null);
-      renderSlotTelemetry(s);
-    }
-    done += step;
-
-    if (hasActiveDsp && state.dspJit && !state.dspJit.isAttached() && !state.dspJit.isCompiling() && state.dspJit.isSupported()) {
-      const rt = readDspRtSnapshot(state.wasm, state.dspSlot);
-      if (rt.attached && !rt.inReset && rt.int5Frames >= DSP_JIT_WARMUP_INT5_FRAMES) {
-        setGlobalStatus("Compiling C6746 DSP WebAssembly JIT…");
-        await new Promise((r) => setTimeout(r, 0));
-        await state.dspJit.maybeTrigger(state.wasm, rt, performance.now());
-        renderSlotTelemetry(state.dspSlot);
-      }
-    }
-
-    const pct = Math.min(100, Math.round((done / totalMs) * 100));
-    const mcuLabel = hasActiveDsp
-      ? state.dspJit?.isAttached()
-        ? "MAIN + PANEL + C6746 JIT"
-        : "MAIN + PANEL + C6746 DSP"
-      : "MAIN + PANEL";
-    setGlobalStatus(`Booting ${mcuLabel} from reset… ${pct}%`);
-    await new Promise((r) => setTimeout(r, 0));
-  }
-}
+/* ── Boot & Execution Loop (Dedicated Web Worker) ──────────────────────── */
 
 function refreshSetupControls() {
   updateFaceplateLegends();
@@ -2169,30 +2160,30 @@ function refreshSetupControls() {
   updateSetupSummary();
 }
 
-function loadSlotFlash(slot, mainBytes, panelBytes, installed, dspBytes = null) {
-  const w = state.wasm;
-  w.wasm_init(slot);
-  if (installed?.has("swr-hold")) seedHoldBench(w, slot);
-  if (installed?.has("swr-sweep")) seedSweepBench(w, slot);
-  const mPtr = w.wasm_main_flash_ptr(slot);
-  const pPtr = w.wasm_panel_flash_ptr(slot);
-  const mem = new Uint8Array(state.memory.buffer);
-  mem.set(mainBytes.subarray(0, FLASH_SIZE), mPtr);
-  mem.set(panelBytes.subarray(0, FLASH_SIZE), pPtr);
-  if (dspBytes && typeof w.wasm_dsp_dat_ptr === "function" && typeof w.wasm_load_dsp_dat === "function") {
-    const maxLen = typeof w.wasm_dsp_l2_size === "function" ? w.wasm_dsp_l2_size() : 262144;
-    if (dspBytes.length === 0 || dspBytes.length > maxLen) {
-      throw new Error(`Invalid DSP .dat length (${dspBytes.length} bytes)`);
+function applyWorkerSlots(slots, dspSlot, jitStatus) {
+  if (typeof dspSlot === "number") state.dspSlot = dspSlot;
+  if (jitStatus !== undefined) state.dspJitStatus = jitStatus;
+  if (!slots) return;
+  for (let s = 0; s < 2; s++) {
+    const snap = slots[s];
+    if (!snap) continue;
+    state.slotSnaps[s] = snap;
+    if (snap.lcd) {
+      state.lcdFbs[s] = snap.lcd;
     }
-    const datPtr = w.wasm_dsp_dat_ptr();
-    mem.set(dspBytes, datPtr);
-    if (w.wasm_load_dsp_dat(slot, dspBytes.length) !== 1) {
-      throw new Error("Failed to load DSP firmware (.dat boot table rejected by C6746 loader)");
+    if (snap.bench) {
+      state.benchSnaps[s] = snap.bench;
+      state.benchDirty[s] = true;
+    }
+    if (snap.catReplies) {
+      const tag = s === 0 ? "STOCK" : "PATCHED";
+      appendCatLog(`[${tag}] ${snap.catReplies}`);
     }
   }
-  w.wasm_reset(slot);
-  state.slots[slot].active = true;
-  clearSlotInputs(slot);
+  const audioSlot = activeAudioSlot();
+  if (slots[audioSlot]?.rxSignal) {
+    state.lastLiveRxSignal = slots[audioSlot].rxSignal;
+  }
 }
 
 function bootRadios() {
@@ -2200,7 +2191,7 @@ function bootRadios() {
     setGlobalStatus(state.selectionError, "err");
     return;
   }
-  if (state.booting || !state.wasm || !state.stockMain || !state.stockPanel) return;
+  if (state.booting || !state.workerReady || !state.stockMain || !state.stockPanel) return;
   return bootRecipe(captureBootRecipe(state));
 }
 
@@ -2286,8 +2277,6 @@ async function bootRecipe(recipe) {
     }
   } catch (err) {
     state.booting = false;
-    state.lastFrameTs = performance.now();
-    state.pendingSimMs = 0;
     if (!state.running) {
       setSetupOpen(true);
     }
@@ -2306,6 +2295,7 @@ async function bootRecipe(recipe) {
   if (state.rafId !== null) {
     cancelAnimationFrame(state.rafId);
     state.rafId = null;
+    state.renderPending = false;
   }
 
   setStageMode(true);
@@ -2316,27 +2306,16 @@ async function bootRecipe(recipe) {
   const effectiveViewMode = state.viewMode || snapshotViewMode;
   const candidateDsp = effectiveViewMode === "stock" ? stockDsp : patchedDsp;
   const dspSlot = selectDspTargetSlot(effectiveViewMode, Boolean(candidateDsp));
-  state.dspJit?.reset(state.wasm, -1);
-  if (typeof state.wasm.wasm_detach_dsp === "function") {
-    state.wasm.wasm_detach_dsp(0);
-    state.wasm.wasm_detach_dsp(1);
-  }
   state.dspSlot = dspSlot;
-
-  try {
-    loadSlotFlash(0, stockMain, stockPanel, installed, dspSlot === 0 ? stockDsp : null);
-    loadSlotFlash(1, patchedMain, patchedPanel, installed, dspSlot === 1 ? patchedDsp : null);
-  } catch (err) {
-    state.dspSlot = -1;
-    state.dspJit?.reset(state.wasm, -1);
-    state.booting = false;
-    syncControlButtons();
-    setGlobalStatus(`Firmware load error: ${err.message}`, "err");
-    return;
-  }
-  if (dspSlot >= 0) {
-    state.dspJit?.reset(state.wasm, dspSlot);
-  }
+  state.dspJitStatus = null;
+  state.slots[0].active = true;
+  state.slots[1].active = true;
+  state.slotSnaps = [null, null];
+  state.benchSnaps = [null, null];
+  state.benchDirty = [true, true];
+  state.lcdRenderKey = ["", ""];
+  clearSlotInputs(0);
+  clearSlotInputs(1);
   resetDvsAudioBanks();
   state.keyboardPaddleRoles.clear();
   state.cwInput.clearAll();
@@ -2345,35 +2324,52 @@ async function bootRecipe(recipe) {
   state.hasPatched = hasPatched;
   state.fc50Booted = Boolean($("chk-fc50")?.checked);
   $("badge-1").textContent = patchedBadge;
-  applyMetersToActiveSlots();
-  syncCwKeyToActiveSlots();
 
+  const meters = currentMetersConfig();
+  const cwKeyState = currentCwKeyState();
+  const transfer = [stockMain.buffer, stockPanel.buffer, patchedMain.buffer, patchedPanel.buffer];
+  if (dspSlot === 0 && stockDsp) transfer.push(stockDsp.buffer);
+  if (dspSlot === 1 && patchedDsp) transfer.push(patchedDsp.buffer);
+
+  let bootRes;
   try {
-    await stepBootAnimated([0, 1], 6200);
-    for (const s of [0, 1]) seedCwKeyerMemory1(state.wasm, s, DEFAULT_CW_MEMORY_1);
-    if (sweepBench) {
-      for (const s of [0, 1]) tuneSweepBench(state.wasm, s);
-      await stepBootAnimated([0, 1], 350);
-    }
+    bootRes = await callWorker(
+      "boot",
+      {
+        stockMain,
+        stockPanel,
+        stockDsp: dspSlot === 0 ? stockDsp : null,
+        patchedMain,
+        patchedPanel,
+        patchedDsp: dspSlot === 1 ? patchedDsp : null,
+        dspSlot,
+        viewMode: effectiveViewMode,
+        benchOpen: Boolean($("bench-tools-drawer")?.open),
+        installedPatchIds: [...installed],
+        sweepBench: Boolean(sweepBench),
+        metersConfig: meters,
+        cwKeyState,
+      },
+      transfer
+    );
   } catch (err) {
+    state.dspSlot = -1;
     state.booting = false;
     syncControlButtons();
     setGlobalStatus(err.message, "err");
     return;
   }
 
+  applyWorkerSlots(bootRes.slots, bootRes.dspSlot, bootRes.jitStatus);
   state.booting = false;
   state.bootedPatchIds = installed;
   state.lastAtasTargetIdx =
-    installed.has("atas-tune") && state.slots[1]?.active
-      ? state.wasm.wasm_read_main_ram(1, 0xff9038)
+    installed.has("atas-tune") && state.slotSnaps[1]
+      ? state.slotSnaps[1].atasTargetIdx
       : null;
   state.running = true;
   refreshSetupControls();
   state.paused = false;
-  state.lastFrameTs = performance.now();
-  state.pendingSimMs = 0;
-  state.simMsPerWallCost = state.dspSlot >= 0 ? (state.dspJit?.isAttached() ? 0.45 : 2.0) : 0.15;
   $("btn-pause").textContent = "Pause";
   syncControlButtons();
   updateSetupSummary();
@@ -2382,7 +2378,7 @@ async function bootRecipe(recipe) {
 
   const dspReadyTag =
     state.dspSlot >= 0
-      ? state.dspJit?.isAttached()
+      ? bootRes.jitAttached
         ? " (Tri-MCU + C6746 JIT)"
         : " (Tri-MCU + C6746 C99)"
       : "";
@@ -2400,7 +2396,6 @@ async function bootRecipe(recipe) {
   );
   refreshButtonHighlights();
   renderMissions();
-  state.rafId = requestAnimationFrame(tickLoop);
   if (reconcilePendingBootOrDspView()) {
     return;
   }
@@ -2413,63 +2408,6 @@ async function bootRecipe(recipe) {
         runGuidedDemo(demoToRun);
       }
     }, 350);
-  }
-}
-
-function readSlotVfoFreqHz(slot) {
-  if (!state.wasm) return 7000000;
-  const b0 = state.wasm.wasm_read_main_ram(slot, 0xff20ba);
-  const b1 = state.wasm.wasm_read_main_ram(slot, 0xff20bb);
-  const b2 = state.wasm.wasm_read_main_ram(slot, 0xff20bc);
-  const b3 = state.wasm.wasm_read_main_ram(slot, 0xff20bd);
-  const hz = ((b0 << 24) | (b1 << 16) | (b2 << 8) | b3) >>> 0;
-  return hz >= 30000 && hz <= 56000000 ? hz : 7000000;
-}
-
-function activeWidthCodeForMode(slot, rxMode) {
-  if (!state.wasm || state.wasm.wasm_get_dsp_field(slot, 2) === 0) return null;
-  if (rxMode === 1) return state.wasm.wasm_get_dsp_field(slot, 20); // LSB
-  if (rxMode === 0) return state.wasm.wasm_get_dsp_field(slot, 21); // USB
-  if (rxMode === 2 || rxMode === 7) return state.wasm.wasm_get_dsp_field(slot, 22); // CW
-  if (rxMode === 3 || rxMode === 8) return state.wasm.wasm_get_dsp_field(slot, 23); // RTTY
-  if (rxMode === 4 || rxMode === 9) return state.wasm.wasm_get_dsp_field(slot, 24); // DATA
-  return null;
-}
-
-function updateLiveRxMeters(force = false) {
-  if (!state.wasm || !state.running || state.booting) return;
-  const now = performance.now();
-  if (!force && now - state.lastRxFlickerMs < 65) return;
-  state.lastRxFlickerMs = now;
-
-  const baseSmeter = Number($("sl-smeter")?.value ?? 53) & 0xff;
-  const vddDv = Number($("sl-vdd")?.value ?? 138);
-  const vddAdc = Math.max(0, Math.min(255, vddDv));
-  const fwd = Number($("sl-fwd")?.value ?? 128) & 0xff;
-  const rev = Number($("sl-rev")?.value ?? 32) & 0xff;
-
-  const audioSlot = state.viewMode === "stock" ? 0 : state.slots[1].active ? 1 : 0;
-  for (let s = 0; s < 2; s++) {
-    if (!state.slots[s].active) continue;
-    const txActive = state.wasm.wasm_get_dsp_field(s, 3) !== 0;
-    const rxMode = state.wasm.wasm_get_dsp_field(s, 4);
-    const cwPitchHz = state.wasm.wasm_get_dsp_field(s, 9) * 10 || 700;
-    const simMs = state.wasm.wasm_get_sim_ms(s);
-    const freqHz = readSlotVfoFreqHz(s);
-    const sig = computeLiveRxSignal({
-      baseSmeter,
-      freqHz,
-      mode: rxMode,
-      simMs,
-      txActive,
-      cwPitchHz,
-    });
-    const reflected = state.bootedPatchIds?.has("swr-sweep")
-      ? sweepReflectedAdc(sweepTxHz(state.wasm, s), rev) : rev;
-    state.wasm.wasm_set_meters(s, sig.smeter, vddAdc, fwd, reflected, 0x40, 0x55, 0x30);
-    if (s === audioSlot) {
-      state.lastLiveRxSignal = sig;
-    }
   }
 }
 
@@ -2573,19 +2511,20 @@ function preloadDvsPresetAudio() {
           if (entry && entry.source === "preset" && !entry.buffer) {
             entry.buffer = audioBuf;
             entry.durationMs = durMs;
-            if (state.wasm && state.slots[s]?.active) {
-              const snap = readDvsSnapshot(state.wasm, s);
-              if (snap.mode !== DVS_MODE.PLAYING || snap.activeCh !== ch) {
-                state.wasm.wasm_set_dvs_channel(s, ch, durMs, 0);
+            if (state.workerReady && state.slots[s]?.active) {
+              const snap = state.slotSnaps[s]?.dvs;
+              if (!snap || snap.mode !== DVS_MODE.PLAYING || snap.activeCh !== ch) {
+                postWorker({ type: "set-dvs-channel", slot: s, ch, durMs, flags: 0 });
               }
             }
           }
         }
         // If playback is already underway on this preset channel, start immediately at elapsedMs.
         const primary = activeAudioSlot();
-        if (state.wasm && state.slots[primary]?.active && state.audioEnabled && !state.paused && !document.hidden) {
-          const snap = readDvsSnapshot(state.wasm, primary);
+        if (state.workerReady && state.slots[primary]?.active && state.audioEnabled && !state.paused && !document.hidden) {
+          const snap = state.slotSnaps[primary]?.dvs;
           if (
+            snap &&
             snap.mode === DVS_MODE.PLAYING &&
             snap.activeCh === ch &&
             shouldResumeDvsPlayback(snap, primary, state.audioEnabled, state.dvsActivePlayKey, document.hidden)
@@ -2872,17 +2811,18 @@ function commitRecordedDvsBuffer(slotIdx, ch) {
     entry.displayText = `Mic (${(durMs / 1000).toFixed(1)}s)`;
     entry.durationMs = durMs;
   }
-  if (state.wasm && state.slots[slotIdx]?.active) {
-    state.wasm.wasm_set_dvs_channel(slotIdx, ch, durMs, 0);
+  if (state.workerReady && state.slots[slotIdx]?.active) {
+    postWorker({ type: "set-dvs-channel", slot: slotIdx, ch, durMs, flags: 0 });
   }
 }
 
 function renderDvsMemoriesPanel() {
   const strip = $("dvs-slots-strip");
-  if (!strip || !state.wasm) return;
+  if (!strip || !state.workerReady) return;
   const slotIdx = activeAudioSlot();
   if (!state.slots[slotIdx]?.active) return;
-  const snap = readDvsSnapshot(state.wasm, slotIdx);
+  const snap = state.slotSnaps[slotIdx]?.dvs;
+  if (!snap) return;
   const bank = state.dvsBanks[slotIdx];
   const parts = [];
   for (let ch = 0; ch < DVS_CHANNELS; ch++) {
@@ -2916,7 +2856,7 @@ function renderDvsMemoriesPanel() {
 }
 
 function syncDvsAudio() {
-  if (!state.wasm || !state.running || state.paused || state.booting) return;
+  if (!state.workerReady || !state.running || state.paused || state.booting) return;
   const primarySlot = activeAudioSlot();
   let uiDirty = false;
 
@@ -2927,7 +2867,8 @@ function syncDvsAudio() {
 
   for (let s = 0; s < 2; s++) {
     if (!state.slots[s].active) continue;
-    const nextSnap = readDvsSnapshot(state.wasm, s);
+    const nextSnap = state.slotSnaps[s]?.dvs;
+    if (!nextSnap) continue;
     const prevSnap = state.dvsLastSnap[s];
     const actions = reconcileDvsTransition(prevSnap, nextSnap, state.dvsBanks[s]);
     state.dvsLastSnap[s] = nextSnap;
@@ -3008,17 +2949,18 @@ function silenceSidetoneAudio() {
 
 function updateSidetoneAudio() {
   if (!state.audioEnabled || !state.audioCtx || !state.audioGain || !state.audioOsc) return;
-  if (!state.running || state.paused || state.booting || document.hidden || !state.wasm) {
+  if (!state.running || state.paused || state.booting || document.hidden || !state.workerReady) {
     silenceSidetoneAudio();
     return;
   }
   const audioSlot =
     state.viewMode === "stock" ? 0 : state.slots[1].active ? 1 : 0;
-  if (!state.slots[audioSlot].active) {
+  const snap = state.slotSnaps[audioSlot];
+  if (!state.slots[audioSlot].active || !snap) {
     silenceSidetoneAudio();
     return;
   }
-  const hz = state.wasm.wasm_get_board_field(audioSlot, 14);
+  const hz = snap.sidetoneHz;
   const afRaw = Number($("sl-af")?.value ?? 128);
   const now = state.audioCtx.currentTime;
   if (hz >= 100 && hz <= 4000) {
@@ -3035,23 +2977,15 @@ function updateSidetoneAudio() {
 
   // Synthesize live RX band noise + tunable beacon audio shaped by DSP Width/Shift/DNR
   if (state.rxNoiseFilter && state.rxNoiseGain && state.rxToneOsc && state.rxToneGain) {
-    const txActive = state.wasm.wasm_get_dsp_field(audioSlot, 3) !== 0;
-    const rxMode = state.wasm.wasm_get_dsp_field(audioSlot, 4);
-    let ifShift10Hz = state.wasm.wasm_get_dsp_field(audioSlot, 8);
-    if (ifShift10Hz & 0x8000) ifShift10Hz -= 1 << 16;
-    const ifShiftHz = ifShift10Hz * 10;
-    const cwPitchHz = state.wasm.wasm_get_dsp_field(audioSlot, 9) * 10 || 700;
-    const dnrLevel = state.wasm.wasm_get_dsp_field(audioSlot, 10) & 0x0f;
-    const widthCode = activeWidthCodeForMode(audioSlot, rxMode);
     const rxAudio = computeRxAudioParams({
       rxSignal: state.lastLiveRxSignal,
-      mode: rxMode,
-      widthCode,
-      ifShift: ifShiftHz,
-      dnrLevel,
+      mode: snap.rxMode,
+      widthCode: snap.widthCode,
+      ifShift: snap.ifShift * 10,
+      dnrLevel: snap.dnr & 0x0f,
       afRaw,
-      cwPitchHz,
-      txActive,
+      cwPitchHz: snap.cwPitch || 700,
+      txActive: snap.txActive,
       sidetoneHz: hz >= 100 && hz <= 4000 ? hz : 0,
     });
     state.rxNoiseFilter.frequency.setTargetAtTime(rxAudio.filterFreqHz, now, 0.015);
@@ -3081,7 +3015,7 @@ function setAudioEnabled(enabled) {
       state.audioCtx.resume().catch(() => {});
     }
     state.audioEnabled = true;
-    updateLiveRxMeters(true);
+    applyMetersToActiveSlots();
   } else {
     state.audioEnabled = false;
     silenceSidetoneAudio();
@@ -3093,51 +3027,50 @@ function setAudioEnabled(enabled) {
   }
 }
 
-function drainCatReplies() {
-  for (let s = 0; s < 2; s++) {
-    if (!state.slots[s].active) continue;
-    let out = "";
-    for (;;) {
-      const b = state.wasm.wasm_cat_read_byte(s);
-      if (b < 0) break;
-      out += String.fromCharCode(b);
+function handleWorkerMessage(msg) {
+  if (!msg || typeof msg !== "object") return;
+
+  if (msg.reqId !== undefined && state.workerReqs.has(msg.reqId)) {
+    const pending = state.workerReqs.get(msg.reqId);
+    state.workerReqs.delete(msg.reqId);
+    if (msg.type === "init-error" || msg.type === "boot-error" || msg.type === "req-error") {
+      pending.reject(new Error(msg.message || "Simulator worker error"));
+    } else {
+      pending.resolve(msg);
     }
-    if (out.length > 0) {
-      const tag = s === 0 ? "STOCK" : "PATCHED";
-      appendCatLog(`[${tag}] ${out}`);
-    }
+    return;
   }
-}
 
-function tickLoop(now) {
-  if (!state.running) return;
-  if (!state.paused && !state.booting) {
-    const elapsedMs = Math.max(0, Math.min(50, now - state.lastFrameTs));
-    state.lastFrameTs = now;
-    const { dt, nextPending } = computeAdaptiveStepBudget({
-      pendingSimMs: state.pendingSimMs + elapsedMs,
-      msPerSimMs: state.simMsPerWallCost,
-      maxFrameWallMs: 14,
-      maxSimMsPerFrame: 34,
-    });
-    state.pendingSimMs = nextPending;
-    if (dt > 0) {
-      const stepStart = performance.now();
-      let faulted = false;
+  if (msg.type === "boot-progress") {
+    if (msg.slots) {
+      applyWorkerSlots(msg.slots, msg.dspSlot, msg.jitStatus);
+      scheduleRender();
+    }
+    if (msg.statusText) {
+      setGlobalStatus(msg.statusText);
+    }
+    return;
+  }
+
+  if (msg.type === "fault") {
+    applyWorkerSlots(msg.slots, msg.dspSlot, msg.jitStatus);
+    state.paused = true;
+    silenceSidetoneAudio();
+    $("btn-pause").textContent = "Resume";
+    setGlobalStatus(msg.message || "CPU fault", "err");
+    scheduleRender();
+    return;
+  }
+
+  if (msg.type === "frame") {
+    applyWorkerSlots(msg.slots, msg.dspSlot, msg.jitStatus);
+    if (!state.running || state.booting) return;
+
+    if (!state.paused) {
       let controlsDirty = false;
-
       for (const s of [0, 1]) {
-        if (!state.slots[s].active) continue;
-        const rc = state.wasm.wasm_step_ms(s, dt);
-        if (rc !== 0) {
-          state.paused = true;
-          silenceSidetoneAudio();
-          $("btn-pause").textContent = "Resume";
-          setGlobalStatus(formatSimFaultMessage(state.wasm, s), "err");
-          faulted = true;
-          break;
-        }
-        const curMs = state.wasm.wasm_get_sim_ms(s);
+        if (!state.slots[s].active || !state.slotSnaps[s]) continue;
+        const curMs = state.slotSnaps[s].simMs;
 
         const actions = state.slots[s].scheduledActions;
         for (let i = actions.length - 1; i >= 0; i--) {
@@ -3160,44 +3093,31 @@ function tickLoop(now) {
         }
       }
 
-      const stepWallMs = Math.max(0.05, performance.now() - stepStart);
-      state.simMsPerWallCost = state.simMsPerWallCost * 0.8 + (stepWallMs / dt) * 0.2;
-
       if (controlsDirty) {
         refreshButtonHighlights();
       }
 
-      if (!faulted) {
-        if (state.dspSlot >= 0 && state.slots[state.dspSlot]?.active && state.dspJit) {
-          const rt = readDspRtSnapshot(state.wasm, state.dspSlot);
-          state.dspJit.maybeTrigger(state.wasm, rt, now);
+      if (
+        state.slots[1]?.active &&
+        state.slotSnaps[1] &&
+        state.bootedPatchIds?.has("atas-tune") &&
+        !state.completedMissions.has("atas-tune")
+      ) {
+        const curTarget = state.slotSnaps[1].atasTargetIdx;
+        if (state.lastAtasTargetIdx === null) {
+          state.lastAtasTargetIdx = curTarget;
+        } else if (curTarget !== state.lastAtasTargetIdx && curTarget <= 4) {
+          state.lastAtasTargetIdx = curTarget;
+          recordUserInteraction({ type: "atas-target-change", targetIdx: curTarget });
         }
-        updateLiveRxMeters(false);
-        drainCatReplies();
-        if (
-          state.slots[1]?.active &&
-          state.bootedPatchIds?.has("atas-tune") &&
-          !state.completedMissions.has("atas-tune")
-        ) {
-          const curTarget = state.wasm.wasm_read_main_ram(1, 0xff9038);
-          if (state.lastAtasTargetIdx === null) {
-            state.lastAtasTargetIdx = curTarget;
-          } else if (curTarget !== state.lastAtasTargetIdx && curTarget <= 4) {
-            state.lastAtasTargetIdx = curTarget;
-            recordUserInteraction({ type: "atas-target-change", targetIdx: curTarget });
-          }
-        }
-        renderVisibleNow();
-        syncDvsAudio();
-        updateSidetoneAudio();
       }
+
+      syncDvsAudio();
+      updateSidetoneAudio();
     }
-  } else {
-    silenceSidetoneAudio();
-    state.lastFrameTs = now;
-    state.pendingSimMs = 0;
+
+    scheduleRender();
   }
-  state.rafId = requestAnimationFrame(tickLoop);
 }
 
 function sendCatCommand(rawCmd) {
@@ -3208,9 +3128,7 @@ function sendCatCommand(rawCmd) {
   const slots = targetSlots("shared");
   appendCatLog(`> ${cmd}`);
   for (const s of slots) {
-    for (let i = 0; i < cmd.length; i++) {
-      state.wasm.wasm_cat_write_byte(s, cmd.charCodeAt(i) & 0x7f);
-    }
+    postWorker({ type: "cat-write", slot: s, cmd });
   }
   if (/^EX1901[0-4];$/i.test(cmd) && state.bootedPatchIds?.has("atas-tune")) {
     recordUserInteraction({ type: "atas-target-change", targetIdx: Number(cmd[6]) });
@@ -3235,31 +3153,30 @@ async function powerCycleRadios(
   state.cwInput.clearAll();
   state.cwKyrMismatchDismissed = false;
   hideKyrMismatchHint();
-  applyMetersToActiveSlots();
   for (const s of active) {
     clearSlotInputs(s);
-    if (s === state.dspSlot) {
-      state.dspJit?.reset(state.wasm, state.dspSlot);
-    }
-    state.wasm.wasm_power_cycle(s);
     state.dvsLastSnap[s] = null;
     resetDvsRecSlot(s);
+    state.lcdRenderKey[s] = "";
+    state.benchDirty[s] = true;
   }
   updateMicButtonUi();
   state.fc50Booted = Boolean($("chk-fc50")?.checked);
-  applyMetersToActiveSlots();
-  syncCwKeyToActiveSlots();
   let ok = true;
   try {
-    await stepBootAnimated(active, 6200);
+    const res = await callWorker("power-cycle", {
+      activeSlots: active,
+      prevPaused,
+      metersConfig: currentMetersConfig(),
+      cwKeyState: currentCwKeyState(),
+    });
+    applyWorkerSlots(res.slots, res.dspSlot, res.jitStatus);
     setGlobalStatus(doneMessage, "ok");
   } catch (err) {
     ok = false;
     setGlobalStatus(err.message, "err");
   }
   state.booting = false;
-  state.lastFrameTs = performance.now();
-  state.pendingSimMs = 0;
   state.paused = prevPaused;
   syncControlButtons();
   refreshButtonHighlights();
@@ -3271,31 +3188,31 @@ async function powerCycleRadios(
 }
 
 function modIsOpen(tool) {
-  const read = addr => state.wasm.wasm_read_main_ram(1, addr);
-  if (tool === "QTUNE") return read(0xff9034) === 3;
-  return tool === "PROFL" && read(0xff9050) === 2;
+  const snap = state.slotSnaps[1];
+  if (!snap) return false;
+  if (tool === "QTUNE") return Boolean(snap.qtuneOpen);
+  return tool === "PROFL" && snap.proflState === 2;
 }
 
 // Drive only the simulated patched radio. Never assume the starting
 // F-LIST page, the installed tools, or the remembered highlight.
 function demoGridTool(tool, press) {
-  const wasm = state.wasm;
   const slot = state.slots[1];
-  const later = (ms, run) => slot.scheduledActions.push({ atMs: wasm.wasm_get_sim_ms(1) + ms, run });
+  const later = (ms, run) => slot.scheduledActions.push({ atMs: getSlotSimMs(1) + ms, run });
   let pages = 0;
   let turns = 0;
   const stop = () => setGuidedNote("Return to receive and try again. The demo stopped without selecting another tool.", "err");
   const seek = () => {
     if (modIsOpen(tool)) return describe();
-    const current = selectedModsTool(wasm);
+    const current = state.slotSnaps[1]?.modsTool ?? null;
     if (current === tool) {
       press(1, KEY_IDS.MULTI_PUSH, 0, 110);
       later(340, describe);
     } else if (current && turns++ < 6) {
-      wasm.wasm_turn_multi(1, 1);
+      postWorker({ type: "turn-multi", slot: 1, delta: 1 });
       rotateKnobVisual("shared", "multi", 1);
       later(330, seek);
-    } else if (!current && !turns && pages++ < 8 && !wasm.wasm_read_main_ram(1, 0xff9050)) {
+    } else if (!current && !turns && pages++ < 8 && !(state.slotSnaps[1]?.proflState)) {
       press(1, KEY_IDS.F, 0, 100);
       later(370, seek);
     } else stop();
@@ -3321,8 +3238,7 @@ async function runGuidedDemo(demoId) {
   const gridDemo = demoId === "quick-tune" || demoId === "profiles";
   if (state.paused) {
     state.paused = false;
-    state.lastFrameTs = performance.now();
-    state.pendingSimMs = 0;
+    postWorker({ type: "set-paused", paused: false });
     $("btn-pause").textContent = "Pause";
   }
 
@@ -3331,7 +3247,7 @@ async function runGuidedDemo(demoId) {
   const comparing = state.viewMode === "both";
 
   const scheduleHold = (slot, keyId, delayMs, durationMs) => {
-    const baseMs = state.wasm.wasm_get_sim_ms(slot);
+    const baseMs = getSlotSimMs(slot);
     if (delayMs <= 0) {
       state.slots[slot].scheduledReleases.push({ keyId, releaseAtMs: baseMs + durationMs });
       syncKeyState(slot, keyId);
@@ -3340,7 +3256,7 @@ async function runGuidedDemo(demoId) {
       state.slots[slot].scheduledActions.push({
         atMs: baseMs + delayMs,
         run: (s) => {
-          const cur = state.wasm.wasm_get_sim_ms(s);
+          const cur = getSlotSimMs(s);
           state.slots[s].scheduledReleases.push({ keyId, releaseAtMs: cur + durationMs });
           syncKeyState(s, keyId);
         },
@@ -3381,18 +3297,18 @@ async function runGuidedDemo(demoId) {
     showInspector("multi");
     for (const s of activeSlots) {
       scheduleHold(s, KEY_IDS.F, 0, 850);
-      const baseMs = state.wasm.wasm_get_sim_ms(s);
+      const baseMs = getSlotSimMs(s);
       state.slots[s].scheduledActions.push({
         atMs: baseMs + 360,
         run: (slot) => {
-          state.wasm.wasm_turn_multi(slot, 1);
+          postWorker({ type: "turn-multi", slot, delta: 1 });
           if (slot === activeSlots[0]) rotateKnobVisual("shared", "multi", 1);
         },
       });
       state.slots[s].scheduledActions.push({
         atMs: baseMs + 560,
         run: (slot) => {
-          state.wasm.wasm_turn_multi(slot, 1);
+          postWorker({ type: "turn-multi", slot, delta: 1 });
           if (slot === activeSlots[0]) rotateKnobVisual("shared", "multi", 1);
         },
       });
@@ -3485,21 +3401,18 @@ async function runGuidedDemo(demoId) {
       if (!ok || !state.running) return;
       if (state.paused) {
         state.paused = false;
-        state.lastFrameTs = performance.now();
-        state.pendingSimMs = 0;
+        postWorker({ type: "set-paused", paused: false });
         $("btn-pause").textContent = "Pause";
       }
     }
     const demoSlots = targetSlots("shared");
     if (demoSlots.length === 0) return;
     const writeCat = (slot, cmd) => {
-      for (let i = 0; i < cmd.length; i++) {
-        state.wasm.wasm_cat_write_byte(slot, cmd.charCodeAt(i) & 0x7f);
-      }
+      postWorker({ type: "cat-write", slot, cmd });
     };
     for (const s of demoSlots) {
       writeCat(s, "EX16151;AC001;");
-      const baseMs = state.wasm.wasm_get_sim_ms(s);
+      const baseMs = getSlotSimMs(s);
       state.slots[s].scheduledActions.push({
         atMs: baseMs + 550,
         run: (slot) => writeCat(slot, "FA007009900;"),
@@ -3508,7 +3421,7 @@ async function runGuidedDemo(demoId) {
         state.slots[s].scheduledActions.push({
           atMs: baseMs + 700 + step * 50,
           run: (slot) => {
-            state.wasm.wasm_turn_main_dial(slot, 4);
+            postWorker({ type: "turn-dial", slot, delta: 4 });
             if (slot === demoSlots[0]) rotateKnobVisual("shared", "vfo", 4);
           },
         });
@@ -4161,7 +4074,7 @@ async function loadFirmwareZipFile(file) {
     );
 
     // Auto-boot immediately after dropping a valid Yaesu .ZIP
-    if (state.wasm) {
+    if (state.workerReady) {
       if (state.booting) {
         state.pendingAutoReboot = true;
       } else {
@@ -4241,7 +4154,7 @@ async function handleStockImageFile(file, board) {
             "Saved locally in this browser — ready on future visits."
           );
         }
-        if (state.wasm && !state.booting) {
+        if (state.workerReady && !state.booting) {
           await bootRadios();
         } else {
           setGlobalStatus('Firmware verified. Choose "Start simulator".', "ok");
@@ -4322,7 +4235,7 @@ async function handleStockDspFile(file) {
         "Saved locally in this browser — ready on future visits."
       );
     }
-    if (state.stockMain && state.stockPanel && state.wasm) {
+    if (state.stockMain && state.stockPanel && state.workerReady) {
       if (state.booting) {
         state.pendingAutoReboot = true;
       } else {
@@ -4565,7 +4478,10 @@ async function init() {
 
   // Repaint DSP telemetry immediately when Bench Tools drawer is opened
   $("bench-tools-drawer").addEventListener("toggle", () => {
-    if ($("bench-tools-drawer").open && state.running && !state.booting) {
+    const isOpen = Boolean($("bench-tools-drawer").open);
+    postWorker({ type: "set-ui-state", viewMode: state.viewMode, benchOpen: isOpen });
+    if (isOpen && state.running && !state.booting) {
+      state.benchDirty = [true, true];
       for (const s of [0, 1]) {
         if (state.slots[s].active) renderSlotTelemetry(s);
       }
@@ -4608,13 +4524,15 @@ async function init() {
     if (state.rafId !== null) {
       cancelAnimationFrame(state.rafId);
       state.rafId = null;
+      state.renderPending = false;
     }
-    state.dspJit?.reset(state.wasm, -1);
-    if (typeof state.wasm?.wasm_detach_dsp === "function") {
-      state.wasm.wasm_detach_dsp(0);
-      state.wasm.wasm_detach_dsp(1);
-    }
+    postWorker({ type: "forget" });
     state.dspSlot = -1;
+    state.dspJitStatus = null;
+    state.slotSnaps = [null, null];
+    state.benchSnaps = [null, null];
+    state.benchDirty = [true, true];
+    state.lcdRenderKey = ["", ""];
     for (let s = 0; s < 2; s++) {
       clearSlotInputs(s);
       state.slots[s].active = false;
@@ -4710,10 +4628,8 @@ async function init() {
     state.paused = !state.paused;
     if (state.paused) {
       silenceSidetoneAudio();
-    } else {
-      state.lastFrameTs = performance.now();
-      state.pendingSimMs = 0;
     }
+    postWorker({ type: "set-paused", paused: state.paused });
     $("btn-pause").textContent = state.paused ? "Resume" : "Pause";
   });
 
@@ -4845,19 +4761,21 @@ async function init() {
     b.addEventListener("click", () => sendCatCommand(b.dataset.cmd));
   }
 
-  $("btn-fram-save").addEventListener("click", () => {
+  $("btn-fram-save").addEventListener("click", async () => {
     if (!state.running || state.booting) return;
     const slot = state.viewMode === "stock" ? 0 : 1;
-    const ptr = state.wasm.wasm_fram_ptr(slot);
-    const len = state.wasm.wasm_fram_size();
-    const copy = new Uint8Array(state.memory.buffer, ptr, len).slice();
-    const blob = new Blob([copy], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `ft891-sim-${slot === 0 ? "stock" : "patched"}-settings.bin`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const { bytes } = await callWorker("read-fram", { slot });
+      const blob = new Blob([bytes], { type: "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ft891-sim-${slot === 0 ? "stock" : "patched"}-settings.bin`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setGlobalStatus(`FRAM export failed: ${err.message}`, "err");
+    }
   });
 
   $("btn-fram-copy").addEventListener("click", async () => {
@@ -4867,32 +4785,27 @@ async function init() {
     state.paused = true;
     silenceSidetoneAudio();
     syncControlButtons();
-    const len = state.wasm.wasm_fram_size();
-    const src = new Uint8Array(state.memory.buffer, state.wasm.wasm_fram_ptr(0), len);
-    const dst = new Uint8Array(state.memory.buffer, state.wasm.wasm_fram_ptr(1), len);
-    dst.set(src);
     clearSlotInputs(1);
     state.keyboardPaddleRoles.clear();
     state.cwInput.clearAll();
     state.cwKyrMismatchDismissed = false;
     hideKyrMismatchHint();
-    if (state.dspSlot === 1) {
-      state.dspJit?.reset(state.wasm, 1);
-    }
-    state.wasm.wasm_power_cycle(1);
-    applyMetersToActiveSlots();
-    syncCwKeyToActiveSlots();
+    state.lcdRenderKey[1] = "";
+    state.benchDirty[1] = true;
     let ok = true;
     try {
-      await stepBootAnimated([1], 6200);
+      const res = await callWorker("copy-fram", {
+        prevPaused,
+        metersConfig: currentMetersConfig(),
+        cwKeyState: currentCwKeyState(),
+      });
+      applyWorkerSlots(res.slots, res.dspSlot, res.jitStatus);
       setGlobalStatus("Copied Stock settings → Patched and rebooted Patched radio.", "ok");
     } catch (err) {
       ok = false;
       setGlobalStatus(err.message, "err");
     }
     state.booting = false;
-    state.lastFrameTs = performance.now();
-    state.pendingSimMs = 0;
     state.paused = prevPaused;
     syncControlButtons();
     refreshButtonHighlights();
@@ -4902,25 +4815,69 @@ async function init() {
     }
   });
 
-  state.dspJit = createDspJitController({
-    compileFn: compileAndAttachWasmJit,
-    detachFn: detachWasmJit,
-    supportsTailCallFn: supportsWasmTailCall,
-    onStateChange: () => {
-      if (state.running && !state.booting && state.dspSlot >= 0 && $("bench-tools-drawer")?.open) {
-        renderSlotTelemetry(state.dspSlot);
+  window.addEventListener("pagehide", (ev) => {
+    if (ev.persisted) {
+      silenceSidetoneAudio();
+      if (state.workerReady && state.running && !state.booting && !state.paused) {
+        state.bfcachePaused = true;
+        postWorker({ type: "set-paused", paused: true });
       }
-    },
+      return;
+    }
+    state.bfcachePaused = false;
+    if (state.worker) {
+      state.worker.terminate();
+      state.worker = null;
+      state.workerReady = false;
+    }
   });
 
-  // Load WebAssembly engine & auto-boot any locally cached firmware after handlers are wired
+  window.addEventListener("pageshow", (ev) => {
+    if (!ev.persisted || !state.bfcachePaused) return;
+    state.bfcachePaused = false;
+    if (state.workerReady && state.running && !state.booting && !state.paused) {
+      postWorker({ type: "set-paused", paused: false });
+    }
+  });
+
+  const moduleVersionParam = (moduleUrl) => {
+    try {
+      return new URL(moduleUrl).searchParams.get("v") || "";
+    } catch {
+      return "";
+    }
+  };
+
+  // Load WebAssembly engine into a dedicated Web Worker (keeps UI & 120 Hz scrolling off the CPU/JIT hot path).
+  // Unlike a Service Worker, a dedicated Web Worker is never persistently installed and reloads fresh via SIM_WORKER_URL.
   try {
     const resp = await fetch("./ft891sim.wasm");
     if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ft891sim.wasm`);
     const bytes = await resp.arrayBuffer();
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    state.wasm = instance.exports;
-    state.memory = instance.exports.memory;
+    const worker = new Worker(SIM_WORKER_URL, { type: "module" });
+    state.worker = worker;
+    worker.addEventListener("message", (ev) => handleWorkerMessage(ev.data));
+    worker.addEventListener("error", (ev) => {
+      const msg = ev.message || "Simulator worker error";
+      for (const [, pending] of state.workerReqs) {
+        pending.reject(new Error(msg));
+      }
+      state.workerReqs.clear();
+      setGlobalStatus(`Simulator worker error: ${msg}`, "err");
+    });
+    await callWorker(
+      "init",
+      {
+        wasmBytes: bytes,
+        versions: {
+          jit: moduleVersionParam(JIT_MODULE_URL),
+          helpers: moduleVersionParam(RUNTIME_HELPERS_URL),
+          dvs: moduleVersionParam(DVS_MODULE_URL),
+        },
+      },
+      [bytes]
+    );
+    state.workerReady = true;
     if (!state.userTouchedFirmware) {
       setGlobalStatus(
         state.selectionError || "WebAssembly simulator ready. Drop Yaesu’s official FT-891 .ZIP above to auto-boot!",
@@ -4963,7 +4920,7 @@ async function init() {
     $("zip-dropzone").classList.add("loaded");
     updateCacheBar(true, "Stock files loaded from this browser. Forgetting them leaves radio backups alone.");
     syncControlButtons();
-    if (state.wasm && !state.booting) {
+    if (state.workerReady && !state.booting) {
       await bootRadios();
     }
   }

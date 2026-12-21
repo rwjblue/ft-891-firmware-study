@@ -17,8 +17,15 @@ function engineRef(): string {
   return ref;
 }
 
+const WORKER_VERSIONED_IMPORTS: Readonly<Record<string, string>> = {
+  "`./c674x_wasm_jit.js${qJit}`": "./c674x_wasm_jit.js",
+  "`./sim_runtime_helpers.js${qHelpers}`": "./sim_runtime_helpers.js",
+  "`./dvs_audio.js${qDvs}`": "./dvs_audio.js",
+};
+
 // Parse, never run, candidate JS. Only Flash's two lazy, ref-keyed writer
-// imports are intentionally outside the flat local graph.
+// imports and the simulator worker's three version-keyed leaf imports are
+// intentionally computed template literals.
 function dependencies(source: string, path: string, flash: boolean): string[] {
   const paths: string[] = [];
   function add(specifier: Expression) {
@@ -34,6 +41,10 @@ function dependencies(source: string, path: string, flash: boolean): string[] {
         '`./vendor/891flash/transport.js?ref=${FLASH_891_ENGINE_REF}`',
         '`./vendor/891flash/flash.js?ref=${FLASH_891_ENGINE_REF}`',
       ].includes(code)) return;
+      if (path === "./sim_worker.js" && Object.hasOwn(WORKER_VERSIONED_IMPORTS, code)) {
+        paths.push(WORKER_VERSIONED_IMPORTS[code]);
+        return;
+      }
       throw new Error(`${path}: expected a literal import`);
     }
   }

@@ -619,14 +619,42 @@ static void dvs_write_byte(struct ft891_dsp_board *b, uint32_t addr, uint8_t val
 
 uint64_t ft891_dsp_board_mmio_read(struct ft891_dsp_board *b, uint32_t addr, unsigned size)
 {
-    /* EMIFA CS2 (0x60000000..0x603fffff) */
-    if (addr >= FT891_DSP_EMIFA_CS2_BASE && addr < FT891_DSP_EMIFA_CS2_END) {
-        uint64_t out = 0u;
-        unsigned i;
-        for (i = 0u; i < size; ++i) {
-            out |= (uint64_t)dvs_read_byte(b, addr + i) << (i * 8u);
+    /* Hot steady-state peripherals first (UART0 polling, GPIO, SPI1, INTC) */
+    /* UART0 (0x01c42000) */
+    if ((addr & 0xfffff000u) == FT891_DSP_UART0_BASE) {
+        return extract_subword(uart0_read(b, addr & 0xffu), addr, size);
+    }
+    /* GPIO (0x01e26000) */
+    if ((addr & 0xfffff000u) == FT891_DSP_GPIO_BASE) {
+        uint32_t off = addr & 0xffu;
+        uint32_t word = 0u;
+        if (off == 0x14u) word = b->gpio_out01;
+        else if (off == 0x20u) {
+            uint32_t dir01 = b->gpio_regs[0x10u >> 2];
+            word = (b->gpio_in01 & dir01) | (b->gpio_out01 & ~dir01);
+        } else if (off == 0x8cu) word = b->gpio_out67;
+        else if (off == 0x98u) {
+            uint32_t dir67 = b->gpio_regs[0x88u >> 2];
+            word = (b->gpio_in67 & dir67) | (b->gpio_out67 & ~dir67);
+        } else if ((off >> 2) < 64u) {
+            word = b->gpio_regs[off >> 2];
         }
-        return out;
+        return extract_subword(word, addr, size);
+    }
+    /* SPI1 (0x01f0e000) */
+    if ((addr & 0xfffff000u) == FT891_DSP_SPI1_BASE) {
+        uint32_t off = addr & 0xffu;
+        uint32_t word = 0u;
+        if (off == 0x40u) {
+            word = b->spi1_buf;
+            b->spi1_buf |= 0x80000000u; /* Mark RXEMPTY after read */
+            b->spi1_intvec1 = 0u;
+        } else if (off == 0x64u) {
+            word = b->spi1_intvec1;
+        } else if ((off >> 2) < 32u) {
+            word = b->spi1_regs[off >> 2];
+        }
+        return extract_subword(word, addr, size);
     }
     /* C64x+ INTC (0x01800000..0x01800fff) */
     if ((addr & 0xfffff000u) == FT891_DSP_INTC_BASE) {
@@ -641,6 +669,15 @@ uint64_t ft891_dsp_board_mmio_read(struct ft891_dsp_board *b, uint32_t addr, uns
             word = b->intc_mux[(off - 0x100u) >> 2];
         }
         return extract_subword(word, addr, size);
+    }
+    /* EMIFA CS2 (0x60000000..0x603fffff) */
+    if (addr >= FT891_DSP_EMIFA_CS2_BASE && addr < FT891_DSP_EMIFA_CS2_END) {
+        uint64_t out = 0u;
+        unsigned i;
+        for (i = 0u; i < size; ++i) {
+            out |= (uint64_t)dvs_read_byte(b, addr + i) << (i * 8u);
+        }
+        return out;
     }
     /* PDCCMD (0x01810000) */
     if (addr == FT891_DSP_PDCCMD_ADDR) {
@@ -681,10 +718,6 @@ uint64_t ft891_dsp_board_mmio_read(struct ft891_dsp_board *b, uint32_t addr, uns
         uint32_t word = ((off >> 2) < 128u) ? b->syscfg0_regs[off >> 2] : 0u;
         return extract_subword(word, addr, size);
     }
-    /* UART0 (0x01c42000) */
-    if ((addr & 0xfffff000u) == FT891_DSP_UART0_BASE) {
-        return extract_subword(uart0_read(b, addr & 0xffu), addr, size);
-    }
     /* McASP0 (0x01d00000..0x01d03fff) */
     if ((addr & 0xffffc000u) == FT891_DSP_MCASP0_BASE) {
         uint32_t off = addr & 0x3fffu;
@@ -693,23 +726,6 @@ uint64_t ft891_dsp_board_mmio_read(struct ft891_dsp_board *b, uint32_t addr, uns
         else if (off == 0x80u) word = b->mcasp_rstat;
         else if (off == 0xc0u) word = b->mcasp_xstat;
         else if ((off >> 2) < 0x500u) word = b->mcasp_regs[off >> 2];
-        return extract_subword(word, addr, size);
-    }
-    /* GPIO (0x01e26000) */
-    if ((addr & 0xfffff000u) == FT891_DSP_GPIO_BASE) {
-        uint32_t off = addr & 0xffu;
-        uint32_t word = 0u;
-        if (off == 0x14u) word = b->gpio_out01;
-        else if (off == 0x20u) {
-            uint32_t dir01 = b->gpio_regs[0x10u >> 2];
-            word = (b->gpio_in01 & dir01) | (b->gpio_out01 & ~dir01);
-        } else if (off == 0x8cu) word = b->gpio_out67;
-        else if (off == 0x98u) {
-            uint32_t dir67 = b->gpio_regs[0x88u >> 2];
-            word = (b->gpio_in67 & dir67) | (b->gpio_out67 & ~dir67);
-        } else if ((off >> 2) < 64u) {
-            word = b->gpio_regs[off >> 2];
-        }
         return extract_subword(word, addr, size);
     }
     /* PSC1 (0x01e27000) */
@@ -734,21 +750,6 @@ uint64_t ft891_dsp_board_mmio_read(struct ft891_dsp_board *b, uint32_t addr, uns
     if ((addr & 0xfffff000u) == FT891_DSP_TIMER2_BASE) {
         uint32_t off = addr & 0xffu;
         uint32_t word = ((off >> 2) < 32u) ? b->timer2_regs[off >> 2] : 0u;
-        return extract_subword(word, addr, size);
-    }
-    /* SPI1 (0x01f0e000) */
-    if ((addr & 0xfffff000u) == FT891_DSP_SPI1_BASE) {
-        uint32_t off = addr & 0xffu;
-        uint32_t word = 0u;
-        if (off == 0x40u) {
-            word = b->spi1_buf;
-            b->spi1_buf |= 0x80000000u; /* Mark RXEMPTY after read */
-            b->spi1_intvec1 = 0u;
-        } else if (off == 0x64u) {
-            word = b->spi1_intvec1;
-        } else if ((off >> 2) < 32u) {
-            word = b->spi1_regs[off >> 2];
-        }
         return extract_subword(word, addr, size);
     }
     return 0u;

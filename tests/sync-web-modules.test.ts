@@ -94,6 +94,24 @@ test("moduleGraph keeps only the two computed Flash writer imports lazy", t => {
   assert.throws(() => moduleGraph(root, "flash_ui"), /literal import/);
 });
 
+test("moduleGraph tracks the three versioned leaf imports in sim_worker.js", t => {
+  const root = fixture(t);
+  const code =
+    "import(`./c674x_wasm_jit.js${qJit}`);" +
+    "import(`./sim_runtime_helpers.js${qHelpers}`);" +
+    "import(`./dvs_audio.js${qDvs}`);";
+  writeFileSync(join(root, "sim_worker.js"), code);
+  for (const leaf of ["c674x_wasm_jit.js", "sim_runtime_helpers.js", "dvs_audio.js"]) {
+    writeFileSync(join(root, leaf), `export const x = ${JSON.stringify(leaf)};`);
+  }
+  const { imports } = moduleGraph(root, "sim_worker");
+  assert.deepEqual(Object.keys(imports), ["./c674x_wasm_jit.js", "./dvs_audio.js", "./sim_runtime_helpers.js"]);
+  writeFileSync(join(root, "decoder.js"), code);
+  assert.throws(() => moduleGraph(root, "decoder"), /literal import/);
+  writeFileSync(join(root, "sim_worker.js"), code.replace("dvs_audio.js", "other.js"));
+  assert.throws(() => moduleGraph(root, "sim_worker"), /literal import/);
+});
+
 test("moduleGraph rejects invalid modules and unresolved edges", t => {
   const root = fixture(t);
   const file = join(root, "main.js");

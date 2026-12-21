@@ -47,7 +47,6 @@ struct jit_work_item {
 /* Discovery tables in linear memory (.bss, zero binary bloat) */
 static struct jit_pkt_rec g_disc_pkts[DISC_MAX_PKTS];
 static struct c674x_op g_disc_ops[DISC_MAX_OPS];
-static struct c674x_insn g_disc_cold[DISC_MAX_COLD];
 static struct c674x_sploop_tpl g_disc_sploops[DISC_MAX_SPLOOPS];
 static uint32_t g_disc_sploop_cold_base[DISC_MAX_SPLOOPS];
 static uint32_t g_disc_pkt_count = 0u;
@@ -55,13 +54,18 @@ static uint32_t g_disc_op_count = 0u;
 static uint32_t g_disc_cold_count = 0u;
 static uint32_t g_disc_sploop_count = 0u;
 
-/* Runtime lookup tables shared with the JIT-emitted WASM module */
-static uint64_t g_pkt_hw_mask[DISC_HW_MASK_W];
-static uint64_t g_code_hw_mask[DISC_HW_MASK_W];
-static uint64_t g_code_page_mask[C674X_CODE_PG_WORDS];
-static int32_t g_pc_to_chunk[C674X_L2_HW_COUNT];
-static int32_t g_pc_to_sploop[C674X_L2_HW_COUNT];
+/* Double-buffered runtime lookup tables so an active JIT module stays live
+ * on g_active_bank while a cold-path recompile discovers/emits into g_stage_bank. */
+static struct c674x_insn g_disc_cold[2][DISC_MAX_COLD];
+static uint64_t g_pkt_hw_mask[2][DISC_HW_MASK_W];
+static uint64_t g_code_hw_mask[2][DISC_HW_MASK_W];
+static uint64_t g_code_page_mask[2][C674X_CODE_PG_WORDS];
+static int32_t g_pc_to_chunk[2][C674X_L2_HW_COUNT];
+static int32_t g_pc_to_sploop[2][C674X_L2_HW_COUNT];
 static uint8_t g_is_target[C674X_L2_HW_COUNT];
+static uint32_t g_active_bank = 0u;
+static uint32_t g_stage_bank = 0u;
+static uint8_t g_stage_armed = 0u;
 
 /* Ephemeral static-BFS scratch */
 static uint8_t g_vis[C674X_L2_HW_COUNT];
@@ -71,6 +75,29 @@ static uint32_t g_q_head = 0u;
 static uint32_t g_q_tail = 0u;
 
 static uint32_t g_aot_code_gen = 0u;
+static uint32_t g_max_code_off = 0u;
+
+static void update_max_code_off(const struct c674x_cpu *cpu)
+{
+    uint32_t max_off = 0u;
+    uint32_t w;
+    for (w = 0u; w < C674X_CODE_PG_WORDS; ++w) {
+        uint64_t bits = cpu->aot_code_page_mask[w];
+        if (bits != 0ULL) {
+            uint32_t b = 63u;
+            for (;;) {
+                if ((bits & (1ULL << b)) != 0ULL) {
+                    uint32_t end_off = ((w * 64u + b) + 1u) * 512u;
+                    if (end_off > max_off) max_off = end_off;
+                    break;
+                }
+                if (b == 0u) break;
+                b--;
+            }
+        }
+    }
+    g_max_code_off = max_off;
+}
 
 static int aot_stub_fn(struct c674x_cpu *cpu, uint64_t cycle_limit)
 {
@@ -81,34 +108,69 @@ static int aot_stub_fn(struct c674x_cpu *cpu, uint64_t cycle_limit)
 
 static void aot_invalidate_fn(struct c674x_cpu *cpu)
 {
+    uint32_t i;
     g_aot_code_gen++;
+    g_stage_armed = 0u;
     cpu->aot_run = NULL;
     cpu->aot_pkt_hw_mask = NULL;
+    for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
+        cpu->aot_code_page_mask[i] = 0ULL;
+    }
+    g_max_code_off = 0u;
 }
 
 static void aot_check_l2_write_fn(struct c674x_cpu *cpu, uint32_t off, uint32_t size)
 {
     uint32_t cur = off & ~1u;
     uint32_t end = off + size;
+    int hit_active = 0;
+    int hit_stage = 0;
     if (end > cpu->bus.l2_size) end = cpu->bus.l2_size;
     while (cur < end) {
         uint32_t hw = cur >> 1;
-        if ((g_code_hw_mask[hw >> 6] & (1ULL << (hw & 63u))) != 0ULL) {
-            aot_invalidate_fn(cpu);
-            return;
+        uint64_t bit = 1ULL << (hw & 63u);
+        if (cpu->aot_run != NULL && (g_code_hw_mask[g_active_bank][hw >> 6] & bit) != 0ULL) {
+            hit_active = 1;
+        }
+        if (g_stage_armed && (g_code_hw_mask[g_stage_bank][hw >> 6] & bit) != 0ULL) {
+            hit_stage = 1;
+        }
+        if (hit_active && (!g_stage_armed || hit_stage)) {
+            break;
         }
         cur += 2u;
+    }
+    if (hit_active) {
+        aot_invalidate_fn(cpu);
+    } else if (hit_stage) {
+        uint32_t i;
+        g_aot_code_gen++;
+        g_stage_armed = 0u;
+        for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
+            cpu->aot_code_page_mask[i] =
+                (cpu->aot_run != NULL) ? g_code_page_mask[g_active_bank][i] : 0ULL;
+        }
+        update_max_code_off(cpu);
     }
 }
 
 static void arm_aot_smc_watch(struct c674x_cpu *cpu)
 {
     uint32_t i;
-    for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
-        cpu->aot_code_page_mask[i] = g_code_page_mask[i];
+    g_stage_armed = 1u;
+    if (cpu->aot_run != NULL) {
+        /* Keep active JIT live while watching both active and staged code pages. */
+        for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
+            cpu->aot_code_page_mask[i] =
+                g_code_page_mask[g_active_bank][i] | g_code_page_mask[g_stage_bank][i];
+        }
+    } else {
+        for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
+            cpu->aot_code_page_mask[i] = g_code_page_mask[g_stage_bank][i];
+        }
+        cpu->aot_pkt_hw_mask = NULL;
     }
-    cpu->aot_run = NULL;
-    cpu->aot_pkt_hw_mask = NULL;
+    update_max_code_off(cpu);
     cpu->aot_invalidate = aot_invalidate_fn;
     cpu->aot_check_l2_write = aot_check_l2_write_fn;
 }
@@ -176,8 +238,8 @@ static void disc_mark_code_bytes(const struct c674x_cpu *cpu, uint32_t addr, uin
     for (off &= ~1u; off < end; off += 2u) {
         uint32_t hw = off >> 1;
         uint32_t pg = off >> 9;
-        g_code_hw_mask[hw >> 6] |= (1ULL << (hw & 63u));
-        g_code_page_mask[pg >> 6] |= (1ULL << (pg & 63u));
+        g_code_hw_mask[g_stage_bank][hw >> 6] |= (1ULL << (hw & 63u));
+        g_code_page_mask[g_stage_bank][pg >> 6] |= (1ULL << (pg & 63u));
     }
 }
 
@@ -186,7 +248,7 @@ static uint32_t disc_add_cold(const struct c674x_insn *ci)
     uint32_t idx;
     if (g_disc_cold_count >= DISC_MAX_COLD) return 0xffffffffu;
     idx = g_disc_cold_count++;
-    g_disc_cold[idx] = *ci;
+    g_disc_cold[g_stage_bank][idx] = *ci;
     return idx;
 }
 
@@ -214,23 +276,25 @@ static void sort_disc_pkts(void)
     }
 }
 
-static void disc_reset_tables(void)
+static void disc_reset_tables(struct c674x_cpu *cpu)
 {
     uint32_t i;
+    g_stage_bank = (cpu != NULL && cpu->aot_run != NULL) ? (g_active_bank ^ 1u) : g_active_bank;
+    g_stage_armed = 0u;
     g_disc_pkt_count = 0u;
     g_disc_op_count = 0u;
     g_disc_cold_count = 0u;
     g_disc_sploop_count = 0u;
     for (i = 0u; i < C674X_L2_HW_COUNT; ++i) {
-        g_pc_to_chunk[i] = -1;
-        g_pc_to_sploop[i] = -1;
+        g_pc_to_chunk[g_stage_bank][i] = -1;
+        g_pc_to_sploop[g_stage_bank][i] = -1;
     }
     for (i = 0u; i < DISC_HW_MASK_W; ++i) {
-        g_pkt_hw_mask[i] = 0ULL;
-        g_code_hw_mask[i] = 0ULL;
+        g_pkt_hw_mask[g_stage_bank][i] = 0ULL;
+        g_code_hw_mask[g_stage_bank][i] = 0ULL;
     }
     for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
-        g_code_page_mask[i] = 0ULL;
+        g_code_page_mask[g_stage_bank][i] = 0ULL;
     }
 }
 
@@ -257,7 +321,7 @@ static void disc_record_sploop(struct c674x_cpu *cpu, const struct c674x_decoded
         }
         g_disc_sploops[sidx] = tpl;
         if (soff < cpu->bus.l2_size && (soff & 1u) == 0u) {
-            g_pc_to_sploop[soff >> 1] = (int32_t)sidx;
+            g_pc_to_sploop[g_stage_bank][soff >> 1] = (int32_t)sidx;
         }
     }
 }
@@ -269,7 +333,7 @@ WASM_EXPORT uint32_t wasm_aot_discover_from_cache(void)
     const struct c674x_pkt_cache *cache = cpu->cache;
     uint32_t hw;
 
-    disc_reset_tables();
+    disc_reset_tables(cpu);
     if (cache == NULL) return 0u;
 
     for (hw = 0u; hw < C674X_L2_HW_COUNT; ++hw) {
@@ -315,7 +379,7 @@ WASM_EXPORT uint32_t wasm_aot_discover_from_cache(void)
             r->has_ctrl = dpkt.has_ctrl;
             r->_pad = 0u;
         }
-        g_pkt_hw_mask[hw >> 6] |= (1ULL << (hw & 63u));
+        g_pkt_hw_mask[g_stage_bank][hw >> 6] |= (1ULL << (hw & 63u));
         for (k = 0u; k < dpkt.raw_count; ++k) {
             disc_mark_code_bytes(cpu, dpkt.insn_addrs[k], 4u);
         }
@@ -335,7 +399,7 @@ WASM_EXPORT uint32_t wasm_aot_discover(uint32_t entry_pc)
     struct c674x_cpu *cpu = &b->cpu;
     uint32_t i;
 
-    disc_reset_tables();
+    disc_reset_tables(cpu);
     g_q_head = 0u;
     g_q_tail = 0u;
     for (i = 0u; i < C674X_L2_HW_COUNT; ++i) {
@@ -419,7 +483,7 @@ WASM_EXPORT uint32_t wasm_aot_discover(uint32_t entry_pc)
                     r->_pad = 0u;
                 }
                 g_rec[hw] = 1u;
-                g_pkt_hw_mask[hw >> 6] |= (1ULL << (hw & 63u));
+                g_pkt_hw_mask[g_stage_bank][hw >> 6] |= (1ULL << (hw & 63u));
                 for (k = 0u; k < dpkt.raw_count; ++k) {
                     disc_mark_code_bytes(cpu, dpkt.insn_addrs[k], 4u);
                 }
@@ -602,7 +666,7 @@ WASM_EXPORT void wasm_compute_targets(uint32_t entry_pc)
                     mark_target_pc(op->imm);
                 }
             } else if (op->op == C674X_OP_COLD32) {
-                const struct c674x_insn *ci = &g_disc_cold[op->imm];
+                const struct c674x_insn *ci = &g_disc_cold[g_stage_bank][op->imm];
                 uint32_t w = ci->raw;
                 if ((w & 0x00001ffcu) == 0x00001020u || (w & 0x00001ffcu) == 0x00000020u) {
                     uint32_t raw10 = (w >> 13) & 0x3ffu;
@@ -611,7 +675,7 @@ WASM_EXPORT void wasm_compute_targets(uint32_t entry_pc)
                 }
                 mark_target_pc(r->next_pc);
             } else if (op->op == C674X_OP_COLD16) {
-                const struct c674x_insn *ci = &g_disc_cold[op->imm];
+                const struct c674x_insn *ci = &g_disc_cold[g_stage_bank][op->imm];
                 uint16_t hw16 = (uint16_t)ci->raw;
                 uint32_t low2 = (hw16 >> 1) & 3u;
                 uint32_t j3 = (hw16 >> 3) & 1u;
@@ -678,12 +742,14 @@ WASM_EXPORT uint32_t wasm_disc_sploop_count(void) { return g_disc_sploop_count; 
 
 WASM_EXPORT const void *wasm_disc_pkts_ptr(void) { return g_disc_pkts; }
 WASM_EXPORT const void *wasm_disc_ops_ptr(void) { return g_disc_ops; }
-WASM_EXPORT const void *wasm_disc_cold_ptr(void) { return g_disc_cold; }
+WASM_EXPORT const void *wasm_disc_cold_ptr(void) { return g_disc_cold[g_stage_bank]; }
 WASM_EXPORT const void *wasm_disc_sploops_ptr(void) { return g_disc_sploops; }
 WASM_EXPORT const void *wasm_disc_sploop_cold_base_ptr(void) { return g_disc_sploop_cold_base; }
-WASM_EXPORT const void *wasm_pc_to_chunk_ptr(void) { return g_pc_to_chunk; }
-WASM_EXPORT const void *wasm_pc_to_sploop_ptr(void) { return g_pc_to_sploop; }
-WASM_EXPORT const void *wasm_code_page_mask_ptr(void) { return g_code_page_mask; }
+WASM_EXPORT const void *wasm_pc_to_chunk_ptr(void) { return g_pc_to_chunk[g_stage_bank]; }
+WASM_EXPORT const void *wasm_pc_to_sploop_ptr(void) { return g_pc_to_sploop[g_stage_bank]; }
+WASM_EXPORT const void *wasm_code_page_mask_ptr(void) { return g_code_page_mask[g_stage_bank]; }
+WASM_EXPORT const void *wasm_code_page_mask_watch_ptr(void) { return ft891_wasm_dsp_board()->cpu.aot_code_page_mask; }
+WASM_EXPORT const uint32_t *wasm_max_code_off_ptr(void) { return &g_max_code_off; }
 WASM_EXPORT const uint8_t *wasm_is_target_ptr(void) { return g_is_target; }
 
 WASM_EXPORT uint32_t wasm_get_aot_slot(void)
@@ -701,19 +767,47 @@ WASM_EXPORT uint32_t wasm_get_aot_code_gen(void)
     return g_aot_code_gen;
 }
 
+WASM_EXPORT void wasm_cancel_staged_aot(void)
+{
+    struct c674x_cpu *cpu = &ft891_wasm_dsp_board()->cpu;
+    uint32_t i;
+    g_stage_armed = 0u;
+    if (cpu->aot_run != NULL) {
+        for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
+            cpu->aot_code_page_mask[i] = g_code_page_mask[g_active_bank][i];
+        }
+        update_max_code_off(cpu);
+    } else {
+        for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
+            cpu->aot_code_page_mask[i] = 0ULL;
+        }
+        g_max_code_off = 0u;
+        cpu->aot_invalidate = NULL;
+        cpu->aot_check_l2_write = NULL;
+    }
+}
+
 WASM_EXPORT void wasm_enable_aot(int32_t enable)
 {
     struct c674x_cpu *cpu = &ft891_wasm_dsp_board()->cpu;
     uint32_t i;
     if (enable) {
+        g_active_bank = g_stage_bank;
+        g_stage_armed = 0u;
         for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
-            cpu->aot_code_page_mask[i] = g_code_page_mask[i];
+            cpu->aot_code_page_mask[i] = g_code_page_mask[g_active_bank][i];
         }
-        cpu->aot_pkt_hw_mask = g_pkt_hw_mask;
+        update_max_code_off(cpu);
+        cpu->aot_pkt_hw_mask = g_pkt_hw_mask[g_active_bank];
         cpu->aot_run = aot_stub_fn;
         cpu->aot_invalidate = aot_invalidate_fn;
         cpu->aot_check_l2_write = aot_check_l2_write_fn;
     } else {
+        g_stage_armed = 0u;
+        for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
+            cpu->aot_code_page_mask[i] = 0ULL;
+        }
+        g_max_code_off = 0u;
         cpu->aot_run = NULL;
         cpu->aot_pkt_hw_mask = NULL;
         cpu->aot_invalidate = NULL;
@@ -725,12 +819,12 @@ WASM_EXPORT void wasm_enable_aot(int32_t enable)
 
 WASM_EXPORT void rt_exec_cold32(struct c674x_cpu *cpu, uint32_t cold_idx)
 {
-    c674x_rt_exec_cold32(cpu, &g_disc_cold[cold_idx]);
+    c674x_rt_exec_cold32(cpu, &g_disc_cold[g_active_bank][cold_idx]);
 }
 
 WASM_EXPORT void rt_exec_cold16(struct c674x_cpu *cpu, uint32_t cold_idx)
 {
-    c674x_rt_exec_cold16(cpu, &g_disc_cold[cold_idx]);
+    c674x_rt_exec_cold16(cpu, &g_disc_cold[g_active_bank][cold_idx]);
 }
 
 WASM_EXPORT int32_t rt_handle_ctrl(struct c674x_cpu *cpu,
@@ -740,7 +834,7 @@ WASM_EXPORT int32_t rt_handle_ctrl(struct c674x_cpu *cpu,
                                    uint32_t span)
 {
     return (int32_t)c674x_rt_handle_ctrl(cpu, (uint8_t)has_ctrl,
-                                         &g_disc_cold[ctrl_cold_idx], next_pc, (uint8_t)span);
+                                         &g_disc_cold[g_active_bank][ctrl_cold_idx], next_pc, (uint8_t)span);
 }
 
 WASM_EXPORT void rt_accept_irq(struct c674x_cpu *cpu, uint32_t irq_num)
