@@ -2721,6 +2721,7 @@ select {
   color: var(--accent);
 }
 .guide h1, .guide h2 { line-height: 1.2; text-wrap: balance; }
+.guide :is(h2, h3) { scroll-margin-top: calc(var(--site-banner-offset, 0px) + var(--site-nav-h, 78px) + 16px); }
 .guide h2 { margin: 2em 0 0.5em; }
 .guide li + li { margin-top: 0.8em; }
 .guide :is(ol, ul) { padding-left: 1.4em; }
@@ -2728,9 +2729,16 @@ select {
 .guide footer { margin-top: 3rem; }
 .guide pre { overflow: auto; padding: 1em; background: var(--panel); }
 .guide pre code { border: none; padding: 0; background: none; color: inherit; }
-.guide table { width: 100%; border-collapse: collapse; }
-.guide :is(th, td) { text-align: left; vertical-align: top; padding: 0.6em; border: 1px solid var(--border-hi); }
+.guide table { width: 100%; border-collapse: collapse; overflow-wrap: break-word; }
+.guide :is(th, td) { text-align: left; vertical-align: top; padding: 0.6em 0.75em; border: 1px solid var(--border-hi); }
 .guide th { background: var(--panel); }
+@media (min-width: 560px) {
+  .guide #what-do-the-test-status-badges-mean ~ table :is(th, td):first-child { white-space: nowrap; }
+}
+@media (max-width: 420px) {
+  .guide table { display: block; overflow-x: auto; max-width: 100%; font-size: 0.92rem; }
+  .guide :is(th, td) { padding: 0.45em 0.55em; }
+}
 .guide #if-programming-fails + p { border-left: 3px solid var(--amber); padding-left: 1em; }
 
 /* ── Subpage Header, Next-Steps Banner & Dedicated Simulator Layout ────── */
