@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Added"
+summary = "Upgraded site/web/patcher.js applyDspPatchStack for format='dat-l2' DSP patches (sections + L2-VA regions) with transparent L2 lifting of unmodified legacy format='dat' patches, cross-patch L2 hook/cave overlap detection, dsp_l2_ram/dsp_l2_cave allocation buckets, 128 KiB (0x20000) 2-sector ceiling enforcement, fresh 12-byte header re-serialization with round-trip validation, and mandatory CS4270 + 02-05 hardware_guard validation in tools/sync_web_patches.py."
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/228",
+]
