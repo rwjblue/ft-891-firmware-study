@@ -1,0 +1,15 @@
+date = "2026-12-21"
+title = "Live Browser Simulator: Real C6746 DSP & WebAssembly JIT"
+surface = "simulator"
+summary = "The live browser simulator now runs the real FT-891 TMS320C6746 DSP firmware alongside MAIN and PANEL automatically whenever DSP firmware is loaded, accelerated by a client-side WebAssembly JIT."
+covers = [
+  "ft-891-firmware-study:2026-12-21/web-sim-tri-mcu.toml",
+]
+links = ["./simulator.html"]
+
+[[items]]
+section = "Added"
+text = "Always-on Tri-MCU simulation in the browser: dropping Yaesu’s December 2022 ZIP (or loading a standalone DSP .dat file in Setup) now runs the real C6746 DSP alongside MAIN and PANEL with live engine, sleep, load, overrun, and EMIFA guard telemetry in Bench & Developer Tools."
+mods = []
+technical = "Extracts and caches AH065_V0205.dat alongside MAIN and PANEL, applies dat/dat-l2 DSP patches via patcher.js, attaches the tiered C674x-to-WebAssembly bytecode JIT (c674x_wasm_jit.js) asynchronously after ~40 INT5 frames with graceful C99 interpreter and mock fallback, and keeps Compare vs. Stock isolated on a single g_wasm_dsp slot."
+links = ["./simulator.html"]

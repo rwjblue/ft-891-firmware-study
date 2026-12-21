@@ -63,11 +63,14 @@ export function captureBootRecipe(setup) {
   return {
     stockMain: new Uint8Array(setup.stockMain),
     stockPanel: new Uint8Array(setup.stockPanel),
+    stockDsp: setup.stockDsp ? new Uint8Array(setup.stockDsp) : null,
     prebuiltMain: setup.prebuiltMain && new Uint8Array(setup.prebuiltMain),
     prebuiltPanel: setup.prebuiltPanel && new Uint8Array(setup.prebuiltPanel),
+    prebuiltDsp: setup.prebuiltDsp ? new Uint8Array(setup.prebuiltDsp) : null,
     selectedPatchIds: new Set(setup.selectedPatchIds),
     selectedPresetId: setup.selectedPresetId,
     extraPatchJsonFiles: setup.extraPatchJsonFiles.slice(),
+    viewMode: setup.viewMode || "patched",
   };
 }
 
@@ -549,4 +552,410 @@ export function computeRxAudioParams({
     filterFreqHz: Math.round(filterFreqHz),
     filterQ: Number(filterQ.toFixed(2)),
   };
+}
+
+/* ── Tri-MCU C6746 DSP Slot Assignment, Telemetry, JIT & Pacing Helpers ── */
+
+export const DSP_INT5_BUDGET_CYCLES = 122880;
+export const DSP_FRAME4MS_BUDGET_CYCLES = 1474560;
+export const DSP_JIT_WARMUP_INT5_FRAMES = 40;
+
+const DSP_GUARD_TRIP_NAMES = Object.freeze({
+  1: "EMIFA SBL",
+  2: "EMIFA NOR",
+  3: "DVS WRITER PC",
+  4: "DVS STATE WRITE",
+});
+
+/**
+ * Choose which simulator slot owns the single lazy C6746 DSP instance (`g_wasm_dsp`).
+ * - Returns -1 when no DSP `.dat` image is available (both slots stay on `dsp_mock`).
+ * - Returns 0 in Stock Only mode so the user's visible Stock radio gets the real DSP.
+ * - Returns 1 in Patched and Compare vs. Stock modes so the Patched radio runs real
+ *   C6746 DSP (with any DSP patches applied) while Stock slot 0 stays cleanly on `dsp_mock`.
+ */
+export function selectDspTargetSlot(viewMode, hasDsp) {
+  if (!hasDsp) return -1;
+  return viewMode === "stock" ? 0 : 1;
+}
+
+/**
+ * Determine whether switching the live simulator view mode requires rebooting
+ * to move the single lazy `g_wasm_dsp` instance to the newly visible radio.
+ * Switching between `patched` and `both` keeps slot 1 and never reboots.
+ */
+export function shouldRebootForDspViewChange(nextViewMode, currentDspSlot, hasDsp) {
+  const desired = selectDspTargetSlot(nextViewMode, hasDsp);
+  return desired >= 0 && currentDspSlot !== desired;
+}
+
+/**
+ * Read the real C6746 DSP runtime/profiler/guard telemetry fields for `slot`.
+ */
+export function readDspRtSnapshot(wasm, slot) {
+  if (!wasm || typeof wasm.wasm_get_dsp_rt_field !== "function") {
+    return { attached: false };
+  }
+  const f = (id) => wasm.wasm_get_dsp_rt_field(slot, id) >>> 0;
+  const attached = f(0) !== 0;
+  if (!attached) {
+    return { attached: false };
+  }
+  const u64 = (loId, hiId) => f(hiId) * 4294967296 + f(loId);
+  const totalCycles = u64(12, 13);
+  const activeCycles = u64(14, 15);
+  const idleCycles = u64(16, 17);
+  const megpdSleepCycles = u64(18, 19);
+  const gp1_1HighCycles = u64(35, 36);
+  const gp1_0HighCycles = u64(39, 40);
+  const int5Frames = f(20);
+  const audioFramesPublished = f(21);
+  const audioFramesConsumed = f(22);
+  const audioFrameOverruns = f(23);
+  const emifaWrites = f(24);
+  const emifaSblFaults = f(25);
+  const uartRxCount = f(26);
+  const uartTxCount = f(27);
+  const spi1Transfers = f(28);
+  const int5Overruns = f(29);
+  const frame4msOverruns = f(30);
+  const txAudioBlocks = f(31);
+  const pktCacheCount = f(34);
+  const int5CyclesMax = f(37);
+  const frame4msActiveMax = f(38);
+  const clampPct = (v) => Math.max(0, Math.min(100, v));
+  const megpdPct = totalCycles > 0 ? clampPct((megpdSleepCycles / totalCycles) * 100) : 0;
+  const activePct = totalCycles > 0 ? clampPct((activeCycles / totalCycles) * 100) : 0;
+  const gp1LoadPct = totalCycles > 0 ? clampPct((gp1_1HighCycles / totalCycles) * 100) : 0;
+  const int5PeakPct = (int5CyclesMax / DSP_INT5_BUDGET_CYCLES) * 100;
+  const frame4msPeakPct = (frame4msActiveMax / DSP_FRAME4MS_BUDGET_CYCLES) * 100;
+  const totalOverruns = audioFrameOverruns + int5Overruns + frame4msOverruns;
+
+  return {
+    attached: true,
+    inReset: f(1) !== 0,
+    cpuStatus: f(2),
+    reachedMain: f(3) !== 0,
+    aotActive: f(4) !== 0,
+    dvsFlashGuard: f(5) !== 0,
+    dvsGuardTrip: f(6),
+    dvsGuardTripName: DSP_GUARD_TRIP_NAMES[f(6)] || "",
+    pc: f(7),
+    faultPc: f(8),
+    faultAddr: f(9),
+    dvsGuardPc: f(10),
+    dvsGuardAddr: f(11),
+    totalCycles,
+    activeCycles,
+    idleCycles,
+    megpdSleepCycles,
+    int5Frames,
+    audioFramesPublished,
+    audioFramesConsumed,
+    audioFrameOverruns,
+    emifaWrites,
+    emifaSblFaults,
+    uartRxCount,
+    uartTxCount,
+    spi1Transfers,
+    int5Overruns,
+    frame4msOverruns,
+    txAudioBlocks,
+    pktCacheCount,
+    gp1_1HighCycles,
+    gp1_0HighCycles,
+    int5CyclesMax,
+    frame4msActiveMax,
+    megpdPct,
+    activePct,
+    gp1LoadPct,
+    int5PeakPct,
+    frame4msPeakPct,
+    totalOverruns,
+  };
+}
+
+/**
+ * Format structured DSP engine telemetry tiles for the simulator's DSP telemetry strip.
+ */
+export function formatDspRtTelemetry(rt, jitStatus = null) {
+  if (!rt || !rt.attached) {
+    return [
+      {
+        label: "ENGINE",
+        value: "Mock",
+        tone: "",
+        title: "DSP mock active (no DSP .dat loaded or secondary Compare slot)",
+      },
+    ];
+  }
+  const engineValue = rt.inReset
+    ? "C6746 RESET"
+    : rt.aotActive
+      ? "C6746 JIT"
+      : jitStatus?.compiling
+        ? "C6746 C99 (JIT…)"
+        : "C6746 C99";
+  const engineTone = rt.aotActive ? "ok" : rt.cpuStatus >= 2 ? "warn" : "";
+  const engineTitle = rt.aotActive
+    ? `TMS320C6746 real DSP via WebAssembly bytecode JIT (${jitStatus?.lastResult?.pkt_count ?? rt.pktCacheCount} pkts, ${rt.uartRxCount}/${rt.uartTxCount} UART B)`
+    : `TMS320C6746 real DSP via C99 WebAssembly interpreter (${rt.pktCacheCount} cached pkts, ${rt.uartRxCount}/${rt.uartTxCount} UART B)`;
+
+  const tiles = [
+    { label: "ENGINE", value: engineValue, tone: engineTone, title: engineTitle },
+    {
+      label: "SLEEP",
+      value: `MEGPD ${rt.megpdPct.toFixed(1)}%`,
+      tone: rt.megpdPct >= 1 ? "ok" : "",
+      title: `MEGPD deep sleep ${Math.round(rt.megpdSleepCycles).toLocaleString()} / ${Math.round(rt.totalCycles).toLocaleString()} cycles (active ${rt.activePct.toFixed(1)}%)`,
+    },
+    {
+      label: "LOAD",
+      value: `INT5 ${rt.int5PeakPct.toFixed(0)}% · GP1[1] ${rt.gp1LoadPct.toFixed(1)}%`,
+      tone: rt.totalOverruns > 0 ? "warn" : "",
+      title: `INT5 frames: ${rt.int5Frames} (peak ${rt.int5CyclesMax}/${DSP_INT5_BUDGET_CYCLES} cyc) · 4ms peak ${rt.frame4msPeakPct.toFixed(1)}%`,
+    },
+  ];
+
+  if (rt.totalOverruns > 0) {
+    tiles.push({
+      label: "OVERRUNS",
+      value: `AF:${rt.audioFrameOverruns} I5:${rt.int5Overruns} 4M:${rt.frame4msOverruns}`,
+      tone: "warn",
+      title: "Real-time C6746 DSP audio/ISR deadline overruns",
+    });
+  }
+  if (rt.emifaWrites > 0 || rt.emifaSblFaults > 0 || rt.dvsGuardTrip > 0) {
+    const parts = [];
+    if (rt.emifaWrites > 0) parts.push(`WR:${rt.emifaWrites}`);
+    if (rt.emifaSblFaults > 0) parts.push(`SBL:${rt.emifaSblFaults}`);
+    if (rt.dvsGuardTrip > 0) parts.push(rt.dvsGuardTripName || `GUARD:${rt.dvsGuardTrip}`);
+    tiles.push({
+      label: "EMIFA",
+      value: parts.join(" "),
+      tone: "warn",
+      title: `DVS NOR/EMIFA guard activity (guard PC 0x${rt.dvsGuardPc.toString(16)}, addr 0x${rt.dvsGuardAddr.toString(16)})`,
+    });
+  }
+  return tiles;
+}
+
+/**
+ * Format a clear fault diagnostic when `wasm_step_ms` returns non-zero, surfacing
+ * real C6746 DSP faults or DVS/EMIFA guard trips when the DSP faulted.
+ */
+export function formatSimFaultMessage(wasm, slot) {
+  const rt = readDspRtSnapshot(wasm, slot);
+  if (rt.attached && (rt.cpuStatus >= 2 || rt.dvsGuardTrip > 0)) {
+    if (rt.dvsGuardTrip > 0) {
+      const guard = rt.dvsGuardTripName || `guard #${rt.dvsGuardTrip}`;
+      return `DSP ${guard} trip on slot ${slot} (PC 0x${rt.dvsGuardPc.toString(16)}, addr 0x${rt.dvsGuardAddr.toString(16)})`;
+    }
+    return `DSP CPU fault #${rt.cpuStatus} on slot ${slot} (PC 0x${rt.faultPc.toString(16)}, addr 0x${rt.faultAddr.toString(16)})`;
+  }
+  const mStatus = wasm.wasm_get_main_status(slot);
+  const pStatus = wasm.wasm_get_panel_status(slot);
+  const mPc = wasm.wasm_get_main_fault_pc(slot).toString(16);
+  const pPc = wasm.wasm_get_panel_fault_pc(slot).toString(16);
+  const kind = mStatus === 5 || pStatus === 5 ? "Watchdog timeout" : "CPU fault";
+  return `${kind} on slot ${slot} (MAIN 0x${mPc}, PANEL 0x${pPc})`;
+}
+
+/**
+ * Non-blocking tiered browser C674x -> WebAssembly bytecode JIT lifecycle controller.
+ * - Probes tail-call support once; gracefully stays on C99 WASM interpreter if unsupported.
+ * - Waits for steady-state warmup (`warmupInt5Frames` INT5 ticks) before first harvest.
+ * - Handles SMC invalidation (`aotActive` dropping 1 -> 0) and cold-path packet-cache growth
+ *   with cooldowns and a per-boot recompile cap so pathological workloads never thrash.
+ * - Guards async `WebAssembly.compile()` against reboots/resets via monotonic generation IDs.
+ */
+export function createDspJitController({
+  compileFn,
+  detachFn,
+  supportsTailCallFn,
+  warmupInt5Frames = DSP_JIT_WARMUP_INT5_FRAMES,
+  smcWarmupInt5Frames = 12,
+  recompileCacheDelta = 48,
+  recompileCooldownMs = 1500,
+  maxCompiles = 8,
+  onStateChange = null,
+} = {}) {
+  let generation = 0;
+  let slot = -1;
+  let supported = null;
+  let compiling = false;
+  let attached = false;
+  let compileCount = 0;
+  let compiledPktCount = 0;
+  let lastCompileMs = -Infinity;
+  let smcInvalidatedAtInt5 = null;
+  let lastResult = null;
+  let lastError = null;
+  let inFlightPromise = null;
+
+  const ensureSupported = () => {
+    if (supported === null) {
+      try {
+        supported = Boolean(supportsTailCallFn?.());
+      } catch {
+        supported = false;
+      }
+    }
+    return supported;
+  };
+
+  const status = () => ({
+    slot,
+    supported: ensureSupported(),
+    compiling,
+    attached,
+    compileCount,
+    compiledPktCount,
+    lastResult,
+    lastError,
+  });
+
+  const reset = (wasm = null, nextSlot = -1) => {
+    generation += 1;
+    slot = nextSlot;
+    compiling = false;
+    attached = false;
+    compileCount = 0;
+    compiledPktCount = 0;
+    lastCompileMs = -Infinity;
+    smcInvalidatedAtInt5 = null;
+    lastResult = null;
+    lastError = null;
+    inFlightPromise = null;
+    if (wasm && typeof detachFn === "function") {
+      detachFn(wasm);
+    }
+    onStateChange?.(status());
+  };
+
+  const maybeTrigger = (wasm, rt, nowMs = 0) => {
+    if (slot < 0 || !wasm || !rt || !rt.attached || rt.inReset || rt.cpuStatus >= 2) {
+      return null;
+    }
+    if (!ensureSupported() || compiling || compileCount >= maxCompiles) {
+      return null;
+    }
+
+    let shouldCompile = false;
+    if (compileCount === 0) {
+      if (rt.int5Frames >= warmupInt5Frames) {
+        shouldCompile = true;
+      }
+    } else if (attached && !rt.aotActive) {
+      // SMC invalidated the live JIT module; wait a few INT5 frames to warm modified code.
+      attached = false;
+      smcInvalidatedAtInt5 = rt.int5Frames;
+      onStateChange?.(status());
+      return null;
+    } else if (!attached) {
+      const waitedInt5 = smcInvalidatedAtInt5 === null || rt.int5Frames >= smcInvalidatedAtInt5 + smcWarmupInt5Frames;
+      if (waitedInt5 && nowMs - lastCompileMs >= recompileCooldownMs && rt.pktCacheCount > 0) {
+        shouldCompile = true;
+      }
+    } else if (
+      rt.pktCacheCount >= compiledPktCount + recompileCacheDelta &&
+      nowMs - lastCompileMs >= recompileCooldownMs
+    ) {
+      shouldCompile = true;
+    }
+
+    if (!shouldCompile) return null;
+
+    const myGen = generation;
+    const cacheAtStart = rt.pktCacheCount;
+    compiling = true;
+    compileCount += 1;
+    lastCompileMs = nowMs;
+    smcInvalidatedAtInt5 = null;
+    onStateChange?.(status());
+
+    // Detach any old JIT module before discovery mutates shared bridge tables.
+    if (typeof detachFn === "function") {
+      detachFn(wasm);
+    }
+    attached = false;
+
+    const p = Promise.resolve()
+      .then(() =>
+        compileFn(wasm, {
+          fromCache: true,
+          shouldAbort: () => generation !== myGen,
+        })
+      )
+      .then((res) => {
+        if (generation !== myGen) {
+          return res;
+        }
+        compiling = false;
+        inFlightPromise = null;
+        lastResult = res || null;
+        if (res && res.supported === false) {
+          supported = false;
+          attached = false;
+        } else if (res && res.attached) {
+          attached = true;
+          compiledPktCount = Math.max(cacheAtStart, Number(res.pkt_count) || 0);
+          lastError = null;
+        } else {
+          attached = false;
+          if (res && res.reason === "smc-during-compile") {
+            smcInvalidatedAtInt5 = rt.int5Frames;
+          }
+        }
+        onStateChange?.(status());
+        return res;
+      })
+      .catch((err) => {
+        if (generation !== myGen) return null;
+        compiling = false;
+        attached = false;
+        inFlightPromise = null;
+        lastError = err instanceof Error ? err.message : String(err);
+        if (typeof detachFn === "function") {
+          detachFn(wasm);
+        }
+        onStateChange?.(status());
+        return null;
+      });
+
+    inFlightPromise = p;
+    return p;
+  };
+
+  return {
+    reset,
+    maybeTrigger,
+    status,
+    get slot() { return slot; },
+    get inFlight() { return inFlightPromise; },
+    isAttached: () => attached,
+    isCompiling: () => compiling,
+    isSupported: () => ensureSupported(),
+  };
+}
+
+/**
+ * Compute how many simulated milliseconds to step in a single `requestAnimationFrame`
+ * turn without locking up the browser tab on slower CPUs or C99 fallback.
+ * Keeps strict 368.64 MHz C6746 cycle accounting inside WASM while capping host work.
+ */
+export function computeAdaptiveStepBudget({
+  pendingSimMs,
+  msPerSimMs = 0.25,
+  maxFrameWallMs = 14,
+  maxSimMsPerFrame = 34,
+} = {}) {
+  const pending = Math.max(0, Number(pendingSimMs) || 0);
+  const cost = Math.max(0.05, Number(msPerSimMs) || 0.25);
+  const wallCap = Math.max(4, Number(maxFrameWallMs) || 14);
+  const simCap = Math.max(1, Math.min(maxSimMsPerFrame, Math.floor(wallCap / cost)));
+  const dt = Math.min(Math.floor(pending), simCap);
+  // Drop excess backlog when falling behind real time so the tab never spirals.
+  const nextPending = pending - dt > simCap ? simCap * 0.5 : pending - dt;
+  return { dt, simCap, nextPending };
 }

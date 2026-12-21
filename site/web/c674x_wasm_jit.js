@@ -227,7 +227,7 @@ function flattenSploopOps(rawOps, coldBase) {
   return out;
 }
 
-export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f00, fromCache = true, counters = false, minSbCyc = 2 } = {}) {
+export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f00, fromCache = true, counters = false, minSbCyc = 2, shouldAbort = null } = {}) {
   if (!supportsWasmTailCall()) {
     detachWasmJit(mainExports);
     return { supported: false, attached: false, fallback: "c99-interpreter", reason: "wasm-tail-call-unsupported" };
@@ -237,11 +237,17 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     return { supported: false, attached: false, fallback: "c99-interpreter", reason: "missing-wasm-jit-exports" };
   }
 
+  // Detach any previously installed JIT module before mutating shared bridge tables
+  // so concurrent ticks during async WebAssembly.compile() stay safely on C99.
+  detachWasmJit(mainExports);
+
   const tDisc0 = performance.now();
   const pktCount = fromCache
     ? mainExports.wasm_aot_discover_from_cache()
     : mainExports.wasm_aot_discover(entryPc);
   const tDisc1 = performance.now();
+  const hasCodeGen = typeof mainExports.wasm_get_aot_code_gen === "function";
+  const codeGenAtDisc = hasCodeGen ? (mainExports.wasm_get_aot_code_gen() >>> 0) : 0;
 
   if (pktCount === 0) {
     detachWasmJit(mainExports);
@@ -2475,11 +2481,35 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
   const tComp0 = performance.now();
   const jitMod = await WebAssembly.compile(wasmBytes);
   const tComp1 = performance.now();
+  const abortedAfterCompile = typeof shouldAbort === "function" && shouldAbort();
+  const smcAfterCompile = hasCodeGen && ((mainExports.wasm_get_aot_code_gen() >>> 0) !== codeGenAtDisc);
+  if (abortedAfterCompile || smcAfterCompile) {
+    if (smcAfterCompile && !abortedAfterCompile) detachWasmJit(mainExports);
+    return {
+      supported: true,
+      attached: false,
+      aborted: true,
+      fallback: "c99-interpreter",
+      reason: abortedAfterCompile ? "aborted" : "smc-during-compile",
+    };
+  }
 
   const envImports = { memory: mainExports.memory };
   for (const [name] of IMPORTS) envImports[name] = mainExports[name];
   const jitInst = await WebAssembly.instantiate(jitMod, { env: envImports });
   const tInst1 = performance.now();
+  const abortedAfterInst = typeof shouldAbort === "function" && shouldAbort();
+  const smcAfterInst = hasCodeGen && ((mainExports.wasm_get_aot_code_gen() >>> 0) !== codeGenAtDisc);
+  if (abortedAfterInst || smcAfterInst) {
+    if (smcAfterInst && !abortedAfterInst) detachWasmJit(mainExports);
+    return {
+      supported: true,
+      attached: false,
+      aborted: true,
+      fallback: "c99-interpreter",
+      reason: abortedAfterInst ? "aborted" : "smc-during-compile",
+    };
+  }
 
   const aotSlot = mainExports.wasm_get_aot_slot();
   mainExports.__indirect_function_table.set(aotSlot, jitInst.exports.aot_run);

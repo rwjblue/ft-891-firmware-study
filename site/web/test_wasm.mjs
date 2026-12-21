@@ -206,6 +206,13 @@ import {
   morseKeyDownAtMs,
   computeLiveRxSignal,
   computeRxAudioParams,
+  selectDspTargetSlot,
+  shouldRebootForDspViewChange,
+  readDspRtSnapshot,
+  formatDspRtTelemetry,
+  formatSimFaultMessage,
+  createDspJitController,
+  computeAdaptiveStepBudget,
 } from "./sim_helpers.js";
 import {
   MOD_CHEAT_SHEET_ENTRIES,
@@ -5280,6 +5287,40 @@ async function testWasmTriMcuAndJit() {
     assert.equal(w.wasm_get_dsp_rt_field(0, 4), 0, "SMC must disable stale WASM JIT");
     assert.equal(readDspGpr(2), 2, "SMC must invalidate interpreter pkt_cache too");
     detachWasmJit(w);
+
+    // 5c. Self-modifying L2 write occurring WHILE async WebAssembly.compile() is pending
+    // must abort stale JIT attachment and keep executing the modified instruction.
+    mem.set(smcDat, w.wasm_dsp_dat_ptr());
+    assert.equal(w.wasm_load_dsp_dat(0, smcDat.length), 1);
+    w.wasm_reset(0);
+    assert.equal(w.wasm_step_ms(0, 1), 0);
+    assert.equal(readDspGpr(2), 1);
+    const origCompile = WebAssembly.compile;
+    let injectedSmc = false;
+    WebAssembly.compile = async (bytes) => {
+      if (!injectedSmc) {
+        injectedSmc = true;
+        // Simulate tickLoop advancing the C99 interpreter and executing the SMC write
+        // while async JIT compilation is in flight.
+        const l2PendingDv = new DataView(w.memory.buffer, w.wasm_dsp_l2_ptr(), 0x40000);
+        l2PendingDv.setUint32(0x1000, 1, true);
+        assert.equal(w.wasm_step_ms(0, 1), 0);
+      }
+      return origCompile.call(WebAssembly, bytes);
+    };
+    let pendingSmcRes;
+    try {
+      pendingSmcRes = await compileAndAttachWasmJit(w, { fromCache: true });
+    } finally {
+      WebAssembly.compile = origCompile;
+    }
+    assert.equal(injectedSmc, true);
+    assert.equal(pendingSmcRes.attached, false, "SMC during pending compile must not attach stale JIT");
+    assert.equal(pendingSmcRes.aborted, true);
+    assert.equal(pendingSmcRes.reason, "smc-during-compile");
+    assert.equal(w.wasm_get_dsp_rt_field(0, 4), 0, "AOT must stay disabled after pending-compile SMC");
+    assert.equal(readDspGpr(2), 2, "modified instruction must execute on interpreter");
+    detachWasmJit(w);
   }
 
   // 6. DVS EMIFA NOR guard trips in WASM Tri-MCU mode (even after JIT compile)
@@ -5308,10 +5349,216 @@ async function testWasmTriMcuAndJit() {
   assert.equal(w.wasm_get_dsp_rt_field(0, 0), 0);
   w.wasm_reset(0);
   assert.equal(w.wasm_step_ms(0, 2), 0);
+
+  // 7. Compare-mode dual-slot isolation: slot 0 on dsp_mock, slot 1 on real C6746 + WASM JIT
+  const pair0 = buildSyntheticPair(0x33);
+  const pair1 = buildSyntheticPair(0xcc);
+  w.wasm_init(0);
+  mem.set(pair0.mainRom, w.wasm_main_flash_ptr(0));
+  mem.set(pair0.panelRom, w.wasm_panel_flash_ptr(0));
+  w.wasm_reset(0);
+
+  w.wasm_init(1);
+  mem.set(pair1.mainRom, w.wasm_main_flash_ptr(1));
+  mem.set(pair1.panelRom, w.wasm_panel_flash_ptr(1));
+  mem.set(dat, w.wasm_dsp_dat_ptr());
+  assert.equal(w.wasm_load_dsp_dat(1, dat.length), 1);
+  w.wasm_reset(1);
+
+  assert.equal(w.wasm_get_dsp_rt_field(0, 0), 0, "compare slot 0 stays on dsp_mock");
+  assert.equal(w.wasm_get_dsp_rt_field(1, 0), 1, "compare slot 1 owns real C6746 DSP");
+  assert.equal(w.wasm_step_ms(0, 2), 0);
+  assert.equal(w.wasm_step_ms(1, 2), 0);
+  assert.ok(w.wasm_get_dsp_rt_field(1, 34) > 0, "pkt_cache_count exposed via field 34");
+  assert.equal(mem[w.wasm_lcd_ptr(0)], 0x33);
+  assert.equal(mem[w.wasm_lcd_ptr(1)], 0xcc);
+
+  if (supportsWasmTailCall()) {
+    // Aborted compile must leave AOT detached and not overwrite table
+    const aborted = await compileAndAttachWasmJit(w, { fromCache: true, shouldAbort: () => true });
+    assert.equal(aborted.attached, false);
+    assert.equal(aborted.aborted, true);
+    assert.equal(w.wasm_get_dsp_rt_field(1, 4), 0);
+
+    // Normal attach + safe re-compile while already attached
+    const cmpJit = await compileAndAttachWasmJit(w, { fromCache: true });
+    assert.equal(cmpJit.attached, true);
+    assert.equal(w.wasm_get_dsp_rt_field(1, 4), 1);
+    assert.equal(w.wasm_step_ms(0, 2), 0);
+    assert.equal(w.wasm_step_ms(1, 2), 0);
+    const reCmpJit = await compileAndAttachWasmJit(w, { fromCache: true });
+    assert.equal(reCmpJit.attached, true);
+    assert.equal(w.wasm_step_ms(1, 2), 0);
+    detachWasmJit(w);
+  }
+  w.wasm_detach_dsp(1);
+}
+
+async function testWebSimTriMcuHelpers() {
+  // Slot assignment across single-radio & Compare vs. Stock modes
+  assert.equal(selectDspTargetSlot("patched", false), -1);
+  assert.equal(selectDspTargetSlot("both", false), -1);
+  assert.equal(selectDspTargetSlot("stock", false), -1);
+  assert.equal(selectDspTargetSlot("patched", true), 1);
+  assert.equal(selectDspTargetSlot("both", true), 1);
+  assert.equal(selectDspTargetSlot("stock", true), 0);
+  // View switches that change the required DSP owner trigger clean reassignment; patched <-> both stays instant
+  assert.equal(shouldRebootForDspViewChange("both", 1, true), false);
+  assert.equal(shouldRebootForDspViewChange("patched", 1, true), false);
+  assert.equal(shouldRebootForDspViewChange("stock", 1, true), true);
+  assert.equal(shouldRebootForDspViewChange("patched", 0, true), true);
+  assert.equal(shouldRebootForDspViewChange("both", 0, true), true);
+  assert.equal(shouldRebootForDspViewChange("stock", 0, true), false);
+  assert.equal(shouldRebootForDspViewChange("stock", -1, false), false);
+
+  // captureBootRecipe snapshots DSP & viewMode defensively
+  const origDsp = new Uint8Array([1, 2, 3, 4]);
+  const recipe = captureBootRecipe({
+    stockMain: new Uint8Array([10]),
+    stockPanel: new Uint8Array([20]),
+    stockDsp: origDsp,
+    prebuiltMain: null,
+    prebuiltPanel: null,
+    prebuiltDsp: null,
+    selectedPatchIds: new Set(["voltmeter"]),
+    selectedPresetId: "custom",
+    extraPatchJsonFiles: [],
+    viewMode: "both",
+  });
+  origDsp[0] = 99;
+  assert.equal(recipe.stockDsp[0], 1);
+  assert.equal(recipe.viewMode, "both");
+
+  // readDspRtSnapshot + formatDspRtTelemetry (Mock vs C99 vs JIT vs Overruns/EMIFA alerts)
+  const mockSnap = readDspRtSnapshot({ wasm_get_dsp_rt_field: () => 0 }, 0);
+  assert.equal(mockSnap.attached, false);
+  const mockTiles = formatDspRtTelemetry(mockSnap);
+  assert.equal(mockTiles.length, 1);
+  assert.equal(mockTiles[0].label, "ENGINE");
+  assert.equal(mockTiles[0].value, "Mock");
+
+  const fakeRtFields = new Map([
+    [0, 1], [1, 0], [2, 0], [3, 1], [4, 1], [5, 1], [6, 0],
+    [12, 10_000_000], [13, 0], [14, 2_500_000], [15, 0],
+    [16, 7_500_000], [17, 0], [18, 7_500_000], [19, 0],
+    [20, 80], [23, 0], [24, 0], [25, 0], [26, 42], [27, 19],
+    [29, 0], [30, 0], [34, 620], [35, 1_200_000], [36, 0], [37, 24576], [38, 294912],
+  ]);
+  const fakeWasm = {
+    wasm_get_dsp_rt_field: (_slot, id) => fakeRtFields.get(id) ?? 0,
+    wasm_get_main_status: () => 0,
+    wasm_get_panel_status: () => 0,
+    wasm_get_main_fault_pc: () => 0,
+    wasm_get_panel_fault_pc: () => 0,
+  };
+  const jitSnap = readDspRtSnapshot(fakeWasm, 1);
+  assert.equal(jitSnap.attached, true);
+  assert.equal(jitSnap.aotActive, true);
+  assert.equal(jitSnap.megpdPct, 75);
+  assert.equal(jitSnap.gp1LoadPct, 12);
+  assert.equal(jitSnap.int5PeakPct, 20);
+  assert.equal(jitSnap.pktCacheCount, 620);
+  const jitTiles = formatDspRtTelemetry(jitSnap, { compiling: false, lastResult: { pkt_count: 620 } });
+  assert.equal(jitTiles.find((t) => t.label === "ENGINE")?.value, "C6746 JIT");
+  assert.equal(jitTiles.find((t) => t.label === "SLEEP")?.value, "MEGPD 75.0%");
+  assert.equal(jitTiles.find((t) => t.label === "LOAD")?.value, "INT5 20% · GP1[1] 12.0%");
+  assert.equal(jitTiles.find((t) => t.label === "OVERRUNS"), undefined);
+  assert.equal(jitTiles.find((t) => t.label === "EMIFA"), undefined);
+
+  // Overruns + EMIFA guard alert tiles & fault diagnostic formatting
+  fakeRtFields.set(4, 0);
+  fakeRtFields.set(23, 2);
+  fakeRtFields.set(24, 1);
+  fakeRtFields.set(6, 2);
+  fakeRtFields.set(10, 0x1180ac34);
+  fakeRtFields.set(11, 0x62000000);
+  const alertSnap = readDspRtSnapshot(fakeWasm, 1);
+  const alertTiles = formatDspRtTelemetry(alertSnap, { compiling: true });
+  assert.equal(alertTiles.find((t) => t.label === "ENGINE")?.value, "C6746 C99 (JIT…)");
+  assert.equal(alertTiles.find((t) => t.label === "OVERRUNS")?.tone, "warn");
+  assert.match(alertTiles.find((t) => t.label === "EMIFA")?.value || "", /WR:1.*EMIFA NOR/);
+  assert.match(formatSimFaultMessage(fakeWasm, 1), /DSP EMIFA NOR trip on slot 1.*1180ac34.*62000000/);
+
+  // createDspJitController: unsupported tail calls -> zero compiles, clean C99 fallback
+  let compileCalls = 0;
+  let detachCalls = 0;
+  const unsupportedCtrl = createDspJitController({
+    compileFn: async () => { compileCalls++; return { supported: true, attached: true, pkt_count: 100 }; },
+    detachFn: () => { detachCalls++; },
+    supportsTailCallFn: () => false,
+  });
+  unsupportedCtrl.reset({}, 1);
+  assert.equal(unsupportedCtrl.isSupported(), false);
+  assert.equal(unsupportedCtrl.maybeTrigger({}, { attached: true, inReset: false, cpuStatus: 0, int5Frames: 100, pktCacheCount: 500 }, 1000), null);
+  assert.equal(compileCalls, 0);
+
+  // createDspJitController: warmup -> attach -> SMC invalidation -> cold-path re-harvest -> reset abort
+  let pendingResolve = null;
+  const ctrl = createDspJitController({
+    compileFn: async (_w, opts) => {
+      compileCalls++;
+      if (compileCalls === 3) {
+        return await new Promise((resolve) => {
+          pendingResolve = () => resolve(opts.shouldAbort() ? { supported: true, attached: false, aborted: true } : { supported: true, attached: true, pkt_count: 800 });
+        });
+      }
+      return { supported: true, attached: true, pkt_count: compileCalls === 1 ? 500 : 600 };
+    },
+    detachFn: () => { detachCalls++; },
+    supportsTailCallFn: () => true,
+    warmupInt5Frames: 40,
+    smcWarmupInt5Frames: 10,
+    recompileCacheDelta: 50,
+    recompileCooldownMs: 1000,
+    maxCompiles: 5,
+  });
+  ctrl.reset({}, 1);
+  // Below warmup threshold -> stays on C99
+  assert.equal(ctrl.maybeTrigger({}, { attached: true, inReset: false, cpuStatus: 0, int5Frames: 20, aotActive: false, pktCacheCount: 200 }, 100), null);
+  assert.equal(compileCalls, 0);
+  // Warmup reached -> triggers async compile & attaches
+  const p1 = ctrl.maybeTrigger({}, { attached: true, inReset: false, cpuStatus: 0, int5Frames: 40, aotActive: false, pktCacheCount: 500 }, 200);
+  assert.ok(p1);
+  assert.equal(ctrl.isCompiling(), true);
+  await p1;
+  assert.equal(ctrl.isCompiling(), false);
+  assert.equal(ctrl.isAttached(), true);
+  assert.equal(compileCalls, 1);
+
+  // SMC invalidation: aotActive drops 1 -> 0; waits smcWarmupInt5Frames + cooldown before re-compiling
+  assert.equal(ctrl.maybeTrigger({}, { attached: true, inReset: false, cpuStatus: 0, int5Frames: 45, aotActive: false, pktCacheCount: 510 }, 500), null);
+  assert.equal(ctrl.isAttached(), false);
+  assert.equal(ctrl.maybeTrigger({}, { attached: true, inReset: false, cpuStatus: 0, int5Frames: 50, aotActive: false, pktCacheCount: 515 }, 1500), null);
+  const p2 = ctrl.maybeTrigger({}, { attached: true, inReset: false, cpuStatus: 0, int5Frames: 55, aotActive: false, pktCacheCount: 520 }, 1500);
+  assert.ok(p2);
+  await p2;
+  assert.equal(ctrl.isAttached(), true);
+  assert.equal(compileCalls, 2);
+
+  // Cold-path cache growth triggers re-harvest; reset() mid-compile aborts cleanly
+  const p3 = ctrl.maybeTrigger({}, { attached: true, inReset: false, cpuStatus: 0, int5Frames: 120, aotActive: true, pktCacheCount: 700 }, 3500);
+  assert.ok(p3);
+  assert.equal(ctrl.isCompiling(), true);
+  await Promise.resolve();
+  assert.equal(typeof pendingResolve, "function");
+  ctrl.reset({}, -1);
+  pendingResolve();
+  const res3 = await p3;
+  assert.equal(res3.aborted, true);
+  assert.equal(ctrl.isAttached(), false);
+  assert.equal(ctrl.slot, -1);
+
+  // Adaptive frame pacing: fast JIT runs 1x RT, slow C99 throttles without locking up
+  const fastBudget = computeAdaptiveStepBudget({ pendingSimMs: 16.5, msPerSimMs: 0.3, maxFrameWallMs: 14 });
+  assert.equal(fastBudget.dt, 16);
+  const slowBudget = computeAdaptiveStepBudget({ pendingSimMs: 50, msPerSimMs: 5.0, maxFrameWallMs: 14 });
+  assert.equal(slowBudget.dt, 2);
+  assert.ok(slowBudget.nextPending <= 2, "excess backlog shed when behind real time");
 }
 
 await testWasmDualSlot();
 await testWasmTriMcuAndJit();
+await testWebSimTriMcuHelpers();
 await testPatcher();
 testSweepSelection();
 await testSflAndZip();
