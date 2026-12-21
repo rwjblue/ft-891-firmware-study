@@ -856,6 +856,13 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     lib.ft891_sim_read_panel_ram.restype = ctypes.c_uint8
     lib.ft891_sim_read_dsp_l2.argtypes = [vp, ctypes.c_uint32]
     lib.ft891_sim_read_dsp_l2.restype = ctypes.c_uint8
+    lib.ft891_sim_read_dsp_dvs_nor.argtypes = [
+        vp,
+        ctypes.c_uint32,
+        u8p,
+        ctypes.c_size_t,
+    ]
+    lib.ft891_sim_read_dsp_dvs_nor.restype = ctypes.c_size_t
 
     lib.ft891_sim_get_status.argtypes = [vp, ctypes.POINTER(_CStatus)]
     lib.ft891_sim_get_status.restype = None
@@ -1654,6 +1661,17 @@ class RadioSim:
 
     def read_dsp_l2(self, addr: int) -> int:
         return int(self._lib.ft891_sim_read_dsp_l2(self._check_open(), addr))
+
+    def read_dsp_dvs_nor(self, addr: int, length: int) -> bytes:
+        if length < 0:
+            raise ValueError("length must be non-negative")
+        if length == 0:
+            return b""
+        buf = (ctypes.c_uint8 * length)()
+        n = int(
+            self._lib.ft891_sim_read_dsp_dvs_nor(self._check_open(), addr, buf, length)
+        )
+        return bytes(buf[:n])
 
     def read_main_ram_bytes(self, addr: int, length: int) -> bytes:
         if length < 0:

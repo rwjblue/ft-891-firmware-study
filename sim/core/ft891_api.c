@@ -30,6 +30,7 @@ struct ft891_sim_dsp_pcm {
 struct ft891_sim {
     struct ft891_board board;
     struct ft891_dsp_board *dsp_board; /* Lazily allocated when DSP firmware is loaded */
+    uint8_t *dsp_dvs_nor;              /* Lazily allocated 2.5 MiB DVS NOR backing (allow_dvs_flash) */
     struct c674x_aot *dsp_aot;         /* Native Tier 3 AOT handle (auto-attached unless no_aot) */
     struct ft891_sim_dsp_pcm dsp_pcm;
     uint8_t dsp_no_aot;
@@ -240,6 +241,30 @@ static int sim_ensure_dsp_attached(struct ft891_sim *sim)
     return 1;
 }
 
+static void sim_sync_dsp_dvs_nor(struct ft891_sim *sim)
+{
+    if (sim == NULL || sim->board.dsp == NULL) {
+        return;
+    }
+    ft891_dsp_board_set_dvs_flash_guard(sim->board.dsp, sim->dsp_allow_dvs_flash ? 0 : 1);
+    if (sim->dsp_allow_dvs_flash) {
+        if (sim->dsp_dvs_nor == NULL) {
+            sim->dsp_dvs_nor = (uint8_t *)malloc(FT891_DSP_DVS_NOR_SIZE);
+            if (sim->dsp_dvs_nor != NULL) {
+                memset(sim->dsp_dvs_nor, 0xff, FT891_DSP_DVS_NOR_SIZE);
+            }
+        }
+        if (sim->dsp_dvs_nor != NULL) {
+            ft891_dsp_board_attach_dvs_nor(sim->board.dsp,
+                                           sim->dsp_dvs_nor,
+                                           FT891_DSP_DVS_NOR_SIZE);
+            ft891_dsp_board_set_dvs_cfi(sim->board.dsp, 1);
+        }
+    } else {
+        ft891_dsp_board_set_dvs_cfi(sim->board.dsp, 0);
+    }
+}
+
 static void sim_refresh_dsp_aot(struct ft891_sim *sim)
 {
     if (sim->dsp_aot != NULL) {
@@ -249,7 +274,7 @@ static void sim_refresh_dsp_aot(struct ft891_sim *sim)
     if (sim->board.dsp == NULL) {
         return;
     }
-    ft891_dsp_board_set_dvs_flash_guard(sim->board.dsp, sim->dsp_allow_dvs_flash ? 0 : 1);
+    sim_sync_dsp_dvs_nor(sim);
     sim_sync_dsp_audio_callbacks(sim);
     if (!sim->dsp_no_aot && c674x_aot_supported()) {
         struct c674x_aot_options opts;
@@ -269,6 +294,8 @@ void ft891_sim_destroy(struct ft891_sim *sim)
         }
         free(sim->dsp_board);
         sim->dsp_board = NULL;
+        free(sim->dsp_dvs_nor);
+        sim->dsp_dvs_nor = NULL;
         free(sim->dsp_pcm.rx_pairs);
         free(sim->dsp_pcm.tx_pairs);
         free(sim);
@@ -357,7 +384,7 @@ void ft891_sim_set_dsp_options(struct ft891_sim *sim,
     sim->dsp_allow_dvs_flash = allow_dvs_flash ? 1u : 0u;
     sim->dsp_fail_on_overrun = fail_on_overrun ? 1u : 0u;
     if (sim->board.dsp != NULL) {
-        ft891_dsp_board_set_dvs_flash_guard(sim->board.dsp, sim->dsp_allow_dvs_flash ? 0 : 1);
+        sim_sync_dsp_dvs_nor(sim);
         if (next_no_aot != sim->dsp_no_aot) {
             sim->dsp_no_aot = next_no_aot;
             sim_refresh_dsp_aot(sim);
@@ -695,6 +722,17 @@ uint8_t ft891_sim_read_dsp_l2(const struct ft891_sim *sim, uint32_t addr)
         return 0u;
     }
     return ft891_board_read_dsp_l2(&sim->board, addr);
+}
+
+size_t ft891_sim_read_dsp_dvs_nor(const struct ft891_sim *sim,
+                                  uint32_t addr,
+                                  uint8_t *out,
+                                  size_t len)
+{
+    if (sim == NULL || sim->board.dsp == NULL) {
+        return 0u;
+    }
+    return ft891_dsp_board_read_dvs_nor(sim->board.dsp, addr, out, len);
 }
 
 uint8_t ft891_sim_main_io_shadow(const struct ft891_sim *sim, uint32_t addr)

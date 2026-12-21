@@ -585,11 +585,18 @@ static void fire_timer2(struct ft891_dsp_board *b)
     }
 }
 
-/* ---- EMIFA CS2 DVS backing store ---- */
+/* ---- EMIFA CS2 DVS backing store & JEDEC CFI NOR model ---- */
 
 static uint8_t dvs_read_byte(const struct ft891_dsp_board *b, uint32_t addr)
 {
     uint32_t i;
+    if (b->dvs_nor_buf != NULL && addr >= FT891_DSP_EMIFA_SBL_END) {
+        uint32_t off = addr - FT891_DSP_EMIFA_SBL_END;
+        if (off < b->dvs_nor_size) {
+            return b->dvs_nor_buf[off];
+        }
+        return 0xffu;
+    }
     for (i = 0u; i < b->dvs_store_count; ++i) {
         if (b->dvs_store[i].valid && b->dvs_store[i].addr == addr) {
             return b->dvs_store[i].val;
@@ -601,6 +608,13 @@ static uint8_t dvs_read_byte(const struct ft891_dsp_board *b, uint32_t addr)
 static void dvs_write_byte(struct ft891_dsp_board *b, uint32_t addr, uint8_t val)
 {
     uint32_t i;
+    if (b->dvs_nor_buf != NULL && addr >= FT891_DSP_EMIFA_SBL_END) {
+        uint32_t off = addr - FT891_DSP_EMIFA_SBL_END;
+        if (off < b->dvs_nor_size) {
+            b->dvs_nor_buf[off] = val;
+        }
+        return;
+    }
     for (i = 0u; i < b->dvs_store_count; ++i) {
         if (b->dvs_store[i].valid && b->dvs_store[i].addr == addr) {
             b->dvs_store[i].val = val;
@@ -612,6 +626,228 @@ static void dvs_write_byte(struct ft891_dsp_board *b, uint32_t addr, uint8_t val
         b->dvs_store[b->dvs_store_count].val = val;
         b->dvs_store[b->dvs_store_count].valid = 1u;
         b->dvs_store_count++;
+    }
+}
+
+static void dvs_program_byte(struct ft891_dsp_board *b, uint32_t addr, uint8_t val)
+{
+    if (b->dvs_nor_buf != NULL && addr >= FT891_DSP_EMIFA_SBL_END) {
+        uint32_t off = addr - FT891_DSP_EMIFA_SBL_END;
+        if (off < b->dvs_nor_size) {
+            b->dvs_nor_buf[off] &= val;
+        }
+        return;
+    }
+    dvs_write_byte(b, addr, (uint8_t)(dvs_read_byte(b, addr) & val));
+}
+
+static void dvs_erase_sector(struct ft891_dsp_board *b, uint32_t sector_base)
+{
+    uint32_t i;
+    if (sector_base < FT891_DSP_EMIFA_SBL_END || sector_base >= FT891_DSP_EMIFA_CS2_END) {
+        return;
+    }
+    if (b->dvs_nor_buf != NULL) {
+        uint32_t off = sector_base - FT891_DSP_EMIFA_SBL_END;
+        if (off < b->dvs_nor_size) {
+            uint32_t rem = b->dvs_nor_size - off;
+            uint32_t n = (rem < FT891_DSP_CFI_SECTOR_SIZE) ? rem : FT891_DSP_CFI_SECTOR_SIZE;
+            for (i = 0u; i < n; ++i) {
+                b->dvs_nor_buf[off + i] = 0xffu;
+            }
+        }
+    }
+    for (i = 0u; i < b->dvs_store_count; ++i) {
+        if (b->dvs_store[i].valid
+            && b->dvs_store[i].addr >= sector_base
+            && b->dvs_store[i].addr < sector_base + FT891_DSP_CFI_SECTOR_SIZE) {
+            b->dvs_store[i].valid = 0u;
+        }
+    }
+}
+
+static void dvs_trip_sbl_fault(struct ft891_dsp_board *b, uint32_t addr)
+{
+    b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+    b->dvs_cfi_wbuf_expected = 0u;
+    b->dvs_cfi_wbuf_loaded = 0u;
+    b->emifa_sbl_faults++;
+    b->dvs_guard_trip = FT891_DSP_GUARD_EMIFA_SBL;
+    b->dvs_guard_pc = b->cpu.pc;
+    b->dvs_guard_addr = addr;
+    c674x_set_fault(&b->cpu, C674X_FAULT_FLASH_WRITE, addr);
+}
+
+static void dvs_cfi_handle_write(struct ft891_dsp_board *b,
+                                 uint32_t addr,
+                                 unsigned size,
+                                 uint32_t val)
+{
+    uint16_t hw = (uint16_t)(val & 0xffffu);
+    int is_unlock_555 = (size == 2u && addr == (FT891_DSP_EMIFA_CS2_BASE + 0x0aaau));
+    /* C674x STH to 0x60000555 drops bit 0 on the 16-bit bus (0x60000554); accept both. */
+    int is_unlock_2aa = (size == 2u && (addr & ~1u) == (FT891_DSP_EMIFA_CS2_BASE + 0x0554u));
+
+    switch (b->dvs_cfi_state) {
+    case FT891_DSP_CFI_IDLE:
+        if (is_unlock_555 && hw == 0x00aau) {
+            b->dvs_cfi_state = FT891_DSP_CFI_UNLOCK1;
+            return;
+        }
+        if (addr < FT891_DSP_EMIFA_SBL_END) {
+            dvs_trip_sbl_fault(b, addr);
+            return;
+        }
+        return;
+
+    case FT891_DSP_CFI_UNLOCK1:
+        if (is_unlock_2aa && hw == 0x0055u) {
+            b->dvs_cfi_state = FT891_DSP_CFI_UNLOCK2;
+            return;
+        }
+        if (addr < FT891_DSP_EMIFA_SBL_END) {
+            dvs_trip_sbl_fault(b, addr);
+            return;
+        }
+        b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+        return;
+
+    case FT891_DSP_CFI_UNLOCK2:
+        if (is_unlock_555 && hw == 0x0080u) {
+            b->dvs_cfi_state = FT891_DSP_CFI_ERASE_SETUP;
+            return;
+        }
+        if (addr < FT891_DSP_EMIFA_SBL_END) {
+            dvs_trip_sbl_fault(b, addr);
+            return;
+        }
+        if (size == 2u && addr < FT891_DSP_EMIFA_CS2_END && hw == 0x0025u) {
+            b->dvs_cfi_sector_base = addr & ~(FT891_DSP_CFI_SECTOR_SIZE - 1u);
+            b->dvs_cfi_wbuf_expected = 0u;
+            b->dvs_cfi_wbuf_loaded = 0u;
+            b->dvs_cfi_state = FT891_DSP_CFI_WBUF_COUNT;
+            return;
+        }
+        b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+        return;
+
+    case FT891_DSP_CFI_ERASE_SETUP:
+        if (is_unlock_555 && hw == 0x00aau) {
+            b->dvs_cfi_state = FT891_DSP_CFI_ERASE_UNLOCK1;
+            return;
+        }
+        if (addr < FT891_DSP_EMIFA_SBL_END) {
+            dvs_trip_sbl_fault(b, addr);
+            return;
+        }
+        b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+        return;
+
+    case FT891_DSP_CFI_ERASE_UNLOCK1:
+        if (is_unlock_2aa && hw == 0x0055u) {
+            b->dvs_cfi_state = FT891_DSP_CFI_ERASE_UNLOCK2;
+            return;
+        }
+        if (addr < FT891_DSP_EMIFA_SBL_END) {
+            dvs_trip_sbl_fault(b, addr);
+            return;
+        }
+        b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+        return;
+
+    case FT891_DSP_CFI_ERASE_UNLOCK2:
+        if (addr < FT891_DSP_EMIFA_SBL_END) {
+            dvs_trip_sbl_fault(b, addr);
+            return;
+        }
+        if (size == 2u && addr < FT891_DSP_EMIFA_CS2_END && hw == 0x0030u) {
+            dvs_erase_sector(b, addr & ~(FT891_DSP_CFI_SECTOR_SIZE - 1u));
+            b->dvs_cfi_sectors_erased++;
+        }
+        b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+        return;
+
+    case FT891_DSP_CFI_WBUF_COUNT:
+        if (addr < FT891_DSP_EMIFA_SBL_END) {
+            dvs_trip_sbl_fault(b, addr);
+            return;
+        }
+        if (size == 2u
+            && addr < FT891_DSP_EMIFA_CS2_END
+            && (addr & ~(FT891_DSP_CFI_SECTOR_SIZE - 1u)) == b->dvs_cfi_sector_base
+            && hw < FT891_DSP_CFI_WBUF_MAX) {
+            b->dvs_cfi_wbuf_expected = (uint8_t)(hw + 1u);
+            b->dvs_cfi_wbuf_loaded = 0u;
+            b->dvs_cfi_state = FT891_DSP_CFI_WBUF_DATA;
+            return;
+        }
+        b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+        return;
+
+    case FT891_DSP_CFI_WBUF_DATA:
+        if (addr < FT891_DSP_EMIFA_SBL_END) {
+            dvs_trip_sbl_fault(b, addr);
+            return;
+        }
+        if (size == 2u
+            && addr + 1u < FT891_DSP_EMIFA_CS2_END
+            && (addr & ~(FT891_DSP_CFI_SECTOR_SIZE - 1u)) == b->dvs_cfi_sector_base
+            && b->dvs_cfi_wbuf_loaded < b->dvs_cfi_wbuf_expected
+            && b->dvs_cfi_wbuf_loaded < FT891_DSP_CFI_WBUF_MAX) {
+            uint32_t aligned = addr & ~1u;
+            uint32_t page_base = aligned & ~(FT891_DSP_CFI_WBUF_PAGE_SIZE - 1u);
+            if (b->dvs_cfi_wbuf_loaded == 0u) {
+                b->dvs_cfi_wbuf_page_base = page_base;
+            } else if (page_base != b->dvs_cfi_wbuf_page_base) {
+                b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+                b->dvs_cfi_wbuf_expected = 0u;
+                b->dvs_cfi_wbuf_loaded = 0u;
+                return;
+            }
+            {
+                uint8_t idx = b->dvs_cfi_wbuf_loaded++;
+                b->dvs_cfi_wbuf_addr[idx] = aligned;
+                b->dvs_cfi_wbuf_data[idx] = hw;
+            }
+            if (b->dvs_cfi_wbuf_loaded >= b->dvs_cfi_wbuf_expected) {
+                b->dvs_cfi_state = FT891_DSP_CFI_WBUF_CONFIRM;
+            }
+            return;
+        }
+        b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+        b->dvs_cfi_wbuf_expected = 0u;
+        b->dvs_cfi_wbuf_loaded = 0u;
+        return;
+
+    case FT891_DSP_CFI_WBUF_CONFIRM:
+        if (addr < FT891_DSP_EMIFA_SBL_END) {
+            dvs_trip_sbl_fault(b, addr);
+            return;
+        }
+        if (size == 2u
+            && addr < FT891_DSP_EMIFA_CS2_END
+            && (addr & ~(FT891_DSP_CFI_SECTOR_SIZE - 1u)) == b->dvs_cfi_sector_base
+            && hw == 0x0029u) {
+            uint8_t k;
+            for (k = 0u; k < b->dvs_cfi_wbuf_loaded; ++k) {
+                uint32_t wa = b->dvs_cfi_wbuf_addr[k];
+                uint16_t wd = b->dvs_cfi_wbuf_data[k];
+                dvs_program_byte(b, wa, (uint8_t)(wd & 0xffu));
+                dvs_program_byte(b, wa + 1u, (uint8_t)(wd >> 8));
+            }
+            b->dvs_cfi_wbuf_programs++;
+        }
+        b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+        b->dvs_cfi_wbuf_expected = 0u;
+        b->dvs_cfi_wbuf_loaded = 0u;
+        return;
+
+    default:
+        b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+        if (addr < FT891_DSP_EMIFA_SBL_END) {
+            dvs_trip_sbl_fault(b, addr);
+        }
+        return;
     }
 }
 
@@ -829,12 +1065,12 @@ void ft891_dsp_board_mmio_write(struct ft891_dsp_board *b, uint32_t addr, unsign
             return;
         }
         b->emifa_writes++;
+        if (!b->dvs_flash_guard && b->dvs_cfi_enabled) {
+            dvs_cfi_handle_write(b, addr, size, val);
+            return;
+        }
         if (addr < FT891_DSP_EMIFA_SBL_END) {
-            b->emifa_sbl_faults++;
-            b->dvs_guard_trip = FT891_DSP_GUARD_EMIFA_SBL;
-            b->dvs_guard_pc = b->cpu.pc;
-            b->dvs_guard_addr = addr;
-            c674x_set_fault(&b->cpu, C674X_FAULT_FLASH_WRITE, addr);
+            dvs_trip_sbl_fault(b, addr);
             return;
         }
         if (b->dvs_flash_guard) {
@@ -1267,6 +1503,14 @@ static void reset_peripherals(struct ft891_dsp_board *b)
 
     for (i = 0u; i < FT891_DSP_DVS_STORE_CAP; ++i) b->dvs_store[i].valid = 0u;
     b->dvs_store_count = 0u;
+    b->dvs_cfi_enabled = 0u;
+    b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+    b->dvs_cfi_wbuf_expected = 0u;
+    b->dvs_cfi_wbuf_loaded = 0u;
+    b->dvs_cfi_sector_base = 0u;
+    b->dvs_cfi_wbuf_page_base = 0u;
+    b->dvs_cfi_sectors_erased = 0ULL;
+    b->dvs_cfi_wbuf_programs = 0ULL;
     b->emifa_writes = 0u;
     b->emifa_sbl_faults = 0u;
 
@@ -1309,6 +1553,8 @@ void ft891_dsp_board_init(struct ft891_dsp_board *b)
         for (k = 0u; k < sizeof(bus); ++k) bp[k] = 0u;
     }
     for (i = 0u; i < FT891_DSP_L2_SIZE; ++i) b->l2_ram[i] = 0u;
+    b->dvs_nor_buf = NULL;
+    b->dvs_nor_size = 0u;
     bus.ctx = b;
     bus.mmio_read = bus_mmio_read;
     bus.mmio_write = bus_mmio_write;
@@ -1555,6 +1801,47 @@ void ft891_dsp_board_set_dvs_flash_guard(struct ft891_dsp_board *b, int enabled)
 {
     b->dvs_flash_guard = enabled ? 1u : 0u;
     sync_dvs_guards(b);
+}
+
+void ft891_dsp_board_attach_dvs_nor(struct ft891_dsp_board *b, uint8_t *buf, uint32_t size)
+{
+    if (b == NULL) {
+        return;
+    }
+    b->dvs_nor_buf = buf;
+    b->dvs_nor_size = (buf != NULL) ? size : 0u;
+}
+
+void ft891_dsp_board_set_dvs_cfi(struct ft891_dsp_board *b, int enabled)
+{
+    if (b == NULL) {
+        return;
+    }
+    b->dvs_cfi_enabled = enabled ? 1u : 0u;
+    b->dvs_cfi_state = FT891_DSP_CFI_IDLE;
+    b->dvs_cfi_wbuf_expected = 0u;
+    b->dvs_cfi_wbuf_loaded = 0u;
+}
+
+size_t ft891_dsp_board_read_dvs_nor(const struct ft891_dsp_board *b,
+                                    uint32_t addr,
+                                    uint8_t *out,
+                                    size_t len)
+{
+    size_t i;
+    uint32_t avail;
+    if (b == NULL || out == NULL || len == 0u
+        || addr < FT891_DSP_EMIFA_SBL_END || addr >= FT891_DSP_EMIFA_CS2_END) {
+        return 0u;
+    }
+    avail = FT891_DSP_EMIFA_CS2_END - addr;
+    if (len > (size_t)avail) {
+        len = (size_t)avail;
+    }
+    for (i = 0u; i < len; ++i) {
+        out[i] = dvs_read_byte(b, addr + (uint32_t)i);
+    }
+    return len;
 }
 
 void ft891_dsp_board_set_dvs_writer_pcs(struct ft891_dsp_board *b,

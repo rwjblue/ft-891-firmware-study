@@ -1289,6 +1289,7 @@ static void dsp_reset_attached(struct ft891_board *b)
 {
     struct ft891_dsp_board *d = b->dsp;
     uint8_t guard_enabled;
+    uint8_t cfi_enabled;
     uint32_t guard_pcs[FT891_DSP_MAX_GUARD_PCS];
     uint8_t guard_pc_count;
     void *audio_ctx;
@@ -1310,6 +1311,7 @@ static void dsp_reset_attached(struct ft891_board *b)
         return;
     }
     guard_enabled = d->dvs_flash_guard;
+    cfi_enabled = d->dvs_cfi_enabled;
     guard_pc_count = d->dvs_writer_pc_count;
     for (i = 0u; i < guard_pc_count && i < FT891_DSP_MAX_GUARD_PCS; ++i) {
         guard_pcs[i] = d->dvs_writer_pcs[i];
@@ -1349,6 +1351,7 @@ static void dsp_reset_attached(struct ft891_board *b)
     d->cpu.pc = b->dsp_entry_pc ? b->dsp_entry_pc : FT891_DSP_ADDR_ENTRY;
     ft891_dsp_board_set_dvs_writer_pcs(d, guard_pcs, guard_pc_count);
     ft891_dsp_board_set_dvs_flash_guard(d, guard_enabled ? 1 : 0);
+    ft891_dsp_board_set_dvs_cfi(d, cfi_enabled ? 1 : 0);
     ft891_dsp_board_set_audio_callbacks(d, audio_ctx, audio_rx, audio_tx);
     ft891_dsp_board_set_rx_unmuted(d, b->dsp_rx_unmuted ? 1 : 0);
     d->mock_adc_sample = mock_adc;
