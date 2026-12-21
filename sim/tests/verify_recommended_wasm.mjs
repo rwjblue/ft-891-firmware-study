@@ -218,7 +218,7 @@ function verifyBootedPreset(w, mem, preset, info, main) {
   assert.equal(panelRam(0xff2962) & 1, 0, `${preset.id}: MULTI push did not dismiss live overlay`);
   checkCat("EX1601;", "EX1601047;");
 
-  // 6. Quick-dial (Smart Quick Dial on Recommended, legacy quickdial_fine on recommended-modekeys) + VFO Dial Steps + bandupdown coexistence check.
+  // 6. Quick-dial (Smart Quick Dial on Recommended, legacy quickdial_fine on recommended-modekeys) + VFO Dial Steps + band selection.
   assert.equal(catQuery(w, 0, "EX14015;"), "", `${preset.id}: EX14015; rejected (quick-dial mod inactive?)`);
   checkCat("EX1401;", "EX14015;");
   if (preset.id === "recommended") {
@@ -227,10 +227,25 @@ function verifyBootedPreset(w, mem, preset, info, main) {
     assert.equal(catQuery(w, 0, "EX14025;"), "", `${preset.id}: EX14025; (10Hz/1kHz) rejected (vfo-dial-steps inactive?)`);
     checkCat("EX1402;", "EX14025;");
   }
-  w.wasm_set_key(0, KEY_IDS.BAND, 1);
-  step(100);
-  w.wasm_set_key(0, KEY_IDS.BAND, 0);
-  step(250);
+  const tap = key => {
+    w.wasm_set_key(0, key, 1);
+    step(100);
+    w.wasm_set_key(0, key, 0);
+    step(250);
+  };
+  // Band Key Mode opens the picker until the operator opts into stepping.
+  // The legacy bandupdown preset always steps and has no Menu 19-05.
+  if (preset.modIds.includes("band-key")) {
+    checkCat("EX1905;", "EX19050;");
+    tap(KEY_IDS.BAND);
+    assert.equal(mainRam(0xff2031) & 0x40, 0x40, `${preset.id}: BAND SELECT did not open`);
+    tap(KEY_IDS.F);
+    assert.equal(mainRam(0xff2031) & 0x40, 0, `${preset.id}: [F] did not cancel BAND SELECT`);
+    checkCat("FA;", "FA007000000;");
+    checkCat("EX19051;", "");
+    checkCat("EX1905;", "EX19051;");
+  }
+  tap(KEY_IDS.BAND);
   const afterBandUp = catQuery(w, 0, "FA;");
   assert.equal(afterBandUp, "FA010100000;", `${preset.id}: [BAND] tap did not step 40m -> 30m`);
 

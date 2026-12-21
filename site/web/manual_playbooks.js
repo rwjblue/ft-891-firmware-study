@@ -145,14 +145,16 @@ export function buildOperatingChapters(
         id: "basic-bands-modes",
         title: "Changing Bands, Modes & Sideband (USB / LSB)",
         modIds: activeMods(set, ["band-key", "bandupdown", "mode-select", "us-60m-vfo"]),
-        intro: hasBandUp
+        intro: hasBandKey
+          ? "Tap [BAND] for Band Select by default. Menu 19-05 BAND KEY lets you switch to one-press stepping without reflashing."
+          : hasBandUp
           ? "Band hops take a single press, and holding [BAND] opens MODE SELECT for clean per-band mode and sideband choices."
           : "Tap [BAND] to choose an amateur band with the Main Dial, or hold [BAND] (~1 s) to switch operating mode.",
         steps: [
           {
-            title: "Step bands up and down",
+            title: hasBandKey ? "Choose PICKER or UP-DN" : "Step bands up and down",
             detail: hasBandKey
-              ? "In default UP-DN mode, tap [BAND] to step up one band, or hold [FAST] + tap [BAND] to step down one band (both safely blocked while transmitting). Prefer the stock Band Select picker? Switch Menu 19-05 BAND KEY (CAT EX1905) to PICKER anytime."
+              ? "In PICKER (default), tap [BAND] and turn the main dial to choose a band. In UP-DN, tap [BAND] to step up or hold [FAST] and tap [BAND] to step down (blocked during TX). Set either mode in Menu 19-05 or send EX19050; for PICKER or EX19051; for UP-DN."
               : hasBandUp
                 ? "Tap [BAND] to step up one band, or hold [FAST] + tap [BAND] to step down one band (both safely blocked while transmitting)."
                 : "Tap [BAND], turn MAIN DIAL to pick your target band, and confirm.",
@@ -175,7 +177,7 @@ export function buildOperatingChapters(
               ]
             : []),
         ],
-        panel: hasBandUp
+        panel: hasBandUp && !hasBandKey
           ? {
               controls: [
                 { id: "fast", action: "hold", label: "FAST" },
@@ -656,7 +658,7 @@ export function buildOperatingChapters(
           {
             title: "Quick band changes & P2P detours",
             detail: "Park your run frequency in [QMB] (hold 1 s) before chasing a spotted P2P. Hop bands with " +
-              (hasBandUp ? "[BAND] / [FAST]+[BAND]" : "[BAND]") +
+              (hasBandKey ? "[BAND] (in UP-DN, [FAST]+[BAND] steps down)" : hasBandUp ? "[BAND] / [FAST]+[BAND]" : "[BAND]") +
               ", touch up your field antenna with " +
               (hasQuickTune ? "MODS → QTUNE (5 W carrier" + (hasSwrTone ? " + optional Menu 19-02 SWR Audio Tone)" : ")") : "low-power CW") +
               ", tap ZIN to zero-beat the other activator fast, log the P2P, and jump back to your run band" +

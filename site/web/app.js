@@ -1740,7 +1740,9 @@ function refreshChordBanner(multiTurned = false) {
   } else if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.FAST || state.slots[s].latched.has(KEY_IDS.FAST))) {
     banner.classList.remove("hidden");
     const ids = displayedPatchIds();
-    text.textContent = state.viewMode !== "stock" && (ids.has("band-key") || ids.has("bandupdown"))
+    text.textContent = state.viewMode !== "stock" && ids.has("band-key")
+      ? "[FAST] held — in UP-DN (Menu 19-05), tap [BAND] to step down. Press Esc to release."
+      : state.viewMode !== "stock" && ids.has("bandupdown")
       ? "[FAST] held — tap [BAND] to step one band down (auto-releases), or press Esc to cancel."
       : "[FAST] held — press Esc to release.";
   } else if (fHeld || fastHeld) {
@@ -3371,8 +3373,10 @@ async function runGuidedDemo(demoId) {
     for (const s of activeSlots) {
       scheduleHold(s, KEY_IDS.BAND, 0, 140);
     }
-    setGuidedNote((comparing ? "Stock opens the band selector. " : "") +
-      "Patched steps up one band. Hold FAST and tap BAND to step down.", "ok");
+    const bandHint = state.bootedPatchIds.has("band-key")
+      ? "PICKER (default) opens Band Select. Choose UP-DN in Menu 19-05 to step up with BAND and down with FAST + BAND."
+      : "Patched steps up one band. Hold FAST and tap BAND to step down.";
+    setGuidedNote((comparing ? "Stock opens the band selector. " : "") + bandHint, "ok");
   } else if (demoId === "multi-power") {
     showInspector("multi");
     for (const s of activeSlots) {
@@ -4473,7 +4477,7 @@ async function init() {
     const demoNames = {
       "shift-preview": "Hold [F] Shift Preview",
       "dual-tx": "Dual TX Meters (PO + SWR)",
-      "band-up": "One-Press Band Up",
+      "band-up": "Try the BAND Key",
       "multi-power": "Live RF Power ([F] + MULTI)",
       "softkey-flip": "Flip Soft-Key Page",
       "volt-sag": "Battery Sag + RM8;",

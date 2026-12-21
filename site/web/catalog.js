@@ -12,13 +12,13 @@ import { patchEvidence } from "./patch_evidence.js";
 import { sha256Hex } from "./sha256.js";
 
 // Upstream 891flash community patch pin — synced one-way from rwjblue/ft-891-patches/data/891flash.toml.
-export const FLASH_891_PATCHES_REF = "ca01f6331f1e4e3ce2350af477bc786b30283465";
+export const FLASH_891_PATCHES_REF = "790c7db19453c19e5c42564c5a55b99ff286d1e6";
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches`;
 export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_PATCHES_REF}`;
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "790c7db19453c19e5c42564c5a55b99ff286d1e6";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/57fd8460ed2248ad4060baf24d744d8308818cd0";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/867e3f2846441a4aa72ef591dfc65a96618cb0e3";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -924,7 +924,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "band-key",
     bitIndex: 34,
-    version: "0.2.0",
+    version: "0.3.0",
     addedDate: "2026-12-21",
     name: "Band Key Mode (Picker / Up-Down)",
     shortName: "Band Key Mode",
@@ -938,15 +938,15 @@ export const PATCH_CATALOG = Object.freeze([
     requires: ["key-bus"],
     conflicts: ["bandupdown"],
     footprint: "MAIN · 4 B RAM · 2 B FRAM · Menu 19-05 / CAT EX1905",
-    summary: "Runtime-selectable [BAND] key via Menu 19-05: one-press UP-DN (default) or stock Band Select PICKER.",
+    summary: "Tap [BAND] to open Band Select by default. Choose UP-DN in Menu 19-05 for one-press band changes.",
     stock: "Tapping [BAND] always opens the Band Select picker; switching to one-press band stepping requires flashing a fixed patch.",
-    solution: "Defaults to UP-DN (tap [BAND] up, [FAST]+[BAND] down with repeat while [FAST] held, hold [BAND] for MODE SELECT, [FAST] alone toggles FAST on release) and switches live to PICKER (stock Band Select picker, enhanced automatically by Mode & Sideband Select) in Menu 19-05 BAND KEY (CAT EX1905). Runs on Key Bus with normal-screen guards so [FAST] and [BAND] cleanly respect Eco Dim Stage 2 wake and menus.",
-    gesture: "Tap [BAND] up, [FAST]+[BAND] down, hold [BAND] for MODE SELECT, or switch UP-DN ↔ PICKER in Menu 19-05 BAND KEY.",
+    solution: "Switch between PICKER (default) and UP-DN in Menu 19-05 BAND KEY without reflashing. Send EX19050; for PICKER or EX19051; for UP-DN over CAT. Upgrading keeps your saved choice.",
+    gesture: "Tap [BAND] for Band Select in PICKER. In UP-DN, tap [BAND] to step up or hold [FAST] and tap [BAND] to step down. Hold [BAND] for MODE SELECT in either mode.",
     demoId: "band-up",
     source: {
       type: "local",
       url: "./patches/band-key.patch.json",
-      sha256: "75971defa936c5297c237b25d3fcb7b88630f244a45815b246c526fffe2f5749",
+      sha256: "bfdb135c4521629769aef30f411c90cb281e96c9978e554c3133dab392300910",
     },
   },
   {
@@ -1386,8 +1386,8 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "recommended",
     modId: "band-key",
     gesture: "Tap [BAND] up · [FAST]+[BAND] down · Menu 19-05",
-    summary: "Step bands with a single press (default UP-DN) or switch back to the stock Band Select picker anytime in Menu 19-05 BAND KEY (CAT EX1905).",
-    howTo: "In default UP-DN mode, tap [BAND] for band up, hold [FAST] + tap [BAND] for band down, or hold [BAND] alone for MODE SELECT. Switch to PICKER in Menu 19-05 BAND KEY (CAT EX1905) whenever you prefer the Band Select picker.",
+    summary: "Choose how [BAND] works in Menu 19-05 BAND KEY: open Band Select (PICKER, default) or step bands directly (UP-DN).",
+    howTo: "Tap [BAND] to open the picker. For one-press stepping, set 19-05 to UP-DN (CAT EX19051;): tap [BAND] for up or hold [FAST] and tap [BAND] for down. Choose PICKER (EX19050;) to switch back without reflashing. Hold [BAND] for MODE SELECT in either mode.",
     keywords: ["band", "up", "down", "step", "switch band", "picker", "mode select", "fast", "19-05", "ex1905", "bandupdown"],
   },
   {

@@ -35,7 +35,7 @@ tips = [
 [guide.panel]
 lcdZone = "meters"
 lcdLabel = "20M (~2 s)"
-caption = "Step bands with [BAND] or [FAST]+[BAND] (or tune across a band edge) and watch the active meter band appear in a free side badge for ~2 seconds."
+caption = "Tune across a band edge or step bands directly (Band Key Mode: choose UP-DN in Menu 19-05). The badge appears for ~2 seconds. Choosing a band in the picker suppresses the badge."
 
 [[guide.use]]
 keys = "Change band on RX"

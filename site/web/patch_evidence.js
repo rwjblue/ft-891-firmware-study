@@ -82,7 +82,7 @@ const LOCAL_TESTED = [
     note: "Simulator-verified in dual-MCU RadioSim (all 13 band labels, bandupdown taps/chords, stock BAND SELECT suppression, TX clear, VFO boundary tuning, stationary expiry, and multi-client Badge Bus coexistence).",
   },
   { id: "band-filters", version: "1.1", status: "cpu" },
-  { id: "band-key", version: "0.2", status: "cpu" },
+  { id: "band-key", version: "0.3", status: "cpu" },
   { id: "build-version", version: "1.0", status: "bench" },
   { id: "cat-atas-tune", version: "0.1", status: "cpu" },
   {

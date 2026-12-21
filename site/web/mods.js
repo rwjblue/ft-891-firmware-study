@@ -1303,10 +1303,12 @@ function initModsPage() {
     }
     if (sheet.modIds.includes("band-key") || sheet.modIds.includes("bandupdown") || sheet.modIds.includes("shift-multi")) {
       const bandNote = sheet.modIds.includes("band-key")
-        ? "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT; switch UP-DN ↔ PICKER in Menu 19-05)."
-        : "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT).";
+        ? "Tap [BAND] for Band Select (PICKER, default). Choose UP-DN in Menu 19-05 for [BAND] up and [FAST]+[BAND] down. Hold [BAND] for MODE SELECT in either mode."
+        : sheet.modIds.includes("bandupdown")
+          ? "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT)."
+          : "Tap [BAND] for Band Select or hold it for MODE SELECT.";
       quickSteps.push([
-        "One-hand band stepping & Shift MULTI",
+        "Band selection & Shift MULTI",
         `${bandNote} Hold [F] + turn MULTI on RX for Dynamic TX Power (AUTO: label + W suffix) or your assigned setting; releasing [F] dismisses the popup immediately.`,
       ]);
     }

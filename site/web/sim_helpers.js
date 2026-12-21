@@ -211,8 +211,8 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   },
   {
     id: "band-hop",
-    title: "Step up a band in one press",
-    instruction: "Tap BAND (or press keyboard D) to jump directly up one band.",
+    title: "Try the BAND key",
+    instruction: "Tap BAND (keyboard D) to open Band Select in PICKER or step up in UP-DN.",
     spotlightControls: ["band"],
     inspectControl: "band",
     demoId: "band-up",
@@ -267,7 +267,9 @@ export function bootedMainPatchIds(prebuiltMain, appliedPatches) {
 export function getActiveMissions(selectedPatchIds) {
   const ids = selectedPatchIds instanceof Set ? selectedPatchIds : new Set(selectedPatchIds);
   return HANDS_ON_MISSIONS.filter(m => demoAvailable(m.demoId, ids)).map(m =>
-    m.id === "peek-shift" ? { ...m, instruction: m.instruction + " " + shiftPreview(ids) + "." } : m);
+    m.id === "band-hop" && ids.has("bandupdown")
+      ? { ...m, instruction: "Tap BAND (keyboard D) to step up one band." }
+      : m.id === "peek-shift" ? { ...m, instruction: m.instruction + " " + shiftPreview(ids) + "." } : m);
 }
 
 /**

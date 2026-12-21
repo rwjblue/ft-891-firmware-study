@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Band Key Mode (band-key).
 
 [preview]
-caption = "Switch [BAND] at runtime in Menu 19-05 BAND KEY (CAT EX1905) between one-press UP-DN stepping (default) and the stock Band Select PICKER."
+caption = "Tap [BAND] to open Band Select by default. Prefer one-press stepping? Choose UP-DN in Menu 19-05 BAND KEY without reflashing."
 
 [preview.stock]
 topLeft = "BAND SELECT"
@@ -12,29 +12,29 @@ softKeys = ["", "", ""]
 
 [preview.patched]
 topLeft = "19-05 MODS"
-topRight = "UP-DN"
+topRight = "PICKER"
 topRightAccent = "cyan"
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 40
-subLine = "19-05 BAND KEY: UP-DN / PICKER"
+subLine = "19-05 BAND KEY: PICKER / UP-DN"
 subAccent = "cyan"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]
 mode = "controls"
-modeBadge = "UP-DN default · Menu 19-05 / CAT EX1905"
+modeBadge = "PICKER default · Menu 19-05 / CAT EX1905"
 group = "Controls & Shortcuts"
 tips = [
-  "Runs on Key Bus with normal-screen guards so [FAST] and [BAND] cleanly respect Eco Dim Stage 2 wake/swallow, Menu, and popups.",
+  "Upgrading keeps your saved choice. To restore PICKER, press [CLAR] while editing 19-05 and click MULTI to save.",
   "One-press band stepping is locked out while transmitting. Supersedes upstream Band Up/Down (bandupdown).",
   "In PICKER mode, tapping [BAND] opens the stock Band Select picker (enhanced automatically when Mode & Sideband Select is installed).",
 ]
 
 [guide.panel]
 lcdZone = "banner"
-lcdLabel = "19-05 UP-DN / PICKER"
-caption = "In default UP-DN mode: tap [BAND] up, hold [FAST] + tap [BAND] down, hold [BAND] for MODE SELECT. Switch to PICKER anytime in Menu 19-05."
+lcdLabel = "19-05 PICKER / UP-DN"
+caption = "For the shortcut shown, set Menu 19-05 to UP-DN. Hold [FAST] and tap [BAND] to step down. In PICKER (default), tap [BAND] alone to open Band Select."
 chord = ["fast", "band"]
 controls = [
   { id = "fast", action = "hold", label = "HOLD" },
@@ -42,11 +42,11 @@ controls = [
 ]
 
 [[guide.use]]
-keys = "Tap [BAND] (UP-DN mode)"
-text = "Steps up one amateur band immediately (wrapping at the top). In PICKER mode, opens Band Select."
+keys = "Tap [BAND]"
+text = "PICKER (default) opens Band Select. Turn the main dial to choose a band. UP-DN steps up one band immediately, wrapping at the top."
 
 [[guide.use]]
-keys = "Hold [FAST] + tap [BAND]"
+keys = "Hold [FAST] + tap [BAND] (UP-DN only)"
 text = "Steps down one band immediately (repeats while [FAST] is held). Tapping [FAST] alone still toggles FAST on release."
 
 [[guide.use]]
@@ -55,4 +55,4 @@ text = "Opens MODE SELECT in both UP-DN and PICKER modes (with Mode & Sideband S
 
 [[guide.setup]]
 keys = "Menu 19-05 BAND KEY (CAT EX1905)"
-text = "Hold [F] (~2 s), scroll to 19-05 BAND KEY, and choose UP-DN (default, EX19051;) or PICKER (EX19050;). Persists across power cycles."
+text = "Hold [F] (~2 s), scroll to 19-05 BAND KEY and click MULTI. Turn MULTI to select PICKER (default) or UP-DN, click to save and tap [F] to exit. Over CAT, send EX19050; for PICKER or EX19051; for UP-DN. Both settings persist across power cycles."

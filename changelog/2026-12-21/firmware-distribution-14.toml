@@ -1,0 +1,6 @@
+audience = "operator"
+section = "Changed"
+summary = "Distribution 14 ships Band Key Mode 0.3.0 in Recommended. Tapping [BAND] opens Band Select by default. Prefer one-press stepping? Switch Menu 19-05 BAND KEY from PICKER to UP-DN without reflashing. Upgrading keeps your saved choice."
+mods = ["band-key"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/256"]
+distributionRevision = 14
