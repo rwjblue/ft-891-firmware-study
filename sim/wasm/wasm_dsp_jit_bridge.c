@@ -70,6 +70,8 @@ static struct jit_work_item g_queue[DISC_Q_CAP];
 static uint32_t g_q_head = 0u;
 static uint32_t g_q_tail = 0u;
 
+static uint32_t g_aot_code_gen = 0u;
+
 static int aot_stub_fn(struct c674x_cpu *cpu, uint64_t cycle_limit)
 {
     (void)cpu;
@@ -79,6 +81,7 @@ static int aot_stub_fn(struct c674x_cpu *cpu, uint64_t cycle_limit)
 
 static void aot_invalidate_fn(struct c674x_cpu *cpu)
 {
+    g_aot_code_gen++;
     cpu->aot_run = NULL;
     cpu->aot_pkt_hw_mask = NULL;
 }
@@ -96,6 +99,18 @@ static void aot_check_l2_write_fn(struct c674x_cpu *cpu, uint32_t off, uint32_t 
         }
         cur += 2u;
     }
+}
+
+static void arm_aot_smc_watch(struct c674x_cpu *cpu)
+{
+    uint32_t i;
+    for (i = 0u; i < C674X_CODE_PG_WORDS; ++i) {
+        cpu->aot_code_page_mask[i] = g_code_page_mask[i];
+    }
+    cpu->aot_run = NULL;
+    cpu->aot_pkt_hw_mask = NULL;
+    cpu->aot_invalidate = aot_invalidate_fn;
+    cpu->aot_check_l2_write = aot_check_l2_write_fn;
 }
 
 static int pc_is_guarded(const struct c674x_cpu *cpu, uint32_t pc)
@@ -307,6 +322,9 @@ WASM_EXPORT uint32_t wasm_aot_discover_from_cache(void)
         if ((dpkt.has_ctrl & 2u) != 0u) {
             disc_record_sploop(cpu, &dpkt);
         }
+    }
+    if (g_disc_pkt_count > 0u) {
+        arm_aot_smc_watch(cpu);
     }
     return g_disc_pkt_count;
 }
@@ -535,6 +553,9 @@ WASM_EXPORT uint32_t wasm_aot_discover(uint32_t entry_pc)
     }
 
     sort_disc_pkts();
+    if (g_disc_pkt_count > 0u) {
+        arm_aot_smc_watch(cpu);
+    }
     return g_disc_pkt_count;
 }
 
@@ -673,6 +694,11 @@ WASM_EXPORT uint32_t wasm_get_aot_slot(void)
 WASM_EXPORT uint32_t wasm_get_aot_active(void)
 {
     return ft891_wasm_dsp_board()->cpu.aot_run != NULL ? 1u : 0u;
+}
+
+WASM_EXPORT uint32_t wasm_get_aot_code_gen(void)
+{
+    return g_aot_code_gen;
 }
 
 WASM_EXPORT void wasm_enable_aot(int32_t enable)

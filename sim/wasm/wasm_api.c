@@ -522,7 +522,10 @@ WASM_EXPORT uint32_t wasm_get_dsp_field(uint32_t slot, uint32_t field_id)
  *  21=audio_frames_published, 22=audio_frames_consumed, 23=audio_frame_overruns,
  *  24=emifa_writes, 25=emifa_sbl_faults, 26=uart_rx_count, 27=uart_tx_count,
  *  28=spi1_transfers, 29=int5_overruns, 30=frame4ms_overruns,
- *  31=tx_audio_blocks, 32=tx_audio_checksum_lo, 33=tx_audio_checksum_hi
+ *  31=tx_audio_blocks, 32=tx_audio_checksum_lo, 33=tx_audio_checksum_hi,
+ *  34=pkt_cache_count, 35=gp1_1_high_cycles_lo, 36=gp1_1_high_cycles_hi,
+ *  37=int5_cycles_max, 38=frame4ms_active_max, 39=gp1_0_high_cycles_lo,
+ *  40=gp1_0_high_cycles_hi
  */
 WASM_EXPORT uint32_t wasm_get_dsp_rt_field(uint32_t slot, uint32_t field_id)
 {
@@ -567,6 +570,13 @@ WASM_EXPORT uint32_t wasm_get_dsp_rt_field(uint32_t slot, uint32_t field_id)
     case 31u: return (uint32_t)d->tx_audio_blocks;
     case 32u: return (uint32_t)d->tx_audio_checksum;
     case 33u: return (uint32_t)(d->tx_audio_checksum >> 32);
+    case 34u: return d->pkt_cache.pkt_count;
+    case 35u: return (uint32_t)d->profile.gp1_1_high_cycles;
+    case 36u: return (uint32_t)(d->profile.gp1_1_high_cycles >> 32);
+    case 37u: return (uint32_t)d->profile.int5_cycles_max;
+    case 38u: return (uint32_t)d->profile.frame4ms_active_max;
+    case 39u: return (uint32_t)d->profile.gp1_0_high_cycles;
+    case 40u: return (uint32_t)(d->profile.gp1_0_high_cycles >> 32);
     default:  return 0u;
     }
 }

@@ -6,9 +6,23 @@
  */
 
 import { appendSupersession } from "./supersession.js";
-import { FLASH_SIZE, inspectFirmwareImage, applyPatchJsonStack } from "./patcher.js";
+import {
+  FLASH_SIZE,
+  STOCK_FINGERPRINTS,
+  inspectFirmwareImage,
+  applyPatchJsonStack,
+  applyDspPatchStack,
+  parseDspBootTable,
+  patchTargetsBoard,
+  sha256Hex,
+} from "./patcher.js";
 import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
+import {
+  compileAndAttachWasmJit,
+  detachWasmJit,
+  supportsWasmTailCall,
+} from "./c674x_wasm_jit.js";
 import {
   ACTIVE_PRESETS,
   catalogChoices,
@@ -58,6 +72,14 @@ import {
   selectedModsTool,
   computeLiveRxSignal,
   computeRxAudioParams,
+  selectDspTargetSlot,
+  shouldRebootForDspViewChange,
+  readDspRtSnapshot,
+  formatDspRtTelemetry,
+  formatSimFaultMessage,
+  createDspJitController,
+  computeAdaptiveStepBudget,
+  DSP_JIT_WARMUP_INT5_FRAMES,
 } from "./sim_helpers.js";
 import {
   DVS_MODE,
@@ -103,13 +125,16 @@ const state = {
   memory: null,
   stockMain: null,
   stockPanel: null,
+  stockDsp: null,
   stockMainIsVerified: false,
   stockPanelIsVerified: false,
+  stockDspIsVerified: false,
   stockMainName: "MAIN 01-10",
   stockPanelName: "PANEL 01-01",
+  stockDspName: "",
   userTouchedFirmware: false,
   hasCachedFirmware: false,
-  firmwareSeq: { main: 0, panel: 0 },
+  firmwareSeq: { main: 0, panel: 0, dsp: 0 },
   cacheSeq: 0,
   selectedPresetId: "recommended",
   selectedPatchIds: new Set(ACTIVE_PRESETS[0].patchIds),
@@ -117,6 +142,10 @@ const state = {
   extraPatchJsonFiles: [],
   prebuiltMain: null,
   prebuiltPanel: null,
+  prebuiltDsp: null,
+  dspSlot: -1,
+  dspJit: null,
+  simMsPerWallCost: 0.25,
   hasPatched: false,
   bootedPatchIds: new Set(),
   viewMode: "patched", // "patched" | "both" | "stock"
@@ -285,16 +314,17 @@ function setCheatOpen(open) {
 function updateSetupSummary() {
   const el = $("setup-summary");
   if (!el) return;
+  const triTag = state.stockDsp || state.prebuiltDsp ? " (Tri-MCU)" : "";
   const fwText =
     state.stockMain && state.stockPanel
       ? state.hasCachedFirmware && state.stockMainIsVerified && state.stockPanelIsVerified
-        ? "Firmware: cached"
-        : "Firmware: ready"
+        ? `Firmware: cached${triTag}`
+        : `Firmware: ready${triTag}`
       : "Firmware: waiting";
   let packText;
   if (state.selectionError) {
     packText = "Invalid selection";
-  } else if (state.prebuiltMain || state.prebuiltPanel) {
+  } else if (state.prebuiltMain || state.prebuiltPanel || state.prebuiltDsp) {
     packText = "Custom .bin/.SFL";
   } else {
     const activePreset = ACTIVE_PRESETS.find((p) => p.id === state.selectedPresetId);
@@ -314,7 +344,7 @@ function updateSetupSummary() {
   const flasherLink = $("link-sim-to-flasher");
   if (flasherLink) {
     const hasCustom = state.extraPatchJsonFiles.length > 0;
-    const blocked = Boolean(state.selectionError || state.prebuiltMain || state.prebuiltPanel);
+    const blocked = Boolean(state.selectionError || state.prebuiltMain || state.prebuiltPanel || state.prebuiltDsp);
     const links = selectionLinks(state.selectedPatchIds, { blocked, hasCustom });
     setRecipeHref(flasherLink, links.flash.href);
     flasherLink.textContent = hasCustom ? "Review catalog mods only →" : "Install Firmware →";
@@ -782,7 +812,7 @@ function recordUserInteraction(event) {
 
 function displayedPatchIds() {
   if (state.running) return state.bootedPatchIds ?? new Set();
-  return state.prebuiltMain || state.prebuiltPanel ? new Set() : state.selectedPatchIds;
+  return state.prebuiltMain || state.prebuiltPanel || state.prebuiltDsp ? new Set() : state.selectedPatchIds;
 }
 
 function showInspector(controlId) {
@@ -866,7 +896,7 @@ function syncQuickPackSelect() {
     invalid.disabled = true;
     sel.appendChild(invalid);
     sel.value = invalid.value;
-  } else if (state.selectedPresetId === "custom" || state.extraPatchJsonFiles.length > 0 || state.prebuiltMain || state.prebuiltPanel) {
+  } else if (state.selectedPresetId === "custom" || state.extraPatchJsonFiles.length > 0 || state.prebuiltMain || state.prebuiltPanel || state.prebuiltDsp) {
     const custOpt = document.createElement("option");
     custOpt.value = "custom";
     custOpt.textContent = `Custom (${catalogChoiceIds(state.selectedPatchIds).length + state.extraPatchJsonFiles.length} mods)`;
@@ -1901,9 +1931,24 @@ function renderSlotTelemetry(slot) {
     : `${(atasPosUm / 1000).toFixed(1)}mm ${atasDirTag} ${(atasSwr10 / 10).toFixed(1)}:1`;
   const dvsSnap = readDvsSnapshot(w, slot);
   const dvsLabel = formatDvsTelemetry(dvsSnap);
+  const dspRt = readDspRtSnapshot(w, slot);
+  const dspRtTiles = formatDspRtTelemetry(
+    dspRt,
+    state.dspSlot === slot ? state.dspJit?.status() : null
+  );
+  const esc = (t) =>
+    String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const rtHtml = dspRtTiles
+    .map((tile) => {
+      const cls = tile.tone ? `dsp-kv dsp-kv-${tile.tone}` : "dsp-kv";
+      const titleAttr = tile.title ? ` title="${esc(tile.title)}"` : "";
+      return `<div class="${cls}"${titleAttr}><strong>${esc(tile.label)}</strong> ${esc(tile.value)}</div>`;
+    })
+    .join("");
 
   const dspEl = $(`dsp-${slot}`);
   dspEl.innerHTML =
+    rtHtml +
     `<div class="dsp-kv"><strong>STATE</strong> ${txActive ? "TX" : "RX"}</div>` +
     `<div class="dsp-kv"><strong>MODE</strong> ${rxModeName}/${txModeName}</div>` +
     `<div class="dsp-kv"><strong>WIDTH</strong> L:${wLsb} U:${wUsb} C:${wCw}</div>` +
@@ -1917,6 +1962,22 @@ function renderSlotTelemetry(slot) {
     `<div class="dsp-kv" title="Virtual ATAS-120A motorized antenna (0–500 mm whip extension & live SWR)"><strong>ATAS</strong> ${atasLabel}</div>` +
     `<div class="dsp-kv" title="Virtual DVS voice memories (CH1–CH5)"><strong>DVS</strong> ${dvsLabel}</div>`;
   renderDvsMemoriesPanel();
+}
+
+function hasDspForViewMode(mode = state.viewMode) {
+  return Boolean(mode === "stock" ? state.stockDsp : state.prebuiltDsp || state.stockDsp);
+}
+
+function reconcilePendingBootOrDspView() {
+  if (
+    state.pendingAutoReboot ||
+    shouldRebootForDspViewChange(state.viewMode, state.dspSlot, hasDspForViewMode())
+  ) {
+    state.pendingAutoReboot = false;
+    bootRadios();
+    return true;
+  }
+  return false;
 }
 
 function setViewMode(mode) {
@@ -1933,6 +1994,10 @@ function setViewMode(mode) {
   updateFaceplateLegends();
   syncCwKeyToActiveSlots();
   if (state.running && !state.booting) {
+    if (shouldRebootForDspViewChange(mode, state.dspSlot, hasDspForViewMode(mode))) {
+      bootRadios();
+      return;
+    }
     renderVisibleNow();
   }
 }
@@ -2047,24 +2112,48 @@ function syncControlButtons() {
 /* ── Boot & Execution Loop ─────────────────────────────────────────────── */
 
 async function stepBootAnimated(slots, totalMs = 6200) {
-  const chunkMs = 500;
-  for (let done = 0; done < totalMs; done += chunkMs) {
+  const hasActiveDsp = state.dspSlot >= 0 && slots.includes(state.dspSlot);
+  let done = 0;
+  while (done < totalMs) {
+    let chunkMs = 500;
+    if (hasActiveDsp) {
+      const rt = readDspRtSnapshot(state.wasm, state.dspSlot);
+      if (state.dspJit?.isAttached()) {
+        chunkMs = 200;
+      } else if (rt.attached && !rt.inReset) {
+        chunkMs = 25;
+      } else {
+        chunkMs = 50;
+      }
+    }
     const step = Math.min(chunkMs, totalMs - done);
     for (const s of slots) {
       const rc = state.wasm.wasm_step_ms(s, step);
       if (rc !== 0) {
-        const mStatus = state.wasm.wasm_get_main_status(s);
-        const pStatus = state.wasm.wasm_get_panel_status(s);
-        const mPc = state.wasm.wasm_get_main_fault_pc(s).toString(16);
-        const pPc = state.wasm.wasm_get_panel_fault_pc(s).toString(16);
-        const kind = mStatus === 5 || pStatus === 5 ? "Watchdog timeout" : "CPU fault";
-        throw new Error(`${kind} on slot ${s} (MAIN 0x${mPc}, PANEL 0x${pPc})`);
+        throw new Error(formatSimFaultMessage(state.wasm, s));
       }
       renderSlotLcd(s, null);
       renderSlotTelemetry(s);
     }
-    const pct = Math.min(100, Math.round(((done + step) / totalMs) * 100));
-    setGlobalStatus(`Booting MAIN + PANEL from reset… ${pct}%`);
+    done += step;
+
+    if (hasActiveDsp && state.dspJit && !state.dspJit.isAttached() && !state.dspJit.isCompiling() && state.dspJit.isSupported()) {
+      const rt = readDspRtSnapshot(state.wasm, state.dspSlot);
+      if (rt.attached && !rt.inReset && rt.int5Frames >= DSP_JIT_WARMUP_INT5_FRAMES) {
+        setGlobalStatus("Compiling C6746 DSP WebAssembly JIT…");
+        await new Promise((r) => setTimeout(r, 0));
+        await state.dspJit.maybeTrigger(state.wasm, rt, performance.now());
+        renderSlotTelemetry(state.dspSlot);
+      }
+    }
+
+    const pct = Math.min(100, Math.round((done / totalMs) * 100));
+    const mcuLabel = hasActiveDsp
+      ? state.dspJit?.isAttached()
+        ? "MAIN + PANEL + C6746 JIT"
+        : "MAIN + PANEL + C6746 DSP"
+      : "MAIN + PANEL";
+    setGlobalStatus(`Booting ${mcuLabel} from reset… ${pct}%`);
     await new Promise((r) => setTimeout(r, 0));
   }
 }
@@ -2075,7 +2164,7 @@ function refreshSetupControls() {
   updateSetupSummary();
 }
 
-function loadSlotFlash(slot, mainBytes, panelBytes, installed) {
+function loadSlotFlash(slot, mainBytes, panelBytes, installed, dspBytes = null) {
   const w = state.wasm;
   w.wasm_init(slot);
   if (installed?.has("swr-hold")) seedHoldBench(w, slot);
@@ -2085,6 +2174,17 @@ function loadSlotFlash(slot, mainBytes, panelBytes, installed) {
   const mem = new Uint8Array(state.memory.buffer);
   mem.set(mainBytes.subarray(0, FLASH_SIZE), mPtr);
   mem.set(panelBytes.subarray(0, FLASH_SIZE), pPtr);
+  if (dspBytes && typeof w.wasm_dsp_dat_ptr === "function" && typeof w.wasm_load_dsp_dat === "function") {
+    const maxLen = typeof w.wasm_dsp_l2_size === "function" ? w.wasm_dsp_l2_size() : 262144;
+    if (dspBytes.length === 0 || dspBytes.length > maxLen) {
+      throw new Error(`Invalid DSP .dat length (${dspBytes.length} bytes)`);
+    }
+    const datPtr = w.wasm_dsp_dat_ptr();
+    mem.set(dspBytes, datPtr);
+    if (w.wasm_load_dsp_dat(slot, dspBytes.length) !== 1) {
+      throw new Error("Failed to load DSP firmware (.dat boot table rejected by C6746 loader)");
+    }
+  }
   w.wasm_reset(slot);
   state.slots[slot].active = true;
   clearSlotInputs(slot);
@@ -2108,18 +2208,29 @@ async function bootRecipe(recipe) {
   state.pendingAutoReboot = false;
   syncControlButtons();
 
-  const { stockMain, stockPanel, prebuiltMain, prebuiltPanel, selectedPatchIds,
-    selectedPresetId: snapshotPresetId, extraPatchJsonFiles: extraPatches } = recipe;
+  const {
+    stockMain,
+    stockPanel,
+    stockDsp,
+    prebuiltMain,
+    prebuiltPanel,
+    prebuiltDsp,
+    selectedPatchIds,
+    selectedPresetId: snapshotPresetId,
+    extraPatchJsonFiles: extraPatches,
+    viewMode: snapshotViewMode,
+  } = recipe;
   const orderedIds = canonicalOrderPatchIds(selectedPatchIds);
 
   let patchedMain = new Uint8Array(stockMain);
   let patchedPanel = new Uint8Array(stockPanel);
+  let patchedDsp = stockDsp ? new Uint8Array(stockDsp) : null;
   let patchedBadge = "SAME AS STOCK";
   let hasPatched = false;
   let appliedPatches = [];
 
   try {
-    if (prebuiltMain || prebuiltPanel) {
+    if (prebuiltMain || prebuiltPanel || prebuiltDsp) {
       if (prebuiltMain) {
         if (prebuiltMain.length !== FLASH_SIZE) {
           throw new Error(`Pre-patched MAIN must decode to ${FLASH_SIZE} bytes`);
@@ -2131,6 +2242,10 @@ async function bootRecipe(recipe) {
           throw new Error(`Pre-patched PANEL must decode to ${FLASH_SIZE} bytes`);
         }
         patchedPanel = prebuiltPanel;
+      }
+      if (prebuiltDsp) {
+        parseDspBootTable(prebuiltDsp);
+        patchedDsp = new Uint8Array(prebuiltDsp);
       }
       patchedBadge = "CUSTOM .BIN/.SFL";
       hasPatched = true;
@@ -2146,6 +2261,18 @@ async function bootRecipe(recipe) {
         patchedPanel = res.panelBytes;
         appliedPatches = res.appliedPatches;
         hasPatched = true;
+
+        const hasDspPatch = stack.some((p) => patchTargetsBoard(p, "dsp"));
+        if (hasDspPatch && !stockDsp) {
+          throw new Error(
+            "Selected DSP mod requires stock DSP firmware (AH065_V0205.dat). Drop Yaesu’s .ZIP or load a Stock DSP .dat file."
+          );
+        }
+        if (stockDsp) {
+          const dspRes = await applyDspPatchStack(stockDsp, stack);
+          patchedDsp = dspRes.dspBytes;
+        }
+
         const activePreset = ACTIVE_PRESETS.find((p) => p.id === snapshotPresetId);
         patchedBadge = activePreset && extraPatches.length === 0
             ? `${activePreset.shortLabel.replace(/^★\s*/, "").toUpperCase()}`
@@ -2179,8 +2306,32 @@ async function bootRecipe(recipe) {
   setStageMode(true);
   const installed = bootedMainPatchIds(prebuiltMain, appliedPatches);
   const sweepBench = installed?.has("swr-sweep");
-  loadSlotFlash(0, stockMain, stockPanel, installed);
-  loadSlotFlash(1, patchedMain, patchedPanel, installed);
+
+  // Single lazy g_wasm_dsp instance: attach to slot 0 in Stock Only mode, else slot 1 (Patched / Compare).
+  const effectiveViewMode = state.viewMode || snapshotViewMode;
+  const candidateDsp = effectiveViewMode === "stock" ? stockDsp : patchedDsp;
+  const dspSlot = selectDspTargetSlot(effectiveViewMode, Boolean(candidateDsp));
+  state.dspJit?.reset(state.wasm, -1);
+  if (typeof state.wasm.wasm_detach_dsp === "function") {
+    state.wasm.wasm_detach_dsp(0);
+    state.wasm.wasm_detach_dsp(1);
+  }
+  state.dspSlot = dspSlot;
+
+  try {
+    loadSlotFlash(0, stockMain, stockPanel, installed, dspSlot === 0 ? stockDsp : null);
+    loadSlotFlash(1, patchedMain, patchedPanel, installed, dspSlot === 1 ? patchedDsp : null);
+  } catch (err) {
+    state.dspSlot = -1;
+    state.dspJit?.reset(state.wasm, -1);
+    state.booting = false;
+    syncControlButtons();
+    setGlobalStatus(`Firmware load error: ${err.message}`, "err");
+    return;
+  }
+  if (dspSlot >= 0) {
+    state.dspJit?.reset(state.wasm, dspSlot);
+  }
   resetDvsAudioBanks();
   state.keyboardPaddleRoles.clear();
   state.cwInput.clearAll();
@@ -2213,16 +2364,23 @@ async function bootRecipe(recipe) {
   state.paused = false;
   state.lastFrameTs = performance.now();
   state.pendingSimMs = 0;
+  state.simMsPerWallCost = state.dspSlot >= 0 ? (state.dspJit?.isAttached() ? 0.45 : 2.0) : 0.15;
   $("btn-pause").textContent = "Pause";
   syncControlButtons();
   updateSetupSummary();
   setSetupOpen(false);
   renderVisibleNow();
 
+  const dspReadyTag =
+    state.dspSlot >= 0
+      ? state.dspJit?.isAttached()
+        ? " (Tri-MCU + C6746 JIT)"
+        : " (Tri-MCU + C6746 C99)"
+      : "";
   setGlobalStatus(
     sweepBench ? "Virtual load at 14.200 MHz USB. Tap F to MODS, select SWEEP and press MULTI." : state.hasPatched
-      ? "Running in WebAssembly. Try the controls or compare with Stock."
-      : "Running Stock firmware live — pick a Pack above to try community mods.",
+      ? `Running in WebAssembly${dspReadyTag}. Try the controls or compare with Stock.`
+      : `Running Stock firmware live${dspReadyTag} — pick a Pack above to try community mods.`,
     "ok"
   );
   setGuidedNote(
@@ -2234,9 +2392,7 @@ async function bootRecipe(recipe) {
   refreshButtonHighlights();
   renderMissions();
   state.rafId = requestAnimationFrame(tickLoop);
-  if (state.pendingAutoReboot) {
-    state.pendingAutoReboot = false;
-    bootRadios();
+  if (reconcilePendingBootOrDspView()) {
     return;
   }
   if (state.pendingDemo) {
@@ -2949,11 +3105,15 @@ function tickLoop(now) {
   if (!state.paused && !state.booting) {
     const elapsedMs = Math.max(0, Math.min(50, now - state.lastFrameTs));
     state.lastFrameTs = now;
-    state.pendingSimMs += elapsedMs;
-    const dt = Math.floor(state.pendingSimMs);
+    const { dt, nextPending } = computeAdaptiveStepBudget({
+      pendingSimMs: state.pendingSimMs + elapsedMs,
+      msPerSimMs: state.simMsPerWallCost,
+      maxFrameWallMs: 14,
+      maxSimMsPerFrame: 34,
+    });
+    state.pendingSimMs = nextPending;
     if (dt > 0) {
-      state.pendingSimMs -= dt;
-
+      const stepStart = performance.now();
       let faulted = false;
       let controlsDirty = false;
 
@@ -2961,15 +3121,10 @@ function tickLoop(now) {
         if (!state.slots[s].active) continue;
         const rc = state.wasm.wasm_step_ms(s, dt);
         if (rc !== 0) {
-          const mStatus = state.wasm.wasm_get_main_status(s);
-          const pStatus = state.wasm.wasm_get_panel_status(s);
-          const mPc = state.wasm.wasm_get_main_fault_pc(s).toString(16);
-          const pPc = state.wasm.wasm_get_panel_fault_pc(s).toString(16);
-          const kind = mStatus === 5 || pStatus === 5 ? "Watchdog timeout" : "CPU fault";
           state.paused = true;
           silenceSidetoneAudio();
           $("btn-pause").textContent = "Resume";
-          setGlobalStatus(`${kind} on slot ${s} (MAIN 0x${mPc}, PANEL 0x${pPc})`, "err");
+          setGlobalStatus(formatSimFaultMessage(state.wasm, s), "err");
           faulted = true;
           break;
         }
@@ -2996,11 +3151,18 @@ function tickLoop(now) {
         }
       }
 
+      const stepWallMs = Math.max(0.05, performance.now() - stepStart);
+      state.simMsPerWallCost = state.simMsPerWallCost * 0.8 + (stepWallMs / dt) * 0.2;
+
       if (controlsDirty) {
         refreshButtonHighlights();
       }
 
       if (!faulted) {
+        if (state.dspSlot >= 0 && state.slots[state.dspSlot]?.active && state.dspJit) {
+          const rt = readDspRtSnapshot(state.wasm, state.dspSlot);
+          state.dspJit.maybeTrigger(state.wasm, rt, now);
+        }
         updateLiveRxMeters(false);
         drainCatReplies();
         renderVisibleNow();
@@ -3051,6 +3213,9 @@ async function powerCycleRadios(
   applyMetersToActiveSlots();
   for (const s of active) {
     clearSlotInputs(s);
+    if (s === state.dspSlot) {
+      state.dspJit?.reset(state.wasm, state.dspSlot);
+    }
     state.wasm.wasm_power_cycle(s);
     state.dvsLastSnap[s] = null;
     resetDvsRecSlot(s);
@@ -3074,6 +3239,9 @@ async function powerCycleRadios(
   syncControlButtons();
   refreshButtonHighlights();
   renderVisibleNow();
+  if (ok && reconcilePendingBootOrDspView()) {
+    return false;
+  }
   return ok;
 }
 
@@ -3227,13 +3395,23 @@ async function runGuidedDemo(demoId) {
       "ok"
     );
   } else if (gridDemo) {
-    if (state.viewMode !== "patched") setViewMode("patched");
+    if (state.viewMode !== "patched") {
+      setViewMode("patched");
+      if (state.booting) {
+        state.pendingDemo = demoId;
+        return;
+      }
+    }
     showInspector("multi");
     demoGridTool(demoId === "profiles" ? "PROFL" : "QTUNE", scheduleHold);
   } else if (demoId === "atas-tune") {
     showInspector("vm");
     if (state.hasPatched && state.viewMode !== "both") {
       setViewMode("both");
+      if (state.booting) {
+        state.pendingDemo = demoId;
+        return;
+      }
     }
     const atasChk = $("chk-atas");
     const fc50Chk = $("chk-fc50");
@@ -3260,6 +3438,10 @@ async function runGuidedDemo(demoId) {
     showInspector("fc50");
     if (state.hasPatched && state.viewMode !== "both") {
       setViewMode("both");
+      if (state.booting) {
+        state.pendingDemo = demoId;
+        return;
+      }
     }
     const fc50Chk = $("chk-fc50");
     const atasChk = $("chk-atas");
@@ -3900,8 +4082,11 @@ async function loadFirmwareZipFile(file) {
   state.userTouchedFirmware = true;
   const mainSeq = ++state.firmwareSeq.main;
   const panelSeq = ++state.firmwareSeq.panel;
+  const dspSeq = ++state.firmwareSeq.dsp;
   const isCurrent = () =>
-    state.firmwareSeq.main === mainSeq && state.firmwareSeq.panel === panelSeq;
+    state.firmwareSeq.main === mainSeq &&
+    state.firmwareSeq.panel === panelSeq &&
+    state.firmwareSeq.dsp === dspSeq;
   const dz = $("zip-dropzone");
   try {
     setGlobalStatus(`Extracting & decoding ${file.name} locally in browser memory…`);
@@ -3910,15 +4095,31 @@ async function loadFirmwareZipFile(file) {
     if (!isCurrent()) return;
     state.stockMain = extracted.mainBytes;
     state.stockPanel = extracted.panelBytes;
+    state.stockDsp = extracted.dspBytes || null;
     state.stockMainIsVerified = true;
     state.stockPanelIsVerified = true;
+    state.stockDspIsVerified = Boolean(extracted.dspVerified);
     state.stockMainName = extracted.mainName;
     state.stockPanelName = extracted.panelName;
+    state.stockDspName = extracted.dspName || "";
 
     $("status-main").textContent = `Main 01-10: verified (${extracted.mainName})`;
     $("status-main").className = "fw-pill ok";
     $("status-panel").textContent = `Panel 01-01: verified (${extracted.panelName})`;
     $("status-panel").className = "fw-pill ok";
+    const dspPill = $("status-dsp");
+    if (dspPill) {
+      if (extracted.dspVerified) {
+        dspPill.textContent = `DSP 02-05: verified (${extracted.dspName})`;
+        dspPill.className = "fw-pill ok";
+      } else if (extracted.dspBytes) {
+        dspPill.textContent = `DSP: custom (${extracted.dspName})`;
+        dspPill.className = "fw-pill";
+      } else {
+        dspPill.textContent = "DSP firmware: optional (mock)";
+        dspPill.className = "fw-pill";
+      }
+    }
     dz.classList.add("loaded");
 
     syncControlButtons();
@@ -3945,18 +4146,26 @@ async function loadFirmwareZipFile(file) {
         await bootRadios();
       }
     } else {
-      setGlobalStatus(`Verified Main + Panel firmware from ${file.name}. Choose Start simulator.`, "ok");
+      setGlobalStatus(`Verified Main + Panel${extracted.dspBytes ? " + DSP" : ""} firmware from ${file.name}. Choose Start simulator.`, "ok");
     }
   } catch (err) {
     if (!isCurrent()) return;
     state.stockMain = null;
     state.stockPanel = null;
+    state.stockDsp = null;
     state.stockMainIsVerified = false;
     state.stockPanelIsVerified = false;
+    state.stockDspIsVerified = false;
+    state.stockDspName = "";
     $("status-main").textContent = "Main firmware: waiting";
     $("status-main").className = "fw-pill err";
     $("status-panel").textContent = "Panel firmware: waiting";
     $("status-panel").className = "fw-pill err";
+    const dspPill = $("status-dsp");
+    if (dspPill) {
+      dspPill.textContent = "DSP firmware: optional (mock)";
+      dspPill.className = "fw-pill";
+    }
     dz.classList.remove("loaded");
     if (state.hasCachedFirmware) {
       updateCacheBar(true, "Previously saved stock files are still in this browser. Reload to restore or choose Forget stock files.");
@@ -4003,6 +4212,8 @@ async function handleStockImageFile(file, board) {
               panelBytes: state.stockPanel,
               mainName: state.stockMainName,
               panelName: state.stockPanelName,
+              dspBytes: state.stockDspIsVerified ? state.stockDsp : null,
+              dspName: state.stockDspIsVerified ? state.stockDspName : null,
             },
             cacheSeq,
             "Saved locally in this browser — ready on future visits."
@@ -4042,22 +4253,109 @@ async function handleStockImageFile(file, board) {
   }
 }
 
+async function handleStockDspFile(file) {
+  state.userTouchedFirmware = true;
+  const dspSeq = ++state.firmwareSeq.dsp;
+  const statusEl = $("status-dsp");
+  if (!file) {
+    state.stockDsp = null;
+    state.stockDspIsVerified = false;
+    state.stockDspName = "";
+    if (statusEl) {
+      statusEl.textContent = "DSP firmware: optional (mock)";
+      statusEl.className = "fw-pill";
+    }
+    updateSetupSummary();
+    return;
+  }
+  try {
+    const raw = new Uint8Array(await file.arrayBuffer());
+    parseDspBootTable(raw);
+    const hash = await sha256Hex(raw);
+    if (state.firmwareSeq.dsp !== dspSeq) return;
+    const isStock =
+      raw.length === STOCK_FINGERPRINTS.dsp.size && hash === STOCK_FINGERPRINTS.dsp.sha256;
+    state.stockDsp = raw;
+    state.stockDspIsVerified = isStock;
+    state.stockDspName = file.name;
+    if (statusEl) {
+      statusEl.textContent = isStock
+        ? `DSP 02-05: verified (${file.name})`
+        : `DSP: custom (${file.name})`;
+      statusEl.className = isStock ? "fw-pill ok" : "fw-pill";
+    }
+    updateSetupSummary();
+    if (state.stockMainIsVerified && state.stockPanelIsVerified && state.stockDspIsVerified) {
+      const cacheSeq = ++state.cacheSeq;
+      persistVerifiedFirmwareInBackground(
+        {
+          mainBytes: state.stockMain,
+          panelBytes: state.stockPanel,
+          mainName: state.stockMainName,
+          panelName: state.stockPanelName,
+          dspBytes: state.stockDsp,
+          dspName: state.stockDspName,
+        },
+        cacheSeq,
+        "Saved locally in this browser — ready on future visits."
+      );
+    }
+    if (state.stockMain && state.stockPanel && state.wasm) {
+      if (state.booting) {
+        state.pendingAutoReboot = true;
+      } else {
+        await bootRadios();
+      }
+    }
+  } catch (err) {
+    if (state.firmwareSeq.dsp !== dspSeq) return;
+    state.stockDsp = null;
+    state.stockDspIsVerified = false;
+    state.stockDspName = "";
+    if (statusEl) {
+      statusEl.textContent = `DSP: ${err.message}`;
+      statusEl.className = "fw-pill err";
+    }
+    updateSetupSummary();
+  }
+}
+
+function updatePrebuiltStatusLine() {
+  const hasAny = Boolean(state.prebuiltMain || state.prebuiltPanel || state.prebuiltDsp);
+  const parts = [
+    `Override MAIN: ${state.prebuiltMain ? state.prebuiltMain.length + " B" : "stock"}`,
+    `PANEL: ${state.prebuiltPanel ? state.prebuiltPanel.length + " B" : "stock"}`,
+  ];
+  if (state.prebuiltDsp) {
+    parts.push(`DSP: ${state.prebuiltDsp.length} B`);
+  }
+  $("status-prebuilt").textContent = hasAny ? parts.join(" | ") : "None (using selected patches)";
+  $("status-prebuilt").className = "status-line" + (hasAny ? " ok" : "");
+}
+
 async function handlePrebuiltImageFile(file, board) {
   if (!file) {
     if (board === "main") state.prebuiltMain = null;
-    else state.prebuiltPanel = null;
+    else if (board === "panel") state.prebuiltPanel = null;
+    else state.prebuiltDsp = null;
   } else {
     try {
       const raw = new Uint8Array(await file.arrayBuffer());
-      const { bytes } = decodeFirmwareFile(raw, file.name);
-      if (bytes.length !== FLASH_SIZE) {
-        throw new Error(`Expected ${FLASH_SIZE} bytes, got ${bytes.length}`);
+      if (board === "dsp") {
+        parseDspBootTable(raw);
+        state.prebuiltDsp = raw;
+      } else {
+        const { bytes } = decodeFirmwareFile(raw, file.name);
+        if (bytes.length !== FLASH_SIZE) {
+          throw new Error(`Expected ${FLASH_SIZE} bytes, got ${bytes.length}`);
+        }
+        if (board === "main") state.prebuiltMain = bytes;
+        else state.prebuiltPanel = bytes;
       }
-      if (board === "main") state.prebuiltMain = bytes;
-      else state.prebuiltPanel = bytes;
     } catch (err) {
       if (board === "main") state.prebuiltMain = null;
-      else state.prebuiltPanel = null;
+      else if (board === "panel") state.prebuiltPanel = null;
+      else state.prebuiltDsp = null;
       $("status-prebuilt").textContent = `Pre-patched ${board.toUpperCase()} error: ${err.message}`;
       $("status-prebuilt").className = "status-line err";
       syncQuickPackSelect();
@@ -4065,11 +4363,7 @@ async function handlePrebuiltImageFile(file, board) {
       return;
     }
   }
-  $("status-prebuilt").textContent =
-    state.prebuiltMain || state.prebuiltPanel
-      ? `Override MAIN: ${state.prebuiltMain ? state.prebuiltMain.length + " B" : "stock"} | PANEL: ${state.prebuiltPanel ? state.prebuiltPanel.length + " B" : "stock"}`
-      : "None (using selected patches)";
-  $("status-prebuilt").className = "status-line" + (state.prebuiltMain || state.prebuiltPanel ? " ok" : "");
+  updatePrebuiltStatusLine();
   syncQuickPackSelect();
   updateSetupSummary();
 }
@@ -4264,11 +4558,13 @@ async function init() {
     state.userTouchedFirmware = true;
     const mainSeq = ++state.firmwareSeq.main;
     const panelSeq = ++state.firmwareSeq.panel;
+    const dspSeq = ++state.firmwareSeq.dsp;
     const cacheSeq = ++state.cacheSeq;
     const cleared = await clearCachedFirmware();
     if (
       state.firmwareSeq.main !== mainSeq ||
       state.firmwareSeq.panel !== panelSeq ||
+      state.firmwareSeq.dsp !== dspSeq ||
       state.cacheSeq !== cacheSeq
     ) {
       syncControlButtons();
@@ -4291,6 +4587,12 @@ async function init() {
       cancelAnimationFrame(state.rafId);
       state.rafId = null;
     }
+    state.dspJit?.reset(state.wasm, -1);
+    if (typeof state.wasm?.wasm_detach_dsp === "function") {
+      state.wasm.wasm_detach_dsp(0);
+      state.wasm.wasm_detach_dsp(1);
+    }
+    state.dspSlot = -1;
     for (let s = 0; s < 2; s++) {
       clearSlotInputs(s);
       state.slots[s].active = false;
@@ -4299,15 +4601,26 @@ async function init() {
     refreshSetupControls();
     state.stockMain = null;
     state.stockPanel = null;
+    state.stockDsp = null;
     state.stockMainIsVerified = false;
     state.stockPanelIsVerified = false;
+    state.stockDspIsVerified = false;
+    state.stockDspName = "";
+    state.prebuiltDsp = null;
     $("file-yaesu-zip").value = "";
     $("file-main").value = "";
     $("file-panel").value = "";
+    if ($("file-dsp")) $("file-dsp").value = "";
+    if ($("file-patched-dsp")) $("file-patched-dsp").value = "";
     $("status-main").textContent = "Main firmware: waiting";
     $("status-main").className = "fw-pill";
     $("status-panel").textContent = "Panel firmware: waiting";
     $("status-panel").className = "fw-pill";
+    if ($("status-dsp")) {
+      $("status-dsp").textContent = "DSP firmware: optional (mock)";
+      $("status-dsp").className = "fw-pill";
+    }
+    updatePrebuiltStatusLine();
     $("zip-dropzone").classList.remove("loaded");
     updateCacheBar(false);
     setSetupOpen(false);
@@ -4332,11 +4645,13 @@ async function init() {
     dz.classList.remove("drag-over");
   });
 
-  // Power-user individual .SFL / .bin + extra .patch.json inputs
+  // Power-user individual .SFL / .bin / .dat + extra .patch.json inputs
   $("file-main").addEventListener("change", (ev) => handleStockImageFile(ev.target.files?.[0], "main"));
   $("file-panel").addEventListener("change", (ev) => handleStockImageFile(ev.target.files?.[0], "panel"));
+  $("file-dsp")?.addEventListener("change", (ev) => handleStockDspFile(ev.target.files?.[0]));
   $("file-patched-main").addEventListener("change", (ev) => handlePrebuiltImageFile(ev.target.files?.[0], "main"));
   $("file-patched-panel").addEventListener("change", (ev) => handlePrebuiltImageFile(ev.target.files?.[0], "panel"));
+  $("file-patched-dsp")?.addEventListener("change", (ev) => handlePrebuiltImageFile(ev.target.files?.[0], "dsp"));
 
   $("file-patches").addEventListener("change", async (ev) => {
     const files = Array.from(ev.target.files || []);
@@ -4538,13 +4853,18 @@ async function init() {
     state.cwInput.clearAll();
     state.cwKyrMismatchDismissed = false;
     hideKyrMismatchHint();
+    if (state.dspSlot === 1) {
+      state.dspJit?.reset(state.wasm, 1);
+    }
     state.wasm.wasm_power_cycle(1);
     applyMetersToActiveSlots();
     syncCwKeyToActiveSlots();
+    let ok = true;
     try {
       await stepBootAnimated([1], 6200);
       setGlobalStatus("Copied Stock settings → Patched and rebooted Patched radio.", "ok");
     } catch (err) {
+      ok = false;
       setGlobalStatus(err.message, "err");
     }
     state.booting = false;
@@ -4554,6 +4874,20 @@ async function init() {
     syncControlButtons();
     refreshButtonHighlights();
     renderVisibleNow();
+    if (ok) {
+      reconcilePendingBootOrDspView();
+    }
+  });
+
+  state.dspJit = createDspJitController({
+    compileFn: compileAndAttachWasmJit,
+    detachFn: detachWasmJit,
+    supportsTailCallFn: supportsWasmTailCall,
+    onStateChange: () => {
+      if (state.running && !state.booting && state.dspSlot >= 0 && $("bench-tools-drawer")?.open) {
+        renderSlotTelemetry(state.dspSlot);
+      }
+    },
   });
 
   // Load WebAssembly engine & auto-boot any locally cached firmware after handlers are wired
@@ -4582,14 +4916,27 @@ async function init() {
   if (cached && !state.userTouchedFirmware) {
     state.stockMain = cached.mainBytes;
     state.stockPanel = cached.panelBytes;
+    state.stockDsp = cached.dspBytes || null;
     state.stockMainIsVerified = true;
     state.stockPanelIsVerified = true;
+    state.stockDspIsVerified = Boolean(cached.dspBytes);
     state.stockMainName = cached.mainName;
     state.stockPanelName = cached.panelName;
+    state.stockDspName = cached.dspName || "";
     $("status-main").textContent = `Main 01-10: cached (${cached.mainName})`;
     $("status-main").className = "fw-pill ok";
     $("status-panel").textContent = `Panel 01-01: cached (${cached.panelName})`;
     $("status-panel").className = "fw-pill ok";
+    const dspPill = $("status-dsp");
+    if (dspPill) {
+      if (cached.dspBytes) {
+        dspPill.textContent = `DSP 02-05: cached (${cached.dspName || "AH065_V0205.dat"})`;
+        dspPill.className = "fw-pill ok";
+      } else {
+        dspPill.textContent = "DSP firmware: optional (mock)";
+        dspPill.className = "fw-pill";
+      }
+    }
     $("zip-dropzone").classList.add("loaded");
     updateCacheBar(true, "Stock files loaded from this browser. Forgetting them leaves radio backups alone.");
     syncControlButtons();

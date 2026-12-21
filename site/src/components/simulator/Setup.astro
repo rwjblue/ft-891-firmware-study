@@ -42,6 +42,7 @@
       <div class="fw-verify-row">
         <div id="status-main" class="fw-pill">Main firmware: waiting</div>
         <div id="status-panel" class="fw-pill">Panel firmware: waiting</div>
+        <div id="status-dsp" class="fw-pill">DSP firmware: optional (mock)</div>
       </div>
 
       <div id="fw-cache-bar" class="fw-cache-bar hidden">
@@ -60,6 +61,10 @@
             <label for="file-panel"><strong>Stock Panel</strong> (<code>.SFL</code> or <code>.bin</code>)</label>
             <input id="file-panel" type="file" accept=".bin,.sfl,.SFL" />
           </div>
+          <div class="mini-upload" id="box-dsp">
+            <label for="file-dsp"><strong>Stock DSP</strong> (optional <code>.dat</code>)</label>
+            <input id="file-dsp" type="file" accept=".dat,.DAT" />
+          </div>
           <div class="mini-upload" id="box-patches">
             <label for="file-patches"><strong>Extra local <code>.patch.json</code></strong> (added to pack)</label>
             <input id="file-patches" type="file" accept=".json" multiple />
@@ -70,6 +75,7 @@
             <div class="mini-pair">
               <label>Main: <input id="file-patched-main" type="file" accept=".bin,.sfl,.SFL" /></label>
               <label>Panel: <input id="file-patched-panel" type="file" accept=".bin,.sfl,.SFL" /></label>
+              <label>DSP: <input id="file-patched-dsp" type="file" accept=".dat,.DAT" /></label>
             </div>
             <div id="status-prebuilt" class="status-line">None (using selected pack)</div>
           </div>

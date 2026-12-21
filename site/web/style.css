@@ -1578,7 +1578,7 @@ a.collab-badge:hover {
 
 .fw-verify-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 8px;
   margin-top: 10px;
 }
@@ -2031,6 +2031,18 @@ select {
 .dsp-kv strong {
   color: var(--muted);
   margin-right: 4px;
+}
+
+.dsp-kv.dsp-kv-ok {
+  color: var(--emerald);
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.08);
+}
+
+.dsp-kv.dsp-kv-warn {
+  color: var(--danger);
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(248, 113, 113, 0.1);
 }
 
 /* Tools Grid */
