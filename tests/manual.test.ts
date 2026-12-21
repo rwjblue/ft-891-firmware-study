@@ -148,6 +148,67 @@ test("buildMenuReference covers all 159 numbered menus across 18 sections with b
   assert.equal(stockNotes.size, 0);
 });
 
+test("buildMenuReference and buildManualBook append build-filtered Group 19 MODS when Menu Bus is active", () => {
+  // Stock build omits Group 19 completely even when menuBusEnabled is true
+  const stockSections = buildMenuReference([], { menuBusEnabled: true });
+  assert.equal(stockSections.length, MENU_SECTIONS.length);
+  assert.equal(stockSections.some((s: { id: string }) => s.id === "19"), false);
+
+  // Active Menu Bus build includes only installed consumer mods' 19-XX entries
+  const activeSections = buildMenuReference(["atas-tune", "eco-dim"], { menuBusEnabled: true });
+  assert.equal(activeSections.length, MENU_SECTIONS.length + 1);
+  const group19 = activeSections[activeSections.length - 1];
+  assert.equal(group19.id, "19");
+  assert.equal(group19.isCustom, true);
+  assert.deepEqual(
+    group19.items.map((i: { id: string; cat: string; modId: string }) => [i.id, i.cat, i.modId]),
+    [
+      ["19-01", "EX1901", "atas-tune"],
+      ["19-04", "EX1904", "eco-dim"],
+    ]
+  );
+  assert.match(group19.items[0].valueText, /<=1\.5.*MIN DIP/);
+  assert.equal(group19.items[0].catSyntax, "EX1901; / EX19010;–EX19014;");
+  assert.equal(group19.items[1].catSyntax, "EX1904; / EX19040;–EX19044;");
+
+  // Book heading and CAT chapter dynamically reflect Group 19 items
+  const book = buildManualBook(["atas-tune", "eco-dim"], { menuBusEnabled: true });
+  const refCh = book.chapters.find((c: { id: string }) => c.id === "reference");
+  assert.match(refCh.sections[0].title, /01-01 – 19-04/);
+  const catCh = book.chapters.find((c: { id: string }) => c.id === "cat-panadapter");
+  const catExt = catCh.sections.find((s: { id: string }) => s.id === "cat-extensions");
+  assert.ok(catExt.table.rows.some((r: string[]) => r[0] === "EX1901;–EX1904;"));
+
+  // Read-only 3-digit integer formatting
+  const syntheticSections = buildMenuReference(["demo-ro"], {
+    menuBusEnabled: true,
+    menuBusItems: [
+      {
+        menu: "19-96",
+        slot: 95,
+        cat: "EX1996",
+        catWidth: 3,
+        modId: "demo-ro",
+        path: "patches/demo-ro/patch.toml",
+        title: "DEMO RO",
+        kind: "int",
+        default: 42,
+        min: 0,
+        max: 255,
+        step: 1,
+        unit: "ms",
+        readOnly: true,
+        vfoRefresh: false,
+        summary: "Read-only counter.",
+      },
+    ],
+  });
+  const roItem = syntheticSections[syntheticSections.length - 1].items[0];
+  assert.equal(roItem.readOnly, true);
+  assert.equal(roItem.catSyntax, "EX1996; (read-only)");
+  assert.match(roItem.valueText, /0–255 ms.*default 42 ms · read-only/);
+});
+
 test("buildFunctionReference covers all 43 stock F-LIST items plus active MODS tools", () => {
   const rec = buildFunctionReference(RECOMMENDED_PATCH_IDS);
   assert.equal(rec.stockFunctions.length, 43);

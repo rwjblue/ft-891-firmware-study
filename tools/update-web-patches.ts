@@ -240,6 +240,9 @@ export async function prepareWebPatchCandidate({
   }
 
   node(candidate, "tools/build-mod-guides.ts");
+  if (existsSync(join(candidate, "tools/menu-bus-items.ts"))) {
+    node(candidate, "tools/menu-bus-items.ts", "--emit-module");
+  }
   const distribution: typeof import("./firmware-distribution.ts") = await import(
     pathToFileURL(join(candidate, "tools/firmware-distribution.ts")).href);
   const previous = distribution.readDistributionHistory(candidate).at(-1)!;

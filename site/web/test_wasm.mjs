@@ -2838,6 +2838,26 @@ async function testFlashUiGateAndHelpers() {
   });
   assert.match(new TextDecoder("latin1").decode(unknownVersionPdf), /Untested/);
 
+  // Group 19 (MODS) Menu Bus items appear in cheat sheet & PDF only when Menu Bus is active for installed mods
+  const menuBusSheet = buildOperatorCheatSheet(["atas-tune", "swr-tone"], null, { menuBusEnabled: true });
+  assert.deepEqual(menuBusSheet.menuBusItems.map((i) => i.menu), ["19-01", "19-02"]);
+  const menuBusTxt = formatCheatSheetText(["atas-tune", "swr-tone"], { sheet: menuBusSheet });
+  assert.match(menuBusTxt, /GROUP 19 \(MODS\) MENUS & CAT EX19XX/);
+  assert.match(menuBusTxt, /19-01 ATAS TARGET \(EX1901\)/);
+  assert.match(menuBusTxt, /19-02 SWR TONE \(EX1902\)/);
+  assert.doesNotMatch(menuBusTxt, /19-04 ECO DIM/);
+  const menuBusPdfText = new TextDecoder("latin1").decode(
+    buildOperatorManualPdf(["atas-tune", "swr-tone"], {
+      buildDate: "2026-12-21",
+      menuBusEnabled: true,
+    })
+  );
+  assert.match(menuBusPdfText, /GROUP 19 \\\(MODS\\\) MENUS & CAT EX19XX/);
+  assert.match(menuBusPdfText, /19-01 ATAS TARGET/);
+  assert.doesNotMatch(menuBusPdfText, /19-04 ECO DIM/);
+  const stockCheatNo19 = formatCheatSheetText([]);
+  assert.doesNotMatch(stockCheatNo19, /GROUP 19/);
+
   // Custom-only and catalog+custom builds must preserve custom-patch warnings and NEVER claim stock
   const customOnlyPdfText = new TextDecoder("latin1").decode(
     buildOperatorManualPdf([], {

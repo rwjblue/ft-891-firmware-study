@@ -361,6 +361,7 @@ class WasmWebTests(unittest.TestCase):
         for gen_rel in (
             "site/web/vendor/891flash/flash.js",
             "site/web/changelog_index.json",
+            "site/web/menu_bus_data.js",
             "site/web/mod_guides_data.js",
         ):
             ign = subprocess.run(

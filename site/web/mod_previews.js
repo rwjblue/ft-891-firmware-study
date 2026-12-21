@@ -8,7 +8,14 @@
  * Clean-room MIT implementation.
  */
 
-import { PATCH_BY_ID, canonicalOrderPatchIds, catalogChoices } from "./catalog.js";
+import { GRID_PROVIDERS, PATCH_BY_ID, canonicalOrderPatchIds, catalogChoices } from "./catalog.js";
+import {
+  MENU_BUS_ITEMS,
+  activeMenuBusItems,
+  formatMenuBusCatSyntax,
+  formatMenuBusDefault,
+  formatMenuBusValue,
+} from "./menu_bus_data.js";
 import { patchEvidence } from "./patch_evidence.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -1065,8 +1072,13 @@ function wrapHangingLines(text, firstPrefix, contPrefix, maxCol = 78) {
 /**
  * Build grouped operator manual / cheat-sheet rows for an exact set of mod IDs.
  */
-export function buildOperatorCheatSheet(modIds, patchMetas = null) {
-  const ordered = canonicalOrderPatchIds(modIds || [], { includeNonSimulatable: true });
+export function buildOperatorCheatSheet(
+  modIds,
+  patchMetas = null,
+  { menuBusItems = MENU_BUS_ITEMS, menuBusEnabled } = {}
+) {
+  const rawList = Array.isArray(modIds) ? modIds : Array.from(modIds || []);
+  const ordered = canonicalOrderPatchIds(rawList, { includeNonSimulatable: true });
   const buckets = new Map(CHEAT_SHEET_GROUPS.map((g) => [g, []]));
   const warnings = [];
   const observations = [];
@@ -1097,7 +1109,22 @@ export function buildOperatorCheatSheet(modIds, patchMetas = null) {
       groups.push({ group, entries });
     }
   }
-  return { modIds: ordered, groups, warnings, observations };
+  const activeSet = new Set([...ordered, ...rawList]);
+  const busActive =
+    menuBusEnabled !== undefined
+      ? Boolean(menuBusEnabled)
+      : GRID_PROVIDERS.some((p) => p.id === "menu-bus") || activeSet.has("menu-bus");
+  const activeMenus = activeMenuBusItems([...activeSet], {
+    items: menuBusItems,
+    menuBusEnabled: busActive,
+  }).map((item) => ({
+    ...item,
+    modName: PATCH_BY_ID[item.modId]?.shortName || item.modId,
+    defaultLabel: formatMenuBusDefault(item),
+    valueText: formatMenuBusValue(item),
+    catSyntax: formatMenuBusCatSyntax(item),
+  }));
+  return { modIds: ordered, groups, warnings, observations, menuBusItems: activeMenus };
 }
 
 /**
@@ -1204,6 +1231,17 @@ export function formatCheatSheetText(
       const tag = `[${entry.modName} · ${entry.evidence}]`;
       lines.push(`  ${entry.key}`);
       lines.push(...wrapHangingLines(`${entry.desc} ${tag}`, "    ", "    "));
+    }
+    lines.push("");
+  }
+
+  if (Array.isArray(sheet.menuBusItems) && sheet.menuBusItems.length > 0) {
+    lines.push("GROUP 19 (MODS) MENUS & CAT EX19XX");
+    lines.push("----------------------------------");
+    for (const item of sheet.menuBusItems) {
+      lines.push(`  ${item.menu} ${item.title} (${item.cat}) [${item.modName}]`);
+      lines.push(...wrapHangingLines(`Values: ${item.valueText} | CAT: ${item.catSyntax}`, "    ", "    "));
+      lines.push(...wrapHangingLines(item.summary, "    ", "    "));
     }
     lines.push("");
   }

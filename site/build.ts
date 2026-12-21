@@ -117,8 +117,9 @@ checkInputs(web);
 const notes = values["published-patches"];
 if (notes !== undefined && !notes.trim()) throw new Error("Expected a patches checkout");
 if (offline && notes) throw new Error("Offline checks must not use a patches checkout");
-// Distribution validation imports the browser modules, which need the generated guides.
+// Distribution validation imports the browser modules, which need the generated guides and menu-bus data.
 run("mise/tasks/build-mod-guides");
+run("mise/tasks/build-menu-bus-items");
 await verifyCurrentFirmwareDistribution();
 clean(stage);
 clean(target);

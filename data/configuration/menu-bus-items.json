@@ -1,0 +1,350 @@
+{
+  "revision": "aa7976b43547b25ccf826d7a9ba5fcf604833573",
+  "items": [
+    {
+      "menu": "19-01",
+      "slot": 0,
+      "cat": "EX1901",
+      "catWidth": 1,
+      "modId": "atas-tune",
+      "path": "patches/atas-tune/patch.toml",
+      "title": "ATAS TARGET",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Target SWR threshold where smart ATAS-120A tuning stops.",
+      "options": [
+        {
+          "value": 0,
+          "label": "<=1.5",
+          "description": "Stop once SWR reaches 1.5:1 or lower (default)."
+        },
+        {
+          "value": 1,
+          "label": "<=1.8",
+          "description": "Stop once SWR reaches 1.8:1 or lower."
+        },
+        {
+          "value": 2,
+          "label": "<=2.0",
+          "description": "Stop once SWR reaches 2.0:1 or lower."
+        },
+        {
+          "value": 3,
+          "label": "MIN DIP",
+          "description": "Search for the lowest achievable SWR dip."
+        },
+        {
+          "value": 4,
+          "label": "<=1.3",
+          "description": "Tight 1.3:1 stop target for resonant setups."
+        }
+      ]
+    },
+    {
+      "menu": "19-02",
+      "slot": 1,
+      "cat": "EX1902",
+      "catWidth": 1,
+      "modId": "swr-tone",
+      "path": "patches/swr-tone/patch.toml",
+      "title": "SWR TONE",
+      "kind": "bool",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Play a falling-pitch local audio cue proportional to SWR during Quick Tune and SWR Sweep.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "Silent tuning (default)."
+        },
+        {
+          "value": 1,
+          "label": "ON",
+          "description": "Enable local SWR audio pitch cue."
+        }
+      ]
+    },
+    {
+      "menu": "19-03",
+      "slot": 2,
+      "cat": "EX1903",
+      "catWidth": 1,
+      "modId": "scope-auto-level",
+      "path": "patches/scope-auto-level/patch.toml",
+      "title": "SCOPE AUTO LVL",
+      "kind": "bool",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Enable automatic noise-floor tracking and contrast scaling (AUT) on the LCD band scope.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "Use manual LV1/LV2/LV3 scope levels."
+        },
+        {
+          "value": 1,
+          "label": "ON",
+          "description": "Auto-scale scope noise floor and contrast (default)."
+        }
+      ]
+    },
+    {
+      "menu": "19-04",
+      "slot": 3,
+      "cat": "EX1904",
+      "catWidth": 1,
+      "modId": "eco-dim",
+      "path": "patches/eco-dim/patch.toml",
+      "title": "ECO DIM",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Two-stage inactivity backlight auto-dim and true 0% off timeout.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "Disable automatic inactivity dimming (default)."
+        },
+        {
+          "value": 1,
+          "label": "15 SEC",
+          "description": "Dim after 15 s, turn backlight off after 30 s."
+        },
+        {
+          "value": 2,
+          "label": "30 SEC",
+          "description": "Dim after 30 s, turn backlight off after 60 s."
+        },
+        {
+          "value": 3,
+          "label": "60 SEC",
+          "description": "Dim after 60 s, turn backlight off after 2 min."
+        },
+        {
+          "value": 4,
+          "label": "3 MIN",
+          "description": "Dim after 3 min, turn backlight off after 6 min."
+        }
+      ]
+    },
+    {
+      "menu": "19-05",
+      "slot": 4,
+      "cat": "EX1905",
+      "catWidth": 1,
+      "modId": "band-key",
+      "path": "patches/band-key/patch.toml",
+      "title": "BAND KEY",
+      "kind": "enum",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Choose whether tapping [BAND] opens the stock Band Select picker or steps bands Up/Down.",
+      "options": [
+        {
+          "value": 0,
+          "label": "PICKER",
+          "description": "Stock [BAND] Band Select picker (enhanced if mode-select is installed)."
+        },
+        {
+          "value": 1,
+          "label": "UP-DN",
+          "description": "Tap [BAND] for band up, [FAST]+[BAND] for band down, hold [BAND] for Mode Select (default)."
+        }
+      ]
+    },
+    {
+      "menu": "19-06",
+      "slot": 5,
+      "cat": "EX1906",
+      "catWidth": 1,
+      "modId": "band-filters",
+      "path": "patches/band-filters/patch.toml",
+      "title": "BAND FILTERS",
+      "kind": "enum",
+      "default": 2,
+      "min": 0,
+      "max": 2,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Which per-band filter and DSP settings are preserved across band changes and [A/B] swaps.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "Stock reset on band change (also safe for Service Alignment Mode)."
+        },
+        {
+          "value": 1,
+          "label": "SFT+WDH",
+          "description": "Preserve IF SHIFT and IF WIDTH across SSB/CW/RTTY/DATA; reset DNR, Contour, Notch, APF, and Clarifier."
+        },
+        {
+          "value": 2,
+          "label": "ALL",
+          "description": "Preserve all filter, DSP, and Clarifier settings per band (default)."
+        }
+      ]
+    },
+    {
+      "menu": "19-07",
+      "slot": 6,
+      "cat": "EX1907",
+      "catWidth": 1,
+      "modId": "data-wide-default",
+      "path": "patches/data-wide-default/patch.toml",
+      "title": "DATA WIDTH",
+      "kind": "enum",
+      "default": 7,
+      "min": 0,
+      "max": 7,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": true,
+      "summary": "Default normal IF filter width in DATA-U and DATA-L when WDH is off (NAR remains 300 Hz).",
+      "options": [
+        {
+          "value": 0,
+          "label": "500Hz",
+          "description": "Stock 500 Hz DATA default width."
+        },
+        {
+          "value": 1,
+          "label": "800Hz"
+        },
+        {
+          "value": 2,
+          "label": "1200Hz"
+        },
+        {
+          "value": 3,
+          "label": "1400Hz"
+        },
+        {
+          "value": 4,
+          "label": "1700Hz"
+        },
+        {
+          "value": 5,
+          "label": "2000Hz"
+        },
+        {
+          "value": 6,
+          "label": "2400Hz"
+        },
+        {
+          "value": 7,
+          "label": "3000Hz",
+          "description": "Full 3000 Hz passband for FT8/JS8/Winlink (default)."
+        }
+      ]
+    },
+    {
+      "menu": "19-08",
+      "slot": 7,
+      "cat": "EX1908",
+      "catWidth": 1,
+      "modId": "swr-hold",
+      "path": "patches/swr-hold/patch.toml",
+      "title": "SWR HOLD",
+      "kind": "enum",
+      "default": 3,
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "How long the peak TX SWR badge remains visible after returning to receive.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "Disable the post-TX SWR hold badge."
+        },
+        {
+          "value": 1,
+          "label": "3s",
+          "description": "Hold peak SWR badge for 3 seconds."
+        },
+        {
+          "value": 2,
+          "label": "5s",
+          "description": "Hold peak SWR badge for 5 seconds."
+        },
+        {
+          "value": 3,
+          "label": "10s",
+          "description": "Hold peak SWR badge for 10 seconds (default)."
+        },
+        {
+          "value": 4,
+          "label": "15s",
+          "description": "Hold peak SWR badge for 15 seconds."
+        }
+      ]
+    },
+    {
+      "menu": "19-09",
+      "slot": 8,
+      "cat": "EX1909",
+      "catWidth": 1,
+      "modId": "s-meter-hold",
+      "path": "patches/s-meter-hold/patch.toml",
+      "title": "SMETER HOLD",
+      "kind": "enum",
+      "default": 2,
+      "min": 0,
+      "max": 3,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "How long the pre-TX peak S-meter badge remains visible while transmitting (RX lookback stays 5 s).",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "Disable the TX peak S-meter badge."
+        },
+        {
+          "value": 1,
+          "label": "3s",
+          "description": "Hold peak S-meter badge for 3 seconds during TX."
+        },
+        {
+          "value": 2,
+          "label": "5s",
+          "description": "Hold peak S-meter badge for 5 seconds during TX (default)."
+        },
+        {
+          "value": 3,
+          "label": "10s",
+          "description": "Hold peak S-meter badge for 10 seconds during TX."
+        }
+      ]
+    }
+  ]
+}

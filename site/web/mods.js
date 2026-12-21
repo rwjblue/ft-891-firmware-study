@@ -1430,6 +1430,46 @@ function initModsPage() {
     overview.append(mapCol, quickCol);
     host.appendChild(overview);
 
+    if (Array.isArray(sheet.menuBusItems) && sheet.menuBusItems.length > 0) {
+      const menuSection = document.createElement("section");
+      menuSection.className = "manual-chapter";
+      menuSection.setAttribute("aria-label", "Group 19 (MODS) Menus & CAT EX19XX");
+
+      const mh = document.createElement("h3");
+      mh.className = "cheat-group-title";
+      mh.textContent = "Group 19 (MODS) Menus & CAT EX19XX";
+      menuSection.appendChild(mh);
+
+      const mTable = document.createElement("table");
+      mTable.className = "cheat-quick-table";
+      const mHead = document.createElement("thead");
+      const mHr = document.createElement("tr");
+      for (const col of ["Menu / CAT", "Setting", "Values & Summary"]) {
+        const th = document.createElement("th");
+        th.textContent = col;
+        mHr.appendChild(th);
+      }
+      mHead.appendChild(mHr);
+      mTable.appendChild(mHead);
+
+      const mBody = document.createElement("tbody");
+      for (const item of sheet.menuBusItems) {
+        const tr = document.createElement("tr");
+        const tdMenu = document.createElement("td");
+        tdMenu.className = "mono";
+        tdMenu.textContent = `${item.menu} (${item.cat})`;
+        const tdTitle = document.createElement("td");
+        tdTitle.textContent = `${item.title} · ${item.modName}`;
+        const tdDesc = document.createElement("td");
+        tdDesc.textContent = `${item.valueText} — ${item.summary} [CAT: ${item.catSyntax}]`;
+        tr.append(tdMenu, tdTitle, tdDesc);
+        mBody.appendChild(tr);
+      }
+      mTable.appendChild(mBody);
+      menuSection.appendChild(mTable);
+      host.appendChild(menuSection);
+    }
+
     // Full Per-Mod Manual Chapters composed from the exact same operating guide component
     const selectedMods = sheet.modIds
       .map((id) => PATCH_BY_ID[id])

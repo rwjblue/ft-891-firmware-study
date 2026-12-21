@@ -1,0 +1,7 @@
+audience = "developer"
+section = "Added"
+summary = "Add declarative Menu Bus (Group 19 MODS / CAT EX19XX) projection (tools/menu-bus-items.ts -> data/configuration/menu-bus-items.json -> site/web/menu_bus_data.js) covering 19-01..19-09 from ft-891-patches@aa7976b4 and wire build-filtered Group 19 rendering into the Operating Manual, search index, CAT extensions table, Web/text Cheat Sheet, and Operator Manual PDF (auto-activating once menu-bus ships in GRID_PROVIDERS)."
+links = [
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/714",
+  "https://github.com/rwjblue/ft-891-patches/issues/242",
+]

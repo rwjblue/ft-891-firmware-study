@@ -480,10 +480,12 @@ export function buildOperatorManualPdf(
     embeddedBuildVersion = null,
     patchMetas = null,
     buildChanges = null,
+    menuBusItems,
+    menuBusEnabled,
   } = {}
 ) {
   const ordered = canonicalOrderPatchIds(modIds || [], { includeNonSimulatable: true });
-  const sheet = buildOperatorCheatSheet(ordered, patchMetas);
+  const sheet = buildOperatorCheatSheet(modIds, patchMetas, { menuBusItems, menuBusEnabled });
   const selectedMods = ordered.map((id) => PATCH_BY_ID[id]).filter(Boolean);
   const hasPatchMetas = Boolean(patchMetas && Object.keys(patchMetas).length > 0);
   const evidenceFor = (mod) =>
@@ -1011,6 +1013,38 @@ export function buildOperatorManualPdf(
         }
 
         doc.y = cardTop - cardH - 12;
+      }
+    }
+
+    // Group 19 (MODS) Menu Bus Reference when active for this build
+    if (Array.isArray(sheet.menuBusItems) && sheet.menuBusItems.length > 0) {
+      doc.ensureSpace(64);
+      doc.text("GROUP 19 (MODS) MENUS & CAT EX19XX", MARGIN, doc.y, {
+        size: 10.5,
+        font: "F2",
+        color: C.navy,
+      });
+      doc.y -= 6;
+      doc.line(MARGIN, doc.y, PAGE_W - MARGIN, doc.y, C.cyan, 1.2);
+      doc.y -= 13;
+
+      for (const item of sheet.menuBusItems) {
+        const header = `${item.menu} ${item.title} (${item.cat}) [${item.modName}]`;
+        const valLines = wrapText(`Values: ${item.valueText} | CAT: ${item.catSyntax}`, CONTENT_W - 12, 8.2, "F3");
+        const sumLines = wrapText(item.summary, CONTENT_W - 12, 8.4, "F1");
+        const blockH = 14 + valLines.length * 10.5 + sumLines.length * 11 + 8;
+        doc.ensureSpace(blockH);
+        doc.text(header, MARGIN, doc.y, { size: 8.8, font: "F2", color: C.navy });
+        doc.y -= 12;
+        for (const ln of valLines) {
+          doc.text(ln, MARGIN + 10, doc.y, { size: 8.2, font: "F3", color: C.muted });
+          doc.y -= 10.5;
+        }
+        for (const ln of sumLines) {
+          doc.text(ln, MARGIN + 10, doc.y, { size: 8.4, font: "F1", color: C.text });
+          doc.y -= 11;
+        }
+        doc.y -= 6;
       }
     }
 

@@ -209,12 +209,18 @@ export function buildOperatingLcdScene(modIds) {
  * Build the complete structured chapter list for the active firmware build.
  * Anchors remain stable as additional operating chapters are added in Phase 2.
  */
-export function buildManualBook(modIds = RECOMMENDED_PATCH_IDS, { decodedFromUrl = null } = {}) {
+export function buildManualBook(
+  modIds = RECOMMENDED_PATCH_IDS,
+  { decodedFromUrl = null, menuBusItems, menuBusEnabled } = {}
+) {
   const build = describeManualBuild(modIds, { decodedFromUrl });
   const set = new Set(build.ordered);
   const grammar = buildControlGrammar(build.ordered);
   const controls = buildControlReference(build.ordered);
-  const menuSections = buildMenuReference(build.ordered);
+  const menuSections = buildMenuReference(modIds, { menuBusItems, menuBusEnabled });
+  const customMenuSection = menuSections.find((s) => s.id === "19");
+  const customMenuCount = customMenuSection ? customMenuSection.items.length : 0;
+  const lastMenuId = customMenuCount > 0 ? customMenuSection.items[customMenuCount - 1].id : "18-03";
   const functions = buildFunctionReference(build.ordered);
   const lcdScenes = buildOperatingLcdScene(build.ordered);
 
@@ -299,7 +305,7 @@ export function buildManualBook(modIds = RECOMMENDED_PATCH_IDS, { decodedFromUrl
     },
   ];
 
-  const operatingChapters = buildOperatingChapters(build.ordered);
+  const operatingChapters = buildOperatingChapters(modIds, { menuBusItems, menuBusEnabled });
 
   const chapters = [
     {
@@ -341,9 +347,18 @@ export function buildManualBook(modIds = RECOMMENDED_PATCH_IDS, { decodedFromUrl
       kind: "reference",
       title: "Complete Menu, Function & Build Reference",
       shortTitle: "Reference Appendices",
-      summary: "All 159 numbered menus with build-aware notes, all 43 F-LIST functions + MODS tools, and active build records.",
+      summary:
+        customMenuCount > 0
+          ? `All 159 stock menus plus ${customMenuCount} Group 19 MODS menu${customMenuCount === 1 ? "" : "s"} (CAT EX19XX), all 43 F-LIST functions + MODS tools, and active build records.`
+          : "All 159 numbered menus with build-aware notes, all 43 F-LIST functions + MODS tools, and active build records.",
       sections: [
-        { id: "reference-menus", title: "Numbered Menu Reference (01-01 – 18-03)" },
+        {
+          id: "reference-menus",
+          title:
+            customMenuCount > 0
+              ? `Numbered Menu Reference (01-01 – ${lastMenuId})`
+              : "Numbered Menu Reference (01-01 – 18-03)",
+        },
         { id: "reference-functions", title: "F-LIST Functions & MODS Tools" },
         { id: "reference-build", title: "Active Build, Backup & Recovery" },
       ],

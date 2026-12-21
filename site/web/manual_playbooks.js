@@ -7,7 +7,8 @@
  * Clean-room MIT implementation.
  */
 
-import { canonicalOrderPatchIds, RECOMMENDED_PATCH_IDS } from "./catalog.js";
+import { GRID_PROVIDERS, canonicalOrderPatchIds, RECOMMENDED_PATCH_IDS } from "./catalog.js";
+import { MENU_BUS_ITEMS, activeMenuBusItems } from "./menu_bus_data.js";
 
 function has(set, id) {
   return set.has(id);
@@ -23,9 +24,22 @@ function activeMods(set, ids) {
  * `lcd`, `panel`, `simDemo`) so `manual.js` can render them cleanly without
  * innerHTML and index them for unified sidebar search.
  */
-export function buildOperatingChapters(modIds = RECOMMENDED_PATCH_IDS) {
-  const ordered = canonicalOrderPatchIds(modIds || [], { includeNonSimulatable: true });
+export function buildOperatingChapters(
+  modIds = RECOMMENDED_PATCH_IDS,
+  { menuBusItems = MENU_BUS_ITEMS, menuBusEnabled } = {}
+) {
+  const rawList = Array.isArray(modIds) ? modIds : Array.from(modIds || []);
+  const ordered = canonicalOrderPatchIds(rawList, { includeNonSimulatable: true });
   const set = new Set(ordered);
+  const rawSet = new Set([...ordered, ...rawList]);
+  const busActive =
+    menuBusEnabled !== undefined
+      ? Boolean(menuBusEnabled)
+      : GRID_PROVIDERS.some((p) => p.id === "menu-bus") || rawSet.has("menu-bus");
+  const activeCustomMenus = activeMenuBusItems([...rawSet], {
+    items: menuBusItems,
+    menuBusEnabled: busActive,
+  });
 
   const hasVolt = has(set, "voltmeter");
   const hasBandUp = has(set, "bandupdown");
@@ -854,7 +868,12 @@ export function buildOperatingChapters(modIds = RECOMMENDED_PATCH_IDS) {
       {
         id: "cat-extensions",
         title: "CAT Commands & Open Firmware Extensions",
-        modIds: activeMods(set, ["voltmeter", "menu-favorites", "smart-quick-dial", "quickdial_fine", "vfo-dial-steps", "scope", "cat-atas-tune"]),
+        modIds: [
+          ...new Set([
+            ...activeMods(set, ["voltmeter", "menu-favorites", "smart-quick-dial", "quickdial_fine", "vfo-dial-steps", "scope", "cat-atas-tune"]),
+            ...activeCustomMenus.map((i) => i.modId),
+          ]),
+        ],
         intro: "All stock Yaesu FT-891 CAT commands work identically (with the active build adding clean, read-friendly extensions below).",
         table: {
           headers: ["Command", "What It Does", "Source"],
@@ -892,6 +911,15 @@ export function buildOperatingChapters(modIds = RECOMMENDED_PATCH_IDS) {
               : []),
             ...(hasScopeFft
               ? [["ZS301; / ZS7; / ZS300;", "Arms DSP-FFT panadapter stream, polls 512-bin (±24 kHz) spectrum frames (~5–6 fps at 38400 bps), and disarms cleanly.", "Panadapter (DSP-FFT)"]]
+              : []),
+            ...(activeCustomMenus.length > 0
+              ? [[
+                  activeCustomMenus.length === 1
+                    ? `${activeCustomMenus[0].cat};`
+                    : `${activeCustomMenus[0].cat};–${activeCustomMenus[activeCustomMenus.length - 1].cat};`,
+                  `Reads and writes Group 19 (MODS) Menu Bus settings for this build (${activeCustomMenus.map((i) => `${i.menu} ${i.title}`).join(", ")}). Uninstalled or read-only writes return ?;.`,
+                  "Menu Bus",
+                ]]
               : []),
           ],
         },
