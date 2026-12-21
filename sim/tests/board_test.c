@@ -13,6 +13,7 @@
 
 #include "ft891_api.h"
 #include "ft891_board.h"
+#include "ft891_dsp_board.h"
 
 #define CHECK(cond) do { \
     if (!(cond)) { \
@@ -471,7 +472,7 @@ static void test_synthetic_dual_mcu_board(void)
     CHECK(ft891_board_read_main_ram(b, 0xff2101u) == 0x99u);
 
     /* DSP 0xf0 received and marked link_ready */
-    CHECK(b->dsp.state.link_ready == 1u);
+    CHECK(b->dsp_mock.state.link_ready == 1u);
 
     /* Cross-board SCI5 <-> SCI4 round-trip: MAIN sent 0x5a, PANEL echoed ~0x5a = 0xa5 */
     CHECK(ft891_board_read_main_ram(b, 0xff2102u) == 0xa5u);
@@ -1441,7 +1442,7 @@ static void test_dsp_mock_dvs_playback(void)
         ft891_board_load_panel_flash(b, rom, sizeof(rom));
         ft891_board_set_dvs_playback(b, 20u, 0u);
         ft891_board_reset(b);
-        CHECK(b->dsp.dvs_enabled == 1u && b->dsp.dvs_duration_ms[0] == 20u);
+        CHECK(b->dsp_mock.dvs_enabled == 1u && b->dsp_mock.dvs_duration_ms[0] == 20u);
 
         /* Enable SCI2 TE|RE and send 0x47 play ch 1. */
         b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff62u, 0x30u); /* SCR_2 */
@@ -1450,7 +1451,7 @@ static void test_dsp_mock_dvs_playback(void)
         /* Drain the 0x06 ACK from RDR2 and clear RDRF. */
         CHECK((b->main_sci2.ssr & 0x40u) != 0u && b->main_sci2.rdr == 0x06u);
         b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff64u, 0x80u); /* clear RDRF */
-        CHECK(b->dsp.dvs_active == 1u && b->dsp.dvs_remaining_ms == 15u);
+        CHECK(b->dsp_mock.dvs_active == 1u && b->dsp_mock.dvs_remaining_ms == 15u);
 
         /* Snapshot mid-playback (15 ms remaining). */
         memcpy(snap, b, snap_sz);
@@ -1458,20 +1459,20 @@ static void test_dsp_mock_dvs_playback(void)
         /* Simulate MAIN expecting a poll reply (0xff2d43 = 1): [0xC7, 0x21] must wait! */
         b->main_mcu.ram[0xff2d43u - FT891_RAM_BASE] = 1u;
         CHECK(ft891_board_step_ms(b, 20u) == 0);
-        CHECK(b->dsp.dvs_pending_valid == 1u);
+        CHECK(b->dsp_mock.dvs_pending_valid == 1u);
         CHECK((b->main_sci2.ssr & 0x40u) == 0u); /* nothing delivered while poll expected */
 
         /* Clear expect_mode -> next ms delivers [0xC7, 0x21]. */
         b->main_mcu.ram[0xff2d43u - FT891_RAM_BASE] = 0u;
         CHECK(ft891_board_step_ms(b, 1u) == 0);
-        CHECK(b->dsp.dvs_pending_valid == 0u);
+        CHECK(b->dsp_mock.dvs_pending_valid == 0u);
         CHECK((b->main_sci2.ssr & 0x40u) != 0u && b->main_sci2.rdr == 0xc7u);
         CHECK(b->main_sci2.rx_count == 1u && b->main_sci2.rx_fifo[b->main_sci2.rx_head] == 0x21u);
 
         /* Restore mid-playback snapshot and verify remaining 15 ms delivers [0xC7, 0x21]. */
         memcpy(b, snap, snap_sz);
         ft891_board_rewire_bus(b);
-        CHECK(b->dsp.dvs_active == 1u && b->dsp.dvs_remaining_ms == 15u);
+        CHECK(b->dsp_mock.dvs_active == 1u && b->dsp_mock.dvs_remaining_ms == 15u);
         CHECK(ft891_board_step_ms(b, 14u) == 0);
         CHECK((b->main_sci2.ssr & 0x40u) == 0u);
         CHECK(ft891_board_step_ms(b, 2u) == 0);
@@ -2075,6 +2076,219 @@ static void test_mstpcr_module_stop_gating(void)
     free(b);
 }
 
+static void put_le32(uint8_t *buf, size_t off, uint32_t v)
+{
+    buf[off + 0u] = (uint8_t)(v & 0xffu);
+    buf[off + 1u] = (uint8_t)((v >> 8) & 0xffu);
+    buf[off + 2u] = (uint8_t)((v >> 16) & 0xffu);
+    buf[off + 3u] = (uint8_t)((v >> 24) & 0xffu);
+}
+
+static uint32_t dsp_enc_nop(unsigned count)
+{
+    return (((count - 1u) & 0xfu) << 13);
+}
+
+static uint32_t dsp_enc_mvk_s(int16_t imm16, unsigned dst, unsigned side)
+{
+    return ((dst & 31u) << 23) | (((uint32_t)(uint16_t)imm16) << 7) | 0x28u | ((side & 1u) << 1);
+}
+
+static uint32_t dsp_enc_mvkh_s(uint16_t hi16, unsigned dst, unsigned side)
+{
+    return ((dst & 31u) << 23) | ((uint32_t)hi16 << 7) | 0x68u | ((side & 1u) << 1);
+}
+
+static uint32_t dsp_enc_ldw_d(unsigned base, unsigned ucst5, unsigned dst, unsigned y, unsigned s)
+{
+    return ((dst & 31u) << 23) | ((base & 31u) << 18) | ((ucst5 & 31u) << 13)
+         | (1u << 9) | ((y & 1u) << 7) | 0x64u | ((s & 1u) << 1);
+}
+
+static uint32_t dsp_enc_stw_d(unsigned src, unsigned base, unsigned ucst5, unsigned y, unsigned s)
+{
+    return ((src & 31u) << 23) | ((base & 31u) << 18) | ((ucst5 & 31u) << 13)
+         | (1u << 9) | ((y & 1u) << 7) | 0x74u | ((s & 1u) << 1);
+}
+
+/*
+ * Build a minimal synthetic C674x DSP L2 image at entry 0x11800400:
+ *   - Polls UART0 RBR (0x01c42000) in a tight loop until a non-zero byte arrives
+ *   - On byte reception (e.g. MAIN 0xf0 handshake), stores received byte to L2 0x11801000,
+ *     writes version reply [0x05, 0x02] to UART0 THR (0x01c42000), and loops.
+ */
+static void build_synthetic_dsp_uart_image(uint8_t *l2, size_t l2_size)
+{
+    uint32_t off = 0x400u;
+    memset(l2, 0, l2_size);
+    /* B0 = 0x01c42000 (UART0 base) */
+    put_le32(l2, off, dsp_enc_mvk_s(0x2000, 0u, 1u)); off += 4u;
+    put_le32(l2, off, dsp_enc_mvkh_s(0x01c4u, 0u, 1u)); off += 4u;
+    /* B4 = 0x11800428 (poll loop address: 0x400 + 10*4 = 0x428) */
+    put_le32(l2, off, dsp_enc_mvk_s(0x0428, 4u, 1u)); off += 4u;
+    put_le32(l2, off, dsp_enc_mvkh_s(0x1180u, 4u, 1u)); off += 4u;
+    /* B5 = 0x11801000 (L2 scratch marker address) */
+    put_le32(l2, off, dsp_enc_mvk_s(0x1000, 5u, 1u)); off += 4u;
+    put_le32(l2, off, dsp_enc_mvkh_s(0x1180u, 5u, 1u)); off += 4u;
+    /* A3 = 0x05 (minor version), A4 = 0x02 (major version) */
+    put_le32(l2, off, dsp_enc_mvk_s(0x0005, 3u, 0u)); off += 4u;
+    put_le32(l2, off, dsp_enc_mvk_s(0x0002, 4u, 0u)); off += 4u;
+    put_le32(l2, off, dsp_enc_nop(1u)); off += 4u;
+    put_le32(l2, off, dsp_enc_nop(1u)); off += 4u;
+    CHECK(off == 0x428u);
+    /* poll_loop (0x11800428):
+     *   LDW *+B0[0], A1
+     *   NOP 4
+     *   [!A1] B.S2 B4   (creg=4 (A1), z=1 -> 0x90000000 | 0x00100362)
+     *   NOP 5
+     *   STW A1, *+B5[0]
+     *   STW A3, *+B0[0]
+     *   STW A4, *+B0[0]
+     *   B.S2 B4
+     *   NOP 5
+     */
+    put_le32(l2, off, dsp_enc_ldw_d(0u, 0u, 1u, 1u, 0u)); off += 4u;
+    put_le32(l2, off, dsp_enc_nop(4u)); off += 4u;
+    put_le32(l2, off, (4u << 29) | (1u << 28) | 0x00100362u); off += 4u;
+    put_le32(l2, off, dsp_enc_nop(5u)); off += 4u;
+    put_le32(l2, off, dsp_enc_stw_d(1u, 5u, 0u, 1u, 0u)); off += 4u;
+    put_le32(l2, off, dsp_enc_stw_d(3u, 0u, 0u, 1u, 0u)); off += 4u;
+    put_le32(l2, off, dsp_enc_stw_d(4u, 0u, 0u, 1u, 0u)); off += 4u;
+    put_le32(l2, off, 0x00100362u); off += 4u;
+    put_le32(l2, off, dsp_enc_nop(5u)); off += 4u;
+}
+
+static void test_tri_mcu_dsp_attach_uart_clock_and_dvs_guard(void)
+{
+    struct ft891_board *b = (struct ft891_board *)calloc(1u, sizeof(*b));
+    struct ft891_dsp_board *dsp = (struct ft891_dsp_board *)calloc(1u, sizeof(*dsp));
+    uint8_t main_rom[0x1000];
+    uint8_t panel_rom[0x1000];
+    uint8_t dsp_l2[0x2000];
+    uint8_t dat[128];
+    CHECK(b != NULL && dsp != NULL);
+
+    memset(main_rom, 0xff, sizeof(main_rom));
+    memset(panel_rom, 0xff, sizeof(panel_rom));
+    put_be32(main_rom, 0x0000u, 0x00000400u);
+    put_be32(panel_rom, 0x0000u, 0x00000400u);
+    /* MAIN: sleep forever (tests drive SCI2 and PI7 directly) */
+    main_rom[0x0400u] = 0x01u;
+    main_rom[0x0401u] = 0x80u;
+    main_rom[0x0402u] = 0x5au;
+    main_rom[0x0403u] = 0x00u;
+    main_rom[0x0404u] = 0x04u;
+    main_rom[0x0405u] = 0x00u;
+    memcpy(panel_rom + 0x0400u, main_rom + 0x0400u, 6u);
+
+    build_synthetic_dsp_uart_image(dsp_l2, sizeof(dsp_l2));
+
+    /* 1. Dual-MCU mode (dsp == NULL) stays untouched */
+    ft891_board_init(b);
+    CHECK(b->dsp == NULL);
+    ft891_board_load_main_flash(b, main_rom, sizeof(main_rom));
+    ft891_board_load_panel_flash(b, panel_rom, sizeof(panel_rom));
+    ft891_board_reset(b);
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff62u, 0x30u); /* SCR_2 TE|RE */
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff63u, 0xf0u); /* TDR_2 = 0xf0 */
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff64u, 0x00u); /* clear TDRE */
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+    CHECK(b->dsp_mock.state.link_ready == 1u);
+
+    /* 2. Attach real C6746 DSP and load synthetic L2 binary */
+    ft891_dsp_board_init(dsp);
+    ft891_board_attach_dsp(b, dsp);
+    CHECK(b->dsp == dsp);
+    CHECK(ft891_board_load_dsp_bin(b, dsp_l2, sizeof(dsp_l2), FT891_DSP_L2_BASE + 0x400u) == 1);
+    ft891_board_reset(b);
+    CHECK(b->dsp_mock.state.link_ready == 0u);
+    CHECK(dsp->cpu.pc == FT891_DSP_L2_BASE + 0x400u);
+
+    /* Step 10 ms at non-power-of-two slices_per_ms=7 and verify exact 368.64 MHz pacing */
+    b->slices_per_ms = 7u;
+    CHECK(ft891_board_step_ms(b, 10u) == 0);
+    CHECK(b->sim_ms == 10u);
+    CHECK(b->dsp_target_cycles == 10ULL * 368640ULL);
+    CHECK(dsp->cpu.cycle >= 10ULL * 368640ULL);
+    CHECK(dsp->cpu.cycle - (10ULL * 368640ULL) < 64ULL);
+
+    /* 3. MAIN SCI2 -> real DSP UART0 -> MAIN SCI2 handshake */
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff62u, 0x30u); /* SCR_2 TE|RE */
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff63u, 0xf0u); /* TDR_2 = 0xf0 */
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffff64u, 0x00u); /* clear TDRE */
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+    CHECK(dsp->uart_rx_count == 1ULL);
+    CHECK(dsp->uart_tx_count == 2ULL);
+    CHECK(ft891_board_read_dsp_l2(b, FT891_DSP_L2_BASE + 0x1000u) == 0xf0u);
+    /* MAIN SCI2 should have received [0x05, 0x02] from the real DSP */
+    CHECK((b->main_sci2.ssr & 0x40u) != 0u && b->main_sci2.rdr == 0x05u);
+    CHECK(b->main_sci2.rx_count == 1u && b->main_sci2.rx_fifo[b->main_sci2.rx_head] == 0x02u);
+    CHECK(b->dsp_mock.state.link_ready == 1u);
+    CHECK(b->dsp_mock.state.version_minor == 0x05u && b->dsp_mock.state.version_major == 0x02u);
+
+    /* 4. PI7 (DRST, 0xfffba5 bit 7) falling/rising edge holds and resets DSP */
+    b->main_mcu.io[0xfffba5u - FT891_IO_BASE] = 0x80u; /* start high */
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xfffba5u, 0x00u); /* assert DRST low */
+    CHECK(b->dsp_in_reset == 1u);
+    {
+        uint64_t cyc_held = dsp->cpu.cycle;
+        CHECK(ft891_board_step_ms(b, 2u) == 0);
+        CHECK(dsp->cpu.cycle == cyc_held); /* held in reset, no DSP cycles advance */
+    }
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xfffba5u, 0x80u); /* release DRST high */
+    CHECK(b->dsp_in_reset == 0u);
+    CHECK(dsp->cpu.pc == FT891_DSP_L2_BASE + 0x400u);
+    CHECK(dsp->cpu.cycle == 0ULL);
+
+    /* 5. Freestanding TI boot-table (.dat) loader: valid + corrupt rejection */
+    {
+        uint32_t sum = 0u;
+        size_t i;
+        memset(dat, 0, sizeof(dat));
+        put_le32(dat, 0u, 32u);                          /* file_length = 32 bytes */
+        put_le32(dat, 8u, FT891_DSP_L2_BASE + 0x400u);   /* entry PC */
+        put_le32(dat, 12u, 8u);                          /* section size = 8 bytes */
+        put_le32(dat, 16u, FT891_DSP_L2_BASE + 0x400u);  /* section addr */
+        put_le32(dat, 20u, dsp_enc_nop(1u));
+        put_le32(dat, 24u, 0x0001e000u);                 /* IDLE */
+        put_le32(dat, 28u, 0u);                          /* terminator */
+        for (i = 8u; i < 32u; ++i) sum += (uint32_t)dat[i];
+        put_le32(dat, 4u, sum);                          /* byte checksum over [8..32) */
+        CHECK(ft891_board_load_dsp_dat(b, dat, 32u) == 1);
+        CHECK(b->dsp_entry_pc == FT891_DSP_L2_BASE + 0x400u);
+        CHECK(dsp->cpu.pc == FT891_DSP_L2_BASE + 0x400u);
+        /* Corrupt .dat (bad checksum) must fail */
+        dat[20u] ^= 0x01u;
+        CHECK(ft891_board_load_dsp_dat(b, dat, 32u) == 0);
+    }
+
+    /* 6. DVS NOR / EMIFA fail-loudly guard trips ft891_board_step_ms == -1 in Tri-MCU mode */
+    memset(dsp_l2, 0, sizeof(dsp_l2));
+    {
+        uint32_t off = 0x400u;
+        /* B0 = 0x62000000 (EMIFA CS3 DVS NOR); A0 = 0x00aa; STW A0, *+B0[0] */
+        put_le32(dsp_l2, off, dsp_enc_mvk_s(0x0000, 0u, 1u)); off += 4u;
+        put_le32(dsp_l2, off, dsp_enc_mvkh_s(0x6200u, 0u, 1u)); off += 4u;
+        put_le32(dsp_l2, off, dsp_enc_mvk_s(0x00aa, 0u, 0u)); off += 4u;
+        put_le32(dsp_l2, off, dsp_enc_stw_d(0u, 0u, 0u, 1u, 0u)); off += 4u;
+        put_le32(dsp_l2, off, 0x0001e000u); off += 4u;
+    }
+    CHECK(ft891_board_load_dsp_bin(b, dsp_l2, sizeof(dsp_l2), FT891_DSP_L2_BASE + 0x400u) == 1);
+    ft891_board_reset(b);
+    CHECK(ft891_board_step_ms(b, 1u) == -1);
+    CHECK(dsp->dvs_guard_trip == FT891_DSP_GUARD_EMIFA_NOR);
+    CHECK(dsp->emifa_writes == 1ULL);
+
+    /* 7. Detach DSP returns board cleanly to dual-MCU mock mode */
+    ft891_board_detach_dsp(b);
+    CHECK(b->dsp == NULL);
+    ft891_board_reset(b);
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+
+    free(dsp);
+    free(b);
+}
+
 int main(void)
 {
     test_fram_spi();
@@ -2094,6 +2308,7 @@ int main(void)
     test_fram_observer_and_ambiguous_transactions();
     test_sckcr_clock_scaling();
     test_mstpcr_module_stop_gating();
-    puts("FT-891 virtual board: FRAM, DSP mock, peripherals, ATAS/FC-50, SCKCR/MSTPCR, and dual-MCU integration tests passed");
+    test_tri_mcu_dsp_attach_uart_clock_and_dvs_guard();
+    puts("FT-891 virtual board: FRAM, DSP mock, peripherals, ATAS/FC-50, SCKCR/MSTPCR, dual-MCU, and Tri-MCU integration tests passed");
     return 0;
 }

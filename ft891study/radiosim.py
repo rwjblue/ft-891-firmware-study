@@ -6,6 +6,7 @@ import ctypes
 import hashlib
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,9 @@ SIM_CORE_SOURCES = (
     "h8sx.c",
     "fram.c",
     "dsp_mock.c",
+    "c674x.c",
+    "c674x_aot.c",
+    "ft891_dsp_board.c",
     "ft891_board.c",
     "ft891_api.c",
 )
@@ -29,9 +33,23 @@ SIM_CORE_HEADERS = (
     "h8sx.h",
     "fram.h",
     "dsp_mock.h",
+    "c674x.h",
+    "c674x_aot.h",
+    "ft891_dsp_board.h",
     "ft891_board.h",
     "ft891_api.h",
 )
+
+DSP_L2_SIZE = 256 * 1024
+DSP_AUDIO_SAMPLE_RATE = 96000
+
+DVS_GUARD_TRIP_NAMES = {
+    0: "none",
+    1: "emifa_sbl_write",
+    2: "emifa_nor_write",
+    3: "dvs_writer_entry",
+    4: "dvs_state_unexpected_write",
+}
 
 LCD_WIDTH = 160
 LCD_HEIGHT = 48
@@ -87,17 +105,26 @@ KEY_BY_NAME.update(
 
 
 class SimFaultError(RuntimeError):
-    """Raised when either emulated H8SX MCU encounters an unimplemented opcode or fault."""
+    """Raised when any emulated MCU (MAIN, PANEL, or real C6746 DSP) faults."""
 
-    def __init__(self, status: SimStatus) -> None:
+    def __init__(self, status: SimStatus, dsp_rt: DspRtStatus | None = None) -> None:
         self.status = status
-        super().__init__(
+        self.dsp_rt = dsp_rt
+        msg = (
             f"FT-891 sim CPU fault at {status.sim_ms} ms: "
             f"MAIN(status={status.main_status}, fault_pc=0x{status.main_fault_pc:06x}, "
             f"word=0x{status.main_fault_word:04x}) "
             f"PANEL(status={status.panel_status}, fault_pc=0x{status.panel_fault_pc:06x}, "
             f"word=0x{status.panel_fault_word:04x})"
         )
+        if dsp_rt is not None and dsp_rt.attached:
+            msg += (
+                f" DSP(status={dsp_rt.cpu_status}, pc=0x{dsp_rt.pc:08x}, "
+                f"fault_pc=0x{dsp_rt.fault_pc:08x}, fault_addr=0x{dsp_rt.fault_addr:08x}, "
+                f"guard={dsp_rt.dvs_guard_trip_name}, "
+                f"overruns={dsp_rt.audio_frame_overruns}/{dsp_rt.int5_overruns}/{dsp_rt.frame4ms_overruns})"
+            )
+        super().__init__(msg)
 
 
 OBS_ABI_VERSION = 1
@@ -379,6 +406,53 @@ class _CDspCmd(ctypes.Structure):
     ]
 
 
+class _CDspRtStatus(ctypes.Structure):
+    _fields_ = [
+        ("attached", ctypes.c_uint8),
+        ("in_reset", ctypes.c_uint8),
+        ("cpu_status", ctypes.c_uint8),
+        ("reached_main", ctypes.c_uint8),
+        ("aot_active", ctypes.c_uint8),
+        ("aot_cache_hit", ctypes.c_uint8),
+        ("dvs_flash_guard", ctypes.c_uint8),
+        ("dvs_guard_trip", ctypes.c_uint8),
+        ("pc", ctypes.c_uint32),
+        ("fault_pc", ctypes.c_uint32),
+        ("fault_addr", ctypes.c_uint32),
+        ("dvs_guard_pc", ctypes.c_uint32),
+        ("dvs_guard_addr", ctypes.c_uint32),
+        ("_pad0", ctypes.c_uint32),
+        ("total_cycles", ctypes.c_uint64),
+        ("active_cycles", ctypes.c_uint64),
+        ("idle_cycles", ctypes.c_uint64),
+        ("megpd_sleep_cycles", ctypes.c_uint64),
+        ("packets_executed", ctypes.c_uint64),
+        ("int5_frames", ctypes.c_uint64),
+        ("audio_frames_published", ctypes.c_uint64),
+        ("audio_frames_consumed", ctypes.c_uint64),
+        ("audio_frame_overruns", ctypes.c_uint64),
+        ("emifa_writes", ctypes.c_uint64),
+        ("emifa_sbl_faults", ctypes.c_uint64),
+        ("uart_rx_count", ctypes.c_uint64),
+        ("uart_tx_count", ctypes.c_uint64),
+        ("spi1_transfers", ctypes.c_uint64),
+        ("int5_count", ctypes.c_uint64),
+        ("int5_cycles_min", ctypes.c_uint64),
+        ("int5_cycles_max", ctypes.c_uint64),
+        ("int5_cycles_sum", ctypes.c_uint64),
+        ("int5_overruns", ctypes.c_uint64),
+        ("frame4ms_count", ctypes.c_uint64),
+        ("frame4ms_active_min", ctypes.c_uint64),
+        ("frame4ms_active_max", ctypes.c_uint64),
+        ("frame4ms_active_sum", ctypes.c_uint64),
+        ("frame4ms_overruns", ctypes.c_uint64),
+        ("gp1_0_high_cycles", ctypes.c_uint64),
+        ("gp1_1_high_cycles", ctypes.c_uint64),
+        ("tx_audio_blocks", ctypes.c_uint64),
+        ("tx_audio_checksum", ctypes.c_uint64),
+    ]
+
+
 @dataclass(frozen=True)
 class SimStatus:
     sim_ms: int
@@ -513,6 +587,103 @@ class DspCmd:
     arg: int
 
 
+@dataclass(frozen=True)
+class DspRtStatus:
+    """Real TMS320C6746 DSP runtime, profiler, and DVS flash-guard status."""
+
+    attached: bool
+    in_reset: bool
+    cpu_status: int
+    reached_main: bool
+    aot_active: bool
+    aot_cache_hit: bool
+    dvs_flash_guard: bool
+    dvs_guard_trip: int
+    pc: int
+    fault_pc: int
+    fault_addr: int
+    dvs_guard_pc: int
+    dvs_guard_addr: int
+    total_cycles: int
+    active_cycles: int
+    idle_cycles: int
+    megpd_sleep_cycles: int
+    packets_executed: int
+    int5_frames: int
+    audio_frames_published: int
+    audio_frames_consumed: int
+    audio_frame_overruns: int
+    emifa_writes: int
+    emifa_sbl_faults: int
+    uart_rx_count: int
+    uart_tx_count: int
+    spi1_transfers: int
+    int5_count: int
+    int5_cycles_min: int
+    int5_cycles_max: int
+    int5_cycles_sum: int
+    int5_overruns: int
+    frame4ms_count: int
+    frame4ms_active_min: int
+    frame4ms_active_max: int
+    frame4ms_active_sum: int
+    frame4ms_overruns: int
+    gp1_0_high_cycles: int
+    gp1_1_high_cycles: int
+    tx_audio_blocks: int
+    tx_audio_checksum: int
+
+    @property
+    def dvs_guard_trip_name(self) -> str:
+        return DVS_GUARD_TRIP_NAMES.get(
+            self.dvs_guard_trip, f"unknown({self.dvs_guard_trip})"
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "attached": self.attached,
+            "in_reset": self.in_reset,
+            "cpu_status": self.cpu_status,
+            "reached_main": self.reached_main,
+            "aot_active": self.aot_active,
+            "aot_cache_hit": self.aot_cache_hit,
+            "dvs_flash_guard": self.dvs_flash_guard,
+            "dvs_guard_trip": self.dvs_guard_trip_name,
+            "pc": f"0x{self.pc:08x}",
+            "total_cycles": self.total_cycles,
+            "active_cycles": self.active_cycles,
+            "idle_cycles": self.idle_cycles,
+            "megpd_sleep_cycles": self.megpd_sleep_cycles,
+            "packets_executed": self.packets_executed,
+            "int5_frames": self.int5_frames,
+            "audio_frames_published": self.audio_frames_published,
+            "audio_frames_consumed": self.audio_frames_consumed,
+            "audio_frame_overruns": self.audio_frame_overruns,
+            "emifa_writes": self.emifa_writes,
+            "emifa_sbl_faults": self.emifa_sbl_faults,
+            "uart_rx_count": self.uart_rx_count,
+            "uart_tx_count": self.uart_tx_count,
+            "spi1_transfers": self.spi1_transfers,
+            "int5_count": self.int5_count,
+            "int5_cycles_min": self.int5_cycles_min,
+            "int5_cycles_max": self.int5_cycles_max,
+            "int5_cycles_avg": (
+                round(self.int5_cycles_sum / self.int5_count, 1)
+                if self.int5_count > 0
+                else 0.0
+            ),
+            "int5_overruns": self.int5_overruns,
+            "frame4ms_count": self.frame4ms_count,
+            "frame4ms_active_min": self.frame4ms_active_min,
+            "frame4ms_active_max": self.frame4ms_active_max,
+            "frame4ms_overruns": self.frame4ms_overruns,
+            "gp1_0_high_cycles": self.gp1_0_high_cycles,
+            "gp1_1_high_cycles": self.gp1_1_high_cycles,
+            "tx_audio_blocks": self.tx_audio_blocks,
+            "tx_audio_checksum": f"0x{self.tx_audio_checksum:016x}",
+        }
+
+
 _LIB_CACHE: dict[Path, ctypes.CDLL] = {}
 
 
@@ -555,6 +726,8 @@ def build_shared_library(cache_dir: Path | None = None) -> Path:
         "-o",
         str(tmp_out),
     ]
+    if sys.platform.startswith("linux"):
+        cmd.append("-ldl")
     subprocess.run(cmd, check=True)
     tmp_out.replace(lib_path)
     return lib_path
@@ -579,6 +752,26 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     lib.ft891_sim_load_main.restype = None
     lib.ft891_sim_load_panel.argtypes = [vp, u8p, ctypes.c_size_t]
     lib.ft891_sim_load_panel.restype = None
+    lib.ft891_sim_load_dsp_bin.argtypes = [vp, u8p, ctypes.c_size_t, ctypes.c_uint32]
+    lib.ft891_sim_load_dsp_bin.restype = ctypes.c_int
+    lib.ft891_sim_load_dsp_dat.argtypes = [vp, u8p, ctypes.c_size_t]
+    lib.ft891_sim_load_dsp_dat.restype = ctypes.c_int
+    lib.ft891_sim_detach_dsp.argtypes = [vp]
+    lib.ft891_sim_detach_dsp.restype = None
+    lib.ft891_sim_set_dsp_options.argtypes = [
+        vp,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+    ]
+    lib.ft891_sim_set_dsp_options.restype = None
+    i32p = ctypes.POINTER(ctypes.c_int32)
+    lib.ft891_sim_set_dsp_audio_rx_pcm.argtypes = [vp, i32p, ctypes.c_size_t]
+    lib.ft891_sim_set_dsp_audio_rx_pcm.restype = ctypes.c_int
+    lib.ft891_sim_set_dsp_audio_tx_capture.argtypes = [vp, ctypes.c_int]
+    lib.ft891_sim_set_dsp_audio_tx_capture.restype = None
+    lib.ft891_sim_drain_dsp_audio_tx_pcm.argtypes = [vp, i32p, ctypes.c_size_t]
+    lib.ft891_sim_drain_dsp_audio_tx_pcm.restype = ctypes.c_size_t
     lib.ft891_sim_reset.argtypes = [vp]
     lib.ft891_sim_reset.restype = None
     lib.ft891_sim_step_ms.argtypes = [vp, ctypes.c_uint32]
@@ -661,11 +854,15 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     lib.ft891_sim_main_io_shadow.restype = ctypes.c_uint8
     lib.ft891_sim_read_panel_ram.argtypes = [vp, ctypes.c_uint32]
     lib.ft891_sim_read_panel_ram.restype = ctypes.c_uint8
+    lib.ft891_sim_read_dsp_l2.argtypes = [vp, ctypes.c_uint32]
+    lib.ft891_sim_read_dsp_l2.restype = ctypes.c_uint8
 
     lib.ft891_sim_get_status.argtypes = [vp, ctypes.POINTER(_CStatus)]
     lib.ft891_sim_get_status.restype = None
     lib.ft891_sim_get_dsp_summary.argtypes = [vp, ctypes.POINTER(_CDspSummary)]
     lib.ft891_sim_get_dsp_summary.restype = None
+    lib.ft891_sim_get_dsp_rt_status.argtypes = [vp, ctypes.POINTER(_CDspRtStatus)]
+    lib.ft891_sim_get_dsp_rt_status.restype = None
     lib.ft891_sim_get_rx_filter.argtypes = [vp, ctypes.POINTER(_CRxFilter)]
     lib.ft891_sim_get_rx_filter.restype = None
     lib.ft891_sim_get_dvs_state.argtypes = [vp, ctypes.POINTER(_CDvsState)]
@@ -730,34 +927,208 @@ def resolve_key(key: Key | int | str) -> Key:
     return KEY_BY_NAME[name]
 
 
+def _clamp_s24(v: int) -> int:
+    if v > 8388607:
+        return 8388607
+    if v < -8388608:
+        return -8388608
+    return v
+
+
+def _load_wav_96k_pairs(path: Path) -> list[int]:
+    """Load PCM16/24/32 or IEEE float32 mono/stereo WAV and resample cleanly to 96 kHz s24 pairs."""
+    raw = Path(path).read_bytes()
+    if len(raw) < 44 or raw[:4] != b"RIFF" or raw[8:12] != b"WAVE":
+        raise ValueError(f"invalid RIFF/WAVE header in {path}")
+    pos = 12
+    fmt_tag = channels = bits = 0
+    sample_rate = 0
+    data_bytes: bytes | None = None
+    while pos + 8 <= len(raw):
+        cid = raw[pos : pos + 4]
+        csz = struct.unpack_from("<I", raw, pos + 4)[0]
+        payload = pos + 8
+        if payload + csz > len(raw):
+            raise ValueError(f"truncated WAV chunk {cid!r} in {path}")
+        if cid == b"fmt ":
+            if csz < 16:
+                raise ValueError(f"WAV fmt chunk too small in {path}")
+            fmt_tag, channels, sample_rate, _, _, bits = struct.unpack_from(
+                "<HHIIHH", raw, payload
+            )
+            if fmt_tag == 0xFFFE and csz >= 40:
+                sub = struct.unpack_from("<H", raw, payload + 24)[0]
+                fmt_tag = sub
+        elif cid == b"data":
+            data_bytes = raw[payload : payload + csz]
+        pos = payload + csz + (csz & 1)
+    if data_bytes is None or sample_rate <= 0 or channels not in (1, 2):
+        raise ValueError(f"unsupported or incomplete WAV file {path}")
+    bps = bits // 8
+    frame_bytes = bps * channels
+    n_in = len(data_bytes) // frame_bytes
+
+    def dec(off: int) -> int:
+        if fmt_tag == 1 and bits == 16:
+            return struct.unpack_from("<h", data_bytes, off)[0] * 256
+        if fmt_tag == 1 and bits == 24:
+            u = (
+                data_bytes[off]
+                | (data_bytes[off + 1] << 8)
+                | (data_bytes[off + 2] << 16)
+            )
+            return u - 0x1000000 if (u & 0x800000) else u
+        if fmt_tag == 1 and bits == 32:
+            v = struct.unpack_from("<i", data_bytes, off)[0]
+            return _clamp_s24(v // 256 if v >= 0 else -((-v) // 256))
+        if fmt_tag == 3 and bits == 32:
+            f = struct.unpack_from("<f", data_bytes, off)[0]
+            if not (f == f):
+                return 0
+            f = max(-1.0, min(1.0, f))
+            return _clamp_s24(int(round(f * 8388607.0)))
+        raise ValueError(f"unsupported WAV format={fmt_tag} bits={bits}")
+
+    in_s0: list[int] = []
+    in_s1: list[int] = []
+    for i in range(n_in):
+        base = i * frame_bytes
+        s0 = dec(base)
+        s1 = dec(base + bps) if channels == 2 else 0
+        in_s0.append(s0)
+        in_s1.append(s1)
+    if sample_rate == DSP_AUDIO_SAMPLE_RATE or n_in == 0:
+        out: list[int] = []
+        for s0, s1 in zip(in_s0, in_s1):
+            out.append(s0)
+            out.append(s1)
+        return out
+    n_out = max(1, (n_in * DSP_AUDIO_SAMPLE_RATE + sample_rate // 2) // sample_rate)
+    out = []
+    for j in range(n_out):
+        src_pos = j * sample_rate / DSP_AUDIO_SAMPLE_RATE
+        i0 = int(src_pos)
+        if i0 >= n_in - 1:
+            out.append(in_s0[-1])
+            out.append(in_s1[-1])
+        else:
+            frac = src_pos - i0
+            out.append(
+                _clamp_s24(int(round(in_s0[i0] + (in_s0[i0 + 1] - in_s0[i0]) * frac)))
+            )
+            out.append(
+                _clamp_s24(int(round(in_s1[i0] + (in_s1[i0 + 1] - in_s1[i0]) * frac)))
+            )
+    return out
+
+
+def _write_wav_96k_pairs(
+    path: Path, pairs: Sequence[int], *, bits: int = 16, stereo: bool = False
+) -> None:
+    """Write 96 kHz captured s24 pairs to a RIFF PCM WAV file."""
+    if bits not in (16, 24):
+        raise ValueError(f"dsp_wav_bits must be 16 or 24, got {bits}")
+    ch = 2 if stereo else 1
+    bps = bits // 8
+    n_frames = len(pairs) // 2
+    payload = bytearray(n_frames * ch * bps)
+    off = 0
+    for i in range(n_frames):
+        samples = (pairs[i * 2], pairs[i * 2 + 1]) if stereo else (pairs[i * 2],)
+        for s in samples:
+            s24 = _clamp_s24(int(s))
+            if bits == 16:
+                q = (s24 + 128) // 256 if s24 >= 0 else -((-s24 + 128) // 256)
+                q = max(-32768, min(32767, q))
+                struct.pack_into("<h", payload, off, q)
+                off += 2
+            else:
+                u = s24 & 0xFFFFFF
+                payload[off] = u & 0xFF
+                payload[off + 1] = (u >> 8) & 0xFF
+                payload[off + 2] = (u >> 16) & 0xFF
+                off += 3
+    byte_rate = DSP_AUDIO_SAMPLE_RATE * ch * bps
+    block_align = ch * bps
+    hdr = struct.pack(
+        "<4sI4s4sIHHIIHH4sI",
+        b"RIFF",
+        36 + len(payload),
+        b"WAVE",
+        b"fmt ",
+        16,
+        1,
+        ch,
+        DSP_AUDIO_SAMPLE_RATE,
+        byte_rate,
+        block_align,
+        bits,
+        b"data",
+        len(payload),
+    )
+    Path(path).write_bytes(hdr + bytes(payload))
+
+
 class RadioSim:
-    """High-level controller over the dual-MCU C99 FT-891 simulator."""
+    """High-level controller over the dual/tri-MCU C99 FT-891 simulator.
+
+    Whenever DSP firmware is loaded (via `dsp_image`, `load_dsp`, `load_dsp_bin`,
+    or `load_dsp_dat`), the real C6746 DSP runs always-on alongside MAIN and PANEL.
+    """
 
     def __init__(
         self,
         main_image: bytes | None = None,
         panel_image: bytes | None = None,
         *,
+        dsp_image: bytes | None = None,
+        dsp_entry_pc: int = 0,
+        dsp_aot: bool = True,
+        dsp_allow_dvs_flash: bool = False,
+        dsp_fail_on_overrun: bool = False,
+        dsp_wav_in: Path | None = None,
+        dsp_wav_out: Path | None = None,
+        dsp_wav_bits: int = 16,
+        dsp_wav_out_stereo: bool = False,
         fram_data: bytes | None = None,
         lib_path: Path | None = None,
     ) -> None:
         self._lib = _load_lib(lib_path)
         self._handle = self._lib.ft891_sim_create()
+        self._dsp_wav_out_path = Path(dsp_wav_out) if dsp_wav_out is not None else None
+        self._dsp_wav_bits = int(dsp_wav_bits)
+        self._dsp_wav_out_stereo = bool(dsp_wav_out_stereo)
+        self._dsp_wav_out_accum: dict[Path, list[int]] = {}
         if not self._handle:
             raise MemoryError("ft891_sim_create returned NULL")
+        self.set_dsp_options(
+            enable_aot=dsp_aot,
+            allow_dvs_flash=dsp_allow_dvs_flash,
+            fail_on_overrun=dsp_fail_on_overrun,
+        )
         if fram_data is not None:
             self.load_fram(fram_data)
         if main_image is not None:
             self.load_main(main_image)
         if panel_image is not None:
             self.load_panel(panel_image)
-        if main_image is not None or panel_image is not None:
+        if dsp_image is not None:
+            self.load_dsp(dsp_image, entry_pc=dsp_entry_pc)
+        if dsp_wav_in is not None:
+            self.set_dsp_wav_in(dsp_wav_in)
+        if self._dsp_wav_out_path is not None:
+            self._lib.ft891_sim_set_dsp_audio_tx_capture(self._handle, 1)
+        if main_image is not None or panel_image is not None or dsp_image is not None:
             self.reset()
 
     def close(self) -> None:
         if self._handle:
-            self._lib.ft891_sim_destroy(self._handle)
-            self._handle = None
+            try:
+                if self._dsp_wav_out_path is not None:
+                    self.flush_dsp_wav_out()
+            finally:
+                self._lib.ft891_sim_destroy(self._handle)
+                self._handle = None
 
     def __enter__(self) -> RadioSim:
         return self
@@ -783,6 +1154,95 @@ class RadioSim:
         buf = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
         self._lib.ft891_sim_load_panel(h, buf, len(data))
 
+    def load_dsp_bin(self, data: bytes, *, entry_pc: int = 0) -> None:
+        h = self._check_open()
+        buf = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
+        ok = int(self._lib.ft891_sim_load_dsp_bin(h, buf, len(data), int(entry_pc)))
+        if not ok:
+            raise ValueError("failed to load DSP L2 binary image")
+
+    def load_dsp_dat(self, data: bytes) -> None:
+        h = self._check_open()
+        buf = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
+        ok = int(self._lib.ft891_sim_load_dsp_dat(h, buf, len(data)))
+        if not ok:
+            raise ValueError("invalid or corrupt DSP .dat boot-table image")
+
+    def load_dsp(self, data: bytes, *, entry_pc: int = 0) -> None:
+        """Load either a TI C674x boot-table (.dat) or flat 256 KiB L2 (.bin) image."""
+        if (
+            len(data) >= 16
+            and len(data) != DSP_L2_SIZE
+            and struct.unpack_from("<I", data, 0)[0] == len(data)
+        ):
+            self.load_dsp_dat(data)
+        else:
+            self.load_dsp_bin(data, entry_pc=entry_pc)
+
+    def detach_dsp(self) -> None:
+        """Detach real C6746 DSP and revert to dual-MCU dsp_mock fallback."""
+        self._lib.ft891_sim_detach_dsp(self._check_open())
+
+    def set_dsp_options(
+        self,
+        *,
+        enable_aot: bool = True,
+        allow_dvs_flash: bool = False,
+        fail_on_overrun: bool = False,
+    ) -> None:
+        self._lib.ft891_sim_set_dsp_options(
+            self._check_open(),
+            int(bool(enable_aot)),
+            int(bool(allow_dvs_flash)),
+            int(bool(fail_on_overrun)),
+        )
+
+    def set_dsp_wav_in(self, wav_path: Path) -> int:
+        """Load a RIFF WAV file into the real DSP's 96 kHz McASP0 RX input stream."""
+        pairs = _load_wav_96k_pairs(Path(wav_path))
+        n_frames = len(pairs) // 2
+        buf = (ctypes.c_int32 * len(pairs))(*pairs) if pairs else None
+        ok = int(
+            self._lib.ft891_sim_set_dsp_audio_rx_pcm(self._check_open(), buf, n_frames)
+        )
+        if not ok:
+            raise MemoryError("failed to stage DSP WAV RX PCM buffer")
+        return n_frames
+
+    def flush_dsp_wav_out(self, wav_path: Path | None = None) -> int:
+        """Drain captured 96 kHz McASP0 TX PCM frames and write them to a RIFF WAV file.
+
+        Repeated flushes to the same path preserve previously written frames; an empty
+        flush leaves an existing recording untouched.
+        """
+        target = Path(wav_path) if wav_path is not None else self._dsp_wav_out_path
+        if target is None or not self._handle:
+            return 0
+        key = target.resolve()
+        avail = int(self._lib.ft891_sim_drain_dsp_audio_tx_pcm(self._handle, None, 0))
+        if avail <= 0:
+            if key in self._dsp_wav_out_accum:
+                return 0
+            self._dsp_wav_out_accum[key] = []
+            _write_wav_96k_pairs(
+                target,
+                [],
+                bits=self._dsp_wav_bits,
+                stereo=self._dsp_wav_out_stereo,
+            )
+            return 0
+        buf = (ctypes.c_int32 * (avail * 2))()
+        got = int(self._lib.ft891_sim_drain_dsp_audio_tx_pcm(self._handle, buf, avail))
+        accum = self._dsp_wav_out_accum.setdefault(key, [])
+        accum.extend(buf[: got * 2])
+        _write_wav_96k_pairs(
+            target,
+            accum,
+            bits=self._dsp_wav_bits,
+            stereo=self._dsp_wav_out_stereo,
+        )
+        return got
+
     def reset(self) -> None:
         self._lib.ft891_sim_reset(self._check_open())
 
@@ -805,7 +1265,8 @@ class RadioSim:
                 status=obs_st,
             )
         if rc != 0:
-            raise SimFaultError(self.status())
+            dsp_rt = self.dsp_rt_status()
+            raise SimFaultError(self.status(), dsp_rt if dsp_rt.attached else None)
 
     def enable_observer(
         self,
@@ -1191,6 +1652,9 @@ class RadioSim:
     def read_panel_ram(self, addr: int) -> int:
         return int(self._lib.ft891_sim_read_panel_ram(self._check_open(), addr))
 
+    def read_dsp_l2(self, addr: int) -> int:
+        return int(self._lib.ft891_sim_read_dsp_l2(self._check_open(), addr))
+
     def read_main_ram_bytes(self, addr: int, length: int) -> bytes:
         if length < 0:
             raise ValueError("length must be non-negative")
@@ -1199,6 +1663,10 @@ class RadioSim:
     def snapshot(self) -> bytes:
         """Capture the full dual-MCU board state (CPUs, RAM, FRAM, flash, peripherals)."""
         handle = self._check_open()
+        if self.dsp_rt_status().attached:
+            raise NotImplementedError(
+                "Tri-MCU snapshots with an attached DSP board are not supported"
+            )
         size = int(self._lib.ft891_sim_state_size())
         buf = (ctypes.c_uint8 * size)()
         if self.observer_status().enabled:
@@ -1216,6 +1684,10 @@ class RadioSim:
     def restore(self, state: bytes) -> None:
         """Restore a board snapshot captured by ``snapshot()``, rewiring CPU bus pointers."""
         handle = self._check_open()
+        if self.dsp_rt_status().attached:
+            raise NotImplementedError(
+                "Tri-MCU snapshot restore with an attached DSP board is not supported"
+            )
         expected = int(self._lib.ft891_sim_state_size())
         if len(state) != expected:
             raise ValueError(
@@ -1240,6 +1712,10 @@ class RadioSim:
         observer epoch, and rewires board and observer pointers cleanly.
         """
         handle = self._check_open()
+        if self.dsp_rt_status().attached:
+            raise NotImplementedError(
+                "Tri-MCU observed checkpoint restore with an attached DSP board is not supported"
+            )
         expected = int(self._lib.ft891_sim_state_size())
         if len(state) != expected:
             raise ValueError(
@@ -1342,6 +1818,53 @@ class RadioSim:
             rx_width_op=rx.width_op or None,
             rx_width_code=rx.width_code if rx.width_op else None,
             rx_rebuild_count=rx.rebuilds,
+        )
+
+    def dsp_rt_status(self) -> DspRtStatus:
+        raw = _CDspRtStatus()
+        self._lib.ft891_sim_get_dsp_rt_status(self._check_open(), ctypes.byref(raw))
+        return DspRtStatus(
+            attached=bool(raw.attached),
+            in_reset=bool(raw.in_reset),
+            cpu_status=int(raw.cpu_status),
+            reached_main=bool(raw.reached_main),
+            aot_active=bool(raw.aot_active),
+            aot_cache_hit=bool(raw.aot_cache_hit),
+            dvs_flash_guard=bool(raw.dvs_flash_guard),
+            dvs_guard_trip=int(raw.dvs_guard_trip),
+            pc=int(raw.pc),
+            fault_pc=int(raw.fault_pc),
+            fault_addr=int(raw.fault_addr),
+            dvs_guard_pc=int(raw.dvs_guard_pc),
+            dvs_guard_addr=int(raw.dvs_guard_addr),
+            total_cycles=int(raw.total_cycles),
+            active_cycles=int(raw.active_cycles),
+            idle_cycles=int(raw.idle_cycles),
+            megpd_sleep_cycles=int(raw.megpd_sleep_cycles),
+            packets_executed=int(raw.packets_executed),
+            int5_frames=int(raw.int5_frames),
+            audio_frames_published=int(raw.audio_frames_published),
+            audio_frames_consumed=int(raw.audio_frames_consumed),
+            audio_frame_overruns=int(raw.audio_frame_overruns),
+            emifa_writes=int(raw.emifa_writes),
+            emifa_sbl_faults=int(raw.emifa_sbl_faults),
+            uart_rx_count=int(raw.uart_rx_count),
+            uart_tx_count=int(raw.uart_tx_count),
+            spi1_transfers=int(raw.spi1_transfers),
+            int5_count=int(raw.int5_count),
+            int5_cycles_min=int(raw.int5_cycles_min),
+            int5_cycles_max=int(raw.int5_cycles_max),
+            int5_cycles_sum=int(raw.int5_cycles_sum),
+            int5_overruns=int(raw.int5_overruns),
+            frame4ms_count=int(raw.frame4ms_count),
+            frame4ms_active_min=int(raw.frame4ms_active_min),
+            frame4ms_active_max=int(raw.frame4ms_active_max),
+            frame4ms_active_sum=int(raw.frame4ms_active_sum),
+            frame4ms_overruns=int(raw.frame4ms_overruns),
+            gp1_0_high_cycles=int(raw.gp1_0_high_cycles),
+            gp1_1_high_cycles=int(raw.gp1_1_high_cycles),
+            tx_audio_blocks=int(raw.tx_audio_blocks),
+            tx_audio_checksum=int(raw.tx_audio_checksum),
         )
 
     def dvs_state(self) -> DvsState:

@@ -721,6 +721,43 @@ static void test_aot_amr_circular_fallback(const char *cache_dir)
     CHECK(cpu_out.gpr[C674X_REG_A(4u)] == 0x11801004u);
 }
 
+/* 9. Double-precision (6/7-cycle latency) writeback landing inside a folded superblock */
+static void test_aot_dp_latency_into_superblock(const char *cache_dir)
+{
+    static uint8_t l2[C674X_L2_SIZE];
+    static uint8_t l2_out[C674X_L2_SIZE];
+    struct c674x_cpu cpu_out;
+    struct c674x_aot_stats st;
+    uint32_t pc = 0u;
+
+    memset(l2, 0, sizeof(l2));
+    /* A1:A0 = 1.5 (0x3ff80000_00000000), A3:A2 = 2.25 (0x40020000_00000000) */
+    put_u32(l2, pc, enc_mvk_s(0, 0u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_mvk_s(0, 1u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_mvkh_s(0x3ff8u, 1u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_mvk_s(0, 2u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_mvk_s(0, 3u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_mvkh_s(0x4002u, 3u, 0u, 0)); pc += 4u;
+    /* ADDDP.L1 A1:A0, A3:A2, A5:A4 (COLD32, split latency 6/7 -> lo@t+6, hi@t+7) */
+    put_u32(l2, pc, (4u << 23) | (2u << 18) | (0u << 13) | 0x0318u); pc += 4u;
+    /* Folded superblock spanning 8 cycles so A4 lands at t=5 and A5 lands at t=6 inside SB! */
+    put_u32(l2, pc, enc_mvk_s(1, 6u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_add_l_ri(1, 6u, 6u, 0u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_add_l_ri(1, 6u, 6u, 0u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_add_l_ri(1, 6u, 6u, 0u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_add_l_ri(1, 6u, 6u, 0u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_add_l_ri(1, 6u, 6u, 0u, 0u, 0)); pc += 4u;
+    put_u32(l2, pc, enc_add_l_ri(1, 6u, 6u, 0u, 0u, 0)); pc += 4u;
+    /* Consume A5 (1.5 + 2.25 = 3.75 -> hi=0x400e0000) + A6 (7) -> A7 = 0x400e0007 */
+    put_u32(l2, pc, (7u << 23) | (6u << 18) | (5u << 13) | 0x0078u); pc += 4u;
+    put_u32(l2, pc, enc_nop(5u, 0));
+
+    run_and_compare_cpu(l2, C674X_L2_BASE, 25ULL, cache_dir, &cpu_out, l2_out, &st);
+    CHECK(st.dirty == 0);
+    CHECK(cpu_out.gpr[C674X_REG_A(5u)] == 0x400e0000u);
+    CHECK(cpu_out.gpr[C674X_REG_A(7u)] == 0x400e0007u);
+}
+
 int main(void)
 {
     char cache_dir[256];
@@ -735,7 +772,8 @@ int main(void)
     test_aot_emifa_write_guard(cache_dir);
     test_aot_smc_and_adjacent_bss(cache_dir);
     test_aot_amr_circular_fallback(cache_dir);
+    test_aot_dp_latency_into_superblock(cache_dir);
 
-    printf("c674x_aot_test: 8/8 offline AOT parity suites passed\n");
+    printf("c674x_aot_test: 9/9 offline AOT parity suites passed\n");
     return 0;
 }

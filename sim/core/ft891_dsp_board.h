@@ -180,6 +180,7 @@ struct ft891_dsp_board {
     uint64_t megpd_sleep_cycles;
     uint64_t idle_entries;
     uint64_t megpd_idle_entries;
+    uint8_t idle_megpd_armed;
 
     /* EDMA3CC (0x01c00000) */
     uint32_t edma_regs[0x1000];
@@ -317,6 +318,26 @@ void ft891_dsp_board_reset(struct ft891_dsp_board *b);
 
 /* Load flat decoded DSP L2 image (up to 256 KiB) into l2_ram[]. */
 void ft891_dsp_board_load_l2(struct ft891_dsp_board *b, const uint8_t *buf, size_t len);
+
+/* Decode and load a TI C674x boot-table (.dat) image into l2_ram[].
+ * Validates header length, 32-bit byte checksum, alignment, L2 bounds,
+ * non-overlapping sections, terminator, and entry point.
+ * Returns 1 on success (writing entry PC to *entry_pc_out if non-NULL), 0 on error. */
+int ft891_dsp_board_load_dat(struct ft891_dsp_board *b,
+                             const uint8_t *dat,
+                             size_t len,
+                             uint32_t *entry_pc_out);
+
+/* Read one byte from DSP L2 RAM (0x11800000..0x1183ffff), or 0 if out of range. */
+uint8_t ft891_dsp_board_read_l2(const struct ft891_dsp_board *b, uint32_t addr);
+
+/* Live UART0 byte streaming interface (for Tri-MCU MAIN SCI2 <-> DSP UART0 wiring). */
+void ft891_dsp_board_uart_push_rx(struct ft891_dsp_board *b, uint8_t byte);
+int ft891_dsp_board_uart_pop_tx(struct ft891_dsp_board *b, uint8_t *out);
+
+/* Advance the DSP board by `delta_cycles` (preserving IDLE sleep across slice boundaries).
+ * Returns C674X_OK on healthy advance (including clean IDLE), or a C674X_FAULT_* code. */
+int ft891_dsp_board_step_cycles(struct ft891_dsp_board *b, uint64_t delta_cycles);
 
 /* Add a scripted UART0 command to inject after DSP link startup. */
 int ft891_dsp_board_add_uart_cmd(struct ft891_dsp_board *b,

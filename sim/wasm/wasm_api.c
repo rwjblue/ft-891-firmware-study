@@ -21,6 +21,20 @@
 #define WASM_NUM_SLOTS 2u
 
 static struct ft891_board g_boards[WASM_NUM_SLOTS];
+static struct ft891_dsp_board g_wasm_dsp;
+static uint8_t g_wasm_dsp_dat_buf[FT891_DSP_L2_SIZE];
+static uint8_t g_wasm_dsp_inited = 0u;
+
+struct ft891_dsp_board *ft891_wasm_dsp_board(void);
+
+struct ft891_dsp_board *ft891_wasm_dsp_board(void)
+{
+    if (!g_wasm_dsp_inited) {
+        ft891_dsp_board_init(&g_wasm_dsp);
+        g_wasm_dsp_inited = 1u;
+    }
+    return &g_wasm_dsp;
+}
 
 static struct ft891_board *slot_board(uint32_t slot)
 {
@@ -80,6 +94,94 @@ WASM_EXPORT uint32_t wasm_fram_size(void)
 WASM_EXPORT uint32_t wasm_lcd_size(void)
 {
     return FT891_LCD_FB_SIZE;
+}
+
+WASM_EXPORT uint32_t wasm_dsp_l2_size(void)
+{
+    return FT891_DSP_L2_SIZE;
+}
+
+WASM_EXPORT uint32_t wasm_board_sizeof(void)
+{
+    return (uint32_t)sizeof(struct ft891_board);
+}
+
+WASM_EXPORT uint32_t wasm_dsp_board_sizeof(void)
+{
+    return (uint32_t)sizeof(struct ft891_dsp_board);
+}
+
+WASM_EXPORT uint8_t *wasm_dsp_l2_ptr(void)
+{
+    return ft891_wasm_dsp_board()->l2_ram;
+}
+
+WASM_EXPORT uint8_t *wasm_dsp_dat_ptr(void)
+{
+    return g_wasm_dsp_dat_buf;
+}
+
+static void detach_dsp_from_other_slots(uint32_t keep_slot)
+{
+    uint32_t i;
+    for (i = 0u; i < WASM_NUM_SLOTS; ++i) {
+        if (i != keep_slot && g_boards[i].dsp == &g_wasm_dsp) {
+            ft891_board_detach_dsp(&g_boards[i]);
+        }
+    }
+}
+
+WASM_EXPORT int32_t wasm_load_dsp_bin(uint32_t slot, uint32_t len, uint32_t entry_pc)
+{
+    struct ft891_board *b = slot_board(slot);
+    struct ft891_dsp_board *d;
+    if (b == NULL || len == 0u || len > FT891_DSP_L2_SIZE) {
+        return 0;
+    }
+    d = ft891_wasm_dsp_board();
+    detach_dsp_from_other_slots(slot);
+    ft891_board_attach_dsp(b, d);
+    return ft891_board_load_dsp_bin(b, d->l2_ram, (size_t)len, entry_pc);
+}
+
+WASM_EXPORT int32_t wasm_load_dsp_dat(uint32_t slot, uint32_t len)
+{
+    struct ft891_board *b = slot_board(slot);
+    struct ft891_dsp_board *d;
+    int ok;
+    if (b == NULL || len == 0u || len > sizeof(g_wasm_dsp_dat_buf)) {
+        return 0;
+    }
+    d = ft891_wasm_dsp_board();
+    detach_dsp_from_other_slots(slot);
+    ft891_board_attach_dsp(b, d);
+    ok = ft891_board_load_dsp_dat(b, g_wasm_dsp_dat_buf, (size_t)len);
+    if (!ok) {
+        ft891_board_detach_dsp(b);
+    }
+    return ok;
+}
+
+WASM_EXPORT void wasm_detach_dsp(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_detach_dsp(b);
+    }
+}
+
+WASM_EXPORT void wasm_dsp_set_dvs_flash_guard(uint32_t slot, int32_t enabled)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL && b->dsp != NULL) {
+        ft891_dsp_board_set_dvs_flash_guard(b->dsp, enabled ? 1 : 0);
+    }
+}
+
+WASM_EXPORT uint32_t wasm_read_dsp_l2(uint32_t slot, uint32_t addr)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? (uint32_t)ft891_board_read_dsp_l2(b, addr) : 0u;
 }
 
 WASM_EXPORT void wasm_reset(uint32_t slot)
@@ -372,7 +474,7 @@ WASM_EXPORT uint32_t wasm_get_dsp_field(uint32_t slot, uint32_t field_id)
     if (b == NULL) {
         return 0u;
     }
-    s = &b->dsp.state;
+    s = &b->dsp_mock.state;
     switch (field_id) {
     case 0u:  return s->version_major;
     case 1u:  return s->version_minor;
@@ -393,20 +495,79 @@ WASM_EXPORT uint32_t wasm_get_dsp_field(uint32_t slot, uint32_t field_id)
     case 16u: return s->nb_level;
     case 17u: return s->cmd_count;
     case 18u: return s->poll_count;
-    case 27u: return b->dsp.dvs_mode;
-    case 28u: return b->dsp.dvs_active_ch;
-    case 29u: return b->dsp.dvs_elapsed_ms;
-    case 30u: return b->dsp.dvs_remaining_ms;
-    case 31u: return b->dsp.dvs_empty_mask;
-    case 32u: return b->dsp.dvs_event_seq;
+    case 27u: return b->dsp_mock.dvs_mode;
+    case 28u: return b->dsp_mock.dvs_active_ch;
+    case 29u: return b->dsp_mock.dvs_elapsed_ms;
+    case 30u: return b->dsp_mock.dvs_remaining_ms;
+    case 31u: return b->dsp_mock.dvs_empty_mask;
+    case 32u: return b->dsp_mock.dvs_event_seq;
     default:
         if (field_id >= 20u && field_id <= 26u) {
             return s->width_code[field_id - 20u];
         }
         if (field_id >= 33u && field_id <= 37u) {
-            return b->dsp.dvs_duration_ms[field_id - 33u];
+            return b->dsp_mock.dvs_duration_ms[field_id - 33u];
         }
         return 0u;
+    }
+}
+
+/*
+ * Compact real C6746 DSP runtime/profiler/guard telemetry getter for JS:
+ *  0=attached, 1=in_reset, 2=cpu_status, 3=reached_main, 4=aot_active,
+ *  5=dvs_flash_guard, 6=dvs_guard_trip, 7=pc, 8=fault_pc, 9=fault_addr,
+ *  10=dvs_guard_pc, 11=dvs_guard_addr, 12=total_cycles_lo, 13=total_cycles_hi,
+ *  14=active_cycles_lo, 15=active_cycles_hi, 16=idle_cycles_lo, 17=idle_cycles_hi,
+ *  18=megpd_sleep_cycles_lo, 19=megpd_sleep_cycles_hi, 20=int5_frames,
+ *  21=audio_frames_published, 22=audio_frames_consumed, 23=audio_frame_overruns,
+ *  24=emifa_writes, 25=emifa_sbl_faults, 26=uart_rx_count, 27=uart_tx_count,
+ *  28=spi1_transfers, 29=int5_overruns, 30=frame4ms_overruns,
+ *  31=tx_audio_blocks, 32=tx_audio_checksum_lo, 33=tx_audio_checksum_hi
+ */
+WASM_EXPORT uint32_t wasm_get_dsp_rt_field(uint32_t slot, uint32_t field_id)
+{
+    struct ft891_board *b = slot_board(slot);
+    const struct ft891_dsp_board *d;
+    if (b == NULL || b->dsp == NULL) {
+        return 0u;
+    }
+    d = b->dsp;
+    switch (field_id) {
+    case 0u:  return 1u;
+    case 1u:  return b->dsp_in_reset;
+    case 2u:  return d->cpu.status;
+    case 3u:  return d->reached_main;
+    case 4u:  return (d->cpu.aot_run != NULL) ? 1u : 0u;
+    case 5u:  return d->dvs_flash_guard;
+    case 6u:  return d->dvs_guard_trip;
+    case 7u:  return d->cpu.pc;
+    case 8u:  return d->cpu.fault_pc;
+    case 9u:  return d->cpu.fault_addr;
+    case 10u: return d->dvs_guard_pc;
+    case 11u: return d->dvs_guard_addr;
+    case 12u: return (uint32_t)d->cpu.cycle;
+    case 13u: return (uint32_t)(d->cpu.cycle >> 32);
+    case 14u: return (uint32_t)d->cpu.active_cycles;
+    case 15u: return (uint32_t)(d->cpu.active_cycles >> 32);
+    case 16u: return (uint32_t)d->cpu.idle_cycles;
+    case 17u: return (uint32_t)(d->cpu.idle_cycles >> 32);
+    case 18u: return (uint32_t)d->megpd_sleep_cycles;
+    case 19u: return (uint32_t)(d->megpd_sleep_cycles >> 32);
+    case 20u: return (uint32_t)d->int5_frames;
+    case 21u: return (uint32_t)d->audio_frames_published;
+    case 22u: return (uint32_t)d->audio_frames_consumed;
+    case 23u: return (uint32_t)d->audio_frame_overruns;
+    case 24u: return (uint32_t)d->emifa_writes;
+    case 25u: return (uint32_t)d->emifa_sbl_faults;
+    case 26u: return (uint32_t)d->uart_rx_count;
+    case 27u: return (uint32_t)d->uart_tx_count;
+    case 28u: return (uint32_t)d->spi1_transfers;
+    case 29u: return (uint32_t)d->profile.int5_overruns;
+    case 30u: return (uint32_t)d->profile.frame4ms_overruns;
+    case 31u: return (uint32_t)d->tx_audio_blocks;
+    case 32u: return (uint32_t)d->tx_audio_checksum;
+    case 33u: return (uint32_t)(d->tx_audio_checksum >> 32);
+    default:  return 0u;
     }
 }
 

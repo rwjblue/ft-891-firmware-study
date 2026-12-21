@@ -94,18 +94,30 @@ enum c674x_ctrl_reg {
 #define C674X_WB_SLOT_CAP    24u
 #define C674X_BR_QUEUE_CAP   8u
 #define C674X_DEFERRED_CAP   8u
-#define C674X_LOOP_MAX_CYC   48u
+#define C674X_LOOP_MAX_CYC   48u /* Keep 48 even on __wasm__ (stock SPLOOP has dynlen=36) */
 #define C674X_LOOP_MAX_OPS   8u
 #define C674X_LOOP_MAX_II    16u
+#if defined(__wasm__)
+#define C674X_LOOP_STEADY_CAP 24u
+#define C674X_LOOP_COLD_CAP  32u
+#define C674X_SPLOOP_CACHE_CAP 16u
+#else
 #define C674X_LOOP_STEADY_CAP 48u
 #define C674X_LOOP_COLD_CAP  64u
 #define C674X_SPLOOP_CACHE_CAP 32u
+#endif
 
 /* Halfword-indexed pre-decoded execute-packet cache capacities (256 KiB L2) */
 #define C674X_L2_HW_COUNT    131072u
+#if defined(__wasm__)
+#define C674X_PKT_POOL_CAP   8192u
+#define C674X_OP_POOL_CAP    24576u
+#define C674X_COLD_POOL_CAP  2048u
+#else
 #define C674X_PKT_POOL_CAP   16384u
 #define C674X_OP_POOL_CAP    65536u
 #define C674X_COLD_POOL_CAP  8192u
+#endif
 #define C674X_CODE_PG_WORDS  8u /* 512 pages * 512 B = 256 KiB L2 */
 #define C674X_MAX_GUARD_PCS  8u
 

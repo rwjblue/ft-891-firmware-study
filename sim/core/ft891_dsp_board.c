@@ -222,6 +222,7 @@ static void uart0_write(struct ft891_dsp_board *b, uint32_t off, uint32_t val)
         uint32_t div;
         uint64_t byte_cycles;
         b->uart_tx_count++;
+        fifo_push(&b->uart_tx, byte);
         on_uart_tx_byte(b, byte);
         b->uart_tx_busy = 1u;
         b->uart_tx_int_pending = 0u;
@@ -1168,6 +1169,7 @@ static void reset_peripherals(struct ft891_dsp_board *b)
     b->megpd_sleep_cycles = 0u;
     b->idle_entries = 0u;
     b->megpd_idle_entries = 0u;
+    b->idle_megpd_armed = 0u;
 
     for (i = 0u; i < 0x1000u; ++i) b->edma_regs[i] = 0u;
     for (i = 0u; i < 128u * 8u; ++i) b->edma_param[i] = 0u;
@@ -1339,6 +1341,132 @@ void ft891_dsp_board_load_l2(struct ft891_dsp_board *b, const uint8_t *buf, size
     for (i = 0u; i < n; ++i) b->l2_ram[i] = buf[i];
     for (; i < FT891_DSP_L2_SIZE; ++i) b->l2_ram[i] = 0u;
     c674x_cache_invalidate(&b->cpu);
+}
+
+static uint32_t dat_read_le32(const uint8_t *p)
+{
+    return (uint32_t)p[0]
+         | ((uint32_t)p[1] << 8)
+         | ((uint32_t)p[2] << 16)
+         | ((uint32_t)p[3] << 24);
+}
+
+int ft891_dsp_board_load_dat(struct ft891_dsp_board *b,
+                             const uint8_t *dat,
+                             size_t len,
+                             uint32_t *entry_pc_out)
+{
+    uint32_t file_length, header_sum, actual_sum = 0u, entry_point;
+    uint32_t sec_lo[64], sec_hi[64];
+    size_t sec_off[64];
+    unsigned sec_count = 0u;
+    size_t offset = 12u;
+    size_t i;
+    int terminated = 0;
+    int entry_valid = 0;
+
+    if (b == NULL || dat == NULL || len < 16u) {
+        return 0;
+    }
+    file_length = dat_read_le32(dat);
+    header_sum = dat_read_le32(dat + 4u);
+    entry_point = dat_read_le32(dat + 8u);
+    if ((size_t)file_length != len) {
+        return 0;
+    }
+    for (i = 8u; i < len; ++i) {
+        actual_sum += (uint32_t)dat[i];
+    }
+    if (actual_sum != header_sum) {
+        return 0;
+    }
+
+    while (offset + 4u <= len) {
+        uint32_t sz = dat_read_le32(dat + offset);
+        uint32_t addr;
+        size_t payload;
+        unsigned k;
+        if (sz == 0u) {
+            if (offset + 4u != len) {
+                return 0;
+            }
+            terminated = 1;
+            break;
+        }
+        if (offset + 8u > len || sec_count >= 64u) {
+            return 0;
+        }
+        addr = dat_read_le32(dat + offset + 4u);
+        payload = offset + 8u;
+        if ((size_t)sz > len - payload) {
+            return 0;
+        }
+        if (addr < FT891_DSP_L2_BASE || addr > FT891_DSP_L2_END || sz > FT891_DSP_L2_END - addr) {
+            return 0;
+        }
+        if ((addr & 3u) != 0u || (sz & 3u) != 0u) {
+            return 0;
+        }
+        for (k = 0u; k < sec_count; ++k) {
+            if (addr < sec_hi[k] && sec_lo[k] < addr + sz) {
+                return 0;
+            }
+        }
+        sec_lo[sec_count] = addr;
+        sec_hi[sec_count] = addr + sz;
+        sec_off[sec_count] = payload;
+        sec_count++;
+        if (entry_point >= addr && entry_point < addr + sz) {
+            entry_valid = 1;
+        }
+        offset = payload + (size_t)sz;
+    }
+
+    if (!terminated || sec_count == 0u || !entry_valid) {
+        return 0;
+    }
+
+    for (i = 0u; i < FT891_DSP_L2_SIZE; ++i) {
+        b->l2_ram[i] = 0u;
+    }
+    for (i = 0u; i < sec_count; ++i) {
+        uint32_t rel = sec_lo[i] - FT891_DSP_L2_BASE;
+        uint32_t sz = sec_hi[i] - sec_lo[i];
+        uint32_t j;
+        for (j = 0u; j < sz; ++j) {
+            b->l2_ram[rel + j] = dat[sec_off[i] + j];
+        }
+    }
+    c674x_cache_invalidate(&b->cpu);
+    if (entry_pc_out != NULL) {
+        *entry_pc_out = entry_point;
+    }
+    return 1;
+}
+
+uint8_t ft891_dsp_board_read_l2(const struct ft891_dsp_board *b, uint32_t addr)
+{
+    if (b == NULL || addr < FT891_DSP_L2_BASE || addr >= FT891_DSP_L2_END) {
+        return 0u;
+    }
+    return b->l2_ram[addr - FT891_DSP_L2_BASE];
+}
+
+void ft891_dsp_board_uart_push_rx(struct ft891_dsp_board *b, uint8_t byte)
+{
+    if (b == NULL) {
+        return;
+    }
+    inject_uart_rx_bytes(b, &byte, 1u);
+}
+
+int ft891_dsp_board_uart_pop_tx(struct ft891_dsp_board *b, uint8_t *out)
+{
+    if (b == NULL || out == NULL || fifo_empty(&b->uart_tx)) {
+        return 0;
+    }
+    *out = fifo_pop(&b->uart_tx);
+    return 1;
 }
 
 int ft891_dsp_board_add_uart_cmd(struct ft891_dsp_board *b,
@@ -1549,34 +1677,126 @@ void ft891_dsp_board_service_peripherals(struct ft891_dsp_board *b)
     }
 }
 
-static int handle_board_idle(struct ft891_dsp_board *b)
+static int advance_board_idle(struct ft891_dsp_board *b, uint64_t end_cycle, int allow_external_wake)
 {
-    int megpd_armed = (b->pdccmd & (1u << 16)) != 0u;
-    b->idle_entries++;
-    if (megpd_armed) b->megpd_idle_entries++;
-
-    while (b->cpu.cycle < b->max_cycles) {
+    int woke = 0;
+    while (b->cpu.cycle < end_cycle) {
         uint64_t next_evt, target, sleep;
         if ((b->cpu.ctrl[C674X_CTRL_IFR] & b->cpu.ctrl[C674X_CTRL_IER] & 0xfff0u) != 0u) {
+            woke = 1;
             break;
         }
         next_evt = earliest_pending_event_cycle(b);
-        if (next_evt == UINT64_MAX) {
+        if (next_evt == UINT64_MAX && !allow_external_wake) {
             c674x_set_fault(&b->cpu, C674X_FAULT_IDLE_DEADLOCK, b->cpu.pc);
             return b->cpu.status;
         }
-        target = (next_evt < b->max_cycles) ? next_evt : b->max_cycles;
+        target = (next_evt < end_cycle) ? next_evt : end_cycle;
         sleep = (target > b->cpu.cycle) ? (target - b->cpu.cycle) : 1ULL;
         b->cpu.cycle += sleep;
         b->cpu.idle_cycles += sleep;
-        if (megpd_armed) b->megpd_sleep_cycles += sleep;
+        if (b->idle_megpd_armed) b->megpd_sleep_cycles += sleep;
         ft891_dsp_board_service_peripherals(b);
     }
-    /* PDCCMD MEGPD bit is one-shot per IDLE entry */
-    b->pdccmd &= ~(1u << 16);
-    b->cpu.in_idle = 0u;
-    if (b->cpu.status == C674X_IDLE) b->cpu.status = C674X_OK;
+    if (!woke && (b->cpu.ctrl[C674X_CTRL_IFR] & b->cpu.ctrl[C674X_CTRL_IER] & 0xfff0u) != 0u) {
+        woke = 1;
+    }
+    if (woke || !allow_external_wake) {
+        /* PDCCMD MEGPD bit is one-shot per IDLE entry */
+        b->pdccmd &= ~(1u << 16);
+        b->idle_megpd_armed = 0u;
+        b->cpu.in_idle = 0u;
+        if (b->cpu.status == C674X_IDLE) b->cpu.status = C674X_OK;
+    }
     return b->cpu.status;
+}
+
+static int handle_board_idle(struct ft891_dsp_board *b)
+{
+    b->idle_megpd_armed = ((b->pdccmd & (1u << 16)) != 0u) ? 1u : 0u;
+    b->idle_entries++;
+    if (b->idle_megpd_armed) b->megpd_idle_entries++;
+    return advance_board_idle(b, b->max_cycles, 0);
+}
+
+int ft891_dsp_board_step_cycles(struct ft891_dsp_board *b, uint64_t delta_cycles)
+{
+    uint64_t end_cycle;
+    if (b == NULL) {
+        return C674X_OK;
+    }
+    if (b->cpu.status != C674X_OK && b->cpu.status != C674X_IDLE) {
+        return b->cpu.status;
+    }
+    if (delta_cycles == 0ULL) {
+        return C674X_OK;
+    }
+    end_cycle = b->cpu.cycle + delta_cycles;
+    b->max_cycles = end_cycle;
+    b->target_min_int5 = -1;
+    b->cpu.stop_on_breakpoint = b->stop_on_breakpoint;
+    b->cpu.breakpoint_pc = b->breakpoint_pc;
+
+    while (b->cpu.cycle < end_cycle) {
+        uint64_t next_evt, limit;
+        int st;
+
+        ft891_dsp_board_service_peripherals(b);
+
+        if (b->cpu.in_idle) {
+            st = advance_board_idle(b, end_cycle, 1);
+            if (st != C674X_OK && st != C674X_IDLE) {
+                ft891_dsp_board_finalize_profile(b);
+                return st;
+            }
+            if (b->cpu.in_idle) {
+                break;
+            }
+            if (b->cpu.cycle >= end_cycle) {
+                break;
+            }
+        }
+
+        if (b->stop_on_breakpoint && b->cpu.pc == b->breakpoint_pc
+            && b->cpu.nop_remaining == 0u && !b->cpu.loop.active) {
+            c674x_commit_writebacks(&b->cpu);
+            break;
+        }
+
+        next_evt = earliest_pending_event_cycle(b);
+        limit = (next_evt < end_cycle) ? next_evt : end_cycle;
+        if (limit <= b->cpu.cycle) {
+            limit = b->cpu.cycle + 1ULL;
+        }
+
+        st = c674x_run_cycles(&b->cpu, limit);
+        if (b->cpu.watch_pc_hit && !b->reached_main) {
+            b->reached_main = 1u;
+            b->reached_main_cycle = b->cpu.watch_pc_cycle;
+        }
+        if (st == C674X_IDLE) {
+            b->idle_megpd_armed = ((b->pdccmd & (1u << 16)) != 0u) ? 1u : 0u;
+            b->idle_entries++;
+            if (b->idle_megpd_armed) b->megpd_idle_entries++;
+            b->cpu.in_idle = 1u;
+            st = advance_board_idle(b, end_cycle, 1);
+            if (st != C674X_OK && st != C674X_IDLE) {
+                ft891_dsp_board_finalize_profile(b);
+                return st;
+            }
+            if (b->cpu.in_idle) {
+                break;
+            }
+        } else if (st != C674X_OK) {
+            ft891_dsp_board_finalize_profile(b);
+            return st;
+        }
+    }
+    if (b->cpu.watch_pc_hit && !b->reached_main) {
+        b->reached_main = 1u;
+        b->reached_main_cycle = b->cpu.watch_pc_cycle;
+    }
+    return (b->cpu.status == C674X_IDLE) ? C674X_OK : (int)b->cpu.status;
 }
 
 int ft891_dsp_board_run(struct ft891_dsp_board *b)

@@ -17,6 +17,7 @@
 
 #include "dsp_mock.h"
 #include "fram.h"
+#include "ft891_dsp_board.h"
 #include "h8sx.h"
 
 #ifdef __cplusplus
@@ -179,7 +180,8 @@ struct ft891_board {
     struct ft891_mcu main_mcu;
     struct ft891_mcu panel_mcu;
     struct ft891_fram fram;
-    struct ft891_dsp_mock dsp;
+    struct ft891_dsp_mock dsp_mock;
+    struct ft891_dsp_board *dsp;     /* Non-NULL => always-on Tri-MCU real C6746 DSP */
     struct ft891_fc50 fc50;
     struct ft891_atas atas;
 
@@ -226,6 +228,14 @@ struct ft891_board {
     uint32_t lcd_write_count;
     uint8_t main_tpu0_pending;
     uint8_t panel_tpu3_pending;
+
+    /* Tri-MCU DSP synchronization state (used when dsp != NULL) */
+    uint32_t dsp_entry_pc;           /* Entry PC for real C6746 DSP (default 0x11816f00) */
+    uint8_t dsp_in_reset;            /* 1 while MAIN PI7 (DRST) holds DSP in reset */
+    uint8_t dsp_f0_pending;          /* Remaining 0xf0 version reply bytes (0..2) from real DSP */
+    uint8_t dsp_rx_unmuted;          /* 1 = GP0[9] high (RX unmuted) when key up */
+    uint8_t _dsp_pad;
+    uint64_t dsp_target_cycles;      /* Exact cumulative 368.64 MHz DSP cycle target */
 };
 
 /* Zero-initialize board, load erased FRAM (seeded with power-on marker 0xa5),
@@ -235,6 +245,17 @@ void ft891_board_init(struct ft891_board *b);
 /* Load raw decoded firmware binaries into MAIN and/or PANEL flash (up to 384 KiB). */
 void ft891_board_load_main_flash(struct ft891_board *b, const uint8_t *buf, size_t len);
 void ft891_board_load_panel_flash(struct ft891_board *b, const uint8_t *buf, size_t len);
+
+/* Attach/detach a caller-owned real C6746 DSP board (always-on Tri-MCU when attached;
+ * dual-MCU dsp_mock fallback when dsp == NULL). */
+void ft891_board_attach_dsp(struct ft891_board *b, struct ft891_dsp_board *dsp);
+void ft891_board_detach_dsp(struct ft891_board *b);
+
+/* Load a decoded 256 KiB DSP L2 binary or TI boot-table (.dat) into the attached DSP.
+ * If entry_pc == 0 in load_dsp_bin, uses FT891_DSP_ADDR_ENTRY (0x11816f00).
+ * Returns 1 on success, 0 if no DSP is attached or .dat validation fails. */
+int ft891_board_load_dsp_bin(struct ft891_board *b, const uint8_t *buf, size_t len, uint32_t entry_pc);
+int ft891_board_load_dsp_dat(struct ft891_board *b, const uint8_t *dat, size_t len);
 
 /* Reset both CPUs from their reset vectors (preserving flash & FRAM contents). */
 void ft891_board_reset(struct ft891_board *b);
@@ -300,6 +321,7 @@ uint16_t ft891_board_sidetone_hz(const struct ft891_board *b);
 /* Direct memory inspection helpers for tests / scripting */
 uint8_t ft891_board_read_main_ram(const struct ft891_board *b, uint32_t addr);
 uint8_t ft891_board_read_panel_ram(const struct ft891_board *b, uint32_t addr);
+uint8_t ft891_board_read_dsp_l2(const struct ft891_board *b, uint32_t addr);
 
 /* Effective H8SX/1658R clock divider codes decoded from SCKCR (0xfffdc4..0xfffdc5):
  * 0=x4, 1=x2, 2=x1, 3=x1/2, 4=x1/4, clamped to honor Iphi >= Pphi and Iphi >= Bphi. */

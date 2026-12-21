@@ -13,7 +13,7 @@ done
 OUT="site/web/ft891sim.wasm"
 if [[ "$FORCE" -eq 0 && -f "$OUT" ]]; then
   NEEDS_BUILD=0
-  for src in sim/core/*.c sim/core/*.h sim/wasm/wasm_api.c sim/wasm/build_wasm.sh; do
+  for src in sim/core/*.c sim/core/*.h sim/wasm/*.c sim/wasm/build_wasm.sh; do
     if [[ "$src" -nt "$OUT" ]]; then
       NEEDS_BUILD=1
       break

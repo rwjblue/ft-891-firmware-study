@@ -230,6 +230,12 @@ import {
   WALKTHROUGH_PLAYBACK_RATE,
   findWalkthroughChapter,
 } from "./walkthrough.js";
+import {
+  WASM_TAIL_CALL_PROBE,
+  compileAndAttachWasmJit,
+  detachWasmJit,
+  supportsWasmTailCall,
+} from "./c674x_wasm_jit.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -5074,7 +5080,238 @@ function testDvsAudioHelpers() {
   assert.match(micMeta.label, /Microphone/i);
 }
 
+async function testWasmTriMcuAndJit() {
+  const wasmBytes = fs.readFileSync(path.join(__dirname, "ft891sim.wasm"));
+  const { instance } = await WebAssembly.instantiate(wasmBytes, {});
+  const w = instance.exports;
+  const mem = new Uint8Array(w.memory.buffer);
+
+  // 1. Slim __wasm__ footprint checks
+  const dspSize = w.wasm_dsp_board_sizeof();
+  const boardSize = w.wasm_board_sizeof();
+  assert.ok(dspSize > 500_000 && dspSize < 1_750_000, `expected shrunk ft891_dsp_board <= 1.65 MiB, got ${dspSize}`);
+  assert.ok(boardSize < 1_100_000, `expected slim ft891_board (pointer to dsp), got ${boardSize}`);
+  assert.equal(w.wasm_dsp_l2_size(), 262144);
+  assert.ok(w.__indirect_function_table instanceof WebAssembly.Table, "expected exported __indirect_function_table");
+  assert.equal(WASM_TAIL_CALL_PROBE.length, 26);
+  assert.equal(typeof supportsWasmTailCall(), "boolean");
+
+  // Helper encoders for clean synthetic C674x test images
+  const encNop = (n) => ((n - 1) & 0xf) << 13;
+  const encMvk = (imm16, dst, side) => (((dst & 31) << 23) | ((imm16 & 0xffff) << 7) | 0x28 | ((side & 1) << 1)) >>> 0;
+  const encMvkh = (hi16, dst, side) => (((dst & 31) << 23) | ((hi16 & 0xffff) << 7) | 0x68 | ((side & 1) << 1)) >>> 0;
+  const encLdw = (base, u5, dst, y, s) =>
+    (((dst & 31) << 23) | ((base & 31) << 18) | ((u5 & 31) << 13) | (1 << 9) | ((y & 1) << 7) | 0x64 | ((s & 1) << 1)) >>> 0;
+  const encStw = (src, base, u5, y, s) =>
+    (((src & 31) << 23) | ((base & 31) << 18) | ((u5 & 31) << 13) | (1 << 9) | ((y & 1) << 7) | 0x74 | ((s & 1) << 1)) >>> 0;
+
+  const buildDat = (words, entry = 0x11800400) => {
+    const payload = new Uint8Array(words.length * 4);
+    const dvp = new DataView(payload.buffer);
+    words.forEach((word, i) => dvp.setUint32(i * 4, word >>> 0, true));
+    const totalLen = 12 + 8 + payload.length + 4;
+    const out = new Uint8Array(totalLen);
+    const dv = new DataView(out.buffer);
+    dv.setUint32(0, totalLen, true);
+    dv.setUint32(8, entry, true);
+    dv.setUint32(12, payload.length, true);
+    dv.setUint32(16, entry, true);
+    out.set(payload, 20);
+    dv.setUint32(20 + payload.length, 0, true);
+    let sum = 0;
+    for (let i = 8; i < totalLen; i++) sum = (sum + out[i]) >>> 0;
+    dv.setUint32(4, sum, true);
+    return out;
+  };
+
+  // Synthetic C674x UART0 responder: polls RBR, stores byte to 0x11801000, replies [0x05, 0x02]
+  const uartWords = [
+    encMvk(0x2000, 0, 1), encMvkh(0x01c4, 0, 1),
+    encMvk(0x0428, 4, 1), encMvkh(0x1180, 4, 1),
+    encMvk(0x1000, 5, 1), encMvkh(0x1180, 5, 1),
+    encMvk(0x0005, 3, 0), encMvk(0x0002, 4, 0),
+    encNop(1), encNop(1),
+    encLdw(0, 0, 1, 1, 0),
+    encNop(4),
+    ((4 << 29) | (1 << 28) | 0x00100362) >>> 0,
+    encNop(5),
+    encStw(1, 5, 0, 1, 0),
+    encStw(3, 0, 0, 1, 0),
+    encStw(4, 0, 0, 1, 0),
+    0x00100362,
+    encNop(5),
+  ];
+  const pair = buildSyntheticPair(0x55);
+  const dat = buildDat(uartWords);
+
+  // 2. Load Tri-MCU via .dat in slot 0 and run C99 interpreter baseline
+  w.wasm_init(0);
+  mem.set(pair.mainRom, w.wasm_main_flash_ptr(0));
+  mem.set(pair.panelRom, w.wasm_panel_flash_ptr(0));
+  mem.set(dat, w.wasm_dsp_dat_ptr());
+  assert.equal(w.wasm_load_dsp_dat(0, dat.length), 1);
+  w.wasm_reset(0);
+  assert.equal(w.wasm_get_dsp_rt_field(0, 0), 1); // attached
+  assert.equal(w.wasm_step_ms(0, 5), 0);
+  const interpCyc = w.wasm_get_dsp_rt_field(0, 12);
+  const interpPc = w.wasm_get_dsp_rt_field(0, 7);
+  assert.ok(interpCyc >= 5 * 368640);
+  assert.equal(w.wasm_get_dsp_rt_field(0, 26), 1); // uart_rx_count
+  assert.equal(w.wasm_get_dsp_rt_field(0, 27), 2); // uart_tx_count
+  assert.equal(w.wasm_read_dsp_l2(0, 0x11801000), 0xf0);
+  assert.equal(w.wasm_get_dsp_field(0, 2), 1); // link_ready
+
+  // 3. Reject corrupt .dat
+  const badDat = new Uint8Array(dat);
+  badDat[20] ^= 0xff;
+  mem.set(badDat, w.wasm_dsp_dat_ptr());
+  assert.equal(w.wasm_load_dsp_dat(0, badDat.length), 0);
+
+  // 4. Reload valid .dat, warm up cache, attach WASM JIT, and verify bit-exact parity!
+  mem.set(dat, w.wasm_dsp_dat_ptr());
+  assert.equal(w.wasm_load_dsp_dat(0, dat.length), 1);
+  w.wasm_reset(0);
+  // Step 1 ms so interpreter populates pkt_cache, then compile & attach JIT from cache
+  assert.equal(w.wasm_step_ms(0, 1), 0);
+  const jitRes = await compileAndAttachWasmJit(w, { fromCache: true });
+  if (supportsWasmTailCall()) {
+    assert.equal(jitRes.attached, true, `expected JIT attach, got reason=${jitRes.reason}`);
+    assert.ok(jitRes.pkt_count > 0);
+    assert.equal(w.wasm_get_dsp_rt_field(0, 4), 1); // aot_active
+    // Reset & step full 5 ms under JIT to verify exact cycle & PC parity vs interpreter
+    w.wasm_reset(0);
+    w.wasm_enable_aot(1);
+    assert.equal(w.wasm_step_ms(0, 5), 0);
+    assert.equal(w.wasm_get_dsp_rt_field(0, 12), interpCyc, "WASM JIT cycle parity");
+    assert.equal(w.wasm_get_dsp_rt_field(0, 7), interpPc, "WASM JIT PC parity");
+    assert.equal(w.wasm_read_dsp_l2(0, 0x11801000), 0xf0);
+    assert.equal(w.wasm_get_dsp_field(0, 2), 1);
+    detachWasmJit(w);
+    assert.equal(w.wasm_get_dsp_rt_field(0, 4), 0);
+  } else {
+    assert.equal(jitRes.attached, false);
+    assert.equal(jitRes.reason, "wasm-tail-call-unsupported");
+  }
+
+  // Graceful fallback when export table is absent
+  const noTableRes = await compileAndAttachWasmJit({ ...w, __indirect_function_table: undefined });
+  assert.equal(noTableRes.attached, false);
+  assert.equal(noTableRes.reason, "missing-wasm-jit-exports");
+
+  // 5. FP status flag parity (INTSP, ADDSP, MPYSP inexact -> FADCR / FMCR = 0x80) across C99 & WASM JIT
+  const encFp = (op10, s1, s2, dst, side = 0, x = 0) =>
+    (((dst & 31) << 23) | ((s2 & 31) << 18) | ((s1 & 31) << 13) | ((x & 1) << 12) | op10 | ((side & 1) << 1)) >>> 0;
+  const readDspCtrl = (ctrlIdx) => {
+    const dv = new DataView(w.memory.buffer);
+    return dv.getUint32(w.wasm_cpu_ptr() + w.wasm_offset(1) + ctrlIdx * 4, true);
+  };
+  const readDspGpr = (regIdx) => {
+    const dv = new DataView(w.memory.buffer);
+    return dv.getUint32(w.wasm_cpu_ptr() + w.wasm_offset(0) + regIdx * 4, true);
+  };
+  const verifyFpCase = async (label, words, expectedReg, expectedVal, ctrlIdx, expectedCtrl) => {
+    const fpDat = buildDat(words);
+    mem.set(fpDat, w.wasm_dsp_dat_ptr());
+    assert.equal(w.wasm_load_dsp_dat(0, fpDat.length), 1, `${label}: load`);
+    w.wasm_reset(0);
+    assert.equal(w.wasm_step_ms(0, 1), 0, `${label}: interp step`);
+    assert.equal(readDspGpr(expectedReg), expectedVal, `${label}: interp gpr`);
+    assert.equal(readDspCtrl(ctrlIdx), expectedCtrl, `${label}: interp ctrl`);
+    if (supportsWasmTailCall()) {
+      w.wasm_reset(0);
+      const fpJit = await compileAndAttachWasmJit(w, { entryPc: 0x11800400, fromCache: false });
+      assert.equal(fpJit.attached, true, `${label}: jit attach`);
+      assert.equal(w.wasm_step_ms(0, 1), 0, `${label}: jit step`);
+      assert.equal(readDspGpr(expectedReg), expectedVal, `${label}: jit gpr parity`);
+      assert.equal(readDspCtrl(ctrlIdx), expectedCtrl, `${label}: jit ctrl flag parity`);
+      detachWasmJit(w);
+    }
+  };
+  // INTSP.L1 0x10000001 -> 0x4d800000 + FADCR |= 0x80 (spin with B.S1 $+0; NOP 5)
+  await verifyFpCase("INTSP inexact", [
+    encMvk(0x0001, 0, 0), encMvkh(0x1000, 0, 0),
+    encFp(0x0958, 0, 0, 2), encNop(5), 0x00000010, encNop(5),
+  ], 2, 0x4d800000, 27, 0x80);
+  // ADDSP.L1 1.0f + 2^-24 -> 0x3f800000 + FADCR |= 0x80
+  await verifyFpCase("ADDSP inexact", [
+    encMvk(0x0000, 3, 0), encMvkh(0x3f80, 3, 0),
+    encMvk(0x0000, 4, 0), encMvkh(0x3380, 4, 0),
+    encFp(0x0218, 3, 4, 6), encNop(5), 0x00000010, encNop(5),
+  ], 6, 0x3f800000, 27, 0x80);
+  // MPYSP.M1 (1 + 2^-23)^2 -> 0x3f800002 + FMCR |= 0x80
+  await verifyFpCase("MPYSP inexact", [
+    encMvk(0x0001, 7, 0), encMvkh(0x3f80, 7, 0),
+    encFp(0x0e00, 7, 7, 8), encNop(5), 0x00000010, encNop(5),
+  ], 8, 0x3f800002, 29, 0x80);
+
+  // 5b. Self-modifying L2 write under WASM JIT invalidates BOTH JIT and interpreter packet cache
+  if (supportsWasmTailCall()) {
+    const mvk1A2 = encMvk(1, 2, 0);
+    const mvk2A2 = encMvk(2, 2, 0);
+    const smcWords = [
+      encMvk(0x0420, 0, 1), encMvkh(0x1180, 0, 1), // 0..1: B0 = 0x11800420 (target insn)
+      encMvk(0x1000, 5, 1), encMvkh(0x1180, 5, 1), // 2..3: B5 = 0x11801000 (trigger flag)
+      encMvk(mvk2A2 & 0xffff, 3, 0), encMvkh((mvk2A2 >>> 16) & 0xffff, 3, 0), // 4..5: A3 = MVK 2, A2
+      encMvk(0x0420, 4, 1), encMvkh(0x1180, 4, 1), // 6..7: B4 = 0x11800420 (loop head)
+      // 8 (0x11800420): target instruction overwritten by STW below
+      mvk1A2,
+      encLdw(5, 0, 1, 1, 0), // 9: A1 = *(0x11801000)
+      encNop(4),             // 10
+      // 11: [A1] STW.D2T1 A3, *+B0(0)  (pred_reg=A1 -> creg=4, z=0)
+      ((4 << 29) | encStw(3, 0, 0, 1, 0)) >>> 0,
+      0x00100362,            // 12: B.S2 B4 (loop back to 0x11800420)
+      encNop(5),             // 13
+    ];
+    const smcDat = buildDat(smcWords);
+    mem.set(smcDat, w.wasm_dsp_dat_ptr());
+    assert.equal(w.wasm_load_dsp_dat(0, smcDat.length), 1);
+    w.wasm_reset(0);
+    // Warm up interpreter packet cache while trigger flag == 0 (A2 stays 1)
+    assert.equal(w.wasm_step_ms(0, 1), 0);
+    assert.equal(readDspGpr(2), 1);
+    // Compile & attach WASM JIT from the warmed interpreter packet cache
+    const smcJit = await compileAndAttachWasmJit(w, { fromCache: true });
+    assert.equal(smcJit.attached, true);
+    // Arm trigger flag in L2 RAM so JIT executes the self-modifying STW onto 0x11800420
+    const l2Dv = new DataView(w.memory.buffer, w.wasm_dsp_l2_ptr(), 0x40000);
+    l2Dv.setUint32(0x1000, 1, true);
+    assert.equal(w.wasm_step_ms(0, 1), 0);
+    // Both JIT and interpreter packet cache must have invalidated, executing MVK 2, A2!
+    assert.equal(w.wasm_get_dsp_rt_field(0, 4), 0, "SMC must disable stale WASM JIT");
+    assert.equal(readDspGpr(2), 2, "SMC must invalidate interpreter pkt_cache too");
+    detachWasmJit(w);
+  }
+
+  // 6. DVS EMIFA NOR guard trips in WASM Tri-MCU mode (even after JIT compile)
+  const dvsWords = [
+    encMvk(0x0000, 0, 1),
+    encMvkh(0x6200, 0, 1),
+    encMvk(0x00aa, 0, 0),
+    encStw(0, 0, 0, 1, 0),
+    0x0001e000,
+  ];
+  const dvsDat = buildDat(dvsWords);
+  mem.set(dvsDat, w.wasm_dsp_dat_ptr());
+  assert.equal(w.wasm_load_dsp_dat(0, dvsDat.length), 1);
+  w.wasm_reset(0);
+  if (supportsWasmTailCall()) {
+    const dvsJit = await compileAndAttachWasmJit(w, { entryPc: 0x11800400, fromCache: false });
+    assert.equal(dvsJit.attached, true);
+  }
+  assert.equal(w.wasm_step_ms(0, 1), -1);
+  assert.equal(w.wasm_get_dsp_rt_field(0, 6), 2); // FT891_DSP_GUARD_EMIFA_NOR
+  assert.equal(w.wasm_get_dsp_rt_field(0, 24), 1); // emifa_writes
+
+  // 6. Detach returns slot 0 cleanly to dual-MCU mock mode
+  detachWasmJit(w);
+  w.wasm_detach_dsp(0);
+  assert.equal(w.wasm_get_dsp_rt_field(0, 0), 0);
+  w.wasm_reset(0);
+  assert.equal(w.wasm_step_ms(0, 2), 0);
+}
+
 await testWasmDualSlot();
+await testWasmTriMcuAndJit();
 await testPatcher();
 testSweepSelection();
 await testSflAndZip();

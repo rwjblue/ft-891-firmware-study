@@ -20,7 +20,11 @@ if str(REPO_ROOT) not in sys.path:
 
 from ft891study.radiosim import DspCmd, RadioSim  # noqa: E402
 from ft891study.scriptsim import load_script, main, run_script  # noqa: E402
-from tests.test_radiosim import _build_synthetic_pair  # noqa: E402
+from tests.test_radiosim import (  # noqa: E402
+    _build_synthetic_dsp_dat,
+    _build_synthetic_dsp_uart_words,
+    _build_synthetic_pair,
+)
 
 
 class ScriptSimTests(unittest.TestCase):
@@ -350,6 +354,133 @@ class ScriptSimTests(unittest.TestCase):
             # 3 real boots: s1 cold boot + s1 post-power_cycle boot + s3 pre-boot-mutated boot.
             # s2 reuses the cached cold boot snapshot instead of calling boot_to_operating().
             self.assertEqual(boot_calls, 3)
+
+    def test_cli_tri_mcu_dsp_and_assert_dsp_rt(self) -> None:
+        main_img, panel_img = _build_synthetic_pair()
+        dsp_dat = _build_synthetic_dsp_dat(_build_synthetic_dsp_uart_words())
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            mp = td / "main.bin"
+            pp = td / "panel.bin"
+            dp = td / "dsp.dat"
+            sp = td / "tri.sim.toml"
+            mp.write_bytes(main_img)
+            pp.write_bytes(panel_img)
+            dp.write_bytes(dsp_dat)
+            sp.write_text(
+                'name = "tri-mcu synthetic"\n'
+                '[[step]]\naction = "boot"\ntimeout_ms = 200\npoll_ms = 10\n'
+                '[[step]]\naction = "assert_dsp"\nlink_ready = true\n'
+                '[[step]]\naction = "assert_dsp_rt"\n'
+                "attached = true\n"
+                "uart_rx_min = 1\n"
+                "uart_tx_min = 2\n"
+                "emifa_writes_max = 0\n"
+                "audio_overruns_max = 0\n",
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = main(
+                    [
+                        "--main",
+                        str(mp),
+                        "--panel",
+                        str(pp),
+                        "--dsp",
+                        str(dp),
+                        "--no-aot",
+                        "--script",
+                        str(sp),
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            payload = json.loads(buf.getvalue())
+            self.assertTrue(payload["passed"], payload)
+            dsp_rt = payload["scripts"][0]["dsp_rt"]
+            self.assertTrue(dsp_rt["attached"])
+            self.assertEqual(dsp_rt["emifa_writes"], 0)
+            self.assertGreaterEqual(dsp_rt["uart_rx_count"], 1)
+            self.assertGreaterEqual(dsp_rt["uart_tx_count"], 2)
+
+    def test_cli_tri_mcu_multi_script_isolates_external_inputs_and_fram(self) -> None:
+        main_img, panel_img = _build_synthetic_pair()
+        dsp_dat = _build_synthetic_dsp_dat(_build_synthetic_dsp_uart_words())
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            mp = td / "main.bin"
+            pp = td / "panel.bin"
+            dp = td / "dsp.dat"
+            s1 = td / "first.sim.toml"
+            s2 = td / "second.sim.toml"
+            mp.write_bytes(main_img)
+            pp.write_bytes(panel_img)
+            dp.write_bytes(dsp_dat)
+            # Script 1 asserts PTT; script 2 must start from a clean cold baseline.
+            s1.write_text(
+                'name = "tri-mcu script 1"\n'
+                '[[step]]\naction = "step_ms"\nms = 2\n'
+                '[[step]]\naction = "set_ptt"\nmic = true\n'
+                '[[step]]\naction = "assert_dsp_rt"\nattached = true\n'
+                "uart_rx_min = 1\n",
+                encoding="utf-8",
+            )
+            s2.write_text(
+                'name = "tri-mcu script 2"\n'
+                '[[step]]\naction = "assert_dsp_rt"\nattached = true\n'
+                "uart_rx_min = 0\n"
+                '[[step]]\naction = "assert_fram"\naddr = 0x0010\nequals = 0xff\n'
+                '[[step]]\naction = "step_ms"\nms = 2\n'
+                '[[step]]\naction = "assert_dsp_rt"\nattached = true\n'
+                "uart_rx_min = 1\n"
+                "uart_tx_min = 2\n",
+                encoding="utf-8",
+            )
+            seen_sim_ids: list[int] = []
+            seen_start_cycles: list[int] = []
+            seen_fram_byte: list[int] = []
+            orig_run_script = run_script
+
+            def spy_run_script(sim: RadioSim, script: dict, **kwargs):
+                seen_sim_ids.append(id(sim))
+                seen_start_cycles.append(sim.dsp_rt_status().total_cycles)
+                seen_fram_byte.append(sim.fram_bytes()[0x0010])
+                res = orig_run_script(sim, script, **kwargs)
+                # Mutate FRAM at end of script 1; script 2 must still see pristine 0xFF.
+                if len(seen_sim_ids) == 1:
+                    dirty = bytearray(sim.fram_bytes())
+                    dirty[0x0010] = 0x42
+                    sim.load_fram(bytes(dirty))
+                return res
+
+            buf = io.StringIO()
+            with (
+                patch("ft891study.scriptsim.run_script", spy_run_script),
+                redirect_stdout(buf),
+            ):
+                rc = main(
+                    [
+                        "--main",
+                        str(mp),
+                        "--panel",
+                        str(pp),
+                        "--dsp",
+                        str(dp),
+                        "--no-aot",
+                        "--script",
+                        str(s1),
+                        "--script",
+                        str(s2),
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc, 0, buf.getvalue())
+            payload = json.loads(buf.getvalue())
+            self.assertTrue(payload["passed"], payload)
+            self.assertEqual(len(set(seen_sim_ids)), 2)
+            self.assertEqual(seen_start_cycles, [0, 0])
+            self.assertEqual(seen_fram_byte, [0xFF, 0xFF])
 
 
 if __name__ == "__main__":

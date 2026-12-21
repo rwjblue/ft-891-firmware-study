@@ -5,6 +5,7 @@ Uses only synthetic H8SX test images (zero Yaesu firmware required).
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import struct
 import sys
@@ -19,8 +20,10 @@ if str(REPO_ROOT) not in sys.path:
 from ft891study.radiosim import (  # noqa: E402
     FRAM_SIZE,
     LCD_FB_SIZE,
+    DspRtStatus,
     Key,
     RadioSim,
+    SimFaultError,
     lcd_pixel,
     lcd_region_popcount,
     load_radio_images,
@@ -1198,6 +1201,233 @@ class RadioSimTests(unittest.TestCase):
             self.assertEqual(
                 sim.read_main_ram_bytes(0xFF2110, 3), bytes([0x06, 0xC7, 0x41])
             )
+
+
+def _dsp_enc_nop(count: int) -> int:
+    return ((count - 1) & 0xF) << 13
+
+
+def _dsp_enc_mvk_s(imm16: int, dst: int, side: int) -> int:
+    return ((dst & 31) << 23) | ((imm16 & 0xFFFF) << 7) | 0x28 | ((side & 1) << 1)
+
+
+def _dsp_enc_mvkh_s(hi16: int, dst: int, side: int) -> int:
+    return ((dst & 31) << 23) | ((hi16 & 0xFFFF) << 7) | 0x68 | ((side & 1) << 1)
+
+
+def _dsp_enc_ldw_d(base: int, ucst5: int, dst: int, y: int, s: int) -> int:
+    return (
+        ((dst & 31) << 23)
+        | ((base & 31) << 18)
+        | ((ucst5 & 31) << 13)
+        | (1 << 9)
+        | ((y & 1) << 7)
+        | 0x64
+        | ((s & 1) << 1)
+    )
+
+
+def _dsp_enc_stw_d(src: int, base: int, ucst5: int, y: int, s: int) -> int:
+    return (
+        ((src & 31) << 23)
+        | ((base & 31) << 18)
+        | ((ucst5 & 31) << 13)
+        | (1 << 9)
+        | ((y & 1) << 7)
+        | 0x74
+        | ((s & 1) << 1)
+    )
+
+
+def _build_synthetic_dsp_uart_words() -> list[int]:
+    """Synthetic C674x program at 0x11800400: polls UART0 RBR, replies [0x05, 0x02]."""
+    return [
+        _dsp_enc_mvk_s(0x2000, 0, 1),  # B0 = 0x01c42000 (UART0)
+        _dsp_enc_mvkh_s(0x01C4, 0, 1),
+        _dsp_enc_mvk_s(0x0428, 4, 1),  # B4 = 0x11800428 (poll loop)
+        _dsp_enc_mvkh_s(0x1180, 4, 1),
+        _dsp_enc_mvk_s(0x1000, 5, 1),  # B5 = 0x11801000 (marker)
+        _dsp_enc_mvkh_s(0x1180, 5, 1),
+        _dsp_enc_mvk_s(0x0005, 3, 0),  # A3 = 0x05 (minor)
+        _dsp_enc_mvk_s(0x0002, 4, 0),  # A4 = 0x02 (major)
+        _dsp_enc_nop(1),
+        _dsp_enc_nop(1),
+        # poll_loop (0x11800428):
+        _dsp_enc_ldw_d(0, 0, 1, 1, 0),
+        _dsp_enc_nop(4),
+        (4 << 29) | (1 << 28) | 0x00100362,  # [!A1] B.S2 B4
+        _dsp_enc_nop(5),
+        _dsp_enc_stw_d(1, 5, 0, 1, 0),
+        _dsp_enc_stw_d(3, 0, 0, 1, 0),
+        _dsp_enc_stw_d(4, 0, 0, 1, 0),
+        0x00100362,  # B.S2 B4
+        _dsp_enc_nop(5),
+    ]
+
+
+def _build_synthetic_dsp_bin(words: list[int], base_off: int = 0x400) -> bytes:
+    buf = bytearray(0x2000)
+    for idx, w in enumerate(words):
+        struct.pack_into("<I", buf, base_off + idx * 4, w)
+    return bytes(buf)
+
+
+def _build_synthetic_dsp_dat(words: list[int], entry_addr: int = 0x11800400) -> bytes:
+    payload = b"".join(struct.pack("<I", w) for w in words)
+    body = (
+        struct.pack("<III", entry_addr, len(payload), entry_addr)
+        + payload
+        + struct.pack("<I", 0)
+    )
+    total_len = 8 + len(body)
+    checksum = sum(body) & 0xFFFFFFFF
+    return struct.pack("<II", total_len, checksum) + body
+
+
+class TriMcuRadioSimTests(unittest.TestCase):
+    def test_tri_mcu_bin_and_dat_uart_handshake_and_aot_toggle(self) -> None:
+        main_img, panel_img = _build_synthetic_pair()
+        words = _build_synthetic_dsp_uart_words()
+        dsp_bin = _build_synthetic_dsp_bin(words)
+        dsp_dat = _build_synthetic_dsp_dat(words)
+
+        for use_aot in (False, True):
+            with RadioSim(
+                main_img,
+                panel_img,
+                dsp_image=dsp_dat,
+                dsp_aot=use_aot,
+            ) as sim:
+                sim.step_ms(5)
+                rt = sim.dsp_rt_status()
+                self.assertIsInstance(rt, DspRtStatus)
+                self.assertTrue(rt.attached)
+                self.assertGreaterEqual(rt.total_cycles, 5 * 368_640)
+                self.assertEqual(rt.uart_rx_count, 1)
+                self.assertEqual(rt.uart_tx_count, 2)
+                self.assertEqual(rt.emifa_writes, 0)
+                self.assertEqual(sim.read_dsp_l2(0x11801000), 0xF0)
+                self.assertTrue(sim.dsp_summary().link_ready)
+
+                # Detach returns cleanly to dual-MCU mock mode
+                sim.detach_dsp()
+                self.assertFalse(sim.dsp_rt_status().attached)
+
+        # Also test raw .bin load with explicit entry_pc and WAV output flush
+        with tempfile.TemporaryDirectory() as tmp:
+            wav_out = Path(tmp) / "out.wav"
+            with RadioSim(
+                main_img,
+                panel_img,
+                dsp_image=dsp_bin,
+                dsp_entry_pc=0x11800400,
+                dsp_aot=False,
+                dsp_wav_out=wav_out,
+            ) as sim:
+                sim.step_ms(2)
+                self.assertTrue(sim.dsp_rt_status().attached)
+                self.assertEqual(sim.read_dsp_l2(0x11801000), 0xF0)
+            self.assertTrue(wav_out.is_file())
+            self.assertTrue(wav_out.read_bytes().startswith(b"RIFF"))
+
+    def test_tri_mcu_dvs_guard_trips_sim_fault(self) -> None:
+        main_img, panel_img = _build_synthetic_pair()
+        # Synthetic C674x image that writes to EMIFA CS3 DVS NOR (0x62000000)
+        dvs_words = [
+            _dsp_enc_mvk_s(0x0000, 0, 1),
+            _dsp_enc_mvkh_s(0x6200, 0, 1),
+            _dsp_enc_mvk_s(0x00AA, 0, 0),
+            _dsp_enc_stw_d(0, 0, 0, 1, 0),
+            0x0001E000,  # IDLE
+        ]
+        dsp_dat = _build_synthetic_dsp_dat(dvs_words)
+        with RadioSim(main_img, panel_img, dsp_image=dsp_dat, dsp_aot=False) as sim:
+            with self.assertRaises(SimFaultError):
+                sim.step_ms(1)
+            rt = sim.dsp_rt_status()
+            self.assertEqual(rt.dvs_guard_trip, 2)
+            self.assertEqual(rt.emifa_writes, 1)
+
+    def test_tri_mcu_snapshot_and_restore_explicitly_rejected(self) -> None:
+        main_img, panel_img = _build_synthetic_pair()
+        dsp_dat = _build_synthetic_dsp_dat(_build_synthetic_dsp_uart_words())
+        with RadioSim(main_img, panel_img) as dual:
+            dual_snap = dual.snapshot()
+
+        with RadioSim(main_img, panel_img, dsp_image=dsp_dat, dsp_aot=False) as tri:
+            tri.step_ms(1)
+            with self.assertRaises(NotImplementedError):
+                tri.snapshot()
+            with self.assertRaises(NotImplementedError):
+                tri.restore(dual_snap)
+            # Also verify the underlying C API fails closed when DSP is attached.
+            size = int(tri._lib.ft891_sim_state_size())
+            raw_out = (ctypes.c_uint8 * size)()
+            self.assertEqual(
+                int(tri._lib.ft891_sim_snapshot(tri._check_open(), raw_out, size)),
+                0,
+            )
+            raw_in = (ctypes.c_uint8 * len(dual_snap)).from_buffer_copy(dual_snap)
+            self.assertEqual(
+                int(
+                    tri._lib.ft891_sim_restore(
+                        tri._check_open(), raw_in, len(dual_snap)
+                    )
+                ),
+                -1,
+            )
+
+    def test_tri_mcu_repeated_wav_flush_preserves_captured_audio(self) -> None:
+        from unittest.mock import patch
+
+        from ft891study.radiosim import _load_wav_96k_pairs
+
+        main_img, panel_img = _build_synthetic_pair()
+        dsp_dat = _build_synthetic_dsp_dat(_build_synthetic_dsp_uart_words())
+        # Two consecutive batches of 24-bit-aligned PCM pairs, followed by empty drain on close().
+        batches: list[list[int]] = [
+            [0x100000, -0x100000, 0x200000, -0x200000],
+            [0x300000, -0x300000],
+        ]
+        pending: list[int] = list(batches[0])
+
+        def fake_drain(_handle, out_buf, max_frames: int) -> int:
+            avail = len(pending) // 2
+            if out_buf is None or max_frames <= 0:
+                return avail
+            take = min(avail, int(max_frames))
+            for i in range(take * 2):
+                out_buf[i] = pending[i]
+            del pending[: take * 2]
+            return take
+
+        with tempfile.TemporaryDirectory() as tmp:
+            wav_out = Path(tmp) / "repeated.wav"
+            with RadioSim(
+                main_img,
+                panel_img,
+                dsp_image=dsp_dat,
+                dsp_aot=False,
+                dsp_wav_out=wav_out,
+                dsp_wav_bits=24,
+                dsp_wav_out_stereo=True,
+            ) as sim:
+                with patch.object(
+                    sim._lib, "ft891_sim_drain_dsp_audio_tx_pcm", fake_drain
+                ):
+                    self.assertEqual(sim.flush_dsp_wav_out(), 2)
+                    # Second flush with empty buffer must not wipe the saved WAV.
+                    self.assertEqual(sim.flush_dsp_wav_out(), 0)
+                    self.assertEqual(_load_wav_96k_pairs(wav_out), batches[0])
+                    # Third flush with additional audio must append, not replace.
+                    pending.extend(batches[1])
+                    self.assertEqual(sim.flush_dsp_wav_out(), 1)
+                    self.assertEqual(
+                        _load_wav_96k_pairs(wav_out), batches[0] + batches[1]
+                    )
+            # Exiting the context manager runs close() -> flush_dsp_wav_out() with 0 new frames;
+            # all 3 previously flushed frames must remain intact on disk.
+            self.assertEqual(_load_wav_96k_pairs(wav_out), batches[0] + batches[1])
 
 
 if __name__ == "__main__":
