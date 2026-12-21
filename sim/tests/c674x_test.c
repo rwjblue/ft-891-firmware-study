@@ -1,0 +1,792 @@
+/* Offline host unit tests for the clean-room MIT C99 TMS320C674x CPU core
+ * and FT-891 DSP peripheral board emulator (zero stock firmware, zero Java). */
+#include "c674x.h"
+#include "ft891_dsp_board.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(cond)                                                          \
+    do {                                                                     \
+        if (!(cond)) {                                                       \
+            fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond);  \
+            exit(1);                                                         \
+        }                                                                    \
+    } while (0)
+
+/* ---- Minimal C674x 32-bit Instruction Encoders (for clean synthetic tests) ---- */
+
+static uint32_t enc_nop(unsigned count, int p)
+{
+    /* count = 1..9 -> Nbit = count - 1 in bits 16:13 */
+    return (((count - 1u) & 0xfu) << 13) | (p ? 1u : 0u);
+}
+
+static uint32_t enc_idle(void)
+{
+    return 0x0001e000u;
+}
+
+static uint32_t enc_dint(void)
+{
+    return 0x10004000u;
+}
+
+static uint32_t enc_rint(void)
+{
+    return 0x10006000u;
+}
+
+static uint32_t enc_mvk_s(int16_t imm16, unsigned dst, unsigned side, int p)
+{
+    return ((dst & 31u) << 23)
+         | (((uint32_t)(uint16_t)imm16) << 7)
+         | 0x28u
+         | ((side & 1u) << 1)
+         | (p ? 1u : 0u);
+}
+
+static uint32_t enc_mvkh_s(uint16_t hi16, unsigned dst, unsigned side, int p)
+{
+    return ((dst & 31u) << 23)
+         | ((uint32_t)hi16 << 7)
+         | 0x68u
+         | ((side & 1u) << 1)
+         | (p ? 1u : 0u);
+}
+
+static uint32_t enc_add_l_rr(unsigned src1, unsigned src2, unsigned dst, unsigned side, unsigned x, int p)
+{
+    return ((dst & 31u) << 23) | ((src2 & 31u) << 18) | ((src1 & 31u) << 13)
+         | ((x & 1u) << 12) | 0x0078u | ((side & 1u) << 1) | (p ? 1u : 0u);
+}
+
+static uint32_t enc_mv_l(unsigned src2, unsigned dst, unsigned side, unsigned x, int p)
+{
+    /* ADD.L 0, src2, dst (op = 0x0058) */
+    return ((dst & 31u) << 23) | ((src2 & 31u) << 18) | ((x & 1u) << 12)
+         | 0x0058u | ((side & 1u) << 1) | (p ? 1u : 0u);
+}
+
+static uint32_t enc_mpy_m(unsigned src1, unsigned src2, unsigned dst, unsigned side, unsigned x, int p)
+{
+    return ((dst & 31u) << 23) | ((src2 & 31u) << 18) | ((src1 & 31u) << 13)
+         | ((x & 1u) << 12) | 0x0c80u | ((side & 1u) << 1) | (p ? 1u : 0u);
+}
+
+static uint32_t enc_mpy32_m(unsigned src1, unsigned src2, unsigned dst, unsigned side, unsigned x, int p)
+{
+    return ((dst & 31u) << 23) | ((src2 & 31u) << 18) | ((src1 & 31u) << 13)
+         | ((x & 1u) << 12) | 0x0800u | ((side & 1u) << 1) | (p ? 1u : 0u);
+}
+
+static uint32_t enc_stw_d(unsigned src, unsigned base, unsigned ucst5, unsigned y, unsigned s, int p)
+{
+    /* STW src, *+base[ucst5]: low3=5 (bits 4:2=101), op=7 (bits 6:4=111 -> bits 6:2=0x74), mode=1 (*+base[ucst5]) */
+    return ((src & 31u) << 23) | ((base & 31u) << 18) | ((ucst5 & 31u) << 13)
+         | (1u << 9) | ((y & 1u) << 7) | 0x74u | ((s & 1u) << 1) | (p ? 1u : 0u);
+}
+
+static uint32_t enc_ldw_d(unsigned base, unsigned ucst5, unsigned dst, unsigned y, unsigned s, int p)
+{
+    /* LDW *+base[ucst5], dst: low3=1 (bits 4:2=001), op=6 (bits 6:4=110 -> bits 6:2=0x64), mode=1 */
+    return ((dst & 31u) << 23) | ((base & 31u) << 18) | ((ucst5 & 31u) << 13)
+         | (1u << 9) | ((y & 1u) << 7) | 0x64u | ((s & 1u) << 1) | (p ? 1u : 0u);
+}
+
+static uint32_t enc_mvc_to_ctrl(unsigned src2_b, unsigned crf_dst, unsigned crhi, int p)
+{
+    /* MVC.S2 src2_b, CtlDst (op = 0x3a2) */
+    return ((crf_dst & 31u) << 23) | ((src2_b & 31u) << 18) | ((crhi & 31u) << 13)
+         | 0x03a2u | (p ? 1u : 0u);
+}
+
+static uint32_t enc_mvc_from_ctrl(unsigned crf_src, unsigned crhi, unsigned dst_b, int p)
+{
+    /* MVC.S2 CtlReg, dst_b (op = 0x3e2) */
+    return ((dst_b & 31u) << 23) | ((crf_src & 31u) << 18) | ((crhi & 31u) << 13)
+         | 0x03e2u | (p ? 1u : 0u);
+}
+
+static uint32_t enc_b_irp(int p)
+{
+    return 0x001800e2u | (p ? 1u : 0u);
+}
+
+static uint32_t enc_sploop(unsigned ii, int p)
+{
+    return (((ii - 1u) & 31u) << 23) | 0x00038000u | (p ? 1u : 0u);
+}
+
+static uint32_t enc_spkernel(unsigned kfstg, int p)
+{
+    return ((kfstg & 63u) << 22) | 0x00034000u | (p ? 1u : 0u);
+}
+
+static uint32_t enc_fp_op(uint32_t op10, unsigned src1, unsigned src2, unsigned dst, unsigned side, unsigned x, int p)
+{
+    return ((dst & 31u) << 23) | ((src2 & 31u) << 18) | ((src1 & 31u) << 13)
+         | ((x & 1u) << 12) | op10 | ((side & 1u) << 1) | (p ? 1u : 0u);
+}
+
+static void put_u32(uint8_t *buf, uint32_t off, uint32_t val)
+{
+    buf[off + 0u] = (uint8_t)val;
+    buf[off + 1u] = (uint8_t)(val >> 8);
+    buf[off + 2u] = (uint8_t)(val >> 16);
+    buf[off + 3u] = (uint8_t)(val >> 24);
+}
+
+static void put_u16(uint8_t *buf, uint32_t off, uint16_t val)
+{
+    buf[off + 0u] = (uint8_t)val;
+    buf[off + 1u] = (uint8_t)(val >> 8);
+}
+
+static uint32_t f32_bits(float f)
+{
+    union { float f; uint32_t u; } x;
+    x.f = f;
+    return x.u;
+}
+
+static uint64_t f64_bits(double d)
+{
+    union { double d; uint64_t u; } x;
+    x.d = d;
+    return x.u;
+}
+
+static struct ft891_dsp_board *alloc_board(void)
+{
+    struct ft891_dsp_board *b = (struct ft891_dsp_board *)calloc(1, sizeof(*b));
+    CHECK(b != NULL);
+    ft891_dsp_board_init(b);
+    return b;
+}
+
+/* ---- Test 1: Parallel VLIW Packet Semantics & E1..E5 Pipeline Latencies ---- */
+static void test_vliw_and_latencies(void)
+{
+    struct ft891_dsp_board *b = alloc_board();
+    uint32_t pc = 0u;
+
+    /* Parallel swap: MV A0, A1 || MV A1, A0 (tests pre-packet source snapshotting!) */
+    put_u32(b->l2_ram, pc, enc_mv_l(0u, 1u, 0u, 0u, 1)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_mv_l(1u, 0u, 1u, 1u, 0)); pc += 4u; /* writes B0? Wait: use B0/B1 or .S+.L */
+    /* Reset and do clean A0 <-> A1 swap using .L1 (A0->A1) || .S1 (A1->A0: ADD.S 0, A1, A0 = 0x01a0) */
+    pc = 0u;
+    put_u32(b->l2_ram, pc, enc_mv_l(0u, 1u, 0u, 0u, 1)); pc += 4u;
+    put_u32(b->l2_ram, pc, (0u << 23) | (1u << 18) | 0x01a0u); pc += 4u; /* MV.S1 A1, A0 */
+    /* MPY A0, A1, A2 (latency 2: visible after 2 cycles) */
+    put_u32(b->l2_ram, pc, enc_mpy_m(0u, 1u, 2u, 0u, 0u, 0)); pc += 4u;
+    /* MPY32 A0, A1, A3 (latency 4: visible after 4 cycles) */
+    put_u32(b->l2_ram, pc, enc_mpy32_m(0u, 1u, 3u, 0u, 0u, 0)); pc += 4u;
+    /* STW A0, *+B4[0] then LDW *+B4[0], A5 (latency 5: visible after 5 cycles) */
+    put_u32(b->l2_ram, pc, enc_stw_d(0u, 4u, 0u, 1u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_ldw_d(4u, 0u, 5u, 1u, 0u, 0)); pc += 4u;
+    /* MVK + MVKH builds 0x12345678 in A6 */
+    put_u32(b->l2_ram, pc, enc_mvk_s(0x5678, 6u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_mvkh_s(0x1234u, 6u, 0u, 0)); pc += 4u;
+    /* NOP 6 (drains all writebacks cleanly via O(1) skip) */
+    put_u32(b->l2_ram, pc, enc_nop(6u, 0)); pc += 4u;
+
+    c674x_cache_invalidate(&b->cpu);
+    b->cpu.pc = FT891_DSP_L2_BASE;
+    b->cpu.gpr[C674X_REG_A(0u)] = 7u;
+    b->cpu.gpr[C674X_REG_A(1u)] = 11u;
+    b->cpu.gpr[C674X_REG_B(4u)] = FT891_DSP_L2_BASE + 0x1000u;
+
+    /* Cycle 0: parallel swap */
+    CHECK(c674x_step_cycle(&b->cpu) == C674X_OK);
+    c674x_commit_writebacks(&b->cpu);
+    CHECK(b->cpu.gpr[C674X_REG_A(0u)] == 11u);
+    CHECK(b->cpu.gpr[C674X_REG_A(1u)] == 7u);
+
+    /* Cycle 1: MPY A0, A1, A2 (latency 2 -> commits on cycle 3) */
+    CHECK(c674x_step_cycle(&b->cpu) == C674X_OK);
+    CHECK(b->cpu.gpr[C674X_REG_A(2u)] == 0u); /* Not visible yet after 1 cycle */
+
+    /* Cycle 2: MPY32 A0, A1, A3 (latency 4 -> commits on cycle 6) */
+    CHECK(c674x_step_cycle(&b->cpu) == C674X_OK);
+    CHECK(b->cpu.gpr[C674X_REG_A(2u)] == 0u); /* Still in flight until start of cycle 3 */
+
+    /* Cycle 3: STW; at start of cycle 3 MPY result commits! */
+    CHECK(c674x_step_cycle(&b->cpu) == C674X_OK);
+    CHECK(b->cpu.gpr[C674X_REG_A(2u)] == 77u);
+    CHECK(b->cpu.gpr[C674X_REG_A(3u)] == 0u); /* MPY32 not ready yet */
+
+    /* Cycle 4: LDW *+B4[0], A5 (latency 5 -> commits on cycle 9) */
+    CHECK(c674x_step_cycle(&b->cpu) == C674X_OK);
+    CHECK(b->cpu.gpr[C674X_REG_A(5u)] == 0u);
+
+    /* Run cycles 5..14 via batch c674x_run_cycles (exercises O(1) NOP skip stopping for wb) */
+    CHECK(c674x_run_cycles(&b->cpu, 14ULL) == C674X_OK);
+    CHECK(b->cpu.gpr[C674X_REG_A(3u)] == 77u);
+    CHECK(b->cpu.gpr[C674X_REG_A(5u)] == 11u);
+    CHECK(b->cpu.gpr[C674X_REG_A(6u)] == 0x12345678u);
+
+    free(b);
+}
+
+/* ---- Test 2: Compact 16-bit Fetch Packet (CPKT) Expansion & Execution ---- */
+static void test_compact_16bit_packet(void)
+{
+    struct ft891_dsp_board *b = alloc_board();
+    /* Fetch packet 0x11800000..0x1180001f:
+     * Word 7 header = 0xE0200000:
+     *   bits 31:28 = 0xE (compact header)
+     *   layout bit 21 = 1 -> word 0 (offsets 0, 2) is two 16-bit compact insns
+     *   layout bit 22 = 1 -> word 1 (offsets 4, 6) is two 16-bit compact insns
+     *   RS=0, DSZ=0, BR=0, SAT=0, p-bits=0 (all sequential)
+     *
+     * Slot 0 (0x00): Dpp STW A4, *B15--[1]  (j15=0, j14=0, ucst2=1 -> j13=0, t=0, j11=0, r4=4 -> 0x0277)
+     * Slot 1 (0x02): Dpp LDW *++B15[1], A5  (j15=0, j14=1, ucst2=1 -> j13=0, t=0, j11=0, r4=5 -> 0x42f7)
+     * Slot 2 (0x04): L3i ADD 3, A4, A6      (low2=0, s=0, j3=0, j10=1, j11=0, imm3=3->j15:13=3, src2=A4->j9:7=0, dst=A6->j6:4=2:
+     *                                        wait: creg3(0,0,0)=A0? Let's use creg3(0,0,4)=A4, creg3(0,0,6)=A6!)
+     * Slot 3 (0x06): Snop 5                 (0x4c6e: count=5 -> (4<<13)|0x0c6e = 0x8c6e)
+     */
+    uint16_t hw_push_a4 = (uint16_t)((4u << 7) | 0x0077u);
+    uint16_t hw_pop_a5  = (uint16_t)((1u << 14) | (5u << 7) | 0x0077u);
+    /* L3i: ADD +3, A4 (idx 4), A6 (idx 6): j15:13=3, t=0, j11=0, j10=1, j9:7=4, j6:4=6, j3=0, low2=0, s=0 */
+    uint16_t hw_add3    = (uint16_t)((3u << 13) | (1u << 10) | (4u << 7) | (6u << 4));
+    /* Snop 6: (5 << 13) | 0x0c6e */
+    uint16_t hw_nop6    = (uint16_t)((5u << 13) | 0x0c6eu);
+
+    put_u16(b->l2_ram, 0x00u, hw_push_a4);
+    put_u16(b->l2_ram, 0x02u, hw_pop_a5);
+    put_u16(b->l2_ram, 0x04u, hw_add3);
+    put_u16(b->l2_ram, 0x06u, hw_nop6);
+    put_u32(b->l2_ram, 0x1cu, 0xe0600000u); /* layout bits 21 & 22 set -> words 0 & 1 are 16-bit */
+
+    c674x_cache_invalidate(&b->cpu);
+    b->cpu.pc = FT891_DSP_L2_BASE;
+    b->cpu.gpr[C674X_REG_A(4u)] = 0x12345678u;
+    b->cpu.gpr[C674X_REG_B(15u)] = FT891_DSP_L2_BASE + 0x2000u;
+
+    CHECK(c674x_run_cycles(&b->cpu, 10ULL) == C674X_OK);
+    CHECK(b->cpu.gpr[C674X_REG_A(5u)] == 0x12345678u);
+    CHECK(b->cpu.gpr[C674X_REG_A(6u)] == 0x1234567bu);
+    CHECK(b->cpu.gpr[C674X_REG_B(15u)] == FT891_DSP_L2_BASE + 0x2000u);
+
+    free(b);
+}
+
+/* ---- Test 3: SPLOOP + SPKERNEL + MVC -> ILC 4-Cycle Pipeline ---- */
+static void test_sploop(void)
+{
+    struct ft891_dsp_board *b = alloc_board();
+    uint32_t pc = 0u;
+
+    /* MVK 10, B0; MVC B0, ILC (crf_dst=13, crhi=0); NOP 3; SPLOOP 1; ADD A1, A2, A2 || SPKERNEL 0; NOP 2 */
+    put_u32(b->l2_ram, pc, enc_mvk_s(10, 0u, 1u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_mvc_to_ctrl(0u, 13u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_nop(3u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_sploop(1u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_add_l_rr(1u, 2u, 2u, 0u, 0u, 1)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_spkernel(0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_nop(2u, 0)); pc += 4u;
+
+    c674x_cache_invalidate(&b->cpu);
+    b->cpu.pc = FT891_DSP_L2_BASE;
+    b->cpu.gpr[C674X_REG_A(1u)] = 5u;
+    b->cpu.gpr[C674X_REG_A(2u)] = 0u;
+
+    /* Run via batch c674x_run_cycles (exercises steady-state flattened SPLOOP kernel!) */
+    CHECK(c674x_run_cycles(&b->cpu, 25ULL) == C674X_OK);
+    CHECK(b->cpu.gpr[C674X_REG_A(2u)] == 50u); /* 10 iterations * 5 */
+    CHECK(b->cpu.loop.active == 0u);
+
+    /* False-predicated [A1] SPLOOP 1 with A1 == 0 must NOT launch or decrement ILC */
+    {
+        struct ft891_dsp_board *bp = alloc_board();
+        uint32_t p = 0u;
+        put_u32(bp->l2_ram, p, enc_sploop(1u, 0) | (4u << 29)); p += 4u; /* [A1] SPLOOP 1 */
+        put_u32(bp->l2_ram, p, enc_add_l_rr(3u, 2u, 2u, 0u, 0u, 1)); p += 4u;
+        put_u32(bp->l2_ram, p, enc_spkernel(0u, 0)); p += 4u;
+        put_u32(bp->l2_ram, p, enc_nop(2u, 0)); p += 4u;
+        c674x_cache_invalidate(&bp->cpu);
+        bp->cpu.pc = FT891_DSP_L2_BASE;
+        bp->cpu.gpr[C674X_REG_A(1u)] = 0u; /* predicate false */
+        bp->cpu.gpr[C674X_REG_A(3u)] = 5u;
+        bp->cpu.gpr[C674X_REG_A(2u)] = 10u;
+        bp->cpu.ctrl[C674X_CTRL_ILC] = 7u;
+        bp->cpu.pipe_ilc = 7u;
+        CHECK(c674x_run_cycles(&bp->cpu, 6ULL) == C674X_OK);
+        CHECK(bp->cpu.gpr[C674X_REG_A(2u)] == 15u); /* body ran once as fallthrough */
+        CHECK(bp->cpu.ctrl[C674X_CTRL_ILC] == 7u);
+        CHECK(bp->cpu.loop.active == 0u);
+        free(bp);
+    }
+
+    /* Parallel packet [A1] SPLOOP 1 || MVK 1, A1 starting with A1==0 MUST skip launch
+     * in BOTH cached and uncached execution (predicate evaluated before E1 commit)! */
+    {
+        int use_cache;
+        for (use_cache = 0; use_cache < 2; ++use_cache) {
+            struct ft891_dsp_board *bp = alloc_board();
+            uint32_t p = 0u;
+            if (!use_cache) c674x_attach_cache(&bp->cpu, NULL);
+            put_u32(bp->l2_ram, p, enc_sploop(1u, 1) | (4u << 29)); p += 4u; /* [A1] SPLOOP 1 || */
+            put_u32(bp->l2_ram, p, enc_mvk_s(1, 1u, 0u, 0)); p += 4u;        /* MVK 1, A1 */
+            put_u32(bp->l2_ram, p, enc_add_l_rr(3u, 2u, 2u, 0u, 0u, 1)); p += 4u;
+            put_u32(bp->l2_ram, p, enc_spkernel(0u, 0)); p += 4u;
+            put_u32(bp->l2_ram, p, enc_nop(2u, 0)); p += 4u;
+            c674x_cache_invalidate(&bp->cpu);
+            bp->cpu.pc = FT891_DSP_L2_BASE;
+            bp->cpu.gpr[C674X_REG_A(1u)] = 0u; /* false at packet entry! */
+            bp->cpu.gpr[C674X_REG_A(3u)] = 5u;
+            bp->cpu.gpr[C674X_REG_A(2u)] = 10u;
+            bp->cpu.ctrl[C674X_CTRL_ILC] = 7u;
+            bp->cpu.pipe_ilc = 7u;
+            CHECK(c674x_run_cycles(&bp->cpu, 6ULL) == C674X_OK);
+            CHECK(bp->cpu.gpr[C674X_REG_A(1u)] == 1u);
+            CHECK(bp->cpu.gpr[C674X_REG_A(2u)] == 15u); /* body ran once, NOT 7x! */
+            CHECK(bp->cpu.ctrl[C674X_CTRL_ILC] == 7u);
+            CHECK(bp->cpu.loop.active == 0u);
+            free(bp);
+        }
+    }
+
+    free(b);
+}
+
+/* ---- Test 4: IEEE-754 SP & DP Floating-Point Operations & Latencies ---- */
+static void test_floating_point(void)
+{
+    struct ft891_dsp_board *b = alloc_board();
+    uint32_t pc = 0u;
+
+    /* A0 = 1.5f, A1 = 2.25f
+     * ADDSP.L1 A0, A1, A2   (op=0x0218) -> 3.75f  (lat 4)
+     * SUBSP.L1 A1, A0, A3   (op=0x0238) -> 0.75f  (lat 4)
+     * MPYSP.M1 A0, A1, A4   (op=0x0e00) -> 3.375f (lat 4)
+     * SPDP.S1  A0, A7:A6    (op=0x00a0) -> 1.5    (lat 1/2)
+     * INTDP.L1 A10, A9:A8   (op=0x0738) -> -42.0  (lat 4/5)
+     * NOP 5
+     * ADDDP.L1 A7:A6, A9:A8, A13:A12 (op=0x0318) -> -40.5 (lat 6/7)
+     * MPYDP.M1 A7:A6, A9:A8, A15:A14 (op=0x0700) -> -63.0 (lat 9/10)
+     * NOP 9
+     * DPSP.L1  A13:A12, A16 (op=0x0138) -> -40.5f (lat 4)
+     * SPINT.L1 A2, A17      (op=0x0158) -> 4      (round-to-nearest-even of 3.75f, lat 4)
+     * NOP 6
+     */
+    put_u32(b->l2_ram, pc, enc_fp_op(0x0218u, 0u, 1u, 2u, 0u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_fp_op(0x0238u, 1u, 0u, 3u, 0u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_fp_op(0x0e00u, 0u, 1u, 4u, 0u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_fp_op(0x00a0u, 0u, 0u, 6u, 0u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_fp_op(0x0738u, 0u, 10u, 8u, 0u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_nop(5u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_fp_op(0x0318u, 6u, 8u, 12u, 0u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_fp_op(0x0700u, 6u, 8u, 14u, 0u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_nop(9u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_fp_op(0x0138u, 0u, 12u, 16u, 0u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_fp_op(0x0158u, 0u, 2u, 17u, 0u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_nop(6u, 0)); pc += 4u;
+
+    c674x_cache_invalidate(&b->cpu);
+    b->cpu.pc = FT891_DSP_L2_BASE;
+    b->cpu.gpr[C674X_REG_A(0u)] = f32_bits(1.5f);
+    b->cpu.gpr[C674X_REG_A(1u)] = f32_bits(2.25f);
+    b->cpu.gpr[C674X_REG_A(10u)] = (uint32_t)(int32_t)-42;
+
+    CHECK(c674x_run_cycles(&b->cpu, 40ULL) == C674X_OK);
+    CHECK(b->cpu.gpr[C674X_REG_A(2u)] == f32_bits(3.75f));
+    CHECK(b->cpu.gpr[C674X_REG_A(3u)] == f32_bits(0.75f));
+    CHECK(b->cpu.gpr[C674X_REG_A(4u)] == f32_bits(3.375f));
+    {
+        uint64_t a76 = ((uint64_t)b->cpu.gpr[C674X_REG_A(7u)] << 32) | b->cpu.gpr[C674X_REG_A(6u)];
+        uint64_t a98 = ((uint64_t)b->cpu.gpr[C674X_REG_A(9u)] << 32) | b->cpu.gpr[C674X_REG_A(8u)];
+        uint64_t a1312 = ((uint64_t)b->cpu.gpr[C674X_REG_A(13u)] << 32) | b->cpu.gpr[C674X_REG_A(12u)];
+        uint64_t a1514 = ((uint64_t)b->cpu.gpr[C674X_REG_A(15u)] << 32) | b->cpu.gpr[C674X_REG_A(14u)];
+        CHECK(a76 == f64_bits(1.5));
+        CHECK(a98 == f64_bits(-42.0));
+        CHECK(a1312 == f64_bits(-40.5));
+        CHECK(a1514 == f64_bits(-63.0));
+    }
+    CHECK(b->cpu.gpr[C674X_REG_A(16u)] == f32_bits(-40.5f));
+    CHECK(b->cpu.gpr[C674X_REG_A(17u)] == 4u);
+
+    /* Cached fast paths must preserve INEXACT status flags (FADCR / FMCR) identically to uncached */
+    {
+        int use_cache;
+        uint32_t fadcr_add[2], fadcr_sub[2], fmcr_mpy[2], fadcr_dpsp[2], fadcr_intsp[2];
+        for (use_cache = 0; use_cache < 2; ++use_cache) {
+            struct ft891_dsp_board *bf = alloc_board();
+            if (!use_cache) c674x_attach_cache(&bf->cpu, NULL);
+            /* ADDSP.L1: 1.0f + 2^-24 -> 1.0f, inexact -> FADCR |= 0x80 */
+            put_u32(bf->l2_ram, 0x00u, enc_fp_op(0x0218u, 0u, 1u, 2u, 0u, 0u, 0));
+            put_u32(bf->l2_ram, 0x04u, enc_nop(5u, 0));
+            c674x_cache_invalidate(&bf->cpu);
+            bf->cpu.pc = FT891_DSP_L2_BASE;
+            bf->cpu.gpr[C674X_REG_A(0u)] = 0x3f800000u; /* 1.0f */
+            bf->cpu.gpr[C674X_REG_A(1u)] = 0x33800000u; /* 2^-24 */
+            CHECK(c674x_run_cycles(&bf->cpu, 6ULL) == C674X_OK);
+            CHECK(bf->cpu.gpr[C674X_REG_A(2u)] == 0x3f800000u);
+            fadcr_add[use_cache] = bf->cpu.ctrl[C674X_CTRL_FADCR];
+
+            /* SUBSP.L1: 1.0f - 2^-25 -> 1.0f, inexact -> FADCR |= 0x80 */
+            bf->cpu.ctrl[C674X_CTRL_FADCR] = 0u;
+            put_u32(bf->l2_ram, 0x00u, enc_fp_op(0x0238u, 0u, 1u, 2u, 0u, 0u, 0));
+            c674x_cache_invalidate(&bf->cpu);
+            bf->cpu.pc = FT891_DSP_L2_BASE;
+            bf->cpu.gpr[C674X_REG_A(1u)] = 0x33000000u; /* 2^-25 */
+            CHECK(c674x_run_cycles(&bf->cpu, bf->cpu.cycle + 6ULL) == C674X_OK);
+            fadcr_sub[use_cache] = bf->cpu.ctrl[C674X_CTRL_FADCR];
+
+            /* MPYSP.M1: (1 + 2^-23) * (1 + 2^-23) -> inexact -> FMCR |= 0x80 */
+            bf->cpu.ctrl[C674X_CTRL_FMCR] = 0u;
+            put_u32(bf->l2_ram, 0x00u, enc_fp_op(0x0e00u, 0u, 1u, 2u, 0u, 0u, 0));
+            c674x_cache_invalidate(&bf->cpu);
+            bf->cpu.pc = FT891_DSP_L2_BASE;
+            bf->cpu.gpr[C674X_REG_A(0u)] = 0x3f800001u;
+            bf->cpu.gpr[C674X_REG_A(1u)] = 0x3f800001u;
+            CHECK(c674x_run_cycles(&bf->cpu, bf->cpu.cycle + 6ULL) == C674X_OK);
+            fmcr_mpy[use_cache] = bf->cpu.ctrl[C674X_CTRL_FMCR];
+
+            /* DPSP.L1: 1.0 + 2^-52 -> inexact -> FADCR |= 0x80 */
+            bf->cpu.ctrl[C674X_CTRL_FADCR] = 0u;
+            put_u32(bf->l2_ram, 0x00u, enc_fp_op(0x0138u, 0u, 6u, 2u, 0u, 0u, 0));
+            c674x_cache_invalidate(&bf->cpu);
+            bf->cpu.pc = FT891_DSP_L2_BASE;
+            bf->cpu.gpr[C674X_REG_A(6u)] = 0x00000001u;
+            bf->cpu.gpr[C674X_REG_A(7u)] = 0x3ff00000u;
+            CHECK(c674x_run_cycles(&bf->cpu, bf->cpu.cycle + 6ULL) == C674X_OK);
+            fadcr_dpsp[use_cache] = bf->cpu.ctrl[C674X_CTRL_FADCR];
+
+            /* INTSP.L1: 0x01000001 (16777217) -> inexact -> FADCR |= 0x80 */
+            bf->cpu.ctrl[C674X_CTRL_FADCR] = 0u;
+            put_u32(bf->l2_ram, 0x00u, enc_fp_op(0x0958u, 0u, 0u, 2u, 0u, 0u, 0));
+            c674x_cache_invalidate(&bf->cpu);
+            bf->cpu.pc = FT891_DSP_L2_BASE;
+            bf->cpu.gpr[C674X_REG_A(0u)] = 0x01000001u;
+            CHECK(c674x_run_cycles(&bf->cpu, bf->cpu.cycle + 6ULL) == C674X_OK);
+            fadcr_intsp[use_cache] = bf->cpu.ctrl[C674X_CTRL_FADCR];
+            free(bf);
+        }
+        CHECK(fadcr_add[0] == 0x80u && fadcr_add[1] == 0x80u);
+        CHECK(fadcr_sub[0] == 0x80u && fadcr_sub[1] == 0x80u);
+        CHECK(fmcr_mpy[0] == 0x80u && fmcr_mpy[1] == 0x80u);
+        CHECK(fadcr_dpsp[0] == 0x80u && fadcr_dpsp[1] == 0x80u);
+        CHECK(fadcr_intsp[0] == 0x80u && fadcr_intsp[1] == 0x80u);
+    }
+
+    /* Reverse SUBSP.S (0x0eb8) must preserve original src1/src2 NaN FADCR flags in cached and uncached modes */
+    {
+        int use_cache;
+        uint32_t fadcr_rev[2];
+        for (use_cache = 0; use_cache < 2; ++use_cache) {
+            struct ft891_dsp_board *br = alloc_board();
+            if (!use_cache) c674x_attach_cache(&br->cpu, NULL);
+            put_u32(br->l2_ram, 0x00u, enc_fp_op(0x0eb8u, 0u, 1u, 2u, 0u, 0u, 0));
+            put_u32(br->l2_ram, 0x04u, enc_nop(5u, 0));
+            c674x_cache_invalidate(&br->cpu);
+            br->cpu.pc = FT891_DSP_L2_BASE;
+            br->cpu.gpr[C674X_REG_A(0u)] = 0x7fc00000u; /* src1 = QNaN -> FADCR bit 0 (NAN1 = 0x1) */
+            br->cpu.gpr[C674X_REG_A(1u)] = 0x3f800000u; /* src2 = 1.0f */
+            CHECK(c674x_run_cycles(&br->cpu, 6ULL) == C674X_OK);
+            fadcr_rev[use_cache] = br->cpu.ctrl[C674X_CTRL_FADCR];
+            free(br);
+        }
+        CHECK(fadcr_rev[0] == 0x1u && fadcr_rev[1] == 0x1u);
+    }
+
+    /* Directed rounding mode on finite DP ADDDP and MPYDP */
+    {
+        struct ft891_dsp_board *bd = alloc_board();
+        uint64_t r_add, r_mpy;
+        /* ADDDP.L1 A7:A6, A9:A8, A13:A12 with FADCR RMODE1 = 2 (+inf) on 1.0 + 2^-53 -> 0x3ff0000000000001 */
+        /* MPYDP.M1 A7:A6, A9:A8, A15:A14 with FMCR  RMODE1 = 2 (+inf) on (1+2^-52)*(1+2^-52) -> 0x3ff0000000000003 */
+        put_u32(bd->l2_ram, 0x00u, enc_fp_op(0x0318u, 6u, 8u, 12u, 0u, 0u, 0));
+        put_u32(bd->l2_ram, 0x04u, enc_nop(8u, 0));
+        c674x_cache_invalidate(&bd->cpu);
+        bd->cpu.pc = FT891_DSP_L2_BASE;
+        bd->cpu.ctrl[C674X_CTRL_FADCR] = (2u << 9); /* RMODE1 = +inf */
+        bd->cpu.gpr[C674X_REG_A(6u)] = 0x00000000u;
+        bd->cpu.gpr[C674X_REG_A(7u)] = 0x3ff00000u; /* 1.0 */
+        bd->cpu.gpr[C674X_REG_A(8u)] = 0x00000000u;
+        bd->cpu.gpr[C674X_REG_A(9u)] = 0x3ca00000u; /* 2^-53 */
+        CHECK(c674x_run_cycles(&bd->cpu, 10ULL) == C674X_OK);
+        r_add = ((uint64_t)bd->cpu.gpr[C674X_REG_A(13u)] << 32) | bd->cpu.gpr[C674X_REG_A(12u)];
+        CHECK(r_add == 0x3ff0000000000001ULL);
+        CHECK((bd->cpu.ctrl[C674X_CTRL_FADCR] & 0x80u) == 0x80u);
+
+        put_u32(bd->l2_ram, 0x00u, enc_fp_op(0x0700u, 6u, 8u, 14u, 0u, 0u, 0));
+        put_u32(bd->l2_ram, 0x04u, enc_nop(10u, 0));
+        c674x_cache_invalidate(&bd->cpu);
+        bd->cpu.pc = FT891_DSP_L2_BASE;
+        bd->cpu.ctrl[C674X_CTRL_FMCR] = (2u << 9); /* RMODE1 = +inf */
+        bd->cpu.gpr[C674X_REG_A(6u)] = 0x00000001u;
+        bd->cpu.gpr[C674X_REG_A(7u)] = 0x3ff00000u; /* 1 + 2^-52 */
+        bd->cpu.gpr[C674X_REG_A(8u)] = 0x00000001u;
+        bd->cpu.gpr[C674X_REG_A(9u)] = 0x3ff00000u; /* 1 + 2^-52 */
+        CHECK(c674x_run_cycles(&bd->cpu, bd->cpu.cycle + 12ULL) == C674X_OK);
+        r_mpy = ((uint64_t)bd->cpu.gpr[C674X_REG_A(15u)] << 32) | bd->cpu.gpr[C674X_REG_A(14u)];
+        CHECK(r_mpy == 0x3ff0000000000003ULL); /* 1 + 2^-51 + 2^-104 rounded up -> 1 + 3*2^-52 */
+        CHECK((bd->cpu.ctrl[C674X_CTRL_FMCR] & 0x80u) == 0x80u);
+        free(bd);
+    }
+
+    free(b);
+}
+
+/* ---- Test 5: DINT / RINT & CSR.GIE <-> TSR.GIE Mirroring ---- */
+static void test_dint_rint_and_gie_mirror(void)
+{
+    struct ft891_dsp_board *b = alloc_board();
+    uint32_t pc = 0u;
+
+    /* Enable GIE via MVC B0, CSR (crf_dst=1); read TSR into B1 (crf_src=26);
+     * DINT; read CSR into B2 (crf_src=1); read TSR into B3 (crf_src=26);
+     * RINT; read CSR into B4; read TSR into B5 */
+    put_u32(b->l2_ram, pc, enc_mvk_s(1, 0u, 1u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_mvc_to_ctrl(0u, 1u, 0u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_mvc_from_ctrl(26u, 0u, 1u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_dint()); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_mvc_from_ctrl(1u, 0u, 2u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_mvc_from_ctrl(26u, 0u, 3u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_rint()); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_mvc_from_ctrl(1u, 0u, 4u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_mvc_from_ctrl(26u, 0u, 5u, 0)); pc += 4u;
+    put_u32(b->l2_ram, pc, enc_nop(2u, 0)); pc += 4u;
+
+    c674x_cache_invalidate(&b->cpu);
+    b->cpu.pc = FT891_DSP_L2_BASE;
+
+    CHECK(c674x_run_cycles(&b->cpu, 15ULL) == C674X_OK);
+    CHECK((b->cpu.gpr[C674X_REG_B(1u)] & 1u) == 1u); /* TSR.GIE mirrored CSR.GIE=1 */
+    CHECK((b->cpu.gpr[C674X_REG_B(2u)] & 1u) == 0u); /* DINT cleared CSR.GIE */
+    CHECK((b->cpu.gpr[C674X_REG_B(3u)] & 3u) == 2u); /* DINT saved GIE into TSR.SGIE=1, GIE=0 */
+    CHECK((b->cpu.gpr[C674X_REG_B(4u)] & 1u) == 1u); /* RINT restored CSR.GIE=1 */
+    CHECK((b->cpu.gpr[C674X_REG_B(5u)] & 1u) == 1u); /* RINT restored TSR.GIE=1 */
+    CHECK(b->cpu.gie_enabled_cycle == 2ULL);
+
+    free(b);
+}
+
+/* ---- Test 6: Interrupt Delivery (INT5) & B.S2 IRP Return ---- */
+static void test_interrupt_and_b_irp(void)
+{
+    struct ft891_dsp_board *b = alloc_board();
+    /* Main code at 0x11800400 (after vector table at 0x11800000):
+     * 0x400: NOP 1
+     * 0x404: MVK 99, A1
+     * 0x408: NOP 2
+     * INT5 vector at 0x11800000 + (5 << 5) = 0x0a0:
+     * 0x0a0: MVK 42, A0
+     * 0x0a4: B.S2 IRP
+     * 0x0a8: NOP 5
+     */
+    put_u32(b->l2_ram, 0x400u, enc_nop(1u, 0));
+    put_u32(b->l2_ram, 0x404u, enc_mvk_s(99, 1u, 0u, 0));
+    put_u32(b->l2_ram, 0x408u, enc_nop(2u, 0));
+
+    put_u32(b->l2_ram, 0x0a0u, enc_mvk_s(42, 0u, 0u, 0));
+    put_u32(b->l2_ram, 0x0a4u, enc_b_irp(0));
+    put_u32(b->l2_ram, 0x0a8u, enc_nop(5u, 0));
+
+    c674x_cache_invalidate(&b->cpu);
+    b->cpu.pc = FT891_DSP_L2_BASE + 0x400u;
+    b->cpu.ctrl[C674X_CTRL_ISTP] = FT891_DSP_L2_BASE;
+    b->cpu.ctrl[C674X_CTRL_IER] = 1u | (1u << 5);
+    c674x_write_reg32(&b->cpu, (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_CSR), 0x101u, 0xffffffffu);
+    c674x_irq(&b->cpu, 5u);
+
+    CHECK(c674x_run_cycles(&b->cpu, 15ULL) == C674X_OK);
+    CHECK(b->cpu.gpr[C674X_REG_A(0u)] == 42u); /* ISR executed */
+    CHECK(b->cpu.gpr[C674X_REG_A(1u)] == 99u); /* Returned cleanly to main via B IRP */
+    CHECK((b->cpu.ctrl[C674X_CTRL_CSR] & 1u) == 1u); /* GIE restored */
+    CHECK((b->cpu.ctrl[C674X_CTRL_TSR] & 1u) == 1u); /* TSR.GIE restored */
+    CHECK(b->int5_frames == 1u);
+
+    free(b);
+}
+
+/* ---- Test 7: IDLE Deadlock Fault, PDCCMD Privilege Fault, & MEGPD Sleep ---- */
+static void test_idle_and_pdccmd(void)
+{
+    /* 7a: IDLE with GIE == 0 must fail closed with C674X_FAULT_IDLE_DEADLOCK */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        put_u32(b->l2_ram, 0x00u, enc_idle());
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = FT891_DSP_L2_BASE;
+        b->cpu.ctrl[C674X_CTRL_IER] = 1u | (1u << 4);
+        CHECK(c674x_step_cycle(&b->cpu) == C674X_FAULT_IDLE_DEADLOCK);
+        free(b);
+    }
+
+    /* 7b: PDCCMD write in User mode (TSR.CXM == 1) must fail closed with C674X_FAULT_PRIVILEGE */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        b->cpu.ctrl[C674X_CTRL_TSR] = (1u << 6); /* CXM = 1 (User) */
+        ft891_dsp_board_mmio_write(b, FT891_DSP_PDCCMD_ADDR, 4u, 0x00010000u);
+        CHECK(b->cpu.status == C674X_FAULT_PRIVILEGE);
+        CHECK(b->cpu.fault_addr == FT891_DSP_PDCCMD_ADDR);
+        free(b);
+    }
+
+    /* 7c: Supervisor PDCCMD MEGPD + IDLE + Timer64P2 INT4 wakeup accounting */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        /* Map Timer64P2 event 0x19 (T64P2_ALL) -> INT4 (INTMUX1 byte 0) */
+        ft891_dsp_board_mmio_write(b, FT891_DSP_INTC_BASE + 0x104u, 4u, 0x00000019u);
+        /* Configure Timer64P2 period = 500, continuous mode (TGCR=1, TCR=0x80, INTCTLSTAT=1) */
+        b->timer2_prescale = 1ULL;
+        ft891_dsp_board_mmio_write(b, FT891_DSP_TIMER2_BASE + 0x18u, 4u, 500u);
+        ft891_dsp_board_mmio_write(b, FT891_DSP_TIMER2_BASE + 0x24u, 4u, 1u);
+        ft891_dsp_board_mmio_write(b, FT891_DSP_TIMER2_BASE + 0x44u, 4u, 1u);
+        ft891_dsp_board_mmio_write(b, FT891_DSP_TIMER2_BASE + 0x20u, 4u, 0x80u);
+
+        /* Arm PDCCMD MEGPD (bit 16) in Supervisor mode */
+        ft891_dsp_board_mmio_write(b, FT891_DSP_PDCCMD_ADDR, 4u, 0x00010000u);
+        CHECK(b->cpu.status == C674X_OK);
+
+        /* Program at 0x400: IDLE; NOP 1; NOP 1 (breakpoint at 0x408 after INT4 returns) */
+        put_u32(b->l2_ram, 0x400u, enc_idle());
+        put_u32(b->l2_ram, 0x404u, enc_nop(1u, 0));
+        put_u32(b->l2_ram, 0x408u, enc_nop(1u, 0));
+        /* INT4 vector at 0x080: B.S2 IRP; NOP 5 */
+        put_u32(b->l2_ram, 0x080u, enc_b_irp(0));
+        put_u32(b->l2_ram, 0x084u, enc_nop(5u, 0));
+
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = FT891_DSP_L2_BASE + 0x400u;
+        b->cpu.ctrl[C674X_CTRL_ISTP] = FT891_DSP_L2_BASE;
+        b->cpu.ctrl[C674X_CTRL_IER] = 1u | (1u << 4);
+        c674x_write_reg32(&b->cpu, (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_CSR), 0x101u, 0xffffffffu);
+        b->stop_on_breakpoint = 1u;
+        b->breakpoint_pc = FT891_DSP_L2_BASE + 0x408u;
+        b->max_cycles = 2000ULL;
+
+        CHECK(ft891_dsp_board_run(b) == C674X_OK);
+        CHECK(b->idle_entries == 1u);
+        CHECK(b->megpd_idle_entries == 1u);
+        CHECK(b->cpu.idle_cycles == 1000ULL);       /* 500 * 2 CPU cycles per SYSCLK2 tick */
+        CHECK(b->megpd_sleep_cycles == 1000ULL);
+        CHECK(b->wakeups[4] == 1u);
+        CHECK((b->pdccmd & (1u << 16)) == 0u);      /* One-shot cleared on wake */
+        free(b);
+    }
+}
+
+/* ---- Test 8: SPI1 Dynamic Timing from SPIFMT0 + ADC101S021 + INT7 ---- */
+static void test_spi1_dynamic_timing(void)
+{
+    struct ft891_dsp_board *b = alloc_board();
+    uint32_t buf_val;
+
+    /* Map SPI1 event 0x2b (43) -> INT7 (INTMUX1 byte 3) */
+    ft891_dsp_board_mmio_write(b, FT891_DSP_INTC_BASE + 0x104u, 4u, (0x2bu << 24));
+    /* SPIFMT0 (0x50): CHARLEN = 16 (bits 4:0), PRESCALE = 45 (bits 15:8)
+     * -> transfer_cycles = 2 * 16 * (45 + 1) = 1472 CPU cycles */
+    ft891_dsp_board_mmio_write(b, FT891_DSP_SPI1_BASE + 0x50u, 4u, (45u << 8) | 16u);
+    /* Enable SPI1 RXINT in SPIINT0 (0x08 bit 8) */
+    ft891_dsp_board_mmio_write(b, FT891_DSP_SPI1_BASE + 0x08u, 4u, (1u << 8));
+    b->mock_adc_sample = 0x03a5u;
+
+    /* Trigger transfer via SPIDAT0 (0x38) at cycle 100 */
+    b->cpu.cycle = 100ULL;
+    ft891_dsp_board_mmio_write(b, FT891_DSP_SPI1_BASE + 0x38u, 4u, 0u);
+    CHECK(b->next_spi1_cycle == 100ULL + 1472ULL);
+
+    /* Advance to completion cycle and service peripherals */
+    b->cpu.cycle = 1572ULL;
+    ft891_dsp_board_service_peripherals(b);
+    CHECK(b->spi1_transfers == 1u);
+    CHECK((b->cpu.ctrl[C674X_CTRL_IFR] & (1u << 7)) != 0u);
+    buf_val = (uint32_t)ft891_dsp_board_mmio_read(b, FT891_DSP_SPI1_BASE + 0x40u, 4u);
+    CHECK((buf_val & 0xffffu) == (0x03a5u << 2));
+    /* Second read reports RXEMPTY (bit 31) */
+    buf_val = (uint32_t)ft891_dsp_board_mmio_read(b, FT891_DSP_SPI1_BASE + 0x40u, 4u);
+    CHECK((buf_val & 0x80000000u) != 0u);
+
+    free(b);
+}
+
+/* ---- Test 9: EMIFA CS2 NOR Flash Write-Guard ---- */
+static void test_emifa_write_guard(void)
+{
+    struct ft891_dsp_board *b = alloc_board();
+
+    /* Writing DVS region [0x60180000, 0x60400000) succeeds & logs emifa_writes */
+    ft891_dsp_board_mmio_write(b, 0x60180010u, 4u, 0xdeadbeefu);
+    CHECK(b->cpu.status == C674X_OK);
+    CHECK(b->emifa_writes == 1u);
+    CHECK(b->emifa_sbl_faults == 0u);
+    CHECK((uint32_t)ft891_dsp_board_mmio_read(b, 0x60180010u, 4u) == 0xdeadbeefu);
+
+    /* Writing SBL protected region [0x60000000, 0x60180000) MUST fault fail-closed! */
+    ft891_dsp_board_mmio_write(b, 0x60000000u, 4u, 0x12345678u);
+    CHECK(b->cpu.status == C674X_FAULT_FLASH_WRITE);
+    CHECK(b->cpu.fault_addr == 0x60000000u);
+    CHECK(b->emifa_writes == 2u);
+    CHECK(b->emifa_sbl_faults == 1u);
+
+    free(b);
+}
+
+/* ---- Test 10: Fail-Closed Unimplemented Opcode & Cache Invalidation on SMC ---- */
+static void test_unimpl_and_cache_invalidation(void)
+{
+    /* 10a: Unimplemented opcode faults with C674X_FAULT_UNIMPL + exact PC & raw word */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        /* Reserved / unallocated 32-bit encoding (low3=6, unallocated .L op=0x0f38) */
+        uint32_t bad_word = 0x00000f38u;
+        put_u32(b->l2_ram, 0x00u, bad_word);
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = FT891_DSP_L2_BASE;
+        CHECK(c674x_run_cycles(&b->cpu, 5ULL) == C674X_FAULT_UNIMPL);
+        CHECK(b->cpu.fault_pc == FT891_DSP_L2_BASE);
+        CHECK(b->cpu.fault_opcode == bad_word);
+        free(b);
+    }
+
+    /* 10b: Self-modifying code in L2 RAM invalidates the halfword-indexed packet cache */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        /* 0x00: MVK 1, A4 (target instruction that will be patched to MVK 2, A4)
+         * 0x04: STW A5, *+B4[0] (writes MVK 2, A4 over 0x11800000!)
+         * 0x08: NOP 1
+         */
+        put_u32(b->l2_ram, 0x00u, enc_mvk_s(1, 4u, 0u, 0));
+        put_u32(b->l2_ram, 0x04u, enc_stw_d(5u, 4u, 0u, 1u, 0u, 0));
+        put_u32(b->l2_ram, 0x08u, enc_nop(1u, 0));
+
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = FT891_DSP_L2_BASE;
+        b->cpu.gpr[C674X_REG_A(5u)] = enc_mvk_s(2, 4u, 0u, 0);
+        b->cpu.gpr[C674X_REG_B(4u)] = FT891_DSP_L2_BASE;
+
+        /* First 2 cycles: cache & run MVK 1, A4, then STW overwrites 0x11800000 with MVK 2, A4 */
+        CHECK(c674x_run_cycles(&b->cpu, 2ULL) == C674X_OK);
+        CHECK(b->cpu.gpr[C674X_REG_A(4u)] == 1u);
+        /* Cache was invalidated by the code-page store! */
+        CHECK(b->pkt_cache.pkt_count == 0u);
+
+        /* Re-execute 0x11800000: must decode and execute the new MVK 2, A4! */
+        b->cpu.pc = FT891_DSP_L2_BASE;
+        CHECK(c674x_run_cycles(&b->cpu, 3ULL) == C674X_OK);
+        CHECK(b->cpu.gpr[C674X_REG_A(4u)] == 2u);
+        free(b);
+    }
+}
+
+int main(void)
+{
+    test_vliw_and_latencies();
+    test_compact_16bit_packet();
+    test_sploop();
+    test_floating_point();
+    test_dint_rint_and_gie_mirror();
+    test_interrupt_and_b_irp();
+    test_idle_and_pdccmd();
+    test_spi1_dynamic_timing();
+    test_emifa_write_guard();
+    test_unimpl_and_cache_invalidation();
+    printf("C674x CPU + DSP board: 10 test suites passed\n");
+    return 0;
+}

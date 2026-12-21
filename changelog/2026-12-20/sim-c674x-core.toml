@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Added"
+summary = "Added Stage 2 freestanding MIT C99 TMS320C674x CPU core (sim/core/c674x.{h,c}), FT-891 DSP peripheral board (sim/core/ft891_dsp_board.{h,c}), and zero-Java CLI runner (sim/c674x_run.c) with halfword-indexed pre-decoded execute-packet cache, E1 direct commit bypass, uint16_t writeback mask, division-free flattened SPLOOP kernel, O(1) NOP/IDLE skipping, native IEEE-754 SP/DP fast path, and batch c674x_run_cycles dispatch. Switched tools/check_dsp_sys_emu.py to --backend native by default (retaining --backend ghidra for differential verification) and added offline C and Python test suites (sim/tests/c674x_test.c, tests/test_dsp_sys_emu.py)."
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/228",
+]
