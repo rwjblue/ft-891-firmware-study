@@ -102,10 +102,44 @@ def validate_aliases(patch_docs: dict[str, dict], catalog: str = "") -> None:
             claimed.add(alias)
 
 
+DSP_L2_BASE = 0x11800000
+DSP_L2_WRITE_MIN = 0x11802000  # exclude l2_unloaded_low [0x11800000, 0x11802000)
+DSP_L2_END = 0x11840000
+
+
+def validate_dsp_hardware_guard(patch_id: str, doc: dict, target: dict) -> None:
+    """Require CS4270 + 02-05 hardware_guard on bundled dat-l2 DSP patches."""
+    has_target_guard = "hardware_guard" in target
+    has_doc_guard = "hardware_guard" in doc
+    if (
+        has_target_guard
+        and has_doc_guard
+        and target["hardware_guard"] != doc["hardware_guard"]
+    ):
+        raise ValueError(
+            f"{patch_id} (dsp): conflicting hardware_guard on patch and dsp target"
+        )
+    guard = target["hardware_guard"] if has_target_guard else doc.get("hardware_guard")
+    if not isinstance(guard, dict):
+        raise ValueError(
+            f"{patch_id} (dsp): dat-l2 patch requires a 'hardware_guard' object"
+        )
+    codec = guard.get("codec")
+    if codec != "CS4270":
+        raise ValueError(
+            f"{patch_id} (dsp): hardware_guard.codec must be 'CS4270', got {codec!r}"
+        )
+    compat = guard.get("compatible_versions")
+    if compat != ["02-05"]:
+        raise ValueError(
+            f"{patch_id} (dsp): hardware_guard.compatible_versions must be ['02-05'], got {compat!r}"
+        )
+
+
 def validate_public_bundle(patch_docs: dict[str, dict]) -> None:
-    """Reject missing dependencies, stock `expect` bytes and flash overlaps."""
+    """Reject missing dependencies, stock `expect` bytes, invalid DSP guards, and overlaps."""
     validate_aliases(patch_docs)
-    touched: dict[str, dict[int, str]] = {"main": {}, "panel": {}}
+    touched: dict[str, dict[int, str]] = {"main": {}, "panel": {}, "dsp": {}}
     for patch_id, doc in patch_docs.items():
         for dependency in doc.get("requires", []):
             if dependency not in patch_docs:
@@ -116,6 +150,118 @@ def validate_public_bundle(patch_docs: dict[str, dict]) -> None:
         for board_raw, target in targets.items():
             board = board_raw.lower()
             if board not in touched:
+                continue
+            if board == "dsp":
+                fmt = target.get("format", "dat")
+                if fmt == "dat-l2":
+                    validate_dsp_hardware_guard(patch_id, doc, target)
+                    sections = target.get("sections", [])
+                    regions = target.get("regions", [])
+                    if not isinstance(sections, list) or not isinstance(regions, list):
+                        raise ValueError(
+                            f"{patch_id} (dsp): dat-l2 'sections' and 'regions' must be lists"
+                        )
+                    if not sections and not regions:
+                        raise ValueError(
+                            f"{patch_id} (dsp): dat-l2 target must declare sections or regions"
+                        )
+                    for idx, sec in enumerate(sections):
+                        if not isinstance(sec, dict):
+                            raise ValueError(
+                                f"{patch_id} (dsp.sections[{idx}]): section must be an object"
+                            )
+                        if "address" not in sec:
+                            raise ValueError(
+                                f"{patch_id} (dsp.sections[{idx}]): missing required 'address' field"
+                            )
+                        addr_raw = sec["address"]
+                        if isinstance(addr_raw, bool) or not isinstance(
+                            addr_raw, (int, str)
+                        ):
+                            raise ValueError(
+                                f"{patch_id} (dsp.sections[{idx}]): invalid 'address' {addr_raw!r}"
+                            )
+                        addr = (
+                            int(addr_raw, 0) if isinstance(addr_raw, str) else addr_raw
+                        )
+                        raw_hex = sec.get("hex")
+                        if not isinstance(raw_hex, str):
+                            raise ValueError(
+                                f"{patch_id} (dsp.sections[{idx}]): missing required string 'hex' field"
+                            )
+                        data_hex = re.sub(r"[\s_]+", "", raw_hex)
+                        if (
+                            len(data_hex) % 2 != 0
+                            or len(data_hex) == 0
+                            or not re.fullmatch(r"[0-9a-fA-F]+", data_hex)
+                        ):
+                            raise ValueError(
+                                f"{patch_id} (dsp.sections[{idx}]): invalid hex string"
+                            )
+                        length = len(data_hex) // 2
+                        if (
+                            addr % 4 != 0
+                            or length % 4 != 0
+                            or addr < DSP_L2_WRITE_MIN
+                            or addr + length > DSP_L2_END
+                        ):
+                            raise ValueError(
+                                f"{patch_id} (dsp.sections[{idx}]): section out of aligned writable L2 bounds (0x{DSP_L2_WRITE_MIN:x}..0x{DSP_L2_END:x})"
+                            )
+                        for va in range(addr, addr + length):
+                            prev = touched["dsp"].get(va)
+                            if prev is not None:
+                                raise ValueError(
+                                    f"DSP L2 byte collision at 0x{va:x}: {prev} vs {patch_id}"
+                                )
+                            touched["dsp"][va] = patch_id
+                    for idx, reg in enumerate(regions):
+                        if not isinstance(reg, dict):
+                            raise ValueError(
+                                f"{patch_id} (dsp.regions[{idx}]): region must be an object"
+                            )
+                        if "expect" in reg:
+                            raise ValueError(
+                                f"{patch_id} (dsp.regions[{idx}]): public bundle must not embed stock 'expect' bytes"
+                            )
+                        if "offset" not in reg:
+                            raise ValueError(
+                                f"{patch_id} (dsp.regions[{idx}]): missing required 'offset' field"
+                            )
+                        addr_raw = reg["offset"]
+                        if isinstance(addr_raw, bool) or not isinstance(
+                            addr_raw, (int, str)
+                        ):
+                            raise ValueError(
+                                f"{patch_id} (dsp.regions[{idx}]): invalid 'offset' {addr_raw!r}"
+                            )
+                        addr = (
+                            int(addr_raw, 0) if isinstance(addr_raw, str) else addr_raw
+                        )
+                        raw_hex = reg.get("hex")
+                        if not isinstance(raw_hex, str):
+                            raise ValueError(
+                                f"{patch_id} (dsp.regions[{idx}]): missing required string 'hex' field"
+                            )
+                        data_hex = re.sub(r"[\s_]+", "", raw_hex)
+                        if len(data_hex) % 2 != 0 or not re.fullmatch(
+                            r"[0-9a-fA-F]*", data_hex
+                        ):
+                            raise ValueError(
+                                f"{patch_id} (dsp.regions[{idx}]): invalid hex string"
+                            )
+                        length = len(data_hex) // 2
+                        if addr < DSP_L2_WRITE_MIN or addr + length > DSP_L2_END:
+                            raise ValueError(
+                                f"{patch_id} (dsp.regions[{idx}]): region outside writable L2 RAM (0x{DSP_L2_WRITE_MIN:x}..0x{DSP_L2_END:x})"
+                            )
+                        for va in range(addr, addr + length):
+                            prev = touched["dsp"].get(va)
+                            if prev is not None:
+                                raise ValueError(
+                                    f"DSP L2 byte collision at 0x{va:x}: {prev} vs {patch_id}"
+                                )
+                            touched["dsp"][va] = patch_id
                 continue
             regions = target.get("regions")
             if not isinstance(regions, list):

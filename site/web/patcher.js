@@ -84,7 +84,21 @@ export function parseOffset(raw, fieldName) {
   throw new Error(`${fieldName}: invalid offset ${JSON.stringify(raw)}`);
 }
 
-const ALLOCATION_BUCKETS = ["main_ram", "fram", "main_slots", "panel_slots"];
+const ALLOCATION_BUCKETS = [
+  "main_ram",
+  "fram",
+  "main_slots",
+  "panel_slots",
+  "dsp_l2_ram",
+  "dsp_l2_cave",
+];
+
+export const DSP_L2_BASE = 0x11800000;
+export const DSP_L2_WRITE_MIN = 0x11802000; // exclude l2_unloaded_low [0x11800000, 0x11802000)
+export const DSP_L2_SIZE = 0x40000;
+export const DSP_L2_END = DSP_L2_BASE + DSP_L2_SIZE;
+export const DSP_DAT_MAX_SIZE = 0x20000; // 128 KiB (2 x 64 KiB NOR flash sectors)
+const DSP_DAT_HEADER_SIZE = 12;
 
 function parseAllocSpan(raw, where) {
   if (!raw || typeof raw !== "object") {
@@ -165,6 +179,8 @@ export function validatePatchStackMetadata(patchObjects) {
     presentIds.add(id);
   }
   const claimed = new Map(ALLOCATION_BUCKETS.map((b) => [b, []]));
+  const sharedDspL2 = [];
+  const bucketKey = (b) => (b === "dsp_l2_ram" || b === "dsp_l2_cave" ? sharedDspL2 : claimed.get(b));
 
   for (const { id, patch } of entries) {
     if (patch?.targets !== undefined) {
@@ -186,9 +202,9 @@ export function validatePatchStackMetadata(patchObjects) {
           throw new Error(`${id} (${board}): target definition must be an object`);
         }
         if (board === "dsp") {
-          if (target.format !== undefined && target.format !== "dat") {
+          if (target.format !== undefined && target.format !== "dat" && target.format !== "dat-l2") {
             throw new Error(
-              `${id} (dsp): unsupported target format "${target.format}" (expected "dat")`
+              `${id} (dsp): unsupported target format "${target.format}" (expected "dat" or "dat-l2")`
             );
           }
         } else if (target.format !== undefined && target.format !== "flat") {
@@ -259,17 +275,17 @@ export function validatePatchStackMetadata(patchObjects) {
         if (!Array.isArray(rawList)) {
           throw new Error(`${id}: allocations.${bucket} must be an array`);
         }
-        const bucketList = claimed.get(bucket);
+        const bucketList = bucketKey(bucket);
         for (let i = 0; i < rawList.length; i++) {
           const span = parseAllocSpan(rawList[i], `${id}:allocations.${bucket}[${i}]`);
           for (const prev of bucketList) {
             if (span.start < prev.end && prev.start < span.end) {
               throw new Error(
-                `${id}: allocations.${bucket} [0x${span.start.toString(16)}, 0x${span.end.toString(16)}) overlaps ${prev.owner} [0x${prev.start.toString(16)}, 0x${prev.end.toString(16)})`
+                `${id}: allocations.${bucket} [0x${span.start.toString(16)}, 0x${span.end.toString(16)}) overlaps ${prev.owner} (${prev.bucket}) [0x${prev.start.toString(16)}, 0x${prev.end.toString(16)})`
               );
             }
           }
-          bucketList.push({ owner: id, start: span.start, end: span.end });
+          bucketList.push({ owner: id, bucket, start: span.start, end: span.end });
         }
       }
     }
@@ -380,19 +396,232 @@ export async function applyPatchJsonStack(stockMain, stockPanel, patchObjects) {
   };
 }
 
-/**
- * Apply DSP `format: "dat"` targets from one or more 891flash `.patch.json`
- * objects onto a raw stock DSP `.dat` image (handling variable-length
- * `result_size` resizing, base/result SHA-256 verification, expect checks,
- * and byte-overlap detection).
- */
-export async function applyDspPatchStack(stockDsp, patchObjects) {
-  if (!(stockDsp instanceof Uint8Array) || stockDsp.length === 0) {
-    throw new Error("applyDspPatchStack: stockDsp must be a non-empty Uint8Array");
-  }
-  patchObjects = validatePatchStackMetadata(patchObjects);
+function readU32LE(bytes, offset) {
+  return (
+    (bytes[offset] |
+      (bytes[offset + 1] << 8) |
+      (bytes[offset + 2] << 16) |
+      (bytes[offset + 3] << 24)) >>>
+    0
+  );
+}
 
-  const baseSha256 = await sha256Hex(stockDsp);
+function writeU32LE(bytes, offset, value) {
+  bytes[offset] = value & 0xff;
+  bytes[offset + 1] = (value >>> 8) & 0xff;
+  bytes[offset + 2] = (value >>> 16) & 0xff;
+  bytes[offset + 3] = (value >>> 24) & 0xff;
+}
+
+function computeDspDatChecksum(bytes) {
+  let sum = 0;
+  for (let i = 8; i < bytes.length; i++) {
+    sum = (sum + bytes[i]) >>> 0;
+  }
+  return sum;
+}
+
+/**
+ * Parse and strictly validate a TI C674x DSP `.dat` boot table.
+ */
+export function parseDspBootTable(raw) {
+  if (!(raw instanceof Uint8Array) || raw.length < DSP_DAT_HEADER_SIZE + 4) {
+    throw new Error("DSP boot table is truncated");
+  }
+  const fileLength = readU32LE(raw, 0);
+  const checksum = readU32LE(raw, 4);
+  const entryPoint = readU32LE(raw, 8);
+  if (fileLength !== raw.length) {
+    throw new Error(`DSP header length ${fileLength} does not match file size ${raw.length}`);
+  }
+  const actualChecksum = computeDspDatChecksum(raw);
+  if (actualChecksum !== checksum) {
+    throw new Error(
+      `DSP checksum mismatch: header 0x${checksum.toString(16).padStart(8, "0")}, computed 0x${actualChecksum.toString(16).padStart(8, "0")}`
+    );
+  }
+
+  const sections = [];
+  let offset = DSP_DAT_HEADER_SIZE;
+  let terminated = false;
+  while (offset + 4 <= raw.length) {
+    const size = readU32LE(raw, offset);
+    if (size === 0) {
+      const trailing = raw.length - offset - 4;
+      if (trailing !== 0) {
+        throw new Error(`DSP boot table has ${trailing} trailing bytes after terminator`);
+      }
+      terminated = true;
+      break;
+    }
+    if (offset + 8 > raw.length) {
+      throw new Error(`DSP boot table truncated section header at offset 0x${offset.toString(16)}`);
+    }
+    const index = sections.length;
+    const address = readU32LE(raw, offset + 4);
+    const end = address + size;
+    const fileOffset = offset + 8;
+    const payloadEnd = fileOffset + size;
+    if (payloadEnd > raw.length) {
+      throw new Error(`DSP boot table section ${index} extends past end of file`);
+    }
+    if (address < DSP_L2_BASE || end > DSP_L2_END) {
+      throw new Error(
+        `DSP boot table section ${index} at 0x${address.toString(16)}..0x${end.toString(16)} lies outside C674x L2 RAM`
+      );
+    }
+    if ((address & 3) !== 0 || (size & 3) !== 0) {
+      throw new Error(
+        `DSP boot table section ${index} at 0x${address.toString(16)} (size ${size}) is not 4-byte aligned`
+      );
+    }
+    for (const prev of sections) {
+      if (address < prev.end && prev.address < end) {
+        throw new Error(
+          `DSP boot table section ${index} overlaps 0x${prev.address.toString(16)}..0x${prev.end.toString(16)}`
+        );
+      }
+    }
+    sections.push({
+      index,
+      fileOffset,
+      address,
+      size,
+      end,
+      data: raw.slice(fileOffset, payloadEnd),
+    });
+    offset = payloadEnd;
+  }
+  if (!terminated) {
+    throw new Error("DSP boot table missing 0x00000000 terminator");
+  }
+  if (sections.length === 0) {
+    throw new Error("DSP boot table contains no sections");
+  }
+  if (!sections.some((sec) => sec.address <= entryPoint && entryPoint < sec.end)) {
+    throw new Error(
+      `DSP boot table entry point 0x${entryPoint.toString(16)} does not fall inside any loaded section`
+    );
+  }
+  return { fileLength, checksum, entryPoint, sections };
+}
+
+/**
+ * Serialize L2 sections into a TI C674x `.dat` boot table with a fresh 12-byte
+ * `[length, byte_sum_checksum, entry]` header, enforce the 128 KiB (2-sector)
+ * ceiling, and round-trip validate the emitted image.
+ */
+export function serializeDspBootTable(entryPoint, sections) {
+  if (!Array.isArray(sections) || sections.length === 0) {
+    throw new Error("serializeDspBootTable: expected non-empty sections array");
+  }
+  let totalLength = DSP_DAT_HEADER_SIZE + 4; // 12-byte header + 4-byte terminator
+  for (const sec of sections) {
+    if (!(sec.data instanceof Uint8Array) || sec.data.length === 0 || (sec.data.length & 3) !== 0) {
+      throw new Error(
+        `serializeDspBootTable: invalid section size ${sec.data?.length} at 0x${(sec.address >>> 0).toString(16)}`
+      );
+    }
+    if ((sec.address & 3) !== 0 || sec.address < DSP_L2_BASE || sec.address + sec.data.length > DSP_L2_END) {
+      throw new Error(
+        `serializeDspBootTable: section 0x${(sec.address >>> 0).toString(16)}..0x${((sec.address + sec.data.length) >>> 0).toString(16)} outside L2 RAM or unaligned`
+      );
+    }
+    totalLength += 8 + sec.data.length;
+  }
+  if (totalLength > DSP_DAT_MAX_SIZE) {
+    throw new Error(
+      `DSP image size ${totalLength} B exceeds 128 KiB (0x${DSP_DAT_MAX_SIZE.toString(16)}) 2-sector flash ceiling`
+    );
+  }
+
+  const out = new Uint8Array(totalLength);
+  writeU32LE(out, 0, totalLength);
+  writeU32LE(out, 8, entryPoint >>> 0);
+  let pos = DSP_DAT_HEADER_SIZE;
+  for (const sec of sections) {
+    writeU32LE(out, pos, sec.data.length);
+    writeU32LE(out, pos + 4, sec.address >>> 0);
+    out.set(sec.data, pos + 8);
+    pos += 8 + sec.data.length;
+  }
+  writeU32LE(out, pos, 0);
+  writeU32LE(out, 4, computeDspDatChecksum(out));
+
+  // Round-trip validation guarantees structural integrity before flashing
+  const reparsed = parseDspBootTable(out);
+  if (reparsed.entryPoint !== (entryPoint >>> 0) || reparsed.sections.length !== sections.length) {
+    throw new Error("DSP boot table round-trip validation failed");
+  }
+  for (let i = 0; i < sections.length; i++) {
+    const want = sections[i];
+    const got = reparsed.sections[i];
+    if (got.address !== (want.address >>> 0) || got.size !== want.data.length) {
+      throw new Error(`DSP boot table round-trip mismatch on section ${i}`);
+    }
+    for (let j = 0; j < want.data.length; j++) {
+      if (got.data[j] !== want.data[j]) {
+        throw new Error(`DSP boot table round-trip payload mismatch in section ${i} at +0x${j.toString(16)}`);
+      }
+    }
+  }
+  return out;
+}
+
+function applySingleLegacyDatToRaw(stockDsp, patchId, target) {
+  let out = new Uint8Array(stockDsp);
+  if (Number.isInteger(target.result_size) && target.result_size > 0) {
+    if (target.result_size !== out.length) {
+      const resized = new Uint8Array(target.result_size);
+      resized.set(out.subarray(0, Math.min(out.length, target.result_size)));
+      out = resized;
+    }
+  }
+  const touchedRaw = new Uint8Array(out.length);
+  if (!Array.isArray(target.regions)) {
+    throw new Error(`${patchId} (dsp): missing "regions" array`);
+  }
+  for (let rIdx = 0; rIdx < target.regions.length; rIdx++) {
+    const reg = target.regions[rIdx];
+    const where = `${patchId}:dsp.regions[${rIdx}]`;
+    const off = parseOffset(reg.offset, `${where}.offset`);
+    const rawHex = reg.hex !== undefined ? reg.hex : reg.data;
+    const data = parseHexBytes(rawHex, `${where}.hex`);
+    if (off + data.length > out.length) {
+      throw new Error(
+        `${where}: write [0x${off.toString(16)}, +${data.length}) exceeds DSP image size ${out.length}`
+      );
+    }
+    if (typeof reg.expect === "string" && reg.expect.trim().length > 0) {
+      const exp = parseHexBytes(reg.expect, `${where}.expect`);
+      if (exp.length !== data.length) {
+        throw new Error(`${where}: expect length (${exp.length}) != data length (${data.length})`);
+      }
+      if (off + exp.length > stockDsp.length) {
+        throw new Error(`${where}: expect extends past stock DSP length ${stockDsp.length}`);
+      }
+      for (let i = 0; i < exp.length; i++) {
+        if (stockDsp[off + i] !== exp[i]) {
+          throw new Error(
+            `${where}: expect mismatch at 0x${(off + i).toString(16)} (expected 0x${exp[i].toString(16).padStart(2, "0")}, got 0x${stockDsp[off + i].toString(16).padStart(2, "0")})`
+          );
+        }
+      }
+    }
+    for (let i = 0; i < data.length; i++) {
+      if (touchedRaw[off + i] !== 0) {
+        throw new Error(
+          `${where}: byte collision at 0x${(off + i).toString(16)} with earlier region in ${patchId}`
+        );
+      }
+      touchedRaw[off + i] = 1;
+    }
+    out.set(data, off);
+  }
+  return { bytes: out, touchedRaw };
+}
+
+async function applyLegacyRawDspPatchStack(stockDsp, baseSha256, dspEntries) {
   let out = new Uint8Array(stockDsp);
   const touched = new Map();
   let maxTouchedAddr = -1;
@@ -400,27 +629,7 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
   let declaredResultOwner = "";
   const applied = [];
 
-  for (let pIdx = 0; pIdx < patchObjects.length; pIdx++) {
-    const patch = patchObjects[pIdx];
-    if (!patch || typeof patch !== "object" || !patch.targets || typeof patch.targets !== "object") {
-      throw new Error(`patch[${pIdx}]: missing "targets" object`);
-    }
-    const patchId = String(patch.id || patch.name || `patch-${pIdx + 1}`);
-    const target = Object.entries(patch.targets).find(([key]) => key.toLowerCase() === "dsp")?.[1];
-    if (!target) continue;
-
-    if (typeof target.base_size === "number" && target.base_size !== stockDsp.length) {
-      throw new Error(
-        `${patchId} (dsp): base_size mismatch (patch expects ${target.base_size}, got ${stockDsp.length})`
-      );
-    }
-    if (typeof target.base_sha256 === "string" && target.base_sha256.length > 0) {
-      if (target.base_sha256.toLowerCase() !== baseSha256) {
-        throw new Error(
-          `${patchId} (dsp): base_sha256 mismatch (expected ${target.base_sha256.slice(0, 12)}…, got ${baseSha256.slice(0, 12)}…)`
-        );
-      }
-    }
+  for (const { patchId, patch, target } of dspEntries) {
     if (target.format === "dat" && Number.isInteger(target.result_size) && target.result_size > 0) {
       if (declaredResultSize !== null && target.result_size !== declaredResultSize) {
         throw new Error(
@@ -443,7 +652,6 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
     if (!Array.isArray(target.regions)) {
       throw new Error(`${patchId} (dsp): missing "regions" array`);
     }
-
     for (let rIdx = 0; rIdx < target.regions.length; rIdx++) {
       const reg = target.regions[rIdx];
       const where = `${patchId}:dsp.regions[${rIdx}]`;
@@ -484,6 +692,297 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
         out[addr] = data[i];
       }
     }
+    applied.push({
+      id: patchId,
+      name: String(patch.name || patchId),
+      version: String(patch.version || ""),
+      resultSha256Expected:
+        typeof target.result_sha256 === "string" ? target.result_sha256.toLowerCase() : "",
+    });
+  }
+
+  const resultSha256 = await sha256Hex(out);
+  if (applied.length === 1 && applied[0].resultSha256Expected) {
+    if (applied[0].resultSha256Expected !== resultSha256) {
+      throw new Error(
+        `${applied[0].id} (dsp): post-patch SHA-256 mismatch (expected ${applied[0].resultSha256Expected.slice(0, 12)}…, got ${resultSha256.slice(0, 12)}…)`
+      );
+    }
+  }
+  return {
+    dspBytes: out,
+    baseSha256,
+    sha256: resultSha256,
+    modified: applied.length > 0 && resultSha256 !== baseSha256,
+    appliedPatches: applied.map(({ id, name, version }) => ({ id, name, version })),
+  };
+}
+
+/**
+ * Apply DSP `format: "dat-l2"` and/or legacy `format: "dat"` targets from one
+ * or more 891flash `.patch.json` objects onto a pristine stock DSP `.dat`
+ * image. For valid TI boot tables, lifts legacy `"dat"` patches into C674x L2
+ * space alongside `"dat-l2"` patches, detects L2 hook and section overlaps,
+ * enforces the 128 KiB (2-sector) flash ceiling, and re-serializes with a fresh
+ * 12-byte `[length, checksum, entry]` header and round-trip validation.
+ */
+export async function applyDspPatchStack(stockDsp, patchObjects) {
+  if (!(stockDsp instanceof Uint8Array) || stockDsp.length === 0) {
+    throw new Error("applyDspPatchStack: stockDsp must be a non-empty Uint8Array");
+  }
+  patchObjects = validatePatchStackMetadata(patchObjects);
+
+  const baseSha256 = await sha256Hex(stockDsp);
+  const dspEntries = [];
+  for (let pIdx = 0; pIdx < patchObjects.length; pIdx++) {
+    const patch = patchObjects[pIdx];
+    if (!patch || typeof patch !== "object" || !patch.targets || typeof patch.targets !== "object") {
+      throw new Error(`patch[${pIdx}]: missing "targets" object`);
+    }
+    const patchId = String(patch.id || patch.name || `patch-${pIdx + 1}`);
+    const target = Object.entries(patch.targets).find(([key]) => key.toLowerCase() === "dsp")?.[1];
+    if (!target) continue;
+    if (typeof target.base_size === "number" && target.base_size !== stockDsp.length) {
+      throw new Error(
+        `${patchId} (dsp): base_size mismatch (patch expects ${target.base_size}, got ${stockDsp.length})`
+      );
+    }
+    if (typeof target.base_sha256 === "string" && target.base_sha256.length > 0) {
+      if (target.base_sha256.toLowerCase() !== baseSha256) {
+        throw new Error(
+          `${patchId} (dsp): base_sha256 mismatch (expected ${target.base_sha256.slice(0, 12)}…, got ${baseSha256.slice(0, 12)}…)`
+        );
+      }
+    }
+    dspEntries.push({ patchId, patch, target });
+  }
+
+  if (dspEntries.length === 0) {
+    return {
+      dspBytes: new Uint8Array(stockDsp),
+      baseSha256,
+      sha256: baseSha256,
+      modified: false,
+      appliedPatches: [],
+    };
+  }
+
+  const hasDatL2 = dspEntries.some(({ target }) => target.format === "dat-l2");
+  if (!hasDatL2) {
+    return applyLegacyRawDspPatchStack(stockDsp, baseSha256, dspEntries);
+  }
+  const stockTable = parseDspBootTable(stockDsp);
+
+  // Mutable copy of stock sections + pristine L2 reference map
+  const stockSections = stockTable.sections.map((sec) => ({
+    address: sec.address,
+    end: sec.end,
+    data: new Uint8Array(sec.data),
+  }));
+  const stockL2 = new Uint8Array(DSP_L2_SIZE);
+  const stockLoaded = new Uint8Array(DSP_L2_SIZE);
+  const stockSectionIdx = new Int32Array(DSP_L2_SIZE).fill(-1);
+  for (let sIdx = 0; sIdx < stockSections.length; sIdx++) {
+    const sec = stockSections[sIdx];
+    const baseOff = sec.address - DSP_L2_BASE;
+    stockL2.set(sec.data, baseOff);
+    stockLoaded.fill(1, baseOff, baseOff + sec.data.length);
+    stockSectionIdx.fill(sIdx, baseOff, baseOff + sec.data.length);
+  }
+
+  const l2Touched = new Map(); // L2 VA -> owner patchId
+  const newSections = [];
+  let entryPoint = stockTable.entryPoint;
+  let entryOwner = null;
+  const applied = [];
+
+  const claimL2Byte = (va, patchId, where) => {
+    const prevOwner = l2Touched.get(va);
+    if (prevOwner !== undefined) {
+      throw new Error(
+        `${where}: L2 byte collision at 0x${va.toString(16)} with earlier patch ${prevOwner}`
+      );
+    }
+    l2Touched.set(va, patchId);
+  };
+
+  const writeStockL2Byte = (va, byteVal, patchId, where) => {
+    if (va < DSP_L2_WRITE_MIN || va >= DSP_L2_END) {
+      throw new Error(
+        `${where}: L2 address 0x${va.toString(16)} lies outside writable C674x L2 RAM (0x${DSP_L2_WRITE_MIN.toString(16)}..0x${DSP_L2_END.toString(16)}; l2_unloaded_low is reserved)`
+      );
+    }
+    const off = va - DSP_L2_BASE;
+    if (off < 0 || off >= DSP_L2_SIZE || stockLoaded[off] === 0) {
+      throw new Error(
+        `${where}: L2 address 0x${va.toString(16)} does not fall inside any loaded stock section`
+      );
+    }
+    claimL2Byte(va, patchId, where);
+    const sec = stockSections[stockSectionIdx[off]];
+    sec.data[va - sec.address] = byteVal;
+  };
+
+  const addNewL2Section = (address, data, patchId, where) => {
+    if (data.length === 0 || (address & 3) !== 0 || (data.length & 3) !== 0) {
+      throw new Error(
+        `${where}: section at 0x${address.toString(16)} (size ${data.length}) must be non-empty and 4-byte aligned`
+      );
+    }
+    if (address < DSP_L2_WRITE_MIN || address + data.length > DSP_L2_END) {
+      throw new Error(
+        `${where}: section [0x${address.toString(16)}, 0x${(address + data.length).toString(16)}) lies outside writable C674x L2 RAM (0x${DSP_L2_WRITE_MIN.toString(16)}..0x${DSP_L2_END.toString(16)}; l2_unloaded_low is reserved)`
+      );
+    }
+    for (let i = 0; i < data.length; i++) {
+      const va = address + i;
+      const off = va - DSP_L2_BASE;
+      if (stockLoaded[off] !== 0) {
+        throw new Error(
+          `${where}: new section overlaps loaded stock L2 section at 0x${va.toString(16)}`
+        );
+      }
+      claimL2Byte(va, patchId, where);
+    }
+    newSections.push({ address, end: address + data.length, data: new Uint8Array(data) });
+  };
+
+  for (const { patchId, patch, target } of dspEntries) {
+    const fmt = target.format ?? "dat";
+    if (fmt === "dat-l2") {
+      if (target.entry_point !== undefined) {
+        const nextEntry = parseOffset(target.entry_point, `${patchId}:dsp.entry_point`);
+        if (nextEntry !== stockTable.entryPoint) {
+          throw new Error(
+            `${patchId} (dsp): dat-l2 patches may not mutate entry_point (got 0x${nextEntry.toString(16)}, stock is 0x${stockTable.entryPoint.toString(16)})`
+          );
+        }
+      }
+      const hasSections = Array.isArray(target.sections);
+      const hasRegions = Array.isArray(target.regions);
+      if (!hasSections && !hasRegions) {
+        throw new Error(`${patchId} (dsp): dat-l2 target requires "sections" and/or "regions" array`);
+      }
+      if (target.sections !== undefined && !hasSections) {
+        throw new Error(`${patchId} (dsp): "sections" must be an array`);
+      }
+      if (target.regions !== undefined && !hasRegions) {
+        throw new Error(`${patchId} (dsp): "regions" must be an array`);
+      }
+
+      for (let sIdx = 0; sIdx < (target.sections ?? []).length; sIdx++) {
+        const sec = target.sections[sIdx];
+        const where = `${patchId}:dsp.sections[${sIdx}]`;
+        if (!sec || typeof sec !== "object" || Array.isArray(sec)) {
+          throw new Error(`${where}: expected object with "address" and "hex"`);
+        }
+        const addr = parseOffset(sec.address, `${where}.address`);
+        const data = parseHexBytes(sec.hex, `${where}.hex`);
+        addNewL2Section(addr, data, patchId, where);
+      }
+
+      for (let rIdx = 0; rIdx < (target.regions ?? []).length; rIdx++) {
+        const reg = target.regions[rIdx];
+        const where = `${patchId}:dsp.regions[${rIdx}]`;
+        if (!reg || typeof reg !== "object" || Array.isArray(reg)) {
+          throw new Error(`${where}: expected object with "offset" and "hex"`);
+        }
+        const addr = parseOffset(reg.offset, `${where}.offset`);
+        const data = parseHexBytes(reg.hex, `${where}.hex`);
+        if (addr < DSP_L2_WRITE_MIN || addr + data.length > DSP_L2_END) {
+          throw new Error(
+            `${where}: L2 write [0x${addr.toString(16)}, +${data.length}) lies outside writable C674x L2 RAM (0x${DSP_L2_WRITE_MIN.toString(16)}..0x${DSP_L2_END.toString(16)}; l2_unloaded_low is reserved)`
+          );
+        }
+        if (typeof reg.expect === "string" && reg.expect.trim().length > 0) {
+          const exp = parseHexBytes(reg.expect, `${where}.expect`);
+          if (exp.length !== data.length) {
+            throw new Error(`${where}: expect length (${exp.length}) != data length (${data.length})`);
+          }
+          for (let i = 0; i < exp.length; i++) {
+            const va = addr + i;
+            const off = va - DSP_L2_BASE;
+            if (stockLoaded[off] === 0) {
+              throw new Error(`${where}: expect at unloaded L2 address 0x${va.toString(16)}`);
+            }
+            if (stockL2[off] !== exp[i]) {
+              throw new Error(
+                `${where}: expect mismatch at 0x${va.toString(16)} (expected 0x${exp[i].toString(16).padStart(2, "0")}, got 0x${stockL2[off].toString(16).padStart(2, "0")})`
+              );
+            }
+          }
+        }
+        for (let i = 0; i < data.length; i++) {
+          writeStockL2Byte(addr + i, data[i], patchId, where);
+        }
+      }
+    } else {
+      // Transparently lift unmodified legacy format:"dat" patch into L2 space
+      const { bytes: liftedRaw, touchedRaw } = applySingleLegacyDatToRaw(stockDsp, patchId, target);
+      const liftedTable = parseDspBootTable(liftedRaw);
+      if (liftedTable.entryPoint !== stockTable.entryPoint) {
+        if (entryOwner !== null && entryPoint !== liftedTable.entryPoint) {
+          throw new Error(
+            `${patchId} (dsp): conflicting entry_point 0x${liftedTable.entryPoint.toString(16)} (earlier patch ${entryOwner} set 0x${entryPoint.toString(16)})`
+          );
+        }
+        entryPoint = liftedTable.entryPoint;
+        entryOwner = patchId;
+      }
+
+      const liftedL2 = new Uint8Array(DSP_L2_SIZE);
+      const liftedLoaded = new Uint8Array(DSP_L2_SIZE);
+      const liftedTouched = new Uint8Array(DSP_L2_SIZE);
+      for (const sec of liftedTable.sections) {
+        const off = sec.address - DSP_L2_BASE;
+        liftedL2.set(sec.data, off);
+        liftedLoaded.fill(1, off, off + sec.data.length);
+        // Map explicit legacy payload write spans into L2 (excluding boot-table metadata)
+        for (let i = 0; i < sec.size; i++) {
+          if (touchedRaw[sec.fileOffset + i] !== 0) {
+            liftedTouched[off + i] = 1;
+          }
+        }
+      }
+
+      // 1. Lift in-place modifications and explicitly written spans inside stock-loaded sections
+      for (const sec of stockTable.sections) {
+        for (let i = 0; i < sec.size; i++) {
+          const va = sec.address + i;
+          const off = va - DSP_L2_BASE;
+          if (liftedLoaded[off] === 0) {
+            throw new Error(
+              `${patchId} (dsp): legacy patch unloaded stock L2 address 0x${va.toString(16)}`
+            );
+          }
+          if (liftedL2[off] !== stockL2[off] || liftedTouched[off] !== 0) {
+            writeStockL2Byte(va, liftedL2[off], patchId, `${patchId}:dsp(lifted)`);
+          }
+        }
+      }
+
+      // 2. Lift newly added L2 sections (bytes loaded in liftedTable outside stockLoaded)
+      for (let sIdx = 0; sIdx < liftedTable.sections.length; sIdx++) {
+        const sec = liftedTable.sections[sIdx];
+        let cursor = 0;
+        while (cursor < sec.size) {
+          while (cursor < sec.size && stockLoaded[sec.address - DSP_L2_BASE + cursor] !== 0) {
+            cursor++;
+          }
+          if (cursor >= sec.size) break;
+          const start = cursor;
+          while (cursor < sec.size && stockLoaded[sec.address - DSP_L2_BASE + cursor] === 0) {
+            cursor++;
+          }
+          addNewL2Section(
+            sec.address + start,
+            sec.data.subarray(start, cursor),
+            patchId,
+            `${patchId}:dsp(lifted-section[${sIdx}])`
+          );
+        }
+      }
+    }
 
     applied.push({
       id: patchId,
@@ -494,6 +993,7 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
     });
   }
 
+  const out = serializeDspBootTable(entryPoint, [...stockSections, ...newSections]);
   const resultSha256 = await sha256Hex(out);
   if (applied.length === 1 && applied[0].resultSha256Expected) {
     if (applied[0].resultSha256Expected !== resultSha256) {

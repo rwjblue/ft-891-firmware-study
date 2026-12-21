@@ -28,6 +28,7 @@ import "./preset-radio.test.ts";
 import "./preset-schema.test.ts";
 import "./preset-search.test.ts";
 import "./upgrade-rules.test.ts";
+import "./dsp-dat-l2-patcher.test.ts";
 import "./wasm-web.test.ts";
 import "./test-node.test.ts";
 import "./site-tasks.test.ts";

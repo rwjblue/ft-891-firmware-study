@@ -209,6 +209,152 @@ class WasmWebTests(unittest.TestCase):
                     },
                 }
             )
+        # Bundled dat-l2 DSP patches require CS4270 + ["02-05"] hardware_guard and zero expect/collisions
+        valid_dsp = {
+            "hardware_guard": {"codec": "CS4270", "compatible_versions": ["02-05"]},
+            "targets": {
+                "dsp": {
+                    "format": "dat-l2",
+                    "sections": [{"address": "0x11834d24", "hex": "00e00100"}],
+                    "regions": [{"offset": "0x11815000", "hex": "00000000"}],
+                }
+            },
+        }
+        validate_public_bundle({"dsp-ok": valid_dsp})
+        with self.assertRaisesRegex(ValueError, "hardware_guard"):
+            validate_public_bundle(
+                {
+                    "dsp-no-guard": {
+                        "targets": {
+                            "dsp": {
+                                "format": "dat-l2",
+                                "sections": [
+                                    {"address": "0x11834d24", "hex": "00e00100"}
+                                ],
+                            }
+                        }
+                    }
+                }
+            )
+        with self.assertRaisesRegex(ValueError, "CS4270"):
+            validate_public_bundle(
+                {
+                    "dsp-bad-codec": {
+                        "hardware_guard": {
+                            "codec": "TLV320",
+                            "compatible_versions": ["02-05"],
+                        },
+                        "targets": {
+                            "dsp": {
+                                "format": "dat-l2",
+                                "sections": [
+                                    {"address": "0x11834d24", "hex": "00e00100"}
+                                ],
+                            }
+                        },
+                    }
+                }
+            )
+        with self.assertRaisesRegex(ValueError, "02-05"):
+            validate_public_bundle(
+                {
+                    "dsp-bad-ver": {
+                        "hardware_guard": {
+                            "codec": "CS4270",
+                            "compatible_versions": ["02-04"],
+                        },
+                        "targets": {
+                            "dsp": {
+                                "format": "dat-l2",
+                                "sections": [
+                                    {"address": "0x11834d24", "hex": "00e00100"}
+                                ],
+                            }
+                        },
+                    }
+                }
+            )
+        with self.assertRaisesRegex(ValueError, "DSP L2 byte collision"):
+            validate_public_bundle(
+                {
+                    "dsp-a": valid_dsp,
+                    "dsp-b": {
+                        "hardware_guard": {
+                            "codec": "CS4270",
+                            "compatible_versions": ["02-05"],
+                        },
+                        "targets": {
+                            "dsp": {
+                                "format": "dat-l2",
+                                "sections": [
+                                    {"address": "0x11834d24", "hex": "11223344"}
+                                ],
+                            }
+                        },
+                    },
+                }
+            )
+        # Reject l2_unloaded_low [0x11800000, 0x11802000) for both sections and regions
+        for bad_target, needle in (
+            (
+                {
+                    "format": "dat-l2",
+                    "sections": [{"address": "0x11801000", "hex": "00e00100"}],
+                },
+                "writable L2 bounds",
+            ),
+            (
+                {
+                    "format": "dat-l2",
+                    "regions": [{"offset": "0x11801ffc", "hex": "00000000"}],
+                },
+                "writable L2 RAM",
+            ),
+            # Reject loose offset/address/data aliases
+            (
+                {
+                    "format": "dat-l2",
+                    "sections": [{"offset": "0x11834d24", "hex": "00e00100"}],
+                },
+                "address",
+            ),
+            (
+                {
+                    "format": "dat-l2",
+                    "sections": [{"address": "0x11834d24", "data": "00e00100"}],
+                },
+                "hex",
+            ),
+            (
+                {
+                    "format": "dat-l2",
+                    "regions": [{"address": "0x11815000", "hex": "00000000"}],
+                },
+                "offset",
+            ),
+            (
+                {
+                    "format": "dat-l2",
+                    "regions": [{"offset": "0x11815000", "data": "00000000"}],
+                },
+                "hex",
+            ),
+        ):
+            with (
+                self.subTest(bad_target=bad_target),
+                self.assertRaisesRegex(ValueError, needle),
+            ):
+                validate_public_bundle(
+                    {
+                        "dsp-bad": {
+                            "hardware_guard": {
+                                "codec": "CS4270",
+                                "compatible_versions": ["02-05"],
+                            },
+                            "targets": {"dsp": bad_target},
+                        }
+                    }
+                )
 
     def test_generated_web_assets_and_firmware_bundle(self) -> None:
         # Generated vendor/891flash and changelog_index.json must be gitignored and untracked.
