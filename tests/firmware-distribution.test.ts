@@ -708,3 +708,37 @@ test("check.yml passes both stack trunk and immediate PR base ref to firmware-di
   assert.match(workflow, /mise run firmware-distribution --check-pr --base-ref="\$BASE_REF" --pr-base-ref="\$PR_BASE_REF"/);
   assert.match(workflow, /mise run firmware-distribution --check-base "\$BEFORE"/);
 });
+
+test("identifyDistributionPatch normalizes DSP dat-l2 patches and validates hardware_guard", () => {
+  const makeRaw = (doc: Record<string, unknown>) => {
+    const raw = Buffer.from(JSON.stringify(doc));
+    const sha256 = createHash("sha256").update(raw).digest("hex");
+    return {
+      entry: { id: "dsp-idle", version: "0.2.0", source: { type: "local" as const, url: "./patches/dsp-idle.patch.json", sha256 } },
+      raw,
+    };
+  };
+  const baseDoc = {
+    id: "dsp-idle",
+    version: "0.2.0",
+    hardware_guard: { codec: "CS4270", compatible_versions: ["02-05"] },
+    allocations: { dsp_l2_cave: [{ start: "0x1183e000", end: "0x1183e160" }] },
+    targets: {
+      dsp: {
+        format: "dat-l2",
+        sections: [{ address: "0x1183e000", hex: "00000000" }],
+        regions: [{ offset: "0x11802204", hex: "deadbeef" }],
+      },
+    },
+  };
+  const first = makeRaw(baseDoc);
+  const res1 = identifyDistributionPatch(first.entry, first.raw);
+  assert.deepEqual(res1.identity.targets, ["dsp"]);
+  // Changing hardware_guard or section bytes changes normalized identity hash
+  const mutated = makeRaw({ ...baseDoc, hardware_guard: { codec: "TLV320", compatible_versions: ["02-08"] } });
+  const res2 = identifyDistributionPatch(mutated.entry, mutated.raw);
+  assert.notEqual(res1.identity.sha256, res2.identity.sha256);
+  // Missing hardware_guard is rejected
+  const noGuard = makeRaw({ ...baseDoc, hardware_guard: undefined });
+  assert.throws(() => identifyDistributionPatch(noGuard.entry, noGuard.raw), /hardware_guard/);
+});

@@ -1,5 +1,5 @@
 [preview]
-caption = "After you unkey, see the highest valid SWR from the transmission you just finished. The example shows two free slots on the left."
+caption = "After you unkey, see the highest valid SWR from the transmission you just finished (default 10 s; configurable OFF / 3s–15s in Menu 19-08 SWR HOLD / CAT EX1908)."
 
 [preview.stock]
 topLeft = "USB  RX"
@@ -22,7 +22,7 @@ sideBadge = ["SWR", "1.5"]
 
 [guide]
 mode = "always-on"
-modeBadge = "First 10 seconds of RX"
+modeBadge = "Default 10 s · Menu 19-08 / CAT EX1908"
 group = "Display & Metering"
 tips = [
   "Keying again, retuning or changing mode or VFO clears the reading. This is an indication, not a calibrated measurement.",
@@ -31,9 +31,13 @@ tips = [
 
 [guide.panel]
 lcdZone = "meters"
-lcdLabel = "SWR / 1.5"
-caption = "Unkey and check either side of the display. You can leave the live meter on PO or ALC."
+lcdLabel = "SWR / 1.5 · 19-08"
+caption = "Unkey and check either side of the display (customize hold time in Menu 19-08). You can leave the live meter on PO or ALC."
 
 [[guide.use]]
 keys = "Return to RX"
-text = "For 10 seconds after you unkey, look for the highest valid SWR from that transmission. SWR over 1.5 means the peak was 1.5. With one free row you see just 1.5. No valid reading means no badge."
+text = "After you unkey, look for the highest valid SWR from that transmission (default 10 s). SWR over 1.5 means the peak was 1.5. With one free row you see just 1.5. No valid reading means no badge."
+
+[[guide.setup]]
+keys = "Menu 19-08 SWR HOLD (CAT EX1908)"
+text = "Choose OFF (0), 3s (1), 5s (2), 10s (3, default), or 15s (4) to control how long the peak SWR badge remains visible on RX."

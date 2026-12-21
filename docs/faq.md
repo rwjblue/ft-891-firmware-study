@@ -11,10 +11,11 @@ Inside the FT-891, your menu settings (including deep menu tweaks such as N4HNH�
 A few intentional behavior notes in the Recommended build:
 
 - **SSB sideband selection:** Holding `BAND` → `SSB` and picking `LSB` or `USB` saves the sideband per band and VFO while keeping Menu `11-07 SSB BFO` on `AUTO` so other bands stay standard.
-- **DATA filter default:** `DATA-U` and `DATA-L` default to `3000 Hz` instead of stock `500 Hz` so digital waterfalls aren’t clipped; manual `WDH` adjustments and `NAR` (`300 Hz`) still work normally.
-- **Per-band filter memory:** IF width, shift, DNR, Contour, Notch, APF, and Clarifier stay remembered per band and VFO instead of resetting on band changes.
+- **DATA filter default:** `DATA-U` and `DATA-L` default to `3000 Hz` instead of stock `500 Hz` so digital waterfalls aren’t clipped (and can be tuned anywhere from `500 Hz` to `3000 Hz` in Menu `19-07 DATA WIDTH`); manual `WDH` adjustments and `NAR` (`300 Hz`) still work normally.
+- **Per-band filter memory:** IF width, shift, DNR, Contour, Notch, APF, and Clarifier stay remembered per band and VFO instead of resetting on band changes (configurable `ALL` / `SFT+WDH` / `OFF` in Menu `19-06 BAND FILTERS`).
+- **Menu Group 19 (`MODS`):** Installed Open Firmware mods expose their own native numbered settings (`19-01`–`19-09` and CAT `EX1901`–`EX1909`) right after `18-03 LCD VERSION`, with rollback-safe cursor persistence if you restore stock firmware.
 - **Clarifier XIT toggle:** Holding `[CLAR]` (~1 s) on RX turns Clarifier on in temporary TX (XIT) mode or flips `RX ↔ TX` in RAM without modifying your saved Menu `05-18 CLAR SELECT`.
-- **Smart Quick Dial & VFO Dial Steps:** Extended step choices in Menu `14-01` (`AUTO` / `1–500 kHz`) and `14-02`/`14-03`/`14-05` (`50Hz`, `100Hz`, `10Hz/1kHz`) stay inside the stock menu block and roll back cleanly to valid stock settings if you reinstall Yaesu firmware.
+- **Smart Quick Dial & VFO Dial Steps:** Extended step choices in Menu `14-01` (`AUTO` default / `1–500 kHz`) and `14-02`/`14-03`/`14-05` (`50Hz`, `100Hz`, `10Hz/1kHz`) stay inside the stock menu block and roll back cleanly to valid stock settings if you reinstall Yaesu firmware.
 
 ## Does it work on a MARS-modded FT-891?
 
@@ -53,7 +54,7 @@ Your December 2022 Yaesu update ZIP, patched images, and internal memory backups
 
 The FT-891 has three separate processors — **MAIN**, **PANEL**, and **DSP** — explained in [How the radio works](how-the-radio-works.md).
 
-- **Which boards change:** Depends on the features you choose. Standard mods touch **MAIN** only (or **MAIN + PANEL** for display features like Live Supply Voltage and Dual TX Meters) and **never touch DSP**. Only the experimental ±24 kHz Panadapter updates **DSP** (and requires confirmed `18-02 DSP VERSION` `V02-05` or older — never downgrade a factory `V02-06+` radio such as `V02-08`). The [Install page](https://ft891.n1rwj.com/flash.html) tells you exactly which boards your selection needs and walks you through them one at a time, starting MAIN in **Dry Run** by default.
+- **Which boards change:** Depends on the features you choose. Standard mods (including the Recommended build) touch **MAIN** only (or **MAIN + PANEL** for display features like Live Supply Voltage and Dual TX Meters) and **never touch DSP**. Only optional DSP mods — the experimental ±24 kHz Panadapter and DSP Idle Sleep (`dsp-idle`) — update **DSP**, and both strictly require confirmed `18-02 DSP VERSION` `V02-05` (`CS4270` codec — never downgrade a factory `V02-06+` radio such as `V02-08`). The [Install page](https://ft891.n1rwj.com/flash.html) tells you exactly which boards your selection needs and walks you through them one at a time, starting MAIN in **Dry Run** by default.
 - **Checking what’s installed:** Every build embeds a short build code shown in **Menu 18-01 MAIN** and returned by CAT `VS;`. Paste that code into [My Firmware](https://ft891.n1rwj.com/decoder.html) to see every installed feature, open its tailored Operator’s Manual, and check what has changed since you flashed.
 
 ## Will CAT software, digital modes, or my tuner keep working?
@@ -61,7 +62,7 @@ The FT-891 has three separate processors — **MAIN**, **PANEL**, and **DSP** �
 **Yes.** Stock CAT commands, logging software, WSJT-X / fldigi / flrig, and external tuners behave the same as stock firmware:
 
 - **Digital modes:** `DATA-U` and `DATA-L` open at `3000 Hz` by default instead of `500 Hz`, so your full waterfall is visible right away.
-- **New CAT helpers:** Mods only add new, non-conflicting CAT queries (such as `RM8;` for supply voltage and `VS;` for build version) without changing stock CAT responses.
+- **New CAT helpers:** Mods only add new, non-conflicting CAT queries (such as `RM8;` for supply voltage, `VS;` for build version, and `EX19XX;` for Group 19 `MODS` menu settings) without changing stock CAT responses.
 - **Tuners & ATAS-120A:** External tuners (like the FC-50) work normally, and the optional **ATAS-120A Tuning** mod fixes 40 m overshoot while keeping stock overcurrent protection and the 10 W tuning limit intact.
 
 ## Can I try everything before touching my radio?
@@ -85,5 +86,5 @@ A few other labels you may see alongside test status mean separate things:
 
 - **Optional:** Not checked in the Recommended build by default, but still selectable and flashable in **Customize** or **Install**.
 - **Transmits RF / Bench use only:** The feature can key the transmitter (such as 5 W Quick Tune or SWR Sweep); follow its dummy-load and RF-isolation guidance before on-air use.
-- **Not in browser simulator:** Some hardware features (such as the experimental ±24 kHz DSP Panadapter) can be flashed to a compatible radio but are not simulated in the browser.
+- **Not in browser simulator:** Some PC-host features (such as the experimental ±24 kHz DSP Panadapter) can be flashed to a compatible `DSP 02-05` radio but are not simulated in the browser.
 - **Lab mode (`?lab=1`):** An opt-in browser flag for unfinished or experimental site tools.

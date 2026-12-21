@@ -267,12 +267,12 @@ export function buildManualBook(
           ? "two live TX meters render simultaneously (for example PO + SWR or ALC + PO), restoring VFO-B cleanly when you unkey"
           : "displays the single TX meter selected in F-LIST → MTR") +
         (hasSMeterHold
-          ? "; during the first 5 s of TX, S-Meter Hold also shows the peak S-meter reading from your last 5 s of RX in a free side badge (cleared on unkey)"
+          ? "; during the first 5 s of TX (configurable OFF / 3s–10s in Menu 19-09), S-Meter Hold also shows the peak S-meter reading from your last 5 s of RX in a free side badge (cleared on unkey)"
           : "") +
         (hasSwrHold
           ? (hasSMeterHold
-              ? ", and after unkeying, SWR Hold shows the highest valid TX SWR in a free side badge for 10 s."
-              : "; after unkeying, SWR Hold shows the highest valid TX SWR in a free side badge for 10 s.")
+              ? ", and after unkeying, SWR Hold shows the highest valid TX SWR in a free side badge (default 10 s; configurable OFF / 3s–15s in Menu 19-08)."
+              : "; after unkeying, SWR Hold shows the highest valid TX SWR in a free side badge (default 10 s; configurable OFF / 3s–15s in Menu 19-08).")
           : "."),
       modIds: [hasDualTx && "dual-tx-meter", hasSMeterHold && "s-meter-hold", hasSwrHold && "swr-hold"].filter(Boolean),
     },

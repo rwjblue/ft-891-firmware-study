@@ -1,0 +1,43 @@
+# Operator manual & LCD preview specification for DSP Idle Sleep & DNR/DNF Gating (dsp-idle).
+
+[preview]
+caption = "DSP 02-05 (CS4270 codec) ONLY — throttles SPI1 S-meter polling to 250 Hz, gates DNR/DNF off when disabled, and puts the TMS320C6746 DSP into MEGPD idle sleep (~70.9% active-RX sleep in emulator)."
+
+[preview.stock]
+topLeft = "DSP 02-05  RX"
+topRight = "CS4270"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "DSP busy-spins 100% · 48 kHz SPI1"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "DSP 02-05  RX"
+topRight = "MEGPD IDLE"
+topRightAccent = "emerald"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "250 Hz SPI1 · DNR/DNF gated · IDLE"
+subAccent = "emerald"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "always-on"
+modeBadge = "DSP 02-05 (CS4270) only · No controls"
+group = "Power & Battery"
+tips = [
+  "Strictly for confirmed DSP 02-05 (CS4270 codec) units — NEVER flash on late-production V02-06 or rev-5 V02-08 (TLV320AIC3204) radios. Check Menu 18-02 DSP VERSION before flashing.",
+  "Simulator tested only (C674x native system emulator: bit-exact TX audio checksum, 70.9% active-RX MEGPD sleep, 250 Hz SPI1, DNR/DNF toggle resets, and [-0.9f, +0.9f] audio limiter). Physical bench verification pending.",
+  "Uses 352 B in DSP L2 cave (0 B L2 RAM, zero MAIN/PANEL changes) and stacks cleanly with DSP-FFT Panadapter under the 128 KiB 2-sector NOR flash limit.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "DSP 02-05 ONLY"
+caption = "No front-panel controls — runs transparently on DSP 02-05 (CS4270) hardware while keeping UART0, active TX, and DVS/NOR awake."
+
+[[guide.use]]
+keys = "Verify Menu 18-02 first"
+text = "Confirm Menu 18-02 DSP VERSION reads V02-05 before preparing or flashing. Once installed, DSP idle sleep, 250 Hz SPI1 S-meter polling, and disabled DNR/DNF gating run automatically with zero change to front-panel controls."

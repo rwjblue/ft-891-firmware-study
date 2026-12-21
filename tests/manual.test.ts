@@ -99,8 +99,8 @@ test("buildControlReference synthesizes all 16 physical front-panel controls for
   assert.match(byId.c.summary, /3rd LCD slot/);
   assert.equal(byId.clar.modEnhanced, true);
   assert.match(byId.clar.summary, /temporary XIT/i);
-  assert.equal(byId.vm_write.modEnhanced, true);
-  assert.match(byId.vm_write.summary, /SWR Audio Tone/i);
+  assert.equal(byId.vm_write.modEnhanced, false);
+  assert.equal(byId.vm.modEnhanced, false);
   assert.equal(byId.band.modEnhanced, true);
   assert.match(byId.band.summary, /FAST.*BAND/i);
 
@@ -111,8 +111,7 @@ test("buildControlReference synthesizes all 16 physical front-panel controls for
 
   const optIns = buildControlReference(["atas-tune", "waitdefer", "us-60m-vfo", "modekeys"]);
   const optMap = Object.fromEntries(optIns.map((c: { id: string }) => [c.id, c]));
-  assert.equal(optMap.vm.modEnhanced, true);
-  assert.match(optMap.vm.summary, /ATAS-120A/);
+  assert.equal(optMap.vm.modEnhanced, false);
   assert.equal(optMap.vfo.modEnhanced, true);
   assert.equal(optMap.a.modEnhanced, true);
   assert.match(optMap.a.role, /Per-Mode/i);
@@ -124,19 +123,25 @@ test("buildControlGrammar adapts [F] timing and Shift chords accurately", () => 
   assert.ok(rec.shiftChords.some((c: { action: string }) => /Menu Favorites/.test(c.action)));
   assert.ok(rec.shiftChords.some((c: { action: string }) => /Flip Soft-Key Page/.test(c.action)));
   assert.ok(rec.shiftChords.some((c: { action: string }) => /Shift MULTI/.test(c.action)));
-  assert.ok(rec.shiftChords.some((c: { action: string }) => /SWR Audio Tone/.test(c.action)));
   assert.ok(rec.shiftChords.some((c: { action: string }) => /Band Down/.test(c.action)));
+  assert.equal(rec.shiftChords.some((c: { action: string }) => /SWR Audio Tone|ATAS/.test(c.action)), false);
 
   const stock = buildControlGrammar([]);
   assert.equal(stock.fTiming.length, 2);
   assert.equal(stock.shiftChords.length, 0);
 });
 
-test("buildMenuReference covers all 159 numbered menus across 18 sections with build-aware annotations", () => {
+test("buildMenuReference covers all 159 stock menus plus Group 19 MODS with build-aware annotations", () => {
   const recSections = buildMenuReference(RECOMMENDED_PATCH_IDS);
-  assert.equal(recSections.length, MENU_SECTIONS.length);
-  const totalMenus = recSections.reduce((sum: number, s: { items: unknown[] }) => sum + s.items.length, 0);
-  assert.equal(totalMenus, 159);
+  assert.equal(recSections.length, MENU_SECTIONS.length + 1);
+  const stockCount = recSections.slice(0, MENU_SECTIONS.length).reduce((sum: number, s: { items: unknown[] }) => sum + s.items.length, 0);
+  assert.equal(stockCount, 159);
+  const group19 = recSections[recSections.length - 1];
+  assert.equal(group19.id, "19");
+  assert.deepEqual(
+    group19.items.map((i: { id: string }) => i.id),
+    ["19-02", "19-03", "19-05", "19-06", "19-07"]
+  );
 
   const recNotes = buildMenuAnnotations(RECOMMENDED_PATCH_IDS);
   for (const id of ["04-01", "04-04", "05-04", "05-18", "11-07", "14-01", "14-02", "14-03", "14-05", "16-01", "16-06", "18-01"]) {

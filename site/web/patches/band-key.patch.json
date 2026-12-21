@@ -1,0 +1,75 @@
+{
+  "id": "band-key",
+  "name": "FT-891 Band Key Mode (Picker / Up-Down)",
+  "version": "0.2.0",
+  "note": "Runtime-selectable [BAND] key behavior via Menu 19-05 / CAT EX1905: UP-DN (default \u2014 short press steps band up, [FAST]+[BAND] steps band down with repeat while [FAST] held, long press opens MODE SELECT, [FAST] alone toggles FAST on release) or PICKER (stock BAND SELECT picker, enhanced automatically if mode-select is installed). Runs on key-bus slots 11/12 with normal-screen guards so [FAST] and [BAND] cleanly respect eco-dim Stage 2 wake/swallow and menus/popups. Replaces upstream bandupdown; requires key-bus and menu-bus, conflicts with bandupdown.",
+  "requires": [
+    "key-bus",
+    "menu-bus"
+  ],
+  "conflicts": [
+    "bandupdown"
+  ],
+  "testing": {
+    "status": "cpu"
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16749896,
+        "end": 16749900,
+        "note": "4 B Band Key state (2 B cold-boot magic + mode 0..1 + spent-FAST chord flag)."
+      }
+    ],
+    "fram": [
+      {
+        "start": 23402,
+        "end": 23404,
+        "note": "2 B persisted Band Key mode (magic 0xA8 + mode 0=PICKER / 1=UP-DN)."
+      }
+    ],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x40030",
+          "hex": "000519c6"
+        },
+        {
+          "offset": "0x400ac",
+          "hex": "00051a2c"
+        },
+        {
+          "offset": "0x400b0",
+          "hex": "000519ea"
+        },
+        {
+          "offset": "0x40130",
+          "hex": "000519d8"
+        },
+        {
+          "offset": "0x401ac",
+          "hex": "00051a4c"
+        },
+        {
+          "offset": "0x401b0",
+          "hex": "00051a4c"
+        },
+        {
+          "offset": "0x51010",
+          "hex": "00051acc"
+        },
+        {
+          "offset": "0x51900",
+          "hex": "6b2000ff95487920424b474001006df31acf79015b6a0f220ff35e00379c6878a8a846086e780001a8024502f8010acf01006d736aa800ff954a18886aa800ff954b7900424b6ba000ff9548547001106df21acff8a868f86a2800ff954a6ef8000179015b6a0f220ff35e00387c0acf01106d7354705c00ff866a2800ff954a47406a2800ff2023e88946366a3000ff20247370462c6a2800ff2031e8f846226a2800ff2032e89046186a3000ff20337330460e6a2800ff2045e8824604f8015470188854705c00ffac474c18886aa800ff954bf80154705c00ff9a473af8c86aa800ff240bf80154705c00ff8847226a2800ff954b18996aa900ff954b0c88460c01206df45e00700401206d76f80154706aa800ff954b1888547001206df4f8015e00ab9a01206d7654705c00ff4647e618886aa800ff954b5e02eeb446ce6a3800ff2016722055d240c25c00ff2647c601006b2000ff24107a200018000046b6f8016aa800ff954b5e02eeb4460a6a3800ff2016702055a27900010c6ba000ff2408f8c86aa800ff240b408001106df26df05c00fe686d70a8004720a801470aa80246185c00fea44012a002440e6aa000ff954a18886aa800ff954b6a2800ff954a01106d7354700000010101000101000000051aec00051a8e42414e44204b455920202020202020005049434b45522020202055502d444e2020202020"
+        }
+      ]
+    }
+  }
+}

@@ -72,7 +72,7 @@ test("renamed mods resolve old links and notes, not immutable v2 identifiers", a
   assert.equal(groupUpdates(report.installedMods, [later]).groups[0].title, "menu-favorites");
   assert.ok(!report.newMods.some((mod: { id: string }) => mod.id === "new-menu"));
   assert.deepEqual(compareRecommended(parseVersionInput("002GG00006").decoded), {
-    added: ["Fine Quick Dial"],
+    added: ["Band Up/Down", "Fine Quick Dial"],
     omitted: [
       "Voice CQ Repeat",
       "Dynamic TX Power",
@@ -82,6 +82,7 @@ test("renamed mods resolve old links and notes, not immutable v2 identifiers", a
       "Band Scope Auto Level",
       "SWR Audio Tone",
       "Band Badge",
+      "Band Key Mode",
     ],
   });
   assert.deepEqual(historical.decoded.modIds, mods);

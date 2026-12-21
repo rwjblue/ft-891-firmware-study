@@ -1,0 +1,35 @@
+audience = "operator"
+section = "Added"
+summary = "Updated bundled web patches to Distribution 13, introducing native Menu Group 19 (MODS, 19-01–19-09 and CAT EX1901–EX1909) across nine mods, enrolling Band Key Mode (band-key 0.2.0, Menu 19-05 UP-DN / PICKER, superseding upstream bandupdown in Recommended) and optional DSP Idle Sleep & DNR/DNF Gating (dsp-idle 0.2.0, strictly DSP 02-05 / CS4270 only, kept outside Recommended), upgrading Runtime CPU Idle Sleep to 0.2.0 (22.12 MHz SCKCR clock reduction and unused MAIN timer/SCI6 stops), aligning Smart Quick Dial 0.2.0 on AUTO default, dropping redundant legacy chords ([F]+[V/M], [F]+[A→M], [F]+[FAST], and MODS → ECO) now covered by Group 19, and overhauling all mod guides, Operating Manual, Cheat Sheet, PDF, and Simulator controls for Menu Group 19."
+mods = [
+  "menu-bus",
+  "band-key",
+  "bandupdown",
+  "dsp-idle",
+  "atas-tune",
+  "swr-tone",
+  "scope-auto-level",
+  "eco-dim",
+  "band-filters",
+  "data-wide-default",
+  "swr-hold",
+  "s-meter-hold",
+  "idle-sleep",
+  "smart-quick-dial",
+  "softkey-pages",
+  "menu-favorites",
+  "voice-memory-repeat",
+  "us-60m-vfo",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/234",
+  "https://github.com/rwjblue/ft-891-patches/pull/235",
+  "https://github.com/rwjblue/ft-891-patches/pull/240",
+  "https://github.com/rwjblue/ft-891-patches/pull/244",
+  "https://github.com/rwjblue/ft-891-patches/pull/247",
+  "https://github.com/rwjblue/ft-891-patches/pull/249",
+  "https://github.com/rwjblue/ft-891-patches/pull/250",
+  "https://github.com/rwjblue/ft-891-patches/pull/251",
+  "https://github.com/rwjblue/ft-891-patches/pull/253",
+]
+distributionRevision = 13

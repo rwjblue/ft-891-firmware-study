@@ -14,7 +14,7 @@ const retired = "ifshift_preserve";
 const replacement = "band-filters";
 const superseded = "modekeys";
 const supersededTarget = "softkey-pages";
-const supersededIds = new Set(["quickdial_fine", "modekeys"]);
+const supersededIds = new Set(["bandupdown", "quickdial_fine", "modekeys"]);
 const search = href => new URL(href, "https://example.org").search;
 
 // Active discovery hides superseded mods and completely excludes retired mods.
@@ -23,14 +23,15 @@ assert.deepEqual(catalogChoices(), choices);
 assert.deepEqual(getAllCatalogModIds(), choices.map(m => m.id));
 assert.deepEqual(catalogChoices(supersededIds), PATCH_CATALOG);
 assert.equal(PATCH_BY_ID[retired], undefined);
+assert.equal(PATCH_BY_ID["bandupdown"].supersededBy, "band-key");
 assert.equal(PATCH_BY_ID["quickdial_fine"].supersededBy, "smart-quick-dial");
 assert.equal(PATCH_BY_ID[superseded].supersededBy, supersededTarget);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[supersededTarget], new Set()), []);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[supersededTarget], new Set([superseded])), [superseded]);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[replacement], new Set()), []);
-assert.deepEqual([patchEvidence(retired, "3.1").status, PATCH_BY_ID[replacement].status], ["bench", "bench"]);
+assert.deepEqual([patchEvidence(retired, "3.1").status, PATCH_BY_ID[replacement].status], ["bench", "cpu"]);
 assert.match(formatCheatSheetText([superseded]).replace(/\s+/g, " "), /Superseded by Hybrid Soft Keys/);
-assert.match(formatCheatSheetText([replacement]).replace(/\s+/g, " "), /XIT.*stock MAIN.*Service Alignment/);
+assert.match(formatCheatSheetText([replacement]).replace(/\s+/g, " "), /XIT.*19-06.*Service Alignment/);
 
 // Active presets stay clean; both Recommended variants and rwjblue-suite stay unchanged; franco-proven is historical.
 assert.ok(ACTIVE_PRESETS.every(p => !p.patchIds.some(id => supersededIds.has(id) || id === retired)));

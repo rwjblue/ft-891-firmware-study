@@ -1,16 +1,16 @@
 {
   "id": "eco-dim",
   "name": "FT-891 Eco Backlight Dimming (MAIN + PANEL)",
-  "version": "0.1.0",
-  "note": "Adds two-stage inactivity auto-dim (Stage 1 dim to min(user,1) at T, Stage 2 true 0% backlight off at 2*T via safe byte-170 wire encoding), instant manual Dark/Wake toggle ([F]+[FAST] and assignable TOOL:ECO, code 0xa6), smart wake matrix with Stage 2 first-key swallow on front-panel action keys, and manual 00 support for Menus 02-02..02-04 and CAT DA/EX (02-01 LCD Contrast stays 1..15). Configure via F -> MODS -> ECO (OFF, 15s, 30s, 60s, 3m; persisted in FRAM 0x5b66..0x5b69). Safe across mixed MAIN/PANEL flashes (stock PANEL safely renders level 1 with zero ROM underflow). Requires key-bus, lifecycle-bus, and function-pages. Simulator tested only.",
+  "version": "0.3.0",
+  "note": "Adds two-stage inactivity auto-dim (Stage 1 dim to min(user,1) at T, Stage 2 true 0% backlight off at 2*T via safe byte-170 wire encoding), smart wake matrix with Stage 2 first-key swallow on front-panel action keys, and manual 00 support for Menus 02-02..02-04 and CAT DA/EX (02-01 LCD Contrast stays 1..15). Configure via Menu 19-04 / CAT EX1904 (OFF, 15s, 30s, 60s, 3m; persisted in FRAM 0x5b66..0x5b69). Safe across mixed MAIN/PANEL flashes (stock PANEL safely renders level 1 with zero ROM underflow). Requires key-bus, lifecycle-bus, and menu-bus. Simulator tested only.",
   "requires": [
     "key-bus",
     "lifecycle-bus",
-    "function-pages"
+    "menu-bus"
   ],
   "testing": {
     "status": "cpu",
-    "note": "Simulator-verified in host C, H8SX CPU sim, and dual-MCU RadioSim (auto-dim progression, FRAM persistence across power cycles, CAT/S-meter immunity, Stage 2 first-key swallow vs Stage 1 pass-through, encoder/PWR/PTT/CW wake matrix, [F]+[FAST] and TOOL:ECO quick toggles, HI-SWR/TOT/APO alarm wake, manual 00 in Menus 02-02..02-04 & CAT DA/EX with 02-01 guard, and full mixed-flash MAIN/PANEL matrix)."
+    "note": "Simulator-verified in host C, H8SX CPU sim, and dual-MCU RadioSim (auto-dim progression, FRAM persistence across power cycles, Menu 19-04 / CAT EX1904 configuration & wake, CAT/S-meter immunity, Stage 2 first-key swallow vs Stage 1 pass-through, encoder/PWR/PTT/CW wake matrix, HI-SWR/TOT/APO alarm wake, manual 00 in Menus 02-02..02-04 & CAT DA/EX with 02-01 guard, and full mixed-flash MAIN/PANEL matrix)."
   },
   "allocations": {
     "main_ram": [
@@ -21,8 +21,8 @@
       },
       {
         "start": 16748682,
-        "end": 16748687,
-        "note": "5 B Eco-Dim flags, 3 B prev encoders, and picker cursor"
+        "end": 16748686,
+        "note": "4 B Eco-Dim flags and 3 B prev encoders"
       }
     ],
     "fram": [
@@ -48,10 +48,15 @@
       "base_name": "AH065_M_V0110.bin",
       "base_size": 393216,
       "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "requires": [
+        "key-bus",
+        "lifecycle-bus",
+        "menu-bus"
+      ],
       "regions": [
         {
           "offset": "0xcf10",
-          "hex": "5e050ccc"
+          "hex": "5e050cce"
         },
         {
           "offset": "0x10d38",
@@ -59,7 +64,7 @@
         },
         {
           "offset": "0x10d44",
-          "hex": "5a050f34"
+          "hex": "5a050d6c"
         },
         {
           "offset": "0x15ec4",
@@ -67,7 +72,7 @@
         },
         {
           "offset": "0x15ee4",
-          "hex": "5a050f4e"
+          "hex": "5a050d86"
         },
         {
           "offset": "0x1a332",
@@ -83,35 +88,27 @@
         },
         {
           "offset": "0x1a3c0",
-          "hex": "5e050f1a"
+          "hex": "5e050d52"
         },
         {
           "offset": "0x22f00",
-          "hex": "5e050c24"
-        },
-        {
-          "offset": "0x40230",
-          "hex": "00050dd0"
+          "hex": "5e050c26"
         },
         {
           "offset": "0x402bc",
-          "hex": "00050d2e"
+          "hex": "00050d16"
         },
         {
           "offset": "0x4820c",
-          "hex": "00050a80"
-        },
-        {
-          "offset": "0x49000",
-          "hex": "00050dd8"
-        },
-        {
-          "offset": "0x49e00",
-          "hex": "a6010345434f2020"
+          "hex": "00050a98"
         },
         {
           "offset": "0x50a00",
-          "hex": "19006aa800ff905c6ba000ff90586a3800ff908a720054706a2800ff905aa845475c1acf79015b660f420ff35e00379c18996878a845461c6e780001a80544146e700002460e0c8017006e7a00031c0a46020c890acf6aa900ff905b6aa900ff908e19006aa800ff905c6aa800ff908a6ba000ff9058f8456aa800ff905a5470a8004712a801472e6a2800ff905aa84546225800ff6a1a8001006ba000ff90586aa800ff905c01006ba000ff908a6aa800ff908e54706a2800ff905aa84546f46a2800ff240846086a3800ff908a72106a2800ff20237378586001446a2900ff241f6a2100ff24226a2a00ff24256a2800ff908a7328461c6aa900ff908b6aa100ff908c6aaa00ff908d6a3800ff908a702040346a2800ff908b1c8946146a2800ff908c1c81460a6a2800ff908d1c8a47166aa900ff908b6aa100ff908c6aaa00ff908d580000d86a2800ffff407338587000cc6a2800ff20187378460a6a2800ffff41737846146a2800ff2070e80fa806585000aaa809582000a46a2800ff2013e818586000986a2800ff2017e80c5860008c6a2800ff20257368586000806a2800ffff41e80ca80c47106a2800ff905c460819006ba000ff90586a2800ff905ca80244586a2800ff905b4750a805444c17501770038110307a1000050f686902473a6b2000ff90587920ffff47080b506ba000ff90580d2110111d10450af8026aa800ff905c54701d2045106a2800ff905c4608f8016aa800ff905c54705800fddc01306df001006df25c00fde801006d726a2800ff8d8c0c80e0f0e80f6a2900ff8d8b0c9111411141e90f6a2b00ff2023737b463e6a2b00ff203346366a2b00ff905c472eab01460ea8014302f801a9014320f901401c188818996a2b00ff23fc46106a2b00ff2011737b4606a1014302f1011833a8004604f801c301a9004604f901c302a1004604f101c30414086ea8ffa81041104114196ea9ffa96ea3004e01306d735a003eea5e02ac446a2800ff905aa84546526a2800ff905c473aa80147285c00fd166a3800ff908a72106a2800ff240aa81044306aa800ff24096a3800ff200f70000b9754705c00fcee6a3800ff908a7010547019006ba000ff90586a3800ff908a721054706a2900ff905aa945463ea003463a6a2900ff905c472aa90147185c00fcb46a3800ff908a72106a3800ff200f7000f80154705c00fc9c6a3800ff908a7010400819116ba100ff9058188854705c00fc9a6a2800ff2023737846466a2800ff2033463e6a2800ff905c46266a2800ff908a7318461cf8026aa800ff905c6a3800ff908a700019006ba000ff90585a01e7f46a3800ff908a72105c00fc365a01e7f454705c00ffa6f8015470a8004726a801472ea802587000c0a80358700044a80458700066a80558700060a8085870002a190054707a0200050f72f806580001005c00fc066a2800ff905b6aa800ff908e5e01e7f47900504754705c00ff4e190054706a2900ff908e7320470ca9004604f904400c1a0940080a09a905450218996aa900ff908e5a01e7f45c00fbbc6a2800ff23fc463e6a2900ff908ea905450218996aa900ff905b5c00fb861acff84568f86ef9000118886ef8000217096ef9000379015b660f420ff35e00387c0acf5e01e83a190054700f93f86d180001736c901a0846f86a2800ff908ea8054502188868b8f0036eb000010fb10b810b017a0200050f78f80955366838f007500017707a1000050f810f82f80755220fb17a1900137a0200050fa4f81255120fb17a1900317a0200050fb6f80c550254706c2001736c901a0846f6547001306df06a2800ff905aa84546045c00fad401306d735a0037e26a2800ff8d8b0c80e00fe8f0470a88f014086aa800ff8d8b54707a0500ff8d8b5e015e80440a7923001044045a015e705a015a96000005dc0bb8177046500345434f202045434f2044494d3a204f46462020202031352053454320333020534543203630205345432033204d494e2020034f4646202003313553202003333053202003363053202002334d2020200000"
+          "hex": "19006aa800ff905c6ba000ff905854706a2800ff905aa84547561acf79015b660f420ff35e00379c18996878a845461c6e780001a80544146e700002460e0c8017006e7a00031c0a46020c890acf6aa900ff905b19006aa800ff905c6aa800ff908a6ba000ff9058f8456aa800ff905a54701acff94568f96ef8000118996ef9000217086ef8000379015b660f420ff35e00387c0acf5470a8004712a80147286a2800ff905aa845461c5800ff521a8001006ba000ff90586aa800ff905c01006ba000ff908a54706a2800ff905aa84546f46a2800ff20237378586001446a2900ff241f6a2100ff24226a2a00ff24256a2800ff908a7328461c6aa900ff908b6aa100ff908c6aaa00ff908d6a3800ff908a702040346a2800ff908b1c8946146a2800ff908c1c81460a6a2800ff908d1c8a47166aa900ff908b6aa100ff908c6aaa00ff908d580000d86a2800ffff407338587000cc6a2800ff20187378460a6a2800ffff41737846146a2800ff2070e80fa806585000aaa809582000a46a2800ff2013e818586000986a2800ff2017e80c5860008c6a2800ff20257368586000806a2800ffff41e80ca80c47106a2800ff905c460819006ba000ff90586a2800ff905ca80244586a2800ff905b4750a805444c17501770038110307a1000050de46902473a6b2000ff90587920ffff47080b506ba000ff90580d2110111d10450af8026aa800ff905c54701d2045106a2800ff905c4608f8016aa800ff905c54705800fdda01306df001006df25c00fdde01006d726a2800ff8d8c0c80e0f0e80f6a2900ff8d8b0c9111411141e90f6a2b00ff2023737b463e6a2b00ff203346366a2b00ff905c472eab01460ea8014302f801a9014320f901401c188818996a2b00ff23fc46106a2b00ff2011737b4606a1014302f1011833a8004604f801c301a9004604f901c302a1004604f101c30414086ea8ffa81041104114196ea9ffa96ea3004e01306d735a003eea5e02ac446a2800ff905aa84546386a2800ff905c4728a80147205c00fd146a2800ff240aa810441e6aa800ff24096a3800ff200f70000b9754705800fcf419006ba000ff905854706a2900ff905aa945462ea003462a6a2900ff905c471aa90147105c00fccc6a3800ff200f7000f80154705c00fcbc400819116ba100ff90581888547001306df06a2800ff905aa84546045c00fc9c01306d735a0037e26a2800ff8d8b0c80e00fe8f0470a88f014086aa800ff8d8b54707a0500ff8d8b5e015e80440a7923001044045a015e705a015a966df05c00fc6a6d70a800470aa801470ea802472254706a2800ff905b5470a005450218006aa000ff905b5c00fc326a2800ff905b54705c00fc266a2800ff905b5800fc8e000005dc0bb8177046500000010100000401000000050e1000050da045434f2044494d2020202020202020004f46462020202020202031352053454320202020333020534543202020203630205345432020202033204d494e20202020200000"
+        },
+        {
+          "offset": "0x5100c",
+          "hex": "00050df0"
         }
       ]
     },
@@ -119,6 +116,7 @@
       "base_name": "AH065_P_V0101.bin",
       "base_size": 393216,
       "base_sha256": "c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef",
+      "requires": [],
       "regions": [
         {
           "offset": "0x5ab0",

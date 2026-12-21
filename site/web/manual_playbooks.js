@@ -42,7 +42,8 @@ export function buildOperatingChapters(
   });
 
   const hasVolt = has(set, "voltmeter");
-  const hasBandUp = has(set, "bandupdown");
+  const hasBandKey = has(set, "band-key");
+  const hasBandUp = hasBandKey || has(set, "bandupdown");
   const hasKeyBus = has(set, "key-bus");
   const hasFav = has(set, "menu-favorites");
   const hasShiftMulti = has(set, "shift-multi");
@@ -109,7 +110,7 @@ export function buildOperatingChapters(
           {
             title: "Set your coarse Quick Dial step (Menu 14-01)",
             detail: hasSmartQDial
-              ? `Hold [F] (${holdMenu}) → Menu 14-01 QUICK DIAL and pick AUTO (500 Hz in CW/DATA/RTTY, 1 kHz in SSB) or 1, 5, 10 (default), 50, 100, or 500 kHz. Push MULTI once on VFO to arm, then spin MULTI to hop channels and MAIN DIAL to zero in.`
+              ? `Hold [F] (${holdMenu}) → Menu 14-01 QUICK DIAL and pick AUTO (default: 500 Hz in CW/DATA/RTTY, 1 kHz in SSB) or 1, 5, 10, 50, 100, or 500 kHz. Push MULTI once on VFO to arm, then spin MULTI to hop channels and MAIN DIAL to zero in.`
               : hasFineQDial
                 ? `Hold [F] (${holdMenu}) → Menu 14-01 QUICK DIAL to select 1, 5, 10 (default), 50, 100, or 500 kHz.`
                 : `Hold [F] (${holdMenu}) → Menu 14-01 QUICK DIAL to select 50, 100, or 500 kHz.`,
@@ -143,17 +144,19 @@ export function buildOperatingChapters(
       {
         id: "basic-bands-modes",
         title: "Changing Bands, Modes & Sideband (USB / LSB)",
-        modIds: activeMods(set, ["bandupdown", "mode-select", "us-60m-vfo"]),
+        modIds: activeMods(set, ["band-key", "bandupdown", "mode-select", "us-60m-vfo"]),
         intro: hasBandUp
           ? "Band hops take a single press, and holding [BAND] opens MODE SELECT for clean per-band mode and sideband choices."
           : "Tap [BAND] to choose an amateur band with the Main Dial, or hold [BAND] (~1 s) to switch operating mode.",
         steps: [
           {
             title: "Step bands up and down",
-            detail: hasBandUp
-              ? "Tap [BAND] to step up one band, or hold [FAST] + tap [BAND] to step down one band (both safely blocked while transmitting)."
-              : "Tap [BAND], turn MAIN DIAL to pick your target band, and confirm.",
-            modIds: activeMods(set, ["bandupdown"]),
+            detail: hasBandKey
+              ? "In default UP-DN mode, tap [BAND] to step up one band, or hold [FAST] + tap [BAND] to step down one band (both safely blocked while transmitting). Prefer the stock Band Select picker? Switch Menu 19-05 BAND KEY (CAT EX1905) to PICKER anytime."
+              : hasBandUp
+                ? "Tap [BAND] to step up one band, or hold [FAST] + tap [BAND] to step down one band (both safely blocked while transmitting)."
+                : "Tap [BAND], turn MAIN DIAL to pick your target band, and confirm.",
+            modIds: activeMods(set, ["band-key", "bandupdown"]),
           },
           {
             title: "Pick operating mode and USB / LSB",
@@ -486,9 +489,9 @@ export function buildOperatingChapters(
           ...(hasSwrTone
             ? [
                 {
-                  title: "Eyes-free SWR Audio Tone (Hold [F] + tap [A→M])",
+                  title: "Eyes-free SWR Audio Tone (Menu 19-02 / CAT EX1902)",
                   detail:
-                    "Hold [F] + tap [A→M] on normal RX to toggle SWR Audio Tone ON/OFF (default OFF, persisted). While running Quick Tune" +
+                    "Enable or disable SWR Audio Tone in Menu 19-02 SWR TONE (CAT EX1902; default OFF, persisted). While running Quick Tune" +
                     (hasSweep ? " (or bench-only SWR Sweep into a shielded load)" : "") +
                     ", a falling local pitch (1040 Hz at 4.0:1+ down to 480 Hz at 1.0:1) lets you tune by ear while looking at your manual tuner knobs. Volume follows Menu 05-04 (0 mutes). Verify zero TX leakage on a 50 Ω dummy load before on-air use.",
                   modIds: ["swr-tone"],
@@ -507,8 +510,8 @@ export function buildOperatingChapters(
           ...(hasAtas
             ? [
                 {
-                  title: "ATAS-120A mobile whip tuning",
-                  detail: "Set Menu 16-15 to ATAS and hold [F] + tap [V/M] to cycle your persisted SWR stop threshold (1.5 / 1.8 / 2.0 / MIN DIP / 1.3:1) before starting a tune.",
+                  title: "ATAS-120A mobile whip tuning (Menu 19-01 / CAT EX1901)",
+                  detail: "Set Menu 16-15 to ATAS and pick your persisted SWR stop threshold (<=1.5, <=1.8, <=2.0, MIN DIP, or <=1.3) in Menu 19-01 ATAS TARGET (CAT EX1901) before starting a tune.",
                   modIds: ["atas-tune"],
                 },
               ]
@@ -627,7 +630,7 @@ export function buildOperatingChapters(
       {
         id: "playbook-pota-cw",
         title: "POTA Activator Playbook — CW (Running vs. Hunting)",
-        modIds: activeMods(set, ["softkey-pages", "modekeys", "clar-xit", "quick-tune", "swr-tone", "voltmeter", "band-filters", "bandupdown", "shift-multi"]),
+        modIds: activeMods(set, ["softkey-pages", "modekeys", "clar-xit", "quick-tune", "swr-tone", "voltmeter", "band-filters", "band-key", "bandupdown", "shift-multi"]),
         intro: "Running a park pileup on CW uses a very different front-panel rhythm from hunting/S&P: when you are calling CQ POTA, hunters come to you—so CW keyer memories, speed, narrow filters, and RIT beat ZIN every time.",
         steps: [
           {
@@ -655,10 +658,10 @@ export function buildOperatingChapters(
             detail: "Park your run frequency in [QMB] (hold 1 s) before chasing a spotted P2P. Hop bands with " +
               (hasBandUp ? "[BAND] / [FAST]+[BAND]" : "[BAND]") +
               ", touch up your field antenna with " +
-              (hasQuickTune ? "MODS → QTUNE (5 W carrier" + (hasSwrTone ? " + optional [F]+[A→M] SWR Audio Tone)" : ")") : "low-power CW") +
+              (hasQuickTune ? "MODS → QTUNE (5 W carrier" + (hasSwrTone ? " + optional Menu 19-02 SWR Audio Tone)" : ")") : "low-power CW") +
               ", tap ZIN to zero-beat the other activator fast, log the P2P, and jump back to your run band" +
               (hasBandFilters ? " with all CW filters restored intact." : "."),
-            modIds: activeMods(set, ["bandupdown", "quick-tune", "swr-tone", "band-filters"]),
+            modIds: activeMods(set, ["band-key", "bandupdown", "quick-tune", "swr-tone", "band-filters"]),
           },
           {
             title: "Watch battery sag in real time",
@@ -699,7 +702,7 @@ export function buildOperatingChapters(
             detail: hasQuickTune
               ? "Run MODS → QTUNE (5 W CW carrier, 10 s cutoff) while watching " +
                 (hasDualTx ? "simultaneous PO + SWR bars" : "the SWR meter") +
-                (hasSwrTone ? " (or listening to [F]+[A→M] SWR Audio Tone while adjusting a manual tuner)" : "") +
+                (hasSwrTone ? " (or listening to Menu 19-02 SWR Audio Tone while adjusting a manual tuner)" : "") +
                 " before spotting yourself."
               : "Check SWR at low power before spotting yourself and bringing SSB power up.",
             modIds: activeMods(set, ["quick-tune", "dual-tx-meter", "swr-tone"]),
@@ -899,7 +902,7 @@ export function buildOperatingChapters(
                 })()
               : []),
             ...(hasSmartQDial
-              ? [["EX14010;–EX14016;", "Selects Quick Dial step (0=1kHz, 1=5kHz, 2=10kHz default, 3=50kHz, 4=100kHz, 5=500kHz, 6=AUTO).", "Smart Quick Dial"]]
+              ? [["EX14010;–EX14016;", "Selects Quick Dial step (0=1kHz, 1=5kHz, 2=10kHz, 3=50kHz, 4=100kHz, 5=500kHz, 6=AUTO default).", "Smart Quick Dial"]]
               : hasFineQDial
                 ? [["EX14010;–EX14015;", "Selects Quick Dial step (0=1kHz, 1=5kHz, 2=10kHz default, 3=50kHz, 4=100kHz, 5=500kHz).", "Fine Quick Dial"]]
                 : []),

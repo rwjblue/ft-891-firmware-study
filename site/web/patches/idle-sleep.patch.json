@@ -1,11 +1,11 @@
 {
   "id": "idle-sleep",
   "name": "FT-891 Runtime CPU Idle Sleep (MAIN + PANEL)",
-  "version": "0.1.0",
-  "note": "Puts both MAIN (01-10) and PANEL (01-01) H8SX/1653R MCUs into CPU Sleep mode (SBYCR.SSBY = 0, SLEEP) at the bottom of each idle main-loop pass instead of busy-spinning at ~44.24 MHz, waking in < 1 us on any timer or UART interrupt. Skips SLEEP during active TX, scope sweeps, queued CAT commands, pending PANEL/MAIN ACKs, pending UART RX bytes, or pending 1 ms ticks, and restores PANEL SBYCR = 0xc8 (SSBY = 1) inside vector_irq0 before Software Standby power-off. Uses 0 B RAM and 0 B FRAM; standalone with independent MAIN and PANEL halves.",
+  "version": "0.2.0",
+  "note": "Puts both MAIN (01-10) and PANEL (01-01) H8SX/1653R MCUs into CPU Sleep mode (SBYCR.SSBY = 0, SLEEP) at the bottom of each idle main-loop pass, reduces post-boot system clocks via SCKCR = 0x0112 (Iphi = Pphi = 22.12 MHz, Bphi = 11.06 MHz; all peripheral baud rates, ticks, PWMs, and WDT unchanged), and stops MAIN's unused 8-bit timers (TMR0..7) plus idle SCI6 (external FC-50 tuner, cleanly re-enabled in tuner_sci6_init). Skips SLEEP during active TX, scope sweeps, queued CAT commands, pending PANEL/MAIN ACKs, pending UART RX bytes, or pending 1 ms ticks, and restores PANEL SBYCR = 0xc8 (SSBY = 1) inside vector_irq0 before Software Standby power-off. Uses 0 B RAM and 0 B FRAM; standalone with independent MAIN and PANEL halves.",
   "testing": {
     "status": "cpu",
-    "note": "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests; hardware bench current check pending."
+    "note": "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests (including SCKCR clock scaling, MSTPCR gating, and FC-50 tuner attach/tune/detach); hardware bench current check pending."
   },
   "allocations": {
     "main_ram": [],
@@ -24,8 +24,12 @@
           "hex": "5e050800"
         },
         {
+          "offset": "0x2e3f2",
+          "hex": "5a0508de"
+        },
+        {
           "offset": "0x50800",
-          "hex": "01006df06a2800ff820547106a2800ff2ec947085e019240580000725e017bba6a2800ff23fc46666a2800ff8a57465e6a2800ff820546566a2800ff2ec9464e6a2800ff202f735846446a2800ffff647368463a6a2800fffe94736846306a2800fff604736846266a2800ff23c46a2000ff23c51c0846166a2800fffdc6e87f6aa800fffdc601006d700180547001006d705470"
+          "hex": "01006df06a2800ff820547126a2800ff2ec9470a5e01924001006d7054705e017bba6a2800ff23fc46ee6a2800ff8a5746e66a2800ff820546de6a2800ff2ec946d66a2800ff202f735846cc6a2800ffff64736846c26a2800fffe94736846b86a2800fff604736846ae6a2800ff23c46a2000ff23c51c08469e6b2000fffdc4792001124726790001126ba000fffdc46a2800fffdc8c8036aa800fffdc86a2800fffdccc8306aa800fffdcc6a2800ff2029730846126a2800fffdcc73684608c8406aa800fffdcc6a2800fffdc6e87f6aa800fffdc601006d70018054706a2800fffdcce8bf6aa800fffdcc18886aa800fff6125a02e3fa"
         }
       ]
     },
@@ -36,7 +40,7 @@
       "regions": [
         {
           "offset": "0x1074",
-          "hex": "5e010a70"
+          "hex": "5e010a86"
         },
         {
           "offset": "0x7c7a",
@@ -44,7 +48,7 @@
         },
         {
           "offset": "0x10a00",
-          "hex": "5e00932e01006df001006df101006b2000ff200201006b2100ff20061f90586000446a2800ff2d58e833586000386a2800fffe9473685860002c6a2800ff2d1c6a2000ff2d181c085860001a6a2800fffdc6e87f6aa800fffdc601006d7101006d700180547001006d7101006d7054705e0016bc01006df0f8c86aa800fffdc601006d7054700000"
+          "hex": "5e00932e01006df001006df101006b2000ff200201006b2100ff20061f905860005a6a2800ff2d58e8335860004e6a2800fffe947368586000426a2800ff2d1c6a2000ff2d181c08586000306b2000fffdc479200112470a790001126ba000fffdc46a2800fffdc6e87f6aa800fffdc601006d7101006d700180547001006d7101006d7054705e0016bc01006df0f8c86aa800fffdc601006d705470"
         }
       ]
     }

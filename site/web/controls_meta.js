@@ -26,7 +26,7 @@ export const KEY_IDS = Object.freeze({
 });
 
 export const ONE_SHOT_F_TARGETS = Object.freeze(
-  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR, KEY_IDS.VM, KEY_IDS.AM])
+  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR])
 );
 
 export const ONE_SHOT_FAST_TARGETS = Object.freeze(new Set([KEY_IDS.BAND]));
@@ -51,8 +51,6 @@ export function shiftHint(ids) {
   const bindings = [];
   if (hasPatch(ids, "menu-favorites")) bindings.push("A/B/C for favorites");
   if (hasPatch(ids, "softkey-pages")) bindings.push("CLAR for pages");
-  if (hasPatch(ids, "atas-tune")) bindings.push("V/M for ATAS");
-  if (hasPatch(ids, "swr-tone")) bindings.push("A→M for SWR Tone");
   if (hasPatch(ids, "shift-multi")) bindings.push("turn MULTI for the assigned setting");
   return bindings.length ? "Shift: " + bindings.join(" · ") + "." : "No Shift shortcuts in this selection.";
 }
@@ -73,7 +71,8 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasDynamicPower = hasPatch(selectedPatchIds, "dynamic-power");
   const canBindMods = hasSoftPages && (hasProfiles || hasQuickTune || hasSweep || hasDynamicPower);
   const hasAtasTune = hasPatch(selectedPatchIds, "atas-tune");
-  const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
+  const hasBandKey = hasPatch(selectedPatchIds, "band-key");
+  const hasBandUp = hasBandKey || hasPatch(selectedPatchIds, "bandupdown");
   const hasPicker = hasPatch(selectedPatchIds, "mode-select");
   const pickerHelp = "Choose SSB for LSB / AUTO / USB. Turn either knob (VFO dial moves 4× faster), then click MULTI or press BAND to choose (F or PTT cancels). Lists stay open until you choose. AUTO starts selected. Saves per band and VFO and restores Menu 11-07 to AUTO.";
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
@@ -204,12 +203,14 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         stock: "Tap to select a band with the main dial · Hold ~1 s for MODE SELECT.",
         patched: (() => {
           const notes = [];
-          if (hasBandUp) {
+          if (hasBandKey) {
+            notes.push("Default UP-DN: tap for Band Up · [FAST]+[BAND] for Band Down (blocked during TX) · Hold [BAND] alone for MODE SELECT. Switch to stock PICKER anytime in Menu 19-05 BAND KEY.");
+          } else if (hasBandUp) {
             notes.push("Tap for Band Up · [FAST]+[BAND] for Band Down (both blocked during TX) · Hold [BAND] alone for MODE SELECT.");
           }
           if (hasPicker) notes.push(pickerHelp);
           if (hasBandFilters) {
-            notes.push("Per-Band Filters keeps IF Width, Shift, DNR, Notch, APF & Clarifier intact across band hops.");
+            notes.push("Per-Band Filters keeps IF Width, Shift, DNR, Notch, APF & Clarifier intact across band hops (Menu 19-06: ALL / SFT+WDH / OFF).");
           }
           return notes.length > 0 ? notes.join(" ") : "Same as Stock.";
         })(),
@@ -276,16 +277,12 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keyId: KEY_IDS.VM,
         label: "V/M",
         keycap: "V",
-        sublabel: hasAtasTune ? "[F]=ATAS" : "",
-        shiftSublabel: hasAtasTune ? "ATAS" : "",
+        sublabel: "",
+        shiftSublabel: "",
         stock: "Switches between VFO tuning mode and Memory channel recall.",
-        patched: hasAtasTune
-          ? "Plain tap still toggles VFO / Memory · [F]+[V/M] cycles the persisted ATAS-120A SWR stop target (1.5 / 1.8 / 2.0 / MIN DIP / 1.3:1) with a live banner."
-          : "Same as Stock VFO / Memory toggle (enable Smart ATAS Tune for [F]+[V/M] SWR target presets).",
-        gesture: hasAtasTune
-          ? "Click V/M (or press V) to toggle VFO/Mem · Hold [F] + V/M to cycle ATAS SWR target."
-          : "Click V/M or press keyboard V.",
-        modEnhanced: hasAtasTune,
+        patched: "Same as Stock VFO / Memory toggle.",
+        gesture: "Click V/M or press keyboard V.",
+        modEnhanced: false,
       };
 
     case "ab": {
@@ -327,16 +324,12 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keyId: KEY_IDS.AM,
         label: "A→M",
         keycap: "",
-        sublabel: hasSwrTone ? "[F]=SWR TONE" : "",
-        shiftSublabel: hasSwrTone ? "TONE" : "",
+        sublabel: "",
+        shiftSublabel: "",
         stock: "Stores VFO-A into the selected Memory channel (hold to save).",
-        patched: hasSwrTone
-          ? "Plain tap/hold stays stock VFO-to-Memory store · Hold [F] + tap [A→M] on normal RX to toggle SWR Audio Tone ON/OFF (default OFF, persisted in FRAM; falling 480–1040 Hz cue during Quick Tune and SWR Sweep at Menu 05-04 beep level)."
-          : "Same as Stock VFO-to-Memory store.",
-        gesture: hasSwrTone
-          ? "Click or hold A→M for Memory store · Hold [F] + tap A→M on RX to toggle SWR Audio Tone."
-          : "Click or hold A→M.",
-        modEnhanced: hasSwrTone,
+        patched: "Same as Stock VFO-to-Memory store.",
+        gesture: "Click or hold A→M.",
+        modEnhanced: false,
       };
 
     case "power":
@@ -531,10 +524,10 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "",
         stock: "Models the ATAS-120A leadscrew whip (0–500 mm) driven by MAIN RF DAC ch10 (UP/DOWN/STOP) with sharp 40 m vs. broad 20 m SWR valleys and mechanical coast-down inertia.",
         patched: hasAtasTune
-          ? "Smart ATAS Tune widens capture to < 2.8:1, pulses 20 ms on 40 m with 1-tap reverse step-back (landing at 1.2:1–1.5:1 instead of stock 3.1:1 overshoot), and cycles SWR targets on [F]+[V/M]."
+          ? "Smart ATAS Tune widens capture to < 2.8:1, pulses 20 ms on 40 m with 1-tap reverse step-back (landing at 1.2:1–1.5:1 instead of stock 3.1:1 overshoot), and configures SWR targets in Menu 19-01 ATAS TARGET (CAT EX1901)."
           : "Select Menu 16-15 ATAS (EX16152;), then open [F] -> TNR to watch live whip extension and dynamic TX SWR in Bench & Developer Tools.",
         gesture: hasAtasTune
-          ? "Check Virtual ATAS-120A + click Demo 10 (or Hold [F] + V/M) to cycle SWR targets; send EX16152; + [F] -> TNR to tune."
+          ? "Check Virtual ATAS-120A + click Demo 10 (or edit Menu 19-01 / CAT EX1901) to set SWR targets; send EX16152; + [F] -> TNR to tune."
           : "Check Virtual ATAS-120A, send EX16152;, and press [F] -> MULTI on TNR to run a live ATAS tune cycle.",
         modEnhanced: hasAtasTune,
       };

@@ -116,19 +116,29 @@ export function readDistribution(path: string | URL): DistributionSnapshot {
   return parseDistributionSnapshot(readFileSync(path, "utf8"), path);
 }
 
+interface HardwareGuard {
+  codec: string;
+  compatible_versions: string[];
+}
+
 interface PatchDocument {
   id?: string;
   version: string;
   requires?: string[];
   conflicts?: string[];
+  hardware_guard?: HardwareGuard;
   allocations?: Record<string, { start?: Offset; offset?: Offset; end?: Offset; size?: Offset }[]>;
   targets: Record<string, {
     format?: string;
+    requires?: string[];
+    hardware_guard?: HardwareGuard;
+    entry_point?: Offset;
     base_size?: number;
     base_sha256?: string;
     result_size?: number;
     result_sha256?: string;
-    regions: { offset: Offset; hex?: string; data?: string; expect?: string }[];
+    sections?: { address: Offset; hex?: string; data?: string; expect?: string }[];
+    regions?: { offset?: Offset; address?: Offset; hex?: string; data?: string; expect?: string }[];
   }>;
 }
 
@@ -163,7 +173,7 @@ export function identifyDistributionPatch({ id, version, source }: PinnedPatch, 
   const conflicts = [...new Set(doc.conflicts ?? [])].sort();
   const compareSpans = (a: { start: number; end: number }, b: { start: number; end: number }) =>
     a.start - b.start || a.end - b.end;
-  const allocations = Object.fromEntries(["main_ram", "fram", "main_slots", "panel_slots"].flatMap(bucket => {
+  const allocations = Object.fromEntries(["main_ram", "fram", "main_slots", "panel_slots", "dsp_l2_ram", "dsp_l2_cave"].flatMap(bucket => {
     const spans = doc.allocations?.[bucket]?.map(span => {
       const start = offset(span.start ?? span.offset);
       const end = span.end === undefined ? start + offset(span.size) : offset(span.end);
@@ -177,23 +187,64 @@ export function identifyDistributionPatch({ id, version, source }: PinnedPatch, 
   for (const [key, target] of Object.entries(doc.targets)) {
     const board = boards.find(b => b === key.toLowerCase());
     if (!board || targets.has(board)) throw new Error(`${id}: invalid or duplicate target ${key}`);
-    const format = board === "dsp" ? "dat" : "flat";
+    const format = board === "dsp"
+      ? (target.format === "dat-l2" ? "dat-l2" : "dat")
+      : "flat";
     if (target.format !== undefined && target.format !== format) throw new Error(`${id}: invalid ${board} format`);
-    const regions = target.regions.map(region => ({
-      offset: offset(region.offset),
-      hex: hex(region.hex ?? region.data),
-      expect: hex(region.expect ?? ""),
-    })).sort((a, b) => a.offset - b.offset);
-    if (board === "main" && !regions.length) throw new Error(`${id}: empty MAIN target`);
-    targets.set(board, {
-      format,
-      baseSize: target.base_size,
-      baseSha256: target.base_sha256?.toLowerCase() || undefined,
-      // Only the DSP applier uses the result fields; resizing requires an explicit dat format.
-      resultSize: board === "dsp" && target.format === "dat" ? target.result_size : undefined,
-      resultSha256: board === "dsp" ? target.result_sha256?.toLowerCase() || undefined : undefined,
-      regions,
-    });
+    const targetRequires = target.requires !== undefined ? { requires: target.requires } : {};
+    if (format === "dat-l2") {
+      if (target.hardware_guard !== undefined && doc.hardware_guard !== undefined &&
+          serializeDistribution(target.hardware_guard) !== serializeDistribution(doc.hardware_guard)) {
+        throw new Error(`${id} (dsp): conflicting hardware_guard on patch and dsp target`);
+      }
+      const guard = target.hardware_guard ?? doc.hardware_guard;
+      if (!guard || typeof guard !== "object" || typeof guard.codec !== "string" || !guard.codec ||
+          !Array.isArray(guard.compatible_versions) || !guard.compatible_versions.length ||
+          guard.compatible_versions.some(v => typeof v !== "string" || !v)) {
+        throw new Error(`${id} (dsp): dat-l2 patch requires a valid hardware_guard`);
+      }
+      const sections = (target.sections ?? []).map(section => ({
+        address: offset(section.address),
+        hex: hex(section.hex ?? section.data),
+        expect: hex(section.expect ?? ""),
+      })).sort((a, b) => a.address - b.address);
+      const regions = (target.regions ?? []).map(region => ({
+        offset: offset(region.offset ?? region.address),
+        hex: hex(region.hex ?? region.data),
+        expect: hex(region.expect ?? ""),
+      })).sort((a, b) => a.offset - b.offset);
+      if (!sections.length && !regions.length) throw new Error(`${id} (dsp): empty dat-l2 target`);
+      targets.set(board, {
+        format,
+        baseSize: target.base_size,
+        baseSha256: target.base_sha256?.toLowerCase() || undefined,
+        entryPoint: target.entry_point !== undefined ? offset(target.entry_point) : undefined,
+        hardwareGuard: {
+          codec: guard.codec,
+          compatibleVersions: [...guard.compatible_versions],
+        },
+        sections,
+        regions,
+        ...targetRequires,
+      });
+    } else {
+      const regions = (target.regions ?? []).map(region => ({
+        offset: offset(region.offset),
+        hex: hex(region.hex ?? region.data),
+        expect: hex(region.expect ?? ""),
+      })).sort((a, b) => a.offset - b.offset);
+      if (board === "main" && !regions.length) throw new Error(`${id}: empty MAIN target`);
+      targets.set(board, {
+        format,
+        baseSize: target.base_size,
+        baseSha256: target.base_sha256?.toLowerCase() || undefined,
+        // Only the DSP applier uses the result fields; resizing requires an explicit dat format.
+        resultSize: board === "dsp" && target.format === "dat" ? target.result_size : undefined,
+        resultSha256: board === "dsp" ? target.result_sha256?.toLowerCase() || undefined : undefined,
+        regions,
+        ...targetRequires,
+      });
+    }
   }
   if (!targets.size) throw new Error(`${id}: missing patch targets`);
   return {

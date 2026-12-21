@@ -1,0 +1,58 @@
+# Operator manual & LCD preview specification for Band Key Mode (band-key).
+
+[preview]
+caption = "Switch [BAND] at runtime in Menu 19-05 BAND KEY (CAT EX1905) between one-press UP-DN stepping (default) and the stock Band Select PICKER."
+
+[preview.stock]
+topLeft = "BAND SELECT"
+topRight = "POPUP"
+banner = "7MHz  10MHz  14MHz"
+subLine = "Fixed Band Select popup"
+softKeys = ["", "", ""]
+
+[preview.patched]
+topLeft = "19-05 MODS"
+topRight = "UP-DN"
+topRightAccent = "cyan"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 40
+subLine = "19-05 BAND KEY: UP-DN / PICKER"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "controls"
+modeBadge = "UP-DN default · Menu 19-05 / CAT EX1905"
+group = "Controls & Shortcuts"
+tips = [
+  "Runs on Key Bus with normal-screen guards so [FAST] and [BAND] cleanly respect Eco Dim Stage 2 wake/swallow, Menu, and popups.",
+  "One-press band stepping is locked out while transmitting. Supersedes upstream Band Up/Down (bandupdown).",
+  "In PICKER mode, tapping [BAND] opens the stock Band Select picker (enhanced automatically when Mode & Sideband Select is installed).",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "19-05 UP-DN / PICKER"
+caption = "In default UP-DN mode: tap [BAND] up, hold [FAST] + tap [BAND] down, hold [BAND] for MODE SELECT. Switch to PICKER anytime in Menu 19-05."
+chord = ["fast", "band"]
+controls = [
+  { id = "fast", action = "hold", label = "HOLD" },
+  { id = "band", action = "tap", label = "TAP" },
+]
+
+[[guide.use]]
+keys = "Tap [BAND] (UP-DN mode)"
+text = "Steps up one amateur band immediately (wrapping at the top). In PICKER mode, opens Band Select."
+
+[[guide.use]]
+keys = "Hold [FAST] + tap [BAND]"
+text = "Steps down one band immediately (repeats while [FAST] is held). Tapping [FAST] alone still toggles FAST on release."
+
+[[guide.use]]
+keys = "Hold [BAND] (~1 s)"
+text = "Opens MODE SELECT in both UP-DN and PICKER modes (with Mode & Sideband Select, also pick LSB / AUTO / USB under SSB)."
+
+[[guide.setup]]
+keys = "Menu 19-05 BAND KEY (CAT EX1905)"
+text = "Hold [F] (~2 s), scroll to 19-05 BAND KEY, and choose UP-DN (default, EX19051;) or PICKER (EX19050;). Persists across power cycles."

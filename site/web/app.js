@@ -155,6 +155,7 @@ const state = {
   walkthroughPlayer: null,
   guidedTab: "demos", // "demos" | "missions"
   completedMissions: new Set(),
+  lastAtasTargetIdx: null,
   spotlightTimer: null,
   fHoldMissionTimer: null,
   pageDragDepth: 0,
@@ -1738,7 +1739,8 @@ function refreshChordBanner(multiTurned = false) {
       : "[F] held — " + shiftHint(ids) + " Press Esc to release.";
   } else if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.FAST || state.slots[s].latched.has(KEY_IDS.FAST))) {
     banner.classList.remove("hidden");
-    text.textContent = state.viewMode !== "stock" && displayedPatchIds().has("bandupdown")
+    const ids = displayedPatchIds();
+    text.textContent = state.viewMode !== "stock" && (ids.has("band-key") || ids.has("bandupdown"))
       ? "[FAST] held — tap [BAND] to step one band down (auto-releases), or press Esc to cancel."
       : "[FAST] held — press Esc to release.";
   } else if (fHeld || fastHeld) {
@@ -2097,7 +2099,8 @@ function syncControlButtons() {
     $("onboarding-cue")?.classList.add("hidden");
   }
   for (const row of document.querySelectorAll("[data-requires-mod]")) {
-    row.classList.toggle("hidden", !installed.has(row.dataset.requiresMod));
+    const required = row.dataset.requiresMod.split(",").map((id) => id.trim()).filter(Boolean);
+    row.classList.toggle("hidden", !required.some((id) => installed.has(id)));
   }
   let hasDemos = false;
   for (const b of document.querySelectorAll(".btn-demo")) {
@@ -2359,6 +2362,10 @@ async function bootRecipe(recipe) {
 
   state.booting = false;
   state.bootedPatchIds = installed;
+  state.lastAtasTargetIdx =
+    installed.has("atas-tune") && state.slots[1]?.active
+      ? state.wasm.wasm_read_main_ram(1, 0xff9038)
+      : null;
   state.running = true;
   refreshSetupControls();
   state.paused = false;
@@ -3165,6 +3172,19 @@ function tickLoop(now) {
         }
         updateLiveRxMeters(false);
         drainCatReplies();
+        if (
+          state.slots[1]?.active &&
+          state.bootedPatchIds?.has("atas-tune") &&
+          !state.completedMissions.has("atas-tune")
+        ) {
+          const curTarget = state.wasm.wasm_read_main_ram(1, 0xff9038);
+          if (state.lastAtasTargetIdx === null) {
+            state.lastAtasTargetIdx = curTarget;
+          } else if (curTarget !== state.lastAtasTargetIdx && curTarget <= 4) {
+            state.lastAtasTargetIdx = curTarget;
+            recordUserInteraction({ type: "atas-target-change", targetIdx: curTarget });
+          }
+        }
         renderVisibleNow();
         syncDvsAudio();
         updateSidetoneAudio();
@@ -3189,6 +3209,9 @@ function sendCatCommand(rawCmd) {
     for (let i = 0; i < cmd.length; i++) {
       state.wasm.wasm_cat_write_byte(s, cmd.charCodeAt(i) & 0x7f);
     }
+  }
+  if (/^EX1901[0-4];$/i.test(cmd) && state.bootedPatchIds?.has("atas-tune")) {
+    recordUserInteraction({ type: "atas-target-change", targetIdx: Number(cmd[6]) });
   }
 }
 
@@ -3405,7 +3428,7 @@ async function runGuidedDemo(demoId) {
     showInspector("multi");
     demoGridTool(demoId === "profiles" ? "PROFL" : "QTUNE", scheduleHold);
   } else if (demoId === "atas-tune") {
-    showInspector("vm");
+    showInspector("atas");
     if (state.hasPatched && state.viewMode !== "both") {
       setViewMode("both");
       if (state.booting) {
@@ -3423,15 +3446,10 @@ async function runGuidedDemo(demoId) {
       atasChk.checked = true;
       applyMetersToActiveSlots();
     }
-    const demoSlots = targetSlots("shared");
-    for (const s of demoSlots) {
-      scheduleHold(s, KEY_IDS.F, 0, 750);
-      scheduleHold(s, KEY_IDS.VM, 320, 150);
-      scheduleHold(s, KEY_IDS.F, 1200, 750);
-      scheduleHold(s, KEY_IDS.VM, 1520, 150);
-    }
+    sendCatCommand("EX19011;");
+    sendCatCommand("EX1901;");
     setGuidedNote(
-      "Attached Virtual ATAS-120A and pressed [F] + [V/M] twice: Patched cycles persisted ATAS SWR stop targets (ATAS SWR<=1.8 → ATAS SWR<=2.0) live on screen for 40 m soft-landing, while Stock ignores the chord!",
+      "Attached Virtual ATAS-120A and sent EX19011; / EX1901; (Menu 19-01 ATAS TARGET): Patched updates the persisted SWR stop threshold to <=1.8 (check Bench Tools CAT log), while Stock replies ?;!",
       "ok"
     );
   } else if (demoId === "fc50-waitdefer") {
@@ -4462,7 +4480,7 @@ async function init() {
       profiles: "Operating Profiles (MODS → PROFL)",
       "fc50-waitdefer": "FC-50 WAIT Defer",
       "quick-tune": "Quick Tune (MODS → QTUNE)",
-      "atas-tune": "ATAS SWR Target ([F] + V/M)",
+      "atas-tune": "ATAS SWR Target (Menu 19-01)",
     };
     const parts = [];
     if (initialQuery.error || initialQuery.note) parts.push(initialQuery.error || initialQuery.note);
@@ -4598,6 +4616,7 @@ async function init() {
       state.slots[s].active = false;
     }
     state.completedMissions.clear();
+    state.lastAtasTargetIdx = null;
     refreshSetupControls();
     state.stockMain = null;
     state.stockPanel = null;

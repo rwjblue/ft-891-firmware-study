@@ -58,7 +58,7 @@ async function compare(stock, ids, community, custom = false) {
 
   // Use the low-level applier to omit only the relay; there is no production
   // switch for this. Both sides embed the same current identity byte for byte.
-  const providers = await sharedProvidersFor(custom ? [] : docs, id => JSON.parse(asset(`patches/${id}.patch.json`)));
+  const providers = await sharedProvidersFor(docs, id => JSON.parse(asset(`patches/${id}.patch.json`)));
   const before = await applyPatchJsonStack(stock.stockMain, stock.stockPanel,
     [...providers, ...docs, JSON.parse(templateBytes)]);
   spliceBuildVersionSlots(before.mainBytes, buildVersion);

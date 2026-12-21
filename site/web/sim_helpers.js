@@ -243,10 +243,10 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   },
   {
     id: "atas-tune",
-    title: "Cycle ATAS SWR Target",
-    instruction: "Click Hold [F] then V/M (or press F + V) to cycle ATAS SWR stop targets (1.5 / 1.8 / 2.0 / MIN DIP / 1.3:1).",
-    spotlightControls: ["hold-f", "vm"],
-    inspectControl: "vm",
+    title: "Set ATAS SWR Target (Menu 19-01)",
+    instruction: "Click Menu (hold [F] ~2 s) and scroll to 19-01 ATAS TARGET (or send EX19011; in the CAT console) to change your persisted SWR stop threshold (<=1.5 / <=1.8 / <=2.0 / MIN DIP / <=1.3).",
+    spotlightControls: ["menu", "multi"],
+    inspectControl: "atas",
     demoId: "atas-tune",
   },
 ]);
@@ -302,7 +302,7 @@ export function matchMissionsForInteraction(event, selectedPatchIds, completedId
       matched = true;
     } else if (m.id === "quick-tune" && event.type === "mods-open" && event.tool === "QTUNE") {
       matched = true;
-    } else if (m.id === "atas-tune" && event.type === "key-press" && event.keyId === 9 && event.fHeld) {
+    } else if (m.id === "atas-tune" && event.type === "atas-target-change") {
       matched = true;
     }
     if (matched) newlyCompleted.push(m.id);

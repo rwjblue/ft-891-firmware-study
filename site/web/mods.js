@@ -1301,10 +1301,13 @@ function initModsPage() {
         "Tap [CLAR] (on release) for your saved Menu 05-18 mode or OFF; hold [CLAR] (~1 s) from OFF for temporary TX (XIT) or while ON to toggle RX ↔ TX without modifying Menu 05-18.",
       ]);
     }
-    if (sheet.modIds.includes("bandupdown") || sheet.modIds.includes("shift-multi")) {
+    if (sheet.modIds.includes("band-key") || sheet.modIds.includes("bandupdown") || sheet.modIds.includes("shift-multi")) {
+      const bandNote = sheet.modIds.includes("band-key")
+        ? "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT; switch UP-DN ↔ PICKER in Menu 19-05)."
+        : "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT).";
       quickSteps.push([
         "One-hand band stepping & Shift MULTI",
-        "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT). Hold [F] + turn MULTI on RX for Dynamic TX Power (AUTO: label + W suffix) or your assigned setting; releasing [F] dismisses the popup immediately.",
+        `${bandNote} Hold [F] + turn MULTI on RX for Dynamic TX Power (AUTO: label + W suffix) or your assigned setting; releasing [F] dismisses the popup immediately.`,
       ]);
     }
     if (sheet.modIds.includes("smart-quick-dial") || sheet.modIds.includes("vfo-dial-steps")) {
@@ -1337,8 +1340,8 @@ function initModsPage() {
     }
     if (sheet.modIds.includes("swr-tone")) {
       quickSteps.push([
-        "Optional SWR Audio Tone ([F] + [A→M])",
-        "Hold [F] + tap [A→M] on normal RX to toggle the falling-pitch SWR audio cue ON/OFF (default OFF; Menu 05-04 volume) for Quick Tune and SWR Sweep. Verify zero TX modulation leakage on a dummy load before on-air use.",
+        "Optional SWR Audio Tone (Menu 19-02 / CAT EX1902)",
+        "Toggle ON/OFF in Menu 19-02 SWR TONE (default OFF; Menu 05-04 volume) for the falling-pitch SWR audio cue during Quick Tune and SWR Sweep. Verify zero TX modulation leakage on a dummy load before on-air use.",
       ]);
     }
     if (sheet.modIds.includes("band-badge")) {
@@ -1349,8 +1352,17 @@ function initModsPage() {
     }
     if (sheet.modIds.includes("eco-dim")) {
       quickSteps.push([
-        "Eco Backlight Dimming (F → MODS → ECO / [F] + [FAST])",
-        "Set an inactivity timeout (OFF, 15s, 30s, 60s, 3m; defaults OFF) via F → MODS → ECO, or hold [F] + tap [FAST] (or a bound ECO soft key) for instant Dark / Wake.",
+        "Eco Backlight Dimming (Menu 19-04 / CAT EX1904)",
+        "Set an inactivity timeout (OFF, 15 SEC, 30 SEC, 60 SEC, 3 MIN; defaults OFF) in Menu 19-04 ECO DIM, or lower Menus 02-02–02-04 manually to 00.",
+      ]);
+    }
+    if (sheet.menuBusItems && sheet.menuBusItems.length > 0) {
+      const first = sheet.menuBusItems[0].menu;
+      const last = sheet.menuBusItems[sheet.menuBusItems.length - 1].menu;
+      const range = first === last ? first : `${first}–${last}`;
+      quickSteps.push([
+        `Tune mod settings in Menu Group 19 (MODS · ${range})`,
+        `Hold [F] (~2 s) and scroll past 18-03 into Group 19 MODS (${sheet.menuBusItems.length} setting${sheet.menuBusItems.length === 1 ? "" : "s"} in this build) to customize installed mod behavior directly on the radio or via CAT EX19XX.`,
       ]);
     }
     if (quickSteps.length >= 2) {

@@ -1,18 +1,32 @@
 {
   "id": "band-filters",
   "name": "FT-891 Per-Band / Per-VFO Filter & DSP Preserve",
-  "version": "1.0.0",
-  "note": "Replaces MAIN filter_reset (0x00324a) with a 2-byte rts so stock per-band / per-VFO 90-byte SPI FRAM records keep IF WIDTH (normal & narrow), IF SHIFT, DNR on/off and level, CONTOUR on/off and frequency, MANUAL NOTCH / DNF on/off and frequency, CW APF, and per-band Clarifier on/off across band changes, [A/B] swaps, and memory/QMB recalls across all 6 modes (SSB, CW, RTTY, DATA, AM, FM). Uses 0 B code cave, 0 B RAM, and 0 B FRAM; supersedes upstream ifshift_preserve. Restore stock MAIN before Service Alignment Mode. Check XIT before transmitting.",
+  "version": "1.1.0",
+  "note": "Preserves per-band / per-VFO filter and DSP state across band changes, [A/B] swaps, and memory/QMB recalls with runtime Menu 19-06 / CAT EX1906 mode selection: ALL (default, preserves IF WIDTH, IF SHIFT, DNR, Contour, Notch/DNF, CW APF, and Clarifier across all 6 modes), SFT+WDH (preserves IF WIDTH and IF SHIFT across SSB/CW/RTTY/DATA while resetting Clarifier/XIT, DNR, Contour, Notch, and APF), or OFF (stock filter_reset, also allowing Service Alignment Mode without reflashing). Supersedes upstream ifshift_preserve. Check XIT before transmitting in ALL mode.",
+  "requires": [
+    "menu-bus"
+  ],
   "conflicts": [
     "ifshift_preserve"
   ],
   "testing": {
-    "status": "bench",
-    "tested_version": "1.0"
+    "status": "cpu"
   },
   "allocations": {
-    "main_ram": [],
-    "fram": [],
+    "main_ram": [
+      {
+        "start": 16749900,
+        "end": 16749904,
+        "note": "4 B Band Filters Menu 19-06 cache (2 B cold-boot magic + mode 0..2 + pad)."
+      }
+    ],
+    "fram": [
+      {
+        "start": 23404,
+        "end": 23406,
+        "note": "2 B persisted Band Filters mode (magic 0xA5 + mode 0..2: OFF/SFT+WDH/ALL)."
+      }
+    ],
     "main_slots": [],
     "panel_slots": []
   },
@@ -23,8 +37,20 @@
       "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
       "regions": [
         {
-          "offset": "0x324a",
-          "hex": "5470"
+          "offset": "0x3202",
+          "hex": "5e051b76"
+        },
+        {
+          "offset": "0x323c",
+          "hex": "5e051b76"
+        },
+        {
+          "offset": "0x51014",
+          "hex": "00051c68"
+        },
+        {
+          "offset": "0x51b00",
+          "hex": "6b2000ff954c79204246473801006df31acf79015b6c0f220ff35e00379c6878a8a546086e780001a8034502f8020acf01006d736aa800ff954e790042466ba000ff954c547001006df201006df31acff8a568f86a2800ff954e6ef8000179015b6c0f220ff35e00387c0acf01006d7301006d7254706a3000ff201273005860009e01306df05c00ff766a2800ff954ea802584000860c88587000867a3f00147a0100ff207a0ff2fb046e180001e80301736ca86e18000601736ca86e18000701736ca86e18000801736ca86e18000901736ca87a19000a1a0b46ce5e00324a7a0100ff207a0ff2fb046c286e100001e0fc14806e9000016c286e9800066c286e9800076c286e9800086c286e9800097a19000a1a0b46d27a1f001401306d73547001306d735a00324a01006df201006df36df05c00fec86d70a8004718a801470aa80246105c00fefc400aa00344066aa000ff954e6a2800ff954e01006d7301006d7254700000010102000201000000051c8800051c2a42414e442046494c54455253202020004f4646202020202020205346542b574448202020414c4c202020202020200000"
         }
       ]
     }

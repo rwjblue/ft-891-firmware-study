@@ -1,14 +1,29 @@
 {
   "id": "data-wide-default",
-  "name": "FT-891 DATA Mode 3000 Hz Default Width",
-  "version": "0.1.0",
-  "note": "Changes the stock DATA-U / DATA-L default IF filter width from 500 Hz (table index 9) to 3000 Hz (table index 16 / 0x10) across data_width_selector (WDH-off normal fallback at 0x01f62d), filter_reset (0x0033f9), function_reset_to_default (0x004867), CAT SH0000; (0x01ccb7), and the factory-reset VFO template (0x001e75), while keeping NAR narrow fallback at stock 300 Hz (index 5) and preserving manual WDH adjustment (500..3000 Hz normal, 50..500 Hz narrow). Uses 0 B code cave, 0 B RAM, and 0 B FRAM; stacks cleanly with band-filters and all other mods.",
+  "name": "FT-891 DATA Mode Default IF Width",
+  "version": "0.2.0",
+  "note": "Makes the DATA-U / DATA-L default normal IF filter width runtime-configurable via Menu 19-07 / CAT EX1907 (500/800/1200/1400/1700/2000/2400/3000 Hz, default 3000 Hz) across data_width_selector (0x01f62c), filter_reset (0x0033f6), function_reset_to_default (0x004864), and CAT SH0000; (0x01ccce), plus factory-reset template default 3000 Hz (0x001e75), while keeping NAR narrow fallback at stock 300 Hz (index 5) and preserving manual WDH adjustments. Triggers live VFO/DSP refresh on commit.",
+  "requires": [
+    "menu-bus"
+  ],
   "testing": {
     "status": "cpu"
   },
   "allocations": {
-    "main_ram": [],
-    "fram": [],
+    "main_ram": [
+      {
+        "start": 16749904,
+        "end": 16749908,
+        "note": "4 B DATA Width Menu 19-07 cache (2 B cold-boot magic + preset 0..7 + pad)."
+      }
+    ],
+    "fram": [
+      {
+        "start": 23406,
+        "end": 23408,
+        "note": "2 B persisted DATA Width preset (magic 0xA6 + preset 0..7: 500..3000 Hz)."
+      }
+    ],
     "main_slots": [],
     "panel_slots": []
   },
@@ -23,20 +38,40 @@
           "hex": "10"
         },
         {
-          "offset": "0x33f9",
-          "hex": "10"
+          "offset": "0x33f6",
+          "hex": "5e051da8"
         },
         {
-          "offset": "0x4867",
-          "hex": "10"
+          "offset": "0x33fa",
+          "hex": "00000000"
         },
         {
-          "offset": "0x1ccb7",
-          "hex": "10"
+          "offset": "0x4864",
+          "hex": "5e051da8"
         },
         {
-          "offset": "0x1f62d",
-          "hex": "10"
+          "offset": "0x4868",
+          "hex": "00000000"
+        },
+        {
+          "offset": "0x1ccce",
+          "hex": "5e051dc4"
+        },
+        {
+          "offset": "0x1ccd2",
+          "hex": "000000000000000000000000"
+        },
+        {
+          "offset": "0x1f62c",
+          "hex": "5a051d92"
+        },
+        {
+          "offset": "0x51018",
+          "hex": "00051e3c"
+        },
+        {
+          "offset": "0x51d00",
+          "hex": "6b2000ff955079204457473801006df31acf79015b6e0f220ff35e00379c6878a8a646086e780001a8084502f8070acf01006d736aa800ff9552790044576ba000ff9550547001006df201006df31acff8a668f86a2800ff95526ef8000179015b6e0f220ff35e00387c0acf01006d7301006d72547001206df15c00ff826a2800ff9552a8084502f807880901206d7354706a3000ff207573204704f90554705c00ffd20c89547001006df002086df05c00ffc26aa800ff209f6d70030801006d7054707923000046045c00ffa86a2000ff209fe0e014086aa800ff209f547001006df201006df36df05c00ff126d70a8004736a8014728a802462e5c00ff466a3000ff2099731046205c00ff686a2000ff209fe0e014086aa800ff209f400aa00844066aa000ff95526a2800ff955201006d7301006d7254700000012107000701000000051e5c00051de044415441205749445448202020202000353030487a2020202020383030487a202020202031323030487a2020202031343030487a2020202031373030487a2020202032303030487a2020202032343030487a2020202033303030487a20202020"
         }
       ]
     }

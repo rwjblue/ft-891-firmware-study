@@ -117,12 +117,16 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
     hasSweep && "SWEEP",
     hasDynamicPower && "PWR",
   ].filter(Boolean);
-  const hasAtas = has(set, "atas-tune");
-  const hasSwrTone = has(set, "swr-tone");
-  const hasBandUp = has(set, "bandupdown");
+  const hasBandKey = has(set, "band-key");
+  const hasBandUp = hasBandKey || has(set, "bandupdown");
   const hasSmartQDial = has(set, "smart-quick-dial");
   const hasFineQDial = has(set, "quickdial_fine");
   const hasClarXit = has(set, "clar-xit");
+  const busActive = GRID_PROVIDERS.some((p) => p.id === "menu-bus") || set.has("menu-bus");
+  const customItems = activeMenuBusItems([...set], { menuBusEnabled: busActive });
+  const menuRangeText = customItems.length > 0
+    ? `01-01 through 18-03, plus Group 19 MODS (${customItems[0].menu}–${customItems[customItems.length - 1].menu})`
+    : "01-01 through 18-03";
 
   const fTiming = [
     {
@@ -143,7 +147,7 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
           {
             gesture: "Long hold [F] (~2 s)",
             result:
-              "Opens the numbered Menu list (01-01 through 18-03). Turn MULTI to scroll, push MULTI to edit, push MULTI to save, and tap [F] to exit.",
+              `Opens the numbered Menu list (${menuRangeText}). Turn MULTI to scroll, push MULTI to edit, push MULTI to save, and tap [F] to exit.`,
             modIds: ["key-bus"],
           },
         ]
@@ -151,7 +155,7 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
           {
             gesture: "Hold [F] (~1 s)",
             result:
-              "Opens the numbered Menu list (01-01 through 18-03). Turn MULTI to scroll, push MULTI to edit, push MULTI to save, and tap [F] to exit.",
+              `Opens the numbered Menu list (${menuRangeText}). Turn MULTI to scroll, push MULTI to edit, push MULTI to save, and tap [F] to exit.`,
             modIds: [],
           },
         ]),
@@ -185,31 +189,14 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
       modIds: ["shift-multi"],
     });
   }
-  if (hasAtas) {
-    shiftChords.push({
-      chord: "Hold [F] + tap [V/M]",
-      action: "ATAS-120A SWR Stop Target",
-      detail:
-        "Cycles the persisted ATAS-120A stop threshold (1.5:1 / 1.8:1 / 2.0:1 / MIN DIP / 1.3:1) with a live LCD banner.",
-      modIds: ["atas-tune"],
-    });
-  }
-  if (hasSwrTone) {
-    shiftChords.push({
-      chord: "Hold [F] + tap [A→M]",
-      action: "SWR Audio Tone Toggle",
-      detail:
-        "Toggles the falling-pitch SWR audio cue ON or OFF (default OFF, persisted across power cycles) for Quick Tune and SWR Sweep.",
-      modIds: ["swr-tone"],
-    });
-  }
   if (hasBandUp) {
     shiftChords.push({
       chord: "Hold [FAST] + tap [BAND]",
       action: "One-Press Band Down",
-      detail:
-        "Steps down one amateur band (blocked during TX). Plain tap [BAND] steps up; hold [BAND] alone opens MODE SELECT.",
-      modIds: ["bandupdown"],
+      detail: hasBandKey
+        ? "Steps down one amateur band in default UP-DN mode (blocked during TX; repeats while [FAST] held). Plain tap [BAND] steps up; hold [BAND] alone opens MODE SELECT; switch to stock PICKER anytime in Menu 19-05 BAND KEY."
+        : "Steps down one amateur band (blocked during TX). Plain tap [BAND] steps up; hold [BAND] alone opens MODE SELECT.",
+      modIds: modsList(set, ["band-key", "bandupdown"]),
     });
   }
 
@@ -266,8 +253,8 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
   const hasDynamicPower = has(set, "dynamic-power");
   const hasModsPage = hasProfiles || hasQuickTune || hasSweep || hasDynamicPower;
   const canBindMods = hasSoftPages && hasModsPage;
-  const hasAtas = has(set, "atas-tune");
-  const hasBandUp = has(set, "bandupdown");
+  const hasBandKey = has(set, "band-key");
+  const hasBandUp = hasBandKey || has(set, "bandupdown");
   const hasBandBadge = has(set, "band-badge");
   const hasModeSelect = has(set, "mode-select");
   const hasBandFilters = has(set, "band-filters");
@@ -277,10 +264,14 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
   const hasVfoSteps = has(set, "vfo-dial-steps");
   const hasClarXit = has(set, "clar-xit");
   const hasScopeAuto = has(set, "scope-auto-level");
-  const hasSwrTone = has(set, "swr-tone");
   const hasVoiceRepeat = has(set, "voice-memory-repeat");
   const hasWaitDefer = has(set, "waitdefer");
   const hasUs60m = has(set, "us-60m-vfo");
+  const busActive = GRID_PROVIDERS.some((p) => p.id === "menu-bus") || set.has("menu-bus");
+  const customItems = activeMenuBusItems([...set], { menuBusEnabled: busActive });
+  const menuRangeText = customItems.length > 0
+    ? `01-01 through 18-03, plus Group 19 MODS (${customItems[0].menu}–${customItems[customItems.length - 1].menu})`
+    : "01-01 through 18-03";
 
   const modTools = [
     hasProfiles && "PROFL",
@@ -436,23 +427,23 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
               },
               {
                 trigger: "Long hold [F] (~2 s)",
-                effect: "Opens the numbered Menu list (01-01 through 18-03).",
+                effect: `Opens the numbered Menu list (${menuRangeText}).`,
                 modIds: ["key-bus"],
               },
             ]
           : [
               {
                 trigger: "Hold [F] (~1 s)",
-                effect: "Opens the numbered Menu list (01-01 through 18-03).",
+                effect: `Opens the numbered Menu list (${menuRangeText}).`,
                 modIds: [],
               },
             ]),
       ],
       tips: hasKeyBus
-        ? ["If you ever just want Menu 18-01 MAIN to read your build code, keep holding [F] past the Shift preview until the numbered Menu appears (~2 s)."]
+        ? ["If you ever just want Menu 18-01 MAIN or Group 19 MODS settings, keep holding [F] past the Shift preview until the numbered Menu appears (~2 s)."]
         : ["Hold [F] (~1 s) and scroll to 18-01 MAIN to inspect your firmware version."],
       modEnhanced: hasKeyBus || hasModsPage,
-      touchingMods: modsList(set, ["key-bus", "menu-favorites", "softkey-pages", "shift-multi", "profiles", "quick-tune", "swr-sweep", "dynamic-power", "atas-tune", "swr-tone"]),
+      touchingMods: modsList(set, ["key-bus", "menu-favorites", "softkey-pages", "shift-multi", "profiles", "quick-tune", "swr-sweep", "dynamic-power"]),
       panelSpec: {
         controls: [{ id: "f", action: hasKeyBus ? "hold" : "tap", alsoTap: hasKeyBus, label: "[F]" }],
         lcdZone: hasKeyBus ? "softkeys" : "banner",
@@ -727,10 +718,11 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
           trigger: "Tap [BAND]",
           effect: hasBandUp
             ? "Steps up one amateur band immediately (blocked during TX)." +
+              (hasBandKey ? " Switch between UP-DN (default) and the stock Band Select PICKER anytime in Menu 19-05 BAND KEY." : "") +
               (hasBandBadge ? " Momentary Band Badge flashes the active meter band (for example 20M) in a free side badge for ~2 s on RX." : "") +
-              (hasBandFilters ? " Per-Band Filter & DSP Memory preserves your WIDTH, SHIFT, DNR, Notch, APF, and Clarifier for each band." : hasIfShift ? " Preserves SSB IF Shift and Width per band." : "")
+              (hasBandFilters ? " Per-Band Filter & DSP Memory preserves your WIDTH, SHIFT, DNR, Notch, APF, and Clarifier for each band (configurable in Menu 19-06)." : hasIfShift ? " Preserves SSB IF Shift and Width per band." : "")
             : "Opens the band picker; turn the Main Dial or tap a band, then confirm.",
-          modIds: modsList(set, ["bandupdown", "band-badge", "band-filters", "ifshift_preserve"]),
+          modIds: modsList(set, ["band-key", "bandupdown", "band-badge", "band-filters", "ifshift_preserve"]),
         },
         ...(hasBandUp
           ? [
@@ -739,7 +731,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
                 effect:
                   "Steps down one amateur band immediately (blocked during TX)." +
                   (hasBandBadge ? " Momentary Band Badge briefly shows the active meter band on RX." : ""),
-                modIds: modsList(set, ["bandupdown", "band-badge"]),
+                modIds: modsList(set, ["band-key", "bandupdown", "band-badge"]),
               },
             ]
           : []),
@@ -752,11 +744,12 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
         },
       ],
       tips: [
+        ...(hasBandKey ? ["Prefer the stock Band Select picker? Switch Menu 19-05 BAND KEY (CAT EX1905) from UP-DN to PICKER anytime without reflashing."] : []),
         ...(hasModeSelect ? ["With Mode & Sideband Select, you never need to edit global Menu 11-07 just to put 40 m on USB or 20 m on LSB."] : []),
-        ...(hasBandFilters ? ["Per-Band Filter & DSP Memory stores filter settings independently per band so hopping from 40 m to 20 m and back never resets your narrow filter or DNR."] : []),
+        ...(hasBandFilters ? ["Per-Band Filter & DSP Memory stores filter settings independently per band (Menu 19-06: ALL / SFT+WDH / OFF) so hopping from 40 m to 20 m and back never resets your narrow filter or DNR."] : []),
       ],
       modEnhanced: hasBandUp || hasBandBadge || hasModeSelect || hasBandFilters || hasIfShift,
-      touchingMods: modsList(set, ["bandupdown", "band-badge", "mode-select", "band-filters", "ifshift_preserve"]),
+      touchingMods: modsList(set, ["band-key", "bandupdown", "band-badge", "mode-select", "band-filters", "ifshift_preserve"]),
       panelSpec: {
         controls: hasBandUp
           ? [
@@ -795,14 +788,14 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
               {
                 trigger: "Hold [FAST] + tap [BAND]",
                 effect: "Steps down one amateur band without toggling your FAST indicator.",
-                modIds: ["bandupdown"],
+                modIds: modsList(set, ["band-key", "bandupdown"]),
               },
             ]
           : []),
       ],
       tips: [],
       modEnhanced: hasBandUp || hasVfoSteps,
-      touchingMods: modsList(set, ["bandupdown", "vfo-dial-steps"]),
+      touchingMods: modsList(set, ["band-key", "bandupdown", "vfo-dial-steps"]),
       panelSpec: {
         controls: hasBandUp
           ? [
@@ -853,10 +846,8 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
       zone: "top-edge",
       label: "[V/M] VFO / Memory",
       shortLabel: "V/M",
-      role: hasAtas ? "VFO/Mem · [F] ATAS Target" : "VFO / Memory Toggle",
-      summary: hasAtas
-        ? "Toggles between VFO tuning and Memory channel recall, and [F]+[V/M] cycles your ATAS-120A SWR stop threshold."
-        : "Toggles between VFO tuning mode and Memory channel recall.",
+      role: "VFO / Memory Toggle",
+      summary: "Toggles between VFO tuning mode and Memory channel recall.",
       stockSummary: "Switches between VFO mode and Memory recall mode.",
       gestures: [
         {
@@ -864,27 +855,12 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
           effect: "Switches between VFO mode and Memory channel mode (turn MULTI in Memory mode to browse channels).",
           modIds: [],
         },
-        ...(hasAtas
-          ? [
-              {
-                trigger: "Hold [F] + tap [V/M]",
-                effect: "Cycles the persisted ATAS-120A SWR stop threshold (1.5 / 1.8 / 2.0 / MIN DIP / 1.3:1) with a live LCD banner.",
-                modIds: ["atas-tune"],
-              },
-            ]
-          : []),
       ],
       tips: [],
-      modEnhanced: hasAtas,
-      touchingMods: modsList(set, ["atas-tune"]),
+      modEnhanced: false,
+      touchingMods: [],
       panelSpec: {
-        controls: hasAtas
-          ? [
-              { id: "f", action: "hold", label: "SHIFT" },
-              { id: "vm", action: "tap", label: "V/M" },
-            ]
-          : [{ id: "vm", action: "tap", label: "V/M" }],
-        chord: hasAtas ? ["f", "vm"] : undefined,
+        controls: [{ id: "vm", action: "tap", label: "V/M" }],
       },
       simulatorDemo: "",
     },
@@ -894,10 +870,8 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
       zone: "top-edge",
       label: "[A→M] Store to Memory",
       shortLabel: "A→M",
-      role: hasSwrTone ? "Memory Store · [F] SWR Tone" : "VFO to Memory Store",
-      summary: hasSwrTone
-        ? "Stores VFO-A into a Memory channel (stock tap/hold), and [F]+[A→M] toggles the SWR Audio Tone ON/OFF for Quick Tune and SWR Sweep."
-        : "Copies VFO-A frequency, mode, and repeater settings into the selected Memory channel.",
+      role: "VFO to Memory Store",
+      summary: "Copies VFO-A frequency, mode, and repeater settings into the selected Memory channel.",
       stockSummary: "Tap selects a target Memory slot (turn MULTI); hold stores VFO-A into that Memory channel.",
       gestures: [
         {
@@ -905,30 +879,12 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
           effect: "Tap to preview/select a Memory channel with MULTI, then hold [A→M] until the double beep to save VFO-A.",
           modIds: [],
         },
-        ...(hasSwrTone
-          ? [
-              {
-                trigger: "Hold [F] + tap [A→M] (normal RX)",
-                effect:
-                  "Toggles SWR Audio Tone ON or OFF (default OFF, persisted across power cycles). Plays a falling 1040 → 480 Hz local pitch cue during Quick Tune and SWR Sweep at Menu 05-04 beep level.",
-                modIds: ["swr-tone"],
-              },
-            ]
-          : []),
       ],
-      tips: hasSwrTone
-        ? ["Set Menu 05-04 GENERAL BEEP LEVEL to adjust or mute SWR Audio Tone volume (works even with MONI off)."]
-        : [],
-      modEnhanced: hasSwrTone,
-      touchingMods: modsList(set, ["swr-tone"]),
+      tips: [],
+      modEnhanced: false,
+      touchingMods: [],
       panelSpec: {
-        controls: hasSwrTone
-          ? [
-              { id: "f", action: "hold", label: "SHIFT" },
-              { id: "vm_write", action: "tap", label: "A→M" },
-            ]
-          : [{ id: "vm_write", action: "tap", label: "A→M" }],
-        chord: hasSwrTone ? ["f", "vm_write"] : undefined,
+        controls: [{ id: "vm_write", action: "tap", label: "A→M" }],
       },
       simulatorDemo: "",
     },
@@ -1032,13 +988,16 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
     notes.get(id).push({ modId, modName: PATCH_BY_ID[modId]?.shortName || modId, text });
   };
 
+  for (const dimId of ["02-02", "02-03", "02-04"]) {
+    add(dimId, "eco-dim", "Allows manual 00 (true 0% PWM off with patched PANEL) alongside Menu 19-04 ECO DIM inactivity auto-dimming.");
+  }
   add("04-01", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]).");
   add("04-04", "voice-memory-repeat", "Also sets the pause interval (seconds) between repeating SSB voice-memory CQ calls.");
-  add("05-04", "swr-tone", "Controls volume of the falling-pitch SWR Audio Tone (0 mutes it; works even when MONI is off).");
+  add("05-04", "swr-tone", "Controls volume of the falling-pitch SWR Audio Tone (enabled via Menu 19-02; 0 mutes it even when MONI is off).");
   add("05-18", "clar-xit", "Preserved untouched by Clarifier long-press temporary XIT—your saved mode stays intact across power cycles.");
   add("11-07", "mode-select", "Kept automatically at AUTO when you pick per-band/VFO LSB or USB inside Hold [BAND] → MODE SELECT.");
   add("11-07", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]); note 11-07 is global rather than per-VFO.");
-  add("14-01", "smart-quick-dial", "Expanded with mode-aware AUTO (500 Hz CW/DATA/RTTY, 1 kHz SSB) plus 1, 5, and 10 kHz (default 10 kHz); CAT EX14010–EX14016.");
+  add("14-01", "smart-quick-dial", "Expanded with mode-aware AUTO (default: 500 Hz CW/DATA/RTTY, 1 kHz SSB) plus 1, 5, and 10 kHz; CAT EX14010–EX14016.");
   add("14-01", "quickdial_fine", "Expanded with 1, 5, and 10 kHz steps (default 10 kHz) alongside stock 50/100/500 kHz; CAT EX14010–EX14015.");
   add("14-02", "vfo-dial-steps", "Expanded with 50Hz, 100Hz, and 10Hz/1kHz (grid-snapped FAST); CAT EX14020–EX14025.");
   add("14-03", "vfo-dial-steps", "Expanded with 50Hz and 10Hz/1kHz alongside stock 10Hz/100Hz; CAT EX14030–EX14033.");
@@ -1049,7 +1008,7 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   }
   add("16-01", "us-60m-vfo", "Clamped to <= 9 W on the US 60 m contiguous sub-band without overwriting your saved value.");
   add("16-03", "us-60m-vfo", "Clamped to <= 9 W on the US 60 m contiguous sub-band without overwriting your saved value.");
-  add("16-15", "atas-tune", "Used alongside [F]+[V/M] SWR stop presets when set to ATAS.");
+  add("16-15", "atas-tune", "Used alongside Menu 19-01 ATAS TARGET (CAT EX1901) SWR stop thresholds when set to ATAS.");
   add("18-01", "voltmeter", "Patched MAIN builds show your encoded build code here (for example 0CC-… or VS2…) instead of V01-10; decode it in My Firmware.");
 
   // If any MAIN-touching mod is active (even without voltmeter), note 18-01 build code.
@@ -1181,10 +1140,10 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
     const [shortCode, ...rest] = action.label.split(" · ");
     const modNotes = [];
     if (action.id === "WIDTH" && set.has("data-wide-default")) {
-      modNotes.push("DATA mode defaults to 3000 Hz instead of 500 Hz.");
+      modNotes.push("DATA mode defaults to 3000 Hz instead of 500 Hz (configurable 500–3000 Hz in Menu 19-07 DATA WIDTH).");
     }
     if ((action.id === "WIDTH" || action.id === "SHIFT" || action.id === "DNR" || action.id === "NOTCH" || action.id === "APF") && set.has("band-filters")) {
-      modNotes.push("Saved per band across band hops and VFO swaps.");
+      modNotes.push("Saved per band across band hops and VFO swaps (switch ALL / SFT+WDH / OFF in Menu 19-06 BAND FILTERS).");
     } else if ((action.id === "WIDTH" || action.id === "SHIFT") && set.has("ifshift_preserve")) {
       modNotes.push("SSB Shift and Width preserved per band.");
     }
@@ -1192,7 +1151,7 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
       modNotes.push("Displays two simultaneous TX meter bars while transmitting.");
     }
     if (action.id === "SCOPE" && set.has("scope-auto-level")) {
-      modNotes.push("Tap [C] on Scope for AUT noise-floor auto-scaling.");
+      modNotes.push("Tap [C] on Scope (or toggle Menu 19-03 SCOPE AUTO LVL) for AUT noise-floor auto-scaling.");
     }
     if (/^MESSAGE[1-5]$/.test(action.id) && set.has("voice-memory-repeat")) {
       modNotes.push("Bind to a plain [A]/[B]/[C] soft key (with PB ON, Menu 04-04 non-zero, USB/LSB simplex) and hold ~1 s to start repeating CQ playback (F-LIST stays stock one-shot).");
