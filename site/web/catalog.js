@@ -16,7 +16,7 @@ export const FLASH_891_PATCHES_REF = "ca01f6331f1e4e3ce2350af477bc786b30283465";
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches`;
 export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_PATCHES_REF}`;
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
-export const FLASH_891_ENGINE_REF = "aaefc8e3671e65d11e55bcbea4177de616ff52ae";
+export const FLASH_891_ENGINE_REF = "790c7db19453c19e5c42564c5a55b99ff286d1e6";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
 export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/57fd8460ed2248ad4060baf24d744d8308818cd0";
 
