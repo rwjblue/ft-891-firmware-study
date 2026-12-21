@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Added a dedicated DSP (TMS320C6746) recovery and risk matrix to docs/recovery.md covering MAIN's 0x0204ea SCI4 (8N2) to SCI2 (8N1) update bridge, PI6/DRST reset and 0x55 SCI error halts, the immutable mask-ROM vs. mutable external NOR SBL gap (0x60000000), the 6-mode DSP failure and recovery matrix, and mandatory safe DSP patching guardrails."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md"]
