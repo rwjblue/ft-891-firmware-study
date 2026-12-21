@@ -1,7 +1,8 @@
-"""Run continuous C674x DSP system emulation via tests/ghidra/C674xSysEmu.java.
+"""Run continuous C674x DSP system emulation (native C99 default, or Ghidra oracle).
 
 Optional private check:
   mise exec -- python -m tools.check_dsp_sys_emu /path/to/AH065_V0205.bin
+  mise exec -- python -m tools.check_dsp_sys_emu --backend ghidra /path/to/AH065_V0205.bin
 """
 
 from __future__ import annotations
@@ -10,6 +11,8 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -19,12 +22,272 @@ from ft891study import ghidraproject, localfiles, stock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
+SIM_DIR = ROOT / "sim"
+SIM_CORE_DIR = SIM_DIR / "core"
+
+L2_BASE = 0x11800000
+L2_SIZE = 256 * 1024
 
 DEFAULT_ENTRY = "0x11816f00"
 DEFAULT_MIN_INT5 = 40
 DEFAULT_MAX_CYCLES = 12_000_000
 DEFAULT_TIMER2_PRESCALE = 100
 DEFAULT_TX_TOGGLE = "32:36"
+DEFAULT_BACKEND = "native"
+
+NATIVE_SOURCES = (
+    SIM_DIR / "c674x_run.c",
+    SIM_CORE_DIR / "c674x.c",
+    SIM_CORE_DIR / "ft891_dsp_board.c",
+)
+NATIVE_HEADERS = (
+    SIM_CORE_DIR / "c674x.h",
+    SIM_CORE_DIR / "ft891_dsp_board.h",
+)
+
+
+def _parse_json_int(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError(f"expected integer, got bool {value!r}")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        return int(value.strip(), 0)
+    raise ValueError(f"cannot parse JSON integer: {value!r}")
+
+
+def _parse_hex_bytes(text: str) -> bytes:
+    cleaned = "".join(text.replace("_", "").split())
+    if len(cleaned) & 1:
+        raise ValueError(f"odd hex length: {len(cleaned)}")
+    return bytes.fromhex(cleaned)
+
+
+def _overlay_l2(
+    l2: bytearray,
+    touched: dict[int, str],
+    patch_id: str,
+    addr: int,
+    data: bytes,
+    expect: bytes | None,
+) -> None:
+    off = addr - L2_BASE
+    if off < 0 or off + len(data) > L2_SIZE:
+        raise ValueError(f"{patch_id}: L2 write out of range 0x{addr:08x}")
+    if expect is not None:
+        if len(expect) != len(data):
+            raise ValueError(f"{patch_id}: expect length mismatch")
+        if bytes(l2[off : off + len(expect)]) != expect:
+            raise ValueError(f"{patch_id}: L2 expect mismatch at 0x{addr:08x}")
+    for i in range(len(data)):
+        va = addr + i
+        prev = touched.get(va)
+        if prev is not None:
+            raise ValueError(
+                f"{patch_id}: L2 byte collision at 0x{va:08x} (already written by {prev})"
+            )
+    for i in range(len(data)):
+        touched[addr + i] = patch_id
+    l2[off : off + len(data)] = data
+
+
+def _parse_ti_boot_sections(blob: bytes) -> list[tuple[int, int, bytes]]:
+    sections: list[tuple[int, int, bytes]] = []
+    pos = 12
+    while pos + 4 <= len(blob):
+        (sec_size,) = struct.unpack_from("<I", blob, pos)
+        if sec_size == 0:
+            break
+        if pos + 8 + sec_size > len(blob):
+            raise ValueError(f"truncated TI boot-table section at 0x{pos:x}")
+        (addr,) = struct.unpack_from("<I", blob, pos + 4)
+        sections.append((addr, pos + 8, bytes(blob[pos + 8 : pos + 8 + sec_size])))
+        pos += 8 + sec_size
+    return sections
+
+
+def apply_patch_jsons(
+    decoded_l2: bytes,
+    patch_jsons: list[Path],
+    stock_dat: Path | None = None,
+) -> tuple[bytes, list[str]]:
+    """Apply DSP patch JSON overlays (format='dat-l2' and legacy format='dat') to L2 RAM."""
+    if len(decoded_l2) > L2_SIZE:
+        raise ValueError(
+            f"decoded L2 image too large: {len(decoded_l2)} bytes (max {L2_SIZE})"
+        )
+    l2 = bytearray(L2_SIZE)
+    l2[: len(decoded_l2)] = decoded_l2
+    touched: dict[int, str] = {}
+    applied_ids: list[str] = []
+
+    for patch_path in patch_jsons:
+        doc = json.loads(patch_path.read_text(encoding="utf-8"))
+        patch_id = str(doc.get("id", patch_path.name))
+        applied_ids.append(patch_id)
+        targets = doc.get("targets")
+        if not isinstance(targets, dict):
+            continue
+        dsp = None
+        for key, value in targets.items():
+            if str(key).lower() == "dsp" and isinstance(value, dict):
+                dsp = value
+                break
+        if dsp is None:
+            continue
+        fmt = str(dsp.get("format", "dat"))
+        if fmt == "dat-l2":
+            for sec in dsp.get("sections") or []:
+                addr = _parse_json_int(
+                    sec["address"] if "address" in sec else sec["offset"]
+                )
+                data = _parse_hex_bytes(
+                    str(sec["hex"] if "hex" in sec else sec["data"])
+                )
+                _overlay_l2(l2, touched, patch_id, addr, data, None)
+            for reg in dsp.get("regions") or []:
+                addr = _parse_json_int(
+                    reg["address"] if "address" in reg else reg["offset"]
+                )
+                data = _parse_hex_bytes(
+                    str(reg["hex"] if "hex" in reg else reg["data"])
+                )
+                expect = (
+                    _parse_hex_bytes(str(reg["expect"]))
+                    if reg.get("expect") is not None
+                    else None
+                )
+                _overlay_l2(l2, touched, patch_id, addr, data, expect)
+        elif fmt == "dat":
+            if stock_dat is None:
+                raise ValueError(
+                    f"{patch_id}: legacy format='dat' patch requires --stock-dat <path>"
+                )
+            raw = stock_dat.read_bytes()
+            target_size = (
+                _parse_json_int(dsp["result_size"])
+                if "result_size" in dsp
+                else len(raw)
+            )
+            patched = bytearray(target_size)
+            raw_touched = bytearray(target_size)
+            copy_len = min(len(raw), target_size)
+            patched[:copy_len] = raw[:copy_len]
+            for reg in dsp.get("regions") or []:
+                off = _parse_json_int(reg["offset"])
+                data = _parse_hex_bytes(
+                    str(reg["hex"] if "hex" in reg else reg["data"])
+                )
+                if off < 0 or off + len(data) > target_size:
+                    raise ValueError(
+                        f"{patch_id}: legacy write out of range at 0x{off:x}"
+                    )
+                if reg.get("expect") is not None:
+                    exp = _parse_hex_bytes(str(reg["expect"]))
+                    if len(exp) != len(data) or raw[off : off + len(exp)] != exp:
+                        raise ValueError(
+                            f"{patch_id}: legacy expect mismatch at 0x{off:x}"
+                        )
+                for i in range(len(data)):
+                    if raw_touched[off + i] != 0:
+                        raise ValueError(
+                            f"{patch_id}: overlapping legacy region byte at 0x{off + i:x}"
+                        )
+                    raw_touched[off + i] = 1
+                patched[off : off + len(data)] = data
+            pristine_l2 = bytearray(L2_SIZE)
+            pristine_mask = bytearray(L2_SIZE)
+            for addr, _file_off, sec_data in _parse_ti_boot_sections(raw):
+                sec_off = addr - L2_BASE
+                if sec_off < 0 or sec_off + len(sec_data) > L2_SIZE:
+                    raise ValueError(
+                        f"{patch_id}: stock .dat section out of range 0x{addr:08x}"
+                    )
+                pristine_l2[sec_off : sec_off + len(sec_data)] = sec_data
+                pristine_mask[sec_off : sec_off + len(sec_data)] = b"\x01" * len(
+                    sec_data
+                )
+            # Only overlay bytes that were explicitly touched, differ from pristine stock_dat,
+            # or belong to newly added sections, so stacking a legacy format='dat' patch after
+            # a format='dat-l2' patch preserves earlier overlays and detects L2 collisions symmetrically.
+            for addr, file_off, sec_data in _parse_ti_boot_sections(bytes(patched)):
+                sec_off = addr - L2_BASE
+                if sec_off < 0 or sec_off + len(sec_data) > L2_SIZE:
+                    raise ValueError(f"{patch_id}: L2 write out of range 0x{addr:08x}")
+                i = 0
+                n = len(sec_data)
+                while i < n:
+                    if (
+                        pristine_mask[sec_off + i] != 0
+                        and sec_data[i] == pristine_l2[sec_off + i]
+                        and raw_touched[file_off + i] == 0
+                    ):
+                        i += 1
+                        continue
+                    j = i + 1
+                    while j < n and (
+                        pristine_mask[sec_off + j] == 0
+                        or sec_data[j] != pristine_l2[sec_off + j]
+                        or raw_touched[file_off + j] != 0
+                    ):
+                        j += 1
+                    _overlay_l2(
+                        l2,
+                        touched,
+                        patch_id,
+                        addr + i,
+                        sec_data[i:j],
+                        None,
+                    )
+                    i = j
+        else:
+            raise ValueError(f"{patch_id}: unsupported DSP patch format {fmt!r}")
+
+    return bytes(l2), applied_ids
+
+
+def ensure_native_runner() -> Path:
+    """Build (or reuse a source-hashed cached build of) the zero-Java c674x_run CLI."""
+    cc = (
+        os.environ.get("CC")
+        or shutil.which("cc")
+        or shutil.which("clang")
+        or shutil.which("gcc")
+    )
+    if not cc:
+        raise RuntimeError("no C compiler found for native C674x runner (set CC)")
+
+    hasher = hashlib.sha256()
+    hasher.update(cc.encode("utf-8"))
+    for path in (*NATIVE_HEADERS, *NATIVE_SOURCES):
+        hasher.update(path.name.encode("utf-8"))
+        hasher.update(path.read_bytes())
+    tag = hasher.hexdigest()[:16]
+
+    cache_root = Path(tempfile.gettempdir()) / "ft891-c674x-runner"
+    cache_root.mkdir(parents=True, exist_ok=True)
+    exe_suffix = ".exe" if os.name == "nt" else ""
+    binary = cache_root / f"c674x_run-{tag}{exe_suffix}"
+    if binary.is_file():
+        return binary
+
+    tmp_bin = cache_root / f"c674x_run-{tag}-{os.getpid()}{exe_suffix}"
+    cmd = [
+        cc,
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-pedantic",
+        "-O3",
+        f"-I{SIM_CORE_DIR}",
+        *(str(p) for p in NATIVE_SOURCES),
+        "-o",
+        str(tmp_bin),
+    ]
+    subprocess.run(cmd, check=True)
+    os.replace(tmp_bin, binary)
+    return binary
 
 
 def validate_stock_metrics(metrics: dict[str, Any], *, tx_toggle: bool = True) -> None:
@@ -116,27 +379,77 @@ def validate_completion_metrics(metrics: dict[str, Any], *, min_int5: int = 0) -
         )
 
 
-def run_sys_emu(
-    image: Path,
+def _run_sys_emu_native(
+    decoded: bytes,
     *,
-    entry: str = DEFAULT_ENTRY,
-    min_int5: int = DEFAULT_MIN_INT5,
-    max_cycles: int = DEFAULT_MAX_CYCLES,
-    timer2_prescale: int = DEFAULT_TIMER2_PRESCALE,
-    tx_toggle: str | None = DEFAULT_TX_TOGGLE,
-    patch_jsons: list[Path] | None = None,
-    stock_dat: Path | None = None,
-    verify_stock: bool = True,
+    entry: str,
+    min_int5: int,
+    max_cycles: int,
+    timer2_prescale: int,
+    tx_toggle: str | None,
+    resolved_patches: list[Path],
+    resolved_dat: Path | None,
 ) -> dict[str, Any]:
-    """Run C674xSysEmu.java headless on a decoded DSP L2 RAM image."""
-    image = image.resolve(strict=True)
-    decoded = stock.read_decoded(image, "DSP") if verify_stock else image.read_bytes()
+    runner = ensure_native_runner()
+    patched_l2, patch_ids = apply_patch_jsons(decoded, resolved_patches, resolved_dat)
+
+    temp = localfiles.private_parent(Path(tempfile.gettempdir()))
+    with tempfile.TemporaryDirectory(prefix="ft891-dsp-native-", dir=temp) as tmp:
+        workspace = Path(tmp)
+        l2_path = workspace / "l2_image.bin"
+        out_json = workspace / "metrics.json"
+        l2_path.write_bytes(patched_l2)
+
+        cmd: list[str] = [
+            str(runner),
+            "--image",
+            str(l2_path),
+            "--entry",
+            entry,
+            "--min-int5",
+            str(min_int5),
+            "--max-cycles",
+            str(max_cycles),
+            "--timer2-prescale",
+            str(timer2_prescale),
+            "--tx-toggle",
+            tx_toggle or "",
+            "--out-json",
+            str(out_json),
+        ]
+        for pid in patch_ids:
+            cmd.extend(["--patch-name", pid])
+
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout).strip()
+            raise RuntimeError(f"c674x_run failed (rc={proc.returncode}): {detail}")
+        if not out_json.is_file():
+            raise RuntimeError("c674x_run did not produce metrics.json")
+        return json.loads(out_json.read_text(encoding="utf-8"))
+
+
+def _run_sys_emu_ghidra(
+    image: Path,
+    decoded: bytes,
+    *,
+    entry: str,
+    min_int5: int,
+    max_cycles: int,
+    timer2_prescale: int,
+    tx_toggle: str | None,
+    resolved_patches: list[Path],
+    resolved_dat: Path | None,
+) -> dict[str, Any]:
     digest = hashlib.sha256(decoded).hexdigest()
     settings = ghidraproject.settings_for("DSP", "02-05")
     headless = ghidraproject.headless()
-
-    resolved_patches = [p.resolve(strict=True) for p in (patch_jsons or [])]
-    resolved_dat = stock_dat.resolve(strict=True) if stock_dat is not None else None
 
     temp = localfiles.private_parent(Path(tempfile.gettempdir()))
     with tempfile.TemporaryDirectory(prefix="ft891-dsp-sys-", dir=temp) as tmp:
@@ -209,9 +522,60 @@ def run_sys_emu(
         return json.loads(out_json.read_text(encoding="utf-8"))
 
 
+def run_sys_emu(
+    image: Path,
+    *,
+    backend: str = DEFAULT_BACKEND,
+    entry: str = DEFAULT_ENTRY,
+    min_int5: int = DEFAULT_MIN_INT5,
+    max_cycles: int = DEFAULT_MAX_CYCLES,
+    timer2_prescale: int = DEFAULT_TIMER2_PRESCALE,
+    tx_toggle: str | None = DEFAULT_TX_TOGGLE,
+    patch_jsons: list[Path] | None = None,
+    stock_dat: Path | None = None,
+    verify_stock: bool = True,
+) -> dict[str, Any]:
+    """Run C674x DSP system emulation via the native C99 core or Ghidra Java oracle."""
+    image = image.resolve(strict=True)
+    decoded = stock.read_decoded(image, "DSP") if verify_stock else image.read_bytes()
+    resolved_patches = [p.resolve(strict=True) for p in (patch_jsons or [])]
+    resolved_dat = stock_dat.resolve(strict=True) if stock_dat is not None else None
+
+    if backend == "native":
+        return _run_sys_emu_native(
+            decoded,
+            entry=entry,
+            min_int5=min_int5,
+            max_cycles=max_cycles,
+            timer2_prescale=timer2_prescale,
+            tx_toggle=tx_toggle,
+            resolved_patches=resolved_patches,
+            resolved_dat=resolved_dat,
+        )
+    if backend == "ghidra":
+        return _run_sys_emu_ghidra(
+            image,
+            decoded,
+            entry=entry,
+            min_int5=min_int5,
+            max_cycles=max_cycles,
+            timer2_prescale=timer2_prescale,
+            tx_toggle=tx_toggle,
+            resolved_patches=resolved_patches,
+            resolved_dat=resolved_dat,
+        )
+    raise ValueError(f"unknown backend: {backend!r} (expected 'native' or 'ghidra')")
+
+
 def main(argv: list[str] | None = None) -> int:
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("decoded_image", type=Path)
+    cli.add_argument(
+        "--backend",
+        choices=("native", "ghidra"),
+        default=DEFAULT_BACKEND,
+        help="execution backend: native freestanding C99 (default) or ghidra Java oracle",
+    )
     cli.add_argument("--entry", default=DEFAULT_ENTRY)
     cli.add_argument("--min-int5", type=int, default=DEFAULT_MIN_INT5)
     cli.add_argument("--max-cycles", type=int, default=DEFAULT_MAX_CYCLES)
@@ -247,6 +611,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         metrics = run_sys_emu(
             args.decoded_image,
+            backend=args.backend,
             entry=args.entry,
             min_int5=args.min_int5,
             max_cycles=args.max_cycles,
@@ -271,7 +636,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(metrics, indent=2))
     else:
         print(
-            f"DSP 02-05 sys-emu OK: {metrics['simulated_ms']:.3f} ms "
+            f"DSP 02-05 sys-emu OK ({args.backend}): {metrics['simulated_ms']:.3f} ms "
             f"({metrics['total_cycles']} cycles, active={metrics['active_cycles']}, "
             f"idle={metrics['idle_cycles']}, megpd={metrics['megpd_sleep_cycles']}), "
             f"INT5={metrics['int5_frames']}, SPI1={metrics['spi1_transfers']} "
