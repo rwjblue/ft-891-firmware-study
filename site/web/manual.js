@@ -1118,11 +1118,15 @@ function initManualPage() {
     );
     section.appendChild(header);
 
-    // 3.1 Numbered Menu Reference (all 159 menus)
+    // 3.1 Numbered Menu Reference (all 159 stock menus + any Group 19 MODS menus)
     const menuSec = el("section", "manual-subsection");
     menuSec.id = "reference-menus";
+    const totalMenus = ch.menuSections.reduce((sum, sec) => sum + sec.items.length, 0);
+    const customSection = ch.menuSections.find((sec) => sec.id === "19");
+    const customCount = customSection ? customSection.items.length : 0;
+    const menuHeading = ch.sections?.[0]?.title || "Numbered Menu Reference (01-01 – 18-03)";
     menuSec.append(
-      el("h3", "", "Numbered Menu Reference (01-01 – 18-03)"),
+      el("h3", "", menuHeading),
       el(
         "p",
         "small muted",
@@ -1151,14 +1155,22 @@ function initManualPage() {
       btn.dataset.filter = value;
       return btn;
     };
-    pillRow.appendChild(makePill("all", "All 159 Menus"));
+    pillRow.appendChild(makePill("all", `All ${totalMenus} Menus`));
+    if (customCount > 0) {
+      pillRow.appendChild(makePill("19", `Group 19 · MODS (${customCount})`));
+    }
     if (modifiedCount > 0) {
       pillRow.appendChild(makePill("modified", `Changed by this build (${modifiedCount})`));
     }
 
     const secSelect = el("select", "flash-select manual-section-select");
     secSelect.setAttribute("aria-label", "Filter by menu section");
-    secSelect.appendChild(Object.assign(el("option", "", "Jump to section (01–18)…"), { value: "" }));
+    secSelect.appendChild(
+      Object.assign(
+        el("option", "", customCount > 0 ? "Jump to section (01–19)…" : "Jump to section (01–18)…"),
+        { value: "" }
+      )
+    );
     for (const ms of ch.menuSections) {
       secSelect.appendChild(Object.assign(el("option", "", `${ms.title} (${ms.items.length})`), { value: ms.id }));
     }
@@ -1206,6 +1218,11 @@ function initManualPage() {
             item.description,
             item.valueText,
             item.note,
+            item.cat || "",
+            item.catSyntax || "",
+            item.modId || "",
+            item.modName || "",
+            ...(item.options || []).map((o) => `${o.value} ${o.label} ${o.description || ""}`),
             ...item.tags,
             ...item.modNotes.map((n) => `${n.modName} ${n.text}`),
           ]
@@ -1240,13 +1257,48 @@ function initManualPage() {
           tr.id = `menu-${item.id}`;
           currentMenuRows.set(item.id, tr);
 
-          tr.append(
-            el("td", "mono manual-menu-id", item.id),
-            el("td", "manual-menu-name", item.label),
-            el("td", "mono small manual-menu-range", item.valueText)
-          );
+          const idTd = el("td", "mono manual-menu-id");
+          idTd.appendChild(el("div", "", item.id));
+          if (item.cat) {
+            idTd.appendChild(el("div", "small muted manual-menu-cat", item.cat));
+          }
+
+          const nameTd = el("td", "manual-menu-name");
+          nameTd.appendChild(el("div", "", item.label));
+          if (item.isMenuBus && item.modId) {
+            const metaRow = el("div", "manual-menu-mod-meta");
+            const link = el("a", "manual-menu-mod-link small", item.modName || item.modId);
+            link.href = `./mods.html?mod=${encodeURIComponent(item.modId)}`;
+            metaRow.appendChild(link);
+            if (item.readOnly) {
+              metaRow.appendChild(el("span", "manual-menu-ro mono", "READ ONLY"));
+            }
+            nameTd.appendChild(metaRow);
+          }
+
+          tr.append(idTd, nameTd, el("td", "mono small manual-menu-range", item.valueText));
           const descTd = el("td", "small");
           descTd.appendChild(el("div", "", item.description));
+          if (item.isMenuBus && Array.isArray(item.options) && item.options.length > 0) {
+            const optList = el("ul", "manual-menu-options");
+            for (const opt of item.options) {
+              const li = el("li");
+              li.append(el("code", "mono", `${opt.value}`), document.createTextNode(` = `), el("strong", "", opt.label));
+              if (opt.value === item.defaultVal) {
+                li.appendChild(el("span", "muted", " (default)"));
+              }
+              if (opt.description) {
+                li.appendChild(document.createTextNode(` — ${opt.description}`));
+              }
+              optList.appendChild(li);
+            }
+            descTd.appendChild(optList);
+          }
+          if (item.isMenuBus && item.catSyntax) {
+            const catDiv = el("div", "muted manual-menu-note");
+            catDiv.append(document.createTextNode("CAT: "), el("code", "mono", item.catSyntax));
+            descTd.appendChild(catDiv);
+          }
           if (item.note) {
             descTd.appendChild(el("div", "muted manual-menu-note", item.note));
           }
@@ -1272,7 +1324,7 @@ function initManualPage() {
 
       menuCount.textContent = shown === 0
         ? "No menus match your current filter."
-        : `Showing ${shown} of 159 menus` + (modifiedCount > 0 ? ` (${modifiedCount} modified or surfaced by this build).` : ".");
+        : `Showing ${shown} of ${totalMenus} menus` + (modifiedCount > 0 ? ` (${modifiedCount} modified or surfaced by this build).` : ".");
     };
 
     rerenderMenuTable = renderMenuTable;
@@ -1436,9 +1488,15 @@ function initManualPage() {
     }
     for (const ms of state.book.menuSections) {
       for (const item of ms.items) {
-        const hay = `${item.id} ${item.label} ${item.description} ${item.tags.join(" ")} ${item.modNotes.map((n) => n.text).join(" ")}`.toLowerCase();
+        const hay = `${item.id} ${item.label} ${item.description} ${item.cat || ""} ${item.modName || ""} ${(item.options || []).map((o) => `${o.label} ${o.description || ""}`).join(" ")} ${item.tags.join(" ")} ${item.modNotes.map((n) => n.text).join(" ")}`.toLowerCase();
         if (hay.includes(q)) {
-          hits.push({ kind: "Menu", label: `${item.id} · ${item.label}`, sub: item.valueText, targetId: `menu-${item.id}`, menuId: item.id });
+          hits.push({
+            kind: item.isMenuBus ? "MODS Menu" : "Menu",
+            label: `${item.id} · ${item.label}`,
+            sub: item.cat ? `${item.cat} · ${item.valueText}` : item.valueText,
+            targetId: `menu-${item.id}`,
+            menuId: item.id,
+          });
         }
       }
     }

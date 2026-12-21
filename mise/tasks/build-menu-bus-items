@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Emit site/web/menu_bus_data.js from data/configuration/menu-bus-items.json"
+#MISE raw_args=true
+set -euo pipefail
+source mise/require-node-tools.sh
+exec node tools/menu-bus-items.ts --emit-module "$@"

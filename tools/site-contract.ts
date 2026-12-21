@@ -16,6 +16,7 @@ import { loadModGuides, renderModGuidesModule } from "./build-mod-guides.ts";
 import { guides, renderArticle } from "./build-web-guides.ts";
 import { loadManifest } from "./fetch-web-flasher.ts";
 import { renderFirmwareDistributionModule } from "./firmware-distribution.ts";
+import { renderMenuBusDataModule } from "./menu-bus-items.ts";
 import { buildPublicChangelogDataset, renderAtomFeed } from "./public-changelog.ts";
 import { elements, parsePage, semantics, text, words, type SiteElement } from "./site-html.ts";
 import { moduleScripts } from "./sync-web-modules.ts";
@@ -60,7 +61,7 @@ const ogImages: Readonly<Record<string, string>> = {
 export const assets = new Set([
   "style.css", "favicon.svg", "swr-sweep.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
   "demo-walkthrough-poster.jpg", "dvs-ch1.mp3", "dvs-ch2.mp3", "ft891sim.wasm", "build_code_v2.js", "build_id.js", "catalog.js", "controls_meta.js", "cw_input.js", "dvs_audio.js",
-  "decoder_changes.js", "distribution_recipe.js", "firmware_distribution.js", "fram_backup.js", "fram_restore.js", "fw_cache.js", "manual.css", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_pdf.js", "manual_playbooks.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
+  "decoder_changes.js", "distribution_recipe.js", "firmware_distribution.js", "fram_backup.js", "fram_restore.js", "fw_cache.js", "manual.css", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_pdf.js", "manual_playbooks.js", "menu_bus_data.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "selection_links.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
   "supersession.js", "upgrade_rules.js", "version_report.js", "walkthrough.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "schemas/ft-891-preset-v2.json",
   "presets.css", "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js",
@@ -142,6 +143,8 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
   assert.equal(readText(join(root, "preset_data.js")), renderPresetData(), "stale or mismatched preset_data.js");
   assert.equal(readText(join(root, "firmware_distribution.js")), renderFirmwareDistributionModule(),
     "stale or mismatched firmware_distribution.js");
+  assert.equal(readText(join(root, "menu_bus_data.js")), renderMenuBusDataModule(),
+    "stale or mismatched menu_bus_data.js");
 
   const revision = publishedRevision(undefined, root);
   const catalogText = readText(join(root, "catalog.js"));

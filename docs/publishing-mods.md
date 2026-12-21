@@ -612,6 +612,23 @@ in `site/web/preset_model.js`. Copy the reviewed JSON into place and update
 the revision above and the digest in `tests/preset-model.test.ts`. Run the
 checks and browser pass above. Default builds need only committed inputs.
 
+### Refresh the Menu Bus (Group 19 MODS) registry
+
+When a `menu-bus` consumer adds or updates `[[menu_items]]` in `ft-891-patches`,
+refresh the checked-in projection [`data/configuration/menu-bus-items.json`](../data/configuration/menu-bus-items.json)
+from the merged commit in a clean `ft-891-patches` clone:
+
+```sh
+mise exec -- node tools/menu-bus-items.ts --from-patches "$PATCHES" --rev "$rev" --write
+mise exec -- node tools/menu-bus-items.ts --emit-module
+```
+
+`site/build.ts` regenerates the gitignored `site/web/menu_bus_data.js` module
+from `data/configuration/menu-bus-items.json` offline during every site build.
+Group 19 (`MODS`) menus automatically appear across the Operating Manual,
+Cheat Sheet, and Operator Manual PDF once `menu-bus` is included in
+`GRID_PROVIDERS` alongside the firmware publication batch.
+
 ## 4. Confirm deployment
 
 After the study PR lands, verify the Pages run for the merged commit, the

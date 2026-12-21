@@ -8,10 +8,18 @@
  */
 
 import {
+  GRID_PROVIDERS,
   PATCH_BY_ID,
   RECOMMENDED_PATCH_IDS,
   canonicalOrderPatchIds,
 } from "./catalog.js";
+import {
+  MENU_BUS_ITEMS,
+  activeMenuBusItems,
+  formatMenuBusCatSyntax,
+  formatMenuBusDefault,
+  formatMenuBusValue,
+} from "./menu_bus_data.js";
 import { menuRegistry } from "./preset_menu_registry.js";
 import { actions } from "./preset_model.js";
 import { actionInfo, actionSearchTags } from "./preset_search.js";
@@ -1063,7 +1071,10 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
  * Complete clean-room reference of all 159 numbered menus grouped by section,
  * annotated with any active Open Firmware build changes.
  */
-export function buildMenuReference(modIds = RECOMMENDED_PATCH_IDS) {
+export function buildMenuReference(
+  modIds = RECOMMENDED_PATCH_IDS,
+  { menuBusItems = MENU_BUS_ITEMS, menuBusEnabled } = {}
+) {
   const annotations = buildMenuAnnotations(modIds);
   const bySection = new Map(MENU_SECTIONS.map((s) => [s.id, []]));
 
@@ -1097,10 +1108,63 @@ export function buildMenuReference(modIds = RECOMMENDED_PATCH_IDS) {
     });
   }
 
-  return MENU_SECTIONS.map((section) => ({
+  const sections = MENU_SECTIONS.map((section) => ({
     ...section,
     items: bySection.get(section.id) || [],
   }));
+
+  const rawList = Array.isArray(modIds) ? modIds : Array.from(modIds || []);
+  const { ordered } = toModSet(rawList);
+  const activeIds = new Set([...ordered, ...rawList]);
+  const busActive =
+    menuBusEnabled !== undefined
+      ? Boolean(menuBusEnabled)
+      : GRID_PROVIDERS.some((p) => p.id === "menu-bus") || activeIds.has("menu-bus");
+  const customItems = activeMenuBusItems([...activeIds], {
+    items: menuBusItems,
+    menuBusEnabled: busActive,
+  });
+
+  if (customItems.length > 0) {
+    sections.push({
+      id: "19",
+      title: "19 · MODS (Custom)",
+      summary: "Open Firmware mod settings exposed via Menu Bus (CAT EX19XX).",
+      isCustom: true,
+      items: customItems.map((item) => {
+        const mod = PATCH_BY_ID[item.modId];
+        const modName = mod?.shortName || item.modId;
+        const optionTags = Array.isArray(item.options)
+          ? item.options.flatMap((o) => [o.label, o.description || ""])
+          : [];
+        return {
+          id: item.menu,
+          sectionId: "19",
+          label: item.title,
+          category: "MODS",
+          description: item.summary,
+          valueText: formatMenuBusValue(item),
+          note: "",
+          cat: item.cat,
+          catSyntax: formatMenuBusCatSyntax(item),
+          defaultVal: item.default,
+          defaultLabel: formatMenuBusDefault(item),
+          readOnly: Boolean(item.readOnly),
+          vfoRefresh: Boolean(item.vfoRefresh),
+          options: item.options || [],
+          modId: item.modId,
+          modName,
+          isMenuBus: true,
+          tags: [item.cat, "EX19", "MODS", "Menu Bus", item.modId, modName, ...optionTags].filter(Boolean),
+          modNotes: [],
+          modified: true,
+          modIds: [item.modId],
+        };
+      }),
+    });
+  }
+
+  return sections;
 }
 
 /**

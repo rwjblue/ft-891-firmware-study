@@ -66,15 +66,15 @@ export function referenceGuides() {
 const common = ["catalog", "patch_evidence", "sha256"];
 export const apps = [
   ["index", "home", ["walkthrough"]],
-  ["mods", "mods", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "manual_pdf", "mod_guides_data", "mod_previews", "selection_links", "supersession", "version_report"]],
-  ["manual", "manual", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "manual_chapters", "manual_cockpit", "manual_controls", "manual_pdf", "manual_playbooks", "mod_guides_data", "mod_previews", "preset_data", "preset_file", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_search", "selection_links", "version_report"]],
-  ["simulator", "app", ["build_code_v2", "build_id", "controls_meta", "cw_input", "distribution_recipe", "dvs_audio", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher",
+  ["mods", "mods", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "selection_links", "supersession", "version_report"]],
+  ["manual", "manual", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "manual_chapters", "manual_cockpit", "manual_controls", "manual_pdf", "manual_playbooks", "menu_bus_data", "mod_guides_data", "mod_previews", "preset_data", "preset_file", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_search", "selection_links", "version_report"]],
+  ["simulator", "app", ["build_code_v2", "build_id", "controls_meta", "cw_input", "distribution_recipe", "dvs_audio", "fram_backup", "fw_cache", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "patcher",
     "selection_links", "sfl_zip", "sim_helpers", "supersession", "walkthrough"]],
-  ["flash", "flash_ui", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "fram_restore", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher", "preset_cat", "preset_menu_values", "radio_lock",
+  ["flash", "flash_ui", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "fram_restore", "fw_cache", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "patcher", "preset_cat", "preset_menu_values", "radio_lock",
     "selection_links", "sfl_zip", "supersession", "upgrade_rules", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
-  ["decoder", "decoder", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "radio_lock",
+  ["decoder", "decoder", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "radio_lock",
     "selection_links", "supersession", "version_report"]],
-  ["presets", "presets", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "preset_backup", "preset_cat", "preset_data", "preset_file", "preset_radio", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_grid", "preset_panel", "preset_search", "radio_lock", "selection_links", "upgrade_rules", "version_report"]],
+  ["presets", "presets", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "preset_backup", "preset_cat", "preset_data", "preset_file", "preset_radio", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_grid", "preset_panel", "preset_search", "radio_lock", "selection_links", "upgrade_rules", "version_report"]],
   ["changelog", "changelog", []],
 ] as const;
 
