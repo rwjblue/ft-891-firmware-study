@@ -316,19 +316,21 @@ class DspSysEmuNativeBackendTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             img = Path(tmp) / "synthetic.bin"
             img.write_bytes(l2)
-            metrics = run_sys_emu(
-                img,
-                backend="native",
-                entry=hex(L2_BASE),
-                min_int5=0,
-                max_cycles=16,
-                tx_toggle=None,
-                verify_stock=False,
-            )
-            self.assertEqual(metrics["status"], "ok")
-            self.assertEqual(metrics["total_cycles"], 16)
-            self.assertEqual(metrics["active_cycles"], 16)
-            self.assertEqual(metrics["emifa_writes"], 0)
+            for aot in (False, True):
+                metrics = run_sys_emu(
+                    img,
+                    backend="native",
+                    entry=hex(L2_BASE),
+                    min_int5=0,
+                    max_cycles=16,
+                    tx_toggle=None,
+                    verify_stock=False,
+                    aot=aot,
+                )
+                self.assertEqual(metrics["status"], "ok")
+                self.assertEqual(metrics["total_cycles"], 16)
+                self.assertEqual(metrics["active_cycles"], 16)
+                self.assertEqual(metrics["emifa_writes"], 0)
 
 
 if __name__ == "__main__":

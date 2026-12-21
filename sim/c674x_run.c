@@ -6,7 +6,8 @@
  *
  * Build:
  *   cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core \
- *       sim/c674x_run.c sim/core/c674x.c sim/core/ft891_dsp_board.c -o c674x_run
+ *       sim/c674x_run.c sim/core/c674x.c sim/core/c674x_aot.c \
+ *       sim/core/ft891_dsp_board.c -o c674x_run
  */
 #include <inttypes.h>
 #include <stdint.h>
@@ -14,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "c674x_aot.h"
 #include "ft891_dsp_board.h"
 
 #define MAX_PATCH_NAMES 32
@@ -174,6 +176,11 @@ static void usage(const char *prog)
             "  --timer2-prescale <N>   Timer64P2 prescale (default 100)\n"
             "  --tx-toggle <A:B>       INT5 window for GPIO TX toggle (empty disables)\n"
             "  --no-uart-script        Disable default 3-command UART0 script\n"
+            "  --aot                   Enable Tier 3 static AOT accelerator (default on native)\n"
+            "  --no-aot                Disable static AOT accelerator (use C99 interpreter)\n"
+            "  --aot-cache-dir <dir>   Override AOT shared-library cache directory\n"
+            "  --aot-cc <cc>           Override C compiler for AOT compilation (e.g. 'zig cc')\n"
+            "  --aot-verbose           Log AOT compilation & cache status to stderr\n"
             "  --patch-name <id>       Record applied patch ID in JSON report (repeatable)\n"
             "  --out-json <path>       Write JSON metrics report to path (default stdout)\n",
             prog);
@@ -191,6 +198,10 @@ int main(int argc, char **argv)
     int64_t tx_start = 32;
     int64_t tx_end = 36;
     int use_uart_script = 1;
+    int use_aot = c674x_aot_supported();
+    const char *aot_cache_dir = NULL;
+    const char *aot_cc = NULL;
+    int aot_verbose = 0;
     const char *patch_names[MAX_PATCH_NAMES];
     int patch_count = 0;
 
@@ -222,6 +233,16 @@ int main(int argc, char **argv)
             }
         } else if (strcmp(a, "--no-uart-script") == 0) {
             use_uart_script = 0;
+        } else if (strcmp(a, "--aot") == 0) {
+            use_aot = 1;
+        } else if (strcmp(a, "--no-aot") == 0) {
+            use_aot = 0;
+        } else if (strcmp(a, "--aot-cache-dir") == 0 && i + 1 < argc) {
+            aot_cache_dir = argv[++i];
+        } else if (strcmp(a, "--aot-cc") == 0 && i + 1 < argc) {
+            aot_cc = argv[++i];
+        } else if (strcmp(a, "--aot-verbose") == 0) {
+            aot_verbose = 1;
         } else if (strcmp(a, "--patch-name") == 0 && i + 1 < argc) {
             if (patch_count < MAX_PATCH_NAMES) {
                 patch_names[patch_count++] = argv[++i];
@@ -288,7 +309,33 @@ int main(int argc, char **argv)
         ft891_dsp_board_set_tx_toggle(board, tx_start, tx_end);
     }
 
+    struct c674x_aot *aot = NULL;
+    if (use_aot) {
+        struct c674x_aot_options aopts;
+        memset(&aopts, 0, sizeof(aopts));
+        aopts.cache_dir = aot_cache_dir;
+        aopts.cc_path = aot_cc;
+        aopts.entry_pc = entry_pc;
+        aopts.verbose = aot_verbose;
+        aot = c674x_aot_attach(&board->cpu, &aopts);
+        if (aot_verbose && aot != NULL) {
+            struct c674x_aot_stats st;
+            c674x_aot_get_stats(aot, &st);
+            fprintf(stderr,
+                    "c674x_aot: attached (%s, pkts=%u, sploops=%u, chunks=%u, key=%.12s)\n",
+                    st.cache_hit ? "cache-hit" : "compiled",
+                    st.packets_compiled, st.sploops_compiled, st.chunks_compiled, st.cache_key);
+        }
+    }
+
     int rc = ft891_dsp_board_run(board);
+    if (aot_verbose && aot != NULL) {
+        struct c674x_aot_stats st;
+        c674x_aot_get_stats(aot, &st);
+        fprintf(stderr,
+                "c674x_aot: done (entries=%" PRIu64 ", fallbacks=%" PRIu64 ", dirty=%d)\n",
+                st.aot_entries, st.fallbacks, st.dirty);
+    }
     if (rc != C674X_OK) {
         fprintf(stderr,
                 "c674x fault: status=%s (%d) pc=0x%08" PRIx32 " fault_pc=0x%08" PRIx32
@@ -297,6 +344,7 @@ int main(int argc, char **argv)
                 status_name(rc), rc, board->cpu.pc, board->cpu.fault_pc,
                 board->cpu.fault_addr, board->cpu.fault_opcode,
                 board->cpu.cycle, board->cpu.packets_executed, board->int5_frames);
+        c674x_aot_destroy(aot);
         free(board);
         return 1;
     }
@@ -306,6 +354,7 @@ int main(int argc, char **argv)
         out_fp = fopen(out_json_path, "wb");
         if (!out_fp) {
             fprintf(stderr, "failed to open output JSON: %s\n", out_json_path);
+            c674x_aot_destroy(aot);
             free(board);
             return 1;
         }
@@ -315,6 +364,7 @@ int main(int argc, char **argv)
         fclose(out_fp);
     }
 
+    c674x_aot_destroy(aot);
     free(board);
     return 0;
 }

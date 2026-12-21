@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Added"
+summary = "Added Tier 3 static AOT C674x-to-C99 accelerator (sim/core/c674x_aot.{h,c}) behind c674x_run_cycles() with static CFG/superblock/leaf-stub/SPLOOP codegen, SHA-256-keyed local shared-library caching with PID-scoped scratch compilation and atomic rename, exact halfword-granularity self-modifying-code fallback, seamless interpreter fallback for uncompiled PCs and special modes, freestanding __wasm__ no-op stub, --aot/--no-aot CLI flags in sim/c674x_run.c and tools/check_dsp_sys_emu.py, order-independent legacy dat/dat-l2 patch stacking with collision checks, and offline C/Python AOT unit tests (sim/tests/c674x_aot_test.c)."
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/228",
+]

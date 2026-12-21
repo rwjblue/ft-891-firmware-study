@@ -185,6 +185,7 @@ void c674x_reset(struct c674x_cpu *cpu)
         cpu->wb[i].has_slow = 0u;
     }
     cpu->wb_mask = 0u;
+    cpu->wb_slow_mask = 0u;
     cpu->total_pending_wb = 0u;
     for (i = 0u; i < C674X_DEFERRED_CAP; ++i) cpu->deferred[i].active = 0u;
     cpu->deferred_count = 0u;
@@ -192,10 +193,12 @@ void c674x_reset(struct c674x_cpu *cpu)
     cpu->loop.active = 0u;
     if (cpu->cache != NULL) {
         c674x_cache_invalidate(cpu);
+    } else if (cpu->aot_invalidate != NULL) {
+        cpu->aot_invalidate(cpu);
     }
 }
 
-void c674x_cache_invalidate(struct c674x_cpu *cpu)
+static void cache_invalidate_pkt_only(struct c674x_cpu *cpu)
 {
     struct c674x_pkt_cache *cache = cpu->cache;
     uint32_t i;
@@ -207,6 +210,14 @@ void c674x_cache_invalidate(struct c674x_cpu *cpu)
     cache->cold_count = 0u;
     cache->sploop_tpl_count = 0u;
     for (i = 0u; i < C674X_SPLOOP_CACHE_CAP; ++i) cache->sploop_tpls[i].valid = 0u;
+}
+
+void c674x_cache_invalidate(struct c674x_cpu *cpu)
+{
+    if (cpu->aot_invalidate != NULL) {
+        cpu->aot_invalidate(cpu);
+    }
+    cache_invalidate_pkt_only(cpu);
 }
 
 void c674x_attach_cache(struct c674x_cpu *cpu, struct c674x_pkt_cache *cache)
@@ -296,10 +307,21 @@ static void schedule_write(struct c674x_cpu *cpu, unsigned delta,
         c674x_set_fault(cpu, C674X_FAULT_PIPELINE, cpu->pc);
         return;
     }
-    if ((slot >= 64u || mask != 0xffffffffu) && !s->has_slow) {
-        uint8_t k;
-        for (k = 0u; k < s->count; ++k) s->mask[k] = 0xffffffffu;
-        s->has_slow = 1u;
+    if (slot >= 64u || mask != 0xffffffffu) {
+        if (!s->has_slow) {
+            uint8_t k;
+            for (k = 0u; k < s->count; ++k) s->mask[k] = 0xffffffffu;
+            s->has_slow = 1u;
+        }
+        /* Only flag wb_slow_mask for control writes that can alter AOT mode or IRQ readiness */
+        if (slot == (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_CSR)
+            || slot == (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_IER)
+            || slot == (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_IFR)
+            || slot == (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_AMR)
+            || (slot == (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_FADCR) && (mask & 0x06000600u) != 0u)
+            || (slot == (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_FMCR) && (mask & 0x06000600u) != 0u)) {
+            cpu->wb_slow_mask |= (uint16_t)(1u << ring_idx);
+        }
     }
     s->reg[s->count] = slot;
     s->val[s->count] = val;
@@ -366,6 +388,7 @@ static inline void commit_wb_fast(struct c674x_cpu *cpu)
             }
         }
         s->has_slow = 0u;
+        cpu->wb_slow_mask &= (uint16_t)~bit;
     }
     s->count = 0u;
     cpu->wb_mask &= (uint16_t)~bit;
@@ -465,15 +488,18 @@ static uint64_t mem_read(struct c674x_cpu *cpu, uint32_t addr, unsigned size)
 static inline void cache_check_l2_write(struct c674x_cpu *cpu, uint32_t off, uint32_t size)
 {
     struct c674x_pkt_cache *cache = cpu->cache;
+    uint32_t pg0 = off >> 9;
+    uint32_t pg1 = (off + size - 1u) >> 9;
     if (C674X_LIKELY(cache != NULL)) {
-        uint32_t pg0 = off >> 9;
-        uint32_t pg1 = (off + size - 1u) >> 9;
-        if (C674X_UNLIKELY(pg0 < 512u &&
-                           (cache->code_page_mask[pg0 >> 6] & (1ULL << (pg0 & 63u))) != 0ULL)) {
-            c674x_cache_invalidate(cpu);
-        } else if (C674X_UNLIKELY(pg1 != pg0 && pg1 < 512u &&
-                                  (cache->code_page_mask[pg1 >> 6] & (1ULL << (pg1 & 63u))) != 0ULL)) {
-            c674x_cache_invalidate(cpu);
+        if (C674X_UNLIKELY((pg0 < 512u && (cache->code_page_mask[pg0 >> 6] & (1ULL << (pg0 & 63u))) != 0ULL) ||
+                           (pg1 != pg0 && pg1 < 512u && (cache->code_page_mask[pg1 >> 6] & (1ULL << (pg1 & 63u))) != 0ULL))) {
+            cache_invalidate_pkt_only(cpu);
+        }
+    }
+    if (C674X_UNLIKELY(cpu->aot_check_l2_write != NULL)) {
+        if (C674X_UNLIKELY((pg0 < 512u && (cpu->aot_code_page_mask[pg0 >> 6] & (1ULL << (pg0 & 63u))) != 0ULL) ||
+                           (pg1 != pg0 && pg1 < 512u && (cpu->aot_code_page_mask[pg1 >> 6] & (1ULL << (pg1 & 63u))) != 0ULL))) {
+            cpu->aot_check_l2_write(cpu, off, size);
         }
     }
 }
@@ -4045,91 +4071,7 @@ void c674x_drain_pipeline(struct c674x_cpu *cpu)
 }
 
 /* ---- Pre-Decoded Fast Operation Compiler & Executor ---- */
-
-enum c674x_op_kind {
-    C674X_OP_END = 0,
-    C674X_OP_SKIP_IF_FALSE,
-    C674X_OP_NOP,
-    C674X_OP_COLD32,
-    C674X_OP_COLD16,
-    /* Moves & Immediates */
-    C674X_OP_MV,
-    C674X_OP_MVK,
-    C674X_OP_MVKH,
-    /* Integer ALU (E1 -> stack-local bypass buffer) */
-    C674X_OP_ADD_RR,
-    C674X_OP_ADD_RI,
-    C674X_OP_SUB_RR,
-    C674X_OP_SUB_IR,
-    C674X_OP_AND_RR,
-    C674X_OP_AND_RI,
-    C674X_OP_ANDN_RR,
-    C674X_OP_OR_RR,
-    C674X_OP_OR_RI,
-    C674X_OP_XOR_RR,
-    C674X_OP_XOR_RI,
-    C674X_OP_SHL_RI,
-    C674X_OP_SHL_RR,
-    C674X_OP_SHR_RI,
-    C674X_OP_SHR_RR,
-    C674X_OP_SHRU_RI,
-    C674X_OP_SHRU_RR,
-    C674X_OP_EXT_I,
-    C674X_OP_EXTU_I,
-    C674X_OP_SET_I,
-    C674X_OP_CLR_I,
-    C674X_OP_CMPEQ_RR,
-    C674X_OP_CMPEQ_RI,
-    C674X_OP_CMPLT_RR,
-    C674X_OP_CMPLT_RI,
-    C674X_OP_CMPGT_RR,
-    C674X_OP_CMPGT_RI,
-    C674X_OP_CMPLTU_RR,
-    C674X_OP_CMPLTU_RI,
-    C674X_OP_CMPGTU_RR,
-    C674X_OP_CMPGTU_RI,
-    C674X_OP_ADD2,
-    C674X_OP_SUB2,
-    C674X_OP_LMBD_I,
-    C674X_OP_LMBD_R,
-    /* Fast Loads & Stores (inline L2 RAM + MMIO fallback + optional pre/post inc/dec)
-     * aux encoding for LD/ST:
-     *   bits 1:0 = addr mode: 0 = base + imm (no update), 1 = *--base[imm] (pre-add imm, update),
-     *                         2 = *base++[imm] (xfer=base, post-add imm, update)
-     *   bit 2    = may use AMR circular addressing (base in A4..A7 or B4..B7)
-     */
-    C674X_OP_LDW_IMM,
-    C674X_OP_LDH_IMM,
-    C674X_OP_LDHU_IMM,
-    C674X_OP_LDB_IMM,
-    C674X_OP_LDBU_IMM,
-    C674X_OP_LDDW_IMM,
-    C674X_OP_STW_IMM,
-    C674X_OP_STH_IMM,
-    C674X_OP_STB_IMM,
-    C674X_OP_STDW_IMM,
-    /* Multiplies */
-    C674X_OP_MPY32,
-    C674X_OP_MPY,
-    C674X_OP_MPYU,
-    C674X_OP_MPYH,
-    C674X_OP_MPYHL,
-    C674X_OP_MPYLH,
-    /* Floating-Point (native IEEE-754 fast path when RMODE bits == 0) */
-    C674X_OP_ADDSP,
-    C674X_OP_SUBSP,
-    C674X_OP_MPYSP,
-    C674X_OP_MPYSP2DP,
-    C674X_OP_SPDP,
-    C674X_OP_DPSP,
-    C674X_OP_INTSP,
-    C674X_OP_INTDP,
-    /* Branches */
-    C674X_OP_B_IMM,
-    C674X_OP_B_REG,
-    C674X_OP_CALLP,
-    C674X_OP_COUNT
-};
+/* (enum c674x_op_kind is defined in c674x.h) */
 
 static inline uint8_t amr_flag_for_slot(uint8_t slot)
 {
@@ -6239,6 +6181,40 @@ int c674x_run_cycles(struct c674x_cpu *cpu, uint64_t cycle_limit)
         unsigned e1_n = 0u;
         const struct c674x_op *op;
 
+        if (C674X_UNLIKELY(cpu->aot_run != NULL && cpu->cache != NULL)) {
+            int can_aot = 1;
+            if (cpu->loop.active != 0u) {
+                can_aot = (cpu->loop.steady_ready != 0u
+                           && cpu->loop.final_iteration == 0x7fffffff
+                           && cpu->loop.initially_zero == 0u
+                           && cpu->loop.post_body_started == 0u
+                           && cpu->br_count == 0u);
+            } else if (cpu->ctrl[C674X_CTRL_AMR] != 0u
+                       || ((cpu->ctrl[C674X_CTRL_FADCR] | cpu->ctrl[C674X_CTRL_FMCR]) & 0x06000600u) != 0u
+                       || cpu->deferred_count != 0u
+                       || cpu->wb_slow_mask != 0u
+                       || cpu->br_count != 0u) {
+                can_aot = 0;
+            } else if (cpu->nop_remaining == 0u && cpu->aot_pkt_hw_mask != NULL) {
+                uint32_t off = cpu->pc - cpu->bus.l2_base;
+                if (off >= cpu->bus.l2_size || (off & 1u) != 0u) {
+                    can_aot = 0;
+                } else {
+                    uint32_t hw = off >> 1;
+                    can_aot = ((cpu->aot_pkt_hw_mask[hw >> 6] & (1ULL << (hw & 63u))) != 0ULL);
+                }
+            }
+            if (can_aot) {
+                int aot_rc = cpu->aot_run(cpu, cpu->run_limit);
+                if (C674X_LIKELY(aot_rc != -1)) {
+                    return aot_rc;
+                }
+                if (C674X_UNLIKELY(cpu->cycle >= cpu->run_limit)) {
+                    return cpu->status;
+                }
+            }
+        }
+
         /* 1. Commit scheduled register writebacks & deferred DP evaluations */
         commit_wb_fast(cpu);
         if (C674X_UNLIKELY(cpu->deferred_count != 0u)) {
@@ -6427,3 +6403,216 @@ L_PKT_FINISH:
 #if C674X_USE_COMPUTED_GOTO
 #pragma GCC diagnostic pop
 #endif
+
+/* ---- Speculative Decode & Runtime Helpers for Tier 3 Static AOT ---- */
+
+int c674x_decode_packet_ops(struct c674x_cpu *cpu, uint32_t pc, struct c674x_decoded_pkt *out)
+{
+    uint8_t saved_status = cpu->status;
+    uint32_t saved_fpc = cpu->fault_pc;
+    uint32_t saved_fop = cpu->fault_opcode;
+    uint32_t saved_faddr = cpu->fault_addr;
+    struct c674x_packet pkt;
+    uint32_t cold_cnt = 0u;
+    uint8_t i;
+    int ok = 1;
+
+    if (!fetch_packet(cpu, pc, &pkt)) {
+        ok = 0;
+    } else {
+        out->pc = pc;
+        out->next_pc = pkt.next_pc;
+        out->op_count = 0u;
+        out->span = pkt.span;
+        out->spmask_bits = pkt.spmask_bits;
+        out->has_ctrl = (uint8_t)(((pkt.idle_idx >= 0) ? 1u : 0u) | ((pkt.sploop_idx >= 0) ? 2u : 0u));
+        out->raw_count = pkt.count;
+        for (i = 0u; i < pkt.count; ++i) {
+            const struct c674x_insn *ci = &pkt.insns[i];
+            struct c674x_op tmp;
+            out->insn_addrs[i] = ci->addr;
+            if (!compile_op(ci, &tmp, out->cold_insns, &cold_cnt, 10u)) {
+                ok = 0;
+                break;
+            }
+            if (tmp.op != C674X_OP_NOP) {
+                if (out->op_count >= 16u) {
+                    ok = 0;
+                    break;
+                }
+                out->ops[out->op_count++] = tmp;
+            }
+        }
+        out->cold_count = (uint8_t)cold_cnt;
+        if (pkt.sploop_idx >= 0) {
+            out->ctrl_insn = pkt.insns[(uint8_t)pkt.sploop_idx];
+        } else if (pkt.idle_idx >= 0) {
+            out->ctrl_insn = pkt.insns[(uint8_t)pkt.idle_idx];
+        }
+    }
+
+    cpu->status = saved_status;
+    cpu->fault_pc = saved_fpc;
+    cpu->fault_opcode = saved_fop;
+    cpu->fault_addr = saved_faddr;
+    return ok;
+}
+
+int c674x_decode_sploop_tpl(struct c674x_cpu *cpu,
+                            const struct c674x_insn *sl,
+                            uint32_t body_start_pc,
+                            struct c674x_sploop_tpl *tpl)
+{
+    uint8_t saved_status = cpu->status;
+    uint32_t saved_fpc = cpu->fault_pc;
+    uint32_t saved_fop = cpu->fault_opcode;
+    uint32_t saved_faddr = cpu->fault_addr;
+    struct c674x_pkt_cache *saved_cache = cpu->cache;
+    int ok;
+
+    /* Avoid mutating live packet cache during static AOT discovery */
+    cpu->cache = NULL;
+    ok = compile_sploop_tpl(cpu, sl, body_start_pc, tpl);
+    cpu->cache = saved_cache;
+
+    cpu->status = saved_status;
+    cpu->fault_pc = saved_fpc;
+    cpu->fault_opcode = saved_fop;
+    cpu->fault_addr = saved_faddr;
+    return ok;
+}
+
+void c674x_rt_exec_cold32(struct c674x_cpu *cpu, const struct c674x_insn *ci)
+{
+    execute_insn(cpu, ci, NULL, cpu->cycle);
+}
+
+void c674x_rt_exec_cold16(struct c674x_cpu *cpu, const struct c674x_insn *ci)
+{
+    exec_insn16(cpu, ci);
+}
+
+int c674x_rt_handle_ctrl(struct c674x_cpu *cpu,
+                         uint8_t has_ctrl,
+                         const struct c674x_insn *ctrl_ci,
+                         uint32_t next_pc,
+                         uint8_t span)
+{
+    if ((has_ctrl & 1u) != 0u) {
+        if (eval_pred(cpu, ctrl_ci->pred_reg, ctrl_ci->pred_inv, NULL)) {
+            c674x_drain_pipeline(cpu);
+            if ((cpu->ctrl[C674X_CTRL_CSR] & 1u) == 0u
+                || (cpu->ctrl[C674X_CTRL_IER] & 0xfff0u) == 0u) {
+                fault_insn(cpu, C674X_FAULT_IDLE_DEADLOCK, cpu->pc, ctrl_ci->raw, cpu->pc);
+                return cpu->status;
+            }
+            cpu->pc = next_pc;
+            cpu->in_idle = 1u;
+            cpu->status = C674X_IDLE;
+            return C674X_IDLE;
+        }
+    }
+    if ((has_ctrl & 2u) != 0u) {
+        struct c674x_insn sl = *ctrl_ci;
+        if (sl.loop_kind == 3u || eval_pred(cpu, sl.pred_reg, sl.pred_inv, NULL)) {
+            if (!launch_sploop(cpu, &sl, next_pc)) {
+                return cpu->status;
+            }
+            cpu->pc = next_pc;
+            cpu->cycle++;
+            cpu->active_cycles++;
+            return C674X_OK;
+        }
+    }
+    cpu->pc = next_pc;
+    if (span > 1u) {
+        cpu->nop_remaining = (uint32_t)span - 1u;
+    }
+    cpu->cycle++;
+    cpu->active_cycles++;
+    return C674X_OK;
+}
+
+void c674x_rt_accept_irq(struct c674x_cpu *cpu, unsigned irq_num)
+{
+    accept_interrupt(cpu, irq_num);
+}
+
+void c674x_rt_fp_slow_sp(struct c674x_cpu *cpu,
+                         uint8_t op_kind,
+                         uint32_t a,
+                         uint32_t b,
+                         uint8_t dst,
+                         uint8_t aux)
+{
+    uint32_t fl = 0u;
+    if (op_kind == C674X_OP_ADDSP || op_kind == C674X_OP_SUBSP) {
+        uint32_t rm = (cpu->ctrl[C674X_CTRL_FADCR] >> (9u + aux)) & 3u;
+        uint32_t r = fp_addsub_sp(a, b, rm, (op_kind == C674X_OP_SUBSP) ? 1 : 0, 0, &fl);
+        schedule_gpr_write(cpu, 4u, dst, r);
+        schedule_or_ctrl(cpu, 4u, C674X_CTRL_FADCR, fl << aux);
+    } else if (op_kind == C674X_OP_MPYSP) {
+        uint32_t rm = (cpu->ctrl[C674X_CTRL_FMCR] >> (9u + aux)) & 3u;
+        uint32_t r = fp_mpysp(a, b, rm, &fl);
+        schedule_gpr_write(cpu, 4u, dst, r);
+        schedule_or_ctrl(cpu, 4u, C674X_CTRL_FMCR, fl << aux);
+    } else if (op_kind == C674X_OP_MPYSP2DP) {
+        uint64_t r = fp_mpysp2dp(a, b, &fl);
+        schedule_gpr_write(cpu, 4u, dst, (uint32_t)r);
+        schedule_gpr_write(cpu, 5u, (uint8_t)(dst + 1u), (uint32_t)(r >> 32));
+        schedule_or_ctrl(cpu, 4u, C674X_CTRL_FMCR, fl << aux);
+    } else if (op_kind == C674X_OP_SPDP) {
+        uint32_t exp = (b >> 23) & 0xffu, frac = b & 0x7fffffu;
+        uint32_t sign = b & 0x80000000u;
+        uint64_t r;
+        if (exp == 255u) {
+            if (frac != 0u) {
+                r = 0x7fffffffffffffffULL;
+                fl = ((frac & 0x400000u) != 0u) ? 2u : 0x12u;
+            } else {
+                r = ((uint64_t)sign << 32) | 0x7ff0000000000000ULL;
+                fl = 0x20u;
+            }
+        } else {
+            r = (uint64_t)sign << 32;
+            fl = 0x88u;
+        }
+        schedule_write_pair(cpu, 1u, 2u, dst, r);
+        schedule_or_ctrl(cpu, 1u, C674X_CTRL_FAUCR, fl << aux);
+    } else if (op_kind == C674X_OP_INTSP) {
+        uint32_t rm = (cpu->ctrl[C674X_CTRL_FADCR] >> (9u + aux)) & 3u;
+        uint32_t r = fp_round_dp_to_sp((double)(int32_t)b, rm, &fl);
+        schedule_gpr_write(cpu, 4u, dst, r);
+        schedule_or_ctrl(cpu, 4u, C674X_CTRL_FADCR, fl << aux);
+    }
+}
+
+void c674x_rt_fp_slow_dpsp(struct c674x_cpu *cpu, uint64_t raw, uint8_t dst, uint8_t aux)
+{
+    uint32_t exp = (uint32_t)((raw >> 52) & 0x7ffu);
+    uint64_t frac = raw & 0x000fffffffffffffULL;
+    uint32_t rm = (cpu->ctrl[C674X_CTRL_FADCR] >> (9u + aux)) & 3u;
+    uint32_t sign_sp = (uint32_t)(raw >> 32) & 0x80000000u;
+    uint32_t fl = 0u, r;
+    if (exp == 2047u) {
+        if (frac != 0u) {
+            r = 0x7fffffffu;
+            fl = ((frac & 0x0008000000000000ULL) != 0u) ? 2u : 0x12u;
+        } else {
+            r = sign_sp | 0x7f800000u;
+            fl = 0x20u;
+        }
+    } else if (exp == 0u && frac != 0u) {
+        r = sign_sp;
+        fl = 0x88u;
+    } else {
+        r = fp_round_dp_to_sp(u64_to_f64(raw), rm, &fl);
+    }
+    schedule_gpr_write(cpu, 4u, dst, r);
+    schedule_or_ctrl(cpu, 4u, C674X_CTRL_FADCR, fl << aux);
+}
+
+void c674x_rt_check_l2_write(struct c674x_cpu *cpu, uint32_t off, uint32_t size)
+{
+    cache_check_l2_write(cpu, off, size);
+}
