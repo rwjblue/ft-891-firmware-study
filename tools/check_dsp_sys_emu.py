@@ -394,6 +394,13 @@ def _run_sys_emu_native(
     resolved_patches: list[Path],
     resolved_dat: Path | None,
     aot: bool = True,
+    wav_in: Path | None = None,
+    wav_out: Path | None = None,
+    wav_bits: int = 16,
+    cmds: list[str] | None = None,
+    fail_on_overrun: bool = False,
+    allow_dvs_flash: bool = False,
+    no_uart_script: bool = False,
 ) -> dict[str, Any]:
     runner = ensure_native_runner()
     patched_l2, patch_ids = apply_patch_jsons(decoded, resolved_patches, resolved_dat)
@@ -423,6 +430,18 @@ def _run_sys_emu_native(
             "--out-json",
             str(out_json),
         ]
+        if no_uart_script:
+            cmd.append("--no-uart-script")
+        if wav_in is not None:
+            cmd.extend(["--wav-in", str(wav_in)])
+        if wav_out is not None:
+            cmd.extend(["--wav-out", str(wav_out), "--wav-bits", str(wav_bits)])
+        for spec in cmds or []:
+            cmd.extend(["--cmd", spec])
+        if fail_on_overrun:
+            cmd.append("--fail-on-overrun")
+        if allow_dvs_flash:
+            cmd.append("--allow-dvs-flash")
         for pid in patch_ids:
             cmd.extend(["--patch-name", pid])
 
@@ -541,12 +560,20 @@ def run_sys_emu(
     stock_dat: Path | None = None,
     verify_stock: bool = True,
     aot: bool = True,
+    wav_in: Path | None = None,
+    wav_out: Path | None = None,
+    wav_bits: int = 16,
+    cmds: list[str] | None = None,
+    fail_on_overrun: bool = False,
+    allow_dvs_flash: bool = False,
+    no_uart_script: bool = False,
 ) -> dict[str, Any]:
     """Run C674x DSP system emulation via the native C99 core or Ghidra Java oracle."""
     image = image.resolve(strict=True)
     decoded = stock.read_decoded(image, "DSP") if verify_stock else image.read_bytes()
     resolved_patches = [p.resolve(strict=True) for p in (patch_jsons or [])]
     resolved_dat = stock_dat.resolve(strict=True) if stock_dat is not None else None
+    resolved_wav_in = wav_in.resolve(strict=True) if wav_in is not None else None
 
     if backend == "native":
         return _run_sys_emu_native(
@@ -559,6 +586,13 @@ def run_sys_emu(
             resolved_patches=resolved_patches,
             resolved_dat=resolved_dat,
             aot=aot,
+            wav_in=resolved_wav_in,
+            wav_out=wav_out,
+            wav_bits=wav_bits,
+            cmds=cmds,
+            fail_on_overrun=fail_on_overrun,
+            allow_dvs_flash=allow_dvs_flash,
+            no_uart_script=no_uart_script,
         )
     if backend == "ghidra":
         return _run_sys_emu_ghidra(
@@ -619,6 +653,43 @@ def main(argv: list[str] | None = None) -> int:
         action="store_false",
         help="disable static AOT accelerator on native backend (use C99 interpreter)",
     )
+    cli.add_argument(
+        "--wav-in",
+        type=Path,
+        default=None,
+        help="inject PCM16/24/32 or float32 RIFF WAV into McASP0 RX (native backend)",
+    )
+    cli.add_argument(
+        "--wav-out",
+        type=Path,
+        default=None,
+        help="capture McASP0 TX AF samples to RIFF WAV (native backend)",
+    )
+    cli.add_argument(
+        "--wav-bits",
+        type=int,
+        choices=(16, 24),
+        default=16,
+        help="bit depth for --wav-out PCM WAV (default 16)",
+    )
+    cli.add_argument(
+        "--cmd",
+        action="append",
+        default=[],
+        help="inject UART0 DSP command packet as <ms>:<hex> (repeatable, native backend)",
+    )
+    cli.add_argument(
+        "--fail-on-overrun",
+        "--budget-fail",
+        dest="fail_on_overrun",
+        action="store_true",
+        help="fail if audio_frame, INT5, or 4 ms AF-frame budget overruns occur",
+    )
+    cli.add_argument(
+        "--allow-dvs-flash",
+        action="store_true",
+        help="disable DVS NOR/writer/state fail-loudly guards for explicit DVS tests",
+    )
     cli.add_argument("--out-json", type=Path, default=None)
     cli.add_argument("--json", action="store_true", help="emit raw JSON metrics")
     cli.add_argument(
@@ -642,6 +713,12 @@ def main(argv: list[str] | None = None) -> int:
             stock_dat=args.stock_dat,
             verify_stock=True,
             aot=args.aot,
+            wav_in=args.wav_in,
+            wav_out=args.wav_out,
+            wav_bits=args.wav_bits,
+            cmds=args.cmd,
+            fail_on_overrun=args.fail_on_overrun,
+            allow_dvs_flash=args.allow_dvs_flash,
         )
         validate_completion_metrics(metrics, min_int5=args.min_int5)
         if not args.skip_stock_assertions and not args.patch_json:

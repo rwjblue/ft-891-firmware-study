@@ -709,23 +709,60 @@ static void test_spi1_dynamic_timing(void)
 /* ---- Test 9: EMIFA CS2 NOR Flash Write-Guard ---- */
 static void test_emifa_write_guard(void)
 {
-    struct ft891_dsp_board *b = alloc_board();
+    /* 9a: Default dvs_flash_guard == 1 faults immediately on ANY EMIFA NOR write */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        CHECK(b->dvs_flash_guard == 1u);
+        /* Pre-GIE EMIFA controller config write (e.g. AWCC 0x68000004) is permitted */
+        ft891_dsp_board_mmio_write(b, 0x68000004u, 4u, 0x80u);
+        CHECK(b->cpu.status == C674X_OK);
+        CHECK(b->emifa_writes == 0u);
 
-    /* Writing DVS region [0x60180000, 0x60400000) succeeds & logs emifa_writes */
-    ft891_dsp_board_mmio_write(b, 0x60180010u, 4u, 0xdeadbeefu);
-    CHECK(b->cpu.status == C674X_OK);
-    CHECK(b->emifa_writes == 1u);
-    CHECK(b->emifa_sbl_faults == 0u);
-    CHECK((uint32_t)ft891_dsp_board_mmio_read(b, 0x60180010u, 4u) == 0xdeadbeefu);
+        /* Writing DVS region [0x60180000, 0x60400000) under default guard MUST fault! */
+        b->cpu.pc = 0x11801234u;
+        ft891_dsp_board_mmio_write(b, 0x60180010u, 4u, 0xdeadbeefu);
+        CHECK(b->cpu.status == C674X_FAULT_FLASH_WRITE);
+        CHECK(b->dvs_guard_trip == FT891_DSP_GUARD_EMIFA_NOR);
+        CHECK(b->dvs_guard_pc == 0x11801234u);
+        CHECK(b->dvs_guard_addr == 0x60180010u);
+        CHECK(b->emifa_writes == 1u);
+        CHECK(b->emifa_sbl_faults == 0u);
+        free(b);
+    }
 
-    /* Writing SBL protected region [0x60000000, 0x60180000) MUST fault fail-closed! */
-    ft891_dsp_board_mmio_write(b, 0x60000000u, 4u, 0x12345678u);
-    CHECK(b->cpu.status == C674X_FAULT_FLASH_WRITE);
-    CHECK(b->cpu.fault_addr == 0x60000000u);
-    CHECK(b->emifa_writes == 2u);
-    CHECK(b->emifa_sbl_faults == 1u);
+    /* 9b: Post-GIE write to EMIFA config range (0x68000004) trips guard */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        b->cpu.gie_enabled_cycle = 100ULL;
+        b->cpu.pc = 0x11801240u;
+        ft891_dsp_board_mmio_write(b, 0x68000004u, 4u, 0x80u);
+        CHECK(b->cpu.status == C674X_FAULT_FLASH_WRITE);
+        CHECK(b->dvs_guard_trip == FT891_DSP_GUARD_EMIFA_NOR);
+        CHECK(b->dvs_guard_addr == 0x68000004u);
+        free(b);
+    }
 
-    free(b);
+    /* 9c: Opt-out (--allow-dvs-flash) permits DVS region, while SBL stays permanently guarded */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        ft891_dsp_board_set_dvs_flash_guard(b, 0);
+        CHECK(b->dvs_flash_guard == 0u);
+
+        ft891_dsp_board_mmio_write(b, 0x60180010u, 4u, 0xdeadbeefu);
+        CHECK(b->cpu.status == C674X_OK);
+        CHECK(b->emifa_writes == 1u);
+        CHECK(b->emifa_sbl_faults == 0u);
+        CHECK((uint32_t)ft891_dsp_board_mmio_read(b, 0x60180010u, 4u) == 0xdeadbeefu);
+
+        /* Writing SBL protected region [0x60000000, 0x60180000) MUST still fault fail-closed! */
+        ft891_dsp_board_mmio_write(b, 0x60000000u, 4u, 0x12345678u);
+        CHECK(b->cpu.status == C674X_FAULT_FLASH_WRITE);
+        CHECK(b->dvs_guard_trip == FT891_DSP_GUARD_EMIFA_SBL);
+        CHECK(b->cpu.fault_addr == 0x60000000u);
+        CHECK(b->emifa_writes == 2u);
+        CHECK(b->emifa_sbl_faults == 1u);
+        free(b);
+    }
 }
 
 /* ---- Test 10: Fail-Closed Unimplemented Opcode & Cache Invalidation on SMC ---- */
@@ -775,6 +812,429 @@ static void test_unimpl_and_cache_invalidation(void)
     }
 }
 
+/* ---- Test 11: Freestanding Audio Callback Roundtrip & Timed UART0 Command Injection ---- */
+
+struct test_audio_state {
+    int32_t rx_s0[128];
+    int32_t rx_s1[128];
+    unsigned rx_idx;
+    int32_t tx_s0[128];
+    int32_t tx_s1[128];
+    unsigned tx_idx;
+};
+
+static void test_rx_cb(void *ctx, int32_t *s0, int32_t *s1)
+{
+    struct test_audio_state *st = (struct test_audio_state *)ctx;
+    if (st->rx_idx < 128u) {
+        *s0 = st->rx_s0[st->rx_idx];
+        *s1 = st->rx_s1[st->rx_idx];
+        st->rx_idx++;
+    } else {
+        *s0 = 0;
+        *s1 = 0;
+    }
+}
+
+static void test_tx_cb(void *ctx, int32_t s0, int32_t s1)
+{
+    struct test_audio_state *st = (struct test_audio_state *)ctx;
+    if (st->tx_idx < 128u) {
+        st->tx_s0[st->tx_idx] = s0;
+        st->tx_s1[st->tx_idx] = s1;
+        st->tx_idx++;
+    }
+}
+
+static void test_audio_callbacks_and_timed_cmds(void)
+{
+    struct ft891_dsp_board *b = alloc_board();
+    struct test_audio_state st;
+    uint8_t cmd_late[3] = { 0x45u, 0x05u, 0x00u };
+    uint8_t cmd_early[3] = { 0x31u, 0x00u, 0x00u };
+    unsigned i;
+
+    memset(&st, 0, sizeof(st));
+    for (i = 0u; i < 64u; ++i) {
+        st.rx_s0[i] = (int32_t)(i * 1000u) - 32000;
+        st.rx_s1[i] = -(int32_t)(i * 500u);
+    }
+
+    /* Configure EDMA PaRAM 0 (RX -> 0x11820000, 16 bytes = 2 stereo frames) and
+     * PaRAM 1 (TX <- 0x11820000, same buffer for direct loopback verification!) */
+    ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4000u + 0x00u, 4u, (1u << 20)); /* TCINTEN, TCC=0 */
+    ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4000u + 0x08u, 4u, 0x00010010u); /* BCNT=1, ACNT=16 */
+    ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4000u + 0x0cu, 4u, 0x11820000u); /* DST */
+    ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4000u + 0x14u, 4u, 0x0000ffffu); /* LINK=NULL */
+
+    ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4020u + 0x04u, 4u, 0x11820000u); /* SRC */
+    ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4020u + 0x08u, 4u, 0x00010010u); /* BCNT=1, ACNT=16 */
+    ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4020u + 0x14u, 4u, 0x0000ffffu); /* LINK=NULL */
+
+    /* Enable EDMA RX+TX channels & McASP0 GBLCTL to start audio stream */
+    ft891_dsp_board_set_audio_callbacks(b, &st, test_rx_cb, test_tx_cb);
+    ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x2230u, 4u, 3u);
+    ft891_dsp_board_mmio_write(b, FT891_DSP_MCASP0_BASE + 0x44u, 4u, 0x1c1cu);
+    CHECK(b->audio_stream_started == 1u);
+    CHECK(b->next_audio_cycle == FT891_DSP_AUDIO_PERIOD);
+
+    /* Schedule two timed UART0 commands out of order -> must sort and inject at exact cycles */
+    CHECK(ft891_dsp_board_add_timed_uart_cmd(b, 50000ULL, cmd_late, 3u) == 1);
+    CHECK(ft891_dsp_board_add_timed_uart_cmd(b, 10000ULL, cmd_early, 3u) == 1);
+    CHECK(b->timed_cmd_count == 2u);
+    CHECK(b->next_timed_cmd_cycle == 10000ULL);
+
+    /* Advance to cycle 10000: only early command injected */
+    b->cpu.cycle = 10000ULL;
+    ft891_dsp_board_service_peripherals(b);
+    CHECK(b->timed_cmds_injected == 1ULL);
+    CHECK(b->uart_rx_count == 3ULL);
+    CHECK(ft891_dsp_board_mmio_read(b, FT891_DSP_UART0_BASE + 0x00u, 4u) == 0x31u);
+    CHECK(ft891_dsp_board_mmio_read(b, FT891_DSP_UART0_BASE + 0x00u, 4u) == 0x00u);
+    CHECK(ft891_dsp_board_mmio_read(b, FT891_DSP_UART0_BASE + 0x00u, 4u) == 0x00u);
+
+    /* Advance to cycle 50000: late command injected */
+    b->cpu.cycle = 50000ULL;
+    ft891_dsp_board_service_peripherals(b);
+    CHECK(b->timed_cmds_injected == 2ULL);
+    CHECK(b->uart_rx_count == 6ULL);
+    CHECK(ft891_dsp_board_mmio_read(b, FT891_DSP_UART0_BASE + 0x00u, 4u) == 0x45u);
+    CHECK(ft891_dsp_board_mmio_read(b, FT891_DSP_UART0_BASE + 0x00u, 4u) == 0x05u);
+    CHECK(ft891_dsp_board_mmio_read(b, FT891_DSP_UART0_BASE + 0x00u, 4u) == 0x00u);
+
+    /* Advance to first McASP0 DMA period: RX fills 0x11820000, TX captures exact loopback */
+    b->cpu.cycle = FT891_DSP_AUDIO_PERIOD;
+    ft891_dsp_board_service_peripherals(b);
+    CHECK(st.rx_idx == 2u);
+    CHECK(st.tx_idx == 2u);
+    CHECK(st.tx_s0[0] == st.rx_s0[0] && st.tx_s1[0] == st.rx_s1[0]);
+    CHECK(st.tx_s0[1] == st.rx_s0[1] && st.tx_s1[1] == st.rx_s1[1]);
+
+    free(b);
+
+    /* Late timed command after target_min_int5 must be drained and observed for >= 4 ms */
+    {
+        struct ft891_dsp_board *b2 = alloc_board();
+        struct test_audio_state st2;
+        uint8_t cmd_byte[1] = { 0x5au };
+        uint64_t trigger = 2ULL * FT891_DSP_AUDIO_PERIOD;
+
+        memset(&st2, 0, sizeof(st2));
+        /* Map EDMA event 0x08 -> INT5, UART0 event 0x26 -> INT6 */
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_INTC_BASE + 0x104u, 4u, (0x08u << 8) | (0x26u << 16));
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_UART0_BASE + 0x04u, 4u, 1u); /* UART0 IER: ERBI */
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4000u + 0x00u, 4u, (1u << 20));
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4000u + 0x08u, 4u, 0x00010010u);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4000u + 0x0cu, 4u, 0x11820000u);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4000u + 0x14u, 4u, 0x0000ffffu);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4020u + 0x04u, 4u, 0x11820000u);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4020u + 0x08u, 4u, 0x00010010u);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4020u + 0x14u, 4u, 0x0000ffffu);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x2260u, 4u, 1u); /* IESR bit 0 */
+
+        /* Main loop at 0x400: IDLE; B.S2 B4; NOP 5 */
+        put_u32(b2->l2_ram, 0x400u, enc_idle());
+        put_u32(b2->l2_ram, 0x404u, 0x00100362u); /* B.S2 B4 */
+        put_u32(b2->l2_ram, 0x408u, enc_nop(5u, 0));
+
+        /* INT5 at 0x0a0: B IRP; NOP 5 */
+        put_u32(b2->l2_ram, 0x0a0u, enc_b_irp(0));
+        put_u32(b2->l2_ram, 0x0a4u, enc_nop(5u, 0));
+
+        /* INT6 (UART0 RX) at 0x0c0: LDW *+B5[0], A0; NOP 4; STW A0, *+B6[0]; B IRP; NOP 5 */
+        put_u32(b2->l2_ram, 0x0c0u, enc_ldw_d(5u, 0u, 0u, 1u, 0u, 0));
+        put_u32(b2->l2_ram, 0x0c4u, enc_nop(4u, 0));
+        put_u32(b2->l2_ram, 0x0c8u, enc_stw_d(0u, 6u, 0u, 1u, 0u, 0));
+        put_u32(b2->l2_ram, 0x0ccu, enc_b_irp(0));
+        put_u32(b2->l2_ram, 0x0d0u, enc_nop(5u, 0));
+
+        c674x_cache_invalidate(&b2->cpu);
+        b2->cpu.pc = FT891_DSP_L2_BASE + 0x400u;
+        b2->cpu.gpr[C674X_REG_B(4u)] = FT891_DSP_L2_BASE + 0x400u;
+        b2->cpu.gpr[C674X_REG_B(5u)] = FT891_DSP_UART0_BASE + 0x00u; /* RBR */
+        b2->cpu.gpr[C674X_REG_B(6u)] = FT891_DSP_L2_BASE + 0x21000u;
+        b2->cpu.ctrl[C674X_CTRL_ISTP] = FT891_DSP_L2_BASE;
+        b2->cpu.ctrl[C674X_CTRL_IER] = 1u | (1u << 5) | (1u << 6);
+        c674x_write_reg32(&b2->cpu, (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_CSR), 0x101u, 0xffffffffu);
+
+        ft891_dsp_board_set_audio_callbacks(b2, &st2, test_rx_cb, test_tx_cb);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x2230u, 4u, 3u);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_MCASP0_BASE + 0x44u, 4u, 0x1c1cu);
+        CHECK(ft891_dsp_board_add_timed_uart_cmd(b2, trigger, cmd_byte, 1u) == 1);
+
+        /* target_min_int5=1 is satisfied BEFORE trigger, yet run must process the cmd + >=4 ms */
+        b2->target_min_int5 = 1;
+        b2->max_cycles = 20ULL * FT891_DSP_AUDIO_PERIOD;
+        CHECK(ft891_dsp_board_run(b2) == C674X_OK);
+        CHECK(ft891_dsp_board_target_reached(b2) == 1);
+        CHECK(b2->timed_cmds_injected == 1ULL);
+        CHECK(b2->uart_rx.count == 0u);
+        CHECK(b2->l2_ram[0x21000u] == 0x5au);
+        CHECK(b2->cpu.cycle >= trigger + FT891_DSP_FRAME4MS_BUDGET_CYCLES);
+        CHECK(b2->cpu.cycle < b2->max_cycles);
+        CHECK(b2->int5_frames >= 13ULL);
+        CHECK(b2->profile.dma_tick_count >= 14ULL);
+        CHECK(st2.tx_idx >= 28u);
+
+        /* Same late command with insufficient max_cycles must report target_reached == 0 */
+        ft891_dsp_board_reset(b2);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_INTC_BASE + 0x104u, 4u, (0x08u << 8) | (0x26u << 16));
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_UART0_BASE + 0x04u, 4u, 1u);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4000u + 0x00u, 4u, (1u << 20));
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4000u + 0x08u, 4u, 0x00010010u);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4000u + 0x0cu, 4u, 0x11820000u);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x4000u + 0x14u, 4u, 0x0000ffffu);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x2260u, 4u, 1u);
+        b2->cpu.pc = FT891_DSP_L2_BASE + 0x400u;
+        b2->cpu.gpr[C674X_REG_B(4u)] = FT891_DSP_L2_BASE + 0x400u;
+        b2->cpu.gpr[C674X_REG_B(5u)] = FT891_DSP_UART0_BASE + 0x00u;
+        b2->cpu.gpr[C674X_REG_B(6u)] = FT891_DSP_L2_BASE + 0x21000u;
+        b2->cpu.ctrl[C674X_CTRL_ISTP] = FT891_DSP_L2_BASE;
+        b2->cpu.ctrl[C674X_CTRL_IER] = 1u | (1u << 5) | (1u << 6);
+        c674x_write_reg32(&b2->cpu, (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_CSR), 0x101u, 0xffffffffu);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_EDMA_BASE + 0x2230u, 4u, 1u);
+        ft891_dsp_board_mmio_write(b2, FT891_DSP_MCASP0_BASE + 0x44u, 4u, 0x1c1cu);
+        CHECK(ft891_dsp_board_add_timed_uart_cmd(b2, trigger, cmd_byte, 1u) == 1);
+        b2->target_min_int5 = 1;
+        b2->max_cycles = 3ULL * FT891_DSP_AUDIO_PERIOD;
+        CHECK(ft891_dsp_board_run(b2) == C674X_OK);
+        CHECK(b2->int5_frames >= 1ULL);
+        CHECK(ft891_dsp_board_target_reached(b2) == 0);
+
+        free(b2);
+    }
+
+    /* Same-timestamp timed commands totaling > 16 bytes must backpressure without RX FIFO loss */
+    {
+        struct ft891_dsp_board *b3 = alloc_board();
+        uint8_t cmd16[16];
+        uint8_t cmd3[3] = { 0xa1u, 0xb2u, 0xc3u };
+        unsigned k;
+
+        for (k = 0u; k < 16u; ++k) cmd16[k] = (uint8_t)(0x10u + k);
+        CHECK(ft891_dsp_board_add_timed_uart_cmd(b3, 10000ULL, cmd16, 16u) == 1);
+        CHECK(ft891_dsp_board_add_timed_uart_cmd(b3, 10000ULL, cmd3, 3u) == 1);
+
+        b3->cpu.cycle = 10000ULL;
+        ft891_dsp_board_service_peripherals(b3);
+        /* Only the 16-byte command fits; the 3-byte command waits for RX FIFO space */
+        CHECK(b3->timed_cmds_injected == 1ULL);
+        CHECK(b3->timed_cmd_next == 1u);
+        CHECK(b3->uart_rx.count == 16u);
+        CHECK(b3->next_timed_cmd_cycle == UINT64_MAX);
+
+        /* Reading 3 bytes preserves cmd16[0..2] and re-arms cmd3 injection */
+        for (k = 0u; k < 3u; ++k) {
+            CHECK(ft891_dsp_board_mmio_read(b3, FT891_DSP_UART0_BASE + 0x00u, 4u) == cmd16[k]);
+        }
+        CHECK(b3->next_timed_cmd_cycle == 10000ULL);
+        ft891_dsp_board_service_peripherals(b3);
+        CHECK(b3->timed_cmds_injected == 2ULL);
+        CHECK(b3->timed_cmd_next == 2u);
+        CHECK(b3->uart_rx.count == 16u);
+
+        /* Remaining 13 bytes of cmd16 + all 3 bytes of cmd3 arrive intact in exact order */
+        for (k = 3u; k < 16u; ++k) {
+            CHECK(ft891_dsp_board_mmio_read(b3, FT891_DSP_UART0_BASE + 0x00u, 4u) == cmd16[k]);
+        }
+        for (k = 0u; k < 3u; ++k) {
+            CHECK(ft891_dsp_board_mmio_read(b3, FT891_DSP_UART0_BASE + 0x00u, 4u) == cmd3[k]);
+        }
+        CHECK(b3->uart_rx.count == 0u);
+
+        free(b3);
+    }
+}
+
+/* ---- Test 12: Built-In 368.64 MHz CPU-Budget Profiler & Overrun Detection ---- */
+static void test_cpu_budget_profiler(void)
+{
+    /* 12a: Normal within-budget INT5 ISR (toggles GP1[0]) + GP1[1] pulse + 12-tick 4 ms frame */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        /* Map EDMA event 0x08 -> INT5 (INTMUX1 byte 1) */
+        ft891_dsp_board_mmio_write(b, FT891_DSP_INTC_BASE + 0x104u, 4u, (0x08u << 8));
+        /* Configure EDMA PaRAM 0 (TCINTEN=1, TCC=0, DST=0x11820000, ACNT=8) */
+        ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4000u + 0x00u, 4u, (1u << 20));
+        ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4000u + 0x08u, 4u, 0x00010008u);
+        ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4000u + 0x0cu, 4u, 0x11820000u);
+        ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x4000u + 0x14u, 4u, 0x0000ffffu);
+        ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x2260u, 4u, 1u); /* IESR bit 0 */
+
+        /* Main loop at 0x400: IDLE; B 0x400; NOP 5 (using B.S1 disp = 0 -> self-branch: 0x00000010? Use IDLE loop!) */
+        /* Put IDLE at 0x400, B.S1 -4 (0x11800400) -> use B.S2 B4 with B4=0x11800400 */
+        put_u32(b->l2_ram, 0x400u, enc_idle());
+        put_u32(b->l2_ram, 0x404u, 0x00100362u); /* B.S2 B4 */
+        put_u32(b->l2_ram, 0x408u, enc_nop(5u, 0));
+
+        /* INT5 vector at 0x0a0: STW A0, *+B5[0] (SET GP1[0]); NOP 9; STW A0, *+B6[0] (CLR GP1[0]); B IRP; NOP 5 */
+        put_u32(b->l2_ram, 0x0a0u, enc_stw_d(0u, 5u, 0u, 1u, 0u, 0));
+        put_u32(b->l2_ram, 0x0a4u, enc_nop(9u, 0));
+        put_u32(b->l2_ram, 0x0a8u, enc_stw_d(0u, 6u, 0u, 1u, 0u, 0));
+        put_u32(b->l2_ram, 0x0acu, enc_b_irp(0));
+        put_u32(b->l2_ram, 0x0b0u, enc_nop(5u, 0));
+
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = FT891_DSP_L2_BASE + 0x400u;
+        b->cpu.gpr[C674X_REG_A(0u)] = (1u << 16);
+        b->cpu.gpr[C674X_REG_B(4u)] = FT891_DSP_L2_BASE + 0x400u;
+        b->cpu.gpr[C674X_REG_B(5u)] = FT891_DSP_GPIO_BASE + 0x18u; /* SET_DATA01 */
+        b->cpu.gpr[C674X_REG_B(6u)] = FT891_DSP_GPIO_BASE + 0x1cu; /* CLR_DATA01 */
+        b->cpu.ctrl[C674X_CTRL_ISTP] = FT891_DSP_L2_BASE;
+        b->cpu.ctrl[C674X_CTRL_IER] = 1u | (1u << 5);
+        c674x_write_reg32(&b->cpu, (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_CSR), 0x101u, 0xffffffffu);
+
+        /* Start audio stream */
+        ft891_dsp_board_mmio_write(b, FT891_DSP_EDMA_BASE + 0x2230u, 4u, 1u);
+        ft891_dsp_board_mmio_write(b, FT891_DSP_MCASP0_BASE + 0x44u, 4u, 0x1c1cu);
+
+        /* Run 12 INT5 periods + 50 cycles so the 12th INT5 completes */
+        b->max_cycles = 12ULL * FT891_DSP_AUDIO_PERIOD + 50ULL;
+        CHECK(ft891_dsp_board_run(b) == C674X_OK);
+        CHECK(b->profile.int5_count == 12ULL);
+        CHECK(b->profile.int5_cycles_min == 17ULL);
+        CHECK(b->profile.int5_cycles_max == 17ULL);
+        CHECK(b->profile.int5_overruns == 0ULL);
+        CHECK(b->profile.frame4ms_count == 1ULL);
+        CHECK(b->profile.frame4ms_active_max < 1000ULL); /* Mostly IDLE! */
+        CHECK(b->profile.frame4ms_overruns == 0ULL);
+        CHECK(b->profile.gp1_0_pulse_count == 12ULL);
+        CHECK(b->profile.gp1_0_cycles_min == 10ULL);
+        CHECK(b->profile.gp1_0_high_cycles == 120ULL);
+        free(b);
+    }
+
+    /* 12b: Over-budget INT5 ISR (> 122,880 cycles) must record int5_overruns == 1 */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        /* INT5 at 0x0a0: decrement A1 loop until 0 (~130,000 cycles), then B IRP; NOP 5
+         * 0x0a0: [A1] SUB A1, 1, A1 (L2: ADD.L1 -1, A1, A1 = op 0x0058 with scst5=0x1f)
+         * 0x0a4: [A1] B.S2 B5 (loop to 0x0a0)
+         * 0x0a8: NOP 5
+         * 0x0ac: B IRP
+         * 0x0b0: NOP 5
+         */
+        put_u32(b->l2_ram, 0x400u, 0x00100362u); /* B.S2 B4 (loop at 0x400) */
+        put_u32(b->l2_ram, 0x404u, enc_nop(5u, 0));
+        /* [A1] ADD.L1 -1, A1, A1: creg=4(A1), dst=1, src2=1, src1=0x1f(-1), op=0x0058 */
+        put_u32(b->l2_ram, 0x0a0u, (4u << 29) | (1u << 23) | (1u << 18) | (0x1fu << 13) | 0x0058u);
+        /* [A1] B.S2 B5 */
+        put_u32(b->l2_ram, 0x0a4u, (4u << 29) | (5u << 18) | 0x00000362u);
+        put_u32(b->l2_ram, 0x0a8u, enc_nop(5u, 0));
+        put_u32(b->l2_ram, 0x0acu, enc_b_irp(0));
+        put_u32(b->l2_ram, 0x0b0u, enc_nop(5u, 0));
+
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = FT891_DSP_L2_BASE + 0x400u;
+        b->cpu.gpr[C674X_REG_A(1u)] = 20000u; /* 20000 * 7 = 140,000 cycles > 122,880! */
+        b->cpu.gpr[C674X_REG_B(4u)] = FT891_DSP_L2_BASE + 0x400u;
+        b->cpu.gpr[C674X_REG_B(5u)] = FT891_DSP_L2_BASE + 0x0a0u;
+        b->cpu.ctrl[C674X_CTRL_ISTP] = FT891_DSP_L2_BASE;
+        b->cpu.ctrl[C674X_CTRL_IER] = 1u | (1u << 5);
+        c674x_write_reg32(&b->cpu, (uint8_t)(C674X_CTRL_BASE + C674X_CTRL_CSR), 0x101u, 0xffffffffu);
+        c674x_irq(&b->cpu, 5u);
+
+        b->max_cycles = 160000ULL;
+        CHECK(ft891_dsp_board_run(b) == C674X_OK);
+        CHECK(b->profile.int5_count == 1ULL);
+        CHECK(b->profile.int5_cycles_max > FT891_DSP_INT5_BUDGET_CYCLES);
+        CHECK(b->profile.int5_overruns == 1ULL);
+        free(b);
+    }
+
+    /* 12c: Over-budget GP1[1] 4 ms AF-task pulse (> 1,474,560 cycles) records frame4ms_overruns */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        b->cpu.cycle = 1000ULL;
+        ft891_dsp_board_mmio_write(b, FT891_DSP_GPIO_BASE + 0x18u, 4u, (1u << 17));
+        b->cpu.cycle = 1000ULL + FT891_DSP_FRAME4MS_BUDGET_CYCLES + 100ULL;
+        ft891_dsp_board_mmio_write(b, FT891_DSP_GPIO_BASE + 0x1cu, 4u, (1u << 17));
+        CHECK(b->profile.gp1_1_pulse_count == 1ULL);
+        CHECK(b->profile.gp1_1_cycles_max == FT891_DSP_FRAME4MS_BUDGET_CYCLES + 100ULL);
+        CHECK(b->profile.frame4ms_overruns == 1ULL);
+        free(b);
+    }
+}
+
+/* ---- Test 13: Fail-Loudly DVS Writer PC & dsp_dvs_state Guards ---- */
+static void test_dvs_writer_and_state_guards(void)
+{
+    /* 13a: Executing any of the three stock DVS NOR writer entrypoints trips guard */
+    static const uint32_t writers[3] = {
+        FT891_DSP_ADDR_DVS_FLASH_ERASE,
+        FT891_DSP_ADDR_DVS_RECORD_APPEND,
+        FT891_DSP_ADDR_DVS_RECORD_FLUSH
+    };
+    unsigned w;
+    for (w = 0u; w < 3u; ++w) {
+        struct ft891_dsp_board *b = alloc_board();
+        uint32_t off = writers[w] - FT891_DSP_L2_BASE;
+        put_u32(b->l2_ram, off, enc_nop(1u, 0));
+        put_u32(b->l2_ram, off + 4u, enc_nop(1u, 0));
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = writers[w];
+        b->max_cycles = 10ULL;
+
+        CHECK(ft891_dsp_board_run(b) == C674X_FAULT_FLASH_WRITE);
+        CHECK(b->dvs_guard_trip == FT891_DSP_GUARD_DVS_WRITER_PC);
+        CHECK(b->dvs_guard_pc == writers[w]);
+
+        /* Opting out (--allow-dvs-flash) lets the same PC execute cleanly */
+        ft891_dsp_board_reset(b);
+        ft891_dsp_board_set_dvs_flash_guard(b, 0);
+        b->cpu.pc = writers[w];
+        b->max_cycles = 2ULL;
+        CHECK(ft891_dsp_board_run(b) == C674X_OK);
+        CHECK(b->dvs_guard_trip == FT891_DSP_GUARD_NONE);
+        free(b);
+    }
+
+    /* 13b: dsp_dvs_state (0x11833300..0x11833327) allows pre-GIE dsp_dvs_init, blocks unexpected writes */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        uint32_t init_off = FT891_DSP_ADDR_DVS_INIT_LO - FT891_DSP_L2_BASE;
+
+        /* Legitimate pre-GIE init write from inside dsp_dvs_init succeeds */
+        put_u32(b->l2_ram, init_off, enc_stw_d(5u, 4u, 0u, 1u, 0u, 0));
+        put_u32(b->l2_ram, init_off + 4u, enc_nop(1u, 0));
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = FT891_DSP_ADDR_DVS_INIT_LO;
+        b->cpu.gpr[C674X_REG_A(5u)] = 0x11223344u;
+        b->cpu.gpr[C674X_REG_B(4u)] = FT891_DSP_ADDR_DVS_STATE_LO;
+        b->max_cycles = 2ULL;
+        CHECK(ft891_dsp_board_run(b) == C674X_OK);
+        CHECK(b->dvs_state_init_writes == 1ULL);
+        CHECK(b->dvs_state_unexpected_writes == 0ULL);
+
+        /* Unexpected write from outside dsp_dvs_init (0x11800400) MUST trip guard & NOT mutate L2! */
+        put_u32(b->l2_ram, 0x400u, enc_stw_d(5u, 4u, 0u, 1u, 0u, 0));
+        put_u32(b->l2_ram, 0x404u, enc_nop(1u, 0));
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = FT891_DSP_L2_BASE + 0x400u;
+        b->cpu.gpr[C674X_REG_A(5u)] = 0xdeadbeefu;
+        b->cpu.gpr[C674X_REG_B(4u)] = FT891_DSP_ADDR_DVS_STATE_LO;
+        b->max_cycles = b->cpu.cycle + 4ULL;
+        CHECK(ft891_dsp_board_run(b) == C674X_FAULT_FLASH_WRITE);
+        CHECK(b->dvs_guard_trip == FT891_DSP_GUARD_DVS_STATE_WRITE);
+        CHECK(b->dvs_guard_pc == FT891_DSP_L2_BASE + 0x400u);
+        CHECK(b->dvs_guard_addr == FT891_DSP_ADDR_DVS_STATE_LO);
+        CHECK(b->dvs_state_unexpected_writes == 1ULL);
+        /* Original init value must still be intact (blocked write did not corrupt L2) */
+        CHECK(b->l2_ram[FT891_DSP_ADDR_DVS_STATE_LO - FT891_DSP_L2_BASE] == 0x44u);
+
+        /* With --allow-dvs-flash, unexpected write is permitted */
+        ft891_dsp_board_reset(b);
+        ft891_dsp_board_set_dvs_flash_guard(b, 0);
+        b->cpu.pc = FT891_DSP_L2_BASE + 0x400u;
+        b->cpu.gpr[C674X_REG_A(5u)] = 0xdeadbeefu;
+        b->cpu.gpr[C674X_REG_B(4u)] = FT891_DSP_ADDR_DVS_STATE_LO;
+        b->max_cycles = 2ULL;
+        CHECK(ft891_dsp_board_run(b) == C674X_OK);
+        CHECK(b->l2_ram[FT891_DSP_ADDR_DVS_STATE_LO - FT891_DSP_L2_BASE] == 0xefu);
+        free(b);
+    }
+}
+
 int main(void)
 {
     test_vliw_and_latencies();
@@ -787,6 +1247,9 @@ int main(void)
     test_spi1_dynamic_timing();
     test_emifa_write_guard();
     test_unimpl_and_cache_invalidation();
-    printf("C674x CPU + DSP board: 10 test suites passed\n");
+    test_audio_callbacks_and_timed_cmds();
+    test_cpu_budget_profiler();
+    test_dvs_writer_and_state_guards();
+    printf("C674x CPU + DSP board: 13 test suites passed\n");
     return 0;
 }

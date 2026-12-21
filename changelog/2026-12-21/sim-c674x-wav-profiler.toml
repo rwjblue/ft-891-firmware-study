@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Added"
+summary = "Added C674x DSP WAV-in/WAV-out audio harness (--wav-in, --wav-out, --wav-bits 16|24, --wav-out-stereo), timed UART0 DSP command injection (--cmd <ms>:<hex>), built-in 368.64 MHz C6746 CPU-budget profiler (per-INT5 vs. 122,880-cycle budget, per-4 ms AF-frame vs. 1,474,560-cycle budget, GP1[0..1] hardware load-pin duty cycles, and --fail-on-overrun), and fail-loudly DVS NOR flash safety guards across interpreter and AOT (EMIFA NOR writes, DVS writer entrypoints 0x1180ac34/0x1180ab28/0x1180aa78, and unexpected dsp_dvs_state 0x11833300..0x11833327 writes, with --allow-dvs-flash opt-out) plus offline C and Python unit tests."
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/228",
+]

@@ -124,7 +124,7 @@ struct c674x_aot_module_info {
     const uint64_t *pkt_hw_mask;
 };
 
-#define AOT_ABI_MAGIC 0x46543835u
+#define AOT_ABI_MAGIC 0x46543836u
 
 typedef void (*aot_get_info_fn)(struct c674x_aot_module_info *out);
 typedef int (*aot_run_fn)(struct c674x_cpu *cpu, const struct c674x_aot_rt *rt);
@@ -1119,6 +1119,9 @@ static int emit_common_header(const char *path,
             "#define OFF_WATCH_PC_HIT     %zuu\n"
             "#define OFF_STOP_ON_BP       %zuu\n"
             "#define OFF_BP_PC            %zuu\n"
+            "#define OFF_GUARD_PC_MIN     %zuu\n"
+            "#define OFF_GUARD_PC_MAX     %zuu\n"
+            "#define OFF_GUARD_PC_COUNT   %zuu\n"
             "#define OFF_RUN_LIMIT        %zuu\n"
             "#define OFF_WB               %zuu\n"
             "#define SIZEOF_WB_SLOT       %zuu\n"
@@ -1161,7 +1164,9 @@ static int emit_common_header(const char *path,
             "#define OFF_BUS_L2_RAM       %zuu\n"
             "#define OFF_BUS_ON_L2_WRITE  %zuu\n"
             "#define OFF_BUS_WATCH_LO     %zuu\n"
-            "#define OFF_BUS_WATCH_HI     %zuu\n\n",
+            "#define OFF_BUS_WATCH_HI     %zuu\n"
+            "#define OFF_BUS_WATCH2_LO    %zuu\n"
+            "#define OFF_BUS_WATCH2_HI    %zuu\n\n",
             offsetof(struct c674x_cpu, gpr),
             offsetof(struct c674x_cpu, ctrl),
             offsetof(struct c674x_cpu, pipe_ilc),
@@ -1176,6 +1181,9 @@ static int emit_common_header(const char *path,
             offsetof(struct c674x_cpu, watch_pc_hit),
             offsetof(struct c674x_cpu, stop_on_breakpoint),
             offsetof(struct c674x_cpu, breakpoint_pc),
+            offsetof(struct c674x_cpu, guard_pc_min),
+            offsetof(struct c674x_cpu, guard_pc_max),
+            offsetof(struct c674x_cpu, guard_pc_count),
             offsetof(struct c674x_cpu, run_limit),
             offsetof(struct c674x_cpu, wb),
             sizeof(struct c674x_wb_slot),
@@ -1218,7 +1226,9 @@ static int emit_common_header(const char *path,
             offsetof(struct c674x_cpu, bus) + offsetof(struct c674x_bus, l2_ram),
             offsetof(struct c674x_cpu, bus) + offsetof(struct c674x_bus, on_l2_write),
             offsetof(struct c674x_cpu, bus) + offsetof(struct c674x_bus, watch_write_lo),
-            offsetof(struct c674x_cpu, bus) + offsetof(struct c674x_bus, watch_write_hi));
+            offsetof(struct c674x_cpu, bus) + offsetof(struct c674x_bus, watch_write_hi),
+            offsetof(struct c674x_cpu, bus) + offsetof(struct c674x_bus, watch_write2_lo),
+            offsetof(struct c674x_cpu, bus) + offsetof(struct c674x_bus, watch_write2_hi));
 
     fprintf(fp,
             "#define CTRL_AMR   %uu\n"
@@ -1283,6 +1293,8 @@ static int emit_common_header(const char *path,
         "    uint32_t pc;\n"
         "    uint32_t wlo;\n"
         "    uint32_t wlen;\n"
+        "    uint32_t gmin;\n"
+        "    uint32_t gmax;\n"
         "    uint16_t wbm;\n"
         "    uint8_t brc;\n"
         "    uint8_t irq_ready;\n"
@@ -1447,7 +1459,10 @@ static int emit_common_header(const char *path,
         "            hit = ((im[p0 >> 6] >> (p0 & 63u)) | (im[p1 >> 6] >> (p1 & 63u))) & 1ULL;\n"
         "        }\n"
         "    }\n"
-        "    return AOT_UNLIKELY(hit != 0ULL || (uint32_t)(addr + 7u - wlo) < wlen);\n"
+        "    uint32_t w2lo = CPU_F(cpu, uint32_t, OFF_BUS_WATCH2_LO);\n"
+        "    uint32_t w2hi = CPU_F(cpu, uint32_t, OFF_BUS_WATCH2_HI);\n"
+        "    int w2hit = (w2hi > w2lo) && (addr < w2hi && addr + sz > w2lo);\n"
+        "    return AOT_UNLIKELY(hit != 0ULL || (uint32_t)(addr + 7u - wlo) < wlen || w2hit);\n"
         "}\n\n",
         fp);
     fputs(
@@ -1457,7 +1472,10 @@ static int emit_common_header(const char *path,
         "    } else {\n"
         "        uint32_t lo = CPU_F(cpu, uint32_t, OFF_BUS_WATCH_LO);\n"
         "        uint32_t hi = CPU_F(cpu, uint32_t, OFF_BUS_WATCH_HI);\n"
+        "        uint32_t lo2 = CPU_F(cpu, uint32_t, OFF_BUS_WATCH2_LO);\n"
+        "        uint32_t hi2 = CPU_F(cpu, uint32_t, OFF_BUS_WATCH2_HI);\n"
         "        if (hi > lo) { *wlo_out = lo; *wlen_out = (hi - lo) + 7u; }\n"
+        "        else if (hi2 > lo2) { *wlo_out = 0u; *wlen_out = 0u; }\n"
         "        else { *wlo_out = 0u; *wlen_out = 0xffffffffu; }\n"
         "    }\n"
         "}\n\n"
@@ -3208,12 +3226,14 @@ static void emit_leaf_dispatch(FILE *fp,
                                uint32_t max_pc,
                                const char *indent)
 {
+    uint32_t leaf_min = pkts[leaf->pkt_idx].pc;
+    uint32_t leaf_max = pkts[leaf->pkt_idx + leaf->count - 1u].pc;
     fprintf(fp,
-            "%sif (AOT_LIKELY(cyc + %uULL < next_stop && CPU_F(cpu, uint16_t, OFF_WB_SLOW_MASK) == 0u && !has_trap)) {\n"
+            "%sif (AOT_LIKELY(cyc + %uULL < next_stop && CPU_F(cpu, uint16_t, OFF_WB_SLOW_MASK) == 0u && !has_trap && (ctx->gmax < 0x%08xu || ctx->gmin > 0x%08xu))) {\n"
             "%s    int _lr = aot_leaf_%08x(cpu, rt, cyc, active0 + (cyc - cyc0), pkts, wlo, wlen);\n"
             "%s    if (AOT_LIKELY(_lr >= 0)) {\n"
             "%s        wbm = (uint16_t)_lr; cyc += %uULL; pkts += %uULL;\n",
-            indent, leaf->total_span,
+            indent, leaf->total_span, leaf_min, leaf_max,
             indent, leaf->pc,
             indent,
             indent, leaf->total_span, leaf->count);
@@ -4354,12 +4374,18 @@ static void emit_outlined_helpers(FILE *fp)
         "        if (on_w != NULL) {\n"
         "            uint32_t wlo = CPU_F(cpu, uint32_t, OFF_BUS_WATCH_LO);\n"
         "            uint32_t whi = CPU_F(cpu, uint32_t, OFF_BUS_WATCH_HI);\n"
-        "            if (whi <= wlo || (addr < whi && addr + (uint32_t)size > wlo)) {\n"
+        "            uint32_t w2lo = CPU_F(cpu, uint32_t, OFF_BUS_WATCH2_LO);\n"
+        "            uint32_t w2hi = CPU_F(cpu, uint32_t, OFF_BUS_WATCH2_HI);\n"
+        "            int has1 = (whi > wlo), has2 = (w2hi > w2lo);\n"
+        "            if ((!has1 && !has2) ||\n"
+        "                (has1 && addr < whi && addr + (uint32_t)size > wlo) ||\n"
+        "                (has2 && addr < w2hi && addr + (uint32_t)size > w2lo)) {\n"
         "                CPU_F(cpu, uint64_t, OFF_CYCLE) = cyc;\n"
         "                CPU_F(cpu, uint64_t, OFF_ACTIVE_CYCLES) = active;\n"
         "                CPU_F(cpu, uint64_t, OFF_PACKETS_EXECUTED) = pkts;\n"
         "                CPU_F(cpu, uint32_t, OFF_PC) = cur_pc;\n"
         "                rt->on_l2_write(cpu, addr, size, val);\n"
+        "                if (CPU_F(cpu, uint8_t, OFF_STATUS) != STATUS_OK) return 1;\n"
         "            }\n"
         "        }\n"
         "        if (size == 4u) aot_wr32(l2 + off, (uint32_t)val);\n"
@@ -4377,7 +4403,9 @@ static void emit_outlined_helpers(FILE *fp)
         "    return (CPU_F(cpu, uint8_t, OFF_STATUS) != STATUS_OK ? 1 : 0) |\n"
         "           ((int)aot_refresh_irq(cpu) << 1) |\n"
         "           (aot_state_slow(cpu) ? 4 : 0);\n"
-        "}\n\n"
+        "}\n\n",
+        fp);
+    fputs(
         "AOT_NOINLINE int aot_exec_cold_fn(void *cpu, const struct c674x_aot_rt *rt,\n"
         "                                  int is16, uint32_t cold_idx, uint64_t cyc,\n"
         "                                  uint64_t active, uint64_t pkts, uint32_t cur_pc) {\n"
@@ -4840,6 +4868,13 @@ static int emit_driver_c(const char *path,
             "    ctx.next_br = aot_calc_next_br(cpu, ctx.brc);\n"
             "    ctx.irq_ready = aot_refresh_irq(cpu);\n"
             "    aot_init_watch(cpu, &ctx.wlo, &ctx.wlen);\n"
+            "    if (CPU_F(cpu, uint8_t, OFF_GUARD_PC_COUNT) != 0u) {\n"
+            "        ctx.gmin = CPU_F(cpu, uint32_t, OFF_GUARD_PC_MIN);\n"
+            "        ctx.gmax = CPU_F(cpu, uint32_t, OFF_GUARD_PC_MAX);\n"
+            "    } else {\n"
+            "        ctx.gmin = 0xffffffffu;\n"
+            "        ctx.gmax = 0u;\n"
+            "    }\n"
             "    has_trap = (CPU_F(cpu, uint8_t, OFF_STOP_ON_BP) != 0u) ||\n"
             "               (CPU_F(cpu, uint8_t, OFF_WATCH_PC_HIT) == 0u && CPU_F(cpu, uint32_t, OFF_WATCH_PC) != 0u);\n"
             "    ctx.has_trap = (uint8_t)has_trap;\n"
@@ -4945,6 +4980,9 @@ static int emit_driver_c(const char *path,
             "                    if (AOT_UNLIKELY(off >= AOT_L2_SIZE || (off & 1u) != 0u)) goto L_SYNC_FB;\n"
             "                    cid = aot_pc_chunk[off >> 1];\n"
             "                    if (AOT_UNLIKELY(cid == 0xffffu)) goto L_SYNC_FB;\n"
+            "                }\n"
+            "                if (AOT_UNLIKELY(ctx.gmax >= aot_chunk_min[cid] && ctx.gmin <= aot_chunk_max[cid])) {\n"
+            "                    goto L_SYNC_FB;\n"
             "                }\n"
             "                if (AOT_UNLIKELY(has_trap)) {\n"
             "                    if ((CPU_F(cpu, uint8_t, OFF_WATCH_PC_HIT) == 0u &&\n"
