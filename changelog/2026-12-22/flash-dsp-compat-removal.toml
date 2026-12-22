@@ -1,0 +1,7 @@
+audience = "operator"
+section = "Changed"
+summary = "Added one-click removal of incompatible DSP mods right in Step 2 (Connect & Verify) and Step 3 on Install when a radio reports newer factory DSP firmware (such as V02-06 or V02-08) while DSP 02-05 mods are selected, keeping compatible MAIN and PANEL mods ready to flash (or switching directly to Recommended when only DSP mods were selected), blocked single-board downloads on selection-blocked companion boards, and forwarded the detected board version into the 891flash writer’s downgrade check."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/flash.html",
+]

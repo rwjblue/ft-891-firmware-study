@@ -529,16 +529,33 @@ export function computeFlashingPlan({
   }
 
   // If the current patched selection modifies a downgrade-blocked board (e.g. a
-  // multi-board MAIN+DSP mod like scope on a factory DSP V02-06+ / V02-08 radio), block
-  // partial installation of companion boards until the incompatible mod is removed.
+  // multi-board MAIN+DSP mod like scope or a DSP-only mod like dsp-idle on a
+  // factory DSP V02-06+ / V02-08 radio), block partial installation of companion
+  // boards until the incompatible mod is removed.
   const downgradeBlockedBoards = BOARD_ORDER.filter((b) => boardInfo[b].radioHasNewerVersion);
   const incompatibleLabels = [];
   const incompatibleBlockedBoards = [];
+  const incompatibleCatalogIds = [];
+  const incompatibleCustomNames = [];
   for (const b of downgradeBlockedBoards) {
     if (!boardInfo[b].modifiedByStack) continue;
     incompatibleBlockedBoards.push(b);
     for (const label of boardInfo[b].patchLabels) {
       if (!incompatibleLabels.includes(label)) incompatibleLabels.push(label);
+    }
+    if (mode === "patched") {
+      for (const id of activeIds) {
+        const mod = byId.get(id);
+        if (mod && !isPlumbingPatch(mod) && modTouchesBoard(mod, b) && !incompatibleCatalogIds.includes(id)) {
+          incompatibleCatalogIds.push(id);
+        }
+      }
+      for (const cp of activeCustoms) {
+        if (patchTargetsBoard(cp.doc, b)) {
+          const name = cp.name || "custom patch";
+          if (!incompatibleCustomNames.includes(name)) incompatibleCustomNames.push(name);
+        }
+      }
     }
   }
   const hasIncompatibleSelection = incompatibleBlockedBoards.length > 0;
@@ -670,7 +687,214 @@ export function computeFlashingPlan({
     blockedBoards,
     selectionBlockedBoards,
     unneededBlockedBoards,
+    incompatibleBoards: incompatibleBlockedBoards,
+    incompatibleCatalogIds,
+    incompatibleCustomNames,
     incompatibleMods: incompatibleLabels,
+  };
+}
+
+/**
+ * Remove selected catalog mods (plus transitive dependents and orphaned
+ * internal plumbing) and custom `.patch.json` files that target any board in
+ * `blockedBoards` (such as `["dsp"]` on factory DSP V02-06+ / V02-08 radios).
+ */
+export function removeIncompatibleMods({
+  selectedIds = [],
+  customPatches = [],
+  blockedBoards = [],
+  catalog = PATCH_CATALOG,
+} = {}) {
+  const byId = new Map((catalog || []).map((m) => [m.id, m]));
+  const blocked = new Set(
+    Array.from(blockedBoards || [], (b) => String(b || "").trim().toLowerCase()).filter(Boolean)
+  );
+  const originalIds = new Set(Array.from(selectedIds || []));
+  const originalCustoms = Array.from(customPatches || []);
+  if (blocked.size === 0) {
+    const visibleCount = Array.from(originalIds).filter((id) => {
+      const m = byId.get(id);
+      return m && !isPlumbingPatch(m);
+    }).length + originalCustoms.length;
+    return {
+      nextIds: originalIds,
+      nextCustomPatches: originalCustoms,
+      removedCatalogIds: [],
+      removedDependentIds: [],
+      removedCustomNames: [],
+      removedLabels: [],
+      remainingVisibleCount: visibleCount,
+      changed: false,
+      note: "",
+    };
+  }
+
+  const modTouchesBlocked = (id, seen = new Set()) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    const mod = byId.get(id);
+    if (!mod) return false;
+    if (Array.from(blocked).some((b) => modTouchesBoard(mod, b))) return true;
+    for (const req of mod.requires || []) {
+      const reqMod = byId.get(req);
+      if (reqMod && isPlumbingPatch(reqMod) && modTouchesBlocked(req, seen)) return true;
+    }
+    return false;
+  };
+
+  const remainingChoices = new Set();
+  const removedCatalogIds = [];
+  const removedSet = new Set();
+  for (const mod of catalog || []) {
+    if (!originalIds.has(mod.id) || isPlumbingPatch(mod)) continue;
+    if (modTouchesBlocked(mod.id)) {
+      removedCatalogIds.push(mod.id);
+      removedSet.add(mod.id);
+    } else {
+      remainingChoices.add(mod.id);
+    }
+  }
+
+  // Cascade removal to any remaining choice that depends on a removed mod.
+  const removedDependentIds = [];
+  let pruned = true;
+  while (pruned) {
+    pruned = false;
+    for (const id of [...remainingChoices]) {
+      const mod = byId.get(id);
+      if ((mod?.requires || []).some((req) => removedSet.has(req))) {
+        remainingChoices.delete(id);
+        removedSet.add(id);
+        removedDependentIds.push(id);
+        pruned = true;
+      }
+    }
+  }
+
+  // Re-expand internal plumbing dependencies strictly from surviving choices.
+  const nextIds = new Set();
+  const visited = new Set();
+  const expand = (id) => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    const mod = byId.get(id);
+    if (!mod) return;
+    for (const req of mod.requires || []) {
+      if (isPlumbingPatch(byId.get(req))) expand(req);
+    }
+    nextIds.add(id);
+  };
+  for (const id of remainingChoices) expand(id);
+
+  const nextCustomPatches = [];
+  const removedCustomNames = [];
+  for (const cp of originalCustoms) {
+    if (Array.from(blocked).some((b) => patchTargetsBoard(cp?.doc, b))) {
+      removedCustomNames.push(cp?.name || "custom patch");
+    } else {
+      nextCustomPatches.push(cp);
+    }
+  }
+
+  const changed =
+    removedCatalogIds.length > 0 ||
+    removedDependentIds.length > 0 ||
+    removedCustomNames.length > 0;
+  const remainingVisibleCount = remainingChoices.size + nextCustomPatches.length;
+  const removedLabels = [
+    ...removedCatalogIds.map((id) => byId.get(id)?.shortName || id),
+    ...removedDependentIds.map((id) => byId.get(id)?.shortName || id),
+    ...removedCustomNames,
+  ];
+  const boardText = BOARD_ORDER.filter((b) => blocked.has(b)).map((b) => b.toUpperCase()).join(", ");
+  let note = "";
+  if (changed) {
+    const directLabels = [
+      ...removedCatalogIds.map((id) => byId.get(id)?.shortName || id),
+      ...removedCustomNames,
+    ];
+    const depLabels = removedDependentIds.map((id) => byId.get(id)?.shortName || id);
+    const removedSummary = depLabels.length
+      ? `${directLabels.join(", ")} (and dependent ${depLabels.join(", ")})`
+      : directLabels.join(", ");
+    note =
+      `Removed incompatible ${boardText} ${removedLabels.length === 1 ? "mod" : "mods"}: ${removedSummary}. ` +
+      (remainingVisibleCount > 0
+        ? `Keeping ${remainingVisibleCount} compatible ${remainingVisibleCount === 1 ? "feature" : "features"} (${boardText} left untouched).`
+        : "No features remain selected — choose Recommended or pick compatible mods.");
+  }
+
+  return {
+    nextIds,
+    nextCustomPatches,
+    removedCatalogIds,
+    removedDependentIds,
+    removedCustomNames,
+    removedLabels,
+    remainingVisibleCount,
+    changed,
+    note,
+  };
+}
+
+/**
+ * Compute in-place conflict-resolution copy and button state for Step 2 and
+ * Step 3 whenever the current selection targets a downgrade-blocked board.
+ */
+export function describeIncompatibleSelectionAction(
+  plan,
+  { selectedIds = [], customPatches = [], catalog = PATCH_CATALOG } = {}
+) {
+  const incompatibleBoards = Array.isArray(plan?.incompatibleBoards) ? plan.incompatibleBoards : [];
+  if (!incompatibleBoards.length) return null;
+  const preview = removeIncompatibleMods({
+    selectedIds,
+    customPatches,
+    blockedBoards: incompatibleBoards,
+    catalog,
+  });
+  if (!preview.changed) return null;
+
+  const boardText = incompatibleBoards.map((b) => b.toUpperCase()).join(", ");
+  const versionSummary = incompatibleBoards
+    .map((b) => {
+      const step = plan?.steps?.find((s) => s.board === b);
+      const ver = step?.installedVersion ? ` V${step.installedVersion}` : "";
+      return b === "dsp" ? `factory DSP${ver}` : `${b.toUpperCase()}${ver}`;
+    })
+    .join(", ");
+  const modList =
+    preview.removedLabels.length <= 2
+      ? preview.removedLabels.join(", ")
+      : `${preview.removedLabels.slice(0, 2).join(", ")} +${preview.removedLabels.length - 2} more`;
+  const blockedBoards = Array.isArray(plan?.blockedBoards) ? plan.blockedBoards : incompatibleBoards;
+  const canSwitchToRecommended =
+    preview.remainingVisibleCount === 0 &&
+    !blockedBoards.includes("main") &&
+    !blockedBoards.includes("panel");
+  const removeLabel =
+    preview.remainingVisibleCount > 0
+      ? preview.removedLabels.length === 1
+        ? `Remove ${preview.removedLabels[0]} & continue`
+        : `Remove ${preview.removedLabels.length} incompatible ${boardText} mods & continue`
+      : preview.removedLabels.length === 1
+        ? `Remove ${preview.removedLabels[0]}`
+        : `Remove ${preview.removedLabels.length} incompatible ${boardText} mods`;
+  const message =
+    preview.remainingVisibleCount > 0
+      ? `Your selection includes ${modList}, which cannot be flashed onto ${versionSummary} (downgrade-blocked). Remove ${preview.removedLabels.length === 1 ? "it" : "them"} here to keep your ${preview.remainingVisibleCount} compatible ${preview.remainingVisibleCount === 1 ? "mod" : "mods"} and leave ${boardText} untouched.`
+      : `Your selection only includes ${modList}, which cannot be flashed onto ${versionSummary} (downgrade-blocked). ` +
+        (canSwitchToRecommended
+          ? "Switch to Recommended (MAIN + PANEL) or remove the incompatible selection below."
+          : "Remove the incompatible selection to choose compatible mods or restore stock.");
+  return {
+    boardText,
+    versionSummary,
+    removeLabel,
+    recommendedLabel: "Switch to Recommended (MAIN + PANEL)",
+    canSwitchToRecommended,
+    message,
+    preview,
   };
 }
 
@@ -2168,10 +2392,23 @@ function initFlashUi() {
 
       const grid = document.createElement("div");
       grid.className = "flash-mod-compact-grid";
+      const newerDetectedBoards = new Map();
+      for (const board of BOARD_ORDER) {
+        const ver = state.radioVersions?.ver?.[board];
+        if (ver && compareBoardVersion(ver, STOCK_BOARD_VERSIONS[board]) > 0) {
+          newerDetectedBoards.set(board, ver);
+        }
+      }
       for (const item of grp.items) {
         const checked = state.selectedIds.has(item.id);
+        const blockedItemBoards = BOARD_ORDER.filter(
+          (b) => newerDetectedBoards.has(b) && modTouchesBoard(item, b)
+        );
         const row = document.createElement("div");
-        row.className = "flash-mod-item" + (checked ? " is-selected" : "");
+        row.className =
+          "flash-mod-item" +
+          (checked ? " is-selected" : "") +
+          (blockedItemBoards.length ? " is-incompatible" : "");
 
         const label = document.createElement("label");
         label.className = "flash-mod-toggle";
@@ -2215,6 +2452,13 @@ function initFlashUi() {
         }
 
         const metaParts = [(item.boards || []).join("+")];
+        if (blockedItemBoards.length) {
+          metaParts.push(
+            `incompatible with detected ${blockedItemBoards
+              .map((b) => `${b.toUpperCase()} V${newerDetectedBoards.get(b)}`)
+              .join(", ")}`
+          );
+        }
         const visibleReqs = (item.requires || []).filter(id => !isPlumbingPatch(PATCH_BY_ID[id]));
         if (visibleReqs.length) {
           metaParts.push(
@@ -2315,7 +2559,42 @@ function initFlashUi() {
     });
   }
 
-  function renderRadioSnapshotBar() {
+  function applyRemoveIncompatibleMods() {
+    if (state.activeOp || state.mode !== "patched") return;
+    const plan = state.lastPlan || currentFlashingPlan();
+    const res = removeIncompatibleMods({
+      selectedIds: state.selectedIds,
+      customPatches: state.customPatches,
+      blockedBoards: plan.incompatibleBoards,
+    });
+    if (!res.changed) return;
+    state.selectedIds = res.nextIds;
+    state.customPatches = res.nextCustomPatches;
+    state.selectionNote = res.note;
+    state.queryError = "";
+    state.customUploadError = "";
+    state.manualTargetOverride = false;
+    appendLog(res.note, "ok");
+    renderAllPreparation();
+  }
+
+  function applyCompatibleRecommendedPreset() {
+    if (state.activeOp) return;
+    const plan = state.lastPlan || currentFlashingPlan();
+    if (plan.blockedBoards.includes("main") || plan.blockedBoards.includes("panel")) return;
+    state.mode = "patched";
+    state.selectedIds = new Set(RECOMMENDED_PATCH_IDS);
+    state.customPatches = [];
+    state.missingCustomPatch = false;
+    state.selectionNote = "Switched to Recommended (MAIN + PANEL) — DSP left untouched.";
+    state.queryError = "";
+    state.customUploadError = "";
+    state.manualTargetOverride = false;
+    appendLog(state.selectionNote, "ok");
+    renderAllPreparation();
+  }
+
+  function renderRadioSnapshotBar(plan = currentFlashingPlan()) {
     const bar = $("radio-snapshot-bar");
     bar.replaceChildren();
     const rv = state.radioVersions;
@@ -2347,7 +2626,7 @@ function initFlashUi() {
     const mainNewer = Boolean(rv.ver?.main && compareBoardVersion(rv.ver.main, STOCK_BOARD_VERSIONS.main) > 0);
     const panelNewer = Boolean(rv.ver?.panel && compareBoardVersion(rv.ver.panel, STOCK_BOARD_VERSIONS.panel) > 0);
     const dspNewer = Boolean(rv.ver?.dsp && compareBoardVersion(rv.ver.dsp, STOCK_BOARD_VERSIONS.dsp) > 0);
-    const planSteps = (state.lastPlan || currentFlashingPlan()).steps || [];
+    const planSteps = plan?.steps || [];
     const boardConflict = (b) => Boolean(planSteps.find((s) => s.board === b && s.downgradeBlocked && s.modifiedByStack));
     const mainConflict = mainNewer && boardConflict("main");
     const panelConflict = panelNewer && boardConflict("panel");
@@ -2391,6 +2670,51 @@ function initFlashUi() {
       pills.appendChild(sp);
     }
     bar.append(title, pills);
+
+    const incompatAction =
+      state.mode === "patched"
+        ? describeIncompatibleSelectionAction(plan, {
+            selectedIds: state.selectedIds,
+            customPatches: state.customPatches,
+          })
+        : null;
+    if (incompatAction) {
+      const conflictBox = document.createElement("div");
+      conflictBox.id = "radio-snapshot-conflict";
+      conflictBox.className = "flash-snapshot-conflict";
+      conflictBox.setAttribute("role", "alert");
+
+      const msg = document.createElement("p");
+      msg.className = "small";
+      msg.textContent = incompatAction.message;
+
+      const actions = document.createElement("div");
+      actions.className = "flash-inline-controls";
+      if (incompatAction.canSwitchToRecommended) {
+        const recBtn = document.createElement("button");
+        recBtn.type = "button";
+        recBtn.id = "btn-snapshot-use-recommended";
+        recBtn.className = "btn btn-primary btn-sm";
+        recBtn.textContent = incompatAction.recommendedLabel;
+        recBtn.disabled = Boolean(state.activeOp);
+        recBtn.addEventListener("click", applyCompatibleRecommendedPreset);
+        actions.appendChild(recBtn);
+      }
+      const rmBtn = document.createElement("button");
+      rmBtn.type = "button";
+      rmBtn.id = "btn-snapshot-remove-incompatible";
+      rmBtn.className = incompatAction.canSwitchToRecommended
+        ? "btn btn-secondary btn-sm"
+        : "btn btn-primary btn-sm";
+      rmBtn.textContent = incompatAction.removeLabel;
+      rmBtn.disabled = Boolean(state.activeOp);
+      rmBtn.addEventListener("click", applyRemoveIncompatibleMods);
+      actions.appendChild(rmBtn);
+
+      conflictBox.append(msg, actions);
+      bar.append(conflictBox);
+    }
+
     try {
       const href = decoderHref(catReport(rv));
       if (href === decoderHref()) return;
@@ -2407,10 +2731,12 @@ function initFlashUi() {
     const board = state.prepared?.boards?.[state.target] || null;
     const planStep = (state.lastPlan || currentFlashingPlan()).steps.find((s) => s.board === state.target) || null;
     const ext = state.target === "dsp" ? "dat" : "bin";
-    const downloadBlocked = Boolean(planStep?.downgradeBlocked);
-    $("btn-download-bin").textContent = downloadBlocked
+    const downloadBlocked = Boolean(planStep?.downgradeBlocked || planStep?.selectionBlocked);
+    $("btn-download-bin").textContent = planStep?.downgradeBlocked
       ? `Download blocked (${state.target.toUpperCase()} downgrade)`
-      : `Download ${state.target.toUpperCase()} (.${ext})`;
+      : planStep?.selectionBlocked
+        ? `Download blocked (${state.target.toUpperCase()} incompatible mod)`
+        : `Download ${state.target.toUpperCase()} (.${ext})`;
     $("btn-download-bin").title = downloadBlocked ? planStep.reason : "";
     const digestKey = board ? formatExpectedDigest(state.target, board.sha256) : "";
     $("live-write-confirm-digest").textContent = digestKey || "No prepared image for selected board";
@@ -2522,7 +2848,7 @@ function initFlashUi() {
   function renderFlashingPlan() {
     const plan = currentFlashingPlan();
     state.lastPlan = plan;
-    if (state.radioVersions) renderRadioSnapshotBar();
+    if (state.radioVersions) renderRadioSnapshotBar(plan);
 
     const prevTarget = state.target;
     if (
@@ -3257,6 +3583,35 @@ function initFlashUi() {
             : downgradeBlocked
               ? `${downgradeReason} Live flashing is disabled for this board to prevent a downgrade.`
               : downgradeReason;
+      const incompatAction =
+        !untouchedNewer && state.mode === "patched"
+          ? describeIncompatibleSelectionAction(state.lastPlan || currentFlashingPlan(), {
+              selectedIds: state.selectedIds,
+              customPatches: state.customPatches,
+            })
+          : null;
+      const downgradeActions = $("board-downgrade-actions");
+      const downgradeRemoveBtn = $("btn-downgrade-remove-incompatible");
+      const downgradeRecBtn = $("btn-downgrade-use-recommended");
+      if (downgradeActions && downgradeRemoveBtn && downgradeRecBtn) {
+        downgradeActions.classList.toggle("hidden", !incompatAction);
+        if (incompatAction) {
+          downgradeRemoveBtn.textContent = incompatAction.removeLabel;
+          downgradeRemoveBtn.className = incompatAction.canSwitchToRecommended
+            ? "btn btn-secondary btn-sm"
+            : "btn btn-primary btn-sm";
+          downgradeRemoveBtn.disabled = locked;
+          downgradeRecBtn.classList.toggle("hidden", !incompatAction.canSwitchToRecommended);
+          downgradeRecBtn.textContent = incompatAction.recommendedLabel;
+          downgradeRecBtn.className = "btn btn-primary btn-sm" + (incompatAction.canSwitchToRecommended ? "" : " hidden");
+          downgradeRecBtn.disabled = locked;
+        } else {
+          downgradeRemoveBtn.disabled = true;
+          downgradeRecBtn.disabled = true;
+        }
+      }
+    } else if ($("board-downgrade-actions")) {
+      $("board-downgrade-actions").classList.add("hidden");
     }
 
     const showUnneededBanner = planUnneeded && !locked && !hasUncertainWrite && !state.returningToNormal;
@@ -3709,7 +4064,7 @@ function initFlashUi() {
         state.radioVersions = mergeRadioVersionsSnapshot(state.radioVersions, radioVersions);
         rememberNewerRadioVersions(state.radioVersions?.ver);
         renderNewerRadioStickyBanner();
-        renderRadioSnapshotBar();
+        renderModList();
         renderPreparedArtifact();
       }
       $("cat-verification").textContent = "Ready to back up. Keep the radio idle during capture.";
@@ -3739,6 +4094,7 @@ function initFlashUi() {
       state.lastCompletedBoard = "";
       state.lastCompletedKind = "";
       renderNewerRadioStickyBanner();
+      renderModList();
       renderRadioSnapshotBar();
       renderPreparedArtifact();
     }
@@ -3807,7 +4163,7 @@ function initFlashUi() {
         state.radioVersions = mergeRadioVersionsSnapshot(state.radioVersions, result.radioVersions);
         rememberNewerRadioVersions(state.radioVersions?.ver);
         renderNewerRadioStickyBanner();
-        renderRadioSnapshotBar();
+        renderModList();
         renderPreparedArtifact();
       }
       if (saved) {
@@ -4540,8 +4896,11 @@ function initFlashUi() {
     }
 
     state.bootAttempted = true;
-    // Snapshot immutable transfer payload AND port before any async work begins.
+    // Snapshot immutable transfer payload, port, and detected board version
+    // before any async work or board invalidation begins.
     const portSnapshot = state.port;
+    const rawInstalledVersion = String(state.radioVersions?.ver?.[target] || "").trim();
+    const installedVersionSnapshot = /^\d{2}-\d{2}$/.test(rawInstalledVersion) ? rawInstalledVersion : "";
     const boardSnapshot = board
       ? { bytes: new Uint8Array(board.bytes), sha256: board.sha256, modified: Boolean(board.modified),
         buildVersionCode: board.embeddedBuildVersion?.verCodeText, buildDate: state.prepared?.buildDate }
@@ -4748,7 +5107,14 @@ function initFlashUi() {
           }
           state.boardDryRunStatus[target] = null;
           renderFlashingPlan();
-          const options = { target, firmware: boardSnapshot?.bytes, expected, dryRun, ui };
+          const options = {
+            target,
+            firmware: boardSnapshot?.bytes,
+            expected,
+            dryRun,
+            ui,
+            ...(installedVersionSnapshot ? { installedVersion: installedVersionSnapshot } : {}),
+          };
           if (!livePanel) return writeBoard(connection, { ...options, readback });
           const current = () => checkPanelSession(state, activeOp, record, readUncertainWrite());
           const guarded = {
@@ -5544,7 +5910,7 @@ function initFlashUi() {
   $("btn-download-bin").addEventListener("click", () => {
     const board = state.prepared?.boards?.[state.target];
     const planStep = (state.lastPlan || currentFlashingPlan()).steps.find((s) => s.board === state.target);
-    if (!board || planStep?.downgradeBlocked) return;
+    if (!board || planStep?.downgradeBlocked || planStep?.selectionBlocked) return;
     const ext = state.target === "dsp" ? "dat" : "bin";
     const bi = state.prepared.buildInfo;
     const tag = bi ? bi.code : "stock";
@@ -5723,6 +6089,8 @@ function initFlashUi() {
     clearNewerRadioNotice();
     renderNewerRadioStickyBanner();
   });
+  $("btn-downgrade-remove-incompatible")?.addEventListener("click", applyRemoveIncompatibleMods);
+  $("btn-downgrade-use-recommended")?.addEventListener("click", applyCompatibleRecommendedPreset);
   $("btn-run-flash").addEventListener("click", executeFlash);
   $("btn-panel-map")?.addEventListener("click", executePanelMap);
   $("btn-dismiss-uncertain").addEventListener("click", async event => {

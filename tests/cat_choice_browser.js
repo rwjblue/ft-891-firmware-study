@@ -106,15 +106,59 @@
     check(!visible($("board-setup")) && !visible($("live-write-danger")), "downgrade setup or erase box still visible");
     // Sticky localStorage record must have been persisted after seeing factory DSP V02-08.
     check(Boolean(localStorage.getItem("ft891-newer-factory-radio")), "DSP V02-08 was not saved to sticky localStorage warning");
-    // Selecting a DSP mod (scope) on a DSP V02-08 radio must escalate to red danger styling on the tile & banner.
+    // Selecting a DSP mod (scope) on a DSP V02-08 radio must escalate to red danger styling on the tile & banner,
+    // label incompatible checkboxes in Customize, and offer in-place conflict actions in Step 2 and Step 3.
     $("flash-mode-patched").click();
     const scopeBox = win.document.querySelector('.flash-mod-checkbox[data-mod-id="scope"]');
     check(Boolean(scopeBox), "missing scope mod checkbox");
+    check(scopeBox.closest(".flash-mod-item")?.classList.contains("is-incompatible"), "scope mod row not tagged incompatible for DSP V02-08");
+    check(/DSP V02-08/.test(scopeBox.closest(".flash-mod-item")?.textContent || ""), "scope mod row missing detected DSP V02-08 note");
     if (!scopeBox.checked) scopeBox.click();
     $("target-dsp").click();
     check($("target-badge-dsp").textContent === "Downgrade blocked" && $("target-dsp").classList.contains("is-blocked"), "conflicting DSP mod did not escalate DSP tile to Downgrade blocked");
     check($("board-downgrade-banner").classList.contains("flash-alert-danger"), "conflicting DSP mod did not escalate downgrade banner to danger");
-    scopeBox.click();
+    check(visible($("radio-snapshot-conflict")) && visible($("btn-snapshot-remove-incompatible")) && visible($("btn-snapshot-use-recommended")),
+      "Step 2 snapshot bar missing DSP-only conflict action buttons");
+    check(visible($("board-downgrade-actions")) && visible($("btn-downgrade-remove-incompatible")) && visible($("btn-downgrade-use-recommended")),
+      "Step 3 downgrade banner missing DSP-only conflict action buttons");
+    // Selection-blocked companion board (MAIN) must also block single-board download.
+    $("target-main").click();
+    check($("btn-download-bin").disabled && /incompatible mod/i.test($("btn-download-bin").textContent),
+      "selection-blocked MAIN single-board download was not blocked");
+    // Clicking Switch to Recommended (MAIN + PANEL) in Step 2 clears the DSP conflict and unlocks MAIN + PANEL.
+    $("btn-snapshot-use-recommended").click();
+    check(!$("radio-snapshot-conflict"), "Switch to Recommended did not clear Step 2 conflict strip");
+    check(!visible($("board-downgrade-actions")), "Switch to Recommended left Step 3 conflict actions visible");
+    check($("flash-selected-count").textContent === "Recommended", "Switch to Recommended did not select Recommended");
+    check($("target-badge-dsp").textContent === "Kept at V02-08" && !$("target-dsp").classList.contains("is-blocked"),
+      "DSP tile did not return to calm Kept at V02-08 after switching to Recommended");
+    // Adding DSP 02-05 mods (dsp-idle + cat-dvs-upload) on top of Recommended triggers partial removal (& continue)
+    // in both Step 2 and Step 3 without offering Switch to Recommended.
+    const dspIdleBox = win.document.querySelector('.flash-mod-checkbox[data-mod-id="dsp-idle"]');
+    check(Boolean(dspIdleBox), "missing dsp-idle checkbox");
+    dspIdleBox.click();
+    const dvsUploadBox = win.document.querySelector('.flash-mod-checkbox[data-mod-id="cat-dvs-upload"]');
+    check(Boolean(dvsUploadBox), "missing cat-dvs-upload checkbox");
+    dvsUploadBox.click();
+    check(visible($("radio-snapshot-conflict")) && visible($("btn-snapshot-remove-incompatible")) && !$("btn-snapshot-use-recommended"),
+      "Step 2 conflict strip should offer partial removal without Switch to Recommended when MAIN/PANEL mods remain");
+    check(/Remove 2 incompatible DSP mods & continue/.test($("btn-snapshot-remove-incompatible").textContent),
+      `unexpected Step 2 removal button label: ${$("btn-snapshot-remove-incompatible").textContent}`);
+    check(visible($("board-downgrade-actions")) && visible($("btn-downgrade-remove-incompatible")) && !visible($("btn-downgrade-use-recommended")),
+      "Step 3 downgrade banner missing partial removal button");
+    $("btn-downgrade-remove-incompatible").click();
+    check(!$("radio-snapshot-conflict"), "Step 3 one-click removal did not clear Step 2 conflict strip");
+    check($("flash-selected-count").textContent === "Recommended", "one-click DSP removal did not preserve Recommended MAIN+PANEL mods");
+    check($("target-badge-dsp").textContent === "Kept at V02-08" && !$("target-dsp").classList.contains("is-blocked"),
+      "one-click DSP removal did not restore calm Kept at V02-08 on DSP tile");
+    check(!visible($("board-downgrade-banner")), "one-click DSP removal did not unblock MAIN in Step 3");
+    // Also verify Step 2 removal button directly for a single incompatible mod.
+    win.document.querySelector('.flash-mod-checkbox[data-mod-id="dsp-idle"]').click();
+    check(visible($("btn-snapshot-remove-incompatible")) && /Remove DSP Idle Sleep \(02-05\) & continue/.test($("btn-snapshot-remove-incompatible").textContent),
+      "Step 2 single-mod removal button missing expected label");
+    $("btn-snapshot-remove-incompatible").click();
+    check(!$("radio-snapshot-conflict") && $("flash-selected-count").textContent === "Recommended",
+      "Step 2 one-click removal did not restore Recommended");
     $("flash-mode-stock").click();
     // On an already-stock MAIN V01-10 radio in Restore Stock, MAIN is unneeded by default,
     // with an explicit same-version stock-reinstall opt-in (since VER alone cannot prove stock bytes).

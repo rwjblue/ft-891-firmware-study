@@ -1,0 +1,15 @@
+date = "2026-12-22"
+title = "Install: One-Click Removal of Incompatible DSP Mods"
+surface = "install"
+summary = "Radios with newer factory DSP firmware (such as V02-06 or V02-08) can now drop incompatible DSP 02-05 mods in one click right after Connect & Verify and continue flashing MAIN and PANEL smoothly."
+covers = [
+  "ft-891-firmware-study:2026-12-22/flash-dsp-compat-removal.toml",
+]
+links = ["./flash.html"]
+
+[[items]]
+section = "Changed"
+text = "Added one-click removal of incompatible DSP 02-05 mods directly inside Step 2 (Connect & Verify) and Step 3 on Install whenever a connected radio reports newer factory DSP firmware (such as V02-06 or V02-08), keeping compatible MAIN and PANEL mods selected (or offering a direct switch to Recommended when only DSP mods were selected) and labeling incompatible mods in Customize."
+mods = []
+technical = "Exports removeIncompatibleMods() and describeIncompatibleSelectionAction() in site/web/flash_ui.js, adds structured incompatibleBoards/incompatibleCatalogIds/incompatibleCustomNames to computeFlashingPlan(), blocks single-board downloads on selection-blocked companion boards, and forwards the detected board version into 891flash’s engine-level downgrade check."
+links = ["./flash.html"]
