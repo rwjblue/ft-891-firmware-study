@@ -11,7 +11,7 @@
 
 export const RUNTIME_HELPERS_URL = import.meta.url;
 
-// Only on a fresh virtual pair with SWR Hold installed. Erased detector
+// Only on fresh virtual radios with SWR-dependent tools. Erased detector
 // correction is invalid, not a 1:1 match. Give both radios the same Q7
 // unity scales without changing their tuning or the reflected ADC input.
 export function seedHoldBench(wasm, slot) {
@@ -23,16 +23,17 @@ export function seedHoldBench(wasm, slot) {
 // detector calibration, not readings. Never modify a saved FRAM or image.
 export function seedSweepBench(wasm, slot) {
   const fram = new Uint8Array(wasm.memory.buffer, wasm.wasm_fram_ptr(slot), wasm.wasm_fram_size());
-  for (let band = 0; band < 12; band++) {
-    const start = 0x5a + 15 * band;
+  // Match the ten synthetic power curves in SWR Sweep’s RadioSim fixture.
+  for (let band = 0; band < 10; band++) {
+    const start = 0x3c + 15 * band;
     for (const [i, value] of [192, 144, 96, 64, 32].entries()) {
       fram.fill(value, start + 3 * i, start + 3 * i + 3);
     }
   }
-  fram[0xe3] = 128;
+  seedHoldBench(wasm, slot);
 }
 
-// The stock boot frequency (7.000 MHz) is outside the sweep windows.
+// Start with a full 200 kHz example rather than the narrow 7.000 MHz edge window.
 // Set up both virtual radios identically via their simulated CAT ports.
 // Step briefly between the two writes so the second command's ';' cannot
 // interrupt stock MAIN cat_command_poll while it copies the first slot.
@@ -53,10 +54,13 @@ export function sweepTxHz(wasm, slot) {
   return hz;
 }
 
-// A virtual load with a dip near 14.17 or 7.14 MHz. The firmware chooses
+// One synthetic load dip per supported band. The firmware chooses
 // the frequency, samples the ADC and computes SWR. No trace or scan state.
+const sweepDipsHz = [1_900_000, 3_570_000, 7_140_000, 10_125_000, 14_170_000,
+  18_118_000, 21_200_000, 24_940_000, 28_400_000, 50_125_000];
 export function sweepReflectedAdc(hz, reflected) {
-  const delta = Math.min(Math.abs(hz - 14_170_000), Math.abs(hz - 7_140_000));
+  let delta = Infinity;
+  for (const dip of sweepDipsHz) delta = Math.min(delta, Math.abs(hz - dip));
   return Math.round(reflected * Math.min(1, 0.25 + delta / 160_000));
 }
 

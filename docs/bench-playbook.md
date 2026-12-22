@@ -143,7 +143,7 @@ Combine only individually verified Step 2A–2C mods with individually qualified
 
 ### Step 2E — Quick Tune (TX verification)
 
-`quick-tune` `1.0.0` was verified on a physical FT-891 on 2026-12-13 (external wattmeter confirmed output stayed at or below 5 W through key-up and return to RX). That result does not qualify 2.3. Highlighting QTUNE or assigning it does not start it. Pressing MULTI on QTUNE or pressing a bound letter on idle RX requests a carrier immediately, without confirmation. For independent verification, always test into a rated 50 Ω dummy load and external wattmeter, checking single-press start, cancellation, and restoration of mode and power. Stop on overshoot, stuck TX, or unexpected power changes.
+`quick-tune` `1.0.0` was verified on a physical FT-891 on 2026-12-13 (external wattmeter confirmed output stayed at or below 5 W through key-up and return to RX). That result does not qualify 2.5. Check Menu 19-11 (5–10 W ceiling) and 19-12 (AUTO or fixed time) first. Verify the default 5 W limit, lower operating limits, AUTO early stop and timeout separately. STABLE does not prove RX or a match. Highlighting QTUNE or assigning it does not start it. Pressing MULTI on QTUNE or pressing a bound letter on idle RX requests a carrier immediately, without confirmation. For independent verification, always test into a rated 50 Ω dummy load and external wattmeter, checking single-press start, cancellation, and restoration of mode and power. Stop on overshoot, stuck TX, or unexpected power changes.
 
 ### Step 2F — ATAS (separate live-antenna test)
 

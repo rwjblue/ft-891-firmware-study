@@ -51,4 +51,4 @@ text = "Permits CW-U/CW-L on 5351.8–5366.2 kHz and USB/DATA-U on 5351.5–5363
 
 [[guide.setup]]
 keys = "Factory M-501..M-510 & TX Bus"
-text = "Factory 60 m presets stay intact (with M-503/M-508 now clamped to 9 W), and TX Bus keeps its 5 W cap for Quick Tune / SWR Sweep."
+text = "Factory 60 m presets stay intact (with M-503/M-508 now clamped to 9 W), and Quick Tune respects the lower of its ceiling and the 9 W limit in the sub-band. SWR Sweep excludes 60 m."

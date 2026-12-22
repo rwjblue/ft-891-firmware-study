@@ -1,0 +1,43 @@
+[preview]
+caption = "Illustration of the PC workflow, not a new panel screen. The companion tool transfers WAV audio over USB CAT."
+
+[preview.stock]
+topLeft = "DVS"
+topRight = "CH1"
+freq = "14.200.00"
+meterLabel = "S"
+meterPercent = 30
+subLine = "Record with the hand mic"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB CAT"
+topRight = "CH1"
+freq = "14.200.00"
+meterLabel = "S"
+meterPercent = 30
+subLine = "PC: back up or load WAV"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "MAIN + DSP 02-05 only"
+group = "Tuning & Filters"
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "Check 18-02 first"
+caption = "Simulator tested only. Requires MAIN 01-10 and DSP 02-05 (CS4270). Never downgrade a newer DSP: it can lock the radio."
+controls = []
+
+[[guide.setup]]
+keys = "Menu 18-02 DSP VERSION"
+text = "Stop unless it reads 02-05. Both MAIN and DSP need this mod. It adds no panel key. Use the separate Python utility dvs_upload.py with pyserial, not the browser flasher, to transfer audio."
+
+[[guide.use]]
+keys = "Probe and back up"
+text = "On idle receive, close other CAT apps. Use probe on the USB CAT port, then download the selected memory (CH1–CH5) to a WAV file. Check your backup first: upload erases that channel by default."
+
+[[guide.use]]
+keys = "Upload and check"
+text = "Choose a PCM WAV clip up to 20 seconds. Processed (default) uses the radio’s speech processor, TX EQ and passband settings. Raw bypasses those stages. Use --verify for readback and check the clip before transmitting."

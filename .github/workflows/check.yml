@@ -375,6 +375,7 @@ jobs:
                       "--patch", "site/web/patches/dual-tx-meter.patch.json",
                       "--patch", "site/web/patches/band-filters.patch.json",
                       "--patch", "site/web/patches/data-wide-default.patch.json",
+                      "--patch", "site/web/patches/swr-meter.patch.json",
                       "--patch", "site/web/patches/quick-tune.patch.json",
                       "--patch", "site/web/patches/mode-select.patch.json",
                       "--patch", "site/web/patches/dynamic-power.patch.json",

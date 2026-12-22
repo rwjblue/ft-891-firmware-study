@@ -140,7 +140,7 @@ test("buildMenuReference covers all 159 stock menus plus Group 19 MODS with buil
   assert.equal(group19.id, "19");
   assert.deepEqual(
     group19.items.map((i: { id: string }) => i.id),
-    ["19-02", "19-03", "19-05", "19-06", "19-07"]
+    ["19-02", "19-03", "19-05", "19-06", "19-07", "19-11", "19-12"]
   );
   const bandKey = group19.items.find((item: { id: string }) => item.id === "19-05");
   assert.equal(bandKey.defaultLabel, "PICKER");
@@ -178,6 +178,13 @@ test("buildMenuReference and buildManualBook append build-filtered Group 19 MODS
   assert.match(group19.items[0].valueText, /<=1\.5.*MIN DIP/);
   assert.equal(group19.items[0].catSyntax, "EX1901; / EX19010;–EX19014;");
   assert.equal(group19.items[1].catSyntax, "EX1904; / EX19040;–EX19044;");
+
+  const tune = buildMenuReference(["quick-tune"], { menuBusEnabled: true }).at(-1);
+  assert.deepEqual(tune.items.map((row: { id: string; catSyntax: string }) => [row.id, row.catSyntax]), [
+    ["19-11", "EX1911; / EX191105;–EX191110;"],
+    ["19-12", "EX1912; / EX19120;–EX19126;"],
+  ]);
+  assert.match(tune.items[1].valueText, /2s.*20s.*AUTO/);
 
   // Book heading and CAT chapter dynamically reflect Group 19 items
   const book = buildManualBook(["atas-tune", "eco-dim"], { menuBusEnabled: true });
@@ -307,6 +314,9 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   assert.match(sweepText, /NOT for on-air use/i);
   assert.match(sweepText, /shielded load/i);
   assert.match(sweepText, /41 frequencies/i);
+  assert.match(sweepText, /40–200 kHz/);
+  assert.doesNotMatch(JSON.stringify(sweepBook), /DS01/);
+  assert.match(JSON.stringify(buildManualBook(["cat-dvs-upload"])), /DS01.*Never downgrade/);
 
   const recLcd = buildOperatingLcdScene(RECOMMENDED_PATCH_IDS);
   assert.equal(recLcd.rxScene.topRight, "13.8V");

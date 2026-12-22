@@ -451,7 +451,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           if (hasProfiles) {
             notes.push("MODS → PROFL: push and release, turn to a slot, tap to load or hold ~1 s to save.");
           }
-          if (hasQuickTune) notes.push("MODS → QTUNE: one push immediately requests a carrier (up to 5 W, 10 s). Watch SWR and the countdown. Push again to stop.");
+          if (hasQuickTune) notes.push("MODS → QTUNE: one push immediately requests a carrier (19-11: 5–10 W ceiling; 19-12: AUTO or 2–20 s). Watch SWR and the countdown. Push again to stop.");
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",

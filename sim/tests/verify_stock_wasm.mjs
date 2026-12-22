@@ -256,7 +256,7 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
     const image = await applyPatchJsonStack(mainBytes, panelBytes, stack);
     if (!names.includes("SWEEP")) assert.deepEqual(image.panelBytes, panelBytes);
     const sweep = names.includes("SWEEP");
-    bootAndVerifySlot(w, mem, 1, names.join(" + "), image.mainBytes, image.panelBytes, 6200, sweep);
+    bootAndVerifySlot(w, mem, 1, names.join(" + "), image.mainBytes, image.panelBytes, 6200, sweep, names.includes("QTUNE"));
     // Keep the stock USB demo, but use the mixed stack to exercise a real
     // dial step. A CAT frequency set alone skips the deferred VFO save.
     const tuned = sweep && names.length > 1;
@@ -311,7 +311,7 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
         const notice = () => String.fromCharCode(...Array.from({ length: 10 },
           (_, i) => w.wasm_read_panel_ram(1, 0xff29f3 + i))).trim();
         assert.equal(w.wasm_read_main_ram(1, 0xff9034), 3);
-        assert.equal(notice(), "TUNE 10s");
+        assert.equal(notice(), "AUTO 10s");
         tap(KEY_IDS.MULTI_PUSH);
         assert.equal(w.wasm_read_main_ram(1, 0xff9034), 0);
         assert.equal(notice(), "CANCEL");

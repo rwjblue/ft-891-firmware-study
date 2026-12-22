@@ -269,8 +269,8 @@ export function createSimWorkerRuntime(emit) {
 
   function loadSlotFlash(slot, mainBytes, panelBytes, installed, dspBytes = null) {
     wasm.wasm_init(slot);
-    if (installed.has("swr-hold")) deps.seedHoldBench(wasm, slot);
     if (installed.has("swr-sweep")) deps.seedSweepBench(wasm, slot);
+    else if (installed.has("swr-hold") || installed.has("quick-tune")) deps.seedHoldBench(wasm, slot);
     const flashSize = wasm.wasm_flash_size();
     const mPtr = wasm.wasm_main_flash_ptr(slot);
     const pPtr = wasm.wasm_panel_flash_ptr(slot);

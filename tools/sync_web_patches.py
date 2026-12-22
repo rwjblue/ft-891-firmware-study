@@ -52,6 +52,7 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "band-key",
     "build-version",
     "cat-atas-tune",
+    "cat-dvs-upload",
     "clar-xit",
     "data-wide-default",
     "display-bus",

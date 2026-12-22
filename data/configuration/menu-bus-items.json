@@ -1,5 +1,5 @@
 {
-  "revision": "867e3f2846441a4aa72ef591dfc65a96618cb0e3",
+  "revision": "27d89df26e1d485b96989ffe2781b5413bd43740",
   "items": [
     {
       "menu": "19-01",
@@ -343,6 +343,71 @@
           "value": 3,
           "label": "10s",
           "description": "Hold peak S-meter badge for 10 seconds during TX."
+        }
+      ]
+    },
+    {
+      "menu": "19-11",
+      "slot": 10,
+      "cat": "EX1911",
+      "catWidth": 2,
+      "modId": "quick-tune",
+      "path": "patches/quick-tune/patch.toml",
+      "title": "QTUNE PWR (W)",
+      "kind": "int",
+      "default": 5,
+      "min": 5,
+      "max": 10,
+      "step": 1,
+      "unit": "W",
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Quick Tune power ceiling in watts. Never raises a lower operating power."
+    },
+    {
+      "menu": "19-12",
+      "slot": 11,
+      "cat": "EX1912",
+      "catWidth": 1,
+      "modId": "quick-tune",
+      "path": "patches/quick-tune/patch.toml",
+      "title": "QTUNE TIME",
+      "kind": "enum",
+      "default": 6,
+      "min": 0,
+      "max": 6,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "AUTO stops on steady low indicated SWR or after 10 seconds. Fixed times ignore low readings. Press again to cancel.",
+      "options": [
+        {
+          "value": 0,
+          "label": "2s"
+        },
+        {
+          "value": 1,
+          "label": "3s"
+        },
+        {
+          "value": 2,
+          "label": "5s"
+        },
+        {
+          "value": 3,
+          "label": "10s"
+        },
+        {
+          "value": 4,
+          "label": "15s"
+        },
+        {
+          "value": 5,
+          "label": "20s"
+        },
+        {
+          "value": 6,
+          "label": "AUTO"
         }
       ]
     }
