@@ -1,27 +1,4 @@
-:root {
-  color-scheme: light dark;
-  --bg: light-dark(#f6f9fc, #070a10);
-  --bg-alt: light-dark(#edf3f9, #0b1019);
-  --panel: light-dark(#fff, #101723);
-  --panel-2: light-dark(#f1f6fa, #151f2f);
-  --panel-3: light-dark(#e2edf6, #1a2639);
-  --border: light-dark(#c1d1df, #334660);
-  --border-hi: light-dark(#65788a, #8296b1);
-  --text: light-dark(#102238, #e8effa);
-  --muted: light-dark(#384e65, #b3c5df);
-  --accent: light-dark(#005476, #52c9fb);
-  --accent-2: light-dark(#006174, #22d3ee);
-  --on-accent: light-dark(#fff, #04131e);
-  --amber: light-dark(#743900, #ffcf66);
-  --emerald: light-dark(#00553f, #68e7b9);
-  --rose: light-dark(#952840, #ff99a9);
-  --danger: light-dark(#971d2c, #ffaaaa);
-  --shadow: light-dark(rgb(25 55 85 / 14%), rgb(0 0 0 / 40%));
-  --font-sans: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --radius: 14px;
-  --radius-sm: 9px;
-}
+/* Design tokens live in ./tokens.css (loaded before ./style.css on every page). */
 
 .site-theme {
   display: grid;
@@ -8145,4 +8122,88 @@ a.status-badge:hover {
     break-inside: avoid;
     page-break-inside: avoid;
   }
+}
+
+/* ── Custom Control Heads & Rust SDK (/sdk.html) ───────────────────────── */
+.guide-card-wide {
+  grid-column: 1 / -1;
+}
+
+.guide-card-links-row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.sdk-tft-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  border: 1px solid #223750;
+  background: #070d16;
+}
+
+.sdk-bezel-note {
+  margin: 10px 2px 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+}
+
+.sdk-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+@media (max-width: 960px) {
+  .sdk-mode-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sdk-code {
+  margin: auto 0 0;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #22344b;
+  background: #080e17;
+  color: #d8e6f8;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  overflow-x: auto;
+}
+
+.sdk-code code {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+.sdk-safety-callout {
+  margin-bottom: 24px;
+  padding: 18px 22px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--amber) 50%, var(--border));
+  background: color-mix(in srgb, var(--amber) 9%, var(--panel));
+}
+
+.sdk-safety-callout h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  color: var(--amber);
+}
+
+.sdk-safety-callout p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
 }

@@ -1,0 +1,217 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+const description = "Build ESP32 custom control heads, inline separation-cable wire taps, full-screen terminal radios, and Raspberry Pi rigctld servers for the Yaesu FT-891 with ft891-rs.";
+const page = {
+  slug: "sdk",
+  title: "Custom Control Heads & Rust SDK",
+  description,
+  socialTitle: "Custom Control Heads & Rust SDK — FT-891 Open Firmware",
+  socialDescription: description,
+  imageAlt: "FT-891 Open Firmware — Custom Control Heads and ft891-rs Clean-Room Rust SDK",
+} as const;
+---
+<SiteLayout page={page}>
+  <header id="top" class="hero">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow"><span class="eyebrow-pulse" aria-hidden="true"></span> Clean-Room #![no_std] Rust · MIT</span>
+        <h1>Custom Control Heads<br />&amp; Rust SDK</h1>
+        <p class="hero-byline">
+          <span class="byline-prefix">Companion workspace:</span>
+          <a href="https://github.com/rwjblue/ft891-rs" target="_blank" rel="noopener">
+            <strong>rwjblue/ft891-rs</strong>
+            <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
+          </a>
+        </p>
+        <p class="hero-lead">
+          Replace or augment the FT-891’s detachable control head with an ESP32 and a color TFT, sniff or enhance the 6-pin separation cable inline, control the radio from a terminal or Raspberry Pi <code>rigctld</code> daemon, and run tests against real local stock <code>MAIN 01-10</code> firmware.
+        </p>
+        <div class="hero-cta">
+          <a href="https://github.com/rwjblue/ft891-rs" class="btn btn-primary btn-lg" target="_blank" rel="noopener">Explore ft891-rs ↗</a>
+          <a href="https://rwjblue.github.io/ft891-rs/" class="btn btn-secondary btn-lg" target="_blank" rel="noopener">WASM Wire Inspector &amp; Docs ↗</a>
+          <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/main-panel-protocol.md" class="btn btn-ghost btn-lg" target="_blank" rel="noopener">Wire Protocol Spec ↗</a>
+        </div>
+        <p class="hero-trust">
+          Core protocol crates are <code>#![no_std]</code>, zero-allocation, and <code>#![forbid(unsafe_code)]</code>.
+          Zero Yaesu firmware binaries or manual content are distributed.
+        </p>
+      </div>
+
+      <div class="hero-visual">
+        <div class="rig-bezel" aria-label="Example 320 by 240 color TFT custom control head layout">
+          <div class="rig-bezel-top">
+            <span>ESP32 320×240 TFT HEAD · ft891-tft-ui</span>
+            <span class="rig-leds">
+              <span class="mini-led mini-led-rx" aria-hidden="true"></span>RX
+              <span class="mini-led" aria-hidden="true"></span>TX
+            </span>
+          </div>
+          <svg class="sdk-tft-svg" viewBox="0 0 320 240" role="img" aria-label="Custom 320x240 color TFT control head showing 14.074.000 MHz USB, S9+20 meter, 151-bin spectrum, and waterfall">
+            <rect width="320" height="240" fill="#070d16" />
+            <rect width="320" height="22" fill="#0f1b2e" />
+            <text x="8" y="15" fill="#52c9fb" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">VFO-A</text>
+            <rect x="48" y="4" width="32" height="14" rx="3" fill="#0ea5e9" />
+            <text x="64" y="14" text-anchor="middle" fill="#04131e" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">USB</text>
+            <text x="90" y="15" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9">IPO · ATT OFF · DNR 3</text>
+            <text x="312" y="15" text-anchor="end" fill="#68e7b9" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">13.4V</text>
+            <text x="10" y="64" fill="#f8fafc" font-family="JetBrains Mono, monospace" font-size="34" font-weight="700" letter-spacing="-0.5">14.074.000</text>
+            <text x="312" y="44" text-anchor="end" fill="#ffcf66" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">20m · 50W</text>
+            <text x="312" y="62" text-anchor="end" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9.5">B 14.076.00</text>
+            <text x="10" y="82" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9">S</text>
+            <rect x="22" y="74" width="234" height="9" rx="2" fill="#132238" />
+            <rect x="22" y="74" width="142" height="9" rx="2" fill="#38bdf8" />
+            <rect x="164" y="74" width="36" height="9" rx="1" fill="#ffcf66" />
+            <text x="312" y="82" text-anchor="end" fill="#52c9fb" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">S9+20</text>
+            <rect x="8" y="92" width="304" height="58" rx="4" fill="#091322" stroke="#1e3450" />
+            <line x1="8" y1="112" x2="312" y2="112" stroke="#162840" stroke-dasharray="3 3" />
+            <line x1="8" y1="132" x2="312" y2="132" stroke="#162840" stroke-dasharray="3 3" />
+            <path d="M12 146 L28 144 L44 142 L60 144 L76 136 L86 122 L94 139 L114 144 L132 141 L148 128 L160 100 L170 129 L188 143 L208 141 L224 118 L234 138 L254 144 L276 140 L294 144 L308 145 L308 149 L12 149 Z" fill="rgba(56,189,248,0.28)" />
+            <path d="M12 146 L28 144 L44 142 L60 144 L76 136 L86 122 L94 139 L114 144 L132 141 L148 128 L160 100 L170 129 L188 143 L208 141 L224 118 L234 138 L254 144 L276 140 L294 144 L308 145" fill="none" stroke="#52c9fb" stroke-width="1.8" />
+            <rect x="8" y="154" width="304" height="54" rx="4" fill="#071226" stroke="#1e3450" />
+            <rect x="82" y="155" width="9" height="52" fill="#0284c7" opacity="0.65" />
+            <rect x="155" y="155" width="11" height="52" fill="#f59e0b" opacity="0.88" />
+            <rect x="158" y="155" width="5" height="52" fill="#fef08a" opacity="0.92" />
+            <rect x="220" y="155" width="9" height="52" fill="#22d3ee" opacity="0.72" />
+            <rect x="8" y="214" width="56" height="19" rx="4" fill="#132238" stroke="#284162" />
+            <text x="36" y="227" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">F·P1</text>
+            <rect x="70" y="214" width="76" height="19" rx="4" fill="#0c2a42" stroke="#38bdf8" />
+            <text x="108" y="227" text-anchor="middle" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">A: WDH 3K</text>
+            <rect x="152" y="214" width="76" height="19" rx="4" fill="#132238" stroke="#284162" />
+            <text x="190" y="227" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">B: SCP</text>
+            <rect x="234" y="214" width="78" height="19" rx="4" fill="#132238" stroke="#284162" />
+            <text x="273" y="227" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">C: PWR</text>
+          </svg>
+          <p class="sdk-bezel-note">
+            <span><code>ft891-tft-ui</code> · <code>embedded-graphics</code></span>
+            <span>115,200 8N2 · <code>DirtyFlags</code> partial redraw</span>
+          </p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="capabilities" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag">What You Can Build</span>
+          <h2>Four ways to extend your FT-891 without touching stock firmware</h2>
+          <p class="section-sub">The MAIN ↔ PANEL separation cable carries an unencrypted 115,200 8N2 UART protocol alongside the standard USB CAT port. <code>ft891-rs</code> wraps both in clean-room Rust crates.</p>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <span class="guide-card-tag">#![no_std] · ESP32 / RP2040</span>
+              <span class="callsign-tag callsign-n1rwj">ft891-head + ft891-tft-ui</span>
+            </div>
+            <h3>Custom ESP32 Control Head</h3>
+            <p>Replace the stock LCD head with extra encoders, dedicated band buttons, and a 320×240 color TFT. <code>HeadSession</code> handles the <code>0xf0</code> handshake, keepalive ACKs, and 3× control retries; <code>RadioState</code> + <code>DirtyFlags</code> drive partial SPI redraws and a 151-bin spectrum waterfall.</p>
+            <div class="guide-card-links">
+              <a href="https://rwjblue.github.io/ft891-rs/doc/ft891_head/index.html" target="_blank" rel="noopener">ft891-head API docs ↗</a>
+              <a href="https://rwjblue.github.io/ft891-rs/doc/ft891_tft_ui/index.html" target="_blank" rel="noopener">ft891-tft-ui docs ↗</a>
+            </div>
+          </article>
+
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <span class="guide-card-tag">Separation-Cable Junction</span>
+              <span class="callsign-tag callsign-n1rwj">PassiveTap + BridgeSession</span>
+            </div>
+            <h3>Inline Wire Tap &amp; Enhancer</h3>
+            <p>Keep your stock FT-891 faceplate intact while tapping the separation cable in the middle. Use <code>PassiveTap</code> + <code>ft891-probe</code> to sniff and record JSONL captures with zero TX, or run <code>BridgeSession</code> inline to mirror a local color display, inject extra macro keys, or show custom status toasts.</p>
+            <div class="guide-card-links">
+              <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/main-panel-protocol.md" target="_blank" rel="noopener">Read the MAIN ↔ PANEL wire spec ↗</a>
+            </div>
+          </article>
+
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <span class="guide-card-tag">Desktop &amp; Raspberry Pi</span>
+              <span class="callsign-tag callsign-n1rwj">ft891-cat + catd + tui-head</span>
+            </div>
+            <h3>Terminal Radio &amp; RPi <code>rigctld</code></h3>
+            <p><code>ft891-cat</code> covers all 89 documented CAT commands plus a typed <code>Ft891Client</code> facade. Run <code>ft891-tui-head</code> for a full-screen <code>ratatui</code> operator console over USB CAT or Panel UART, or run <code>ft891-catd</code> on a Raspberry Pi to share one radio across WSJT-X, Pat, and fldigi over Hamlib <code>rigctld</code>.</p>
+            <div class="guide-card-links">
+              <a href="https://rwjblue.github.io/ft891-rs/doc/ft891_cat/index.html" target="_blank" rel="noopener">ft891-cat API docs ↗</a>
+              <a href="https://github.com/rwjblue/ft891-rs/blob/main/docs/cat-quirks.md" target="_blank" rel="noopener">FT-891 CAT Quirks Guide ↗</a>
+            </div>
+          </article>
+
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <span class="guide-card-tag">Hardware-Free CI Testing</span>
+              <span class="callsign-tag callsign-n1rwj">ft891-radiosim</span>
+            </div>
+            <h3>Self-Contained <code>RadioSim</code></h3>
+            <p><code>ft891-radiosim</code> bundles this study’s MIT C99 H8SX + DSP simulator so downstream crates can boot a real local stock <code>MAIN 01-10</code> <code>.bin</code> or <code>.SFL</code> in unit tests with zero external repo checkout — testing custom heads, inline bridges, and CAT clients before wiring a single pin.</p>
+            <div class="guide-card-links">
+              <a href="https://rwjblue.github.io/ft891-rs/doc/ft891_radiosim/index.html" target="_blank" rel="noopener">ft891-radiosim docs ↗</a>
+              <a href="./simulator.html">Try the browser simulator →</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="wire-modes" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-tag">How It Connects</span>
+          <h2>Three connection topologies on the 6-pin head link</h2>
+          <p class="section-sub">MAIN’s <code>SCI5</code> UART talks to the detachable PANEL MCU (<code>SCI4</code>) at 115,200 baud, 8N2 with an 8-bit additive checksum (plus a 5-second silent-head boot timeout into Panel Update bridge mode).</p>
+        </div>
+
+        <div class="sdk-mode-grid">
+          <article class="guide-card">
+            <span class="guide-card-tag">Mode 1 · Read-Only</span>
+            <h3>Passive Tap (Zero TX)</h3>
+            <p>Two RX-only UART taps watch MAIN → PANEL and PANEL → MAIN through high-impedance buffers. Safe for logging, spectrum mirroring, and decoding real traffic into JSONL captures.</p>
+            <pre class="sdk-code"><code>MAIN ──┬──► PANEL
+       └──► RX0 (ft891-probe / ESP32)</code></pre>
+          </article>
+
+          <article class="guide-card">
+            <span class="guide-card-tag">Mode 2 · Inline Man-in-the-Middle</span>
+            <h3>Inline Bridge &amp; Enhancer</h3>
+            <p><code>BridgeSession</code> relays stock traffic in both directions while letting an MCU inject extra rotary encoders, macro buttons, or custom LCD toast notifications into the stock faceplate.</p>
+            <pre class="sdk-code"><code>MAIN ◄──► BridgeSession ◄──► PANEL
+                │
+                └──► TFT / Extra Knobs</code></pre>
+          </article>
+
+          <article class="guide-card">
+            <span class="guide-card-tag">Mode 3 · Standalone Head</span>
+            <h3>Full Custom Control Head</h3>
+            <p><code>HeadSession</code> replaces the stock faceplate completely: initiates the <code>0xf0</code> ready handshake during MAIN’s ~5-second boot window, ACKs incoming frames within the ~5 ms frame timeout, and renders a color TFT or remote UI.</p>
+            <pre class="sdk-code"><code>MAIN ◄──► HeadSession (ESP32)
+                │
+                └──► 320×240 Color TFT</code></pre>
+          </article>
+        </div>
+
+        <div class="sdk-safety-callout" role="note" aria-label="Bench verification and electrical safety note">
+          <h3>Electrical safety &amp; bench verification status</h3>
+          <p>
+            The protocol framing, <code>0xf0</code> handshake, <code>0x20</code>/<code>0x21</code>/<code>0x42</code>/<code>0x43</code> decoders, inline bridge, and all 89 CAT commands are verified against live stock <code>MAIN 01-10</code> firmware inside <code>ft891-radiosim</code>, but <strong>physical separation-cable wiring has not yet been bench-verified on a live FT-891</strong>. Measure idle UART voltage on your radio and use proper 3.3 V ↔ 5 V level shifting and series protection before connecting an ESP32 or USB-UART adapter — see <a href="https://github.com/rwjblue/ft891-rs/blob/main/docs/hardware-interface.md" target="_blank" rel="noopener">docs/hardware-interface.md ↗</a>.
+          </p>
+        </div>
+
+        <div class="tools-callout">
+          <div class="tools-callout-copy">
+            <span class="guide-card-tag">Try It Without Hardware</span>
+            <h3>Decode live frames in your browser or inspect the wire spec</h3>
+            <p class="muted">Paste hex wire frames or CAT replies into the zero-dependency WASM inspector, read the full MAIN ↔ PANEL protocol specification, or explore the browser firmware simulator.</p>
+          </div>
+          <div class="tools-callout-actions">
+            <a href="https://rwjblue.github.io/ft891-rs/" class="btn btn-primary" target="_blank" rel="noopener">Open WASM Wire Inspector ↗</a>
+            <a href="https://github.com/rwjblue/ft891-rs" class="btn btn-secondary" target="_blank" rel="noopener">ft891-rs on GitHub ↗</a>
+            <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/main-panel-protocol.md" class="btn btn-ghost" target="_blank" rel="noopener">Protocol Spec ↗</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</SiteLayout>

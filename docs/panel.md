@@ -61,6 +61,8 @@ The main loop at `0x7c72` repeats three tasks indefinitely:
 
 ## Serial link protocol (MAIN ↔ PANEL)
 
+For the standalone cross-board wire specification, MAIN-side timing/retry rules, and custom control head feasibility evaluation, see [MAIN ↔ PANEL serial protocol and custom control head evaluation](main-panel-protocol.md).
+
 ### Physical framing, checksums and acknowledgement
 
 `link_sci4_init` (`0x8960`) configures SCI4 for asynchronous 8-bit data, no parity, **2 stop bits** (`io_smr_4 = 0x08`, `CKS = 0`), `io_brr_4 = 5`, `io_scmr_4 = 0xf2`, and enables TX, RX, and RXI/ERI interrupts (`io_scr_4 = 0x70`).

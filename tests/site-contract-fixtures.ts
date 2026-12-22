@@ -26,7 +26,7 @@ export function mutate(t: TestContext, root: string, [file, original, change]: C
 }
 
 const theme = '<script src="./site_theme.js"></script>';
-const css = '<link rel="stylesheet" href="./style.css">';
+const css = '<link rel="stylesheet" href="./tokens.css">';
 
 type Changes = readonly [file: string, original: string, change: string, reason: RegExp][];
 
