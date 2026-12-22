@@ -1,0 +1,7 @@
+audience = "developer"
+section = "Added"
+summary = "Document the CPU-verified stock MAIN 01-10 rf_frontend_gpio_update (0x0280dc) ATT/IPO Port D (PD6/PD7) truth table, missing (0,0) state, and PM2 blanking-pulse behavior in docs/main-rf-tx.md with paired RadioSim verification in sim/tests/verify_mode_selection.py."
+links = [
+  "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/main-rf-tx.md#att-and-ipo-selection-on-port-d",
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/737",
+]

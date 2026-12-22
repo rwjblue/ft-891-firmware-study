@@ -15,8 +15,12 @@ DSP_LAST_RX_MODE = 0xFF2D3B
 DSP_MODE_CODE_TABLE = 0x1FEA6
 PORT_D = 0xFFFF5C
 PORT_D_DIRECTION = 0xFFFB8C
+PORT_M = 0xFFEE51
+SYNTH_CHANGE_FLAGS = 0xFF2014
+BAND_CHANGE_PULSE_TIMER = 0xFF23D3
 AM_SELECT = 0x10
 FM_SELECT = 0x20
+ATT_IPO_MASK = 0xC0
 
 
 class ModeSelection(unittest.TestCase):
@@ -205,6 +209,81 @@ class ModeSelection(unittest.TestCase):
                 self.assertEqual(modes, [5] if md == "4" else [])
                 widths = [(c.op, c.arg) for c in commands if c.op in (0x37, 0x38)]
                 self.assertEqual(widths, [(width_op, dsp.width_code[width_op - 0x32])])
+
+    def test_att_ipo_port_d_truth_table(self):
+        # Stock MAIN 01-10 maps the four (ATT, IPO) states onto three (PD6, PD7)
+        # outputs and never emits (0, 0). Both single-button states share 0xc0.
+        self.assertEqual(
+            self.sim.main_io_shadow(PORT_D_DIRECTION) & ATT_IPO_MASK, ATT_IPO_MASK
+        )
+        cases = (
+            ("RA00;", "PA01;", 0x80, 1),  # ATT OFF, IPO OFF (AMP ON) -> (0, 1)
+            ("RA00;", "PA00;", 0xC0, 3),  # ATT OFF, IPO ON (AMP OFF) -> (1, 1)
+            ("RA01;", "PA01;", 0xC0, 3),  # ATT ON,  IPO OFF (AMP ON) -> (1, 1)
+            ("RA01;", "PA00;", 0x40, 2),  # ATT ON,  IPO ON (AMP OFF) -> (1, 0)
+        )
+        for ra_cmd, pa_cmd, expected_pd, expected_cache in cases:
+            with self.subTest(ra=ra_cmd, pa=pa_cmd):
+                self.assertEqual(self.sim.cat(ra_cmd, wait_ms=120), "")
+                self.assertEqual(self.sim.cat(pa_cmd, wait_ms=120), "")
+                self.assertEqual(self.sim.cat("RA0;"), ra_cmd)
+                self.assertEqual(self.sim.cat("PA0;"), pa_cmd)
+                self.assertEqual(
+                    self.sim.main_io_shadow(PORT_D) & ATT_IPO_MASK, expected_pd
+                )
+                self.assertEqual(
+                    self.sim.read_main_ram(SYNTH_CHANGE_FLAGS) & 0x03, expected_cache
+                )
+
+        # Direct IPO-only <-> ATT-only transitions via VFO A/B swap (SV;) at the
+        # same frequency and mode keep (PD6, PD7) = (1, 1) across the swap,
+        # producing no Port D change and no PM2 blanking pulse.
+        for cmd in ("FA014200000;", "MD02;", "RA00;", "PA00;", "SV;"):
+            self.assertEqual(self.sim.cat(cmd, wait_ms=150), "")
+        for cmd in ("FA014200000;", "MD02;", "RA01;", "PA01;"):
+            self.assertEqual(self.sim.cat(cmd, wait_ms=150), "")
+        self.sim.step_ms(50)
+        self.assertEqual(self.sim.main_io_shadow(PORT_D) & ATT_IPO_MASK, 0xC0)
+        self.assertEqual(self.sim.read_main_ram(BAND_CHANGE_PULSE_TIMER), 0)
+        self.assertEqual(self.sim.main_io_shadow(PORT_M) & 0x04, 0)
+
+        def swap_and_check_pulse():
+            self.assertEqual(self.sim.cat("SV;", wait_ms=5), "")
+            saw_pulse = False
+            for _ in range(30):
+                self.sim.step_ms(1)
+                if (
+                    self.sim.read_main_ram(BAND_CHANGE_PULSE_TIMER) != 0
+                    or (self.sim.main_io_shadow(PORT_M) & 0x04) != 0
+                ):
+                    saw_pulse = True
+            return saw_pulse
+
+        # ATT-only -> IPO-only -> ATT-only: neither direct swap fires PM2.
+        self.assertFalse(
+            swap_and_check_pulse(), "ATT-only -> IPO-only should not fire PM2 in stock"
+        )
+        self.assertEqual(self.sim.cat("RA0;"), "RA00;")
+        self.assertEqual(self.sim.cat("PA0;"), "PA00;")
+        self.assertEqual(self.sim.main_io_shadow(PORT_D) & ATT_IPO_MASK, 0xC0)
+
+        self.assertFalse(
+            swap_and_check_pulse(), "IPO-only -> ATT-only should not fire PM2 in stock"
+        )
+        self.assertEqual(self.sim.cat("RA0;"), "RA01;")
+        self.assertEqual(self.sim.cat("PA0;"), "PA01;")
+        self.assertEqual(self.sim.main_io_shadow(PORT_D) & ATT_IPO_MASK, 0xC0)
+
+        # Control check: swapping between normal RX (0x80) and IPO-only (0xc0)
+        # DOES fire PM2 / band_change_pulse_timer.
+        for cmd in ("RA00;", "PA01;"):
+            self.assertEqual(self.sim.cat(cmd, wait_ms=150), "")
+        self.sim.step_ms(50)
+        self.assertEqual(self.sim.main_io_shadow(PORT_D) & ATT_IPO_MASK, 0x80)
+        self.assertTrue(
+            swap_and_check_pulse(), "normal RX -> IPO-only should fire PM2 in stock"
+        )
+        self.assertEqual(self.sim.main_io_shadow(PORT_D) & ATT_IPO_MASK, 0xC0)
 
 
 if __name__ == "__main__":
