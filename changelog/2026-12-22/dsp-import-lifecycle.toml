@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Fixed"
+summary = "Run stock DSP probes from a private, read-only snapshot of the verified image and discard the Ghidra Program without saving it."

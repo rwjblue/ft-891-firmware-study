@@ -403,6 +403,12 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
     temp = localfiles.private_parent(Path(tempfile.gettempdir()))
     with tempfile.TemporaryDirectory(prefix="ft891-dsp-", dir=temp) as tmp:
         workspace = Path(tmp)
+        snapshot_dir = workspace / "import"
+        snapshot_dir.mkdir(mode=0o700)
+        # Keep the BinaryLoader name, but import only the authenticated bytes.
+        snapshot = snapshot_dir / image.name
+        snapshot.write_bytes(decoded)
+        snapshot.chmod(0o400)
         work = workspace / "reports"
         work.mkdir(mode=0o700)
         result = work / "result"
@@ -533,15 +539,15 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 "XDG_CACHE_HOME": str(xdg_dir),
             }
             t0 = time.monotonic()
-            # Keep any firmware-derived diagnostics private. No auto-analysis or
-            # saved project is needed for an isolated packet schedule.
+            # Headless -readOnly discards the import after scripts run; the
+            # probe can still modify its Program in memory.
             subprocess.run(
                 [
                     headless,
                     proj_dir,
                     proj_name,
                     "-import",
-                    image,
+                    snapshot,
                     "-loader",
                     "BinaryLoader",
                     "-loader-baseAddr",
@@ -549,6 +555,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                     "-processor",
                     settings.language,
                     "-noanalysis",
+                    "-readOnly",
                     "-log",
                     proj_dir / "headless.log",
                     "-scriptlog",
