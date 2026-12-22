@@ -158,6 +158,8 @@ import {
   clearUncertainWrite,
   computeFlashingPlan,
   computeJourneyStages,
+  describeIncompatibleSelectionAction,
+  removeIncompatibleMods,
   boardSetup,
   canReuseHeldSession,
   setupCatState,
@@ -3479,6 +3481,9 @@ async function testFlashUiGateAndHelpers() {
   assert.deepEqual(planNewerDspWithScope.blockedBoards, ["dsp"]);
   assert.deepEqual(planNewerDspWithScope.selectionBlockedBoards, ["main", "panel"]);
   assert.deepEqual(planNewerDspWithScope.unneededBlockedBoards, []);
+  assert.deepEqual(planNewerDspWithScope.incompatibleBoards, ["dsp"]);
+  assert.deepEqual(planNewerDspWithScope.incompatibleCatalogIds, ["scope"]);
+  assert.deepEqual(planNewerDspWithScope.incompatibleCustomNames, []);
   const conflictDspStep = planNewerDspWithScope.steps.find((s) => s.board === "dsp");
   assert.equal(conflictDspStep.action, "downgrade-blocked");
   assert.equal(conflictDspStep.downgradeBlocked, true);
@@ -3493,6 +3498,101 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(step.unneededBlocked, false);
     assert.equal(step.required, false);
     assert.match(step.reason, /Remove.*above to flash compatible boards/i);
+  }
+  // One-click removal of incompatible DSP mods preserves compatible MAIN/PANEL mods (including
+  // restoring exact Recommended when Recommended + DSP mods were selected) and removes custom DSP patches
+  // while keeping custom MAIN patches and pruning orphaned plumbing/dependent mods.
+  {
+    const recPlusDsp = [...RECOMMENDED_PATCH_IDS, "dsp-idle", "cat-dvs-upload"];
+    const customMain = { name: "custom-main.patch.json", doc: { targets: { main: { regions: [] } } } };
+    const customDsp = { name: "custom-dsp.patch.json", doc: { targets: { dsp: { format: "dat-l2", regions: [] } } } };
+    for (const newerDspVer of ["02-06", "02-08"]) {
+      const conflictPlan = computeFlashingPlan({
+        mode: "patched",
+        selectedIds: recPlusDsp,
+        customPatches: [customMain, customDsp],
+        radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: newerDspVer } },
+      });
+      assert.deepEqual(conflictPlan.incompatibleBoards, ["dsp"]);
+      assert.deepEqual(conflictPlan.incompatibleCatalogIds, ["dsp-idle", "cat-dvs-upload"]);
+      assert.deepEqual(conflictPlan.incompatibleCustomNames, ["custom-dsp.patch.json"]);
+      const action = describeIncompatibleSelectionAction(conflictPlan, {
+        selectedIds: recPlusDsp,
+        customPatches: [customMain, customDsp],
+      });
+      assert.ok(action);
+      assert.equal(action.canSwitchToRecommended, false);
+      assert.match(action.removeLabel, /Remove 3 incompatible DSP mods & continue/);
+      assert.match(action.message, new RegExp(`factory DSP V${newerDspVer}`, "i"));
+
+      const trimmed = removeIncompatibleMods({
+        selectedIds: recPlusDsp,
+        customPatches: [customMain, customDsp],
+        blockedBoards: conflictPlan.incompatibleBoards,
+      });
+      assert.equal(trimmed.changed, true);
+      assert.deepEqual(trimmed.removedCatalogIds, ["dsp-idle", "cat-dvs-upload"]);
+      assert.deepEqual(trimmed.removedDependentIds, []);
+      assert.deepEqual(trimmed.removedCustomNames, ["custom-dsp.patch.json"]);
+      assert.deepEqual(trimmed.nextCustomPatches, [customMain]);
+      assert.equal(isRecommendedSelection(trimmed.nextIds), true);
+
+      const unblockedPlan = computeFlashingPlan({
+        mode: "patched",
+        selectedIds: trimmed.nextIds,
+        customPatches: trimmed.nextCustomPatches,
+        radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: newerDspVer } },
+      });
+      assert.deepEqual(unblockedPlan.requiredBoards, ["main", "panel"]);
+      assert.deepEqual(unblockedPlan.selectionBlockedBoards, []);
+      assert.deepEqual(unblockedPlan.incompatibleBoards, []);
+    }
+
+    // DSP-only selection (0 compatible mods left) offers Switch to Recommended (MAIN + PANEL)
+    // unless MAIN or PANEL is also downgrade-blocked.
+    const dspOnlyPlan = computeFlashingPlan({
+      mode: "patched",
+      selectedIds: ["dsp-idle"],
+      radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-08" } },
+    });
+    const dspOnlyAction = describeIncompatibleSelectionAction(dspOnlyPlan, {
+      selectedIds: ["dsp-idle"],
+    });
+    assert.ok(dspOnlyAction);
+    assert.equal(dspOnlyAction.canSwitchToRecommended, true);
+    assert.equal(dspOnlyAction.removeLabel, "Remove DSP Idle Sleep (02-05)");
+    assert.equal(dspOnlyAction.recommendedLabel, "Switch to Recommended (MAIN + PANEL)");
+    assert.equal(dspOnlyAction.preview.remainingVisibleCount, 0);
+    assert.equal(dspOnlyAction.preview.nextIds.size, 0);
+
+    const newerMainAndDspPlan = computeFlashingPlan({
+      mode: "patched",
+      selectedIds: ["dsp-idle"],
+      radioVersions: { ver: { main: "01-11", panel: "01-01", dsp: "02-08" } },
+    });
+    const newerMainAction = describeIncompatibleSelectionAction(newerMainAndDspPlan, {
+      selectedIds: ["dsp-idle"],
+    });
+    assert.ok(newerMainAction);
+    assert.equal(newerMainAction.canSwitchToRecommended, false);
+
+    // Transitive dependent & orphaned internal plumbing pruning on synthetic catalog.
+    const syntheticCatalog = [
+      { id: "bus-a", shortName: "Bus A", internal: true, boards: ["Main"], requires: [] },
+      { id: "dsp-core", shortName: "DSP Core", boards: ["DSP"], requires: ["bus-a"] },
+      { id: "main-ui", shortName: "Main UI", boards: ["Main"], requires: ["dsp-core"] },
+      { id: "safe-mod", shortName: "Safe Mod", boards: ["Main"], requires: [] },
+    ];
+    const cascaded = removeIncompatibleMods({
+      selectedIds: ["bus-a", "dsp-core", "main-ui", "safe-mod"],
+      blockedBoards: ["dsp"],
+      catalog: syntheticCatalog,
+    });
+    assert.equal(cascaded.changed, true);
+    assert.deepEqual(cascaded.removedCatalogIds, ["dsp-core"]);
+    assert.deepEqual(cascaded.removedDependentIds, ["main-ui"]);
+    assert.deepEqual([...cascaded.nextIds], ["safe-mod"]);
+    assert.equal(cascaded.remainingVisibleCount, 1);
   }
   // Removing scope on the same DSP V02-08 radio immediately unblocks MAIN + PANEL while keeping DSP blocked.
   const planNewerDspWithoutScope = computeFlashingPlan({

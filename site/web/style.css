@@ -5106,6 +5106,15 @@ select {
   background: rgba(56, 189, 248, 0.08);
 }
 
+.flash-mod-item.is-incompatible {
+  border-color: rgba(245, 158, 11, 0.45);
+}
+
+.flash-mod-item.is-selected.is-incompatible {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: rgba(248, 113, 113, 0.1);
+}
+
 .flash-mod-toggle {
   display: flex;
   align-items: flex-start;
@@ -5378,6 +5387,26 @@ select {
   border-radius: var(--radius-sm);
   background: rgba(56, 189, 248, 0.08);
   border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.flash-snapshot-conflict {
+  margin: 10px 0 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  background: rgba(248, 113, 113, 0.12);
+  color: var(--danger);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.flash-snapshot-conflict p {
+  margin: 0;
+}
+
+.flash-downgrade-actions {
+  margin: 8px 0 6px;
 }
 
 .flash-plan-steps {

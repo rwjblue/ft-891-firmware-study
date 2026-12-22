@@ -57,6 +57,10 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
   <div id="board-downgrade-banner" class="flash-alert flash-alert-danger hidden" role="alert">
     <strong id="board-downgrade-heading">Downgrade blocked — newer firmware is already installed on this radio.</strong>
     <div id="board-downgrade-msg" class="small"></div>
+    <div id="board-downgrade-actions" class="flash-inline-controls flash-downgrade-actions hidden">
+      <button type="button" id="btn-downgrade-remove-incompatible" class="btn btn-primary btn-sm"></button>
+      <button type="button" id="btn-downgrade-use-recommended" class="btn btn-secondary btn-sm hidden"></button>
+    </div>
     <a href="./recovery.html#do-not-downgrade-newer-factory-dsp-firmware" target="_blank" rel="noopener">Why board downgrades are blocked ↗</a>
   </div>
 
