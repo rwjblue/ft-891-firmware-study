@@ -86,6 +86,64 @@ and AM respectively on every MAIN drawing (PDF pp. 28, 31, 34, 37).
 This connects the software selections to the schematic. It does not show
 pin voltages, prove the complete audio path or require a DSP code 6.
 
+### ATT and IPO selection on Port D
+
+**Stock MAIN `01-10` maps the four `(ATT, IPO)` UI/CAT combinations onto only
+three `(PD6, PD7)` output states on Port D (`0xffff5c`).** Inside
+`rf_frontend_gpio_update` (`0x0280dc`), MAIN reads the working VFO's `ATT` bit
+(`0xff2074` bit 0: `0` = OFF / `RA00`, `1` = ON / `RA01`) and `AMP` / `!IPO`
+bit (`0xff2076` bit 1: `1` = `IPO` OFF / `AMP` ON / `PA01`, `0` = `IPO` ON /
+`AMP` OFF / `PA00`), then writes `PD6` followed by `PD7`:
+
+| UI / CAT state (`ATT`, `IPO`) | `0xff2074` bit 0 | `0xff2076` bit 1 | `PD6` (`0x40`) | `PD7` (`0x80`) | `io_pddr & 0xc0` | Cache (`0xff2014` bits 1..0) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `ATT` OFF (`RA00`), `IPO` OFF / `AMP` ON (`PA01`) | 0 | 1 | 0 | 1 | `0x80` | `0b01` (`1`) |
+| `ATT` OFF (`RA00`), `IPO` ON / `AMP` OFF (`PA00`) | 0 | 0 | 1 | 1 | `0xc0` | `0b11` (`3`) |
+| `ATT` ON (`RA01`), `IPO` OFF / `AMP` ON (`PA01`) | 1 | 1 | 1 | 1 | `0xc0` | `0b11` (`3`) |
+| `ATT` ON (`RA01`), `IPO` ON / `AMP` OFF (`PA00`) | 1 | 0 | 1 | 0 | `0x40` | `0b10` (`2`) |
+
+Stock MAIN `01-10` **never emits `(PD6 = 0, PD7 = 0)` (`0x00`)**, and both
+single-button states (`IPO`-only and `ATT`-only) write the exact same
+`(PD6 = 1, PD7 = 1)` (`0xc0`) pair. As noted above, the Port D writes are
+separate (`PD6` first, then `PD7`, followed by bits `5..0`).
+
+**`PM2` blanking pulse and cache behavior (`cpu`).** Immediately after writing
+`PD6` and `PD7`, `0x0280dc` compares them against the 2-bit cache in
+`synth_change_flags` (`0xff2014` bit 1 = cached `PD6`, bit 0 = cached `PD7`).
+Whenever either bit differs from its cached value, MAIN stores the new pair into
+`0xff2014` bits `1..0`, sets `io_pmdr` (`0xffee51`) bit 2 (`PM2`), and reloads
+`band_change_pulse_timer` (`0xff23d3`) to `14`. Because `IPO`-only and
+`ATT`-only both write `(1, 1)`, transitioning directly between `IPO`-only and
+`ATT`-only produces no Port D bit change, no `0xff2014` cache write, and no
+`PM2` blanking pulse.
+
+**Stock CPU and paired simulator checks (`cpu`).**
+[The isolated probe](../sim/tests/mode_gpio.c) executes `0x0280dc` across
+327,680 stock MAIN `01-10` calls covering all four `(0xff2074 bit 0, 0xff2076
+bit 1)` pairs and all four initial 2-bit cache seeds (`0..3`), checking every
+Port D write, `0xff2014` cache update, `PM2` assertion, and
+`band_change_pulse_timer = 14` reload. Run
+`mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bin`
+to execute it. [The paired simulator test](../sim/tests/verify_mode_selection.py)
+(`mise exec -- python -m sim.tests.verify_mode_selection /path/to/decoded`)
+also drives CAT `RA00`/`RA01` and `PA00`/`PA01` across all four combinations on
+MAIN `01-10` + PANEL `01-01`, checking both `PD6`/`PD7` output direction bits
+(`0xfffb8c & 0xc0`), the resulting `io_pddr & 0xc0` and `synth_change_flags & 3`
+values, and the absent `PM2` pulse on direct `IPO`-only ↔ `ATT`-only switches.
+
+**Hardware context and open verification.** On the FT-891 MAIN RF front end,
+traced circuit behavior reports two active-high control nets: `ATT` driving
+`D1004` → `Q1002` → `Q1008` → mechanical relay `RL1001` (switching in the 12 dB
+`R1002`/`R1003` resistive attenuator), and `AMP1` biasing `Q1029` (`RFAMP1`)
+and its PIN-diode switches (`D1022`/`D1031` vs. bypass `D1021`/`D1030`). Under
+active-high polarity, `(0, 1)` = normal RX and `(1, 0)` = `ATT` + `IPO` align
+with `PD6 = ATT` and `PD7 = AMP1`, which would mean stock `IPO`-only (`1, 1`)
+engages `RL1001` while leaving `RFAMP1` on rather than bypassing `RFAMP1`.
+Direct `manual` cross-checking of the `Q1022` pin 25 (`PD6`) and pin 26 (`PD7`)
+net labels in Yaesu's FT-891 Technical Supplement (`EH065H90D`) and physical
+`bench` probing of `RL1001` and `RFAMP1` across all four UI states remain open
+(tracked in `#737`).
+
 ### FM deviation on Port A
 
 **MAIN sets a deviation level separately from the DSP mode command.**

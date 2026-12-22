@@ -61,7 +61,7 @@ address	size	kind	name	evidence	source	note
 0x27e1c		code	rf_shift_reg_update	stock-binary	docs/main-rf-tx.md	Assemble RF BPF/LPF/IF/relay shift-register bytes and shift out via Port A latch 6
 0x27f3e		code	rf_shift_reg_init_zero	stock-binary	docs/main-rf-tx.md	Reset RF shift register to zero at boot via Port A latch 6
 0x27fa2		code	rf_shift_reg_build_tx_rx_byte	stock-binary	docs/main-rf-tx.md	Compute TX/RX/DVS/VOX audio-path and relay control byte for rf_shift_reg_update
-0x280dc		code	rf_frontend_gpio_update	cpu	sim/tests/mode_gpio.c	Update PH7 and Port D. Effective mode 5 selects PD5 (FM), 4 selects PD4 (AM); 0–3 and 6–9 clear both. PD5 is written first. The PTT switch then uses the raw mode.
+0x280dc		code	rf_frontend_gpio_update	cpu	sim/tests/mode_gpio.c	Update PH7 and Port D. PD6/PD7 map ATT/IPO to (0,1) normal, (1,1) IPO-only or ATT-only, (1,0) ATT+IPO (never (0,0)), pulsing PM2 and timer 14 on cache change; effective mode 5 selects PD5 (FM), 4 selects PD4 (AM); 0–3 and 6–9 clear both. PD6..PD0 write order. The PTT switch then uses the raw mode.
 0x28244		code	rf_frontend_mode_bits_lookup	cpu	sim/tests/mode_gpio.c	Read the raw mode again and use the inline switch to set PD1 then PD0 from the per-mode PTT or keying menu. Not the AM/FM select.
 0x2834e		code	pll_init_1st_lo_control	stock-binary	docs/main-rf-tx.md	Write initial 24-bit PLL control word (0x000698) to 1st LO PLL via Port A latch 1
 0x28416		code	dds_init_1st_lo_ref	stock-binary	docs/main-rf-tx.md	Reset and initialize 1st LO reference AD9834 DDS via Port A CS 2
