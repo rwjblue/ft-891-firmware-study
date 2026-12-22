@@ -2,6 +2,18 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-21
+
+### Added
+
+- Updated bundled web patches to Distribution 13, introducing native Menu Group 19 (MODS, 19-01–19-09 and CAT EX1901–EX1909) across nine mods, enrolling Band Key Mode (band-key 0.2.0, Menu 19-05 UP-DN / PICKER, superseding upstream bandupdown in Recommended) and optional DSP Idle Sleep & DNR/DNF Gating (dsp-idle 0.2.0, strictly DSP 02-05 / CS4270 only, kept outside Recommended), upgrading Runtime CPU Idle Sleep to 0.2.0 (22.12 MHz SCKCR clock reduction and unused MAIN timer/SCI6 stops), aligning Smart Quick Dial 0.2.0 on AUTO default, dropping redundant legacy chords ([F]+[V/M], [F]+[A→M], [F]+[FAST], and MODS → ECO) now covered by Group 19, and overhauling all mod guides, Operating Manual, Cheat Sheet, PDF, and Simulator controls for Menu Group 19. [ft-891-patches#234](https://github.com/rwjblue/ft-891-patches/pull/234) [ft-891-patches#235](https://github.com/rwjblue/ft-891-patches/pull/235) [ft-891-patches#240](https://github.com/rwjblue/ft-891-patches/pull/240) [ft-891-patches#244](https://github.com/rwjblue/ft-891-patches/pull/244) [ft-891-patches#247](https://github.com/rwjblue/ft-891-patches/pull/247) [ft-891-patches#249](https://github.com/rwjblue/ft-891-patches/pull/249) [ft-891-patches#250](https://github.com/rwjblue/ft-891-patches/pull/250) [ft-891-patches#251](https://github.com/rwjblue/ft-891-patches/pull/251) [ft-891-patches#253](https://github.com/rwjblue/ft-891-patches/pull/253)
+- Run the real FT-891 TMS320C6746 DSP firmware automatically alongside MAIN and PANEL in a dedicated Web Worker in the live browser simulator whenever the Yaesu ZIP or a standalone DSP .dat is loaded, with double-buffered WebAssembly JIT hot-swapping, dirty-checked LCD rendering, live DSP engine/sleep/load telemetry, and automatic C99 or mock fallback. <https://ft891.n1rwj.com/simulator.html>
+
+### Changed
+
+- Distribution 14 ships Band Key Mode 0.3.0 in Recommended. Tapping [BAND] opens Band Select by default. Prefer one-press stepping? Switch Menu 19-05 BAND KEY from PICKER to UP-DN without reflashing. Upgrading keeps your saved choice. [ft-891-patches#256](https://github.com/rwjblue/ft-891-patches/pull/256)
+- Distribution 15 adds Quick Tune settings (19-11 and 19-12) to Recommended. Customize also offers band-aware SWR Sweep for a shielded bench and USB CAT voice memory transfer for confirmed DSP 02-05 radios only. Recommended still leaves DSP untouched. See the build-specific manual for controls and limits. [ft-891-patches#262](https://github.com/rwjblue/ft-891-patches/pull/262) [ft-891-patches#265](https://github.com/rwjblue/ft-891-patches/pull/265) [ft-891-patches#263](https://github.com/rwjblue/ft-891-patches/pull/263) [ft-891-patches#261](https://github.com/rwjblue/ft-891-patches/pull/261)
+
 ## 2026-12-20
 
 ### Added
