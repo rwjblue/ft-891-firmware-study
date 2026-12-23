@@ -109,8 +109,8 @@ address	size	kind	name	evidence	source	note
 0x118331f8	8	ram	dsp_fm_tx_preemph1_a	cpu	tools/check_dsp_execution.py	Second TX FM feedback pair. The section uses the history at 0x11833210.
 0x11833268	48	ram	dsp_shared_af_biquad_b	cpu	tools/check_dsp_execution.py	Four numerator triples for 32-word TX baseband and 384-word SSB receive sections. Also referenced by the AF chain.
 0x11833298	32	ram	dsp_shared_af_biquad_a	cpu	tools/check_dsp_execution.py	Four denominator pairs matched with the numerator triples in 32-word TX baseband and 384-word SSB receive sections.
-0x11833388	24	ram	c6xabi_log_d_poly_num	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_math_log_d rational polynomial numerator coefficients (.cinit 24 B).
-0x118333a0	24	ram	c6xabi_log_d_poly_den	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_math_log_d rational polynomial denominator coefficients (.cinit 24 B).
+0x11833388	24	ram	c6xabi_log_d_poly_num	stock-binary	docs/dsp.md	Numerator coefficients for the rational approximation in c6xabi_math_log_d (.cinit 24 B).
+0x118333a0	24	ram	c6xabi_log_d_poly_den	stock-binary	docs/dsp.md	Denominator coefficients for the rational approximation in c6xabi_math_log_d (.cinit 24 B).
 0x118333e0	16	ram	c6xabi_cosf_poly_coeffs	cpu	tools/check_dsp_execution.py	Four binary32 terms for the odd polynomial on the reduced argument at 0x11813960. All 16 bytes read on the nonzero controls; neither zero reads the table.
 0x118333f0	16	ram	dsp_apf_sine_poly_coeffs	cpu	tools/check_dsp_execution.py	Four binary32 weights read by dsp_apf_sine on direct and linked calls. The two middle words appear as eight byte loads.
 0x11833400	4	ram	c6xabi_tanf_num_coeff	cpu	tools/check_dsp_execution.py	Binary32 cubic correction coefficient for the tangent numerator. Read after the denominator pair, including on both zero controls.

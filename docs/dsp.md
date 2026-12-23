@@ -1194,10 +1194,12 @@ UART service, INT5 or the downstream scope reader.
   numerator pointer, RMS scale and denominator pointer, in that order,
   then clears 48 history bytes at `0x118329e0`. It reads the latched gain
   as a **signed byte**, multiplies it by binary32 `0.05`, and widens the
-  rounded product for the double log call. The log result is supplied
-  at the call boundary; the caller narrows it to binary32 and saves it
-  as the output correction. An active cache hit retains this setup but
-  still processes a block.
+  rounded product for the call to `c6xabi_log10_d`, the mapped
+  [base-10 exponential helper](#executing-the-double-precision-splitter).
+  The probe supplies the result at the call boundary rather than executing
+  the helper. The caller narrows it to binary32 and saves it as the output
+  correction. An active cache hit retains this setup but still processes a
+  block.
 - **Active output.** The probe checks the section pointers, history
   pairs and 32-sample call arguments in order, without running the
   sections or loading their coefficient tables. It supplies the last
@@ -1217,9 +1219,10 @@ two command sequences: cache hits, inactive changes, enable, active
 bank changes, disable and re-enable. It checks ordered state and block
 accesses, including repeated clears and both clip stores, plus final
 state and neighboring guard bytes. The stock save/restore and square
-root paths run; the log and section bodies do not. The supplied inputs
-establish neither a full scope chain nor any interrupt behavior, timing,
-physical response or on-radio result.
+root paths run; the double-precision exponential helper, single-precision
+log and section bodies do not. The supplied inputs establish neither a full
+scope chain nor any interrupt behavior, timing, physical response or
+on-radio result.
 
 ### Executing RX IF width selection
 
@@ -2043,10 +2046,18 @@ returned positive fractional zero. This does not establish a general zero-sign
 rule, behavior for zero, subnormal or nonfinite inputs, or other FP modes or
 flags.
 
-In the static call path from the mapped log helper, the wrapper at
+In the static call path from `c6xabi_math_log_d`, the wrapper at
 `0x118173a0` reloads the integral part and discards the fraction. The probe
 calls the split routine directly; it does not execute that wrapper or verify
 general C6000 ABI, pipeline or on-radio behavior.
+
+Despite its map name, `c6xabi_math_log_d` scales its result by a power of two,
+which supports interpreting it as a natural exponential (`exp(x)`). Its
+caller, mapped as `c6xabi_log10_d`, multiplies the input by `ln(10)` before
+calling it and returns the result without rescaling. That fits
+`exp(x × ln(10)) = 10^x`, not a base-10 logarithm (`log10(x)`). This is a
+static interpretation (`stock-binary`), not a library identification or
+verification of either routine's numerical behavior.
 
 ### Executing the binary64 NaN predicate
 
@@ -5039,7 +5050,7 @@ is a separate use of the same table.
 ## Peripheral driver layer and math/RTS library (`drivers.tsv`, `math-rts.tsv`)
 
 - **TI C674x StarterWare drivers (`data/map/DSP-02-05/drivers.tsv`, 58 functions):** All low-level peripheral register wrappers are mapped: **EDMA3CC** (`edma3_init`, `edma3_request_channel`, `edma3_set_param`, `edma3_clear_channel_events`, `edma3_enable_channel_event`, `dsp_edma3_audio_setup`), **McASP0 + AFIFO** (33 `mcasp_*` wrappers covering TX/RX reset, format, TDM slots, frame sync, clock/polarity/check, serializers, AFIFO, and pin direction), **ePWM1** (12 `epwm_*` wrappers covering timebase, compare A/B shadow load, action qualifier, dead-band, trip-zone, and chopper), **Timer64P2** (`timer_configure`, `timer_period_set`, `timer_enable`, `timer_int_enable`, `timer_int_status_clear`), and `dsp_pllc0_delay` (`0x11814200`).
-- **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_apf_sine`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `dsp_split_double` (the [modf-like splitter](#executing-the-double-precision-splitter)), `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), plus the [unsigned high-half multiply helper](#executing-the-unsigned-high-half-multiply) `dsp_mulhi_u64` (`0x11814420`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
+- **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_apf_sine`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `dsp_split_double` (the [modf-like splitter](#executing-the-double-precision-splitter)), `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`); also maps the [statically interpreted double-precision exponential helpers](#executing-the-double-precision-splitter) (`c6xabi_log10_d`, `c6xabi_math_log_d`) and the [unsigned high-half multiply helper](#executing-the-unsigned-high-half-multiply) `dsp_mulhi_u64` (`0x11814420`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
 
 ### Executing the memory helpers
 
