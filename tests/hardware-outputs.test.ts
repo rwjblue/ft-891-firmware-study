@@ -34,6 +34,7 @@ function readTsv(filename: string, expectedColumns: readonly string[]) {
     checkSource(root, row.source);
     if (row.evidence === "manual") {
       assert.match(row.note, /EH065H90D/, `${filename}:${index + 2} manual row must cite EH065H90D`);
+      assert.match(row.note, /pins?\s+\d+/i, `${filename}:${index + 2} manual row must cite IC pin number(s)`);
     } else {
       assert.doesNotMatch(
         row.note,
@@ -65,7 +66,7 @@ test("data/hardware/main-q1022-outputs.tsv covers MAIN Q1022 GPIO outputs with v
   ]);
   const regs = mainRegisterNames();
   const seenPins = new Set<string>();
-  const validPolarities = new Set(["high", "low", "clock", "data", "mux", "pwm", "unknown"]);
+  const validPolarities = new Set(["high", "low", "clock", "data", "mux", "pwm"]);
   const manualPins: string[] = [];
 
   for (const row of rows) {
@@ -83,11 +84,12 @@ test("data/hardware/main-q1022-outputs.tsv covers MAIN Q1022 GPIO outputs with v
     assert.equal(row.boot_ddr, "out", `${row.pin} boot_ddr must be 'out'`);
     assert.match(row.boot_init, /^[01]$/, `${row.pin} boot_init must be 0 or 1`);
     assert.ok(validPolarities.has(row.active_polarity), `invalid active_polarity ${row.active_polarity}`);
+    assert.match(row.note, /REJ09B0413-0200/, `${row.pin} must cite REJ09B0413-0200 pin mapping`);
     if (row.evidence === "manual") manualPins.push(row.pin);
   }
 
   assert.equal(rows.length, 40);
-  assert.deepEqual(manualPins.sort(), ["PD4", "PD5", "PH6", "PI7"]);
+  assert.equal(manualPins.length, 40, "all 40 Q1022 output pins are manual-verified against EH065H90D");
 });
 
 test("data/hardware/rf-shift-reg.tsv partitions all 24 shift-register bits without gaps or overlaps", () => {
@@ -97,7 +99,8 @@ test("data/hardware/rf-shift-reg.tsv partitions all 24 shift-register bits witho
   ]);
   const seenFields = new Set<string>();
   const covered = new Set<string>();
-  const validPolarities = new Set(["high", "low", "code", "unknown"]);
+  const validPolarities = new Set(["high", "low", "code"]);
+  let manualRows = 0;
 
   for (const row of rows) {
     assert.match(row.field, /^[a-z][a-z0-9_]*$/, `invalid field ${row.field}`);
@@ -106,6 +109,8 @@ test("data/hardware/rf-shift-reg.tsv partitions all 24 shift-register bits witho
     assert.match(row.byte_index, /^[0-2]$/, `invalid byte_index ${row.byte_index}`);
     assert.equal(row.boot_init, "0", `${row.field} boot_init must be 0`);
     assert.ok(validPolarities.has(row.active_polarity), `invalid active_polarity ${row.active_polarity}`);
+    assert.match(row.note, /Q1082 \(BU2152FS/, `${row.field} must cite Q1082 (BU2152FS)`);
+    if (row.evidence === "manual") manualRows++;
 
     const range = /^([0-7])(?::([0-7]))?$/.exec(row.bits);
     assert.ok(range, `invalid bits spec ${row.bits} for ${row.field}`);
@@ -120,6 +125,7 @@ test("data/hardware/rf-shift-reg.tsv partitions all 24 shift-register bits witho
   }
 
   assert.equal(covered.size, 24, "RF shift register must cover all 24 bits across bytes 0..2");
+  assert.equal(manualRows, rows.length, "all 21 RF shift-register fields are manual-verified against EH065H90D");
 });
 
 test("data/hardware/dacs.tsv covers MCU, Audio, and RF DAC channels with honest evidence", () => {
@@ -129,7 +135,7 @@ test("data/hardware/dacs.tsv covers MCU, Audio, and RF DAC channels with honest 
   ]);
   const seen = new Set<string>();
   const byGroup = new Map<string, string[]>();
-  const validPolarities = new Set(["direct", "inverted", "unknown"]);
+  const validPolarities = new Set(["direct", "inverted"]);
   const manualChannels: string[] = [];
 
   for (const row of rows) {
@@ -147,5 +153,5 @@ test("data/hardware/dacs.tsv covers MCU, Audio, and RF DAC channels with honest 
   assert.deepEqual(byGroup.get("mcu"), ["DADR0", "DADR1"]);
   assert.deepEqual(byGroup.get("audio_dac"), ["1", "2", "3", "4", "5", "6", "7", "8"]);
   assert.deepEqual(byGroup.get("rf_dac"), ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
-  assert.deepEqual(manualChannels, ["audio_dac:3"]);
+  assert.equal(manualChannels.length, 20, "all 20 DAC channels are manual-verified against EH065H90D");
 });

@@ -50,7 +50,7 @@ bundle, not every board in the radio.
 | DSP Unit Q6007 | Texas Instruments `TMS320C6746EZWT3` | DSP-5 |
 | PANEL Unit Q7004 | Renesas `R5F61653RN50FPV` | PANEL-4 |
 
-Page codes are from Yaesu's *FT-891 Technical Supplement*, EH065H90D (2017). For MAIN `01-10`'s MCU GPIO outputs, 24-bit RF shift register, and Audio/RF/MCU DAC channels (with explicit `manual`, `cpu`, and `stock-binary` evidence tags), see [`data/hardware/`](../data/hardware/main-q1022-outputs.tsv) and the [MAIN RF/hardware-control notes](main-rf-tx.md#main-01-10-hardware-output-inventory-and-verified-stock-quirks).
+Page codes are from Yaesu's *FT-891 Technical Supplement*, EH065H90D (2017). For MAIN `01-10`'s `manual`-verified MCU GPIO outputs, 24-bit RF shift register (`Q1082`), and Audio/RF/MCU DAC channels (`Q1109`/`Q1076`/`Q1022`), see [`data/hardware/`](../data/hardware/main-q1022-outputs.tsv) and the [MAIN RF/hardware-control notes](main-rf-tx.md#main-01-10-hardware-output-inventory-and-verified-stock-quirks).
 
 - **MAIN and PANEL** each have their own **MCU** (microcontroller unit):
   a **CPU** (central processing unit), memory and peripherals on one chip.
@@ -79,14 +79,14 @@ most of each area.
 | --- | --- | --- | --- | --- | --- |
 | MAIN (`Q1022`) | On-chip flash ROM | 384 KiB | `0x000000`–`0x05ffff` | Yes | MAIN firmware (`01-10`). |
 | MAIN (`Q1022`) | On-chip SRAM | 40 KiB | `0xff2000`–`0xffbfff` | No | MAIN working state, VFO buffers, serial queues and stack. |
-| MAIN (external) | SPI FRAM (Port F) | 32 KiB addressed *(part/die size unverified here)* | `0x0000`–`0x7fff` (SPI) | Yes | Menu settings, VFO/band records, memories and factory alignment (**MAIN only**). |
+| MAIN (`Q1041`) | SPI FRAM (Port F) | 32 KiB (256 Kbit, `MB85RS256APNF-G-JNERE1`) | `0x0000`–`0x7fff` (SPI) | Yes | Menu settings, VFO/band records, memories and factory alignment (**MAIN only**). |
 | PANEL (`Q7004`) | On-chip flash ROM | 384 KiB | `0x000000`–`0x05ffff` | Yes | PANEL firmware (`01-01`), fonts and LCD artwork. |
 | PANEL (`Q7004`) | On-chip SRAM | 40 KiB | `0xff2000`–`0xffbfff` | No | Display payloads, 960 B LCD framebuffer, serial ring and stack. |
 | DSP (`Q6007`) | On-chip L1P RAM / cache | 32 KiB *(shared pool; reset default 32 KiB cache)* | `0x11e00000`–`0x11e07fff` | No | C674x Level 1 program cache / RAM. |
 | DSP (`Q6007`) | On-chip L1D RAM / cache | 32 KiB *(shared pool; reset default 32 KiB cache)* | `0x11f00000`–`0x11f07fff` | No | C674x Level 1 data cache / RAM. |
 | DSP (`Q6007`) | On-chip L2 unified RAM / cache | 256 KiB *(shared pool; reset default 256 KiB RAM)* | `0x11800000`–`0x1183ffff` | No | Loaded DSP `02-05` sections (124,180 B), BSS, audio DMA buffers and stack. |
 | DSP (`Q6007`) | On-chip L2 boot ROM | 1,024 KiB | `0x11700000`–`0x117fffff` | Yes (fixed ROM) | TI factory boot ROM; cannot hold application code. |
-| DSP (external) | EMIFA CS2 NOR flash | 8 MiB (64 Mbit) on `EDSP-UNIT` rev 5 (`MX29GL640EBXEI-70G`); 2017 DSP Unit part/capacity unverified here | `0x60000000`–`0x607fffff` (`0x60000000` window) | Yes | DVS voice memory (`0x60180000`–`0x603fffff`) in stock DSP `02-05`; lower flash holds DSP boot storage (exact 2017 boot-loader layout not verified from schematics here). |
+| DSP (`Q6003` / external) | EMIFA CS2 NOR flash | 8 MiB (64 Mbit): 2017 `PZ28F064M29EWBA` (`Q6003`, `DSP-3`); rev 5 `MX29GL640EBXEI-70G` | `0x60000000`–`0x607fffff` (`0x60000000` window) | Yes | DVS voice memory (`0x60180000`–`0x603fffff`) in stock DSP `02-05`; lower flash holds DSP boot storage (exact boot-loader partition layout remains `UNPROVEN`). |
 
 - **MAIN and PANEL (`R5F61653RN50FPV`, `manual` / `stock-binary` / `cpu`):**
   [Renesas REJ09B0413-0200](https://www.renesas.com/en/document/mah/h8sx1658r-group-h8sx1658m-group-hardware-manual#page=41)
@@ -101,19 +101,20 @@ most of each area.
   and cold-boot RAM clears in
   [MAIN (`0xff2008`–`0xffbfdf`)](main-architecture.md#boot-sequence-and-standby-wake-up)
   and [PANEL (`0xff2002`–`0xffbfdf`)](panel.md#startup-sequence-vector_reset-0x10f6).
-- **External SPI FRAM (`stock-binary`, physical chip unverified):**
+- **External SPI FRAM (`Q1041`, `manual` / `stock-binary`):**
   Only **MAIN** talks to the external nonvolatile SPI FRAM over bit-banged
   Port F (`PF0`–`PF4`; see
   [persistent SPI FRAM storage](main-architecture.md#persistent-spi-fram-storage-datamapmain-01-10storagetsv)
   and the [FRAM address catalog](main-vfo-memory.md#32-kib-spi-fram-address-catalog-storagetsv)).
-  Neither PANEL nor DSP has its own copy. Stock MAIN addresses **32 KiB**
-  (`0x0000`–`0x7fff`, 32,768 bytes), which matches the 32 KiB two-pass `SPR`
+  Neither PANEL nor DSP has its own copy. Yaesu's *FT-891 Technical Supplement*
+  (`EH065H90D`, `MAIN-10` PDF p. 37 and `MAIN-23` PDF p. 53) identifies the chip
+  as **`Q1041` (`MB85RS256APNF-G-JNERE1`)**, a 256 Kbit (**32 KiB**) Fujitsu
+  SPI FRAM wired to `Q1022` `PF0` (`FCS` → pin 1 `/CS`), `PF1` (`FSI` → pin 5
+  `SI`), `PF2` (`FWP` → pin 3 `/WP`), `PF3` (`FCL` → pin 6 `SCK`), and `PF4`
+  (`FDA` → pin 2 `SO`). That 32 KiB die size matches stock MAIN's addressed
+  `0x0000`–`0x7fff` (32,768 bytes) and the 32 KiB two-pass `SPR`
   [full FRAM backup](cat.md#full-fram-backup-over-enhanced-usb-cat)
   (`16,384` even-address reads, checked offline by `mise run study fram-verify`).
-  Only that 32 KiB addressed range is established here: the physical FRAM
-  device's exact part number, schematic designator and total die capacity
-  haven't yet been verified against the MAIN Unit schematic/parts list and
-  chip datasheet in this study.
 - **TI `TMS320C6746EZWT3` on-chip RAM (`manual`):**
   [TI SPRS591F](https://www.ti.com/lit/ds/symlink/tms320c6746.pdf#page=7)
   (Table 3-1, p. 7; §3.3 & §3.3.2.3 / Table 3-2, pp. 8, 12; Table 3-4,
@@ -141,7 +142,7 @@ most of each area.
   [DSP boot table and C674x setup](ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup)).
   That analysis image covers only L2 RAM — not L1P/L1D or external flash —
   and isn't an update file.
-- **DSP chip capabilities vs. radio board (unknowns flagged):**
+- **DSP chip capabilities vs. radio board (`manual` on 2017 DSP Unit; remaining unknowns flagged):**
   The C6746 silicon supports external memory over **EMIFA** (async
   SRAM/NOR/NAND flash or 16-bit SDRAM) and a **16-bit DDR2/mDDR**
   controller up to 256 MiB (`SPRS591F` Table 3-1, p. 7; §3.3.2.1, p. 12).
@@ -151,18 +152,18 @@ most of each area.
   [DVS voice memory](dsp.md#tx-audio-chain-cw-keying-and-dvs-emifa-nor-voice-memory-tx-cw-dvstsv).
   Mapped `DSP 02-05` code doesn't configure DDR2/mDDR (`0xb0000000`),
   EMIFA SDRAM (`0x40000000`), or the L1/L2 cache-mode registers
-  (`L2CFG`/`L1PCFG`/`L1DCFG` at `0x01840000`–`0x01840040`). Three board
-  details remain **partially or fully unknown** in this study: (1) on
+  (`L2CFG`/`L1PCFG`/`L1DCFG` at `0x01840000`–`0x01840040`). On the 2017 DSP
+  Unit (`EH065H90D`, `DSP-3` PDF p. 83, `manual`), the EMIFA CS2 parallel NOR
+  flash is **`Q6003` (`PZ28F064M29EWBA`, 64 Mbit / 8 MiB)** and **no external
+  DDR2 or SDRAM chip is connected** (`DDR_*` balls are left unconnected). On
   late-production **`EDSP-UNIT` rev 5**, top-side macro inspection identifies
-  the EMIFA parallel NOR flash as a 64 Mbit (8 MiB) Bottom Boot Macronix
-  `MX29GL640EBXEI-70G`, whereas the 2017 DSP Unit's exact flash part number,
-  capacity and exact boot-loader flash layout haven't yet been verified
-  against the 2017 schematic/parts list; (2) no external SDRAM or DDR2/mDDR
-  chip appears on the top side of `EDSP-UNIT` rev 5, though bottom-side
-  population and the 2017 DSP Unit parts list haven't been verified here;
-  and (3) while mapped `DSP 02-05` code leaves TI's reset cache defaults
-  untouched, the live L1/L2 cache split hasn't been checked on hardware
-  (`bench`) or traced through an off-chip boot loader.
+  the parallel NOR flash as a 64 Mbit (8 MiB) Bottom Boot Macronix
+  `MX29GL640EBXEI-70G` with no external SDRAM or DDR2/mDDR chip visible on the
+  top side. Two details remain open: (1) the exact off-chip SBL partition
+  layout in NOR flash (and bottom-side population of `EDSP-UNIT` rev 5) hasn't
+  been verified here; and (2) while mapped `DSP 02-05` code leaves TI's reset
+  cache defaults untouched, the live L1/L2 cache split hasn't been checked on
+  hardware (`bench`) or traced through the off-chip boot loader.
 
 ### DSP Unit hardware revisions
 
@@ -178,7 +179,7 @@ EH065H90D), while the audio codec and parallel NOR flash changed:
 | DSP core | TI `TMS320C6746EZWT3` (`Q6007`) | TI `TMS320C6746EZWT` (`375`) | Unchanged processor family |
 | Master clock | `18.432 MHz` crystal | `18.432 MHz` crystal | Unchanged |
 | Audio codec | Cirrus Logic `CS4270` (`Q6005`) | TI `TLV320AIC3204` (32-pin VQFN `RHB`) | **Changed** (incompatible control & register map) |
-| Parallel NOR flash | EMIFA CS2 NOR flash *(2017 part unverified here)* | Macronix `MX29GL640EBXEI-70G` (64 Mbit / 8 MiB Bottom Boot, `48-LFBGA`, 70 ns) | Updated; JEDEC/CFI command-compatible with `DSP 02-05` DVS writes |
+| Parallel NOR flash | Micron `PZ28F064M29EWBA` (`Q6003`, 64 Mbit / 8 MiB, `DSP-3` PDF p. 83) | Macronix `MX29GL640EBXEI-70G` (64 Mbit / 8 MiB Bottom Boot, `48-LFBGA`, 70 ns) | Updated; JEDEC/CFI command-compatible with `DSP 02-05` DVS writes |
 | PMIC | TI `TPS650061` | TI `TPS650061` (`DAJ`) | Unchanged |
 | SPI1 AGC / S-meter ADC | TI `ADC101S021` (`Q6004`) | TI `ADC101S021` (`X08C`) | Unchanged |
 | Analog op-amps | Dual op-amps | 2× NJR `NJM12904` | Unchanged |
