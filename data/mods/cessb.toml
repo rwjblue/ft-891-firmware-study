@@ -1,0 +1,62 @@
+# Operator manual & LCD preview specification for Controlled-Envelope SSB (cessb).
+
+[preview]
+caption = "DSP 02-05 (CS4270 codec) ONLY — Weaver-folded CESSB SSB speech processor when PROC is ON in USB/LSB, with live Menu 19-13 CESSB (CAT EX1913) A/B toggle against stock PROC."
+
+[preview.stock]
+topLeft = "USB  TX"
+topRight = "PROC 50"
+freq = "14.230.00"
+meterLabel = "PO"
+meterPercent = 32
+subLine = "Stock pre-filter PROC · ~2.4–3.1 dB spikes"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  TX"
+topRight = "CESSB ON"
+topRightAccent = "emerald"
+freq = "14.230.00"
+meterLabel = "PO"
+meterPercent = 64
+subLine = "19-13 CESSB: ON · flat envelope"
+subAccent = "emerald"
+banner = "19-13 CESSB: ON"
+bannerAccent = "emerald"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "DSP 02-05 (CS4270) only · Menu 19-13 / CAT EX1913"
+group = "Tuning & Filters"
+tips = [
+  "HARDWARE WARNING: Strictly for confirmed DSP 02-05 (CS4270 codec) radios — check Menu 18-02 DSP VERSION reads 02-05 before flashing. NEVER flash onto late-production V02-06 or rev-5 V02-08 (TLV320AIC3204) units; downgrading DSP locks the radio.",
+  "Simulator tested only (C99 TMS320C6746 system emulator + dual-MCU RadioSim across a 9-voice speech corpus and 3-tone odd-harmonic probe). Physical radio dummy-load, on-air, and RF bench verification are pending.",
+  "PROC OFF and non-voice-SSB modes (DATA-U, DATA-L, CW, RTTY, AM, FM) stay bit-exact stock. TX EQ, TX BPF, and DVS voice memories work natively upstream of CESSB — DVS playback is ideal for repeatable dummy-load A/B checks.",
+  "Mixed-flash safe (DSP-only defaults CESSB ON; MAIN-only is transparent to stock DSP 02-05). Stacks cleanly with dsp-idle and Panadapter under the 128 KiB 2-sector DSP NOR ceiling, and declares a conflict with cat-dvs-upload solely for that NOR size limit.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "19-13 CESSB"
+caption = "Verify Menu 18-02 shows 02-05 first. Enable PROC (30–80) in USB/LSB, and toggle Menu 19-13 CESSB ON ↔ OFF (or bind 19-13 to a shortcut) for live A/B comparison against stock PROC."
+controls = [
+  { id = "f", action = "hold", label = "1. MENU" },
+  { id = "multi", action = "push-turn", label = "2. 19-13" },
+]
+
+[[guide.setup]]
+keys = "Check Menu 18-02 DSP VERSION first"
+text = "Confirm Menu 18-02 reads 02-05 before preparing or flashing. Stop immediately if it shows 02-06, 02-08, or anything other than 02-05. Both MAIN 01-10 (Menu 19-13 toggle) and DSP 02-05 (CESSB engine) are updated when installed together."
+
+[[guide.setup]]
+keys = "Set MIC GAIN & PROC level"
+text = "Set MIC GAIN normally with PROC OFF so speech peaks kiss the bottom-to-mid ALC zone. Turn PROC ON at 30–50 for everyday/POTA SSB or 60–80 for DX pileups while keeping ALC in the lower-to-mid zone. The stock COMP meter reflects real CESSB gain reduction."
+
+[[guide.use]]
+keys = "Menu 19-13 CESSB (CAT EX1913) live A/B toggle"
+text = "19-13 defaults to ON (EX19131;), running Weaver-folded complex-envelope clipping, linear-phase FIR cleanup, W9GR overshoot control, and 1:8 polyphase interpolation when PROC is ON in USB/LSB. Set 19-13 OFF (EX19130;) to switch instantaneously — even mid-TX over CAT — to bit-exact stock PROC for dummy-load or monitor-receiver A/B comparisons without reflashing."
+
+[[guide.use]]
+keys = "Bind 19-13 to a front-panel shortcut"
+text = "With Menu Favorites, Hybrid Soft Keys, or Shift MULTI installed, bind Menu 19-13 CESSB directly to [F]+[A]/[B]/[C] (hold in Menu browse), a plain P1/P2 soft key (double-tap in Menu browse), or [F]+MULTI ([F]+push MULTI in Menu browse) for one-hand live A/B toggling."

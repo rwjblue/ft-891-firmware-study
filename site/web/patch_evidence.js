@@ -29,6 +29,10 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "menu-bus", version: "0.1", status: "cpu" },
+  { id: "menu-favorites", version: "1.12", status: "cpu" },
+  { id: "shift-multi", version: "0.6", status: "cpu" },
+  { id: "softkey-pages", version: "2.2", status: "cpu" },
   { id: "quick-tune", version: "2.3", status: "cpu" },
   { id: "swr-replay", version: "0.3", status: "cpu", note: "PANEL CPU and RadioSim only." },
   { id: "swr-sweep", version: "0.4", status: "cpu" },
@@ -96,10 +100,22 @@ const LOCAL_TESTED = [
     note: "Verified offline (H8SX + C674x assembly, static hazard & NOR-write audit, IMA-ADPCM codec parity, ft891_scope + dsp-idle stacking under 128 KiB 2-sector NOR ceiling) and in Tri-MCU RadioSim acceptance (CH1-CH5 erase, Raw bit-exact upload/readback/playback, Processed PROC+EQ+Passband upload/readback/playback, zero SBL faults). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
   },
   {
+    id: "cessb",
+    version: "0.2",
+    status: "cpu",
+    note: "Verified offline (H8SX + C674x assembly, host C behavioral tests, H8SX simulator unit tests, static C674x load/FP4-latency/CFG/DVS/EMIFA audit, AH065_V0205.dat solo + dsp-idle + ft891_scope stacking), in dual-MCU RadioSim acceptance (Menu 19-13 UI toggle, CAT EX1913, FRAM persistence, 0x56 bit-14 gating on PROC OFF vs PROC ON, and live toggle invalidation), and on the native C99 TMS320C6746 system emulator across a 9-voice 96 kHz speech corpus (4 Kokoro TTS + 5 real human recordings, plus 3-tone odd-harmonic probe and bit-exact stock PROC parity with bit 14 set). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
+  },
+  {
     id: "clar-xit",
     version: "0.1",
     status: "cpu",
     note: "Simulator-verified in dual-MCU RadioSim (short/long [CLAR] from OFF and ON, saved RX/TX/TRX 05-18 preservation across power cycles and menu saves, RX/TX synth offset routing, TX mid-hold guard, instant stock behavior in menus/popups/scan, external OFF auto-clear, and stacking with softkey-pages, band-filters, and menu-favorites).",
+  },
+  {
+    id: "cw-decode",
+    version: "0.1",
+    status: "cpu",
+    note: "RadioSim with MAIN 01-10 and stock PANEL 01-01: straight-key and paddle timing, keying and sidetone with break-in off, virtual TX with break-in on, Menu/CAT persistence, and MODS/display coexistence. No physical radio testing.",
   },
   { id: "data-wide-default", version: "0.2", status: "cpu" },
   { id: "display-bus", version: "0.3", status: "cpu" },
@@ -128,11 +144,11 @@ const LOCAL_TESTED = [
   { id: "lifecycle-bus", version: "0.1", status: "cpu" },
   {
     id: "menu-bus",
-    version: "0.1",
+    version: "0.2",
     status: "cpu",
     note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (empty-bus stock equivalence, non-contiguous slot scrolling/editing/CLAR reset/commit, rollback-safe FRAM 0x0156 clamping, CAT EX19XX read/write/error/stock-passthrough, and full Recommended stack coexistence including build-version 18-01).",
   },
-  { id: "menu-favorites", version: "1.12", status: "cpu" },
+  { id: "menu-favorites", version: "1.13", status: "cpu" },
   { id: "mode-select", version: "0.3", status: "cpu" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "0.3", status: "cpu" },
@@ -145,14 +161,14 @@ const LOCAL_TESTED = [
     note: "Simulator-verified in dual-MCU RadioSim (noisy band + weak signals, quiet-band MIN_SPAN=64 clamp, single strong adjacent spike p98 clipping, out-of-band zeros, instant [C] A/B toggle preserving raw scope_bins_buf, inverted AUT softkey LCD rendering, FRAM persistence across power cycles, stock rollback invariance, startup 0x70 scope path, and stacking with UPSTREAM_RECOMMENDED + ft891_scope).",
   },
   { id: "scratch-bus", version: "0.1", status: "cpu" },
-  { id: "shift-multi", version: "0.6", status: "cpu" },
+  { id: "shift-multi", version: "0.7", status: "cpu" },
   {
     id: "smart-quick-dial",
     version: "0.2",
     status: "cpu",
     note: "Simulator-verified in dual-MCU RadioSim (Menu 14-01, CAT EX1401, CW/SSB/RTTY/DATA grid snapping, Sticky Quick Dial, soft-key exit, Memory->MT focus clearing, and stacking); awaiting physical radio check.",
   },
-  { id: "softkey-pages", version: "2.2", status: "cpu" },
+  { id: "softkey-pages", version: "2.3", status: "cpu" },
   { id: "swr-hold", version: "0.2", status: "cpu" },
   {
     id: "swr-meter",
@@ -172,6 +188,12 @@ const LOCAL_TESTED = [
     version: "0.3",
     status: "cpu",
     note: "Simulator-verified in host C, H8SX CPU sim, and dual-MCU RadioSim (default-OFF FRAM persistence, Menu 19-02 / CAT EX1902 toggle, Quick Tune USB MONI=OFF falling-pitch curve 3.0->2.0->1.5->1.0:1, Menu 05-04 volume tracking & mute, SWR Sweep live chirps/gaps/pause/abort/frozen-review silence, every fault/qualification gate, stock key-beep & CW sidetone non-interference, and full-stack Recommended Pack compatibility). Physical dummy-load + second-receiver RF isolation bench check required before on-air use.",
+  },
+  {
+    id: "true-ipo",
+    version: "0.1",
+    status: "cpu",
+    note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests across all 4x4 (ATT, IPO) transitions via F-LIST, CAT, and VFO A/B swap plus Recommended stack coexistence; physical bench RF verification of MDS/noise floor, S-meter, and strong-signal IMD is pending.",
   },
   { id: "tx-bus", version: "0.6", status: "cpu" },
   {

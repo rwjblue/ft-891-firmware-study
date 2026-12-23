@@ -1,0 +1,59 @@
+# Operator manual & LCD preview specification for CW Send Decoder (cw-decode).
+
+[preview]
+caption = "Displays the last 15 characters of your live CW sending (paddles or straight key, including sidetone-only practice with break-in OFF) on the sub-frequency row. Menu 19-10 CW DECODE defaults to OFF; no receive decoding."
+
+[preview.stock]
+topLeft = "CW  BK-OFF"
+topRight = "20 WPM"
+freq = "7.030.00"
+meterLabel = "S"
+meterPercent = 25
+subLine = "No sent-CW readout on screen"
+softKeys = ["SPD", "ZIN", "APF"]
+
+[preview.patched]
+topLeft = "CW  BK-OFF"
+topRight = "20 WPM"
+freq = "7.030.00"
+meterLabel = "S"
+meterPercent = 25
+subLine = "CQ DE N1RWJ K"
+subAccent = "cyan"
+softKeys = ["SPD", "ZIN", "APF"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Default OFF · Menu 19-10 / MODS → CWDEC"
+group = "Display & Metering"
+tips = [
+  "Simulator tested only (dual-MCU RadioSim with straight-key and paddle timing, break-in OFF sidetone practice, break-in ON virtual TX, and MODS/display coexistence). No physical radio testing yet.",
+  "Live sending only — no receive audio decoding and zero PANEL or DSP changes. Selecting RECEIVE briefly shows RX UNAVAILABLE with no sent text; BOTH briefly shows BOTH: SEND ONLY and decodes sending only.",
+  "SEND does not disable transmission: keep stock break-in (BKI) OFF for sidetone-only practice. With break-in ON, normal keying still transmits.",
+  "Only the Menu 19-10 direction setting persists in FRAM — sent text is never saved, clears automatically after 8 seconds of silence or when leaving CW, and yields to warnings, alpha tags, and existing sub-line text.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "19-10 CW DECODE"
+caption = "Set Menu 19-10 CW DECODE to SEND (CAT EX19101;) or toggle sending from MODS → CWDEC in CW/CW-R."
+controls = [
+  { id = "f", action = "hold", label = "1. MENU" },
+  { id = "multi", action = "push-turn", label = "2. 19-10" },
+]
+
+[[guide.setup]]
+keys = "Menu 19-10 CW DECODE (CAT EX1910)"
+text = "Hold [F] (~2 s), scroll to 19-10 CW DECODE, and choose OFF (default, EX19100;), SEND (EX19101;), RECEIVE (EX19102; — unavailable), or BOTH (EX19103; — decodes sending only). CLAR in edit mode restores OFF."
+
+[[guide.setup]]
+keys = "Straight key vs. paddles"
+text = "Use stock controls — no separate decoder input setting is needed. Turn the electronic keyer OFF (or set Menu 04-01 KEYER TYPE to OFF) for adaptive straight-key timing, or leave the keyer ON for paddle timing locked to your WPM."
+
+[[guide.use]]
+keys = "MODS → CWDEC quick toggle"
+text = "Tap [F] to MODS and push MULTI on CWDEC to toggle sending decode (OFF ↔ SEND, or RECEIVE ↔ BOTH). CWDEC is grid-only (non-assignable over CAT), or bind Menu 19-10 directly via Menu Favorites / Soft-key pages / Shift MULTI."
+
+[[guide.use]]
+keys = "Live scrolling readout"
+text = "In CW or CW-R, your last 15 keyed characters scroll across the sub-frequency row (unknown patterns show ?). Word spaces appear with the next character; SPOT and CW memory playback are excluded."

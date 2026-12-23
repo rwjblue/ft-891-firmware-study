@@ -189,6 +189,9 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `34` | `band-key` | `2026-12-21` |
 | `35` | `dsp-idle` | `2026-12-21` |
 | `36` | `cat-dvs-upload` | `2026-12-21` |
+| `37` | `cw-decode` | `2026-12-23` |
+| `38` | `cessb` | `2026-12-23` |
+| `39` | `true-ipo` | `2026-12-23` |
 
 A rename keeps the same v1 bit. The catalog carries former IDs from the patch
 manifest as `aliases`. Named links, v1 receipts and historical changelog tags

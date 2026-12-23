@@ -1,5 +1,5 @@
 {
-  "revision": "27d89df26e1d485b96989ffe2781b5413bd43740",
+  "revision": "07135221577955b21fa32c378d74e98fc1683a7d",
   "items": [
     {
       "menu": "19-01",
@@ -347,6 +347,43 @@
       ]
     },
     {
+      "menu": "19-10",
+      "slot": 9,
+      "cat": "EX1910",
+      "catWidth": 1,
+      "modId": "cw-decode",
+      "path": "patches/cw-decode/patch.toml",
+      "title": "CW DECODE",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 3,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Choose a CW decode direction. Only live sending can be decoded; this does not change break-in.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF"
+        },
+        {
+          "value": 1,
+          "label": "SEND"
+        },
+        {
+          "value": 2,
+          "label": "RECEIVE",
+          "description": "Receive decoding is unavailable; no sent text."
+        },
+        {
+          "value": 3,
+          "label": "BOTH",
+          "description": "Decodes sending only; receive decoding is unavailable."
+        }
+      ]
+    },
+    {
       "menu": "19-11",
       "slot": 10,
       "cat": "EX1911",
@@ -408,6 +445,35 @@
         {
           "value": 6,
           "label": "AUTO"
+        }
+      ]
+    },
+    {
+      "menu": "19-13",
+      "slot": 12,
+      "cat": "EX1913",
+      "catWidth": 1,
+      "modId": "cessb",
+      "path": "patches/cessb/patch.toml",
+      "title": "CESSB",
+      "kind": "bool",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Use Controlled-Envelope SSB (CESSB) when PROC is ON in USB/LSB; set OFF to run stock PROC for live A/B comparison.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "Run stock FT-891 speech processor when PROC is ON (sets bit 14 bypass on 0x56)."
+        },
+        {
+          "value": 1,
+          "label": "ON",
+          "description": "Run Weaver-folded CESSB when PROC is ON in USB/LSB (default)."
         }
       ]
     }

@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Hybrid Per-Mode & Two-Page Soft Keys (softkey-pages 2.0).
 
 [preview]
-caption = "Page 1 switches automatically between SSB, CW, DATA/RTTY, and FM/AM; [F]+[CLAR] toggles a universal Page 2 (15 total slots). Bind F-LIST functions by holding [A]/[B]/[C], or double-tap in Menu browse."
+caption = "Page 1 switches automatically between SSB, CW, DATA/RTTY, and FM/AM; [F]+[CLAR] toggles a universal Page 2 (15 total slots). Bind F-LIST functions by holding [A]/[B]/[C], or double-tap in Menu browse (including 19-xx MODS)."
 
 [preview.stock]
 topLeft = "USB  VFO-A"
@@ -30,7 +30,8 @@ mode = "setup-and-use"
 modeBadge = "Customizable · 15 total soft keys (per-mode P1 + P2)"
 group = "Controls & Shortcuts"
 tips = [
-  "With Menu Favorites installed, tapping a plain key bound to 04-01, 11-07, or 16-01–16-06 opens the live MULTI overlay; long-holding [A]/[B]/[C] in Menu browse still binds Shift favorites.",
+  "With Menu Favorites 1.13+ installed, tapping a plain key bound to 04-01, 11-07, 16-01–16-06, or any editable Menu 19-xx mod item (such as 19-13 CESSB or 19-05 BAND KEY) opens the live MULTI overlay; long-holding [A]/[B]/[C] in Menu browse (including 19-xx rows) still binds Shift favorites.",
+  "Bound Menu 19-xx items display plain 19-XX labels (or N/A if that mod is later uninstalled) and fall back to opening Menu browse on the item when Menu Favorites is absent or the item is read-only.",
   "First boot migrates existing Soft-key pages 1.x or community modekeys 1.0 FRAM non-destructively without overwriting legacy records.",
 ]
 
@@ -65,7 +66,7 @@ text = "On the operating screen, toggles Clarifier (with Clarifier XIT Toggle in
 
 [[guide.setup]]
 keys = "Menu browse → tap, wait, confirm"
-text = "Switch to the mode bank on P1 (SSB/CW/DATA/FM) or to P2, open Menu, highlight a row, tap [A]/[B]/[C] once to see SSB A?A=OK (or P2  A?A=OK). Wait at least 0.25 s, then tap the same key again within 2.5 s. Look for DONE."
+text = "Switch to the mode bank on P1 (SSB/CW/DATA/FM) or to P2, open Menu, highlight any row (including 19-xx MODS with menu-bus 0.2+), tap [A]/[B]/[C] once to see SSB A?A=OK (or P2  A?A=OK). Wait at least 0.25 s, then tap the same key again within 2.5 s. Look for DONE."
 
 [[guide.setup]]
 keys = "F-LIST → hold [A]/[B]/[C] (~1 s)"
@@ -77,4 +78,4 @@ text = "With a grid tool installed, highlight it without pushing MULTI. PWR, QTU
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "With Menu Favorites 1.12, MODEKEYS (SSBA..FMC) and PAGES (P2A..P2C) configure all 15 slots with F-LIST, Menu, or MODS shortcuts without switching mode or page. Binding a tool does not run it."
+text = "With Menu Favorites 1.13, MODEKEYS (SSBA..FMC) and PAGES (P2A..P2C) configure all 15 slots with F-LIST, Menu (including MENU:1901..MENU:1996 when menu-bus 0.2+ is installed), or MODS shortcuts without switching mode or page. Binding a tool does not run it."

@@ -410,9 +410,10 @@ const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.upda
 assert.deepEqual(
   dist7Grouped.groups.map(g => ({ title: g.title, versionChange: g.versionChange, hasConsumers: g.consumers.length > 0 })),
   [
-    { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.12.2" }, hasConsumers: false },
+    { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.13.0" }, hasConsumers: false },
+    { title: "Shift MULTI", versionChange: { before: "0.6.2", after: "0.7.0" }, hasConsumers: false },
     { title: "Per-Band Filters", versionChange: { before: "1.0.0", after: "1.1.0" }, hasConsumers: false },
-    { title: "Hybrid Soft Keys", versionChange: { before: "2.1.1", after: "2.2.1" }, hasConsumers: false },
+    { title: "Hybrid Soft Keys", versionChange: { before: "2.1.1", after: "2.3.0" }, hasConsumers: false },
     { title: "Operating Profiles", versionChange: { before: "0.3.2", after: "0.3.3" }, hasConsumers: false },
     { title: "DATA Default Width", versionChange: { before: "0.1.0", after: "0.2.0" }, hasConsumers: false },
     { title: "Quick Tune", versionChange: { before: "2.3.0", after: "2.5.0" }, hasConsumers: false },

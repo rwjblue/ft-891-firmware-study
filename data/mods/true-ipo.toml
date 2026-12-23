@@ -1,0 +1,52 @@
+# Operator manual & LCD preview specification for True IPO (true-ipo).
+
+[preview]
+caption = "2-byte MAIN 01-10 mod (0 B cave/RAM/FRAM): makes IPO-only silently bypass RFAMP1 (PD6=0, PD7=0) without engaging the 12 dB RL1001 attenuator relay, giving all four (ATT, IPO) combinations distinct hardware paths."
+
+[preview.stock]
+topLeft = "USB  IPO"
+topRight = "RL1001 ON"
+freq = "14.200.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "Stock IPO = 12 dB ATT + RFAMP1 ON (1,1)"
+softKeys = ["IPO", "ATT", "WDH"]
+
+[preview.patched]
+topLeft = "USB  IPO"
+topRight = "TRUE IPO"
+topRightAccent = "cyan"
+freq = "14.200.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "IPO-only = 0 dB + RFAMP1 OFF (0,0)"
+subAccent = "cyan"
+softKeys = ["IPO", "ATT", "WDH"]
+
+[guide]
+mode = "controls"
+modeBadge = "MAIN 01-10 · 2-byte edit · Stock IPO / ATT controls"
+group = "Tuning & Filters"
+tips = [
+  "Simulator tested only (host C, H8SX CPU sim, and dual-MCU RadioSim across all 4×4 (ATT, IPO) transitions, VFO A/B swaps, power cycles, and TX/RX round-trips). Physical RF bench verification of MDS/noise floor, S-meter tracking, and strong out-of-band IMD is pending.",
+  "Uses 0 B flash cave, 0 B RAM, and 0 B FRAM (stock VFO ATT/IPO flags only) — 100% rollback-safe with zero PANEL or DSP changes and zero new menus.",
+  "Why this matters: stock MAIN 01-10 maps IPO-only (ATT OFF, IPO ON) to (PD6=1, PD7=1) — engaging the 12 dB RL1001 attenuator ahead of an active RFAMP1, the exact same hardware state as ATT-only. True IPO changes IPO-only to (PD6=0, PD7=0) so RFAMP1 is silently bypassed via PIN diodes with 0 dB resistive attenuation.",
+  "Bench question: firmware alone cannot prove whether stock (1, 1) was a table mistake or a deliberate RF compromise ahead of the BPF PIN diodes. Compare (0, 0) vs. (1, 1) on strong signals before relying on it in harsh RF environments.",
+]
+
+[guide.panel]
+lcdZone = "softkeys"
+lcdLabel = "IPO / ATT"
+caption = "Uses stock F-LIST IPO and ATT controls (no new menu). Put IPO-only on VFO-A and ATT-only on VFO-B at the same frequency to tap [A/B] and compare True IPO against stock IPO live."
+controls = [
+  { id = "f", action = "tap", label = "1. F-LIST" },
+  { id = "ab", action = "tap", label = "2. A/B TEST" },
+]
+
+[[guide.use]]
+keys = "All four (ATT, IPO) combinations"
+text = "Normal RX (ATT OFF, IPO OFF / RA00;PA01;) keeps RFAMP1 ON with 0 dB ATT (0, 1). True IPO (ATT OFF, IPO ON / RA00;PA00;) silently bypasses RFAMP1 with 0 dB ATT (0, 0) and no RL1001 relay click. ATT-only (ATT ON, IPO OFF / RA01;PA01;) engages the 12 dB RL1001 attenuator with RFAMP1 ON (1, 1 — identical to stock IPO-only). ATT + IPO (RA01;PA00;) engages both the 12 dB pad and RFAMP1 bypass (1, 0, unchanged from stock)."
+
+[[guide.use]]
+keys = "Live VFO A/B bench comparison (no reflashing)"
+text = "Because ATT-only still outputs (PD6=1, PD7=1) — the exact hardware state stock firmware emitted for IPO-only — program VFO-A and VFO-B to the same frequency and mode, set VFO-A to IPO-only (RA00;PA00;) and VFO-B to ATT-only (RA01;PA01;), then tap [A/B] (or send CAT SV;) to compare True IPO directly against stock IPO live on the same flashed radio."

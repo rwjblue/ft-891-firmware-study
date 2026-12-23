@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for 3 Programmable Menu Favorites (menu-favorites).
 
 [preview]
-caption = "Defaults: [F]+[A] DNR, [F]+[B] IPO, [F]+[C] WDH (filter width). Bind any Menu row, supported F-LIST function, or MODS → PWR; 04-01, 11-07, 16-01–16-06, and PWR edit live on screen with MULTI."
+caption = "Defaults: [F]+[A] DNR, [F]+[B] IPO, [F]+[C] WDH (filter width). Bind any Menu row (including 19-xx MODS with menu-bus 0.2+), supported F-LIST function, or MODS → PWR; 04-01, 11-07, 16-01–16-06, editable 19-xx MODS, and PWR edit live on screen with MULTI."
 
 [preview.stock]
 
@@ -32,13 +32,14 @@ group = "Controls & Shortcuts"
 tips = [
   "Fixed power shortcuts (16-01..16-06) edit the specific menu you bound regardless of band or mode (16-01 previews as HSP); bind MODS → PWR (TOOL:PWR) for automatic active-TX band/mode power (displays AUTO:HF SSB through AUTO:50M OTHER with W suffix).",
   "Recalled adjustable F-LIST favorites (SPD, PRC, MON, NB, PTC, T/D, TNE, DCS, RPT) keep MULTI focused across repeated turns, and dismissing recalled DSP bars cleanly releases temporary focus.",
-  "Menu Favorites 1.12 offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS, modekeys 1.0/1.1), depending on your build. Shift MULTI adds F + turn MULTI on any layout. Check discovery, not the build code.",
+  "Menu Favorites 1.13 binds, previews (19-XX or N/A if uninstalled), and live-edits on receive any editable Menu 19-xx mod item (such as 19-13 CESSB or 19-05 BAND KEY) when menu-bus 0.2+ is installed, and opens read-only 19-xx items in Menu browse.",
+  "Menu Favorites 1.13 offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS, modekeys 1.0/1.1) — including MENU:19XX over CAT FK v1 — depending on your build. Shift MULTI adds F + turn MULTI on any layout. Check discovery, not the build code.",
 ]
 
 [guide.panel]
 lcdZone = "banner"
 lcdLabel = "DNR · IPO · WDH"
-caption = "Hold [F] + tap [A], [B], or [C] for your three shared shortcuts (default DNR, IPO, WDH). When bound to 04-01, 11-07, 16-01–16-06, or PWR, turn MULTI to edit live on screen."
+caption = "Hold [F] + tap [A], [B], or [C] for your three shared shortcuts (default DNR, IPO, WDH). When bound to 04-01, 11-07, 16-01–16-06, editable 19-xx MODS, or PWR, turn MULTI to edit live on screen."
 chord = ["f", "b"]
 controls = [
   { id = "f", action = "hold", label = "1. HOLD" },
@@ -54,7 +55,7 @@ text = "Fresh stock defaults: [A] DNR (Digital Noise Reduction), [B] IPO (Preamp
 
 [[guide.use]]
 keys = "Release [F] → turn MULTI"
-text = "For Keyer Type (04-01), SSB BFO (11-07), or any TX power menu (16-01–16-06), turn MULTI right on the operating screen. Every click saves immediately."
+text = "For Keyer Type (04-01), SSB BFO (11-07), any TX power menu (16-01–16-06), or any editable Menu 19-xx mod setting (such as 19-13 CESSB or 19-05 BAND KEY), turn MULTI right on the operating screen. Every click saves immediately."
 
 [[guide.use]]
 keys = "Push MULTI / tap [F] / wait 3 s"
@@ -62,7 +63,7 @@ text = "Dismisses the live overlay. Any other menu item opens highlighted in the
 
 [[guide.setup]]
 keys = "Menu browse → hold [A]/[B]/[C] (~1 s)"
-text = "Hold [F] (~2 s) to open Menu, scroll to any item (in browse mode, not editing), and hold [A], [B], or [C] until it beeps."
+text = "Hold [F] (~2 s) to open Menu, scroll to any item (01-01..18-03 or installed 19-xx MODS, in browse mode, not editing), and hold [A], [B], or [C] until it beeps."
 
 [[guide.setup]]
 keys = "F-LIST or MODS → PWR → [F] + [A]/[B]/[C]"
@@ -70,4 +71,4 @@ text = "Tap [F] to open F-LIST (or MODS → PWR), highlight a supported action w
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "On idle receive with TX Watch off, check AI; returns AI0; in the simulator’s CAT console. Send FK01C,00; for FAV and follow each cursor to END. Assigning 16-03 to [F]+[B] changes its label to HFP, not the power level."
+text = "On idle receive with TX Watch off, check AI; returns AI0; in the simulator’s CAT console. Send FK01C,00; for FAV and follow each cursor to END. Supports MENU:1901..MENU:1996 over CAT FK v1 when menu-bus 0.2+ is installed (the browser Presets editor currently manages stock menus, functions, and assignable MODS tools). Assigning 16-03 to [F]+[B] changes its label to HFP, not the power level."
