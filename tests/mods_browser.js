@@ -1,5 +1,5 @@
 // Run agent-browser --session "$SESSION" eval --stdin < tests/mods_browser.js
-// on a fresh local mods.html served by mise run sim-web. No firmware or port needed.
+// on a fresh local features.html served by mise run sim-web. No firmware or port needed.
 (async () => {
   const recommendedVisible = [
     "voltmeter", "menu-favorites",
@@ -34,7 +34,7 @@
   };
   try {
     // 1. Default visit opens the product Features view with Recommended selected and searchable capabilities
-    await load("./mods.html", "#features-grid .feature-card");
+    await load("./features.html", "#features-grid .feature-card");
     check($("#mods-main").classList.contains("is-features-view"), "features view default on first visit");
     check(!frame.contentWindow.location.search, "clean URL on first visit");
     check(Boolean($("#feature-programmable-shortcuts")), "Programmable quick shortcuts card visible");
@@ -51,16 +51,16 @@
     search.dispatchEvent(new Event("input", { bubbles: true }));
 
     // Legacy ?feature=quick-sideband share link resolves and highlights programmable-shortcuts
-    await load("./mods.html?feature=quick-sideband", "#feature-programmable-shortcuts.is-highlighted");
+    await load("./features.html?feature=quick-sideband", "#feature-programmable-shortcuts.is-highlighted");
     check($("#mods-main").classList.contains("is-features-view"), "feature link opens features view");
 
-    await load("./mods.html?mods=mode-select&view=manual", "[data-cheat-mod-id=mode-select]");
+    await load("./features.html?mods=mode-select&view=manual", "[data-cheat-mod-id=mode-select]");
     const picker = $("[data-cheat-mod-id=mode-select]").closest(".manual-entry");
     check(picker.textContent.includes("MODE SELECT") && picker.textContent.includes("11-07") &&
       picker.textContent.includes("per band"), "standalone picker instructions");
 
     // 2. Customize view with preferences & Reset to Recommended
-    await load("./mods.html?mods=modekeys", "#catalog-grid input");
+    await load("./features.html?mods=modekeys", "#catalog-grid input");
     check($("#mods-main").classList.contains("is-customize-view"), "explicit mods opens customize view");
     selection(["modekeys"]);
     check(!$("#pref-softkey-modekeys"), "superseded modekeys preference button removed");
@@ -158,15 +158,15 @@
     $("#task-filter-all").click();
     $("#btn-view-catalog").click();
 
-    await load("./mods.html?mod=swr-plot&feature=manual-swr-plot", "#features-grid .feature-card");
+    await load("./features.html?mod=swr-plot&feature=manual-swr-plot", "#features-grid .feature-card");
     check(!$("#mod-swr-plot, #feature-manual-swr-plot") && !$("#link-modal-sim").search.includes("swr-plot"), "retired details link does not open a feature or mod");
-    await load("./mods.html?mod=ifshift_preserve", "#features-grid .feature-card");
+    await load("./features.html?mod=ifshift_preserve", "#features-grid .feature-card");
     check(!$("#mod-ifshift_preserve") && $("#mod-detail-modal").classList.contains("hidden") &&
       $("#feature-share-status").textContent.includes("IF-SHIFT Preserve (retired)") &&
       $("#feature-share-status").textContent.includes("Per-Band Filters"),
       "retired IF-SHIFT details link explains retirement without opening a modal");
     for (const staleQuery of ["?mods=swr-plot,swr-sweep", "?mods=ifshift_preserve", "?mods=voltmeter,ifshift_preserve", "?preset=franco-proven", "?code=0CC-000010"]) {
-      await load(`./mods.html${staleQuery}`, "#catalog-grid input");
+      await load(`./features.html${staleQuery}`, "#catalog-grid input");
       check(!$("input[data-mod-id]:checked") && !$("#pack-dock-flash").hasAttribute("href") &&
         !$("#pack-dock-sim").hasAttribute("href") && $("#mods-selection-note").textContent.includes("retired"),
         `stale selection is not accepted as stock or as a partial recipe: ${staleQuery}`);
@@ -189,25 +189,25 @@
     check(!new URLSearchParams(frame.contentWindow.location.search).has("view"), "features URL clears view");
 
     // 4. Direct deep links for manual tab, build code, and raw PDF redirect
-    await load("./mods.html?mods=key-bus,profiles,quick-tune&view=manual", "[data-cheat-mod-id]");
+    await load("./features.html?mods=key-bus,profiles,quick-tune&view=manual", "[data-cheat-mod-id]");
     const entry = $("[data-cheat-mod-id=quick-tune]").closest(".manual-entry");
     check(entry.querySelector(".manual-entry-title").parentElement.textContent.includes("Simulator tested"), "printable evidence");
     check(entry.textContent.includes("50 Ω") && entry.textContent.includes("19-11") && entry.textContent.includes("19-12") && entry.textContent.includes("AUTO"), "Quick Tune limits");
     check(entry.textContent.includes("TUNE 7s") && entry.textContent.includes("INTERRUPT"), "Quick Tune countdown and stop reasons");
     check($("#mods-main").textContent.includes("Tap F: MODS · Push / Turn MULTI"), "mixed F legend");
-    await load("./mods.html?mods=voltmeter,dual-tx-meter&view=manual", "[data-cheat-mod-id]");
+    await load("./features.html?mods=voltmeter,dual-tx-meter&view=manual", "[data-cheat-mod-id]");
     check($("#mods-main").classList.contains("is-manual-view"), "direct manual deep link");
     check([...frame.contentDocument.querySelectorAll("[data-cheat-mod-id]")].length === 2, "manual deep link mods");
     check(new URL($("#link-open-pdf").href).search === "?mods=voltmeter%2Cdual-tx-meter&view=pdf", "manual pdf href");
-    await load("./mods.html?code=0CC-000QW3&view=manual", ".manual-print-cover");
+    await load("./features.html?code=0CC-000QW3&view=manual", ".manual-print-cover");
     check($("#mods-main").classList.contains("is-manual-view"), "build code manual deep link");
     check($(".manual-cover-meta").textContent.includes("0CC-000QW3"), "build code preserved on cover");
     check(new URL($("#link-open-pdf").href).search === "?code=0CC-000QW3&view=pdf", "build code pdf href");
-    await load("./mods.html?code=0CB-800003&view=manual", ".manual-print-cover");
+    await load("./features.html?code=0CB-800003&view=manual", ".manual-print-cover");
     check($("#pack-dock-flash").search === "?code=0CB-800003" &&
       $("#pack-dock-sim").search === "?mods=voltmeter%2Cbandupdown" && $("#pack-dock-sim").textContent.includes("only"),
       "manual handoff preserves the custom flag and labels the simulator subset");
-    await load("./mods.html?code=0CB-800000&scope=all", "#catalog-grid input");
+    await load("./features.html?code=0CB-800000&scope=all", "#catalog-grid input");
     let copiedUrl;
     Object.defineProperty(frame.contentWindow.navigator, "clipboard", {
       value: { writeText: async url => { copiedUrl = new URL(url); } },
@@ -222,7 +222,7 @@
     $("#cheat-scope-selected").click();
     $("#btn-copy-manual-link").click();
     check(copiedUrl?.search === "?code=0CB-800000&view=manual", "standalone current-build manual link keeps build code");
-    await load("./mods.html?code=0CB-000003&view=manual", ".manual-print-cover");
+    await load("./features.html?code=0CB-000003&view=manual", ".manual-print-cover");
     for (let i = 0; i < 60 && !$(".manual-version-notice"); i++) {
       await new Promise(resolve => setTimeout(resolve, 50));
     }
@@ -233,9 +233,9 @@
     check(!$(".manual-version-notice"), "all-mods scope hides build-date notice");
     $("#cheat-scope-selected").click();
     check(Boolean($(".manual-version-notice")), "selected scope restores build-date notice");
-    await load("./mods.html?code=0CD-100000&view=manual", "#cheat-sheet-heading");
+    await load("./features.html?code=0CD-100000&view=manual", "#cheat-sheet-heading");
     check($("#mods-main").classList.contains("is-manual-view") && $("[data-cheat-mod-id=us-60m-vfo]"), "bit-25 US 60 m VFO manual");
-    await load("./mods.html?code=0CF-004040&view=manual", "#mods-selection-note");
+    await load("./features.html?code=0CF-004040&view=manual", "#mods-selection-note");
     check($("#mods-selection-note").textContent.includes("Manual SWR Plot (retired)"), "retired-mod manual warning");
 
     const checkRawPdfRedirect = async (href) => {
@@ -252,12 +252,12 @@
       }
       check(false, `raw pdf redirect: ${href} -> ${frame.contentWindow.location.href} (${frame.contentDocument?.contentType})`);
     };
-    await checkRawPdfRedirect("./mods.html?mods=voltmeter,dual-tx-meter&view=pdf");
-    await checkRawPdfRedirect("./mods.html?code=0CC-800000&view=pdf");
-    await checkRawPdfRedirect("./mods.html?code=0CD-040000&view=pdf");
+    await checkRawPdfRedirect("./features.html?mods=voltmeter,dual-tx-meter&view=pdf");
+    await checkRawPdfRedirect("./features.html?code=0CC-800000&view=pdf");
+    await checkRawPdfRedirect("./features.html?code=0CD-040000&view=pdf");
 
     // 5. Cross-tool Recommended round-trip: Features -> Install -> Simulator -> Install -> Features
-    await load("./mods.html", "#features-grid .feature-card");
+    await load("./features.html", "#features-grid .feature-card");
     await load($("#pack-dock-flash").href, ".flash-mod-checkbox:checked");
     check($("#flash-selected-count").textContent === "Recommended", "Install defaults to Recommended");
     check($("#lab-mod-warning").classList.contains("hidden"), "lab warning removed on Install");

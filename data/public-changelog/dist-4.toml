@@ -8,7 +8,7 @@ covers = [
   "ft-891-patches:2026-12-17/atas-idle-busy-mask.toml",
   "ft-891-patches:2026-12-17/cat-atas-tune.toml",
 ]
-links = ["./mods.html?mod=cat-atas-tune", "./flash.html"]
+links = ["./features.html?mod=cat-atas-tune", "./flash.html"]
 
 [[items]]
 section = "Added"

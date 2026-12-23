@@ -7,7 +7,7 @@ summary = "Retires the legacy IF-SHIFT / WIDTH Preserve mod from new builds in f
 covers = [
   "ft-891-firmware-study:2026-12-19/retire-ifshift-preserve.toml",
 ]
-links = ["./mods.html?mod=band-filters", "./decoder.html"]
+links = ["./features.html?mod=band-filters", "./decoder.html"]
 
 [[items]]
 section = "Changed"

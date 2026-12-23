@@ -12,7 +12,7 @@ covers = [
   "ft-891-patches:2026-12-16/shift-multi.toml",
   "ft-891-patches:2026-12-16/softkey-pages-hybrid.toml",
 ]
-links = ["./mods.html", "./presets.html"]
+links = ["./features.html", "./presets.html"]
 
 [[items]]
 section = "Changed"

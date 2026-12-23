@@ -1,6 +1,6 @@
 /**
  * Mod Explorer, Pack Builder, Shareable Detail Modal (?mod=<id>), and
- * Dynamic Personalized Operator Cheat Sheet for FT-891 Open Firmware (mods.html).
+ * Dynamic Personalized Operator Cheat Sheet for FT-891 Open Firmware (features.html).
  *
  * Completely decoupled from the WebAssembly simulator runtime; zero innerHTML.
  * Clean-room MIT implementation.
@@ -114,7 +114,7 @@ export function summarizeManualBuildChanges({ decoded, changelogIndex } = {}) {
 }
 
 /**
- * Parse mods.html URL parameters (`?feature=<id>`, `?mod=<id>`, `#mod-<id>`,
+ * Parse features.html URL parameters (`?feature=<id>`, `?mod=<id>`, `#mod-<id>`,
  * `?mods=...`, `?preset=...`, `?code=<BUILD_CODE>`,
  * `?view=features|customize|catalog|manual|pdf`, `#controls-guide`,
  * `?scope=all`, `?download=1`).
@@ -269,7 +269,7 @@ export function parseModsPageQuery(search = "", hash = "", options) {
 }
 
 /**
- * Build a shareable mods.html URL for a feature, firmware combo, detail modal, Operator Manual tab, or PDF view.
+ * Build a shareable features.html URL for a feature, firmware combo, detail modal, Operator Manual tab, or PDF view.
  */
 export function buildModsUrl(
   baseHref,
@@ -400,7 +400,7 @@ function initModsPage() {
         scope: state.cheatScope,
       })
     );
-    return `./mods.html${url.search}`;
+    return `./features.html${url.search}`;
   }
 
   function currentFullManualHref() {

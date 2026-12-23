@@ -21,7 +21,7 @@ const page = {
         <h1>Button presets</h1>
         <span class="preset-tag" id="connection">Offline</span>
       </header>
-      <p class="small muted">Plan FT-891 front-panel shortcuts and selected Menu values offline, or connect over USB to read and apply Menu settings (stock or Open Firmware) and button layouts (<a href="./mods.html?feature=programmable-shortcuts">compatible Open Firmware</a>). Doesn’t touch memory channels or calibration. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/configuration-presets.md" target="_blank" rel="noopener">Presets guide ↗</a></p>
+      <p class="small muted">Plan FT-891 front-panel shortcuts and selected Menu values offline, or connect over USB to read and apply Menu settings (stock or Open Firmware) and button layouts (<a href="./features.html?feature=programmable-shortcuts">compatible Open Firmware</a>). Doesn’t touch memory channels or calibration. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/configuration-presets.md" target="_blank" rel="noopener">Presets guide ↗</a></p>
       <noscript>Enable JavaScript to edit presets in this browser.</noscript>
       <section class="panel flash-section" id="preset-radio" aria-label="USB connection">
         <div class="preset-row spread">
@@ -34,7 +34,7 @@ const page = {
         </div>
         <p id="connect-menu-cue" class="small" hidden><a href="#menu-settings">Jump to Menu settings ↓</a> to read or apply stored Menu values over this USB session.</p>
         <div id="usb-options" hidden>
-          <p>Stock and modified FT-891s can connect for <a href="#menu-settings">Menu settings</a>. Reading or changing button shortcuts requires <a href="./mods.html?feature=programmable-shortcuts">compatible modified firmware</a>.</p>
+          <p>Stock and modified FT-891s can connect for <a href="#menu-settings">Menu settings</a>. Reading or changing button shortcuts requires <a href="./features.html?feature=programmable-shortcuts">compatible modified firmware</a>.</p>
           <p class="small">Use normal idle receive (PGM right) with TX Watch off. Close other CAT apps (WSJT-X, flrig, loggers); if an app left Auto Information (<code>AI1</code>) on, power-cycle the radio to return to <code>AI0</code>. Match Menu 05-06 (stock default 4800 bps; 38400 is common for digital modes) and choose the <strong>Enhanced USB CAT</strong> port. Don’t transmit or use the panel while connected.</p>
           <div class="preset-row">
             <label for="radio-baud">CAT baud rate</label>
@@ -187,7 +187,7 @@ const page = {
         <p id="panel-hybrid" hidden>This preset combines per-mode shortcuts with Page 1 page shortcuts. No single FT-891 mod provides both together; use Page 2 with per-mode Page 1 for Hybrid Soft Keys 2.0.</p>
         <div id="layout-steps"></div>
         <p class="small muted">Missing an F-LIST page? Switch to CW for keyer functions or FM for tone and repeater controls. Check Menu 05-10 (FM SETTING) for FM options and 05-11 (REC SETTING) for voice recording and playback.</p>
-        <p class="small muted">With <a href="./mods.html?mod=menu-favorites">Menu Favorites</a>, back on receive, hold F briefly (¼ second) to preview. Release F alone to cancel. To recall, tap the assigned key while holding F, before 2 seconds, then release F.</p>
+        <p class="small muted">With <a href="./features.html?mod=menu-favorites">Menu Favorites</a>, back on receive, hold F briefly (¼ second) to preview. Release F alone to cancel. To recall, tap the assigned key while holding F, before 2 seconds, then release F.</p>
       </section>
     </div>
   </main>

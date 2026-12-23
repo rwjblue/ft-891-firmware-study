@@ -21,7 +21,7 @@ function keyed(root: string, path: string, ref = "") {
 }
 
 test("moduleScripts reproduces all eight blocks exactly; every URL keys its own bytes", () => {
-  assert.deepEqual(Object.keys(pages), ["index", "mods", "manual", "simulator", "flash", "decoder", "presets", "changelog"]);
+  assert.deepEqual(Object.keys(pages), ["index", "features", "manual", "simulator", "flash", "decoder", "presets", "changelog"]);
   const catalog = readFileSync(join(web, "catalog.js"), "utf8");
   const ref = catalog.match(/FLASH_891_ENGINE_REF = "([0-9a-f]{40})"/)![1];
   for (const [page, entry] of Object.entries(pages)) {

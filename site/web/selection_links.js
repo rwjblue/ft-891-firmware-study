@@ -49,7 +49,7 @@ export function selectionLinks(
     mods: { status: "unavailable", href: "", query: "" },
     manual: { status: "unavailable", href: "", query: "" },
     simulator: { status: "unavailable", href: "", query: "", omitted },
-    nav: { "./flash.html": "", "./mods.html": "", "./manual.html": "", "./simulator.html": "" },
+    nav: { "./flash.html": "", "./features.html": "", "./manual.html": "", "./simulator.html": "" },
   };
   if (blocked) return unavailable;
   if (retiredBuildMods(raw).length) throw new Error(selectionRebuildError(raw));
@@ -75,7 +75,7 @@ export function selectionLinks(
     : recipeQuery;
   const useCleanRecommended = Boolean(cleanRecommended) && isRecommended && !usingCode;
   const flashHref = useCleanRecommended && !targetBoard ? "./flash.html" : `./flash.html?${flashQuery}`;
-  const modsHref = `./mods.html?${recipeQuery}`;
+  const modsHref = `./features.html?${recipeQuery}`;
   const manualHref = useCleanRecommended ? "./manual.html" : `./manual.html?${recipeQuery}`;
 
   const simAvailable = simulatable.length > 0 || isStock;
@@ -114,7 +114,7 @@ export function selectionLinks(
     simulator: { status: simulatorStatus, href: simulatorHref, query: simulatorQuery, omitted },
     nav: {
       "./flash.html": navFlash,
-      "./mods.html": navMods,
+      "./features.html": navMods,
       "./manual.html": navManual,
       "./simulator.html": navSimulator,
     },

@@ -1,6 +1,6 @@
 export const links = [
   { slug: "index", label: "Overview" },
-  { slug: "mods", label: "Features" },
+  { slug: "features", label: "Features" },
   { slug: "manual", label: "Manual" },
   { slug: "flash", label: "Install" },
   { slug: "decoder", label: "My Firmware" },
@@ -10,7 +10,9 @@ export const links = [
 ] as const;
 
 export function ogImagePath(slug: string): string {
-  return slug === "index" ? "/og-card.png" : `/og-${slug}.png`;
+  if (slug === "index") return "/og-card.png";
+  if (slug === "features") return "/og-mods.png";
+  return `/og-${slug}.png`;
 }
 
 export type Page = {

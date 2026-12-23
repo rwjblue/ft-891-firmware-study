@@ -35,7 +35,7 @@ covers = [
   "ft-891-patches:2026-12-15/quick-tune-tx-bus.toml",
   "ft-891-patches:2026-12-15/swr-plot.toml",
 ]
-links = ["./manual.html", "./mods.html"]
+links = ["./manual.html", "./features.html"]
 
 [[items]]
 section = "Added"

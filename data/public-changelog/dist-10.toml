@@ -8,7 +8,7 @@ covers = [
   "ft-891-patches:2026-12-19/align-recommended-button-defaults.toml",
   "ft-891-patches:2026-12-19/band-badge.toml",
 ]
-links = ["./mods.html", "./presets.html"]
+links = ["./features.html", "./presets.html"]
 
 [[items]]
 section = "Added"

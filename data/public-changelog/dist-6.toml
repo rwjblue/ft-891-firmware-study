@@ -9,7 +9,7 @@ covers = [
   "ft-891-patches:2026-12-18/modekeys-v11.toml",
   "ft-891-patches:2026-12-18/voice-memory-repeat.toml",
 ]
-links = ["./mods.html", "./flash.html"]
+links = ["./features.html", "./flash.html"]
 
 [[items]]
 section = "Added"

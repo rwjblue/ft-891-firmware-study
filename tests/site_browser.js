@@ -34,7 +34,7 @@
   const media = ["demo-walkthrough.mp4", "demo-walkthrough.webm", "demo-walkthrough-poster.jpg", "dvs-ch1.mp3", "dvs-ch2.mp3"];
   const routes = {
     "index.html": ["home.js", "walkthrough.js", "swr-sweep.svg", ...catalog],
-    "mods.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build, ...recipe],
+    "features.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build, ...recipe],
     "manual.html": ["manual.css", "manual.js", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_playbooks.js", "decoder_changes.js", "preset_data.js", "preset_file.js", "preset_json.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_search.js", "changelog_index.json", ...build.filter(n => n !== "supersession.js"), ...recipe],
     "simulator.html": ["app.js", "c674x_wasm_jit.js", "sim_helpers.js", "sim_runtime_helpers.js", "sim_worker.js", "controls_meta.js", "cw_input.js", "dvs_audio.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "fram_restore.js", "preset_cat.js", "preset_menu_values.js", "upgrade_rules.js", "vendor/891flash/meta.json", ...files, ...report],
@@ -55,7 +55,7 @@
     "og-card.png", "og-mods.png", "og-manual.png", "og-simulator.png", "og-flash.png",
     "og-decoder.png", "og-presets.png", "og-changelog.png", "og-sdk.png", "og-faq.png", "og-recovery.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png",
   ];
-  const probes = new Set(["", "favicon.svg", "changelog.xml", "firmware.xml", ...ogCards, ...media, ...Object.keys(routes)]);
+  const probes = new Set(["", "favicon.svg", "changelog.xml", "firmware.xml", ...ogCards, ...media, ...Object.keys(routes), "mods.html"]);
   const checkType = async name => {
     const response = await fetch(`./${name}`, { method: "HEAD", redirect: "error" });
     const type = response.headers.get("Content-Type")?.split(";")[0];
@@ -330,8 +330,32 @@
       check(win().location.search === query && win().location.hash === "#help", "preserve decoder help link");
     }
 
+    // Legacy mods.html redirects to features.html preserving query parameters and hash fragments.
+    for (const [legacy, expectedSearch, expectedHash, readyCheck] of [
+      ["mods.html?mod=voltmeter#controls-guide", "?mod=voltmeter", "#controls-guide",
+        () => $("#mods-main")?.classList.contains("is-manual-view") && $("#mod-detail-modal")?.offsetHeight],
+      ["mods.html#mod-dual-tx-meter", "", "#mod-dual-tx-meter",
+        () => $("#mod-detail-modal")?.offsetHeight && $("#modal-mod-title")?.textContent.includes("Dual TX")],
+      ["mods.html?code=0CC-000QW3&view=manual", "?code=0CC-000QW3&view=manual", "",
+        () => Boolean($(".manual-print-cover"))],
+    ]) {
+      const prev = frame.contentDocument;
+      frame.onload = null;
+      frame.src = `./${legacy}`;
+      if (!frame.isConnected) document.body.append(frame);
+      await until(() => {
+        try {
+          return frame.contentDocument !== prev && win().location.pathname === "/features.html" && readyCheck();
+        } catch {
+          return false;
+        }
+      }, `redirect ${legacy}`);
+      check(win().location.search === expectedSearch && win().location.hash === expectedHash,
+        `redirect preserved query/hash: ${legacy} -> ${win().location.href}`);
+    }
+
     for (const [link, id] of [["?mod=voltmeter", "voltmeter"], ["#mod-dual-tx-meter", "dual-tx-meter"]]) {
-      await open(`mods.html${link}`);
+      await open(`features.html${link}`);
       const doc = frame.contentDocument;
       check($(".site-nav").inert && $("#mod-detail-modal").offsetHeight, `open dialog: ${link}`);
       // Chromium can move focus back to body when following the legacy fragment.
@@ -348,11 +372,11 @@
         urlParams.get("mods") === simParams.get("mods") &&
         urlParams.get("view") === "features", "selection and view preserved after modal edit");
     }
-    await open("mods.html?mods=voltmeter#controls-guide");
+    await open("features.html?mods=voltmeter#controls-guide");
     Object.defineProperty(win().navigator, "clipboard", { value: { writeText: async () => { throw Error("denied"); } } });
     $("#btn-pack-copy").click();
-    await until(() => $("#mods-selection-note").textContent === `${location.origin}/mods.html?mods=voltmeter&view=manual`, "copy fallback");
-    check($("#manual-share-status").textContent === `${location.origin}/mods.html?mods=voltmeter&view=manual`, "visible manual copy fallback");
+    await until(() => $("#mods-selection-note").textContent === `${location.origin}/features.html?mods=voltmeter&view=manual`, "copy fallback");
+    check($("#manual-share-status").textContent === `${location.origin}/features.html?mods=voltmeter&view=manual`, "visible manual copy fallback");
     let printed = false;
     win().print = () => { printed = true; };
     $("#btn-print-cheat").click();
@@ -365,7 +389,7 @@
     win().history.forward();
     await until(() => $(".site-nav").inert, "Forward restores modal");
     for (const query of ["mods=voltmeter&mods=scope", "mods=voltmeter&preset=stock", "mods=voltmeter,missing", "mods=key-bus", "mods=voltmeter,key-bus"]) {
-      await open(`mods.html?${query}`);
+      await open(`features.html?${query}`);
       check($("#mods-selection-note").offsetHeight && !$("input[data-mod-id]:checked") &&
         !$("#pack-dock-flash").hasAttribute("href") && !$("#pack-dock-sim").hasAttribute("href"), `invalid: ${query}`);
     }
@@ -378,19 +402,19 @@
       "voice-memory-repeat", "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "band-key"];
     const saved = `?mods=${encodeURIComponent(previous.join(","))}`;
     const normalized = `?mods=${encodeURIComponent(previous.filter(id => id !== "key-bus").join(","))}`;
-    await open(`mods.html${saved}`);
+    await open(`features.html${saved}`);
     check($("#pack-dock-flash").search === normalized && $("#pack-dock-sim").search === normalized, `saved links: ${saved}`);
     await open(`flash.html${saved}`);
     check($("#link-browse-mods").search === normalized && $("#link-open-sim").search === normalized, `saved Flash selection: ${saved}`);
     // Reset to Recommended produces a clean history entry and canonical handoffs.
-    await open(`mods.html?mods=${encodeURIComponent(previous.join(","))}`);
+    await open(`features.html?mods=${encodeURIComponent(previous.join(","))}`);
     $("#btn-mods-recommended").click();
     check($("#pack-dock-sim").search === "" && $("#pack-dock-flash").search === "", "Recommended clean handoffs");
     win().history.back();
     await until(() => $("#pack-dock-flash").search === normalized, "Back before Recommended");
     win().history.forward();
     await until(() => $("#pack-dock-sim").search === "" && $("#pack-dock-flash").search === "", "Forward after Recommended");
-    await open("mods.html?preset=recommended");
+    await open("features.html?preset=recommended");
     check(!$('input[data-mod-id="swr-sweep"]').checked && $('input[data-mod-id="quick-tune"]').checked && $('input[data-mod-id="profiles"]').checked, "canonical recommended preset");
     for (const [query, expected] of [
       ["preset=none", "preset=stock"], ["preset=stock", "preset=stock"],
@@ -398,7 +422,7 @@
       ["mods=softkey-pages,modekeys", "mods=modekeys"],
       ["mods=modekeys,softkey-pages", "mods=softkey-pages"],
     ]) {
-      await open(`mods.html?${query}`);
+      await open(`features.html?${query}`);
       const action = $("#pack-dock-sim");
       check(expected ? action.search === `?${expected}` : !action.hasAttribute("href") && action.getAttribute("aria-disabled") === "true", `simulator projection: ${query}`);
       for (const section of [".site-nav", ".site-footer"]) {
@@ -411,9 +435,9 @@
     const checkFlashNav = (query, context, recommended = false) => {
       for (const section of [".site-nav", ".site-footer"]) {
         const links = [...frame.contentDocument.querySelectorAll(`${section} a`)];
-        for (const [label, page] of [["Features", "mods"], ["Live Simulator", "simulator"], ["Install", "flash"]]) {
+        for (const [label, page] of [["Features", "features"], ["Live Simulator", "simulator"], ["Install", "flash"]]) {
           const link = links.find(link => link.textContent.trim() === label);
-          const href = `./${page}.html${recommended && page !== "mods" ? "" : query}`;
+          const href = `./${page}.html${recommended && page !== "features" ? "" : query}`;
           check(link && (query === null ? isDisabled(link) : hasRecipeHref(link, href)), `${context}: ${section} ${label}`);
         }
         for (const page of ["index", "presets", "decoder"]) {
@@ -439,10 +463,10 @@
         const voltmeterPreview = () => voltmeterChoice().closest(".flash-mod-item").querySelector(".flash-mod-link");
         voltmeterChoice().click();
         checkFlashNav("?mods=voltmeter", "explicit valid Voltmeter selection");
-        check(hasRecipeHref($("#link-browse-mods"), "./mods.html?mods=voltmeter"),
-          "explicit valid selection restores the contextual Mods link");
+        check(hasRecipeHref($("#link-browse-mods"), "./features.html?mods=voltmeter"),
+          "explicit valid selection restores the contextual Features link");
         const preview = voltmeterPreview();
-        const hasExplicitPreview = () => hasRecipeHref(preview, "./mods.html?mods=voltmeter&mod=voltmeter");
+        const hasExplicitPreview = () => hasRecipeHref(preview, "./features.html?mods=voltmeter&mod=voltmeter");
         check(hasExplicitPreview(), "explicit valid selection restores the Voltmeter Preview");
         $("#target-panel").click();
         checkFlashNav("?mods=voltmeter", "preparation update preserves the explicit recipe");
@@ -461,8 +485,8 @@
     await open("flash.html?code=0CB-800003");
     const customRecipe = new URLSearchParams({ code: $("#build-code-display").dataset.buildCode });
     checkFlashNav(`?${customRecipe}`, "custom build code handoff");
-    check(hasRecipeHref($("#link-browse-mods"), `./mods.html?${customRecipe}`) &&
-      hasRecipeHref($('#flash-mod-list a[data-preview-mod-id="voltmeter"]'), `./mods.html?${customRecipe}&mod=voltmeter`),
+    check(hasRecipeHref($("#link-browse-mods"), `./features.html?${customRecipe}`) &&
+      hasRecipeHref($('#flash-mod-list a[data-preview-mod-id="voltmeter"]'), `./features.html?${customRecipe}&mod=voltmeter`),
       "contextual Features and row Preview retain the custom build code");
     check($("#stack-error-banner").textContent.includes("custom local patch(es)") &&
       hasRecipeHref($("#link-open-sim"), "./simulator.html?mods=voltmeter%2Cbandupdown") &&

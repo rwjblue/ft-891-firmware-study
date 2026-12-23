@@ -15,7 +15,7 @@ test("both Markdown parsers match the original guide HTML byte for byte", () => 
 
 ## Read this
 
-[Radio](how-the-radio-works.md#three-processors-two-paths) [Mods](https://ft891.n1rwj.com/mods.html) [pin](../data/patches-web.toml) [here](#read-this)
+[Radio](how-the-radio-works.md#three-processors-two-paths) [Features](https://ft891.n1rwj.com/features.html) [pin](../data/patches-web.toml) [here](#read-this)
 
 | Mode | Value |
 | --- | --- |
@@ -31,7 +31,7 @@ Hi <em>x</em> <img src=x onerror="bad()">
 `;
   const expected = `<h1 id="read-this">Read <code>this</code>!</h1>
 <h2 id="read-this-1">Read this</h2>
-<p><a href="./how-the-radio-works.html#three-processors-two-paths">Radio</a> <a href="./mods.html">Mods</a> <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/data/patches-web.toml">pin</a> <a href="#read-this">here</a></p>
+<p><a href="./how-the-radio-works.html#three-processors-two-paths">Radio</a> <a href="./features.html">Features</a> <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/data/patches-web.toml">pin</a> <a href="#read-this">here</a></p>
 <table>
 <thead>
 <tr><th>Mode</th><th>Value</th></tr>
@@ -54,8 +54,8 @@ test("the independent guide reference rejects unsafe URLs and escapes query sepa
     assert.throws(() => referenceArticle(`[link](${href})`), /Unsupported guide link/);
   }
   assert.throws(() => referenceArticle("![image](javascript:alert(1))"), /Unsupported guide link/);
-  assert.equal(referenceArticle("[Mods](https://ft891.n1rwj.com/mods.html?a=1&b=2)"),
-    '<p><a href="./mods.html?a=1&amp;b=2">Mods</a></p>\n');
+  assert.equal(referenceArticle("[Features](https://ft891.n1rwj.com/features.html?a=1&b=2)"),
+    '<p><a href="./features.html?a=1&amp;b=2">Features</a></p>\n');
 });
 
 test("the independent lexer rejects missing, unexpected and incorrectly lazy edges", async t => {

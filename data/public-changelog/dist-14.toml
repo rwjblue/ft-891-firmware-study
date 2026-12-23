@@ -7,7 +7,7 @@ covers = [
   "ft-891-firmware-study:2026-12-21/firmware-distribution-14.toml",
   "ft-891-patches:2026-12-21/band-key-default.toml",
 ]
-links = ["./mods.html?mod=band-key", "./manual.html"]
+links = ["./features.html?mod=band-key", "./manual.html"]
 
 [[items]]
 section = "Changed"

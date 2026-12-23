@@ -15,7 +15,7 @@ the examples below without a radio, firmware files or programming experience.
 | Match `LCD VERSION` or an updater button to a chip and file | [Hardware and firmware names](docs/hardware.md) |
 | Find a button or menu item | [Operator map](docs/studies/operator-map.md) · [CAT commands](docs/cat.md) |
 | Help with a stock radio | [Compare CW receive width before and after a mode change](docs/studies/cw-width.md#receive-only-bench-card--still-open). No transmitting, resets or updates. |
-| Compare stock and patched controls | [Browser simulator](https://ft891.n1rwj.com/simulator.html) · [Mod catalog](https://ft891.n1rwj.com/mods.html) · [Local, terminal and scripted runs](sim/README.md) |
+| Compare stock and patched controls | [Browser simulator](https://ft891.n1rwj.com/simulator.html) · [Mod catalog](https://ft891.n1rwj.com/features.html) · [Local, terminal and scripted runs](sim/README.md) |
 | Plan button shortcuts or portable Menu presets | [Presets editor](https://ft891.n1rwj.com/presets.html) · [Button presets (v1)](docs/configuration-presets.md) · [Portable presets (v2)](docs/configuration-presets-v2.md) |
 | Understand a processor | [Architecture and connections](docs/architecture.md) · [MAIN](docs/main-architecture.md) · [PANEL](docs/panel.md) · [DSP](docs/dsp.md) |
 | Check a finding or name a routine | [Status and open questions](docs/status.md) · [Evidence and inputs](docs/sources.md) · [Address map](docs/firmware-map.md) · [Private Ghidra analysis](docs/ghidra-decomp.md) |

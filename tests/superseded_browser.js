@@ -43,7 +43,7 @@
   };
   try {
     // 1. Fresh discovery excludes both superseded modekeys and retired ifshift_preserve.
-    await load("./mods.html", "#catalog-grid input");
+    await load("./features.html", "#catalog-grid input");
     $("#cheat-scope-all").click();
     fresh("main");
     check(!$(`[data-cheat-mod-id=${retired}]`) && !$(`[data-cheat-mod-id=${old}]`) && $("[data-cheat-mod-id=data-wide-default]"), "all guide");
@@ -63,12 +63,12 @@
 
     // 2. Superseded modekeys remains selectable via explicit links and codes, with deliberate replacement.
     for (const suffix of [`?mod=${old}`, `#mod-${old}`]) {
-      await load("./mods.html" + suffix, "#modal-mod-preview .supersession a");
+      await load("./features.html" + suffix, "#modal-mod-preview .supersession a");
       check(!input(old)?.checked, "preview must not select legacy mod");
       notice("#modal-mod-preview").click();
       check(!input(old)?.checked && $("#modal-mod-title").textContent.includes("Hybrid"), "inspect before choosing");
     }
-    await load(`./mods.html?mods=${old}`, `#mod-${old} input:checked`);
+    await load(`./features.html?mods=${old}`, `#mod-${old} input:checked`);
     check($("#cheat-sheet-host").textContent.includes("Superseded by Hybrid Soft Keys"), "selected guide");
     $("#btn-mods-recommended").click();
     fresh("#catalog-grid");
@@ -108,7 +108,7 @@
 
     // 3. Retired ifshift_preserve blocks rebuilds, explains retirement, and offers explicit migration to band-filters.
     for (const suffix of [`?mod=${retired}`, `#mod-${retired}`]) {
-      await load("./mods.html" + suffix, "#features-grid .feature-card");
+      await load("./features.html" + suffix, "#features-grid .feature-card");
       check($("#mod-detail-modal").classList.contains("hidden") &&
         $("#feature-share-status").textContent.includes("IF-SHIFT Preserve (retired)"), "retired detail link note");
     }

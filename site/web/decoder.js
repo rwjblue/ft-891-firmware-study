@@ -308,7 +308,7 @@ function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
       const item = element("li");
       const head = element("div", "", "decoder-new-mod-head");
       const link = element("a", mod.shortName || mod.id, "decoder-mod-link");
-      link.href = `./mods.html?mod=${encodeURIComponent(mod.id)}`;
+      link.href = `./features.html?mod=${encodeURIComponent(mod.id)}`;
       head.append(link);
       if (mod.inRecommended) head.append(element("span", "Recommended", "decoder-rec-pill"));
       if (recipe.version !== 2 && mod.addedDate) {
