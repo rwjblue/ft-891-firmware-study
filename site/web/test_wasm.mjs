@@ -28,6 +28,7 @@ import {
 } from "./dvs_audio.js";
 import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "./firmware_distribution.js";
 import {
+  DSP_DAT_MAX_SIZE,
   FLASH_SIZE,
   STOCK_FINGERPRINTS,
   applyDspPatchStack,
@@ -35,6 +36,7 @@ import {
   automaticMainPatchUrl,
   inspectFirmwareImage,
   prepareFlashingImages,
+  serializeDspBootTable,
   sha256Hex,
   validatePatchStackMetadata,
 } from "./patcher.js";
@@ -47,6 +49,8 @@ import {
 } from "./sfl_zip.js";
 import {
   DISTRIBUTION_PRESETS,
+  DSP_DAT_MAX_SIZE as CATALOG_DSP_DAT_MAX_SIZE,
+  FT891_SCOPE_DAT_SIZE,
   HISTORICAL_PRESETS,
   FEATURE_BY_ID,
   FEATURE_CATALOG,
@@ -57,7 +61,10 @@ import {
   PATCH_CATALOG,
   RETIRED_BUILD_MODS,
   RECOMMENDED_PATCH_IDS,
+  STOCK_DSP_DAT_SIZE,
   GRID_PROVIDERS,
+  computeDspDatBudget,
+  dspPatchDatOverhead,
   isPlumbingPatch,
   isRecommendedSelection,
   loadSimulatorStack,
@@ -158,6 +165,7 @@ import {
   clearUncertainWrite,
   computeFlashingPlan,
   computeJourneyStages,
+  describeDspBudgetOverflow,
   describeIncompatibleSelectionAction,
   removeIncompatibleMods,
   boardSetup,
@@ -3653,6 +3661,307 @@ async function testFlashUiGateAndHelpers() {
   });
   assert.equal(blockedJourney.stages.find((s) => s.id === "boards-none").badge, "Blocked");
   assert.match(blockedJourney.summary, /Downgrade blocked.*DSP/i);
+
+  // Live DSP 2-sector 131,072 B .dat size-budget checks (catalog + custom .patch.json)
+  {
+    assert.equal(STOCK_DSP_DAT_SIZE, STOCK_FINGERPRINTS.dsp.size);
+    assert.equal(STOCK_DSP_DAT_SIZE, 124260);
+    assert.equal(FT891_SCOPE_DAT_SIZE, 127988);
+    assert.equal(CATALOG_DSP_DAT_MAX_SIZE, DSP_DAT_MAX_SIZE);
+    assert.equal(CATALOG_DSP_DAT_MAX_SIZE, 131072);
+
+    // Exact parity between dspPatchDatOverhead and bundled patch JSONs / serializeDspBootTable
+    for (const [id, expectedOverhead] of [
+      ["dsp-idle", 360],
+      ["cat-dvs-upload", 1384],
+      ["cessb", 2696],
+    ]) {
+      const doc = JSON.parse(fs.readFileSync(path.join(__dirname, "patches", `${id}.patch.json`), "utf8"));
+      assert.equal(dspPatchDatOverhead(doc), expectedOverhead);
+      const catalogEntry = PATCH_CATALOG.find((m) => m.id === id);
+      assert.equal(catalogEntry?.dspDatOverhead, expectedOverhead);
+    }
+
+    // Verify exact parity with applyDspPatchStack on a synthetic stock DSP boot table
+    const syntheticStockDsp = serializeDspBootTable(0x11802000, [
+      { address: 0x11802000, data: new Uint8Array(64) },
+    ]);
+    const multiSecCustomDoc = {
+      id: "multi-sec-custom",
+      name: "Multi-Section Custom DSP",
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          sections: [
+            { address: "0x11834d00", hex: "11".repeat(400) },
+            { address: "0x11835000", hex: "22".repeat(1000) },
+          ],
+          regions: [{ offset: "0x11802004", hex: "deadbeef" }],
+        },
+      },
+    };
+    const multiSecOverhead = dspPatchDatOverhead(multiSecCustomDoc);
+    assert.equal(multiSecOverhead, (8 + 400) + (8 + 1000));
+    const appliedMulti = await applyDspPatchStack(syntheticStockDsp, [multiSecCustomDoc]);
+    assert.equal(appliedMulti.dspBytes.length - syntheticStockDsp.length, multiSecOverhead);
+
+    // Empty / non-DSP selections
+    const emptyBudget = computeDspDatBudget(["voltmeter", "band-key"], []);
+    assert.equal(emptyBudget.hasDspMods, false);
+    assert.equal(emptyBudget.usedBytes, 124260);
+    assert.equal(emptyBudget.overheadBytes, 0);
+    assert.equal(emptyBudget.exceeded, false);
+
+    // Solo DSP mods
+    assert.equal(computeDspDatBudget(["dsp-idle"]).usedBytes, 124620);
+    assert.equal(computeDspDatBudget(["cat-dvs-upload"]).usedBytes, 125644);
+    assert.equal(computeDspDatBudget(["cessb"]).usedBytes, 126956);
+    const soloScope = computeDspDatBudget(["scope"]);
+    assert.equal(soloScope.hasScope, true);
+    assert.equal(soloScope.baseBytes, 127988);
+    assert.equal(soloScope.usedBytes, 127988);
+    assert.equal(soloScope.exceeded, false);
+
+    // Under-budget combinations: dsp-idle + cat-dvs-upload, scope + dsp-idle + cat-dvs-upload, scope + dsp-idle + cessb
+    const idleDvs = computeDspDatBudget(["dsp-idle", "cat-dvs-upload"]);
+    assert.equal(idleDvs.usedBytes, 126004);
+    assert.equal(idleDvs.exceeded, false);
+
+    const scopeIdleDvs = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload"]);
+    assert.equal(scopeIdleDvs.usedBytes, 129732);
+    assert.equal(scopeIdleDvs.remainingBytes, 1340);
+    assert.equal(scopeIdleDvs.exceeded, false);
+
+    const scopeIdleCessb = computeDspDatBudget(["scope", "dsp-idle", "cessb"]);
+    assert.equal(scopeIdleCessb.usedBytes, 131044);
+    assert.equal(scopeIdleCessb.remainingBytes, 28);
+    assert.equal(scopeIdleCessb.exceeded, false);
+
+    // Exact ceiling boundary (131,072 B fits; +4 B exceeds)
+    const exactFitCustom = {
+      name: "exact-fit.patch.json",
+      doc: {
+        targets: {
+          dsp: {
+            format: "dat-l2",
+            sections: [{ address: "0x1183b000", hex: "aa".repeat(1332) }], // 8 + 1332 = 1340 B -> 129,732 + 1,340 = 131,072
+          },
+        },
+      },
+    };
+    const exactBudget = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload"], [exactFitCustom]);
+    assert.equal(exactBudget.usedBytes, 131072);
+    assert.equal(exactBudget.remainingBytes, 0);
+    assert.equal(exactBudget.overflowBytes, 0);
+    assert.equal(exactBudget.exceeded, false);
+
+    // Legacy format:"dat" custom patch overhead (result_size - base_size) and in-place regions-only (+0 B)
+    assert.equal(
+      dspPatchDatOverhead({ targets: { dsp: { format: "dat", base_size: 124260, result_size: 128260, regions: [] } } }),
+      4000
+    );
+    assert.equal(
+      dspPatchDatOverhead({ targets: { dsp: { format: "dat", regions: [{ offset: "0x10", hex: "aa" }] } } }),
+      0
+    );
+    // Two legacy format:"dat" patches with the same result_size share one absolute resize in applyLegacyRawDspPatchStack()
+    const legacyA = {
+      name: "legacy-a.patch.json",
+      doc: { targets: { dsp: { format: "dat", base_size: 124260, result_size: 128260, regions: [] } } },
+    };
+    const legacyB = {
+      name: "legacy-b.patch.json",
+      doc: { targets: { dsp: { format: "dat", base_size: 124260, result_size: 128260, regions: [] } } },
+    };
+    const legacySharedBudget = computeDspDatBudget([], [legacyA, legacyB]);
+    assert.equal(legacySharedBudget.usedBytes, 128260);
+    assert.equal(legacySharedBudget.overheadBytes, 4000);
+    assert.equal(legacySharedBudget.exceeded, false);
+    // Adding a dat-l2 patch lifts legacy patches into L2 sections (additive section accounting)
+    const legacyPlusL2Budget = computeDspDatBudget(["dsp-idle"], [legacyA, legacyB]);
+    assert.equal(legacyPlusL2Budget.usedBytes, 124260 + 360 + 4000 + 4000);
+    assert.equal(legacyPlusL2Budget.exceeded, true);
+
+    // Over-budget combination: custom dat-l2 DSP patch (+1,408 B) pushes scope + dsp-idle + cat-dvs-upload to 131,140 B (+68 B over)
+    const overCustom = {
+      name: "custom-dsp-extra.patch.json",
+      doc: {
+        id: "custom-dsp-extra",
+        targets: {
+          dsp: {
+            format: "dat-l2",
+            sections: [{ address: "0x1183b000", hex: "aa".repeat(1400) }], // 8 + 1400 = 1408 B
+          },
+        },
+      },
+    };
+    const overBudget = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload"], [overCustom]);
+    assert.equal(overBudget.usedBytes, 131140);
+    assert.equal(overBudget.overflowBytes, 68);
+    assert.equal(overBudget.exceeded, true);
+    const overMsg = describeDspBudgetOverflow(overBudget);
+    assert.match(overMsg, /131,140 B/);
+    assert.match(overMsg, /by 68 bytes over the 131,072 B 2-sector NOR limit/);
+    assert.match(overMsg, /DSP-FFT Panadapter \(\+3,728 B\)/);
+    assert.match(overMsg, /custom-dsp-extra\.patch\.json \(\+1,408 B\)/);
+    assert.match(overMsg, /DVS over USB CAT \(\+1,384 B\)/);
+    assert.match(overMsg, /DSP Idle Sleep \(02-05\) \(\+360 B\)/);
+
+    // Flashing plan: under-budget includes calm byte readout in DSP reason
+    const underPlan = computeFlashingPlan({
+      mode: "patched",
+      selectedIds: ["scope", "dsp-idle", "cat-dvs-upload"],
+      radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-05" } },
+    });
+    assert.equal(underPlan.dspBudgetExceeded, false);
+    assert.deepEqual(underPlan.requiredBoards, ["main", "dsp"]);
+    assert.match(underPlan.steps.find((s) => s.board === "dsp").reason, /129,732 \/ 131,072 B/);
+
+    // Flashing plan: over-budget blocks DSP (dspBudgetExceeded) AND blocks companion MAIN (selectionBlocked) because mixed MAIN+DSP mods participate
+    const overPlan = computeFlashingPlan({
+      mode: "patched",
+      selectedIds: ["scope", "dsp-idle", "cat-dvs-upload"],
+      customPatches: [overCustom],
+      radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-05" } },
+    });
+    assert.equal(overPlan.dspBudgetExceeded, true);
+    assert.deepEqual(overPlan.requiredBoards, []);
+    assert.deepEqual(overPlan.blockedBoards, []);
+    assert.deepEqual(overPlan.selectionBlockedBoards, ["main"]);
+    assert.deepEqual(overPlan.unneededBlockedBoards, ["panel"]);
+    const overDspStep = overPlan.steps.find((s) => s.board === "dsp");
+    assert.equal(overDspStep.dspBudgetExceeded, true);
+    assert.equal(overDspStep.required, false);
+    assert.equal(overDspStep.action, "dsp-budget-exceeded");
+    assert.equal(overDspStep.unneededBlocked, false);
+    assert.match(overDspStep.reason, /by 68 bytes over the 131,072 B 2-sector NOR limit/);
+    const overMainStep = overPlan.steps.find((s) => s.board === "main");
+    assert.equal(overMainStep.selectionBlocked, true);
+    assert.equal(overMainStep.dspBudgetSelectionBlocked, true);
+    assert.equal(overMainStep.required, false);
+    assert.equal(overMainStep.action, "dsp-budget-exceeded");
+    assert.match(overMainStep.reason, /DSP-FFT Panadapter.*DVS over USB CAT.*131,072 B/i);
+
+    // Unchecking scope brings the exact same stack back under 131,072 B!
+    const recoveredPlan = computeFlashingPlan({
+      mode: "patched",
+      selectedIds: ["dsp-idle", "cat-dvs-upload"],
+      customPatches: [overCustom],
+      radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-05" } },
+    });
+    assert.equal(recoveredPlan.dspBudgetExceeded, false);
+    assert.equal(recoveredPlan.dspBudget.usedBytes, 127412);
+    assert.equal(recoveredPlan.dspBudget.remainingBytes, 3660);
+    assert.deepEqual(recoveredPlan.requiredBoards, ["main", "dsp"]);
+    assert.deepEqual(recoveredPlan.selectionBlockedBoards, []);
+    assert.match(recoveredPlan.steps.find((s) => s.board === "dsp").reason, /127,412 \/ 131,072 B/);
+
+    // DSP-only overflow alongside a MAIN-only mod blocks both DSP and modified MAIN consistently
+    // (because prepareFlashingImages cannot prepare an over-budget build recipe until a DSP mod is dropped)
+    const hugeDspOnlyCustom = {
+      name: "huge-dsp-only.patch.json",
+      doc: {
+        targets: {
+          dsp: {
+            format: "dat-l2",
+            sections: [{ address: "0x11834000", hex: "aa".repeat(6600) }], // 8 + 6600 = 6608 B; + dsp-idle (360) -> 131,228 B
+          },
+        },
+      },
+    };
+    const dspOnlyOverPlan = computeFlashingPlan({
+      mode: "patched",
+      selectedIds: ["bandupdown", "dsp-idle"],
+      customPatches: [hugeDspOnlyCustom],
+      radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-05" } },
+    });
+    assert.equal(dspOnlyOverPlan.dspBudgetExceeded, true);
+    assert.deepEqual(dspOnlyOverPlan.requiredBoards, []);
+    assert.deepEqual(dspOnlyOverPlan.selectionBlockedBoards, ["main"]);
+    assert.deepEqual(dspOnlyOverPlan.unneededBlockedBoards, ["panel"]);
+    assert.equal(dspOnlyOverPlan.steps.find((s) => s.board === "dsp").dspBudgetExceeded, true);
+    assert.equal(dspOnlyOverPlan.steps.find((s) => s.board === "main").selectionBlocked, true);
+    assert.equal(dspOnlyOverPlan.steps.find((s) => s.board === "main").dspBudgetSelectionBlocked, true);
+    assert.match(dspOnlyOverPlan.steps.find((s) => s.board === "main").reason, /cannot be prepared until a DSP mod is dropped/i);
+
+    // Factory DSP V02-08 downgrade block takes precedence over DSP budget overflow
+    const v0208OverPlan = computeFlashingPlan({
+      mode: "patched",
+      selectedIds: ["scope", "dsp-idle", "cat-dvs-upload"],
+      customPatches: [overCustom],
+      radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-08" } },
+    });
+    assert.equal(v0208OverPlan.dspBudgetExceeded, false);
+    assert.equal(v0208OverPlan.steps.find((s) => s.board === "dsp").downgradeBlocked, true);
+    assert.equal(v0208OverPlan.steps.find((s) => s.board === "dsp").dspBudgetExceeded, false);
+    assert.equal(v0208OverPlan.steps.find((s) => s.board === "main").selectionBlocked, true);
+    assert.equal(v0208OverPlan.steps.find((s) => s.board === "main").dspBudgetSelectionBlocked, false);
+
+    // Button state, journey stages, backup exports, and bundle ZIP omit/block budget-blocked boards
+    const dspBtnBlocked = resolveFlashButtonState({
+      target: "dsp",
+      hasPort: true,
+      hasPreparedBoard: true,
+      dryRun: false,
+      verifiedPort: true,
+      dspVersionInspected: true,
+      liveConfirm: true,
+      dspBudgetExceeded: true,
+      downgradeReason: overDspStep.reason,
+    });
+    assert.equal(dspBtnBlocked.disabled, true);
+    assert.match(dspBtnBlocked.label, /Blocked — DSP Exceeds 131,072 B \(DSP\)/);
+
+    const mainBtnBlocked = resolveFlashButtonState({
+      target: "main",
+      hasPort: true,
+      hasPreparedBoard: true,
+      dryRun: true,
+      selectionBlocked: true,
+      dspBudgetSelectionBlocked: true,
+      downgradeReason: overMainStep.reason,
+    });
+    assert.equal(mainBtnBlocked.disabled, true);
+    assert.match(mainBtnBlocked.label, /Blocked — DSP Exceeds 131,072 B \(MAIN\)/);
+
+    const overJourney = computeJourneyStages({
+      plan: overPlan,
+      stockLoaded: { main: true, panel: true, dsp: true },
+      catVerified: true,
+    });
+    assert.equal(overJourney.stages.find((s) => s.id === "boards-none").badge, "Blocked");
+    assert.equal(overJourney.stages.find((s) => s.id === "boards-none").hint, "DSP > 131,072 B");
+    assert.match(overJourney.summary, /131,072 B/);
+
+    const fakePrepared = {
+      boards: {
+        main: { bytes: new Uint8Array(16), sha256: "a".repeat(64), baseSha256: "b".repeat(64), modified: true },
+        dsp: { bytes: new Uint8Array(16), sha256: "c".repeat(64), baseSha256: "d".repeat(64), modified: true },
+      },
+    };
+    const overExports = resolveBackupExports({
+      target: "dsp",
+      prepared: fakePrepared,
+      lastPlan: overPlan,
+      framBusy: false,
+      selectedBackup: null,
+      buildCodeError: "",
+    });
+    assert.deepEqual(overExports.boardsReady, []);
+    assert.equal(overExports.zipDisabled, true);
+    assert.equal(overExports.manifestDisabled, true);
+
+    const overBundle = buildFirmwareBundleFiles({
+      code: "TESTCODE",
+      date: "2026-12-23",
+      modIds: ["scope", "dsp-idle", "cat-dvs-upload"],
+      boards: fakePrepared.boards,
+      flashingPlan: overPlan,
+    });
+    assert.equal(overBundle.entries.some((e) => e.name.startsWith("firmware/")), false);
+    assert.equal(overBundle.manifest.flashingPlan.omittedBoards.some((b) => b.board === "dsp" && b.action === "dsp-budget-exceeded"), true);
+    assert.equal(overBundle.manifest.flashingPlan.omittedBoards.some((b) => b.board === "main" && b.action === "dsp-budget-exceeded"), true);
+  }
 
   // Newer MAIN (01-11 > 01-10) and newer PANEL (01-02 > 01-01) must likewise hard-block downgrades
   // even when mods targeting MAIN and PANEL are selected.

@@ -302,6 +302,52 @@
     check(run.disabled && !visible($("board-setup")) && !visible($("cat-required")) && !visible($("live-write-danger")),
       "untouched PANEL exposed setup or write controls");
 
+    // Live DSP 2-sector 131,072 B .dat size-budget check:
+    // Clear the synthetic custom patch, select scope + dsp-idle + cat-dvs-upload (129,732 / 131,072 B),
+    // then add a custom dat-l2 DSP patch (+1,408 B -> 131,140 B, +68 B over) and verify proactive UI blocking
+    // and clean recovery when unchecking scope (127,412 / 131,072 B).
+    $("custom-patch-list").querySelector(".flash-chip-remove")?.click();
+    for (const id of ["scope", "dsp-idle", "cat-dvs-upload"]) {
+      const box = win.document.querySelector(`.flash-mod-checkbox[data-mod-id="${id}"]`);
+      check(Boolean(box), `missing ${id} checkbox for DSP budget test`);
+      if (!box.checked) box.click();
+    }
+    check($("dsp-budget-pill")?.textContent === "DSP flash: 129,732 / 131,072 B",
+      `unexpected under-budget DSP pill: ${$("dsp-budget-pill")?.textContent}`);
+    check(!visible($("dsp-budget-banner")), "under-budget DSP stack showed overflow banner");
+    const overDspPatch = JSON.stringify({
+      id: "synthetic-dsp-over",
+      name: "Synthetic DSP Over",
+      targets: { dsp: { format: "dat-l2", sections: [{ address: "0x1183b000", hex: "aa".repeat(1400) }] } },
+    });
+    const overFiles = new win.DataTransfer();
+    overFiles.items.add(new win.File([overDspPatch], "synthetic-dsp-over.patch.json", { type: "application/json" }));
+    customInput.files = overFiles.files;
+    customInput.dispatchEvent(new win.Event("change"));
+    await until(() => visible($("dsp-budget-banner")), "over-budget DSP stack did not show overflow banner");
+    check(/by 68 bytes over the 131,072 B 2-sector NOR limit/.test($("dsp-budget-msg").textContent),
+      `unexpected DSP budget overflow message: ${$("dsp-budget-msg").textContent}`);
+    check(!$("stack-error-banner").textContent, "over-budget DSP stack leaked opaque stack error");
+    check($("target-badge-dsp").textContent === "Over 131,072 B" && $("target-dsp").classList.contains("is-blocked"),
+      "DSP tile not marked Over 131,072 B");
+    check($("target-badge-main").textContent === "DSP size limit" && $("target-main").classList.contains("is-blocked"),
+      "companion MAIN tile not marked DSP size limit");
+    $("target-dsp").click();
+    check(visible($("board-dsp-budget-banner")) && !visible($("board-downgrade-banner")),
+      "Step 3 DSP budget banner missing or collided with downgrade banner");
+    check(run.disabled && /DSP Exceeds 131,072 B \(DSP\)/.test(run.textContent),
+      `over-budget DSP button not blocked: ${run.textContent}`);
+    check($("btn-download-bin").disabled && /131,072 B/.test($("btn-download-bin").textContent),
+      `over-budget DSP download not blocked: ${$("btn-download-bin").textContent}`);
+    // Unchecking scope immediately drops back under 131,072 B (127,412 / 131,072 B) and unblocks DSP + MAIN.
+    win.document.querySelector('.flash-mod-checkbox[data-mod-id="scope"]').click();
+    await until(() => !visible($("dsp-budget-banner")) && !visible($("board-dsp-budget-banner")),
+      "unchecking scope did not clear DSP budget block");
+    check($("dsp-budget-pill")?.textContent === "DSP flash: 127,412 / 131,072 B",
+      `unexpected post-uncheck DSP pill: ${$("dsp-budget-pill")?.textContent}`);
+    check(!$("target-dsp").classList.contains("is-blocked") && !$("target-main").classList.contains("is-blocked"),
+      "unchecking scope left DSP or MAIN blocked");
+
     // Step 4 post-flash Verify & Upgrade Settings end-to-end flow over simulated Enhanced USB CAT:
     // tailored intro, build-code mismatch rejection, check -> baseline-mismatch rejection -> clean apply + Presets handoff.
     const upgradeUrl = "./flash.html?mods=smart-quick-dial,mode-select,softkey-pages,menu-favorites";

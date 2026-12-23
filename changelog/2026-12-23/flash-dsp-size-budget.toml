@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Web Flasher now computes the composed DSP 02-05 `.dat` flash size budget live across catalog and custom `.patch.json` DSP mods, shows a calm byte readout when DSP mods are selected, and proactively blocks flashing and downloads with per-mod byte contributors if a combination would exceed the 131,072 B (128 KiB, 2-sector NOR) ceiling."
+mods = ["*"]

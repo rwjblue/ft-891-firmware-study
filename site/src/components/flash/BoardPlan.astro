@@ -64,6 +64,12 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     <a href="./recovery.html#do-not-downgrade-newer-factory-dsp-firmware" target="_blank" rel="noopener">Why board downgrades are blocked ↗</a>
   </div>
 
+  <!-- DSP 2-Sector NOR Size-Budget Block Alert -->
+  <div id="board-dsp-budget-banner" class="flash-alert flash-alert-danger hidden" role="alert">
+    <strong id="board-dsp-budget-heading">DSP image exceeds the 131,072 B (128 KiB) 2-sector NOR limit.</strong>
+    <div id="board-dsp-budget-msg" class="small"></div>
+  </div>
+
   <!-- No Flash Needed Notice (shown when selected board has no reason to be flashed) -->
   <div id="board-unneeded-banner" class="flash-alert flash-alert-info hidden" role="status">
     <strong id="board-unneeded-heading">Flashing disabled — no flash needed for this board.</strong>

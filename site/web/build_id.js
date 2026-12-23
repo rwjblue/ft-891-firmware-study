@@ -684,10 +684,16 @@ export function buildFirmwareBundleFiles({
     if (!boards[k]?.bytes) return false;
     if (!planStepByBoard) return true;
     const step = planStepByBoard.get(k);
-    if (step && (!step.required || step.downgradeBlocked || step.selectionBlocked)) {
+    if (step && (!step.required || step.downgradeBlocked || step.selectionBlocked || step.dspBudgetExceeded)) {
       omittedBoards.push({
         board: k,
-        action: step.action || (step.downgradeBlocked ? "downgrade-blocked" : "skip"),
+        action:
+          step.action ||
+          (step.downgradeBlocked
+            ? "downgrade-blocked"
+            : step.dspBudgetExceeded
+              ? "dsp-budget-exceeded"
+              : "skip"),
         reason: step.reason || "Not required by flashing plan",
       });
       return false;

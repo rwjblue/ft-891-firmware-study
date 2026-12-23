@@ -1,0 +1,15 @@
+date = "2026-12-23"
+title = "Install: Live DSP 2-Sector Flash Size Budget Check"
+surface = "install"
+summary = "Install now tracks the composed DSP 02-05 .dat image size live across catalog and custom DSP mods, showing a calm byte readout and proactively blocking combinations that would exceed the 131,072 B (128 KiB) 2-sector NOR limit."
+covers = [
+  "ft-891-firmware-study:2026-12-23/flash-dsp-size-budget.toml",
+]
+links = ["./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Added a live DSP 02-05 .dat size-budget check in Install whenever any DSP mod (catalog or custom .patch.json) is selected: shows a concise byte readout (for example 129,732 / 131,072 B), annotates each DSP mod’s byte footprint in Customize, and proactively blocks flashing and downloads with a clear per-mod byte breakdown if a combination exceeds the 131,072 B (128 KiB) 2-sector NOR limit."
+mods = []
+technical = "Exports STOCK_DSP_DAT_SIZE, FT891_SCOPE_DAT_SIZE, DSP_DAT_MAX_SIZE, dspPatchDatOverhead(), and computeDspDatBudget() in site/web/catalog.js; syncs bundled dat-l2 dspDatOverhead in tools/sync_web_patches.py; integrates dspBudgetExceeded and companion-board selectionBlocked into computeFlashingPlan(), resolveFlashButtonState(), resolveBackupExports(), buildFirmwareBundleFiles(), BoardPlan.astro, and flash.astro."
+links = ["./flash.html"]

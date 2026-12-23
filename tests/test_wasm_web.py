@@ -124,6 +124,49 @@ class WasmWebTests(unittest.TestCase):
             self.assertTrue(sync(False))
             self.assertEqual(path.read_text(), original)
 
+    def test_sync_catalog_dsp_dat_overhead(self) -> None:
+        from tools.sync_web_patches import (
+            compute_dsp_dat_overhead,
+            format_patch_json,
+            sync_catalog_metadata,
+        )
+
+        # Every bundled DSP patch in site/web/patches/ must match catalog.js dspDatOverhead.
+        catalog_text = (WEB_DIR / "catalog.js").read_text(encoding="utf-8")
+        dsp_docs: dict[str, dict] = {}
+        rendered: dict[str, str] = {}
+        for patch_path in sorted((WEB_DIR / "patches").glob("*.patch.json")):
+            doc = json.loads(patch_path.read_text(encoding="utf-8"))
+            overhead = compute_dsp_dat_overhead(doc)
+            if overhead is not None:
+                patch_id = doc["id"]
+                dsp_docs[patch_id] = doc
+                rendered[patch_id] = format_patch_json(doc)
+                self.assertIn(f"    dspDatOverhead: {overhead},\n", catalog_text)
+        self.assertGreaterEqual(len(dsp_docs), 3)
+        self.assertEqual(compute_dsp_dat_overhead(dsp_docs["dsp-idle"]), 360)
+        self.assertEqual(compute_dsp_dat_overhead(dsp_docs["cat-dvs-upload"]), 1384)
+        self.assertEqual(compute_dsp_dat_overhead(dsp_docs["cessb"]), 2696)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "catalog.js"
+            path.write_text(catalog_text, encoding="utf-8")
+            self.assertFalse(
+                sync_catalog_metadata(dsp_docs, rendered, path, check_only=True)
+            )
+            # Stale dspDatOverhead must be detected and corrected automatically.
+            stale = catalog_text.replace(
+                "dspDatOverhead: 360,", "dspDatOverhead: 999,", 1
+            )
+            path.write_text(stale, encoding="utf-8")
+            self.assertTrue(
+                sync_catalog_metadata(dsp_docs, rendered, path, check_only=True)
+            )
+            self.assertTrue(
+                sync_catalog_metadata(dsp_docs, rendered, path, check_only=False)
+            )
+            self.assertEqual(path.read_text(encoding="utf-8"), catalog_text)
+
     def test_sync_rejects_ambiguous_patch_names(self) -> None:
         from tools.sync_web_patches import validate_aliases
 
