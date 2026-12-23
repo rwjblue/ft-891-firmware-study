@@ -50,7 +50,7 @@ bundle, not every board in the radio.
 | DSP Unit Q6007 | Texas Instruments `TMS320C6746EZWT3` | DSP-5 |
 | PANEL Unit Q7004 | Renesas `R5F61653RN50FPV` | PANEL-4 |
 
-Page codes are from Yaesu's *FT-891 Technical Supplement*, EH065H90D (2017).
+Page codes are from Yaesu's *FT-891 Technical Supplement*, EH065H90D (2017). For MAIN `01-10`'s MCU GPIO outputs, 24-bit RF shift register, and Audio/RF/MCU DAC channels (with explicit `manual`, `cpu`, and `stock-binary` evidence tags), see [`data/hardware/`](../data/hardware/main-q1022-outputs.tsv) and the [MAIN RF/hardware-control notes](main-rf-tx.md#main-01-10-hardware-output-inventory-and-verified-stock-quirks).
 
 - **MAIN and PANEL** each have their own **MCU** (microcontroller unit):
   a **CPU** (central processing unit), memory and peripherals on one chip.

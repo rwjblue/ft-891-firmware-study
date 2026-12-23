@@ -46,7 +46,7 @@ const rootOnly = [
   "dsp/cw-wave.test.ts", "dsp/voice-erase.test.ts", "dsp/voice-playback.test.ts", "dsp/voice-recording.test.ts",
   "dsp/passband.test.ts", "dsp/rx-ssb-frames.test.ts", "dsp/rx-ssb.test.ts", "dsp/timer.test.ts", "dsp/voice.test.ts",
   "dsp/af-cut-init.test.ts", "dsp/apf-linked.test.ts", "dsp/apf-sample.test.ts", "dsp/checker-batch.test.ts", "dsp/ctcss.test.ts", "dsp/cw-zerobeat.test.ts",
-  "h8sx1653-registers.test.ts",
+  "h8sx1653-registers.test.ts", "hardware-outputs.test.ts",
   "dsp/memory-helpers.test.ts", "dsp/meters.test.ts",
   "check-public-files.test.ts", "ci-sim-scope.test.ts", "firmware-distribution.test.ts", "publication-status.test.ts", "build-code-v2-codec.test.ts",
   "study-dispatch.test.ts", "study-fram-verify.test.ts", "study-fram-diff.test.ts",

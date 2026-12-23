@@ -27,7 +27,7 @@ address	size	kind	name	evidence	source	note
 0x03e4a		code	mode_is_fm_tx_check	cpu	docs/studies/menu-items.md	Wrapper invoking mode_predicate_3e5e for TX power/meter checks.
 0x03e5a		code	mode_get_effective_check	stock-binary	docs/main-vfo-memory.md	Calls 0x2690e to classify active mode for frequency tuning and VFO checks.
 0x03e5e		code	mode_predicate_3e5e	cpu	docs/studies/menu-items.md	Leaf mode check helper called by mode_is_fm_tx_check.
-0x03e62		code	synth_tx_mode_is_rtty_l	stock-binary	docs/main-vfo-memory.md	Tests whether synth_tx_mode_id == 6 (RTTY-L) for tx_rtty_shift_update.
+0x03e62		code	synth_tx_mode_is_rtty	stock-binary	docs/main-vfo-memory.md	Tests whether synth_tx_mode_id is 6 (RTTY-L) or 7 (RTTY-U) for tx_rtty_shift_update.
 0x03e76		code	mode_is_ssb_or_cw_u	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID is LSB (0), USB (1), or CW-U (2) for scan_task.
 0x03e8a		code	mode_is_ssb	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID is LSB (0) or USB (1).
 0x03e9a		code	mode_is_ssb_or_am	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID is LSB (0), USB (1), or AM (4).

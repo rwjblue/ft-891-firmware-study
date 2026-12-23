@@ -65,7 +65,7 @@ address	size	kind	name	evidence	source	note
 0x2aa28		code	panel_led_test_step_pattern	stock-binary	docs/main-architecture.md	Cycle panel LED/LCD test mode pattern bytes 0xff8b89/0xff8b8a on key press
 0x2aa7a		code	band_change_pulse_timer_tick	stock-binary	docs/main-rf-tx.md	Decrement 0xff23d3 band-change pulse timer and clear io_pmdr bit 2 on expiry
 0x2aa96		code	panel_power_gpio_pm4_sync	stock-binary	docs/main-architecture.md	Mirror panel_input_bit4_raw bit 0 (inverted) onto H8SX Port M bit 4 (io_pmdr bit 4)
-0x2aac8		code	menu_gpio_pi3_sync	stock-binary	docs/main-architecture.md	Drive H8SX Port I bit 3 (io_pidr bit 3) from menu flag 0xff8d8a bit 6
+0x2aac8		code	menu_gpio_pi3_sync	stock-binary	docs/main-architecture.md	Drive H8SX Port I bit 3 (io_pidr bit 3) from Menu 05-20 FAN CONTROL flag 0xff8d8a bit 6 (0=NORMAL, 1=CONTEST)
 0x2aafa		code	rx_if_gpio_pi5_sync	stock-binary	docs/main-rf-tx.md	Drive H8SX Port I bit 5 (io_pidr bit 5) during RX according to rf_dac_if_gain_mode_select
 0x2ab36		code	dsp_boot_mute_timer_tick	stock-binary	docs/main-architecture.md	Decrement 300-tick boot audio-mute timer 0xff23f8 and release via dsp_boot_mute_gpio_sync
 0x2ab68		code	dsp_boot_mute_timer_start	stock-binary	docs/main-architecture.md	Arm 300-tick boot audio-mute holdoff (0xff2046 bit 7, 0xff23f8=300) at reset
@@ -80,7 +80,7 @@ address	size	kind	name	evidence	source	note
 0x2acd4		code	vox_is_enabled_and_valid	stock-binary	docs/main-rf-tx.md	Check vox_and_keyer_flags bit 7 and fall through into vox_is_supported_for_tx_mode
 0x2ace0		code	vox_is_supported_for_tx_mode	stock-binary	docs/main-rf-tx.md	Return whether current TX VFO mode supports MIC/DATA VOX
 0x2adae		code	swr_alarm_clear_flags	stock-binary	docs/main-rf-tx.md	Clear SWR alarm latch bits (swr_display_flags &= 0x9f)
-0x2adc0		code	cooling_fan_and_swr_alarm_tick	stock-binary	docs/main-rf-tx.md	Monitor hardware fault/SWR input (io_porti bit 0), debounce 250-tick timer 0xff23ce, and mute/flag alarm
+0x2adc0		code	pll_unlock_fault_debounce_tick	stock-binary	docs/main-rf-tx.md	Debounce PLL unlock/fault input (io_porti bit 0) with 250-tick timer 0xff23ce, set swr_display_flags bit 6, mute RX, and retry synth (05-20 FAN CONTROL is on PI3 at 0x2aac8)
 0x2ae9c		code	swr_debounce_timer_arm	stock-binary	docs/main-rf-tx.md	Load 250-tick (0xfa) SWR/fault debounce timer 0xff23ce
 0x2aea6		code	swr_debounce_timer_tick	stock-binary	docs/main-rf-tx.md	Decrement 0xff23ce debounce timer by tick_elapsed_delta, saturating at 0
 0x2aec0		code	tx_tot_timer_tick	stock-binary	docs/main-rf-tx.md	Decrement TX Time-Out Timer (6000-tick minutes in 0xff23f0/0xff23f2), set warning/expire bits, and beep
