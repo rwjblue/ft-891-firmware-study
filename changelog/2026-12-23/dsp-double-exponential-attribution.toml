@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Fixed"
+summary = "Corrected the DSP 02-05 map and documentation to describe two double-precision helpers as likely natural and base-10 exponentials, not logarithms, based on static analysis."
