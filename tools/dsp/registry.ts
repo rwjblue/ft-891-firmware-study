@@ -54,6 +54,7 @@ import { checkRxManualNotch } from "./rx-manual-notch.ts";
 import { checkRxResets } from "./rx-reset.ts";
 import { checkRxScopeGain } from "./rx-scope-gain.ts";
 import { rxSsbFrameRegistrations } from "./rx-ssb-frames.ts";
+import { checkStartupFirstRedirect } from "./startup-first-redirect.ts";
 import { checkStartupInterrupts } from "./startup-interrupts.ts";
 import { checkStream } from "./stream.ts";
 import { checkTimers } from "./timer.ts";
@@ -134,6 +135,7 @@ export const registrations: CheckerRegistrations = [
   ...rxSsbFrameRegistrations,
   ["startup", checkStream],
   ["rx-scope-gain", checkRxScopeGain],
+  ["startup-first-redirect", checkStartupFirstRedirect],
   ["startup-interrupts", checkStartupInterrupts],
   ["switches", checkSwitch],
   ["epwm", checkEpwmCompare],

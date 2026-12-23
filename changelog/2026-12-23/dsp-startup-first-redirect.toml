@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Verify the first redirect from the prepared DSP 02-05 boot-table entry in the cpkt.10 model, stopping before either successor executes."

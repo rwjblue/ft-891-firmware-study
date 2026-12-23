@@ -84,6 +84,12 @@ route = "check"
 bytes = 3644
 counts = { abortEntries = 2, haltEntries = 2, haltRecurrences = 4 }
 
+[startup-first-redirect]
+group = "core"
+route = "check"
+bytes = 1104
+counts = { syntheticEntries = 0, stockEntries = 1 }
+
 [args-main]
 group = "core"
 route = "check"

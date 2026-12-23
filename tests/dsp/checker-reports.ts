@@ -73,6 +73,7 @@ import { syntheticDnrUpdateReport } from "./rx-dnr-update-fixtures.ts";
 import { syntheticRxDnrSpectralReport } from "./rx-dnr-spectral-fixtures.ts";
 import { syntheticRxHighCutReport } from "./rx-high-cut-fixtures.ts";
 import { rxSsbSchedule, syntheticRxSsbFrame } from "./rx-ssb-fixtures.ts";
+import { syntheticStartupFirstRedirectReport } from "./startup-first-redirect-fixtures.ts";
 
 export interface CheckerReport {
   source: string;
@@ -150,6 +151,8 @@ export const reports: readonly CheckerReport[] = [
     data: Buffer.concat([...uartInterruptTrial(false), ...uartInterruptTrial(true)]) },
   { source: "abort-halt", bytes: 3644, counts: { abortEntries: 2, haltEntries: 2, haltRecurrences: 4 },
     data: syntheticAbortHaltReport() },
+  { source: "startup-first-redirect", bytes: 1104, counts: { syntheticEntries: 1, stockEntries: 0 },
+    data: syntheticStartupFirstRedirectReport() },
   { source: "args-main", bytes: 2332, counts: { syntheticEntries: 2, stockEntries: 0 },
     data: syntheticArgsMainReport() },
   { source: "epwm", bytes: 94664, counts: {}, data: Buffer.concat([...epwmCompareTrials()]) },

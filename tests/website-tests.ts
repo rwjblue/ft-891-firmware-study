@@ -71,7 +71,7 @@ const rootOnly = [
   "dsp/codec.test.ts",
   "dsp/dma.test.ts",
   "dsp/stream.test.ts",
-  "dsp/startup-interrupts.test.ts",
+  "dsp/startup-first-redirect.test.ts", "dsp/startup-interrupts.test.ts",
   "study-linkers.test.ts",
   "dsp/epwm-output.test.ts",
   "dsp/epwm-timebase.test.ts",
