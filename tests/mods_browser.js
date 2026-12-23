@@ -78,7 +78,7 @@
     selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "cat-dvs-upload", "voice-memory-repeat"]) {
+    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "cat-dvs-upload", "cw-decode", "cessb", "true-ipo", "voice-memory-repeat"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
@@ -98,6 +98,21 @@
       if (id === "cat-dvs-upload") {
         const guide = $("#modal-mod-guide").textContent;
         check(guide.includes("18-02") && guide.includes("02-05") && guide.includes("upload erases"), "DVS hardware and overwrite warnings");
+      }
+      if (id === "cessb") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
+          guide.includes("18-02") && guide.includes("02-05") && guide.includes("19-13"), "CESSB DSP warning and live A/B toggle");
+      }
+      if (id === "true-ipo") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
+          guide.includes("RL1001") && guide.includes("VFO-A") && guide.includes("VFO-B"), "True IPO RFAMP1 bypass and VFO A/B comparison");
+      }
+      if (id === "cw-decode") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
+          guide.includes("19-10") && guide.includes("CWDEC"), "CW Send Decoder controls and evidence");
       }
       if (id === "mode-select") {
         const grid = $("#modal-mod-preview .is-patched svg").getAttribute("aria-label");

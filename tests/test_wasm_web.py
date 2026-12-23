@@ -34,6 +34,8 @@ BUNDLED_PATCHES = (
     "atas-tune.patch.json",
     "cat-atas-tune.patch.json",
     "cat-dvs-upload.patch.json",
+    "cessb.patch.json",
+    "cw-decode.patch.json",
     "build-version.patch.json",
     "dual-tx-meter.patch.json",
     "band-filters.patch.json",
@@ -42,6 +44,7 @@ BUNDLED_PATCHES = (
     "dsp-idle.patch.json",
     "dynamic-power.patch.json",
     "menu-bus.patch.json",
+    "true-ipo.patch.json",
     "voice-memory-repeat.patch.json",
 )
 

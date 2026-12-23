@@ -1,0 +1,6 @@
+audience = "operator"
+section = "Changed"
+summary = "Distribution 16 adds Menu 19-xx MODS shortcut support across Recommended Menu Favorites, Hybrid Soft Keys, and Shift MULTI, and adds three optional simulator-tested mods under Customize: CW Send Decoder (Menu 19-10), Controlled-Envelope SSB (CESSB, Menu 19-13, strictly DSP 02-05 / CS4270 only), and True IPO (2-byte RFAMP1 bypass). Recommended still leaves DSP untouched."
+mods = ["menu-favorites", "softkey-pages", "shift-multi", "cw-decode", "cessb", "true-ipo"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/266", "https://github.com/rwjblue/ft-891-patches/pull/268", "https://github.com/rwjblue/ft-891-patches/pull/270", "https://github.com/rwjblue/ft-891-patches/pull/273", "https://github.com/rwjblue/ft-891-patches/pull/278", "https://github.com/rwjblue/ft-891-patches/pull/279", "https://github.com/rwjblue/ft-891-patches/pull/280"]
+distributionRevision = 16

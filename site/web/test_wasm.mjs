@@ -908,6 +908,17 @@ async function testCatalogAndBundledPatches() {
   const rDspIdle = togglePatchSelection(new Set(), "dsp-idle", true);
   assert.equal(rDspIdle.nextIds.has("key-bus"), false);
   assert.equal(rDspIdle.nextIds.has("dsp-idle"), true);
+  const rCw = togglePatchSelection(new Set(), "cw-decode", true);
+  assert.equal(rCw.nextIds.has("key-bus"), true);
+  assert.equal(rCw.nextIds.has("cw-decode"), true);
+  const rTrueIpo = togglePatchSelection(new Set(), "true-ipo", true);
+  assert.equal(rTrueIpo.nextIds.has("key-bus"), false);
+  assert.equal(rTrueIpo.nextIds.has("true-ipo"), true);
+  // cessb conflicts with cat-dvs-upload (DSP 128 KiB NOR ceiling)
+  const rCessbSwap = togglePatchSelection(new Set(["cat-dvs-upload"]), "cessb", true, { includeNonSimulatable: true });
+  assert.equal(rCessbSwap.nextIds.has("cessb"), true);
+  assert.equal(rCessbSwap.nextIds.has("cat-dvs-upload"), false);
+  assert.equal(rCessbSwap.nextIds.has("key-bus"), false);
 
   // Enabling modekeys must swap out softkey-pages
   const r2 = togglePatchSelection(new Set(["key-bus", "softkey-pages"]), "modekeys", true);
@@ -923,7 +934,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 38);
+  assert.equal(localPatches.length, 41);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -967,8 +978,14 @@ async function testCatalogAndBundledPatches() {
       }
     }
   }
-  validatePatchStackMetadata(localPatchObjs);
-  const checkExtra = (extra) => validatePatchStackMetadata([...localPatchObjs, extra]);
+  // cat-dvs-upload and cessb mutually conflict (128 KiB DSP NOR ceiling); verify both
+  // maximal local stacks pass and the combined stack rejects the declared conflict.
+  assert.throws(() => validatePatchStackMetadata(localPatchObjs), /conflicts with patch "(cessb|cat-dvs-upload)"/);
+  const localWithCessb = localPatchObjs.filter((p) => p.id !== "cat-dvs-upload");
+  const localWithDvs = localPatchObjs.filter((p) => p.id !== "cessb");
+  validatePatchStackMetadata(localWithCessb);
+  validatePatchStackMetadata(localWithDvs);
+  const checkExtra = (extra) => validatePatchStackMetadata([...localWithCessb, extra]);
   for (const id of ["ifshift_preserve", "ifshift-preserve"]) {
     assert.throws(() => checkExtra({ id }), /Retired patches are not supported: ifshift_preserve/);
   }
@@ -1831,6 +1848,9 @@ function testBuildVersionSpecAndDecoder() {
     "band-key": 34,
     "dsp-idle": 35,
     "cat-dvs-upload": 36,
+    "cw-decode": 37,
+    "cessb": 38,
+    "true-ipo": 39,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -2798,7 +2818,10 @@ async function testFlashUiGateAndHelpers() {
     "data-wide-default": "0.2.0",
     "dsp-idle": "0.2.0",
     "cat-dvs-upload": "0.1.0",
-    "menu-favorites": "1.12.2", "softkey-pages": "2.2.1", "shift-multi": "0.6.2",
+    "cw-decode": "0.1.0",
+    "cessb": "0.2.0",
+    "true-ipo": "0.1.0",
+    "menu-favorites": "1.13.0", "softkey-pages": "2.3.0", "shift-multi": "0.7.0",
     "mode-select": "0.3.1", "swr-hold": "0.2.0", "s-meter-hold": "0.2.0", "swr-sweep": "0.5.0", profiles: "0.3.3",
     "dynamic-power": "0.2.2", "smart-quick-dial": "0.2.0", "vfo-dial-steps": "0.1.0",
     "clar-xit": "0.1.0", "us-60m-vfo": "0.1.1", "voice-memory-repeat": "0.1.2",

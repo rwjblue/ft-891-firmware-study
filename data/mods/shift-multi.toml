@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Shift MULTI shortcut (shift-multi).
 
 [preview]
-caption = "Hold [F] + turn MULTI to adjust Dynamic TX Power (default, resolving active TX band/mode 16-01..16-06), CW SPEED, WIDTH, or any editable Menu row (01-01..16-23) while leaving plain MULTI completely stock."
+caption = "Hold [F] + turn MULTI to adjust Dynamic TX Power (default, resolving active TX band/mode 16-01..16-06), CW SPEED, WIDTH, or any editable Menu row (01-01..16-23 or 19-xx MODS with menu-bus 0.2+) while leaving plain MULTI completely stock."
 
 [preview.stock]
 topLeft = "USB  VFO-A"
@@ -31,6 +31,7 @@ tips = [
   "Plain MULTI rotation, push, and long-hold remain 100% stock.",
   "Releasing [F] immediately dismisses Shift MULTI’s own value box, DSP bar, or Meter/AGC popup and hands MULTI back to the radio.",
   "Automatically defers to stock behavior while transmitting.",
+  "Supports editable Menu 19-xx mod items (such as 19-13 CESSB or 19-05 BAND KEY) when menu-bus 0.2+ is installed while rejecting read-only 19-xx rows; if a bound 19-xx mod is later uninstalled, [F]-hold previews MLT:19-XX N/A and shifted turns are a safe no-op.",
 ]
 
 [guide.panel]
@@ -57,7 +58,7 @@ text = "Tap [F] to the grid (such as CW SETTING → SPEED). Short-push MULTI to 
 
 [[guide.setup]]
 keys = "From Menu or MODS → PWR"
-text = "Hold [F] (~2 s) to open Menu and scroll to any editable row (01-01 through 16-23) in browse mode, or tap [F] to MODS and highlight PWR for band/mode-aware TX power."
+text = "Hold [F] (~2 s) to open Menu and scroll to any editable row (01-01 through 16-23, or any editable 19-xx MODS row with menu-bus 0.2+) in browse mode, or tap [F] to MODS and highlight PWR for band/mode-aware TX power."
 
 [[guide.setup]]
 keys = "Hold [F] + push MULTI"
@@ -65,4 +66,4 @@ text = "Saves the highlighted item to [F] + turn MULTI and returns to the operat
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "With Menu Favorites 1.11, MULTI offers SHIFT on any key layout (including TOOL:PWR). Changing the binding does not adjust the setting."
+text = "With Menu Favorites 1.13, MULTI offers SHIFT on any key layout (including TOOL:PWR and MENU:1901..MENU:1996 when menu-bus 0.2+ is installed). Changing the binding does not adjust the setting."

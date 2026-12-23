@@ -317,6 +317,9 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   assert.match(sweepText, /40–200 kHz/);
   assert.doesNotMatch(JSON.stringify(sweepBook), /DS01/);
   assert.match(JSON.stringify(buildManualBook(["cat-dvs-upload"])), /DS01.*Never downgrade/);
+  assert.match(JSON.stringify(buildManualBook(["cessb"])), /19-13.*CESSB.*EX1913/);
+  assert.match(JSON.stringify(buildManualBook(["cw-decode"])), /19-10.*CW DECODE.*EX1910/);
+  assert.match(JSON.stringify(buildManualBook(["true-ipo"])), /True IPO.*RL1001/);
 
   const recLcd = buildOperatingLcdScene(RECOMMENDED_PATCH_IDS);
   assert.equal(recLcd.rxScene.topRight, "13.8V");

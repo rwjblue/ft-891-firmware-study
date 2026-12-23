@@ -355,7 +355,8 @@ function verifyMenuFavorites(w, layout) {
     check("FK01A,PAGES,P2B,002;", "FK01A,PAGES,P2B,002,TOOL:SWEEP,Y,003;");
     check("FK01A,PAGES,P2B,003;", "FK01A,PAGES,P2B,003,TOOL:PROFL,N,004;");
     check("FK01A,PAGES,P2B,004;", "FK01A,PAGES,P2B,004,TOOL:PWR,Y,005;");
-    check("FK01A,PAGES,P2B,005;", "FK01A,PAGES,P2B,005,END;");
+    check("FK01A,PAGES,P2B,005;", "FK01A,PAGES,P2B,005,TOOL:CWDEC,N,006;");
+    check("FK01A,PAGES,P2B,006;", "FK01A,PAGES,P2B,006,END;");
     check("FK01A,MULTI,SHIFT,000;", "FK01A,MULTI,SHIFT,000,TOOL:PWR,Y,001;");
     check("FK01A,MULTI,SHIFT,001;", "FK01A,MULTI,SHIFT,001,END;");
     check("FK01W,PAGES,P2B,TOOL:PROFL;", "FK01E,VALUE;");
@@ -455,8 +456,9 @@ async function main() {
     writeDecodedBinarySafe(safeOut, "AH065_P_V0101.bin", extracted.panelBytes);
   }
 
-  const localCatalog = PATCH_CATALOG.filter((p) => p.source?.type === "local");
-  const byId = new Map([...localCatalog, ...GRID_PROVIDERS].map((p) => [p.id, p]));
+  const allLocalCatalog = PATCH_CATALOG.filter((p) => p.source?.type === "local");
+  const localCatalog = allLocalCatalog.filter((p) => p.simulatable);
+  const byId = new Map([...allLocalCatalog, ...GRID_PROVIDERS].map((p) => [p.id, p]));
   const read = id => JSON.parse(fs.readFileSync(path.resolve(WEB_DIR, byId.get(id).source.url), "utf8"));
   const bundledDocs = await loadSimulatorStack(localCatalog.map(p => p.id), read);
 
@@ -465,6 +467,12 @@ async function main() {
     extracted.panelBytes,
     bundledDocs
   );
+  // Also verify non-simulatable local mods (such as cat-dvs-upload, which
+  // conflicts with cessb for the 128 KiB DSP NOR ceiling) apply cleanly on their own.
+  for (const nonSim of allLocalCatalog.filter((p) => !p.simulatable)) {
+    const nonSimDocs = await loadSimulatorStack([nonSim.id], read);
+    await applyPatchJsonStack(extracted.mainBytes, extracted.panelBytes, nonSimDocs);
+  }
 
   const wasmBytes = fs.readFileSync(path.join(WEB_DIR, "ft891sim.wasm"));
   const { instance } = await WebAssembly.instantiate(wasmBytes, {});

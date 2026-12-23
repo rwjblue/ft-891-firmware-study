@@ -1,0 +1,43 @@
+date = "2026-12-23"
+title = "Distribution 16: CESSB Speech Processor, True IPO, CW Send Decoder, and Menu 19-xx Shortcuts"
+surface = "firmware"
+distributionRevision = 16
+summary = "Menu 19-xx mod settings can now be bound directly to [F]+[A/B/C], plain soft keys, and [F]+MULTI in Recommended. Customize adds three optional, simulator-tested mods: Controlled-Envelope SSB (strictly DSP 02-05 only), True IPO, and CW Send Decoder. Recommended leaves DSP untouched."
+covers = [
+  "ft-891-firmware-study:2026-12-23/firmware-distribution-16.toml",
+  "ft-891-patches:2026-12-21/cw-send-install.toml",
+  "ft-891-patches:2026-12-22/cessb.toml",
+  "ft-891-patches:2026-12-22/true-ipo.toml",
+  "ft-891-patches:2026-12-23/menu-favorites-menu19.toml",
+  "ft-891-patches:2026-12-23/shift-multi-menu19.toml",
+  "ft-891-patches:2026-12-23/softkey-pages-menu19.toml",
+]
+links = ["./manual.html", "./mods.html", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Controlled-Envelope SSB (CESSB, optional, simulator tested only — physical dummy-load & RF bench pending): replaces pre-filter SSB PROC with Weaver-folded CESSB for higher average talk power and lower envelope overshoot, with a live Menu 19-13 (CAT EX1913) ON/OFF toggle to A/B compare against bit-exact stock PROC without reflashing. Strictly for confirmed DSP 02-05 (CS4270) radios — check Menu 18-02 first and never flash onto V02-06 or V02-08."
+mods = ["cessb"]
+technical = "cessb 0.2.0 (MAIN 01-10 + DSP 02-05 / CS4270 only; mixed-flash safe). PROC OFF and DATA/CW/AM/FM stay bit-exact stock. Stacks with dsp-idle and Panadapter under the 128 KiB DSP NOR limit; conflicts with cat-dvs-upload solely for NOR size."
+links = ["./mods.html?mod=cessb", "https://github.com/rwjblue/ft-891-patches/pull/268", "https://github.com/rwjblue/ft-891-patches/pull/273"]
+
+[[items]]
+section = "Added"
+text = "True IPO (optional, simulator tested only — RF bench MDS, S-meter, and strong-signal IMD checks pending): changes IPO-only so it silently bypasses RFAMP1 with 0 dB attenuation instead of clicking in the 12 dB attenuator relay alongside an active preamp. Put IPO-only on VFO-A and ATT-only (exact stock IPO state) on VFO-B to tap [A/B] and compare live without reflashing."
+mods = ["true-ipo"]
+technical = "true-ipo 0.1.0 (MAIN 01-10, 2-byte in-place edit; 0 B cave, 0 B RAM, 0 B FRAM; PD6=0, PD7=0 on ATT=OFF / IPO=ON)."
+links = ["./mods.html?mod=true-ipo", "https://github.com/rwjblue/ft-891-patches/pull/270", "https://github.com/rwjblue/ft-891-patches/pull/274"]
+
+[[items]]
+section = "Added"
+text = "CW Send Decoder (optional, default OFF, simulator tested only): shows the last 15 characters of your live CW sending (paddles or straight key, including sidetone-only practice with stock break-in OFF) in CW/CW-R via Menu 19-10 CW DECODE or MODS → CWDEC. Live sending only (no receive decoding); SEND does not disable transmission."
+mods = ["cw-decode"]
+technical = "cw-decode 0.1.0 (MAIN 01-10; Menu 19-10 / CAT EX1910; non-assignable MODS tool CWDEC; 28 B RAM, 2 B FRAM for direction only — sent text is never saved)."
+links = ["./mods.html?mod=cw-decode", "https://github.com/rwjblue/ft-891-patches/pull/266"]
+
+[[items]]
+section = "Changed"
+text = "Menu Favorites, Hybrid Soft Keys, and Shift MULTI (included in Recommended, simulator tested only) now bind, preview, and live-edit installed Menu 19-xx mod settings (such as 19-13 CESSB or 19-05 BAND KEY) from the front panel or over CAT FK v1 without opening Menu browse."
+mods = ["menu-favorites", "softkey-pages", "shift-multi"]
+technical = "menu-bus 0.2.0 (MBH1 helper ABI), menu-favorites 1.13.0 (FMB1 live overlay + FRAM sidecar 0x5BF0..0x5BF3), softkey-pages 2.3.0 (FKB1 CAT FK + 19-XX labels), shift-multi 0.7.0 (editable 19-xx live step + FKM2; rejects read-only 19-xx rows)."
+links = ["./mods.html?mod=menu-favorites", "./mods.html?mod=softkey-pages", "./mods.html?mod=shift-multi", "https://github.com/rwjblue/ft-891-patches/issues/272"]

@@ -1,0 +1,33 @@
+{
+  "id": "true-ipo",
+  "name": "FT-891 True IPO (RFAMP1 Bypass Without 12 dB ATT)",
+  "version": "0.1.0",
+  "note": "Changes the stock MAIN 01-10 rf_frontend_gpio_update (0x0280dc) IPO-only branch (ATT=OFF, IPO=ON) from (PD6=1, PD7=1) to (PD6=0, PD7=0) via two 1-byte in-place opcode edits (0x028120 and 0x028128: bset -> bclr), giving true zero-attenuation RFAMP1 bypass without engaging the 12 dB RL1001 attenuator relay and giving all four (ATT, IPO) states distinct Port D outputs and PM2 blanking pulses. Standalone MAIN 01-10 mod (0 B flash cave, 0 B RAM, 0 B FRAM). Simulator tested only; physical bench RF verification of MDS/noise floor, S-meter, and strong-signal IMD is pending.",
+  "testing": {
+    "status": "cpu",
+    "note": "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests across all 4x4 (ATT, IPO) transitions via F-LIST, CAT, and VFO A/B swap plus Recommended stack coexistence; physical bench RF verification of MDS/noise floor, S-meter, and strong-signal IMD is pending."
+  },
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x28120",
+          "hex": "72"
+        },
+        {
+          "offset": "0x28128",
+          "hex": "72"
+        }
+      ]
+    }
+  }
+}
