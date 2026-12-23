@@ -430,8 +430,8 @@ class StockDspReportCatalogTests(unittest.TestCase):
             if row.group in {"core", "io", "tx"}
         ]
         for shadow, first_batch in (
-            (False, (11, 724360, 794)),
-            (True, (12, 807816, 843)),
+            (False, (12, 725464, 892)),
+            (True, (13, 808920, 941)),
         ):
             with self.subTest(shadow=shadow):
                 expected = [

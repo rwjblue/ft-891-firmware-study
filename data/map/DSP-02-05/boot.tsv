@@ -1,7 +1,7 @@
 address	size	kind	name	evidence	source	note
 0x11800000	8192	free	l2_unloaded_low	stock-binary	docs/ghidra-decomp.md	Unloaded L2 RAM below the ISTP interrupt table (0x11800000..0x11801fff).
 0x11802200	86528	label	dsp_boot_sec1_text	stock-binary	docs/ghidra-decomp.md	Boot-table section 1 (0x11802200..0x118173ff): primary C674x code section containing entry point 0x11816f00.
-0x11816f00		code	dsp_entry_c_int00	stock-binary	docs/ghidra-decomp.md	TI boot-table entry point (0x11816f00) from AH065_V0205.dat header offset 0x08.
+0x11816f00		code	dsp_entry_c_int00	cpu	tools/dsp/startup-first-redirect.ts	TI boot-table entry point (0x11816f00) from AH065_V0205.dat header offset 0x08. Prepared direct stock entry checked through the first redirect, before either successor issues.
 0x11817400	13836	label	dsp_boot_sec5	stock-binary	docs/ghidra-decomp.md	Boot-table section 5 (0x11817400..0x1181aa0b).
 0x1181aa0c	4	free	l2_unloaded_gap1	stock-binary	docs/ghidra-decomp.md	4-byte unloaded alignment gap between boot-table sections 5 and 6.
 0x1181aa10	9856	label	dsp_boot_sec6	stock-binary	docs/ghidra-decomp.md	Boot-table section 6 (0x1181aa10..0x1181d08f).

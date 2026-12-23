@@ -4,12 +4,38 @@ The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM im
 
 ## Boot, C runtime and main loop (`data/map/DSP-02-05/runtime.tsv`)
 
-- **Entry & C runtime:** The TI boot-table entry point `dsp_entry_c_int00` (`0x11816f00`) initializes the stack pointer `B15` (`0x11835d20` after 8-byte alignment), the constant near-data pointer **`B14` (`dsp_near_data_base`, `0x11835d28`)**, and floating-point control registers `FADCR`/`FMCR = 0`. It then calls `dsp_auto_init` (`0x118164e0`) to unpack `.cinit` records from `dsp_boot_sec5` (`0x11817400`), invokes `dsp_args_main` (`0x11817100`) → **`dsp_main` (`0x11815000`)**, and falls back to `dsp_exit` (`0x118165c0`).
+- **Entry & C runtime (`stock-binary` overview):** The TI boot-table entry point `dsp_entry_c_int00` (`0x11816f00`) initializes the stack pointer `B15` (`0x11835d20` after 8-byte alignment), the constant near-data pointer **`B14` (`dsp_near_data_base`, `0x11835d28`)**, and floating-point control registers `FADCR`/`FMCR = 0`. It then calls `dsp_auto_init` (`0x118164e0`) to unpack `.cinit` records from `dsp_boot_sec5` (`0x11817400`), invokes `dsp_args_main` (`0x11817100`) → **`dsp_main` (`0x11815000`)**, and falls back to `dsp_exit` (`0x118165c0`).
 - **Compiler & DSP helpers:** The DSP 02-05 `cpkt.3` call index has five routines with at least ten distinct callers (counts are static, not runtime call frequencies): TI CGT `-ms` out-of-line prolog/epilog helpers `c6xabi_push_rts` (`0x11817380`, 45 callers via `CALLP ..., A3`, returns via `B.S2 A3`) and `c6xabi_pop_rts` (`0x11817360`, 44 callers / 44 sites), the shared 2nd-order floating-point biquad kernel `dsp_biquad_iir_section` (`0x11811aa8`, 25 callers / 139 sites), `dsp_memset` (`0x11816780`, 14 callers / 18 sites), and `c6xabi_divf` (`0x11816fe0`, 12 callers / 26 sites) alongside `c6xabi_fixfi` (`0x11816e00`), `c6xabi_modff` (`0x11816f80`), `dsp_memcpy` (`0x11816c20`), and the circular-buffer FIR initializer `dsp_fir_init` (`0x11814b20`) and [two FIR steps](#executing-the-shared-fir-steps).
 - **Linear addressing & constant `DP`:** Zero instructions in `DSP-02-05` write `AMR` (keeping hardware reset `AMR = 0`, linear addressing across `A4..A7`/`B4..B7`), and `dsp_entry_c_int00` is the sole initialization of `B14 = 0x11835d28`.
 - **Main loop (`dsp_main`, `0x11815000`):** Initializes PSC1, INTC/ISTP ([`dsp_intc_init`](#executing-uart0-startup-and-int6-routing) `0x11815d84`), PLLC0 (`dsp_pllc0_init` `0x11814258`, `PLLM = 0x27`), PINMUX/GPIO (`dsp_pinmux_gpio_init` `0x11816860`), EMIFA (`0x68000004`/`0x68000010`), the [CS4270 audio codec](#executing-the-cs4270-startup-writes) (`dsp_codec_spi_init` `0x11812a0c`, bit-banging seven 24-bit words from `0x1181eb08` over GPIO0/1 bits 5..7 with `dsp_codec_spi_delay` `0x11812780`), McASP0/PSC (`dsp_mcasp0_psc_init` `0x1180f810`), Timer64P2 (`dsp_timer2_init` `0x11812d68`), ePWM1 (`dsp_epwm1_init` `0x11814e84`), SPI1 (`dsp_spi1_init` `0x1181306c`), UART0 (`dsp_uart0_setup` `0x11817200`), all DSP signal-processing modules ([`dsp_audio_pipeline_init`](#executing-the-audio-initializer-clear-prefix) `0x11804800`, `dsp_af_chain_init` `0x118119a0`, `dsp_rx_demod_init` `0x11813440`, `dsp_rx_if_filter_init` `0x11803a0c`, etc.), and `dsp_mcasp0_edma_start` (`0x1180f9c0`), then loops forever calling:
   1. `dsp_uart0_cmd_task` (`0x1180eb20`) — MAIN ↔ DSP UART0 command/poll parser and async notification sender.
   2. `dsp_main_process_task` (`0x11804a84`) — [checks the audio frame flag](#executing-the-rx-frame-handoff) before processing.
+
+### Executing the first startup redirect
+
+The `core` shard enters the TI boot-table entry `dsp_entry_c_int00`
+(`0x11816f00`) directly on [authenticated DSP `02-05` stock](../data/stock-2022-12.toml)
+with the [`cpkt.10` model](ghidra-decomp.md#pinned-ghidra-toolchain) (`cpu`).
+The probe seeds the registers and starts with a drained pipeline, linear
+addressing, zero floating-point control registers, and no active loop or
+interrupt intervention. Those are fixture assumptions, not loader or reset
+state.
+
+The [TypeScript checker](../tools/dsp/startup-first-redirect.ts) checks all
+16 advances (14 issues and two stepped idles), including the writes that
+align `B15` and set `B14`, the two same-value control writes to `FADCR` and
+`FMCR`, the captured `B4` branch operand, and the `B3` link computation.
+The final `A4` write precedes consumption of the captured operand and the
+PC redirect to `0x118164e0`. The frame stops there, before either the target
+or the sequential successor issues. The [stock catalog](../data/dsp-reports.toml)
+requires a 1,104-byte `startup-first-redirect` report with zero synthetic
+entries and one stock entry. The [synthetic tests](../tests/dsp/startup-first-redirect.test.ts)
+separately check the issue-image identities and reject substituted operands
+and out-of-order effects.
+
+This checks only the prepared entry through its first redirect. It does not
+execute `dsp_auto_init` or any continuation, establish loader or reset
+behavior, verify full boot, or test a radio.
 
 ### Executing the no-argv runtime handoff
 

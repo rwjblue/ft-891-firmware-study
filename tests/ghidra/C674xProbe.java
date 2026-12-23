@@ -5,22 +5,30 @@ import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributes;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import c6000.C6000PacketContext;
 import c6000.C6000PipelineCompiler;
+import generic.jar.ResourceFile;
+import ghidra.app.plugin.processors.sleigh.SleighCompilerSpecDescription;
 import ghidra.app.plugin.processors.sleigh.SleighLanguage;
-import ghidra.app.script.GhidraScript;
 import ghidra.app.util.PseudoInstruction;
+import ghidra.app.util.headless.HeadlessScript;
+import ghidra.framework.Application;
 import ghidra.pcode.exec.BytesPcodeArithmetic;
 import ghidra.pcode.exec.BytesPcodeExecutorState;
 import ghidra.pcode.exec.BytesPcodeExecutorStatePiece;
@@ -39,12 +47,15 @@ import ghidra.program.model.lang.Language;
 import ghidra.program.model.lang.ProcessorContextImpl;
 import ghidra.program.model.lang.Register;
 import ghidra.program.model.lang.RegisterValue;
+import ghidra.program.model.listing.Function;
+import ghidra.program.model.listing.Program;
 import ghidra.program.model.mem.ByteMemBufferImpl;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.SourceType;
+import ghidra.util.task.TaskMonitor;
 
-public class C674xProbe extends GhidraScript {
+public class C674xProbe extends HeadlessScript {
     private static final int DOWN = 0x1180c1d0, UP = 0x1180c208;
     private static final int ENTRY = 0x1180ef84, MEMSET = 0x11816780, RESUME = 0x1180efa4;
     private static final int TABLE = 0x11832008, MASK = 0x1183210c, SIZE = 538;
@@ -80,7 +91,9 @@ public class C674xProbe extends GhidraScript {
         }
         var groups = parseGroups(args);
         if (groups.contains("core")) {
-            // Use the unlisted import before any other probe primes packet context.
+            // Both bounded entries need the unlisted import before packet context is primed.
+            Files.write(Path.of(args[1]).resolveSibling("startup-first-redirect"), startupFirstRedirect(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[1]).resolveSibling("args-main"), argsMain(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
         }
@@ -12512,6 +12525,822 @@ public class C674xProbe extends GhidraScript {
 
     private static void writeAbortHaltWords(ByteArrayOutputStream out, int... words) {
         for (int word : words) for (int i = 0; i < 4; i++) out.write(word >>> (8 * i));
+    }
+
+    private static final int STARTUP_REDIRECT_ENTRY = 0x11816f00, STARTUP_REDIRECT_END = STARTUP_REDIRECT_ENTRY + 56;
+    private static final int STARTUP_REDIRECT_IMAGE_BYTES = 262144, STARTUP_REDIRECT_COVER_BYTES = 68;
+    private static final String STARTUP_REDIRECT_IMAGE_SHA = "158d8fa0f207fd201089e72b8bdfca383b5acc7690d8af38e1007b2b23ec68ba";
+    private static final String STARTUP_REDIRECT_COVER_SHA = "386b10155693cff1629f52ffa1ee57ea5b49b959f43fb6c35d75ce4fe36e038a";
+    private static final List<String> STARTUP_REDIRECT_STATE = List.of("A4", "B3", "B4", "B14", "B15",
+        "FADCR", "FMCR", "FAUCR", "AMR", "ILC", "RILC", "PCE1", "PC");
+    private static final List<String> STARTUP_REDIRECT_DESTINATIONS = List.of("B15", "B15", "B15", "B14", "B14", "B4",
+        "FADCR", "FMCR", "B4", "B4", "", "A4", "B3", "", "", "A4");
+    private static final Map<Integer, String> STARTUP_REDIRECT_OLD_INPUTS = Map.of(
+        1, "B15", 2, "B15", 4, "B14", 6, "B4", 7, "B4", 9, "B4", 10, "B4", 15, "A4");
+    private static final int STARTUP_REDIRECT_BRANCH = 10, STARTUP_REDIRECT_LINK = 12;
+    private static final int STARTUP_COMMIT = 1, STARTUP_MVC_SOURCE = 2, STARTUP_CAPTURE = 3, STARTUP_LINK_BASE = 4,
+        STARTUP_LINK_IMMEDIATE = 5, STARTUP_LINK_ADD = 6, STARTUP_CONSUME = 7, STARTUP_PC_WRITE = 8,
+        STARTUP_REDIRECT = 9, STARTUP_FRAME_BRANCH = 10, STARTUP_PC_READ = 11;
+
+    private static void requireStartupRedirect(boolean condition, String detail) {
+        if (!condition) throw new IllegalStateException("startup-first-redirect: " + detail);
+    }
+
+    private record StartupRedirectImage(Path file, Object fileKey, int length, byte[] digest) {}
+
+    private StartupRedirectImage measureStartupRedirectImage(Program program) throws Exception {
+        // The stock launcher supplies a private, read-only snapshot and discards the import.
+        // Check the actual launch rather than trusting the script's expected SHA argument.
+        var command = Arrays.asList(ProcessHandle.current().info().arguments().orElseThrow());
+        int importArg = command.indexOf("-import");
+        int loaderArg = command.indexOf("-loader");
+        int scriptArg = command.indexOf("-postScript");
+        requireStartupRedirect(command.contains("-readOnly") && command.contains("-noanalysis") && !isHeadlessAnalysisEnabled() &&
+            Collections.frequency(command, "-import") == 1 && importArg + 1 < command.size() &&
+            Collections.frequency(command, "-loader") == 1 && loaderArg + 1 < command.size() &&
+            command.get(loaderArg + 1).equals("BinaryLoader") && Collections.frequency(command, "-postScript") == 1 &&
+            scriptArg + 1 < command.size() && command.get(scriptArg + 1).equals("C674xProbe.java") &&
+            !command.contains("-process") && !command.contains("-recursive") && !command.contains("-preScript"),
+            "expected the analysis-disabled, read-only raw import launch");
+        var file = Path.of(program.getExecutablePath()).toAbsolutePath().normalize();
+        requireStartupRedirect(file.equals(Path.of(command.get(importArg + 1)).toAbsolutePath().normalize()) &&
+            file.equals(file.toRealPath()) && Files.getPosixFilePermissions(file.getParent()).equals(
+                PosixFilePermissions.fromString("rwx------")), "not the private imported snapshot");
+        var before = Files.readAttributes(file, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        requireStartupRedirect(before.isRegularFile() && before.fileKey() != null && before.permissions().equals(
+            PosixFilePermissions.fromString("r--------")), "snapshot must be a read-only regular file");
+        byte[] bytes;
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            bytes = input.readNBytes(STARTUP_REDIRECT_IMAGE_BYTES + 1);
+        }
+        var after = Files.readAttributes(file, PosixFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        var digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+        requireStartupRedirect(before.fileKey().equals(after.fileKey()) && before.lastModifiedTime().equals(after.lastModifiedTime()) &&
+            before.permissions().equals(after.permissions()) && before.size() == bytes.length && after.size() == bytes.length &&
+            bytes.length == STARTUP_REDIRECT_IMAGE_BYTES && STARTUP_REDIRECT_IMAGE_SHA.equals(HexFormat.of().formatHex(digest)),
+            "decoded snapshot identity mismatch");
+        return new StartupRedirectImage(file, after.fileKey(), bytes.length, digest);
+    }
+
+    private void requireStartupRedirectToolchain(Program program) throws Exception {
+        requireStartupRedirect("12.2".equals(Application.getApplicationVersion()) &&
+            "25.0.5.1+2-LTS".equals(System.getProperty("java.runtime.version")) &&
+            "Temurin-25.0.5.1+2".equals(System.getProperty("java.vendor.version")) &&
+            program.getLanguage() instanceof SleighLanguage, "unexpected runtime or language");
+        var language = (SleighLanguage) program.getLanguage();
+        var description = language.getLanguageDescription();
+        var sla = description.getLanguageFile().getSlaFile();
+        var module = Path.of(C6000PipelineCompiler.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toRealPath();
+        var languages = module.getParent().getParent().resolve("data/languages");
+        requireStartupRedirect(module.endsWith("http-ft891-ghidra/12.2-c6000.1.3.0-h8.1.1.0-cpkt.10/Ghidra/Extensions/C6000/lib/C6000.jar") &&
+            startupRedirectResourceIs(sla, languages.resolve("c6000_le.sla")) &&
+            startupRedirectResourceIs(description.getDefsFile(), languages.resolve("c6000.ldefs")) &&
+            startupRedirectResourceIs(description.getSpecFile(), languages.resolve("c6000.pspec")) &&
+            program.getCompilerSpec().getCompilerSpecDescription() instanceof SleighCompilerSpecDescription spec &&
+            startupRedirectResourceIs(spec.getFile(), languages.resolve("c6000.cspec")),
+            "compiler, language and compiler spec must come from the same extension");
+        try (var input = sla.getInputStream()) {
+            var sha = MessageDigest.getInstance("SHA-256").digest(input.readAllBytes());
+            requireStartupRedirect("f71aee11a9938610ca23dcd89ad69755a53a4e258e2095f1d38daf673dc5459f".equals(
+                HexFormat.of().formatHex(sha)), "unexpected LE SLA");
+        }
+    }
+
+    private static boolean startupRedirectResourceIs(ResourceFile resource, Path expected) throws Exception {
+        var file = resource == null ? null : resource.getFile(false);
+        return file != null && file.toPath().toRealPath().equals(expected);
+    }
+
+    static C6000PipelineCompiler.PreparedStartupEntry startupRedirectPreparedEntry() {
+        return new C6000PipelineCompiler.PreparedStartupEntry(0, 0, 0, 0, 0, Set.of(), false, false,
+            Map.ofEntries(Map.entry("A4", 0x648abdab), Map.entry("B3", 0x34000080), Map.entry("B4", 0x45000240),
+                Map.entry("B14", 0x82990840), Map.entry("B15", 0xb456b014), Map.entry("PCE1", 0x56000140),
+                Map.entry("FADCR", 0), Map.entry("FMCR", 0), Map.entry("FAUCR", 0), Map.entry("AMR", 0),
+                Map.entry("ILC", 5), Map.entry("RILC", 7)), 0x78234540);
+    }
+
+    private byte[] startupFirstRedirect() throws Exception {
+        monitor.checkCancelled();
+        var program = currentProgram;
+        requireStartupRedirectToolchain(program);
+        var image = measureStartupRedirectImage(program);
+        var fixture = new StartupRedirectFixture(program);
+        var functions = program.getFunctionManager();
+        var symbols = program.getSymbolTable();
+        var prepared = startupRedirectPreparedEntry();
+        requireStartupRedirect(symbols.getPrimarySymbol(fixture.entry) == null, "fixture entry already has a symbol");
+        fixture.verify(null);
+        byte[] report;
+        try (fixture) {
+            var owner = functions.createFunction(StartupRedirectFixture.NAME, fixture.entry, fixture.body, SourceType.USER_DEFINED);
+            requireStartupRedirect(owner != null, "could not create exact fixture owner");
+            fixture.verify(owner);
+            var trace = C6000PipelineCompiler.compilePreparedStartupRedirect(program, owner, prepared, monitor);
+            fixture.verify(owner);
+            var observation = new StartupRedirectTrial(fixture.program, monitor, STARTUP_REDIRECT_ENTRY, fixture.cover, trace)
+                .observe(prepared.registers(), prepared.modelPc());
+            fixture.verify(owner);
+            requireStartupRedirectToolchain(program);
+            var rechecked = measureStartupRedirectImage(program);
+            requireStartupRedirect(rechecked.file().equals(image.file()) && rechecked.fileKey().equals(image.fileKey()) &&
+                rechecked.length() == image.length() && Arrays.equals(rechecked.digest(), image.digest()),
+                "decoded snapshot changed during observation");
+            report = observation.report(image, fixture);
+        }
+        monitor.checkCancelled();
+        return report;
+    }
+
+    private final class StartupRedirectFixture implements AutoCloseable {
+        static final String NAME = "probe_startup_first_redirect";
+        final Program program;
+        final AddressSpace space;
+        final Address entry;
+        final AddressSet body;
+        final int originalFunctions;
+        final RegisterValue[] context = new RegisterValue[STARTUP_REDIRECT_COVER_BYTES];
+        final byte[] cover;
+        final byte[] digest;
+
+        StartupRedirectFixture(Program program) throws Exception {
+            this.program = program;
+            space = program.getAddressFactory().getDefaultAddressSpace();
+            entry = space.getAddress(STARTUP_REDIRECT_ENTRY);
+            body = new AddressSet(entry, space.getAddress(STARTUP_REDIRECT_END - 1));
+            originalFunctions = program.getFunctionManager().getFunctionCount();
+            verifyMapping();
+            cover = readCover();
+            digest = MessageDigest.getInstance("SHA-256").digest(cover);
+            requireStartupRedirect(STARTUP_REDIRECT_COVER_SHA.equals(HexFormat.of().formatHex(digest)), "live cover digest mismatch");
+            for (int i = 0; i < context.length; i++) context[i] = contextAt(coverAddress(i));
+        }
+
+        private Address coverAddress(int index) { return entry.add(index - 4); }
+
+        private RegisterValue contextAt(Address at) {
+            return program.getProgramContext().getRegisterValue(program.getLanguage().getContextBaseRegister(), at);
+        }
+
+        private void verifyMapping() {
+            var blocks = program.getMemory().getBlocks();
+            var start = space.getAddress(0x11800000);
+            var end = start.add(STARTUP_REDIRECT_IMAGE_BYTES - 1);
+            requireStartupRedirect(currentProgram == program && program.getAddressFactory().getDefaultAddressSpace() == space &&
+                "ram".equals(space.getName()) && "C6000:LE:32:default".equals(program.getLanguageID().getIdAsString()) &&
+                "default".equals(program.getCompilerSpec().getCompilerSpecID().getIdAsString()) && !program.getLanguage().isBigEndian() &&
+                "Raw Binary".equals(program.getExecutableFormat()) && STARTUP_REDIRECT_IMAGE_SHA.equals(program.getExecutableSHA256()) &&
+                space.getAddress(0).equals(program.getImageBase()) && start.equals(program.getMinAddress()) && end.equals(program.getMaxAddress()) &&
+                blocks.length == 1 && blocks[0].getStart().equals(start) && blocks[0].getEnd().equals(end) &&
+                blocks[0].getSize() == STARTUP_REDIRECT_IMAGE_BYTES && blocks[0].isRead() && blocks[0].isInitialized() &&
+                blocks[0].isLoaded() && !blocks[0].isOverlay(), "raw Program identity or mapping mismatch");
+        }
+
+        private byte[] readCover() throws Exception {
+            var bytes = new byte[STARTUP_REDIRECT_COVER_BYTES];
+            requireStartupRedirect(program.getMemory().getBytes(coverAddress(0), bytes) == bytes.length, "short live cover read");
+            return bytes;
+        }
+
+        void verify(Function owner) throws Exception {
+            verifyMapping();
+            var functions = program.getFunctionManager();
+            var listing = program.getListing();
+            requireStartupRedirect(functions.getFunctionCount() == originalFunctions + (owner == null ? 0 : 1) &&
+                (owner == null || (owner == functions.getFunctionAt(entry) && owner.getProgram() == program &&
+                    owner.getEntryPoint().equals(entry) && owner.getBody().hasSameAddresses(body) &&
+                    owner.getSymbol().getSource() == SourceType.USER_DEFINED)), "wrong live fixture owner");
+            for (int i = 0; i < cover.length; i++) {
+                var at = coverAddress(i);
+                requireStartupRedirect(Objects.equals(functions.getFunctionContaining(at), body.contains(at) ? owner : null) &&
+                    Objects.equals(functions.getFunctionAt(at), entry.equals(at) ? owner : null) &&
+                    listing.getInstructionContaining(at) == null && listing.getDefinedDataContaining(at) == null &&
+                    Objects.equals(context[i], contextAt(at)), "cover owner, listing or context changed");
+            }
+            requireStartupRedirect(Arrays.equals(cover, readCover()), "live cover changed");
+        }
+
+        @Override public void close() throws Exception {
+            // Do not consult the monitor: cancellation must not leave a function or label.
+            var functions = program.getFunctionManager();
+            var symbols = program.getSymbolTable();
+            var live = functions.getFunctionAt(entry);
+            if (live != null) requireStartupRedirect(live.getName().equals(NAME) && live.getSymbol().getSource() == SourceType.USER_DEFINED &&
+                functions.removeFunction(entry), "could not remove disposable owner");
+            var label = symbols.getPrimarySymbol(entry);
+            if (label != null) requireStartupRedirect(label.getName().equals(NAME) && label.getSource() == SourceType.USER_DEFINED &&
+                label.delete(), "could not remove disposable label");
+            verify(null);
+            requireStartupRedirect(symbols.getPrimarySymbol(entry) == null, "fixture label remains");
+        }
+    }
+
+    private record StartupRedirectAdvance(C6000PipelineCompiler.FirstTransferAdvance scheduler, List<int[]> events) {}
+
+    private record StartupRedirectObservation(int[] entry, List<StartupRedirectAdvance> advances, int[] end) {
+        byte[] report(StartupRedirectImage image, StartupRedirectFixture fixture) {
+            var out = new ByteArrayOutputStream(1104);
+            writeAbortHaltWords(out, 2, 0, image.length(), fixture.cover.length);
+            out.writeBytes(image.digest());
+            out.writeBytes(fixture.digest);
+            writeAbortHaltWords(out, entry);
+            writeAbortHaltWords(out, advances.size());
+            for (var reached : advances) {
+                var scheduler = reached.scheduler();
+                var writers = scheduler.incomingE1();
+                requireStartupRedirect(writers.size() <= 1, "multiple incoming E1 writers");
+                writeAbortHaltWords(out, (int) scheduler.nextIssue(), scheduler.idleDebt(), scheduler.delay(),
+                    writers.isEmpty() ? -1 : startupRedirectRegisterId(writers.iterator().next()),
+                    scheduler.issue().isPresent() ? 1 : 0, reached.events().size());
+                for (var event : reached.events()) writeAbortHaltWords(out, event);
+            }
+            writeAbortHaltWords(out, end);
+            requireStartupRedirect(out.size() == 1104, "wrong report size");
+            return out.toByteArray();
+        }
+    }
+
+    private static int startupRedirectRegisterId(String name) {
+        if (name.equals("FADCR")) return 64;
+        if (name.equals("FMCR")) return 65;
+        requireStartupRedirect(name.matches("[AB](?:[0-9]|[12][0-9]|3[01])"), "unknown observed register");
+        return (name.charAt(0) == 'B' ? 32 : 0) + Integer.parseInt(name.substring(1));
+    }
+
+    private static boolean startupRedirectConstant(Varnode operand, int width, long value) {
+        return operand.isConstant() && operand.getSize() == width && operand.getOffset() == value;
+    }
+
+    private static int startupRedirectWord(byte[] bytes) {
+        requireStartupRedirect(bytes.length == Integer.BYTES, "non-word measurement");
+        return ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt();
+    }
+
+    private record StartupRedirectRead(Varnode location, byte[] bytes, StartupRedirectStep definition) {}
+
+    private static final class StartupRedirectStep {
+        final PcodeOp op;
+        final List<StartupRedirectRead> reads = new ArrayList<>();
+        byte[] written;
+        int uses;
+
+        StartupRedirectStep(PcodeOp op) { this.op = op; }
+
+        StartupRedirectRead operand(int index) {
+            var location = op.getInput(index);
+            var found = reads.stream().filter(read -> argsMainSame(read.location(), location)).toList();
+            requireStartupRedirect(found.size() == 1, "missing or ambiguous reached operand");
+            return found.getFirst();
+        }
+    }
+
+    private static final class StartupRedirectTrial implements PcodeStateCallbacks {
+        final AddressSpace space;
+        final TaskMonitor monitor;
+        final int entry;
+        final byte[] cover;
+        final C6000PipelineCompiler.FirstTransferTrace trace;
+        final Map<String, Varnode> registers = new HashMap<>();
+        final Map<Address, String> names = new HashMap<>();
+        final List<StartupRedirectAdvance> advances = new ArrayList<>();
+        final List<StartupRedirectStep> steps = new ArrayList<>();
+        final List<StartupRedirectStep> tracked = new ArrayList<>();
+        final Map<Long, Integer> images = new HashMap<>();
+        final Map<String, StartupRedirectStep> issueSamples = new HashMap<>();
+        final BytesPcodeExecutorState state;
+        StartupRedirectStep step, capture;
+        List<String> snapshotRegisters = List.of();
+        List<Varnode> snapshotOutputs = new ArrayList<>();
+        Set<String> previousE1 = Set.of();
+        Long issueBase;
+        int index, registerReads, issues, commits, advanceCommitCount;
+        int pcWrites, redirects;
+        Integer consumed;
+
+        StartupRedirectTrial(Program program, TaskMonitor monitor, int entry, byte[] cover,
+                C6000PipelineCompiler.FirstTransferTrace trace) {
+            space = program.getAddressFactory().getDefaultAddressSpace();
+            this.monitor = monitor;
+            this.entry = entry;
+            this.cover = cover;
+            this.trace = trace;
+            var language = program.getLanguage();
+            var inventory = new ArrayList<>(STARTUP_REDIRECT_STATE);
+            inventory.addAll(List.of("C6000_PIPE_ILC", "C6000_PIPE_RILC"));
+            for (var name : inventory) {
+                var reg = program.getRegister(name);
+                requireStartupRedirect(reg != null && reg.getMinimumByteSize() == Integer.BYTES && reg.getAddress().isRegisterAddress() &&
+                    (!name.equals("PC") || reg.equals(language.getProgramCounter())), "wrong architectural register width or address");
+                var word = new Varnode(reg.getAddress(), reg.getMinimumByteSize());
+                requireStartupRedirect(registers.values().stream().noneMatch(other -> argsMainOverlap(other, word)),
+                    "architectural register alias");
+                registers.put(name, word);
+                names.put(word.getAddress(), name);
+            }
+            state = new BytesPcodeExecutorState(language, this) {
+                @Override public byte[] getVar(AddressSpace space, long offset, int size, boolean quantize, Reason reason) {
+                    boolean track = reason == Reason.EXECUTE_READ && !space.isConstantSpace();
+                    requireStartupRedirect(!track || space.isUniqueSpace() || space.getAddress(offset).isRegisterAddress(), "unexpected data-space read");
+                    var bytes = super.getVar(space, offset, size, quantize, reason);
+                    if (track) {
+                        var node = new Varnode(space.getAddress(offset), size);
+                        recordRead(node, bytes);
+                    }
+                    return bytes;
+                }
+
+                @Override public byte[] getVar(AddressSpace space, byte[] offset, int size, boolean quantize, Reason reason) {
+                    requireStartupRedirect(reason != Reason.EXECUTE_READ, "unexpected computed read");
+                    return super.getVar(space, offset, size, quantize, reason);
+                }
+            };
+        }
+
+        @Override public <A, T> AddressSetView readUninitialized(PcodeExecutorStatePiece<A, T> piece,
+                AddressSetView missing, Reason reason) {
+            throw new IllegalStateException("startup-first-redirect: uninitialized read");
+        }
+
+        @Override public <A, T> void dataWritten(PcodeExecutorStatePiece<A, T> piece, Address at, int width, T value) {
+            if (step == null) return; // Seeding only; inspection is not execution.
+            var bytes = (byte[]) value;
+            var accessed = new Varnode(at, width);
+            requireStartupRedirect(bytes.length == width, "write callback width mismatch");
+            if (index == trace.transferIndex()) {
+                requireStartupRedirect(consumed != null && pcWrites == 0 && redirects == 0 &&
+                    argsMainSame(accessed, registers.get("PC")) && startupRedirectWord(bytes) == consumed,
+                    "missing normal terminal model-PC write");
+                pcWrites++;
+                events().add(new int[]{STARTUP_PC_WRITE, width, startupRedirectWord(bytes)});
+                return;
+            }
+            requireStartupRedirect(step.written == null && argsMainSame(step.op.getOutput(), accessed), "unbound or repeated write callback");
+            if (!at.isUniqueAddress()) {
+                if (index < 2) {
+                    requireStartupRedirect(argsMainSame(accessed, registers.get(index == 0 ? "C6000_PIPE_ILC" : "C6000_PIPE_RILC")),
+                        "unexpected prologue write");
+                } else {
+                    String allowed = advances.isEmpty() ? "" : STARTUP_REDIRECT_DESTINATIONS.get(advances.size() - 1);
+                    requireStartupRedirect(!allowed.isEmpty() && advanceCommitCount == 0 &&
+                        argsMainSame(accessed, registers.get(allowed)), "unexpected addressed commit");
+                }
+            }
+            step.written = bytes.clone();
+        }
+
+        private List<int[]> events() { return advances.getLast().events(); }
+
+        private int[] snapshot(List<String> inventory) {
+            return inventory.stream().mapToInt(name -> startupRedirectWord(state.getVar(registers.get(name), Reason.INSPECT))).toArray();
+        }
+
+        private C6000PipelineCompiler.FirstTransferAdvance nextMarker() {
+            return advances.size() < trace.advances().size() ? trace.advances().get(advances.size()) : null;
+        }
+
+        private void recordRead(Varnode location, byte[] bytes) {
+            requireStartupRedirect(step != null && bytes.length == location.getSize() &&
+                Arrays.stream(step.op.getInputs()).anyMatch(in -> argsMainSame(in, location)), "unbound execution read");
+            StartupRedirectStep definition = null;
+            if (location.isUnique()) {
+                for (int i = steps.size() - 1; i >= 0; i--) {
+                    var candidate = steps.get(i);
+                    if (argsMainOverlap(candidate.op.getOutput(), location)) {
+                        requireStartupRedirect(argsMainSame(candidate.op.getOutput(), location), "partial reaching definition");
+                        definition = candidate;
+                        break;
+                    }
+                }
+                requireStartupRedirect(definition != null && Arrays.equals(definition.written, bytes), "missing reached unique read");
+                definition.uses++;
+            } else {
+                String name;
+                var marker = nextMarker();
+                if (index < 2) name = index == 0 ? "ILC" : "RILC";
+                else if (marker != null && index + 1 == marker.marker()) name = "C6000_PIPE_ILC";
+                else {
+                    requireStartupRedirect(!snapshotRegisters.isEmpty() && registerReads < 2 * snapshotRegisters.size(),
+                        "extra architectural read");
+                    name = snapshotRegisters.get(registerReads % snapshotRegisters.size());
+                }
+                requireStartupRedirect(step.reads.isEmpty() && argsMainSame(location, registers.get(name)) &&
+                    step.op.getOpcode() == PcodeOp.COPY && step.op.getNumInputs() == 1 && step.op.getOutput() != null &&
+                    step.op.getOutput().getSize() == location.getSize() &&
+                    (index < 2 ? argsMainSame(step.op.getOutput(), registers.get("C6000_PIPE_" + name)) : step.op.getOutput().isUnique()),
+                    "unapproved architectural read");
+            }
+            step.reads.add(new StartupRedirectRead(location, bytes.clone(), definition));
+        }
+
+        private void recordSnapshotCopy() {
+            var source = step.operand(0);
+            requireStartupRedirect(Arrays.equals(source.bytes(), step.written), "snapshot COPY result mismatch");
+            if (index < 2 || (nextMarker() != null && index + 1 == nextMarker().marker())) return;
+            var output = step.op.getOutput();
+            if (registerReads < snapshotRegisters.size()) {
+                requireStartupRedirect(snapshotOutputs.stream().noneMatch(other -> argsMainOverlap(output, other)),
+                    "aliased issue snapshots");
+                snapshotOutputs.add(output);
+            } else {
+                requireStartupRedirect(snapshotOutputs.stream().noneMatch(other -> argsMainOverlap(output, other)),
+                    "issue image aliases snapshot storage");
+                long base = output.getOffset() - source.location().getOffset();
+                Integer existingId = images.get(base);
+                requireStartupRedirect(existingId == null || existingId == issues, "register image reused across issues");
+                if (issueBase == null) {
+                    // Normalize the actually reached image, not the scheduler cursor or the raw unique offset.
+                    int id = images.size() + 1;
+                    requireStartupRedirect(id == issues, "register image order disagrees with the issue schedule");
+                    images.put(base, id);
+                    issueBase = base;
+                }
+                requireStartupRedirect(issueBase == base, "multiple images in one issue");
+                requireStartupRedirect(issueSamples.put(names.get(source.location().getAddress()), step) == null,
+                    "duplicate register image sample");
+            }
+            registerReads++;
+        }
+
+        private void closeAdvance() {
+            if (advances.isEmpty()) return;
+            int ordinal = advances.size() - 1;
+            var reached = advances.getLast();
+            var dest = STARTUP_REDIRECT_DESTINATIONS.get(ordinal);
+            var old = STARTUP_REDIRECT_OLD_INPUTS.get(ordinal);
+            requireStartupRedirect(registerReads == 2 * snapshotRegisters.size() && advanceCommitCount == (dest.isEmpty() ? 0 : 1) &&
+                (old == null || (issueSamples.containsKey(old) && issueSamples.get(old).uses == 1)),
+                "unclosed architectural read/write interval");
+            requireStartupRedirect((issueBase != null) == reached.scheduler().issue().isPresent(),
+                "register image presence disagrees with the reached issue");
+            int eventCount = switch (ordinal) {
+                case 6, 7 -> 2;
+                case STARTUP_REDIRECT_LINK -> 4;
+                case 13, 14 -> 0;
+                case 15 -> 6;
+                default -> 1;
+            };
+            requireStartupRedirect(reached.events().size() == eventCount, "unclosed observed effect interval");
+            previousE1 = advanceCommitCount == 1 && dest.matches("[AB][0-9]+") ? Set.of(dest) : Set.of();
+            requireStartupRedirect(reached.scheduler().outgoingE1().equals(previousE1), "outgoing E1 does not match addressed work");
+        }
+
+        private void joinMarker(C6000PipelineCompiler.FirstTransferAdvance scheduler) {
+            closeAdvance();
+            int ordinal = advances.size();
+            int age = Math.max(0, ordinal - STARTUP_REDIRECT_BRANCH);
+            int debt = age == 3 || age == 4 ? 5 - age : 0;
+            long next = entry + (long) Integer.BYTES * issues;
+            requireStartupRedirect(ordinal < STARTUP_REDIRECT_DESTINATIONS.size() && scheduler.marker() == index &&
+                scheduler.incomingE1().equals(previousE1) && scheduler.nextIssue() == next && scheduler.delay() == age &&
+                scheduler.idleDebt() == debt && scheduler.issue().isPresent() == (debt == 0) &&
+                step.written != null && Arrays.equals(step.written, new byte[]{0}), "bad reached marker or scheduler binding");
+            if (scheduler.issue().isPresent()) {
+                var issued = scheduler.issue().orElseThrow();
+                requireStartupRedirect(issued.pc() == next && issued.width() == Integer.BYTES && next < entry + 56,
+                    "wrong reached compiler packet member");
+                issues++;
+            }
+            var reads = new ArrayList<String>();
+            String dest = STARTUP_REDIRECT_DESTINATIONS.get(ordinal);
+            if (!dest.isEmpty()) reads.add(dest);
+            String old = STARTUP_REDIRECT_OLD_INPUTS.get(ordinal);
+            if (old != null && !reads.contains(old)) reads.add(old);
+            reads.sort((a, b) -> registers.get(a).getAddress().compareTo(registers.get(b).getAddress()));
+            snapshotRegisters = reads;
+            snapshotOutputs.clear();
+            issueSamples.clear();
+            issueBase = null;
+            registerReads = advanceCommitCount = 0;
+            advances.add(new StartupRedirectAdvance(scheduler, new ArrayList<>()));
+        }
+
+        private int imageId(Varnode image, Varnode architectural) {
+            long base = image.getOffset() - architectural.getOffset();
+            requireStartupRedirect(image.isUnique() && image.getSize() == architectural.getSize() && issueBase != null &&
+                base == issueBase, "operand is not from this advance's reached issue image");
+            return images.get(base);
+        }
+
+        private int track(StartupRedirectStep definition) {
+            requireStartupRedirect(definition != null && definition.written != null && !tracked.contains(definition),
+                "missing or repeated semantic definition");
+            tracked.add(definition);
+            return tracked.size();
+        }
+
+        private StartupRedirectStep reachedDefinition(StartupRedirectRead read, int opcode, int arity, String detail) {
+            var definition = read.definition();
+            requireStartupRedirect(definition != null && definition.op.getOpcode() == opcode && definition.op.getNumInputs() == arity &&
+                steps.indexOf(definition) > advances.getLast().scheduler().marker(), detail);
+            return definition;
+        }
+
+        private int sourceWord(C6000PipelineCompiler.FirstTransferAdvance advance) {
+            var issued = advance.issue().orElseThrow();
+            requireStartupRedirect(issued.pc() >= entry && issued.pc() < entry + 56 &&
+                (issued.pc() & 3) == 0 && issued.width() == Integer.BYTES, "source word outside authenticated member");
+            return ByteBuffer.wrap(cover).order(ByteOrder.LITTLE_ENDIAN).getInt((int) issued.pc() - entry + 4);
+        }
+
+        private int observeMvc(String dest, StartupRedirectRead input, int image) {
+            var move = reachedDefinition(input, PcodeOp.COPY, 1, "MVC value missed its own reached B4 image");
+            requireStartupRedirect(move.op.getInput(0).isUnique(), "MVC value missed its own reached B4 image");
+            var read = move.operand(0);
+            var b4 = registers.get("B4");
+            requireStartupRedirect(read.definition() != null && read.definition() == issueSamples.get("B4") &&
+                argsMainSame(read.definition().operand(0).location(), b4) && imageId(read.location(), b4) == image &&
+                Arrays.equals(read.bytes(), move.written), "MVC value missed its own reached B4 image");
+            int source = sourceWord(advances.getLast().scheduler());
+            int low = (source >>> 23) & 31, high = (source >>> 13) & 31;
+            requireStartupRedirect(low == (dest.equals("FADCR") ? 18 : 20) && high == 0, "wrong reached MVC selectors");
+            int definition = track(move);
+            events().add(new int[]{STARTUP_MVC_SOURCE, startupRedirectRegisterId("B4"), read.location().getSize(),
+                startupRedirectWord(read.bytes()), image, definition, low, high});
+            return definition;
+        }
+
+        private int observeLink(StartupRedirectRead input) {
+            var scheduler = advances.getLast().scheduler();
+            int raw = sourceWord(scheduler);
+            int displacement = (raw >>> 16) & 127;
+            int signed = (displacement << 25) >> 25;
+            int idle = (raw >>> 13) & 7;
+            var add = reachedDefinition(input, PcodeOp.INT_ADD, 2, "commit did not consume typed link add");
+            var base = reachedDefinition(add.operand(0), PcodeOp.INT_AND, 2, "missing typed link base");
+            var scale = reachedDefinition(add.operand(1), PcodeOp.INT_LEFT, 2, "missing typed link displacement");
+            var ownSlot = base.op.getInput(0);
+            var shift = scale.op.getInput(1);
+            int width = add.op.getOutput().getSize();
+            requireStartupRedirect(!argsMainOverlap(base.op.getOutput(), scale.op.getOutput()) &&
+                startupRedirectConstant(ownSlot, width, scheduler.issue().orElseThrow().pc()) &&
+                startupRedirectConstant(base.op.getInput(1), width, 0xffffffe0L) &&
+                startupRedirectConstant(scale.op.getInput(0), width, Integer.toUnsignedLong(signed)) &&
+                startupRedirectConstant(shift, width, 2) && idle == 2, "wrong typed ADDKPC operands");
+            int masked = startupRedirectWord(base.written), shifted = startupRedirectWord(scale.written);
+            int sum = startupRedirectWord(add.written);
+            requireStartupRedirect(masked == ((int) ownSlot.getOffset() & ~31) && shifted == signed << 2 &&
+                sum == masked + shifted, "wrong reached ADDKPC definitions");
+            int baseId = track(base), scaleId = track(scale), addId = track(add);
+            events().add(new int[]{STARTUP_LINK_BASE, (int) ownSlot.getOffset(), ownSlot.getSize(), masked, baseId});
+            events().add(new int[]{STARTUP_LINK_IMMEDIATE, displacement, (int) shift.getOffset(), scale.op.getOutput().getSize(),
+                shifted, scaleId, idle});
+            events().add(new int[]{STARTUP_LINK_ADD, baseId, scaleId, width, sum, addId});
+            return addId;
+        }
+
+        private void verifyFinalMerge(StartupRedirectRead input) {
+            var merge = reachedDefinition(input, PcodeOp.INT_OR, 2, "final A4 did not consume its own merge");
+            var low = reachedDefinition(merge.operand(0), PcodeOp.INT_AND, 2, "final A4 missing its low half");
+            int width = merge.op.getOutput().getSize();
+            var old = low.operand(0);
+            requireStartupRedirect(old.definition() != null && old.definition() == issueSamples.get("A4") &&
+                startupRedirectConstant(low.op.getInput(1), width, 0xffff) &&
+                startupRedirectWord(low.written) == (startupRedirectWord(old.bytes()) & 0xffff), "final A4 low half lost prior A4");
+            int field = (sourceWord(advances.getLast().scheduler()) >>> 7) & 0xffff;
+            var highOperand = merge.op.getInput(1);
+            long high = (long) field << 16;
+            if (!startupRedirectConstant(highOperand, width, high)) {
+                var upper = reachedDefinition(merge.operand(1), PcodeOp.INT_LEFT, 2, "final A4 missing its high half");
+                requireStartupRedirect(startupRedirectConstant(upper.op.getInput(0), width, field) &&
+                    startupRedirectConstant(upper.op.getInput(1), width, 16) &&
+                    startupRedirectWord(upper.written) == (int) high, "wrong final A4 high-half definition");
+            }
+            requireStartupRedirect(startupRedirectWord(merge.written) == (startupRedirectWord(low.written) | (int) high),
+                "wrong final A4 merge result");
+        }
+
+        private void recordCommit() {
+            var out = step.op.getOutput();
+            requireStartupRedirect(step.op.getOpcode() == PcodeOp.COPY && step.op.getNumInputs() == 1,
+                "commit did not use the normal COPY");
+            String dest = names.get(out.getAddress());
+            requireStartupRedirect(step.op.getInput(0).isUnique(), dest.equals("B3") ? "commit did not consume typed link add" :
+                "commit lost its exact-width reaching definition");
+            var read = step.operand(0);
+            requireStartupRedirect(read.definition() != null && steps.indexOf(read.definition()) > advances.getLast().scheduler().marker() &&
+                Arrays.equals(read.bytes(), step.written), "commit lost its exact-width reaching definition");
+            int image = imageId(read.location(), out);
+            if (advances.size() == STARTUP_REDIRECT_DESTINATIONS.size()) verifyFinalMerge(read);
+            int definition = switch (dest) {
+                case "FADCR", "FMCR" -> observeMvc(dest, read, image);
+                case "B3" -> observeLink(read);
+                default -> 0;
+            };
+            events().add(new int[]{STARTUP_COMMIT, startupRedirectRegisterId(dest), step.written.length,
+                startupRedirectWord(step.written), definition, image});
+            commits++;
+            advanceCommitCount++;
+        }
+
+        private void recordCapture() {
+            var b4 = registers.get("B4");
+            requireStartupRedirect(capture == null && advances.size() == STARTUP_REDIRECT_BRANCH + 1 &&
+                step.op.getOpcode() == PcodeOp.COPY && step.op.getNumInputs() == 1 &&
+                argsMainSame(step.op.getOutput(), trace.capture().value()) &&
+                trace.capture().slot() == advances.getLast().scheduler().issue().orElseThrow().pc(), "missing original B4 capture COPY");
+            var read = step.operand(0);
+            requireStartupRedirect(read.definition() != null && read.definition() == issueSamples.get("B4") &&
+                argsMainSame(read.definition().operand(0).location(), b4) && Arrays.equals(read.bytes(), step.written),
+                "capture did not use the reached B4 issue image");
+            capture = step;
+            events().add(new int[]{STARTUP_CAPTURE, startupRedirectRegisterId("B4"), read.location().getSize(),
+                startupRedirectWord(read.bytes()), imageId(read.location(), b4), track(capture)});
+        }
+
+        private void observeIndirect(PcodeOp op, byte[] operand, PcodeFrame frame) {
+            requireStartupRedirect(index == trace.transferIndex() && op == step.op && frame.index() == index + 1 &&
+                capture != null && advances.size() == STARTUP_REDIRECT_DESTINATIONS.size() && commits == 13 &&
+                events().size() == 1 && events().getFirst()[0] == STARTUP_COMMIT && events().getFirst()[1] == startupRedirectRegisterId("A4") &&
+                advances.getLast().scheduler().outgoingE1().equals(Set.of("A4")) && consumed == null,
+                "terminal consumption before final A4 commit");
+            var read = step.operand(0);
+            var source = op.getSeqnum();
+            requireStartupRedirect(source.getTarget().getAddressSpace() == space && source.getTarget().getOffset() == trace.capture().slot() &&
+                source.getTime() == 1 && op.getNumInputs() == 1 && op.getOutput() == null && argsMainSame(read.location(), trace.capture().value()) &&
+                read.definition() == capture && Arrays.equals(operand, read.bytes()) && Arrays.equals(operand, capture.written),
+                "terminal operand is not the actual original capture consumption");
+            consumed = startupRedirectWord(operand);
+            events().add(new int[]{STARTUP_CONSUME, (int) source.getTarget().getOffset(), tracked.indexOf(capture) + 1, operand.length, consumed});
+        }
+
+        private void inspectOperation(C6000PipelineCompiler.FirstTransferAdvance marker) {
+            var op = step.op;
+            var target = trace.capture().value();
+            if (op.getOpcode() == PcodeOp.BRANCHIND)
+                requireStartupRedirect(index == trace.transferIndex() && capture != null, "unexpected indirect edge");
+            if (marker != null && index + 1 == marker.marker())
+                requireStartupRedirect(op.getOpcode() == PcodeOp.COPY && op.getNumInputs() == 1 &&
+                    argsMainSame(op.getInput(0), registers.get("C6000_PIPE_ILC")), "missing advance counter-shadow COPY");
+            requireStartupRedirect(index == trace.capture().index() || !argsMainOverlap(op.getOutput(), target), "capture overwritten");
+            if (index != trace.transferIndex()) for (var in : op.getInputs())
+                requireStartupRedirect(!argsMainOverlap(in, target), "extra capture consumer");
+            if (marker != null && marker.marker() == index) {
+                requireStartupRedirect(op.getOpcode() == PcodeOp.COPY && op.getNumInputs() == 1 && op.getOutput() != null &&
+                    op.getOutput().isUnique() && op.getOutput().getSize() == 1 && startupRedirectConstant(op.getInput(0), 1, 0),
+                    "not an executable advance marker");
+            }
+            switch (op.getOpcode()) {
+                case PcodeOp.BRANCH -> requireStartupRedirect(startupRedirectConstant(op.getInput(0), 4, 1), "nonlocal branch");
+                case PcodeOp.CBRANCH -> requireStartupRedirect(op.getInput(0).isConstant() && op.getInput(0).getOffset() > 0 &&
+                    op.getInput(0).getOffset() < trace.code().size() - index && op.getInput(1).getSize() == 1 &&
+                    (op.getInput(1).isUnique() || op.getInput(1).isConstant()) && state.getVar(op.getInput(1), Reason.INSPECT)[0] == 0,
+                    "non-inert conditional skip");
+                case PcodeOp.BRANCHIND -> requireStartupRedirect(op.getNumInputs() == 1 && argsMainSame(op.getInput(0), target),
+                    "terminal operand is not the actual original capture consumption");
+                case PcodeOp.COPY, PcodeOp.INT_EQUAL, PcodeOp.INT_AND, PcodeOp.INT_LEFT, PcodeOp.INT_SRIGHT,
+                    PcodeOp.INT_ADD, PcodeOp.INT_OR, PcodeOp.BOOL_NEGATE -> { }
+                default -> throw new IllegalStateException("startup-first-redirect: unapproved stepped operation");
+            }
+        }
+
+        StartupRedirectObservation observe(Map<String, Integer> seeds, int modelPc) throws Exception {
+            var code = trace.code();
+            requireStartupRedirect(trace.transferIndex() == code.size() - 1 && trace.advances().size() == STARTUP_REDIRECT_DESTINATIONS.size(),
+                "compiler did not close the bounded trace");
+            seeds.forEach((name, value) -> state.setInt(registers.get(name).getAddress(), value));
+            state.setInt(registers.get("PC").getAddress(), modelPc);
+            var before = snapshot(STARTUP_REDIRECT_STATE);
+            for (int i = 0; i < before.length; i++) {
+                String name = STARTUP_REDIRECT_STATE.get(i);
+                requireStartupRedirect(before[i] == (name.equals("PC") ? modelPc : seeds.get(name)), "bad entry readback");
+            }
+            var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ) {
+                @Override protected void branchToOffset(PcodeOp op, byte[] operand, PcodeFrame frame) {
+                    observeIndirect(op, operand, frame);
+                    super.branchToOffset(op, operand, frame);
+                }
+
+                @Override protected void branchToAddress(PcodeOp op, Address destination) {
+                    requireStartupRedirect(index == trace.transferIndex() && op == step.op && pcWrites == 1 && redirects == 0 &&
+                        destination.getAddressSpace() == space && destination.getOffset() == Integer.toUnsignedLong(consumed),
+                        "invalid redirect callback or missing model-PC write");
+                    redirects++;
+                    events().add(new int[]{STARTUP_REDIRECT, 1, (int) destination.getOffset()});
+                    super.branchToAddress(op, destination);
+                }
+            };
+            var userops = PcodeUseropLibrary.<byte[]>nil();
+            var frame = cpu.begin(code, userops.getSymbols(cpu.getLanguage()));
+            for (index = 0; index < code.size(); index++) {
+                monitor.checkCancelled();
+                var marker = nextMarker();
+                requireStartupRedirect(!frame.isFinished() && frame.index() == index && (marker == null || marker.marker() >= index),
+                    "skipped, repeated or crossed advance/step");
+                step = new StartupRedirectStep(code.get(index));
+                inspectOperation(marker);
+                cpu.step(frame, userops);
+                requireStartupRedirect(step.reads.size() == Arrays.stream(step.op.getInputs()).filter(in -> !in.isConstant()).count() &&
+                    (step.op.getOutput() == null ? step.written == null : step.written != null), "missing reached operand or write callback");
+                if (marker != null && marker.marker() == index) joinMarker(marker);
+                if (step.reads.stream().anyMatch(read -> read.location().getAddress().isRegisterAddress())) recordSnapshotCopy();
+                if (index == trace.capture().index()) recordCapture();
+                if (index >= 2 && step.op.getOutput() != null && step.op.getOutput().getAddress().isRegisterAddress()) recordCommit();
+                steps.add(step);
+                step = null;
+            }
+            requireStartupRedirect(frame.isFinished() && frame.isBranch() && frame.getBranched() == trace.transferIndex() &&
+                pcWrites == 1 && redirects == 1 && consumed != null, "frame did not finish as the original branch");
+            var branched = steps.get(frame.getBranched()).op;
+            events().add(new int[]{STARTUP_FRAME_BRANCH, (int) branched.getSeqnum().getTarget().getOffset()});
+            var pc = registers.get("PC");
+            var readback = state.getVar(pc, Reason.INSPECT);
+            requireStartupRedirect(readback.length == pc.getSize() && startupRedirectWord(readback) == consumed, "model-PC readback mismatch");
+            events().add(new int[]{STARTUP_PC_READ, readback.length, startupRedirectWord(readback)});
+            closeAdvance();
+            requireStartupRedirect(advances.size() == trace.advances().size() && issues == 14 && commits == 13 &&
+                previousE1.equals(Set.of("A4")), "incomplete terminal effects");
+            requireStartupRedirect(images.size() == issues, "incomplete register image inventory");
+            requireStartupRedirect(tracked.size() == 6 && tracked.stream().allMatch(def -> def.uses == 1),
+                "incomplete or nonexclusive semantic reaching definitions");
+            var after = snapshot(STARTUP_REDIRECT_STATE.subList(0, STARTUP_REDIRECT_STATE.size() - 1));
+            monitor.checkCancelled();
+            return new StartupRedirectObservation(before, List.copyOf(advances), after);
+        }
+    }
+
+    // Exercise the report observer, not the stock admission, on the existing FD-98 long smoke fixture.
+    // Mutants are local p-code copies and never use any imported firmware bytes.
+    static void checkStartupRedirectObserverRefusals(Program program, TaskMonitor monitor,
+            C6000PipelineCompiler.FirstTransferTrace trace) throws Exception {
+        int entry = 0x7400;
+        var space = program.getAddressFactory().getDefaultAddressSpace();
+        var cover = new byte[STARTUP_REDIRECT_COVER_BYTES];
+        requireStartupRedirect(program.getMemory().getBytes(space.getAddress(entry - 4), cover) == cover.length &&
+            "4141499e8a34f856f8963eb1886440875188bf477ebdde4be79b3416c9e76e13".equals(
+                HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(cover))), "not the synthetic long smoke cover");
+        var seeds = startupRedirectPreparedEntry();
+        var trial = new StartupRedirectTrial(program, monitor, entry, cover, trace);
+        var report = trial.observe(seeds.registers(), seeds.modelPc());
+        var imageIds = report.advances().stream().flatMap(advance -> advance.events().stream()).<Integer>mapMulti((event, ids) -> {
+            switch (event[0]) {
+                case STARTUP_COMMIT -> ids.accept(event[5]);
+                case STARTUP_MVC_SOURCE, STARTUP_CAPTURE -> ids.accept(event[4]);
+            }
+        }).toList();
+        requireStartupRedirect(imageIds.equals(List.of(1, 2, 3, 4, 5, 6, 7, 7, 8, 8, 9, 10, 11, 12, 13, 14)),
+            "wrong normalized image IDs in synthetic advance order");
+        var code = trace.code();
+        var constants = program.getAddressFactory().getConstantSpace();
+        for (String control : List.of("FADCR", "FMCR")) {
+            int ordinal = STARTUP_REDIRECT_DESTINATIONS.indexOf(control);
+            var move = trial.tracked.get(ordinal - STARTUP_REDIRECT_DESTINATIONS.indexOf("FADCR"));
+            var op = move.op;
+            int index = trial.steps.indexOf(move);
+            requireStartupRedirect(startupRedirectWord(move.written) == 0, "MVC refusal is not endpoint-equal");
+            refuseStartupRedirectTrial(program, monitor, entry, cover, trace, index,
+                new PcodeOp(op.getSeqnum(), PcodeOp.COPY, new Varnode[]{new Varnode(constants.getAddress(0), 4)}, op.getOutput()),
+                "MVC value missed its own reached B4 image");
+        }
+        // The two reached B4 samples are value-equal, but the later issue may not reuse the earlier physical image.
+        var firstMvcImage = trial.tracked.get(0).operand(0).location();
+        var secondMvcSample = trial.tracked.get(1).operand(0).definition();
+        var secondSampleOp = secondMvcSample.op;
+        refuseStartupRedirectTrial(program, monitor, entry, cover, trace, trial.steps.indexOf(secondMvcSample),
+            new PcodeOp(secondSampleOp.getSeqnum(), PcodeOp.COPY, secondSampleOp.getInputs(), firstMvcImage),
+            "register image reused across issues");
+        int link = trial.steps.indexOf(trial.steps.stream().filter(step -> argsMainSame(step.op.getOutput(), trial.registers.get("B3")))
+            .findFirst().orElseThrow());
+        int observedLink = report.advances().get(STARTUP_REDIRECT_LINK).events().getLast()[3];
+        var linkOp = code.get(link);
+        refuseStartupRedirectTrial(program, monitor, entry, cover, trace, link,
+            new PcodeOp(linkOp.getSeqnum(), PcodeOp.COPY,
+                new Varnode[]{new Varnode(constants.getAddress(Integer.toUnsignedLong(observedLink)), 4)}, linkOp.getOutput()),
+            "commit did not consume typed link add");
+        int mvcCommit = trial.steps.indexOf(trial.steps.stream().filter(step -> argsMainSame(step.op.getOutput(), trial.registers.get("FADCR")))
+            .findFirst().orElseThrow());
+        var mvc = code.get(mvcCommit);
+        refuseStartupRedirectTrial(program, monitor, entry, cover, trace, mvcCommit,
+            new PcodeOp(mvc.getSeqnum(), PcodeOp.COPY, mvc.getInputs(), mvc.getInput(0)), "unclosed architectural read/write interval");
+        int idle = trace.advances().get(13).marker();
+        for (int ordinal : List.of(13, 14)) {
+            int idleMarker = trace.advances().get(ordinal).marker();
+            var marker = code.get(idleMarker);
+            refuseStartupRedirectTrial(program, monitor, entry, cover, trace, idleMarker,
+                new PcodeOp(marker.getSeqnum(), PcodeOp.BRANCH, new Varnode[]{new Varnode(constants.getAddress(1), 4)}, null),
+                "not an executable advance marker");
+        }
+        var transfer = code.get(trace.transferIndex());
+        refuseStartupRedirectTrial(program, monitor, entry, cover, trace, idle + 1, transfer, "unexpected indirect edge");
+        // The longer case has no B4 clobber, so this late read is endpoint-equal. The original smoke also has a clobber case.
+        refuseStartupRedirectTrial(program, monitor, entry, cover, trace, trace.transferIndex(),
+            new PcodeOp(transfer.getSeqnum(), PcodeOp.BRANCHIND, new Varnode[]{trial.registers.get("B4")}, null),
+            "terminal operand is not the actual original capture consumption");
+    }
+
+    private static void refuseStartupRedirectTrial(Program program, TaskMonitor monitor, int entry, byte[] cover,
+            C6000PipelineCompiler.FirstTransferTrace original, int index, PcodeOp replacement, String diagnostic) throws Exception {
+        var code = new ArrayList<>(original.code());
+        code.set(index, replacement);
+        var trace = new C6000PipelineCompiler.FirstTransferTrace(List.copyOf(code), original.advances(), original.capture(), original.transferIndex());
+        var seeds = startupRedirectPreparedEntry();
+        try {
+            new StartupRedirectTrial(program, monitor, entry, cover, trace).observe(seeds.registers(), seeds.modelPc());
+        } catch (RuntimeException failure) {
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                if (cause.getMessage() != null && cause.getMessage().equals("startup-first-redirect: " + diagnostic)) return;
+            }
+            throw new IllegalStateException("startup-first-redirect: wrong refusal for " + diagnostic, failure);
+        }
+        throw new IllegalStateException("startup-first-redirect: accepted control for " + diagnostic);
     }
 
     private static final int ARGS_MAIN_ENTRY = 0x11817100, ARGS_MAIN_END = ARGS_MAIN_ENTRY + 0x34;

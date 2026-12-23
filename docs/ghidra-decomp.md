@@ -10,8 +10,8 @@ The [default mise toolchain](../mise.toml) pins:
 - [Ghidra-Rare H8 v1.1.0](https://github.com/aleph-void/Ghidra-Rare/releases/tag/v1.1.0) (`http:ft891-h8`) for **MAIN** and **PANEL** (Renesas H8SX/1653)
 - [ghidra-c6000 v1.3.0](https://github.com/geepot/ghidra-c6000/releases/tag/v1.3.0) for **DSP** (TI TMS320C674x / C6000)
 
-The study's `cpkt.8` build retains the `cpkt.3` decoder corrections and
-recompiles the little-endian C6000 decoder in its own mise installation.
+The current study build, `cpkt.10`, retains the `cpkt.3` decoder corrections
+and recompiles the little-endian C6000 decoder in its own mise installation.
 A compact packet header could otherwise match an ordinary software-loop
 instruction and stop a delay window at
 `0x1180c2fa` on DSP 02-05. The [installer](../mise/install-ghidra-c6000.py)
@@ -52,6 +52,12 @@ and the original delayed effects, including the guarded load and final
 The frame stops at the actual redirect, before issuing a successor. It
 cannot activate a callable schedule or authorize continuation.
 
+`cpkt.10` also provides a separate executor-only path for the [prepared
+DSP entry through its first redirect](dsp.md#executing-the-first-startup-redirect).
+It checks the authenticated stock image and fixture-owned window, steps
+only that window, and stops before either successor issues. It does not
+install a callable schedule or provide a continuation.
+
 The installer preserves the upstream Apache-2.0 license and notices and
 marks the modified source.
 
@@ -72,7 +78,7 @@ mise run test-ghidra      # run headless smoke tests (no firmware needed)
 `mise run test-ghidra` runs synthetic headless smoke checks (zero Yaesu firmware),
 including in the Linux and macOS Check jobs:
 
-- [`C674xPacketSmoke.java`](../tests/ghidra/C674xPacketSmoke.java) — compact-header collisions, ordinary software loops, both predicate polarities of a register return, and the direct-return `INTSP` and fresh `SUBSP` boundaries (disabled return tails, enabled E4 writeback on fallthrough, and refusal cases), plus `MPY32U` result timing and cross-path admission, including active and expired reads from older instructions. It also checks the fixture-owned terminal `BNOP` frame, both guarded-load outcomes, and refusal cases.
+- [`C674xPacketSmoke.java`](../tests/ghidra/C674xPacketSmoke.java) — compact-header collisions, ordinary software loops, both predicate polarities of a register return, and the direct-return `INTSP` and fresh `SUBSP` boundaries (disabled return tails, enabled E4 writeback on fallthrough, and refusal cases), plus `MPY32U` result timing and cross-path admission, including active and expired reads from older instructions. It also checks the fixture-owned terminal `BNOP` frame, both guarded-load outcomes, and the separate first-redirect frame and its refusal cases.
 
 - [`C674xFirSmoke.java`](../tests/ghidra/C674xFirSmoke.java) — TI C674x floating-point emulation of a two-tap FIR filter.
 - [`H8sxSmoke.java`](../tests/ghidra/H8sxSmoke.java) — H8SX vector setup, disassembly, two emulated branches, and decompilation.
