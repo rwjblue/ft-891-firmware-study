@@ -8,8 +8,28 @@
 enum {
     UPDATE = 0x280dc, TABLE = 0x28342, RETURN_PC = 0x60000, STACK = 0xffc000,
     MODE = 0xff2070, CACHE = 0xff2014, TIMER = 0xff23d3,
-    PD = 0xffff5c, PH = 0xfffba4, PM = 0xffee51, AM = 0x10, FM = 0x20
+    PD = 0xffff5c, PH = 0xfffba4, PM = 0xffee51,
+    /* VFO input bits at 0xff2074 (rf_attenuator_flags) and 0xff2076 (preamp_and_tag_flags):
+     *   bit 0 of 0xff2074: ATT ON (RA01) vs ATT OFF (RA00)
+     *   bit 1 of 0xff2076: AMP1 ON / IPO OFF (PA01) vs AMP1 OFF / IPO ON (PA00) */
+    OPT_ATT = 0x01, OPT_AMP_ON = 0x02,
+    /* Port D (0xffff5c) output masks: */
+    PD_CTCSS_LPF = 0x04, PD_LAMP = 0x08, AM = 0x10, FM = 0x20,
+    PD_ATT = 0x40, PD_AMP1 = 0x80, PD_ATT_IPO_MASK = PD_ATT | PD_AMP1
 };
+
+/* Stock MAIN 01-10 collapses the four operator (ATT, IPO) states onto three
+ * (PD6=ATT, PD7=AMP1) outputs and never holds (0, 0) steady:
+ *   ATT=0, AMP=1 (normal RX / AMP1 ON) -> PD6=0, PD7=1 (0x80)
+ *   ATT=0, AMP=0 (IPO-only)            -> PD6=1, PD7=1 (0xc0)
+ *   ATT=1, AMP=1 (ATT-only)            -> PD6=1, PD7=1 (0xc0)
+ *   ATT=1, AMP=0 (ATT + IPO)           -> PD6=1, PD7=0 (0x40) */
+static unsigned att_ipo_port_d(unsigned att_on, unsigned amp_on)
+{
+    if (!att_on && amp_on) return PD_AMP1;          /* normal RX: (0, 1) */
+    if (att_on && !amp_on) return PD_ATT;           /* ATT + IPO: (1, 0) */
+    return PD_ATT | PD_AMP1;                        /* IPO-only or ATT-only: (1, 1) */
+}
 static uint8_t image[RETURN_PC];
 
 struct trial {
@@ -119,13 +139,19 @@ static int check(unsigned mode, unsigned controls, unsigned seed, unsigned opt, 
         }
     }
     unsigned options = t.options;
-    unsigned front = (options & 3) == 1 ? 0x40 : (options & 3) == 2 ? 0x80 : 0xc0;
-    unsigned cache = ((front & 0x40) >> 5) | ((front & 0x80) >> 7);
+    unsigned att_on = (options & OPT_ATT) != 0;
+    unsigned amp_on = (options & OPT_AMP_ON) != 0;
+    unsigned front = att_ipo_port_d(att_on, amp_on);
+    /* Cache in synth_change_flags (0xff2014) stores bit 1 = PD6 (ATT), bit 0 = PD7 (AMP1). */
+    unsigned cache = ((front & PD_ATT) >> 5) | ((front & PD_AMP1) >> 7);
     unsigned changed = cache != seed;
-    unsigned target = front | select | ((options & 7) == 3 ? 8 : 0) |
-        ((options & 16) ? 4 : 0) |
+    unsigned target = front | select | ((options & 7) == 3 ? PD_LAMP : 0) |
+        ((options & 16) ? PD_CTCSS_LPF : 0) |
         ptt_bits(mode, (mode == 4 || mode == 5) ? t.menu : (uint8_t)~t.menu);
-    /* The two selects are not atomic. Model every write, even a no-op. */
+    /* Port D bits are written one at a time in order 6, 7, 5, 4, 3, 2, 1, 0.
+     * In particular, ATT+IPO (0x40) -> normal RX / AMP1 (0x80) clears PD6 first,
+     * briefly emitting (PD6=0, PD7=0) = 0x00 at write 0 before setting PD7 at write 1. */
+    unsigned initial_att_ipo = port & PD_ATT_IPO_MASK;
     static const unsigned order[] = {6, 7, 5, 4, 3, 2, 1, 0};
     for (unsigned i = 0; i < 8; i++) {
         unsigned mask = 1u << order[i];
@@ -134,6 +160,11 @@ static int check(unsigned mode, unsigned controls, unsigned seed, unsigned opt, 
             fprintf(stderr, "Port D write %u: got %02x, expected %02x\n", i, t.writes[i], port);
             return 0;
         }
+    }
+    if (initial_att_ipo == PD_ATT && front == PD_AMP1 && (t.writes[0] & PD_ATT_IPO_MASK) != 0) {
+        fprintf(stderr, "Expected transient (PD6=0,PD7=0) on ATT+IPO -> AMP1, got %02x\n",
+                t.writes[0] & PD_ATT_IPO_MASK);
+        return 0;
     }
     return cpu.pc == RETURN_PC && cpu.er[7] == STACK && helpers == 1 && switches == 1 &&
         t.modes == 2 && t.reads == 1 && t.index == effective && t.nd == 8 && t.pd == target &&
