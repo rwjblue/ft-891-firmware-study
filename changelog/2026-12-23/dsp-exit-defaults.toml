@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Fixed"
+summary = "Clarify the static DSP 02-05 exit defaults, distinguishing skipped cleanup calls and the terminal software loop from observed execution."
