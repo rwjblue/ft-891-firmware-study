@@ -1171,12 +1171,17 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
 
   const modsTools = [];
   if (set.has("profiles")) {
+    const profilesVer = String(PATCH_BY_ID.profiles?.version || "").trim();
+    const verMatch = profilesVer.match(/^(\d+)\.(\d+)/);
+    const dimmersLocal = Boolean(verMatch && (Number(verMatch[1]) > 1 || (Number(verMatch[1]) === 1 && Number(verMatch[2]) >= 1)));
     modsTools.push({
       id: "PROFL",
       shortCode: "PROFL",
       name: "Operating Profiles (4 slots)",
       category: "MODS Page",
-      description: "Save and recall 4 complete station setups (SSB, CW, Digital, Field/POTA) from the MODS page.",
+      description: dimmersLocal
+        ? "Save and recall 4 operating setups (mode, power, audio/TX EQ, mode menus, and display dimmers) from the MODS page while keeping calibration, CAT port settings, and LCD contrast station-global."
+        : "Save and recall 4 operating setups (mode, power, audio/TX EQ, and mode menus) from the MODS page while keeping calibration, CAT port settings, and display settings station-global.",
       modId: "profiles",
       transmits: false,
     });

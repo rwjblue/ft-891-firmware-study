@@ -275,9 +275,48 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   assert.match(potaCwText, /CW memories|CH1/i);
   assert.match(potaCwText, /ZIN/i);
 
+  // Verify Chapter 7 Operating Profiles documents profile-local vs. station-global categories and rationale,
+  // accurately matching the shipped profiles version (0.3.3 keeps 02-xx global; 1.1.0+ enables profile-local dimmers).
+  const recProfilesCh = recBook.chapters.find((c: { id: string }) => c.id === "profiles-presets");
+  const recProfilesSec = recProfilesCh.sections.find((s: { id: string }) => s.id === "profiles-on-radio");
+  assert.ok(recProfilesSec.table, "Expected global vs. profile-local settings table when profiles is active");
+  const recProfilesText = JSON.stringify(recProfilesSec);
+  assert.match(recProfilesText, /02-03 LCD DIMMER/);
+  assert.match(recProfilesText, /02-02 KEY BACKLIT/);
+  assert.match(recProfilesText, /02-04 TX\/BUSY LED/);
+  assert.match(recProfilesText, /02-01 LCD CONTRAST/);
+  assert.match(recProfilesText, /05-17 REF FREQ ADJ/);
+  assert.match(recProfilesText, /05-06 CAT RATE/);
+  assert.match(recProfilesText, /Station-global \(protected\)/);
+
+  const v03Book = buildManualBook(RECOMMENDED_PATCH_IDS, { profilesVersion: "0.3.3" });
+  const v03ProfilesSec = v03Book.chapters
+    .find((c: { id: string }) => c.id === "profiles-presets")
+    .sections.find((s: { id: string }) => s.id === "profiles-on-radio");
+  assert.doesNotMatch(v03ProfilesSec.intro, /Day\/Night/);
+  assert.match(JSON.stringify(v03ProfilesSec), /Station-global \(shipped 0\.3\.3\)/);
+
+  const v11Book = buildManualBook(RECOMMENDED_PATCH_IDS, { profilesVersion: "1.1.0" });
+  const v11ProfilesSec = v11Book.chapters
+    .find((c: { id: string }) => c.id === "profiles-presets")
+    .sections.find((s: { id: string }) => s.id === "profiles-on-radio");
+  assert.match(v11ProfilesSec.intro, /Day\/Night/);
+  assert.match(JSON.stringify(v11ProfilesSec), /Profile-local \(1\.1\.0\+\)/);
+
+  // Profiles without band-filters must not promise per-band filter preservation across band changes
+  const profilesOnlySec = buildManualBook(["profiles"]).chapters
+    .find((c: { id: string }) => c.id === "profiles-presets")
+    .sections.find((s: { id: string }) => s.id === "profiles-on-radio");
+  const profilesOnlyText = JSON.stringify(profilesOnlySec);
+  assert.match(profilesOnlyText, /Not saved by profiles/);
+  assert.doesNotMatch(profilesOnlyText, /Stock \/ band-filters/);
+
   // Verify Stock edition adapts playbooks & CAT extensions cleanly
   const stockBook = buildManualBook([]);
   assert.equal(stockBook.chapters.length, 9);
+  const stockProfilesCh = stockBook.chapters.find((c: { id: string }) => c.id === "profiles-presets");
+  const stockProfilesSec = stockProfilesCh.sections.find((s: { id: string }) => s.id === "profiles-on-radio");
+  assert.equal(stockProfilesSec.table, null);
   const stockCat = stockBook.chapters.find((c: { id: string }) => c.id === "cat-panadapter");
   const stockCatCmds = stockCat.sections[1].table.rows.map((r: string[]) => r[0]);
   assert.deepEqual(stockCatCmds, ["VS;"]);

@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Expanded the web Operating Manual's Operating Profiles (`PROFL`) chapter with a version-aware breakdown of profile-local settings versus protected station-global settings (`05-17` oscillator calibration, `05-06`–`05-08` CAT port, `02-01` LCD contrast, and `02-02`–`02-04` dimmers on shipped `0.3.3` until `1.1.0` publishes)."
+mods = []
+links = ["https://github.com/rwjblue/ft-891-patches/issues/294"]

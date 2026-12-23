@@ -211,7 +211,7 @@ export function buildOperatingLcdScene(modIds) {
  */
 export function buildManualBook(
   modIds = RECOMMENDED_PATCH_IDS,
-  { decodedFromUrl = null, menuBusItems, menuBusEnabled } = {}
+  { decodedFromUrl = null, menuBusItems, menuBusEnabled, profilesVersion } = {}
 ) {
   const build = describeManualBuild(modIds, { decodedFromUrl });
   const set = new Set(build.ordered);
@@ -305,7 +305,7 @@ export function buildManualBook(
     },
   ];
 
-  const operatingChapters = buildOperatingChapters(modIds, { menuBusItems, menuBusEnabled });
+  const operatingChapters = buildOperatingChapters(modIds, { menuBusItems, menuBusEnabled, profilesVersion });
 
   const chapters = [
     {
