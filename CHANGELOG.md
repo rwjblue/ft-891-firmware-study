@@ -2,6 +2,18 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-23
+
+### Changed
+
+- Distribution 16 adds Menu 19-xx MODS shortcut support across Recommended Menu Favorites, Hybrid Soft Keys, and Shift MULTI, and adds three optional simulator-tested mods under Customize: CW Send Decoder (Menu 19-10), Controlled-Envelope SSB (CESSB, Menu 19-13, strictly DSP 02-05 / CS4270 only), and True IPO (2-byte RFAMP1 bypass). Recommended still leaves DSP untouched. [ft-891-patches#266](https://github.com/rwjblue/ft-891-patches/pull/266) [ft-891-patches#268](https://github.com/rwjblue/ft-891-patches/pull/268) [ft-891-patches#270](https://github.com/rwjblue/ft-891-patches/pull/270) [ft-891-patches#273](https://github.com/rwjblue/ft-891-patches/pull/273) [ft-891-patches#278](https://github.com/rwjblue/ft-891-patches/pull/278) [ft-891-patches#279](https://github.com/rwjblue/ft-891-patches/pull/279) [ft-891-patches#280](https://github.com/rwjblue/ft-891-patches/pull/280)
+
+## 2026-12-22
+
+### Changed
+
+- Added one-click removal of incompatible DSP mods right in Step 2 (Connect & Verify) and Step 3 on Install when a radio reports newer factory DSP firmware (such as V02-06 or V02-08) while DSP 02-05 mods are selected, keeping compatible MAIN and PANEL mods ready to flash (or switching directly to Recommended when only DSP mods were selected), blocked single-board downloads on selection-blocked companion boards, and forwarded the detected board version into the 891flash writer’s downgrade check. <https://ft891.n1rwj.com/flash.html>
+
 ## 2026-12-21
 
 ### Added

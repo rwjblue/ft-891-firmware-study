@@ -2,6 +2,23 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-23
+
+### Added
+
+- Verify the first redirect from the prepared DSP 02-05 boot-table entry in the cpkt.10 model, stopping before either successor executes.
+- Add canonical MAIN 01-10 hardware-output tables under data/hardware/ (MCU Q1022 GPIO pins, 24-bit RF shift register, and MCU/Audio/RF DAC channels) with schema and evidence-honesty checks, fix map misnomers at 0x02adc0 and 0x003e62, document verified stock hardware-control quirks in docs/main-rf-tx.md, and add named ATT/IPO semantics to sim/tests/mode_gpio.c. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/main-rf-tx.md#main-01-10-hardware-output-inventory-and-verified-stock-quirks> [#737](https://github.com/rwjblue/ft-891-firmware-study/issues/737)
+
+## 2026-12-22
+
+### Added
+
+- Document the CPU-verified stock MAIN 01-10 rf_frontend_gpio_update (0x0280dc) ATT/IPO Port D (PD6/PD7) truth table, missing (0,0) state, and PM2 blanking-pulse behavior in docs/main-rf-tx.md with paired RadioSim verification in sim/tests/verify_mode_selection.py. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/main-rf-tx.md#att-and-ipo-selection-on-port-d> [#737](https://github.com/rwjblue/ft-891-firmware-study/issues/737)
+
+### Fixed
+
+- Run stock DSP probes from a private, read-only snapshot of the verified image and discard the Ghidra Program without saving it.
+
 ## 2026-12-21
 
 ### Added
