@@ -7,11 +7,19 @@
  * Clean-room MIT implementation.
  */
 
-import { GRID_PROVIDERS, canonicalOrderPatchIds, RECOMMENDED_PATCH_IDS } from "./catalog.js";
+import { GRID_PROVIDERS, PATCH_BY_ID, canonicalOrderPatchIds, RECOMMENDED_PATCH_IDS } from "./catalog.js";
 import { MENU_BUS_ITEMS, activeMenuBusItems } from "./menu_bus_data.js";
 
 function has(set, id) {
   return set.has(id);
+}
+
+export function profilesSupportsPerProfileDimmers(version = PATCH_BY_ID.profiles?.version) {
+  const match = String(version || "").trim().match(/^(\d+)\.(\d+)/);
+  if (!match) return false;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  return major > 1 || (major === 1 && minor >= 1);
 }
 
 function activeMods(set, ids) {
@@ -26,7 +34,7 @@ function activeMods(set, ids) {
  */
 export function buildOperatingChapters(
   modIds = RECOMMENDED_PATCH_IDS,
-  { menuBusItems = MENU_BUS_ITEMS, menuBusEnabled } = {}
+  { menuBusItems = MENU_BUS_ITEMS, menuBusEnabled, profilesVersion = PATCH_BY_ID.profiles?.version } = {}
 ) {
   const rawList = Array.isArray(modIds) ? modIds : Array.from(modIds || []);
   const ordered = canonicalOrderPatchIds(rawList, { includeNonSimulatable: true });
@@ -53,6 +61,8 @@ export function buildOperatingChapters(
   const hasSoftPages = has(set, "softkey-pages");
   const hasModeKeys = has(set, "modekeys");
   const hasProfiles = has(set, "profiles");
+  const profilesDimmersLocal = profilesSupportsPerProfileDimmers(profilesVersion);
+  const profilesVersionLabel = String(profilesVersion || "").trim();
   const hasDataWide = has(set, "data-wide-default");
   const hasQuickTune = has(set, "quick-tune");
   const hasAtas = has(set, "atas-tune");
@@ -772,8 +782,10 @@ export function buildOperatingChapters(
         title: "On-Radio Operating Profiles (PROFL)",
         modIds: activeMods(set, ["profiles"]),
         intro: hasProfiles
-          ? "Operating Profiles gives you 4 complete radio snapshots right on the MODS page—switch between Home SSB, POTA CW, Field FT8, and 6 m FM in two seconds."
-          : "Install Operating Profiles (included in Recommended firmware) to save and recall 4 full station setups directly from the front panel.",
+          ? profilesDimmersLocal
+            ? "Operating Profiles gives you 4 operating setups right on the MODS page—switch between Home SSB, POTA CW, Field FT8, or Day/Night illumination in two seconds while keeping calibration, CAT port settings, and LCD contrast station-global."
+            : "Operating Profiles gives you 4 operating setups right on the MODS page—switch between Home SSB, POTA CW, Field FT8, and 6 m FM in two seconds while keeping calibration, CAT port settings, and display settings station-global."
+          : "Install Operating Profiles (included in Recommended firmware) to save and recall 4 operating setups directly from the front panel.",
         steps: hasProfiles
           ? [
               {
@@ -785,7 +797,9 @@ export function buildOperatingChapters(
               },
               {
                 title: "Recall or Save a slot (SSB / CW / FT8 / USR)",
-                detail: "Turn MULTI to highlight one of the 4 slots (names are labels only; slots start EMPTY). Short-press MULTI to load a saved slot, or hold MULTI (~1 s) until SAVED to overwrite that slot with your current mode, power, filters, and audio routing. Frequency, active VFO, split, and CAT settings (Menus 05-06–05-08) stay untouched.",
+                detail: profilesDimmersLocal
+                  ? "Turn MULTI to highlight one of the 4 slots (names are labels only; slots start EMPTY). Short-press MULTI to load a saved slot, or hold MULTI (~1 s) until SAVED to overwrite that slot with your current mode, power, audio/TX EQ, mode menus, and display dimmers. Station-global settings stay protected (see table below)."
+                  : "Turn MULTI to highlight one of the 4 slots (names are labels only; slots start EMPTY). Short-press MULTI to load a saved slot, or hold MULTI (~1 s) until SAVED to overwrite that slot with your current mode, power, audio/TX EQ, and mode menus. Station-global settings stay protected (see table below).",
                 modIds: ["profiles"],
               },
             ]
@@ -796,6 +810,83 @@ export function buildOperatingChapters(
                 modIds: [],
               },
             ],
+        table: hasProfiles
+          ? {
+              headers: ["Category", "Scope", "Settings & Why"],
+              rows: [
+                [
+                  "Power & TX audio",
+                  "Profile-local",
+                  "Menus 16-01–16-22 and 15-01–15-18: RF power limits (including shared 16-03 HF PWR), mic/data gains, tuner select (16-15), VOX, and TX EQ / P-EQ—so SSB, CW, FT8, and QRP/POTA each recall their own levels and audio routing.",
+                ],
+                [
+                  "Mode & RX DSP",
+                  "Profile-local",
+                  "Menus 01-xx, 03-xx, 04-xx, 06-xx–14-xx: AGC delays, DVS levels, keyer type/weight, CW break-in/QSK/PC keying, DATA mode/shift/in/PTT/BFO, SSB mic/BFO/PTT/TX BPF (11-09), RX DSP contour/notch/APF, scope, and dial steps.",
+                ],
+                [
+                  "Display dimmers",
+                  profilesDimmersLocal
+                    ? "Profile-local (1.1.0+)"
+                    : profilesVersionLabel
+                      ? `Station-global (shipped ${profilesVersionLabel})`
+                      : "Station-global (protected)",
+                  profilesDimmersLocal
+                    ? "Menus 02-02 KEY BACKLIT, 02-03 LCD DIMMER, and 02-04 TX/BUSY LED switch live per profile so Day / Bright-Sun POTA and Night / Shack profiles work cleanly (earlier profiles builds kept all 02-xx settings global)."
+                    : `Menus 02-02 KEY BACKLIT, 02-03 LCD DIMMER, and 02-04 TX/BUSY LED stay untouched on recall in currently shipped profiles${profilesVersionLabel ? ` (${profilesVersionLabel})` : ""}; profiles 1.1.0+ moves these three illumination dimmers to profile-local for Day/Night setups once published.`,
+                ],
+                [
+                  "Mode & toggles",
+                  "Profile-local",
+                  "Active RX mode (USB/LSB/CW/DATA-U, etc.), PROC/MEQ/MONI flags and monitor levels, VOX/KEYER on/off, CW speed and pitch, speech processor level, and MTR transmit meter.",
+                ],
+                [
+                  "VFO & RX filters",
+                  hasBandFilters
+                    ? "Stock / band-filters"
+                    : hasIfShift
+                      ? "Stock / ifshift_preserve"
+                      : "Not saved by profiles",
+                  hasBandFilters
+                    ? "Profiles leave VFO frequencies and band stacks alone; Per-Band Filter & DSP Memory preserves WIDTH, SHIFT, DNR, Notch, APF, and Clarifier across band hops and VFO A/B swaps without fighting profile recall."
+                    : hasIfShift
+                      ? "Profiles leave VFO frequencies and band stacks alone; IF-SHIFT / WIDTH Preserve keeps SSB WIDTH and SHIFT across band changes, while other live RX filter/DSP overrides remain outside profile slots."
+                      : "Profiles leave VFO frequencies, band stacks, and live RX filter overrides alone; stock firmware keeps separate WIDTH/SHIFT per mode on the current band, but band changes and VFO A/B swaps reset live RX filter overrides unless Per-Band Filter & DSP Memory is installed.",
+                ],
+                [
+                  "Calibration & mem",
+                  "Station-global (protected)",
+                  "Menu 05-17 REF FREQ ADJ oscillator calibration and memory group counts belong to the physical radio and memory map, never to an operating profile.",
+                ],
+                [
+                  "CAT & emergency",
+                  "Station-global (protected)",
+                  "Menus 05-06 CAT RATE, 05-07 CAT TOT, 05-08 CAT RTS, and 16-23 EMG never change on recall so an active WSJT-X, flrig, or logger serial session cannot drop mid-operation.",
+                ],
+                [
+                  "Contrast & UI",
+                  "Station-global (protected)",
+                  "Menu 02-01 LCD CONTRAST sets LCD glass viewing-angle bias (and must stay 1–15); 02-05 peak hold, 02-06 ZIN LED, and 02-07 pop-up menu stay consistent across profiles.",
+                ],
+                [
+                  "Station & VFO state",
+                  "Station-global (protected)",
+                  "Menus 05-04 Beep level, 05-05 RF/SQL ring, 05-19 APO, 05-20 Fan control, CW contest serial flags, SPLIT state, and active VFO (A/B) stay untouched on recall.",
+                ],
+              ],
+            }
+          : null,
+        callouts: hasProfiles
+          ? [
+              {
+                title: "Profiles are not a full FRAM backup",
+                body: profilesDimmersLocal
+                  ? "Recalling a profile intentionally preserves hardware calibration, CAT serial settings, LCD contrast, VFO frequencies, and SPLIT. Keep a full FRAM backup before major firmware updates, and check power, mode, and audio routing before transmitting."
+                  : "Recalling a profile intentionally preserves hardware calibration, CAT serial settings, display settings, VFO frequencies, and SPLIT. Keep a full FRAM backup before major firmware updates, and check power, mode, and audio routing before transmitting.",
+                modIds: ["profiles"],
+              },
+            ]
+          : [],
         simDemo: hasProfiles ? "profiles" : "",
       },
       {

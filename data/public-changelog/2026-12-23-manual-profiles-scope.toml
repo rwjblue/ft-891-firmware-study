@@ -1,0 +1,15 @@
+date = "2026-12-23"
+title = "Operating Manual: Operating Profiles Scope & Protected Globals"
+surface = "manual"
+summary = "Clarifies in the web Operating Manual which settings Operating Profiles (PROFL) saves per slot versus which station-global settings stay protected and why."
+covers = [
+  "ft-891-firmware-study:2026-12-23/manual-profiles-global-vs-local.toml",
+]
+links = ["./manual.html", "https://github.com/rwjblue/ft-891-patches/issues/294"]
+
+[[items]]
+section = "Changed"
+text = "Expanded the Operating Manual's Operating Profiles (PROFL) chapter with a version-aware breakdown of profile-local settings (mode, power, audio/TX EQ, mode/RX DSP menus) versus protected station-global settings (05-17 oscillator calibration, 05-06–05-08 CAT port, 02-01 LCD contrast, ergonomics, VFO, and SPLIT, plus 02-02/02-03/02-04 dimmers on shipped 0.3.3 until profiles 1.1.0 publishes) and the rationale for each."
+mods = ["profiles"]
+technical = "Updated site/web/manual_playbooks.js (Chapter 7 profiles-on-radio table and callout gated on shipped profiles version), site/web/manual_chapters.js, and site/web/manual_controls.js (PROFL MODS tool summary)."
+links = ["./manual.html", "https://github.com/rwjblue/ft-891-patches/issues/294"]
