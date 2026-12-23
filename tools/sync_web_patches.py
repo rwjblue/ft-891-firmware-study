@@ -401,6 +401,42 @@ def sync_patch_evidence(
     return True
 
 
+def compute_dsp_dat_overhead(doc: dict) -> int | None:
+    """Compute exact `.dat` byte overhead for a patch targeting DSP, or None if not a DSP patch."""
+    targets = doc.get("targets")
+    if not isinstance(targets, dict):
+        return None
+    dsp = None
+    for board_raw, target in targets.items():
+        if board_raw.lower() == "dsp":
+            dsp = target
+            break
+    if not isinstance(dsp, dict):
+        return None
+    fmt = dsp.get("format", "dat")
+    if fmt == "dat-l2":
+        overhead = 0
+        for sec in dsp.get("sections", []):
+            if not isinstance(sec, dict) or not isinstance(sec.get("hex"), str):
+                continue
+            data_hex = re.sub(r"[\s_]+", "", sec["hex"])
+            if len(data_hex) % 2 != 0 or not data_hex:
+                continue
+            overhead += 8 + len(data_hex) // 2
+        return overhead
+    if fmt == "dat":
+        base_size = dsp.get("base_size")
+        result_size = dsp.get("result_size")
+        if (
+            isinstance(base_size, int)
+            and isinstance(result_size, int)
+            and result_size > base_size
+        ):
+            return result_size - base_size
+        return 0
+    return 0
+
+
 def sync_catalog_metadata(
     patch_docs: dict[str, dict],
     rendered_jsons: dict[str, str],
@@ -422,14 +458,21 @@ def sync_catalog_metadata(
             if doc.get("aliases")
             else ""
         )
+        dsp_overhead = compute_dsp_dat_overhead(doc)
+        dsp_overhead_line = (
+            f"    dspDatOverhead: {dsp_overhead},\n" if dsp_overhead is not None else ""
+        )
         pattern = re.compile(
             rf'(id:\s*"{re.escape(patch_id)}",\n(?:\s*bitIndex: \d+,\n)?)'
-            r'(?:\s*aliases: \[[^\n]*\],\n)?(\s*version:\s*")[^"]*'
-            rf'(".*?url:\s*"\./patches/{re.escape(patch_id)}\.patch\.json",\n\s*sha256:\s*")[0-9a-f]{{64}}',
+            r'(?:\s*aliases: \[[^\n]*\],\n)?(\s*version:\s*")[^"]*(",\n)'
+            r"(?:\s*dspDatOverhead:\s*\d+,\n)?"
+            rf'(.*?url:\s*"\./patches/{re.escape(patch_id)}\.patch\.json",\n\s*sha256:\s*")[0-9a-f]{{64}}',
             re.DOTALL,
         )
         updated, count = pattern.subn(
-            rf"\g<1>{aliases}\g<2>{version}\g<3>{sha256}", updated, count=1
+            rf"\g<1>{aliases}\g<2>{version}\g<3>{dsp_overhead_line}\g<4>{sha256}",
+            updated,
+            count=1,
         )
         if count == 0 and (aliases or f"./patches/{patch_id}.patch.json" in updated):
             raise ValueError(

@@ -20,6 +20,10 @@ export const FLASH_891_ENGINE_REF = "790c7db19453c19e5c42564c5a55b99ff286d1e6";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
 export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/07135221577955b21fa32c378d74e98fc1683a7d";
 
+export const STOCK_DSP_DAT_SIZE = 124260;
+export const FT891_SCOPE_DAT_SIZE = 127988;
+export const DSP_DAT_MAX_SIZE = 131072; // 128 KiB (2 x 64 KiB NOR flash sectors)
+
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
   {
@@ -171,6 +175,7 @@ export const PATCH_CATALOG = Object.freeze([
     id: "scope",
     bitIndex: 6,
     version: "1.2",
+    dspDatOverhead: 3728,
     addedDate: "2026-12-08",
     name: "Live ±24 kHz Panadapter (DSP-FFT)",
     shortName: "DSP-FFT Panadapter",
@@ -953,6 +958,7 @@ export const PATCH_CATALOG = Object.freeze([
     id: "dsp-idle",
     bitIndex: 35,
     version: "0.2.0",
+    dspDatOverhead: 360,
     addedDate: "2026-12-21",
     name: "DSP Idle Sleep & DNR/DNF Gating (DSP 02-05)",
     shortName: "DSP Idle Sleep (02-05)",
@@ -982,6 +988,7 @@ export const PATCH_CATALOG = Object.freeze([
     id: "cat-dvs-upload",
     bitIndex: 36,
     version: "0.1.0",
+    dspDatOverhead: 1384,
     addedDate: "2026-12-21",
     name: "USB CAT voice memory upload & backup",
     shortName: "DVS over USB CAT",
@@ -1039,6 +1046,7 @@ export const PATCH_CATALOG = Object.freeze([
     id: "cessb",
     bitIndex: 38,
     version: "0.2.0",
+    dspDatOverhead: 2696,
     addedDate: "2026-12-23",
     name: "Controlled-Envelope SSB (CESSB, DSP 02-05)",
     shortName: "CESSB (DSP 02-05)",
@@ -1185,6 +1193,125 @@ export function selectionConflict(ids) {
 
 export function visibleConflicts(mod, selectedIds) {
   return mod.conflicts.filter(id => isDiscoverable(PATCH_BY_ID[id]) || selectedIds.has(id));
+}
+
+/**
+ * Compute exact `.dat` boot-table byte overhead added by a parsed `.patch.json`
+ * targeting DSP, matching `patcher.js` (`serializeDspBootTable`) and `891flash`
+ * (`composeDSP` / `serializeDSP`). Returns `null` if the patch does not target DSP.
+ */
+export function dspPatchDatOverhead(doc) {
+  if (!doc || typeof doc !== "object" || !doc.targets || typeof doc.targets !== "object") {
+    return null;
+  }
+  const entry = Object.entries(doc.targets).find(([key]) => key.toLowerCase() === "dsp");
+  if (!entry) return null;
+  const target = entry[1];
+  if (!target || typeof target !== "object") return 0;
+  const fmt = target.format ?? "dat";
+  if (fmt === "dat-l2") {
+    let overhead = 0;
+    for (const sec of Array.isArray(target.sections) ? target.sections : []) {
+      if (!sec || typeof sec !== "object" || typeof sec.hex !== "string") continue;
+      const clean = sec.hex.replace(/[\s_]+/g, "");
+      if (!clean.length || clean.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(clean)) continue;
+      overhead += 8 + clean.length / 2;
+    }
+    return overhead;
+  }
+  if (fmt === "dat") {
+    if (Number.isInteger(target.result_size) && target.result_size > 0) {
+      const baseSize = Number.isInteger(target.base_size) && target.base_size > 0
+        ? target.base_size
+        : STOCK_DSP_DAT_SIZE;
+      return Math.max(0, target.result_size - baseSize);
+    }
+    return 0;
+  }
+  return 0;
+}
+
+/**
+ * Compute the deterministic composed DSP `.dat` image size budget for a
+ * selection of catalog mod IDs and optional uploaded custom `.patch.json` files
+ * against the 131,072 B (128 KiB, 2-sector NOR) ceiling.
+ */
+export function computeDspDatBudget(selectedIds = [], customPatches = [], catalog = PATCH_CATALOG) {
+  const selectedSet = new Set(selectedIds || []);
+  const contributors = [];
+  let hasScope = false;
+
+  for (const mod of catalog || []) {
+    if (!mod || !selectedSet.has(mod.id)) continue;
+    const boards = Array.isArray(mod.boards) ? mod.boards.map((b) => String(b).toLowerCase()) : [];
+    if (!boards.includes("dsp")) continue;
+    if (mod.id === "scope") hasScope = true;
+    const format = mod.dspDatFormat || (mod.id === "scope" ? "dat" : "dat-l2");
+    const overheadBytes = Number.isInteger(mod.dspDatOverhead) && mod.dspDatOverhead >= 0
+      ? mod.dspDatOverhead
+      : mod.id === "scope"
+        ? FT891_SCOPE_DAT_SIZE - STOCK_DSP_DAT_SIZE
+        : 0;
+    contributors.push({
+      kind: "catalog",
+      id: mod.id,
+      name: mod.shortName || mod.name || mod.id,
+      format,
+      overheadBytes,
+      boards,
+    });
+  }
+
+  for (const entry of customPatches || []) {
+    const doc = entry?.doc ?? entry;
+    const overheadBytes = dspPatchDatOverhead(doc);
+    if (overheadBytes === null) continue;
+    const dspTarget = Object.entries(doc?.targets ?? {}).find(([key]) => key.toLowerCase() === "dsp")?.[1];
+    const format = dspTarget?.format === "dat-l2" ? "dat-l2" : "dat";
+    const boards = Object.entries(doc?.targets ?? {})
+      .filter(([key, target]) => {
+        const b = key.toLowerCase();
+        return (b === "main" && target?.regions?.length !== 0) || b === "panel" || b === "dsp";
+      })
+      .map(([key]) => key.toLowerCase());
+    contributors.push({
+      kind: "custom",
+      id: typeof doc?.id === "string" ? doc.id : "",
+      name: entry?.name || doc?.name || doc?.id || "custom patch",
+      format,
+      overheadBytes,
+      boards,
+    });
+  }
+
+  const hasDspMods = contributors.length > 0;
+  const hasDatL2 = contributors.some((item) => item.format === "dat-l2");
+  // Match applyDspPatchStack() / applyLegacyRawDspPatchStack():
+  // - Legacy format:"dat"-only stacks resize the shared raw buffer once to the declared result_size.
+  // - Stacks containing any format:"dat-l2" patch lift each patch into L2 space and append sections additively.
+  const overheadBytes = hasDatL2
+    ? contributors.reduce((sum, item) => sum + item.overheadBytes, 0)
+    : contributors.reduce((max, item) => Math.max(max, item.overheadBytes), 0);
+  const baseBytes = hasScope ? FT891_SCOPE_DAT_SIZE : STOCK_DSP_DAT_SIZE;
+  const usedBytes = STOCK_DSP_DAT_SIZE + overheadBytes;
+  const maxBytes = DSP_DAT_MAX_SIZE;
+  const remainingBytes = Math.max(0, maxBytes - usedBytes);
+  const overflowBytes = Math.max(0, usedBytes - maxBytes);
+  const exceeded = hasDspMods && usedBytes > maxBytes;
+
+  return {
+    hasDspMods,
+    hasScope,
+    stockBytes: STOCK_DSP_DAT_SIZE,
+    baseBytes,
+    overheadBytes,
+    usedBytes,
+    maxBytes,
+    remainingBytes,
+    overflowBytes,
+    exceeded,
+    contributors,
+  };
 }
 
 // Keep DSP patches out of Recommended presets for now: late-production FT-891

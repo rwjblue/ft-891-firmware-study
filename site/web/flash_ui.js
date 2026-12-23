@@ -11,9 +11,14 @@
 
 import {
   ACTIVE_PRESETS,
+  DSP_DAT_MAX_SIZE,
+  FT891_SCOPE_DAT_SIZE,
   GRID_PROVIDERS,
   RECOMMENDED_PATCH_IDS,
+  STOCK_DSP_DAT_SIZE,
   catalogChoices,
+  computeDspDatBudget,
+  dspPatchDatOverhead,
   isPlumbingPatch,
   isRecommendedSelection,
   visibleConflicts,
@@ -104,7 +109,16 @@ import {
   encodeFirmwareBuildCode,
 } from "./build_id.js";
 
-export { UNCERTAIN_WRITE_STORAGE_KEY, NEWER_RADIO_STORAGE_KEY, STOCK_BOARD_VERSIONS };
+export {
+  UNCERTAIN_WRITE_STORAGE_KEY,
+  NEWER_RADIO_STORAGE_KEY,
+  STOCK_BOARD_VERSIONS,
+  STOCK_DSP_DAT_SIZE,
+  FT891_SCOPE_DAT_SIZE,
+  DSP_DAT_MAX_SIZE,
+  computeDspDatBudget,
+  dspPatchDatOverhead,
+};
 export const LAST_FLASHED_STORAGE_KEY = "ft891-last-flashed";
 
 /**
@@ -469,6 +483,32 @@ export function mergeRadioVersionsSnapshot(
   };
 }
 
+function formatByteCount(n) {
+  return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+function formatDspBudgetContributors(budget) {
+  const list = Array.isArray(budget?.contributors) ? [...budget.contributors] : [];
+  list.sort((a, b) => b.overheadBytes - a.overheadBytes);
+  return list
+    .map((c) => `${c.name} (+${formatByteCount(c.overheadBytes)} B)`)
+    .join(", ");
+}
+
+export function describeDspBudgetOverflow(budget) {
+  if (!budget?.exceeded) return "";
+  const over = formatByteCount(budget.overflowBytes);
+  const unit = budget.overflowBytes === 1 ? "byte" : "bytes";
+  const contributors = formatDspBudgetContributors(budget);
+  return (
+    `Selected DSP mods total ${formatByteCount(budget.usedBytes)} B ` +
+    `(by ${over} ${unit} over the ${formatByteCount(budget.maxBytes)} B 2-sector NOR limit). ` +
+    `Stock DSP 02-05 is ${formatByteCount(budget.stockBytes)} B` +
+    (contributors ? `; contributing mods: ${contributors}. ` : ". ") +
+    "Drop a DSP mod under Customize to fit."
+  );
+}
+
 /**
  * Compute an ordered board-by-board flashing plan from the selected stack,
  * prepared images (if firmware is loaded), and detected radio versions (if
@@ -489,6 +529,10 @@ export function computeFlashingPlan({
       : [];
   const activeCustoms = mode === "patched" ? Array.from(customPatches || []) : [];
   const { boards: boardStates } = extractBoardRadioState(radioVersions, byId);
+  const dspBudget =
+    mode === "patched"
+      ? computeDspDatBudget(activeIds, activeCustoms, catalog)
+      : computeDspDatBudget([], [], catalog);
 
   const steps = [];
   const boardInfo = {};
@@ -566,6 +610,28 @@ export function computeFlashingPlan({
     : "the selected patch(es)";
   const incompatibleBoardText = incompatibleBlockedBoards.map((b) => b.toUpperCase()).join(", ");
 
+  // Proactive DSP 131,072 B (128 KiB / 2-sector NOR) budget guard (applies when
+  // DSP is not already version-downgrade-blocked). Block modified companion
+  // boards consistently alongside DSP because prepareFlashingImages() cannot
+  // prepare an over-budget build recipe until a DSP mod is dropped.
+  const dspBudgetExceeded = Boolean(
+    mode === "patched" && dspBudget.exceeded && !boardInfo.dsp.radioHasNewerVersion
+  );
+  const dspBudgetCompanionMods = new Map([
+    ["main", []],
+    ["panel", []],
+  ]);
+  if (dspBudgetExceeded) {
+    for (const contributor of dspBudget.contributors) {
+      for (const b of contributor.boards || []) {
+        if (b !== "dsp" && dspBudgetCompanionMods.has(b)) {
+          const list = dspBudgetCompanionMods.get(b);
+          if (!list.includes(contributor.name)) list.push(contributor.name);
+        }
+      }
+    }
+  }
+
   for (const board of BOARD_ORDER) {
     const {
       targetVersion,
@@ -584,7 +650,16 @@ export function computeFlashingPlan({
     let action = "skip";
     let reason = "";
     const downgradeBlocked = radioHasNewerVersion;
-    const selectionBlocked = !downgradeBlocked && hasIncompatibleSelection && modifiedByStack;
+    const boardDspBudgetExceeded = board === "dsp" && dspBudgetExceeded;
+    const downgradeSelectionBlocked = !downgradeBlocked && hasIncompatibleSelection && modifiedByStack;
+    const companionMixedMods = board !== "dsp" ? dspBudgetCompanionMods.get(board) || [] : [];
+    const dspBudgetSelectionBlocked =
+      !downgradeBlocked &&
+      !downgradeSelectionBlocked &&
+      dspBudgetExceeded &&
+      board !== "dsp" &&
+      (modifiedByStack || companionMixedMods.length > 0);
+    const selectionBlocked = downgradeSelectionBlocked || dspBudgetSelectionBlocked;
     const preview =
       patchLabels.length <= 2
         ? patchLabels.join(", ")
@@ -602,16 +677,45 @@ export function computeFlashingPlan({
           ? `Downgrade blocked — radio reports ${board.toUpperCase()} V${currentVersion}, which is newer than bundled V${targetVersion} (needed by ${preview}). Live flashing is blocked to prevent a firmware downgrade.`
           : `Newer factory ${board.toUpperCase()} V${currentVersion} — left untouched (newer than Dec 2022 V${targetVersion}).`;
       }
-    } else if (selectionBlocked) {
+    } else if (boardDspBudgetExceeded) {
+      required = false;
+      action = "dsp-budget-exceeded";
+      reason = describeDspBudgetOverflow(dspBudget);
+    } else if (downgradeSelectionBlocked) {
       required = false;
       action = "incompatible-selection";
       reason = `Blocked — your selection includes ${incompatibleModText}, which requires ${incompatibleBoardText} (downgrade-blocked on this radio). Remove ${incompatibleModText} above to flash compatible boards.`;
+    } else if (dspBudgetSelectionBlocked) {
+      required = false;
+      action = "dsp-budget-exceeded";
+      const over = formatByteCount(dspBudget.overflowBytes);
+      const unit = dspBudget.overflowBytes === 1 ? "byte" : "bytes";
+      if (companionMixedMods.length > 0) {
+        const mixedText =
+          companionMixedMods.length <= 2
+            ? companionMixedMods.join(", ")
+            : `${companionMixedMods.slice(0, 2).join(", ")} +${companionMixedMods.length - 2} more`;
+        reason =
+          `Blocked — your selection includes ${mixedText}, which also modify DSP, and the combined DSP image is ` +
+          `${formatByteCount(dspBudget.usedBytes)} B (by ${over} ${unit} over the ${formatByteCount(dspBudget.maxBytes)} B 2-sector NOR limit). ` +
+          "Drop a DSP mod under Customize to flash compatible boards.";
+      } else {
+        reason =
+          `Blocked — your selected DSP mods total ${formatByteCount(dspBudget.usedBytes)} B ` +
+          `(by ${over} ${unit} over the ${formatByteCount(dspBudget.maxBytes)} B 2-sector NOR limit), ` +
+          "so firmware images cannot be prepared until a DSP mod is dropped under Customize.";
+      }
     } else if (modifiedByStack) {
       required = true;
       action = "patch";
-      reason = stockNeedsUpgrade
-        ? `Update V${currentVersion} → V${targetVersion} + patch (${preview})`
-        : `Patched (${preview})`;
+      const budgetSuffix =
+        board === "dsp" && dspBudget.hasDspMods
+          ? ` · ${formatByteCount(dspBudget.usedBytes)} / ${formatByteCount(dspBudget.maxBytes)} B`
+          : "";
+      reason =
+        (stockNeedsUpgrade
+          ? `Update V${currentVersion} → V${targetVersion} + patch (${preview})`
+          : `Patched (${preview})`) + budgetSuffix;
     } else if (stockNeedsUpgrade) {
       required = true;
       action = "update-stock";
@@ -654,7 +758,7 @@ export function computeFlashingPlan({
           : "Unchanged by your mods — skip";
     }
 
-    const unneededBlocked = !required && !downgradeBlocked && !selectionBlocked;
+    const unneededBlocked = !required && !downgradeBlocked && !selectionBlocked && !boardDspBudgetExceeded;
     const canForceStockReinstall = mode === "stock" && unneededBlocked;
     steps.push({
       board,
@@ -662,6 +766,8 @@ export function computeFlashingPlan({
       action,
       reason,
       downgradeBlocked,
+      dspBudgetExceeded: boardDspBudgetExceeded,
+      dspBudgetSelectionBlocked,
       selectionBlocked,
       unneededBlocked,
       modifiedByStack,
@@ -691,6 +797,8 @@ export function computeFlashingPlan({
     incompatibleCatalogIds,
     incompatibleCustomNames,
     incompatibleMods: incompatibleLabels,
+    dspBudget,
+    dspBudgetExceeded,
   };
 }
 
@@ -1047,20 +1155,30 @@ export function computeJourneyStages({
     scrollTarget: "fram-backup-card",
   });
 
-  const conflictBoards = Array.isArray(plan?.steps)
+  const downgradeConflictBoards = Array.isArray(plan?.steps)
     ? plan.steps
-        .filter((s) => s.selectionBlocked || (s.downgradeBlocked && s.modifiedByStack))
+        .filter((s) => (s.selectionBlocked && !s.dspBudgetSelectionBlocked) || (s.downgradeBlocked && s.modifiedByStack))
         .map((s) => s.board)
     : Array.isArray(plan?.blockedBoards)
       ? plan.blockedBoards
       : [];
+  const budgetConflictBoards = Array.isArray(plan?.steps)
+    ? plan.steps
+        .filter((s) => s.dspBudgetExceeded || s.dspBudgetSelectionBlocked)
+        .map((s) => s.board)
+    : [];
+  const conflictBoards = downgradeConflictBoards.length ? downgradeConflictBoards : budgetConflictBoards;
 
   if (requiredBoards.length === 0) {
     stages.push({
       id: "boards-none",
       num: num++,
       title: "Flash Boards",
-      hint: conflictBoards.length ? "Downgrade blocked" : "Up to date",
+      hint: downgradeConflictBoards.length
+        ? "Downgrade blocked"
+        : budgetConflictBoards.length
+          ? `DSP > ${formatByteCount(DSP_DAT_MAX_SIZE)} B`
+          : "Up to date",
       status: conflictBoards.length ? "current" : "done",
       badge: conflictBoards.length ? "Blocked" : "0 needed",
       scrollTarget: "connect-card",
@@ -1098,9 +1216,11 @@ export function computeJourneyStages({
   if (!allStockLoaded) {
     summary = "Step 1: Load Yaesu’s December 2022 ZIP below to prepare your firmware images.";
   } else if (requiredBoards.length === 0) {
-    summary = conflictBoards.length
-      ? `Downgrade blocked for ${conflictBoards.map((b) => b.toUpperCase()).join(", ")} — remove incompatible mods targeting newer factory firmware.`
-      : "Your selection requires no board writes — pick mods above or switch to Stock Only to restore.";
+    summary = downgradeConflictBoards.length
+      ? `Downgrade blocked for ${downgradeConflictBoards.map((b) => b.toUpperCase()).join(", ")} — remove incompatible mods targeting newer factory firmware.`
+      : budgetConflictBoards.length
+        ? `DSP image exceeds the ${formatByteCount(DSP_DAT_MAX_SIZE)} B 2-sector NOR limit — drop a DSP mod above to fit.`
+        : "Your selection requires no board writes — pick mods above or switch to Stock Only to restore.";
   } else if (allBoardsFlashed) {
     summary = "All required boards flashed — turn power off, confirm rear PGM is RIGHT, boot normally, and check Menu 18-01.";
   } else if (!catVerified && !hasBackup) {
@@ -1469,6 +1589,8 @@ export function resolveFlashButtonState({
   skipCat = false,
   labMode = false,
   downgradeBlocked = false,
+  dspBudgetExceeded = false,
+  dspBudgetSelectionBlocked = false,
   selectionBlocked = false,
   unneededBlocked = false,
   downgradeReason = "",
@@ -1521,14 +1643,28 @@ export function resolveFlashButtonState({
         `Radio reports a newer ${boardLabel} version than this image; downgrading is blocked.`,
     };
   }
+  if (dspBudgetExceeded) {
+    return {
+      disabled: true,
+      isLiveWrite: true,
+      label: `Blocked — DSP Exceeds ${formatByteCount(DSP_DAT_MAX_SIZE)} B (${boardLabel})`,
+      reason:
+        downgradeReason ||
+        `Combined DSP image exceeds the ${formatByteCount(DSP_DAT_MAX_SIZE)} B 2-sector NOR limit; drop a DSP mod above to fit.`,
+    };
+  }
   if (selectionBlocked) {
     return {
       disabled: true,
       isLiveWrite: true,
-      label: `Blocked — Incompatible Mod Selection (${boardLabel})`,
+      label: dspBudgetSelectionBlocked
+        ? `Blocked — DSP Exceeds ${formatByteCount(DSP_DAT_MAX_SIZE)} B (${boardLabel})`
+        : `Blocked — Incompatible Mod Selection (${boardLabel})`,
       reason:
         downgradeReason ||
-        "Remove mods that target a downgrade-blocked board before flashing.",
+        (dspBudgetSelectionBlocked
+          ? `Drop a DSP mod so the combined DSP image fits within the ${formatByteCount(DSP_DAT_MAX_SIZE)} B 2-sector NOR limit before flashing companion boards.`
+          : "Remove mods that target a downgrade-blocked board before flashing."),
     };
   }
   if (returningToNormal) {
@@ -1820,10 +1956,13 @@ export function resolveBackupExports(state) {
     if (!state.prepared?.boards?.[k]) return false;
     if (!planSteps) return true;
     const step = planSteps.get(k);
-    return !step || (Boolean(step.required) && !step.downgradeBlocked && !step.selectionBlocked);
+    return !step || (Boolean(step.required) && !step.downgradeBlocked && !step.selectionBlocked && !step.dspBudgetExceeded);
   });
   const targetStep = planSteps?.get(state.target);
-  const manifestReady = Boolean(state.prepared?.boards?.[state.target]) && !targetStep?.downgradeBlocked;
+  const manifestReady = Boolean(state.prepared?.boards?.[state.target]) &&
+    !targetStep?.downgradeBlocked &&
+    !targetStep?.selectionBlocked &&
+    !targetStep?.dspBudgetExceeded;
   const missingReq = (state.lastPlan?.requiredBoards || []).filter(b => !boardsReady.includes(b));
   const hasBackup = Boolean(!state.framBusy && state.selectedBackup?.bytes);
   const hasComplete2Pass = Boolean(hasBackup && state.selectedBackup.pass2Bytes);
@@ -2303,6 +2442,50 @@ function initFlashUi() {
     }
   }
 
+  function isDspDowngradeBlocked() {
+    const dspVer = state.radioVersions?.ver?.dsp;
+    return Boolean(dspVer && compareBoardVersion(dspVer, STOCK_BOARD_VERSIONS.dsp) > 0);
+  }
+
+  function renderDspBudgetUi() {
+    const banner = $("dsp-budget-banner");
+    const msgEl = $("dsp-budget-msg");
+    const readout = $("dsp-budget-readout");
+    const dspBudget =
+      state.mode === "patched"
+        ? computeDspDatBudget(state.selectedIds, state.customPatches)
+        : computeDspDatBudget([], []);
+    const dspDowngradeBlocked = isDspDowngradeBlocked();
+    const showReadout = state.mode === "patched" && dspBudget.hasDspMods && !dspDowngradeBlocked;
+    const showExceededBanner = showReadout && dspBudget.exceeded;
+    if (banner) {
+      banner.classList.toggle("hidden", !showExceededBanner);
+      if (showExceededBanner && msgEl) {
+        msgEl.textContent = describeDspBudgetOverflow(dspBudget);
+      }
+    }
+    if (readout) {
+      readout.classList.toggle("hidden", !showReadout);
+      if (showReadout) {
+        readout.classList.toggle("flash-alert-danger", dspBudget.exceeded);
+        readout.classList.toggle("flash-alert-info", !dspBudget.exceeded);
+        readout.setAttribute("role", dspBudget.exceeded ? "alert" : "status");
+        const count = dspBudget.contributors.length;
+        const modWord = count === 1 ? "DSP mod" : "DSP mods";
+        if (dspBudget.exceeded) {
+          readout.textContent =
+            `DSP 02-05 flash budget: ${formatByteCount(dspBudget.usedBytes)} / ${formatByteCount(dspBudget.maxBytes)} B ` +
+            `(+${formatByteCount(dspBudget.overflowBytes)} B over across ${count} ${modWord} — uncheck a DSP mod below to fit).`;
+        } else {
+          readout.textContent =
+            `DSP 02-05 flash budget: ${formatByteCount(dspBudget.usedBytes)} / ${formatByteCount(dspBudget.maxBytes)} B ` +
+            `(${formatByteCount(dspBudget.remainingBytes)} B free across ${count} ${modWord}).`;
+        }
+      }
+    }
+    return { dspBudget, dspDowngradeBlocked };
+  }
+
   function renderModList() {
     const container = $("flash-mod-list");
     const labBanner = $("lab-mod-warning");
@@ -2318,6 +2501,7 @@ function initFlashUi() {
     $("quick-edit").classList.toggle("hidden", stock);
     changes.textContent = stock || state.queryError ? "" : state.selectionNote;
     changes.classList.toggle("hidden", !changes.textContent);
+    const { dspBudget, dspDowngradeBlocked } = renderDspBudgetUi();
     if (stock) {
       countPill.textContent = "Stock Only";
       countPill.className = "fw-pill";
@@ -2404,11 +2588,14 @@ function initFlashUi() {
         const blockedItemBoards = BOARD_ORDER.filter(
           (b) => newerDetectedBoards.has(b) && modTouchesBoard(item, b)
         );
+        const itemOverDspBudget = Boolean(
+          checked && !dspDowngradeBlocked && dspBudget.exceeded && modTouchesBoard(item, "dsp")
+        );
         const row = document.createElement("div");
         row.className =
           "flash-mod-item" +
           (checked ? " is-selected" : "") +
-          (blockedItemBoards.length ? " is-incompatible" : "");
+          (blockedItemBoards.length || itemOverDspBudget ? " is-incompatible" : "");
 
         const label = document.createElement("label");
         label.className = "flash-mod-toggle";
@@ -2452,6 +2639,9 @@ function initFlashUi() {
         }
 
         const metaParts = [(item.boards || []).join("+")];
+        if (modTouchesBoard(item, "dsp") && Number.isInteger(item.dspDatOverhead) && item.dspDatOverhead > 0) {
+          metaParts.push(`+${formatByteCount(item.dspDatOverhead)} B DSP`);
+        }
         if (blockedItemBoards.length) {
           metaParts.push(
             `incompatible with detected ${blockedItemBoards
@@ -2543,7 +2733,12 @@ function initFlashUi() {
     state.customPatches.forEach((entry, idx) => {
       const chip = document.createElement("span");
       chip.className = "flash-custom-chip";
-      chip.textContent = entry.name + " ";
+      const dspOverhead = dspPatchDatOverhead(entry?.doc);
+      const overheadLabel =
+        dspOverhead !== null && dspOverhead > 0
+          ? ` (+${formatByteCount(dspOverhead)} B DSP) `
+          : " ";
+      chip.textContent = entry.name + overheadLabel;
       const rm = document.createElement("button");
       rm.type = "button";
       rm.className = "flash-chip-remove";
@@ -2731,12 +2926,16 @@ function initFlashUi() {
     const board = state.prepared?.boards?.[state.target] || null;
     const planStep = (state.lastPlan || currentFlashingPlan()).steps.find((s) => s.board === state.target) || null;
     const ext = state.target === "dsp" ? "dat" : "bin";
-    const downloadBlocked = Boolean(planStep?.downgradeBlocked || planStep?.selectionBlocked);
+    const downloadBlocked = Boolean(
+      planStep?.downgradeBlocked || planStep?.selectionBlocked || planStep?.dspBudgetExceeded
+    );
     $("btn-download-bin").textContent = planStep?.downgradeBlocked
       ? `Download blocked (${state.target.toUpperCase()} downgrade)`
-      : planStep?.selectionBlocked
-        ? `Download blocked (${state.target.toUpperCase()} incompatible mod)`
-        : `Download ${state.target.toUpperCase()} (.${ext})`;
+      : planStep?.dspBudgetExceeded
+        ? `Download blocked (${state.target.toUpperCase()} > ${formatByteCount(DSP_DAT_MAX_SIZE)} B)`
+        : planStep?.selectionBlocked
+          ? `Download blocked (${state.target.toUpperCase()} ${planStep.dspBudgetSelectionBlocked ? "DSP size limit" : "incompatible mod"})`
+          : `Download ${state.target.toUpperCase()} (.${ext})`;
     $("btn-download-bin").title = downloadBlocked ? planStep.reason : "";
     const digestKey = board ? formatExpectedDigest(state.target, board.sha256) : "";
     $("live-write-confirm-digest").textContent = digestKey || "No prepared image for selected board";
@@ -2744,9 +2943,11 @@ function initFlashUi() {
       $("prepared-sha256").textContent = `${board.sha256} (${board.modified ? "patched" : "stock"})`;
       $("btn-download-bin").disabled = downloadBlocked;
     } else {
-      $("prepared-sha256").textContent = state.preparedError
-        ? "Review the selection and preparation message above"
-        : `Load stock ${state.target.toUpperCase()} firmware to prepare`;
+      $("prepared-sha256").textContent = planStep?.dspBudgetExceeded || planStep?.dspBudgetSelectionBlocked
+        ? `Blocked — combined DSP image exceeds ${formatByteCount(DSP_DAT_MAX_SIZE)} B`
+        : state.preparedError
+          ? "Review the selection and preparation message above"
+          : `Load stock ${state.target.toUpperCase()} firmware to prepare`;
       $("btn-download-bin").disabled = true;
     }
   }
@@ -2878,12 +3079,16 @@ function initFlashUi() {
       .map((s) => s.board);
     const conflictSuffix = conflictingBoards.length
       ? ` · Downgrade blocked: ${conflictingBoards.map((b) => b.toUpperCase()).join(", ")}`
-      : "";
+      : plan.dspBudgetExceeded
+        ? ` · DSP over ${formatByteCount(plan.dspBudget.maxBytes)} B`
+        : "";
     if (totalReq === 0) {
       summaryEl.textContent = conflictingBoards.length
         ? `Downgrade blocked: ${conflictingBoards.map((b) => b.toUpperCase()).join(", ")}`
-        : "No board writes planned";
-      summaryEl.className = conflictingBoards.length ? "fw-pill err" : "fw-pill ok";
+        : plan.dspBudgetExceeded
+          ? `DSP size limit exceeded (${formatByteCount(plan.dspBudget.usedBytes)} / ${formatByteCount(plan.dspBudget.maxBytes)} B)`
+          : "No board writes planned";
+      summaryEl.className = conflictingBoards.length || plan.dspBudgetExceeded ? "fw-pill err" : "fw-pill ok";
     } else {
       const seq = plan.requiredBoards.map((b) => b.toUpperCase()).join(paired ? " + " : " → ");
       summaryEl.textContent =
@@ -2893,7 +3098,7 @@ function initFlashUi() {
             ? `${doneDryRun}/${totalReq} dry-run handshake(s) passed · 0 flashed (${seq})`
             : paired ? `Boards in this build: ${seq}`
             : `${totalReq} ${totalReq === 1 ? "board" : "boards"} to flash: ${seq}`) + conflictSuffix;
-      summaryEl.className = doneFlashed === totalReq ? "fw-pill ok" : "fw-pill";
+      summaryEl.className = plan.dspBudgetExceeded ? "fw-pill err" : doneFlashed === totalReq ? "fw-pill ok" : "fw-pill";
     }
 
     for (const step of plan.steps) {
@@ -2902,7 +3107,9 @@ function initFlashUi() {
       const active = state.target === t;
       const writeState = writeStatusFor(t);
       const dryState = dryRunStatusFor(t);
-      const stepConflict = Boolean(step.selectionBlocked || (step.downgradeBlocked && step.modifiedByStack));
+      const stepConflict = Boolean(
+        step.selectionBlocked || step.dspBudgetExceeded || (step.downgradeBlocked && step.modifiedByStack)
+      );
       const stepUntouchedNewer = Boolean(step.downgradeBlocked && !step.modifiedByStack);
       btn.classList.toggle("active", active);
       btn.classList.toggle("is-optional", (!step.required && !stepConflict) || stepUntouchedNewer);
@@ -2924,8 +3131,11 @@ function initFlashUi() {
       } else if (stepUntouchedNewer) {
         badge.textContent = step.installedVersion ? `Kept at V${step.installedVersion}` : "Kept as-is";
         badge.className = "flash-plan-status";
+      } else if (step.dspBudgetExceeded) {
+        badge.textContent = `Over ${formatByteCount(DSP_DAT_MAX_SIZE)} B`;
+        badge.className = "flash-plan-status is-blocked";
       } else if (step.selectionBlocked) {
-        badge.textContent = "Incompatible mod";
+        badge.textContent = step.dspBudgetSelectionBlocked ? "DSP size limit" : "Incompatible mod";
         badge.className = "flash-plan-status is-blocked";
       } else if (writeState === "flashed") {
         badge.textContent = t === "panel" ? (state.boardWriteStatus.panel.readback ? "Readback matched" : "Checksum matched") : "Flashed ✓";
@@ -2946,7 +3156,9 @@ function initFlashUi() {
 
     // Active board orientation strip inside Step 3 (hidden while a block or no-flash-needed banner is shown)
     const activePlanStep = plan.steps.find((s) => s.board === state.target);
-    const activeBlocked = Boolean(activePlanStep?.downgradeBlocked || activePlanStep?.selectionBlocked);
+    const activeBlocked = Boolean(
+      activePlanStep?.downgradeBlocked || activePlanStep?.selectionBlocked || activePlanStep?.dspBudgetExceeded
+    );
     const activeUnneeded = Boolean(activePlanStep?.unneededBlocked);
     const stageBanner = $("flash-stage-banner");
     stageBanner?.classList.toggle("hidden", activeBlocked || activeUnneeded);
@@ -2954,7 +3166,13 @@ function initFlashUi() {
     const stageKicker = $("flash-stage-kicker");
     const stageDesc = $("flash-stage-desc");
     if (activeBlocked) {
-      stageKicker.textContent = `${activePlanStep?.downgradeBlocked ? "Downgrade blocked" : "Selection blocked"} · ${state.target.toUpperCase()}`;
+      stageKicker.textContent = `${
+        activePlanStep?.downgradeBlocked
+          ? "Downgrade blocked"
+          : activePlanStep?.dspBudgetExceeded
+            ? "DSP size limit"
+            : "Selection blocked"
+      } · ${state.target.toUpperCase()}`;
       stageDesc.textContent = activePlanStep.reason;
     } else if (activePlanStep?.required) {
       stageKicker.textContent = `Board ${activePlanStep.stepIndex} of ${totalReq} · ${state.target.toUpperCase()}`;
@@ -3251,12 +3469,13 @@ function initFlashUi() {
 
     const boardSummaryEl = $("build-board-summary");
     boardSummaryEl.replaceChildren();
+    const { dspBudget, dspDowngradeBlocked } = renderDspBudgetUi();
     for (const k of ["main", "panel", "dsp"]) {
       const b = state.prepared?.boards?.[k] || null;
       const pill = document.createElement("span");
       if (!b) {
         pill.className = "fw-pill";
-        pill.textContent = `${k.toUpperCase()}: ${state.preparedError ? "not prepared" : "load stock firmware"}`;
+        pill.textContent = `${k.toUpperCase()}: ${state.preparedError || dspBudget.exceeded ? "not prepared" : "load stock firmware"}`;
       } else if (b.modified) {
         pill.className = "fw-pill ok";
         const count = preparedUserPatches(state.prepared, k).length;
@@ -3266,6 +3485,18 @@ function initFlashUi() {
         pill.textContent = `${k.toUpperCase()}: Stock (unchanged)`;
       }
       boardSummaryEl.appendChild(pill);
+    }
+    if (state.mode === "patched" && dspBudget.hasDspMods && !dspDowngradeBlocked) {
+      const budgetPill = document.createElement("span");
+      budgetPill.id = "dsp-budget-pill";
+      budgetPill.className = dspBudget.exceeded ? "fw-pill err" : "fw-pill ok";
+      budgetPill.textContent = dspBudget.exceeded
+        ? `DSP flash: ${formatByteCount(dspBudget.usedBytes)} / ${formatByteCount(dspBudget.maxBytes)} B (+${formatByteCount(dspBudget.overflowBytes)} B over)`
+        : `DSP flash: ${formatByteCount(dspBudget.usedBytes)} / ${formatByteCount(dspBudget.maxBytes)} B`;
+      budgetPill.title = dspBudget.exceeded
+        ? describeDspBudgetOverflow(dspBudget)
+        : `DSP 02-05 .dat image fits within the ${formatByteCount(dspBudget.maxBytes)} B (128 KiB) 2-sector NOR limit (${formatByteCount(dspBudget.remainingBytes)} B free).`;
+      boardSummaryEl.appendChild(budgetPill);
     }
     const relay = state.prepared?.boards.main?.panelRelay;
     if (relay) {
@@ -3326,6 +3557,11 @@ function initFlashUi() {
       // Preview and preparation share the same build-code check, even before files are loaded.
       const { activeIds } = renderPreparedArtifact();
       if (state.preparedError || (!state.stockMain && !state.stockPanel && !state.stockDsp)) return;
+      if (state.mode === "patched" && computeDspDatBudget(activeIds, state.customPatches).exceeded) {
+        // Proactive DSP 2-sector NOR budget guard: skip invoking applyDspPatchStack
+        // so the dedicated budget UI explains the overflow without an opaque build error.
+        return;
+      }
       const buildInfoSnapshot = state.buildInfo;
       const buildDate = buildInfoSnapshot?.date ?? todayIsoLocal();
       const patchDocs = [];
@@ -3478,6 +3714,8 @@ function initFlashUi() {
     const labMode = isLabModeEnabled();
     const planStep = (state.lastPlan || currentFlashingPlan()).steps.find((s) => s.board === current.target) || null;
     const downgradeBlocked = Boolean(planStep?.downgradeBlocked);
+    const dspBudgetExceeded = Boolean(planStep?.dspBudgetExceeded);
+    const dspBudgetSelectionBlocked = Boolean(planStep?.dspBudgetSelectionBlocked);
     const selectionBlocked = Boolean(planStep?.selectionBlocked);
     const planUnneeded = Boolean(planStep?.unneededBlocked);
     const canForceStockReinstall = state.mode === "stock" && Boolean(planStep?.canForceStockReinstall);
@@ -3486,7 +3724,7 @@ function initFlashUi() {
     }
     const forceStockReinstall = canForceStockReinstall && state.forceStockReinstallBoard === current.target;
     const unneededBlocked = planUnneeded && !forceStockReinstall;
-    const hardBlocked = downgradeBlocked || selectionBlocked;
+    const hardBlocked = downgradeBlocked || selectionBlocked || dspBudgetExceeded;
     const boardBlocked = hardBlocked || unneededBlocked;
     const downgradeReason = hardBlocked ? planStep.reason : "";
     const unneededReason = unneededBlocked ? planStep.reason : "";
@@ -3521,6 +3759,8 @@ function initFlashUi() {
       dspVersionConfirmed: current.target === "dsp" && labMode && Boolean(intent?.boardVersionConfirmed),
       liveConfirm: Boolean(intent?.confirmed),
       downgradeBlocked,
+      dspBudgetExceeded,
+      dspBudgetSelectionBlocked,
       selectionBlocked,
       planUnneeded,
       unneededBlocked,
@@ -3543,13 +3783,13 @@ function initFlashUi() {
     const inputs = flashInputs();
     const {
       dryRun, verifiedPort: verified, skipCat, labMode, allowSkipCat, hasPort, hasPreparedBoard,
-      hasUncertainWrite, heldSessionActive, downgradeBlocked, selectionBlocked,
+      hasUncertainWrite, heldSessionActive, downgradeBlocked, dspBudgetExceeded, dspBudgetSelectionBlocked, selectionBlocked,
       planUnneeded, unneededBlocked, canForceStockReinstall, forceStockReinstall,
       downgradeReason, planAction, planModifiedByStack, boardVersionInspected, boardVersionConfirmed, dspVersionInspected, installedVersion,
     } = inputs;
     syncSelectedBoardArtifactUi();
     renderBundleSummaryHint();
-    const hardBlocked = downgradeBlocked || selectionBlocked;
+    const hardBlocked = downgradeBlocked || selectionBlocked || dspBudgetExceeded;
     const boardBlocked = hardBlocked || unneededBlocked;
     const allowDry = supportsDryRun(state.target);
     const locked = Boolean(state.activeOp || state.mapStopped);
@@ -3558,7 +3798,29 @@ function initFlashUi() {
     if ($("btn-panel-map")) $("btn-panel-map").disabled = !canInspect || locked || !hasPort ||
       state.busy || state.serialBusy || hasUncertainWrite || !navigator.locks;
 
-    const showDowngradeBanner = hardBlocked && !locked && !hasUncertainWrite && !state.returningToNormal;
+    const showDspBudgetBanner =
+      !downgradeBlocked &&
+      (dspBudgetExceeded || dspBudgetSelectionBlocked) &&
+      !locked &&
+      !hasUncertainWrite &&
+      !state.returningToNormal;
+    const boardDspBudgetBanner = $("board-dsp-budget-banner");
+    if (boardDspBudgetBanner) {
+      boardDspBudgetBanner.classList.toggle("hidden", !showDspBudgetBanner);
+      if (showDspBudgetBanner) {
+        const boardLabel = state.target.toUpperCase();
+        $("board-dsp-budget-heading").textContent = dspBudgetExceeded
+          ? `DSP image exceeds the ${formatByteCount(DSP_DAT_MAX_SIZE)} B (128 KiB) 2-sector NOR limit.`
+          : `Flashing blocked for ${boardLabel} — selected DSP mods exceed ${formatByteCount(DSP_DAT_MAX_SIZE)} B.`;
+        $("board-dsp-budget-msg").textContent = downgradeReason;
+      }
+    }
+
+    const showDowngradeBanner =
+      (downgradeBlocked || (selectionBlocked && !dspBudgetSelectionBlocked)) &&
+      !locked &&
+      !hasUncertainWrite &&
+      !state.returningToNormal;
     const downgradeBanner = $("board-downgrade-banner");
     downgradeBanner.classList.toggle("hidden", !showDowngradeBanner);
     if (showDowngradeBanner) {
@@ -4877,7 +5139,7 @@ function initFlashUi() {
   async function executeFlash() {
     if (state.mapStopped) return;
     const inputs = flashInputs();
-    if (inputs.downgradeBlocked || inputs.selectionBlocked || inputs.unneededBlocked) return;
+    if (inputs.downgradeBlocked || inputs.dspBudgetExceeded || inputs.selectionBlocked || inputs.unneededBlocked) return;
     if (resolveFlashButtonState(inputs).disabled) return;
     const { target, dryRun, verifiedPort, skipCat, labMode, boardVersionInspected, boardVersionConfirmed, forceStockReinstall } = inputs;
     if (dryRun && !supportsDryRun(target)) return;
@@ -4985,7 +5247,7 @@ function initFlashUi() {
           liveStep?.canForceStockReinstall &&
           state.forceStockReinstallBoard === target
         );
-        if (liveStep?.downgradeBlocked || liveStep?.selectionBlocked || (liveStep?.unneededBlocked && !forcedStockAllowed)) {
+        if (liveStep?.downgradeBlocked || liveStep?.dspBudgetExceeded || liveStep?.selectionBlocked || (liveStep?.unneededBlocked && !forcedStockAllowed)) {
           throw new Error(liveStep.reason || `Flashing blocked for ${target.toUpperCase()}. No commands sent.`);
         }
         const labNow = isLabModeEnabled();
@@ -5910,7 +6172,7 @@ function initFlashUi() {
   $("btn-download-bin").addEventListener("click", () => {
     const board = state.prepared?.boards?.[state.target];
     const planStep = (state.lastPlan || currentFlashingPlan()).steps.find((s) => s.board === state.target);
-    if (!board || planStep?.downgradeBlocked || planStep?.selectionBlocked) return;
+    if (!board || planStep?.downgradeBlocked || planStep?.dspBudgetExceeded || planStep?.selectionBlocked) return;
     const ext = state.target === "dsp" ? "dat" : "bin";
     const bi = state.prepared.buildInfo;
     const tag = bi ? bi.code : "stock";
@@ -6059,9 +6321,9 @@ function initFlashUi() {
   });
   $("chk-confirm-board-version").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
-    const { verifiedPort, skipCat, labMode, downgradeBlocked, selectionBlocked, unneededBlocked } = flashInputs();
+    const { verifiedPort, skipCat, labMode, downgradeBlocked, dspBudgetExceeded, selectionBlocked, unneededBlocked } = flashInputs();
     const manualAllowed = state.target !== "dsp" || labMode;
-    if (manualAllowed && !downgradeBlocked && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat)) {
+    if (manualAllowed && !downgradeBlocked && !dspBudgetExceeded && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat)) {
       // Unchecking board version confirmation also clears erase confirmation.
       state.writeIntent = {
         ...writeTarget(),
@@ -6075,11 +6337,11 @@ function initFlashUi() {
   $("chk-confirm-erase").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
     const {
-      verifiedPort, skipCat, labMode, downgradeBlocked, selectionBlocked, unneededBlocked,
+      verifiedPort, skipCat, labMode, downgradeBlocked, dspBudgetExceeded, selectionBlocked, unneededBlocked,
       boardVersionInspected, boardVersionConfirmed,
     } = flashInputs();
     const versionOk = boardVersionInspected || (boardVersionConfirmed && (state.target !== "dsp" || labMode));
-    if (!downgradeBlocked && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat) && versionOk) {
+    if (!downgradeBlocked && !dspBudgetExceeded && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat) && versionOk) {
       state.writeIntent = { ...writeTarget(), skipCat, boardVersionConfirmed, confirmed: target.checked };
     }
     updateActionControls();
