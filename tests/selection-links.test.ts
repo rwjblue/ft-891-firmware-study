@@ -17,7 +17,7 @@ type SelectionLinksResult = {
   mods: Destination;
   manual: Destination;
   simulator: SimulatorDestination;
-  nav: Record<"./flash.html" | "./mods.html" | "./manual.html" | "./simulator.html", string>;
+  nav: Record<"./flash.html" | "./features.html" | "./manual.html" | "./simulator.html", string>;
 };
 
 const { RECOMMENDED_PATCH_IDS, catalogSelectionQuery }: {
@@ -70,11 +70,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         recipeQuery: "preset=stock",
         simulatorQuery: "preset=stock",
         flash: { status: "stock", href: "./flash.html?preset=stock", query: "preset=stock" },
-        mods: { status: "stock", href: "./mods.html?preset=stock", query: "preset=stock" },
+        mods: { status: "stock", href: "./features.html?preset=stock", query: "preset=stock" },
         simulator: { status: "stock", href: "./simulator.html?preset=stock", query: "preset=stock", omitted: [] },
         nav: {
           "./flash.html": "./flash.html?preset=stock",
-          "./mods.html": "./mods.html?preset=stock",
+          "./features.html": "./features.html?preset=stock",
           "./manual.html": "./manual.html?preset=stock",
           "./simulator.html": "./simulator.html?preset=stock",
         },
@@ -94,7 +94,7 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         flash: { status: "unavailable", href: "", query: "" },
         mods: { status: "unavailable", href: "", query: "" },
         simulator: { status: "unavailable", href: "", query: "", omitted: [] },
-        nav: { "./flash.html": "", "./mods.html": "", "./manual.html": "", "./simulator.html": "" },
+        nav: { "./flash.html": "", "./features.html": "", "./manual.html": "", "./simulator.html": "" },
       },
     },
     {
@@ -109,11 +109,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         recipeQuery: "mods=menu-favorites",
         simulatorQuery: "mods=menu-favorites",
         flash: { status: "complete", href: "./flash.html?mods=menu-favorites", query: "mods=menu-favorites" },
-        mods: { status: "complete", href: "./mods.html?mods=menu-favorites", query: "mods=menu-favorites" },
+        mods: { status: "complete", href: "./features.html?mods=menu-favorites", query: "mods=menu-favorites" },
         simulator: { status: "complete", href: "./simulator.html?mods=menu-favorites", query: "mods=menu-favorites", omitted: [] },
         nav: {
           "./flash.html": "./flash.html?mods=menu-favorites",
-          "./mods.html": "./mods.html?mods=menu-favorites",
+          "./features.html": "./features.html?mods=menu-favorites",
           "./manual.html": "./manual.html?mods=menu-favorites",
           "./simulator.html": "./simulator.html?mods=menu-favorites",
         },
@@ -130,11 +130,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         recipeQuery: recommendedQuery,
         simulatorQuery: recommendedQuery,
         flash: { status: "complete", href: "./flash.html", query: recommendedQuery },
-        mods: { status: "complete", href: `./mods.html?${recommendedQuery}`, query: recommendedQuery },
+        mods: { status: "complete", href: `./features.html?${recommendedQuery}`, query: recommendedQuery },
         simulator: { status: "complete", href: "./simulator.html", query: recommendedQuery, omitted: [] },
         nav: {
           "./flash.html": "./flash.html",
-          "./mods.html": `./mods.html?${recommendedQuery}`,
+          "./features.html": `./features.html?${recommendedQuery}`,
           "./manual.html": "./manual.html",
           "./simulator.html": "./simulator.html",
         },
@@ -146,11 +146,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
       expected: {
         isRecommended: true,
         flash: { status: "complete", href: `./flash.html?${recommendedQuery}`, query: recommendedQuery },
-        mods: { status: "complete", href: `./mods.html?${recommendedQuery}`, query: recommendedQuery },
+        mods: { status: "complete", href: `./features.html?${recommendedQuery}`, query: recommendedQuery },
         simulator: { status: "complete", href: `./simulator.html?${recommendedQuery}`, query: recommendedQuery, omitted: [] },
         nav: {
           "./flash.html": "./flash.html",
-          "./mods.html": `./mods.html?${recommendedQuery}`,
+          "./features.html": `./features.html?${recommendedQuery}`,
           "./manual.html": "./manual.html",
           "./simulator.html": "./simulator.html",
         },
@@ -168,11 +168,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         recipeQuery: "mods=scope",
         simulatorQuery: "",
         flash: { status: "complete", href: "./flash.html?mods=scope", query: "mods=scope" },
-        mods: { status: "complete", href: "./mods.html?mods=scope", query: "mods=scope" },
+        mods: { status: "complete", href: "./features.html?mods=scope", query: "mods=scope" },
         simulator: { status: "unavailable", href: "", query: "", omitted: ["scope"] },
         nav: {
           "./flash.html": "./flash.html?mods=scope",
-          "./mods.html": "./mods.html?mods=scope",
+          "./features.html": "./features.html?mods=scope",
           "./manual.html": "./manual.html?mods=scope",
           "./simulator.html": "./simulator.html?mods=scope",
         },
@@ -189,11 +189,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         recipeQuery: "mods=voltmeter%2Cscope",
         simulatorQuery: "mods=voltmeter",
         flash: { status: "complete", href: "./flash.html?mods=voltmeter%2Cscope", query: "mods=voltmeter%2Cscope" },
-        mods: { status: "complete", href: "./mods.html?mods=voltmeter%2Cscope", query: "mods=voltmeter%2Cscope" },
+        mods: { status: "complete", href: "./features.html?mods=voltmeter%2Cscope", query: "mods=voltmeter%2Cscope" },
         simulator: { status: "partial", href: "./simulator.html?mods=voltmeter", query: "mods=voltmeter", omitted: ["scope"] },
         nav: {
           "./flash.html": "./flash.html?mods=voltmeter%2Cscope",
-          "./mods.html": "./mods.html?mods=voltmeter%2Cscope",
+          "./features.html": "./features.html?mods=voltmeter%2Cscope",
           "./manual.html": "./manual.html?mods=voltmeter%2Cscope",
           "./simulator.html": "./simulator.html?mods=voltmeter%2Cscope",
         },
@@ -213,11 +213,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         recipeQuery: "code=0CB-800000",
         simulatorQuery: "",
         flash: { status: "complete", href: "./flash.html?code=0CB-800000", query: "code=0CB-800000" },
-        mods: { status: "complete", href: "./mods.html?code=0CB-800000", query: "code=0CB-800000" },
+        mods: { status: "complete", href: "./features.html?code=0CB-800000", query: "code=0CB-800000" },
         simulator: { status: "unavailable", href: "", query: "", omitted: [] },
         nav: {
           "./flash.html": "./flash.html?code=0CB-800000",
-          "./mods.html": "./mods.html?code=0CB-800000",
+          "./features.html": "./features.html?code=0CB-800000",
           "./manual.html": "./manual.html?code=0CB-800000",
           "./simulator.html": "./simulator.html?code=0CB-800000",
         },
@@ -238,7 +238,7 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         flash: { status: "unavailable", href: "", query: "" },
         mods: { status: "unavailable", href: "", query: "" },
         simulator: { status: "unavailable", href: "", query: "", omitted: [] },
-        nav: { "./flash.html": "", "./mods.html": "", "./manual.html": "", "./simulator.html": "" },
+        nav: { "./flash.html": "", "./features.html": "", "./manual.html": "", "./simulator.html": "" },
       },
     },
     {
@@ -255,7 +255,7 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         recipeQuery: "code=0CB-800003%2BF3CA",
         simulatorQuery: "mods=voltmeter%2Cbandupdown",
         flash: { status: "complete", href: "./flash.html?code=0CB-800003%2BF3CA", query: "code=0CB-800003%2BF3CA" },
-        mods: { status: "complete", href: "./mods.html?code=0CB-800003%2BF3CA", query: "code=0CB-800003%2BF3CA" },
+        mods: { status: "complete", href: "./features.html?code=0CB-800003%2BF3CA", query: "code=0CB-800003%2BF3CA" },
         simulator: {
           status: "partial",
           href: "./simulator.html?mods=voltmeter%2Cbandupdown",
@@ -264,7 +264,7 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         },
         nav: {
           "./flash.html": "./flash.html?code=0CB-800003%2BF3CA",
-          "./mods.html": "./mods.html?code=0CB-800003%2BF3CA",
+          "./features.html": "./features.html?code=0CB-800003%2BF3CA",
           "./manual.html": "./manual.html?code=0CB-800003%2BF3CA",
           "./simulator.html": "./simulator.html?code=0CB-800003%2BF3CA",
         },
@@ -283,11 +283,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         recipeQuery: "mods=voltmeter",
         simulatorQuery: "mods=voltmeter",
         flash: { status: "partial", href: "./flash.html?mods=voltmeter", query: "mods=voltmeter" },
-        mods: { status: "partial", href: "./mods.html?mods=voltmeter", query: "mods=voltmeter" },
+        mods: { status: "partial", href: "./features.html?mods=voltmeter", query: "mods=voltmeter" },
         simulator: { status: "partial", href: "./simulator.html?mods=voltmeter", query: "mods=voltmeter", omitted: [] },
         nav: {
           "./flash.html": "./flash.html?mods=voltmeter",
-          "./mods.html": "./mods.html?mods=voltmeter",
+          "./features.html": "./features.html?mods=voltmeter",
           "./manual.html": "./manual.html?mods=voltmeter",
           "./simulator.html": "./simulator.html?mods=voltmeter",
         },
@@ -303,11 +303,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         recipeQuery: "code=00AGG0000Q%2BF3CA",
         simulatorQuery: recommendedQuery,
         flash: { status: "complete", href: "./flash.html?code=00AGG0000Q%2BF3CA", query: "code=00AGG0000Q%2BF3CA" },
-        mods: { status: "complete", href: "./mods.html?code=00AGG0000Q%2BF3CA", query: "code=00AGG0000Q%2BF3CA" },
+        mods: { status: "complete", href: "./features.html?code=00AGG0000Q%2BF3CA", query: "code=00AGG0000Q%2BF3CA" },
         simulator: { status: "complete", href: `./simulator.html?${recommendedQuery}`, query: recommendedQuery, omitted: [] },
         nav: {
           "./flash.html": "./flash.html?code=00AGG0000Q%2BF3CA",
-          "./mods.html": "./mods.html?code=00AGG0000Q%2BF3CA",
+          "./features.html": "./features.html?code=00AGG0000Q%2BF3CA",
           "./manual.html": "./manual.html?code=00AGG0000Q%2BF3CA",
           "./simulator.html": `./simulator.html?${recommendedQuery}`,
         },
@@ -322,11 +322,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         recipeQuery: "code=000GG0000B",
         simulatorQuery: "",
         flash: { status: "complete", href: "./flash.html?code=000GG0000B", query: "code=000GG0000B" },
-        mods: { status: "complete", href: "./mods.html?code=000GG0000B", query: "code=000GG0000B" },
+        mods: { status: "complete", href: "./features.html?code=000GG0000B", query: "code=000GG0000B" },
         simulator: { status: "unavailable", href: "", query: "", omitted: [] },
         nav: {
           "./flash.html": "./flash.html?code=000GG0000B",
-          "./mods.html": "./mods.html?code=000GG0000B",
+          "./features.html": "./features.html?code=000GG0000B",
           "./manual.html": "./manual.html?code=000GG0000B",
           "./simulator.html": "./simulator.html?code=000GG0000B",
         },
@@ -342,11 +342,11 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
           href: `./flash.html?${recommendedQuery}&target=panel`,
           query: `${recommendedQuery}&target=panel`,
         },
-        mods: { status: "complete", href: `./mods.html?${recommendedQuery}`, query: recommendedQuery },
+        mods: { status: "complete", href: `./features.html?${recommendedQuery}`, query: recommendedQuery },
         simulator: { status: "complete", href: "./simulator.html", query: recommendedQuery, omitted: [] },
         nav: {
           "./flash.html": "./flash.html",
-          "./mods.html": `./mods.html?${recommendedQuery}`,
+          "./features.html": `./features.html?${recommendedQuery}`,
           "./manual.html": "./manual.html",
           "./simulator.html": "./simulator.html",
         },
@@ -367,7 +367,7 @@ test("selectionLinks table: stock, dependencies, Recommended, DSP-only, mixed, c
         flash: { status: "unavailable", href: "", query: "" },
         mods: { status: "unavailable", href: "", query: "" },
         simulator: { status: "unavailable", href: "", query: "", omitted: ["scope", "key-bus"] },
-        nav: { "./flash.html": "", "./mods.html": "", "./manual.html": "", "./simulator.html": "" },
+        nav: { "./flash.html": "", "./features.html": "", "./manual.html": "", "./simulator.html": "" },
       },
     },
   ];
@@ -417,7 +417,7 @@ function mockLink(initialHref: string): MockLink {
 test("setRecipeHref and createNavRecipeUpdater rewrite only scoped nav/footer pages", () => {
   const flash = mockLink("./flash.html");
   const sim = mockLink("./simulator.html");
-  const mods = mockLink("./mods.html");
+  const mods = mockLink("./features.html");
   const manual = mockLink("./manual.html");
   const home = mockLink("./index.html");
   const decoder = mockLink("./decoder.html");
@@ -433,7 +433,7 @@ test("setRecipeHref and createNavRecipeUpdater rewrite only scoped nav/footer pa
   assert.equal(sim.getAttribute("aria-disabled"), null);
   assert.equal(manual.getAttribute("href"), "./manual.html?mods=scope");
   assert.equal(manual.getAttribute("aria-disabled"), null);
-  assert.equal(mods.getAttribute("href"), "./mods.html");
+  assert.equal(mods.getAttribute("href"), "./features.html");
   assert.equal(home.getAttribute("href"), "./index.html");
   assert.equal(decoder.getAttribute("href"), "./decoder.html");
   assert.equal(external.getAttribute("href"), "https://example.org/flash.html");

@@ -213,6 +213,7 @@ function formatLink(href: string): { label: string; href: string; external: bool
     const clean = href.slice(2).split(/[?#]/, 1)[0];
     const map: Record<string, string> = {
       "index.html": "Overview",
+      "features.html": "Features",
       "mods.html": "Features",
       "manual.html": "Operating Manual",
       "flash.html": "Install",
@@ -549,7 +550,7 @@ function enrichItem(
       enrichedMods.push({
         id: mod.id,
         label: mod.shortName || mod.name || mod.id,
-        ...(isSelectable ? { href: `./mods.html?mod=${encodeURIComponent(mod.id)}` } : {}),
+        ...(isSelectable ? { href: `./features.html?mod=${encodeURIComponent(mod.id)}` } : {}),
         ...(mod.status ? { status: mod.status } : {}),
         ...(mod.statusLabel ? { statusLabel: mod.statusLabel } : {}),
         inRecommended: Boolean(mod.inRecommended),

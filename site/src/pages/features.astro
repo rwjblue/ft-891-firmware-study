@@ -1,0 +1,261 @@
+---
+import PageScripts from "../components/PageScripts.astro";
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+const title = "Features, Operator’s Manual & Customize";
+const page = {
+  slug: "features",
+  title,
+  description: "Explore FT-891 Open Firmware capabilities by operating task, read or print your Operator’s Manual, and customize your firmware before installing or trying the simulator.",
+  socialTitle: `${title} — FT-891 Open Firmware`,
+  socialDescription: "Explore FT-891 Open Firmware capabilities by operating task, generate a personalized Operator’s Manual, and customize your build.",
+  bodyClass: "mods-page",
+  stylesheet: "./style.css?ui=279",
+} as const;
+const canonical = new URL("/features.html", Astro.site);
+const image = new URL("/og-mods.png", Astro.site);
+const alt = "FT-891 Open Firmware — capabilities, operator’s manual, and customization";
+---
+<SiteLayout page={page}>
+  <!-- Features/Mods has distinct Open Graph and Twitter descriptions and its own image alt text. -->
+  <Fragment slot="head">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{page.socialTitle}</title>
+    <meta name="description" content={page.description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="alternate" type="application/atom+xml" title="FT-891 Open Firmware — Changelog" href="./changelog.xml" />
+    <link rel="alternate" type="application/atom+xml" title="FT-891 Open Firmware — Firmware Distributions" href="./firmware.xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="FT-891 Open Firmware" />
+    <meta property="og:title" content={page.socialTitle} />
+    <meta property="og:description" content={page.socialDescription} />
+    <meta name="color-scheme" content="light dark" />
+    <script is:inline src="./site_theme.js"></script>
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={page.socialTitle} />
+    <meta name="twitter:description" content="Explore FT-891 Open Firmware features by operating task, print your Operator’s Manual, or customize individual features." />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={alt} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./tokens.css" />
+    <link rel="stylesheet" href={page.stylesheet} />
+  </Fragment>
+
+  <header class="page-header">
+    <div class="container page-header-row">
+      <div>
+        <h1>FT-891 Open Firmware</h1>
+        <p class="section-sub">Discover capabilities by operating task, customize what goes on your radio, or open the build-aware <a id="link-mods-header-manual" href="./manual.html">Operating Manual</a>.</p>
+        <a href="./recovery.html" class="small">Safety &amp; recovery guide</a>
+      </div>
+      <div class="mods-view-bar" role="group" aria-label="Page section">
+        <div class="mode-segmented">
+          <button type="button" id="btn-view-features" class="mode-seg active" aria-pressed="true">Features</button>
+          <button type="button" id="btn-view-manual" class="mode-seg" aria-pressed="false">Per-Mod Reference</button>
+          <button type="button" id="btn-view-catalog" class="mode-seg" aria-pressed="false">Customize</button>
+        </div>
+        <a id="link-top-view-pdf" href="./features.html?view=pdf" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View PDF</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="mods-main" class="is-features-view">
+    <!-- ── View 1: Features (Default Product Discovery) ─────────────────── -->
+    <section id="features-view" class="section section-compact">
+      <div class="container">
+        <div class="product-banner">
+          <div class="product-banner-copy">
+            <span class="section-tag">Recommended Firmware</span>
+            <h2>One complete upgrade — customizable if you want</h2>
+            <p class="muted">
+              Every capability below is included in the Recommended build out of the box.
+              Try it in the browser simulator first, install it as-is, or switch to Customize to add optional hardware tools or toggle individual features.
+            </p>
+          </div>
+          <div class="product-banner-actions">
+            <a id="features-cta-install" href="./flash.html" class="btn btn-primary">Install Recommended →</a>
+            <a id="features-cta-sim" href="./simulator.html" class="btn btn-secondary">Try in Simulator</a>
+            <a id="features-cta-manual" href="./manual.html" class="btn btn-ghost">Operating Manual →</a>
+            <button type="button" id="features-cta-customize" class="btn btn-ghost">Customize…</button>
+          </div>
+        </div>
+
+        <div class="feature-toolbar">
+          <label class="feature-search-wrap" for="feature-search">
+            <span class="sr-only">Search features</span>
+            <input
+              type="search"
+              id="feature-search"
+              class="feature-search-input"
+              placeholder="Search capabilities (e.g., USB/LSB, power, FT8, keyer, SWR, voltage, profiles)…"
+              autocomplete="off"
+            />
+          </label>
+          <div id="feature-task-filters" class="filter-bar" role="tablist" aria-label="Filter features by operating task">
+            <button type="button" class="filter-pill active" role="tab" id="task-filter-all" aria-controls="features-grid" aria-selected="true" tabindex="0" data-task="all">All Capabilities</button>
+            <button type="button" class="filter-pill" role="tab" id="task-filter-shortcuts" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Shortcuts & Profiles">Shortcuts &amp; Profiles</button>
+            <button type="button" class="filter-pill" role="tab" id="task-filter-meter" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Display & Metering">Display &amp; Metering</button>
+            <button type="button" class="filter-pill" role="tab" id="task-filter-tune" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Tuning, Filters & Digital">Tuning, Filters &amp; Digital</button>
+            <button type="button" class="filter-pill" role="tab" id="task-filter-power" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Power & Battery">Power &amp; Battery</button>
+            <button type="button" class="filter-pill" role="tab" id="task-filter-extras" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="extras">Optional &amp; Coming Soon</button>
+          </div>
+        </div>
+        <div id="feature-share-status" class="mods-selection-note small hidden" role="status" aria-live="polite"></div>
+
+        <div id="features-grid" class="features-sections" role="tabpanel" aria-labelledby="task-filter-all" tabindex="0"></div>
+      </div>
+    </section>
+
+    <!-- ── View 2: Customize (Preferences + Individual Patches) ─────────── -->
+    <section id="mods" class="section section-compact">
+      <div class="container">
+        <div class="mods-start">
+          <button type="button" id="btn-mods-recommended" class="btn btn-primary" aria-describedby="mods-start-help">Reset to Recommended</button>
+          <span id="mods-start-help" class="small muted">Starts with the canonical Recommended firmware. Customize preferences below or toggle individual features.</span>
+        </div>
+        <div id="mods-selection-note" class="mods-selection-note small hidden" role="status" aria-live="polite"></div>
+
+        <div id="mods-supersessions" role="status"></div>
+
+        <!-- Optional Hardware & Bench Tools -->
+        <div class="customize-prefs-grid">
+          <div class="panel customize-pref-card">
+            <h3>Optional hardware &amp; bench tools</h3>
+            <p class="small muted">Choose only the tools that match your equipment and setup.</p>
+            <div class="customize-addon-list">
+              <label class="customize-addon-toggle">
+                <input type="checkbox" id="pref-addon-waitdefer" />
+                <span><strong>FC-50 WAIT Defer</strong> <span class="small muted">Keep frequency visible while tuning an FC-50</span></span>
+              </label>
+              <label class="customize-addon-toggle">
+                <input type="checkbox" id="pref-addon-atas" />
+                <span><strong>ATAS-120A Tuning</strong> <span class="small muted">Pulsed match landing &amp; SWR targets</span></span>
+              </label>
+              <label class="customize-addon-toggle">
+                <input type="checkbox" id="pref-addon-scope" />
+                <span><strong>±24 kHz Panadapter</strong> <span class="small muted">Experimental MAIN + DSP USB spectrum</span></span>
+              </label>
+              <label class="customize-addon-toggle">
+                <input type="checkbox" id="pref-addon-sweep" />
+                <span><strong>SWR Sweep</strong> <span class="small muted">Transmits automatically · simulator tested only · bench use only</span></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="customize-advanced-head">
+          <div>
+            <h2>Individual features &amp; patches</h2>
+            <p class="small muted">Toggle any individual feature on or off. Shared shortcut plumbing (Key Bus, Function Pages, Scratch &amp; Lifecycle Buses) is included automatically whenever needed.</p>
+          </div>
+        </div>
+
+        <div id="catalog-filters" class="filter-bar" role="tablist" aria-label="Filter features by category">
+          <button type="button" class="filter-pill active" role="tab" id="filter-0" aria-controls="catalog-grid" aria-selected="true" tabindex="0" data-filter="all">All Features</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-selected" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="selected">Selected</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-2" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Display & Metering">Display &amp; Metering</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-3" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Front-Panel Controls">Front-Panel Controls</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-4" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Tuning & Filters">Tuning &amp; Filters</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-power" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Power & Battery">Power &amp; Battery</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-5" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Panadapter">Panadapter</button>
+        </div>
+
+        <div id="catalog-grid" class="catalog-grid" role="tabpanel" aria-labelledby="filter-0" tabindex="0"></div>
+      </div>
+    </section>
+
+    <!-- ── View 3: Operator's Manual ────────────────────────────────────── -->
+    <section id="controls-guide" class="section section-alt">
+      <div class="container">
+        <div class="section-head section-head-row">
+          <div>
+            <span class="section-tag">Per-Mod Reference</span>
+            <h2 id="cheat-sheet-heading">Your FT-891 Per-Mod Reference</h2>
+            <p id="cheat-sheet-sub" class="section-sub">
+              Mod-by-mod controls, setup steps, and display changes tailored to your firmware configuration.
+            </p>
+          </div>
+          <div class="section-head-cta">
+            <button type="button" id="btn-manual-back" class="btn btn-ghost btn-sm hidden">← Features</button>
+            <a id="link-full-manual" href="./manual.html" class="btn btn-primary btn-sm">Operating Manual →</a>
+            <button type="button" id="btn-copy-manual-link" class="btn btn-ghost btn-sm">Copy Link</button>
+            <a id="link-open-pdf" href="./features.html?view=pdf" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View PDF</a>
+            <button type="button" id="btn-download-pdf" class="btn btn-secondary btn-sm">Download PDF</button>
+            <button type="button" id="btn-print-cheat" class="btn btn-secondary btn-sm">Print</button>
+          </div>
+        </div>
+        <div id="manual-share-status" class="mods-selection-note small hidden" role="status" aria-live="polite"></div>
+
+        <div class="cheat-scope-bar" role="group" aria-label="Manual scope">
+          <button type="button" id="cheat-scope-selected" class="filter-pill active" aria-pressed="true">Current Firmware</button>
+          <button type="button" id="cheat-scope-all" class="filter-pill" aria-pressed="false">All Catalog Features</button>
+        </div>
+
+        <div id="cheat-sheet-host" class="cheat-sheet-host"></div>
+      </div>
+    </section>
+  </main>
+
+  <aside id="pack-dock" class="pack-dock" aria-label="Firmware configuration summary">
+    <div class="container pack-dock-inner">
+      <div class="pack-dock-info">
+        <strong id="pack-dock-count" aria-live="polite">Recommended firmware</strong>
+        <span id="pack-dock-boards" class="small muted"></span>
+        <button type="button" id="btn-mods-clear" class="btn btn-ghost btn-sm">Stock</button>
+      </div>
+      <div class="pack-dock-actions">
+        <a id="btn-dock-manual" href="./manual.html" class="btn btn-ghost btn-sm">Operating Manual →</a>
+        <button type="button" id="btn-pack-copy" class="btn btn-ghost btn-sm">Copy link</button>
+        <a id="pack-dock-sim" href="./simulator.html" class="btn btn-secondary btn-sm">Try in Simulator</a>
+        <a id="pack-dock-flash" href="./flash.html" class="btn btn-primary btn-sm">Install Firmware →</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- mods.js makes the other body children inert while Details is open. -->
+  <div id="mod-detail-modal" class="mod-modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-mod-title">
+    <div id="mod-modal-backdrop" class="mod-modal-backdrop"></div>
+    <div class="mod-modal-dialog" role="document">
+      <div class="mod-modal-header">
+        <div>
+          <div id="modal-mod-badges" class="mod-badges"></div>
+          <h2 id="modal-mod-title" class="mod-modal-title"></h2>
+          <div id="modal-mod-author" class="mod-author small muted"></div>
+        </div>
+        <button type="button" id="btn-modal-close" class="btn btn-ghost btn-sm mod-modal-close" aria-label="Close feature details">✕</button>
+      </div>
+
+      <div id="modal-mod-preview" class="mod-modal-preview"></div>
+
+      <div class="mod-modal-body">
+        <div id="modal-selection-note" class="small" role="status"></div>
+        <div id="modal-mod-guide"></div>
+        <div id="modal-mod-compat" class="mod-modal-compat small muted"></div>
+      </div>
+
+      <div class="mod-modal-footer">
+        <div class="mod-modal-footer-left">
+          <button type="button" id="btn-modal-toggle-pack" class="btn btn-primary btn-sm">Include in build</button>
+          <button type="button" id="btn-modal-copy-link" class="btn btn-ghost btn-sm">Copy link</button>
+          <span id="modal-copy-status" class="small muted"></span>
+        </div>
+        <div class="mod-modal-footer-right">
+          <a id="link-modal-sim" href="./simulator.html" class="btn btn-secondary btn-sm">Try in Simulator →</a>
+          <a id="link-modal-source" href="#" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Technical Source ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <PageScripts slot="scripts" page={page.slug} />
+</SiteLayout>

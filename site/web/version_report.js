@@ -185,7 +185,7 @@ export function recipeLinks({ decoded, selection, custom, target }, options) {
   return {
     flash: links.flash.href,
     manual: links.mods.query ? `./manual.html?${links.mods.query}` : "./manual.html",
-    manualPdf: `./mods.html?${pdfQuery}`,
+    manualPdf: `./features.html?${pdfQuery}`,
     simulator: links.simulator.href,
     partial: links.partial,
     omitted: links.omitted,

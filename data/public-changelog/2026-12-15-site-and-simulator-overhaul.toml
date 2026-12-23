@@ -13,7 +13,7 @@ covers = [
   "ft-891-firmware-study:2026-12-15/swr-sweep.toml",
   "ft-891-firmware-study:2026-12-15/walkthrough-polish.toml",
 ]
-links = ["./simulator.html", "./mods.html"]
+links = ["./simulator.html", "./features.html"]
 
 [[items]]
 section = "Changed"

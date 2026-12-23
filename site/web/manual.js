@@ -122,7 +122,7 @@ function initManualPage() {
 
   const updateNavRecipes = createNavRecipeUpdater(document, [
     "./flash.html",
-    "./mods.html",
+    "./features.html",
     "./simulator.html",
   ]);
 
@@ -291,12 +291,12 @@ function initManualPage() {
     if (links.mods.query) {
       const q = new URLSearchParams(links.mods.query);
       q.set("view", "manual");
-      quickRef.href = `./mods.html?${q}`;
+      quickRef.href = `./features.html?${q}`;
     } else if (state.decodedFromUrl?.canonicalCode) {
       const q = new URLSearchParams({ code: state.decodedFromUrl.canonicalCode, view: "manual" });
-      quickRef.href = `./mods.html?${q}`;
+      quickRef.href = `./features.html?${q}`;
     } else {
-      quickRef.href = "./mods.html?view=manual";
+      quickRef.href = "./features.html?view=manual";
     }
 
     const qErr = $("manual-query-error");
@@ -1268,7 +1268,7 @@ function initManualPage() {
           if (item.isMenuBus && item.modId) {
             const metaRow = el("div", "manual-menu-mod-meta");
             const link = el("a", "manual-menu-mod-link small", item.modName || item.modId);
-            link.href = `./mods.html?mod=${encodeURIComponent(item.modId)}`;
+            link.href = `./features.html?mod=${encodeURIComponent(item.modId)}`;
             metaRow.appendChild(link);
             if (item.readOnly) {
               metaRow.appendChild(el("span", "manual-menu-ro mono", "READ ONLY"));
@@ -1411,7 +1411,7 @@ function initManualPage() {
       for (const mod of book.build.visibleMods) {
         const li = el("li");
         const a = el("a", "", mod.name);
-        a.href = `./mods.html?mod=${encodeURIComponent(mod.id)}`;
+        a.href = `./features.html?mod=${encodeURIComponent(mod.id)}`;
         li.append(a, el("span", "small muted", ` — ${mod.summary}`));
         modGrid.appendChild(li);
       }

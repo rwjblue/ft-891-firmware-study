@@ -13,7 +13,7 @@ covers = [
   "ft-891-patches:2026-12-18/us-60m-vfo.toml",
   "ft-891-patches:2026-12-18/vfo-dial-steps.toml",
 ]
-links = ["./mods.html", "./flash.html"]
+links = ["./features.html", "./flash.html"]
 
 [[items]]
 section = "Added"

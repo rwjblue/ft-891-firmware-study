@@ -451,7 +451,7 @@ function testSweepSelection() {
   const selected = new Set(["profiles", "key-bus", "swr-sweep"]);
   assert.deepEqual(parseModsPageQuery(query).selectedIds, selected);
   assert.deepEqual(resolveSelectionFromQuery(query).patchIds, selected);
-  const shared = buildModsUrl("https://example.org/mods.html", { selectedIds: selected });
+  const shared = buildModsUrl("https://example.org/features.html", { selectedIds: selected });
   assert.deepEqual(parseFlashPageQuery(new URL(shared).search).selectedIds, selected);
   assert.deepEqual(togglePatchSelection(selected, "key-bus", false).nextIds, selected);
   const ids = ["key-bus", "swr-sweep"];
@@ -2948,7 +2948,7 @@ async function testFlashUiGateAndHelpers() {
   );
   assert.equal(sanitizePdfText("F-LIST → MTR · ±24 kHz"), "F-LIST -> MTR - +/-24 kHz");
   assert.equal(sanitizePdfText("50 Ω"), "50 ohm");
-  const longLink = "https://ft891.n1rwj.com/mods.html?mods=" + MODS_RECOMMENDED_IDS.map(encodeURIComponent).join("%2C");
+  const longLink = "https://ft891.n1rwj.com/features.html?mods=" + MODS_RECOMMENDED_IDS.map(encodeURIComponent).join("%2C");
   const gridPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(["key-bus", "quick-tune"], { shareUrl: longLink }));
   assert.match(gridPdf, /50 ohm/);
   assert.match(gridPdf, /10 W ceiling.*Simulator tested/);
@@ -2966,7 +2966,7 @@ async function testFlashUiGateAndHelpers() {
   const manualPdf = buildOperatorManualPdf(MODS_RECOMMENDED_IDS, {
     buildCode: "0CD-000QW3",
     buildDate: "2026-12-13",
-    shareUrl: "https://ft891.n1rwj.com/mods.html?preset=recommended",
+    shareUrl: "https://ft891.n1rwj.com/features.html?preset=recommended",
     bundleKind: "prepared",
   });
   const pdfText = new TextDecoder("latin1").decode(manualPdf);
@@ -5329,7 +5329,7 @@ function testModsPackBuilderAndPreviews() {
   assert.equal(q3.modalModId, "");
   assert.equal(q3.selectedIds.size, 0);
 
-  // Direct Operator Manual, PDF, and build-code deep links on mods.html
+  // Direct Operator Manual, PDF, and build-code deep links on features.html
   const radioIds = canonicalOrderPatchIds(MODS_RECOMMENDED_IDS, { includeNonSimulatable: true })
     .filter((id) => PATCH_CATALOG.find((p) => p.id === id).bitIndex <= V1_MAX_BIT_INDEX);
   const recCode = encodeBuildCode({
@@ -5386,42 +5386,42 @@ function testModsPackBuilderAndPreviews() {
 
   // buildModsUrl round-trips cleanly across features, customize, manual, PDF, and code links
   assert.equal(
-    buildModsUrl("https://ft891.n1rwj.com/mods.html", {
+    buildModsUrl("https://ft891.n1rwj.com/features.html", {
       featureId: "programmable-shortcuts",
       view: "features",
     }),
-    "https://ft891.n1rwj.com/mods.html?feature=programmable-shortcuts"
+    "https://ft891.n1rwj.com/features.html?feature=programmable-shortcuts"
   );
-  const customFeaturesHref = buildModsUrl("https://ft891.n1rwj.com/mods.html", {
+  const customFeaturesHref = buildModsUrl("https://ft891.n1rwj.com/features.html", {
     selectedIds: ["voltmeter", "dual-tx-meter"],
     view: "features",
   });
   assert.equal(
     customFeaturesHref,
-    "https://ft891.n1rwj.com/mods.html?mods=voltmeter%2Cdual-tx-meter&view=features"
+    "https://ft891.n1rwj.com/features.html?mods=voltmeter%2Cdual-tx-meter&view=features"
   );
   assert.equal(parseModsPageQuery(new URL(customFeaturesHref).search).view, "features");
-  const manualHref = buildModsUrl("https://ft891.n1rwj.com/mods.html", {
+  const manualHref = buildModsUrl("https://ft891.n1rwj.com/features.html", {
     selectedIds: ["voltmeter", "dual-tx-meter"],
     view: "manual",
   });
   assert.equal(
     manualHref,
-    "https://ft891.n1rwj.com/mods.html?mods=voltmeter%2Cdual-tx-meter&view=manual"
+    "https://ft891.n1rwj.com/features.html?mods=voltmeter%2Cdual-tx-meter&view=manual"
   );
-  const pdfCodeHref = buildModsUrl("https://ft891.n1rwj.com/mods.html", {
+  const pdfCodeHref = buildModsUrl("https://ft891.n1rwj.com/features.html", {
     code: recCode,
     view: "pdf",
   });
-  assert.equal(pdfCodeHref, `https://ft891.n1rwj.com/mods.html?code=${recCode}&view=pdf`);
-  const allManualHref = buildModsUrl("https://ft891.n1rwj.com/mods.html", {
+  assert.equal(pdfCodeHref, `https://ft891.n1rwj.com/features.html?code=${recCode}&view=pdf`);
+  const allManualHref = buildModsUrl("https://ft891.n1rwj.com/features.html", {
     selectedIds: ["voltmeter"],
     view: "manual",
     scope: "all",
   });
   assert.equal(
     allManualHref,
-    "https://ft891.n1rwj.com/mods.html?mods=voltmeter&view=manual&scope=all"
+    "https://ft891.n1rwj.com/features.html?mods=voltmeter&view=manual&scope=all"
   );
 
   // Board summary orders MAIN, PANEL, DSP cleanly

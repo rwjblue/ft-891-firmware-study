@@ -32,12 +32,13 @@ export function assetRoot(name: string) {
 
 const site = new URL("https://ft891.n1rwj.com/");
 const entries = new Map([
-  ["index.html", "home"], ["mods.html", "mods"], ["manual.html", "manual"], ["simulator.html", "app"],
+  ["index.html", "home"], ["features.html", "mods"], ["manual.html", "manual"], ["simulator.html", "app"],
   ["flash.html", "flash_ui"], ["decoder.html", "decoder"], ["presets.html", "presets"], ["changelog.html", "changelog"],
 ]);
 const guideRoutes = new Set(["faq.html", "recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"]);
 const staticRoutes = new Set(["sdk.html"]);
-export const routes = new Set([...entries.keys(), ...guideRoutes, ...staticRoutes]);
+export const redirectRoutes: ReadonlyMap<string, string> = new Map([["mods.html", "features.html"]]);
+export const routes = new Set([...entries.keys(), ...guideRoutes, ...staticRoutes, ...redirectRoutes.keys()]);
 export const feeds = new Set(["changelog.xml", "firmware.xml"]);
 // Match sync_web_patches.BUNDLED_PATCH_IDS, never a glob of the candidate.
 const bundledPatchIds = [
@@ -47,7 +48,7 @@ const bundledPatchIds = [
 ];
 const ogImages: Readonly<Record<string, string>> = {
   "index.html": "og-card.png",
-  "mods.html": "og-mods.png",
+  "features.html": "og-mods.png",
   "manual.html": "og-manual.png",
   "simulator.html": "og-simulator.png",
   "flash.html": "og-flash.png",
@@ -259,7 +260,7 @@ function checkShell(page: string, doc: SiteElement, studyCommit: string) {
   assert(!elements(doc, "base").length, "relative URL base");
   assert(equal(links.filter(el => el.attrs.rel === "canonical").map(el => el.attrs.href), [canonical]), "canonical URL");
   const classes: Record<string, string> = {
-    "mods.html": "mods-page", "simulator.html": "sim-page", "flash.html": "flash-page",
+    "features.html": "mods-page", "simulator.html": "sim-page", "flash.html": "flash-page",
   };
   assert(body && body.attrs.class === classes[page], "body class");
   const nav = body.children.find(el => el.tag === "nav" && el.attrs["aria-label"] === "Primary");
@@ -292,7 +293,7 @@ function checkShell(page: string, doc: SiteElement, studyCommit: string) {
 
 const anchors: Record<string, string[]> = {
   "index.html": ["ecosystem", "faq"],
-  "mods.html": ["controls-guide"],
+  "features.html": ["controls-guide"],
   "faq.html": [
     "will-flashing-wipe-my-menu-settings-or-memory-channels",
     "does-it-work-on-a-mars-modded-ft-891",
@@ -324,6 +325,9 @@ function checkLinks(page: string, doc: SiteElement, pages: Map<string, SiteEleme
       if (url.host !== site.host) continue;
       const path = url.pathname.slice(1) || "index.html";
       assert(routes.has(path) || assets.has(path) || feeds.has(path), `bad local target: ${path}`);
+      if (!redirectRoutes.has(page)) {
+        assert(!redirectRoutes.has(path), `link to redirect route: ${path}`);
+      }
       const fragment = url.hash.slice(1);
       if (!fragment || (path === "flash.html" && ["backup", "fram", "decode", "decoder"].includes(fragment))) continue;
       const target = pages.get(path);
@@ -358,7 +362,7 @@ function checkControls(page: string, body: SiteElement, ref: string) {
         && box.attrs.autocomplete === "off" && "disabled" in box.attrs, name);
     }
   }
-  if (page === "mods.html") {
+  if (page === "features.html") {
     assert(body.children.some(el => el.tag === "div" && el.attrs.id === "mod-detail-modal"),
       "dialog must be a body child");
   }
@@ -377,7 +381,7 @@ function checkScripts(
   const tokensHref = styles.at(pageCss[page] ? -3 : -2)?.attrs.href;
   const href = styles.at(pageCss[page] ? -2 : -1)?.attrs.href;
   const query: Record<string, string> = {
-    "mods.html": "?ui=279", "flash.html": "?ui=279", "decoder.html": "?ui=279", "simulator.html": "?ui=279",
+    "features.html": "?ui=279", "flash.html": "?ui=279", "decoder.html": "?ui=279", "simulator.html": "?ui=279",
   };
   assert(tokensHref === "./tokens.css" && href === "./style.css" + (query[page] ?? "")
     && head.children.indexOf(theme) < head.children.indexOf(styles[0]), "expected theme before CSS and exact stylesheet URL");
@@ -414,6 +418,38 @@ function checkScripts(
   assert(lookups.size && !missing.length, `${entry}.js: missing DOM IDs [${missing}]`);
 }
 
+function checkRedirect(page: string, doc: SiteElement, target: string) {
+  const canonical = site.href + target;
+  const relativeTarget = `./${target}`;
+  const head = doc.children.find(el => el.tag === "head");
+  const body = doc.children.find(el => el.tag === "body");
+  assert(doc.attrs.lang === "en" && head && body && head.children.find(el => el.tag === "title")?.text,
+    "language, head, body or title");
+  assert(!elements(doc, "base").length, "relative URL base");
+  const links = head.children.filter(el => el.tag === "link");
+  assert(links.some(el => el.attrs.rel === "icon" && el.attrs.href === "./favicon.svg"), "favicon");
+  assert(equal(links.filter(el => el.attrs.rel === "canonical").map(el => el.attrs.href), [canonical]),
+    "redirect canonical URL");
+  const metas = elements(head, "meta");
+  assert(metas.some(el => el.attrs.name === "robots" && el.attrs.content === "noindex"), "redirect robots noindex");
+  assert(
+    metas.some(el => el.attrs["http-equiv"]?.toLowerCase() === "refresh" && el.attrs.content === `0;url=${relativeTarget}`),
+    "redirect meta refresh",
+  );
+  const scripts = elements(doc, "script");
+  assert.equal(scripts.length, 1, "single inline redirect script");
+  assert(!scripts[0].attrs.src && !scripts[0].attrs.type, "inline redirect script");
+  assert(
+    scripts[0].text.includes(`window.location.replace(${JSON.stringify(relativeTarget)} + window.location.search + window.location.hash)`),
+    "redirect script preserves search and hash",
+  );
+  const noscripts = elements(body, "noscript");
+  assert(
+    noscripts.some(ns => elements(ns, "a").some(a => a.attrs.href === relativeTarget && text(a))),
+    "redirect noscript fallback link",
+  );
+}
+
 export function checkSite(
   root = join(repo, "site/.check"),
   publishedPatches?: string,
@@ -431,6 +467,12 @@ export function checkSite(
   }
   for (const [name, doc] of pages) {
     try {
+      const redirectTarget = redirectRoutes.get(name);
+      if (redirectTarget) {
+        checkRedirect(name, doc, redirectTarget);
+        checkLinks(name, doc, pages);
+        continue;
+      }
       const { head, body } = checkShell(name, doc, studyCommit);
       const ids = checkLinks(name, doc, pages);
       checkControls(name, body, pin.ref);

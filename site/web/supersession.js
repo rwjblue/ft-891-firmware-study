@@ -12,7 +12,7 @@ export function appendSupersession(host, mod, selection, openDetails) {
   const link = document.createElement("a");
   const params = new URLSearchParams(selection ? catalogSelectionQuery(selection) : "");
   params.set("mod", target.id);
-  link.href = `./mods.html?${params}`;
+  link.href = `./features.html?${params}`;
   if (mod.supersededBy) {
     link.textContent = `Superseded by ${target.shortName}`;
     note.append(mod.shortName + " · ", link, ". " + mod.supersessionReason);

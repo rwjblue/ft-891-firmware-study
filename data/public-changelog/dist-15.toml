@@ -9,25 +9,25 @@ covers = [
   "ft-891-patches:2026-12-21/swr-sweep-ranges.toml",
   "ft-891-patches:2026-12-21/cat-dvs-upload.toml",
 ]
-links = ["./manual.html", "./mods.html", "./flash.html"]
+links = ["./manual.html", "./features.html", "./flash.html"]
 
 [[items]]
 section = "Changed"
 text = "Quick Tune requests transmission immediately. Check 19-11 (5–10 W ceiling, default 5 W) and 19-12 (AUTO or fixed 2–20 s) first. AUTO stops on steady low indicated SWR or after 10 seconds, not necessarily when your tuner finishes."
 mods = ["quick-tune"]
 technical = "Quick Tune 2.5.0 · TX Bus 0.6.0 · CAT EX1911 and EX1912. Lower power limits still apply. Saved fixed times stay fixed."
-links = ["./mods.html?mod=quick-tune"]
+links = ["./features.html?mod=quick-tune"]
 
 [[items]]
 section = "Changed"
 text = "SWR Sweep transmits automatically. Use a rated shielded load only, never on air or unattended. Update MAIN and PANEL together for 41 points across 40–200 kHz on ten HF and 6 m bands, clearer refusals and a fresh trace on each repeat."
 mods = ["swr-sweep"]
 technical = "SWR Sweep 0.5.0 · SWR Plot Display 0.4.0 · 1–5 kHz steps. Excludes 60 m."
-links = ["./mods.html?mod=swr-sweep"]
+links = ["./features.html?mod=swr-sweep"]
 
 [[items]]
 section = "Added"
 text = "Back up CH1–CH5 or load WAV clips with the separate USB CAT tool. Back up first: upload erases the selected memory by default. Only for confirmed DSP 02-05 (Menu 18-02); downgrading a newer DSP can lock the radio."
 mods = ["cat-dvs-upload"]
 technical = "CAT DVS Upload 0.1.0 · MAIN 01-10 + DSP 02-05 (CS4270) · DS01 via dvs_upload.py. Processed uses the radio’s TX audio settings; Raw bypasses them."
-links = ["./mods.html?mod=cat-dvs-upload", "https://github.com/rwjblue/ft-891-patches/pull/261"]
+links = ["./features.html?mod=cat-dvs-upload", "https://github.com/rwjblue/ft-891-patches/pull/261"]

@@ -68,9 +68,9 @@ printf '%s\n' 'Object.defineProperty(navigator, "serial", {configurable:true, va
 ab --init-script "$init" open "$base/flash.html"
 ab eval --stdin < tests/site_browser.js
 ab eval --stdin < tests/build_code_browser.js
-ab open "$base/mods.html"
+ab open "$base/features.html"
 ab eval --stdin < tests/mods_browser.js
-ab open "$base/mods.html"
+ab open "$base/features.html"
 ab eval --stdin < tests/superseded_browser.js
 ab open "$base/decoder.html"
 ab eval --stdin < tests/decoder_browser.js

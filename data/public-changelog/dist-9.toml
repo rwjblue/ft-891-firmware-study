@@ -9,7 +9,7 @@ covers = [
   "ft-891-patches:2026-12-19/scope-auto-level.toml",
   "ft-891-patches:2026-12-19/swr-tone.toml",
 ]
-links = ["./mods.html", "./flash.html"]
+links = ["./features.html", "./flash.html"]
 
 [[items]]
 section = "Added"

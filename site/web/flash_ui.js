@@ -2016,7 +2016,7 @@ function initFlashUi() {
   }
   const $ = (id) => document.getElementById(id);
   const hasWebSerial = typeof navigator !== "undefined" && "serial" in navigator;
-  const updateNavRecipes = createNavRecipeUpdater(document, ["./mods.html", "./simulator.html", "./flash.html", "./manual.html"]);
+  const updateNavRecipes = createNavRecipeUpdater(document, ["./features.html", "./simulator.html", "./flash.html", "./manual.html"]);
 
   const initial = parseFlashPageQuery(globalThis.location?.search || "");
 
@@ -2351,7 +2351,7 @@ function initFlashUi() {
     if (!recipe) return "";
     const params = new URLSearchParams(recipe);
     if (modId) params.set("mod", modId);
-    return `./mods.html?${params}`;
+    return `./features.html?${params}`;
   }
 
   function updatePreparationHandoffLinks({ activeIds, hasCustom }) {

@@ -77,8 +77,8 @@ function checkPageLinks(slug: string, html: string) {
 test("local href, src and poster paths cannot become external during URL parsing", () => {
   for (const name of ["href", "src", "poster"]) {
     const check = (value: string) => checkPageLinks("fixture", `<!doctype html><a ${name}="${value}"></a>`);
-    for (const url of ["./mods.html", "/mods.html?view=all", "https://example.org/", "//example.org/", "#ecosystem"]) check(url);
-    for (const path of ["/\\example.org/mods.html", "&#92;\\example.org/mods.html", "./bad\\path"]) {
+    for (const url of ["./features.html", "/features.html?view=all", "https://example.org/", "//example.org/", "#ecosystem"]) check(url);
+    for (const path of ["/\\example.org/features.html", "&#92;\\example.org/features.html", "./bad\\path"]) {
       assert.throws(() => check(path), new RegExp(`invalid local ${name}`));
     }
   }
@@ -118,7 +118,7 @@ test("the six app footers group feedback, mod ideas and coffee without changing 
       coffee,
     ], slug);
     assert.deepEqual(topics(help), [slug === "flash" ? "build-report" : "general", "mod-idea"], slug);
-    if (slug === "index" || slug === "mods") assert.deepEqual(topics(doc), topics(help), `no duplicate ${slug} prompts`);
+    if (slug === "index" || slug === "features") assert.deepEqual(topics(doc), topics(help), `no duplicate ${slug} prompts`);
   }
 });
 
@@ -267,7 +267,7 @@ function checkIndex(root: string, notes?: string) {
 }
 
 function testOutput(root: string, notes?: string) {
-  test(`${root}: thirteen routes, two feeds and exact asset inventory`, () => {
+  test(`${root}: fourteen routes, two feeds and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
     assert.equal(manifest.size, notes === undefined ? 128 : 132);
     const wasm = readFileSync(join(root, "ft891sim.wasm"));

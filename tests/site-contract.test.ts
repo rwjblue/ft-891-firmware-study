@@ -46,7 +46,7 @@ test("each page has one icon and unique, unambiguous social metadata", () => {
   const site = "https://ft891.n1rwj.com/";
   const expectedImages: Record<string, string> = {
     index: `${site}og-card.png`,
-    mods: `${site}og-mods.png`,
+    features: `${site}og-mods.png`,
     manual: `${site}og-manual.png`,
     simulator: `${site}og-simulator.png`,
     flash: `${site}og-flash.png`,
@@ -79,6 +79,21 @@ test("each page has one icon and unique, unambiguous social metadata", () => {
     seenImages.add(expectedImage);
   }
   assert.equal(seenImages.size, 13);
+});
+
+test("mods.html emits a canonical, query- and hash-preserving redirect to features.html", () => {
+  const html = readFileSync(join(import.meta.dirname, "../site/.check/mods.html"), "utf8");
+  const doc = parsePage("mods.html", html);
+  const head = doc.children.find(el => el.tag === "head");
+  const body = doc.children.find(el => el.tag === "body");
+  assert(head && body);
+  assert.deepEqual(
+    head.children.filter(el => el.tag === "link" && el.attrs.rel === "canonical").map(el => el.attrs.href),
+    ["https://ft891.n1rwj.com/features.html"],
+  );
+  assert(html.includes('http-equiv="refresh" content="0;url=./features.html"'));
+  assert(html.includes('window.location.replace("./features.html" + window.location.search + window.location.hash)'));
+  assert(html.includes('<noscript>') && html.includes('href="./features.html"'));
 });
 
 test("the browser and published v1 schema agree with the shared preset vectors", async () => {
@@ -180,7 +195,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "13 routes, 128 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "14 routes, 128 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
@@ -271,7 +286,7 @@ test("check a prepared offline site without touching the served HTML, index or w
   await t.test("enforce Cloudflare Web Analytics beacon only when configured and reject raw mailto", t => {
     const token = "73c2d79fa2114ea3b06ee88ecd40a86f";
     const beacon = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${token}"}'></script>`;
-    const pages = ["index.html", "mods.html", "manual.html", "simulator.html", "flash.html", "decoder.html", "presets.html", "changelog.html", "sdk.html",
+    const pages = ["index.html", "features.html", "manual.html", "simulator.html", "flash.html", "decoder.html", "presets.html", "changelog.html", "sdk.html",
       "faq.html", "recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"];
     const originals = new Map(pages.map(name => [name, readFileSync(join(root, name), "utf8")]));
     t.after(() => {

@@ -134,7 +134,7 @@
     check(recommended().includes("Adds: Manual SWR Plot (retired)") && !recommended().includes("[F]-Shift Layer"), "retired mod comparison");
     await fresh("?code=0CC-000010");
     check($("decode-summary").textContent.includes("IF-SHIFT Preserve (retired)") &&
-      $("decode-summary").querySelector('.supersession a[href="./mods.html?mod=band-filters"]') &&
+      $("decode-summary").querySelector('.supersession a[href="./features.html?mod=band-filters"]') &&
       !$("decode-actions").querySelector("a") && $("decode-actions").textContent.includes("IF-SHIFT Preserve (retired)"),
       "retired IF-SHIFT Preserve code decodes with explicit migration link and no transfer links");
     check(recommended().includes("Adds: IF-SHIFT Preserve (retired)") && recommended().includes("Per-Band Filters"), "retired IF-SHIFT comparison");
@@ -300,7 +300,7 @@
     check($("build-code-display").dataset.buildCode === `${currentCode}+F3CA` &&
       $("stack-error-banner").textContent.includes("custom") && $("btn-download-bin").disabled,
       "v2 handoff failed to keep the source suffix or custom upload guard");
-    await open(`./mods.html?code=${currentCode}%2BF3CA&view=manual`);
+    await open(`./features.html?code=${currentCode}%2BF3CA&view=manual`);
     check($("pack-dock-flash").search === `?code=${currentCode}%2BF3CA` && $("pack-dock-sim").search === "?mods=menu-favorites",
       "v2 Features loses the recipe or its simulator handoff");
     await open("./decoder.html");

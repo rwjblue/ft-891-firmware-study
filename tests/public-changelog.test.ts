@@ -22,7 +22,7 @@ surface = "firmware"
 distributionRevision = 1
 summary = "Initial curated release."
 covers = ["ft-891-firmware-study:2026-12-20/example.toml"]
-links = ["./mods.html", "https://github.com/rwjblue/ft-891-patches/pull/1"]
+links = ["./features.html", "https://github.com/rwjblue/ft-891-patches/pull/1"]
 
 [[items]]
 section = "Added"
@@ -110,7 +110,7 @@ export const PATCH_BY_ID = {};
   assert.match(allFeed, /updates-2026-12-20/);
   assert.match(allFeed, /<updated>2026-12-20T12:01:00Z<\/updated>/);
   assert.match(allFeed, /<updated>2026-12-20T12:00:00Z<\/updated>/);
-  assert.match(allFeed, /https:\/\/ft891\.n1rwj\.com\/mods\.html\?mod=quick-tune/);
+  assert.match(allFeed, /https:\/\/ft891\.n1rwj\.com\/features\.html\?mod=quick-tune/);
   assert.match(allFeed, /https:\/\/ft891\.n1rwj\.com\/flash\.html/);
   assert.match(allFeed, /https:\/\/github\.com\/rwjblue\/ft-891-firmware-study\/pull\/700/);
   assert.match(fwFeed, /<id>https:\/\/ft891\.n1rwj\.com\/firmware\.xml<\/id>/);
