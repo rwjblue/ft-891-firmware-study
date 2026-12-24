@@ -1,8 +1,7 @@
-"""Run continuous C674x DSP system emulation (native C99 default, or Ghidra oracle).
+"""Run continuous C674x DSP system emulation via the freestanding C99 core.
 
 Optional private check:
   mise exec -- python -m tools.check_dsp_sys_emu /path/to/AH065_V0205.bin
-  mise exec -- python -m tools.check_dsp_sys_emu --backend ghidra /path/to/AH065_V0205.bin
 """
 
 from __future__ import annotations
@@ -18,10 +17,9 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from ft891study import ghidraproject, localfiles, stock
+from ft891study import localfiles, stock
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / "tests" / "ghidra"
 SIM_DIR = ROOT / "sim"
 SIM_CORE_DIR = SIM_DIR / "core"
 
@@ -460,93 +458,6 @@ def _run_sys_emu_native(
         return json.loads(out_json.read_text(encoding="utf-8"))
 
 
-def _run_sys_emu_ghidra(
-    image: Path,
-    decoded: bytes,
-    *,
-    entry: str,
-    min_int5: int,
-    max_cycles: int,
-    timer2_prescale: int,
-    tx_toggle: str | None,
-    resolved_patches: list[Path],
-    resolved_dat: Path | None,
-) -> dict[str, Any]:
-    digest = hashlib.sha256(decoded).hexdigest()
-    settings = ghidraproject.settings_for("DSP", "02-05")
-    headless = ghidraproject.headless()
-
-    temp = localfiles.private_parent(Path(tempfile.gettempdir()))
-    with tempfile.TemporaryDirectory(prefix="ft891-dsp-sys-", dir=temp) as tmp:
-        workspace = Path(tmp)
-        proj_dir = workspace / "ghidra"
-        xdg_dir = workspace / "xdg"
-        proj_dir.mkdir(mode=0o700)
-        xdg_dir.mkdir(mode=0o700)
-        out_json = workspace / "metrics.json"
-
-        script_args: list[str | Path] = [
-            "--entry",
-            entry,
-            "--min-int5",
-            str(min_int5),
-            "--max-cycles",
-            str(max_cycles),
-            "--timer2-prescale",
-            str(timer2_prescale),
-            "--expected-sha256",
-            digest,
-            "--out-json",
-            out_json,
-        ]
-        if tx_toggle:
-            script_args.extend(["--tx-toggle", tx_toggle])
-        if resolved_dat is not None:
-            script_args.extend(["--stock-dat", resolved_dat])
-        for patch_path in resolved_patches:
-            script_args.extend(["--patch-json", patch_path])
-
-        env = {
-            **os.environ,
-            "XDG_CONFIG_HOME": str(xdg_dir),
-            "XDG_CACHE_HOME": str(xdg_dir),
-        }
-        subprocess.run(
-            [
-                headless,
-                proj_dir,
-                "DspSysEmu",
-                "-import",
-                image,
-                "-loader",
-                "BinaryLoader",
-                "-loader-baseAddr",
-                hex(settings.image_base),
-                "-processor",
-                settings.language,
-                "-noanalysis",
-                "-log",
-                proj_dir / "headless.log",
-                "-scriptlog",
-                proj_dir / "script.log",
-                "-scriptPath",
-                SCRIPTS,
-                "-postScript",
-                "C674xSysEmu.java",
-                *script_args,
-                "-deleteProject",
-            ],
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.STDOUT,
-            timeout=300,
-            check=True,
-        )
-        if not out_json.is_file():
-            raise RuntimeError("C674xSysEmu did not produce metrics.json")
-        return json.loads(out_json.read_text(encoding="utf-8"))
-
-
 def run_sys_emu(
     image: Path,
     *,
@@ -568,45 +479,33 @@ def run_sys_emu(
     allow_dvs_flash: bool = False,
     no_uart_script: bool = False,
 ) -> dict[str, Any]:
-    """Run C674x DSP system emulation via the native C99 core or Ghidra Java oracle."""
+    """Run C674x DSP system emulation via the freestanding MIT C99 core."""
+    if backend != "native":
+        raise ValueError(f"unknown backend: {backend!r} (expected 'native')")
     image = image.resolve(strict=True)
     decoded = stock.read_decoded(image, "DSP") if verify_stock else image.read_bytes()
     resolved_patches = [p.resolve(strict=True) for p in (patch_jsons or [])]
     resolved_dat = stock_dat.resolve(strict=True) if stock_dat is not None else None
     resolved_wav_in = wav_in.resolve(strict=True) if wav_in is not None else None
 
-    if backend == "native":
-        return _run_sys_emu_native(
-            decoded,
-            entry=entry,
-            min_int5=min_int5,
-            max_cycles=max_cycles,
-            timer2_prescale=timer2_prescale,
-            tx_toggle=tx_toggle,
-            resolved_patches=resolved_patches,
-            resolved_dat=resolved_dat,
-            aot=aot,
-            wav_in=resolved_wav_in,
-            wav_out=wav_out,
-            wav_bits=wav_bits,
-            cmds=cmds,
-            fail_on_overrun=fail_on_overrun,
-            allow_dvs_flash=allow_dvs_flash,
-            no_uart_script=no_uart_script,
-        )
-    if backend == "ghidra":
-        return _run_sys_emu_ghidra(
-            image,
-            decoded,
-            entry=entry,
-            min_int5=min_int5,
-            max_cycles=max_cycles,
-            timer2_prescale=timer2_prescale,
-            tx_toggle=tx_toggle,
-            resolved_patches=resolved_patches,
-            resolved_dat=resolved_dat,
-        )
-    raise ValueError(f"unknown backend: {backend!r} (expected 'native' or 'ghidra')")
+    return _run_sys_emu_native(
+        decoded,
+        entry=entry,
+        min_int5=min_int5,
+        max_cycles=max_cycles,
+        timer2_prescale=timer2_prescale,
+        tx_toggle=tx_toggle,
+        resolved_patches=resolved_patches,
+        resolved_dat=resolved_dat,
+        aot=aot,
+        wav_in=resolved_wav_in,
+        wav_out=wav_out,
+        wav_bits=wav_bits,
+        cmds=cmds,
+        fail_on_overrun=fail_on_overrun,
+        allow_dvs_flash=allow_dvs_flash,
+        no_uart_script=no_uart_script,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -614,9 +513,9 @@ def main(argv: list[str] | None = None) -> int:
     cli.add_argument("decoded_image", type=Path)
     cli.add_argument(
         "--backend",
-        choices=("native", "ghidra"),
+        choices=("native",),
         default=DEFAULT_BACKEND,
-        help="execution backend: native freestanding C99 (default) or ghidra Java oracle",
+        help="execution backend: native freestanding C99 (default)",
     )
     cli.add_argument("--entry", default=DEFAULT_ENTRY)
     cli.add_argument("--min-int5", type=int, default=DEFAULT_MIN_INT5)

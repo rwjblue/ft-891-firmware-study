@@ -5,8 +5,8 @@
  * timed UART0 command injection, strict 368.64 MHz CPU-budget profiling, and
  * fail-loudly DVS NOR flash safety guards.
  *
- * Emits all 37 JSON metrics fields of tests/ghidra/C674xSysEmu.java plus a
- * structured `profile` object and `dvs_flash_guard` / `timed_cmds_injected`.
+ * Emits the 37 structured JSON metrics fields plus `profile`,
+ * `dvs_flash_guard`, and `timed_cmds_injected`.
  *
  * Build:
  *   cc -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core \

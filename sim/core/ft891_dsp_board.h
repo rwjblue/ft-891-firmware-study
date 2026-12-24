@@ -1,8 +1,8 @@
 /* Clean-room MIT C99 TMS320C6746 / FT-891 DSP peripheral board emulator.
  *
- * Ports the exact peripheral, DMA, interrupt, power-down (PDCCMD), dynamic SPI1,
+ * Models peripheral, DMA, interrupt, power-down (PDCCMD), dynamic SPI1,
  * UART0, Timer64P2, GPIO, ePWM1, McASP0+EDMA3CC 3 kHz audio, and EMIFA CS2
- * write-guard semantics from tests/ghidra/C674xSysEmu.java.
+ * write-guard and JEDEC CFI NOR flash semantics.
  *
  * Zero OS/libc runtime dependencies (freestanding C99).
  */

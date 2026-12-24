@@ -1463,7 +1463,7 @@ static inline uint32_t read_gpr32(const struct c674x_cpu *cpu, uint8_t slot,
 static inline uint64_t read_gpr64(const struct c674x_cpu *cpu, uint8_t even_slot,
                                   const uint32_t *reg_override)
 {
-    /* Match C674xSysEmu.java deferred DP semantics: low word from E1 snapshot, high word live */
+    /* Deferred DP semantics: low word from E1 snapshot, high word live at eval cycle */
     uint32_t lo = (reg_override != NULL) ? reg_override[even_slot] : cpu->gpr[even_slot];
     uint32_t hi = cpu->gpr[even_slot + 1u];
     return ((uint64_t)hi << 32) | (uint64_t)lo;

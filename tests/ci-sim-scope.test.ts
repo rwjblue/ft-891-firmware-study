@@ -65,7 +65,6 @@ describe("classifySimScope", () => {
   it("runs only DSP for Ghidra probe and isolated DSP model changes", () => {
     for (const path of [
       "tests/ghidra/C674xProbe.java",
-      "tests/ghidra/C674xSysEmu.java",
       "tools/check_dsp_execution.py",
       "tools/check_dsp_sys_emu.py",
       "tools/check-dsp-routines.ts",
