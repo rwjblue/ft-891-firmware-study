@@ -97,7 +97,7 @@ account for tuner caps, operating mode or alignment overrides.
 The [existing stock fixture](../../sim/script/examples/stock_preset_menu_reads.sim.toml)
 boots both MCUs with virtual defaults and checks exact Read frames for
 `04-01`, `07-07`, `11-07` and `16-03` (`cpu`). The
-[mode-selection suite](../../sim/tests/verify_mode_selection.py) additionally
+[mode-selection suite](../../sim/tests/verify-mode-selection.ts) additionally
 exercises the sideband selectors and their DSP effects. These checks do not
 establish all-value EX Set/Read or on-radio coverage. The expanded codecs'
 [offline tests](../../tests/preset-menu-values.test.ts) exercise the data and

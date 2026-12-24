@@ -2657,7 +2657,7 @@ not audio measurements).
   each to the shared half-value gives the corresponding center. Applying
   the CW rule instead disagrees at zero-based indices 11–13. Both MAIN
   copies (`0x1f52e` and `0x1f6f2`) agree on all 21 words. The
-  [stock width sweep](../sim/tests/verify_rx_widths.py) sees CAT numbers
+  [stock width sweep](../sim/tests/verify-rx-widths.ts) sees CAT numbers
   12–14 become codes 11–13 on both SSB commands (`cpu`). This rules out a
   skipped code at the MAIN interface, not a difference in DSP processing.
   None of these values is a measured bandwidth.

@@ -1,9 +1,10 @@
 /** Shared backend selection and pinned Rust `ft891-sim` artifact builder. */
 
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { copyFileSync, existsSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { parseToml } from "./toml.ts";
 
 export const REPO_ROOT = resolve(import.meta.dirname, "..");
@@ -12,6 +13,12 @@ export const VALID_SIM_BACKENDS = ["rust"] as const;
 export const DEFAULT_SIM_BACKEND = "rust";
 
 export type SimBackend = (typeof VALID_SIM_BACKENDS)[number];
+
+export type CargoSpawnFn = (
+  command: string,
+  args: readonly string[],
+  options: SpawnSyncOptionsWithStringEncoding,
+) => { status: number | null; stdout: string; stderr: string; error?: Error };
 
 export function simBackend(): SimBackend {
   const raw = (process.env.FT891_SIM_BACKEND ?? DEFAULT_SIM_BACKEND).trim().toLowerCase();
@@ -26,7 +33,7 @@ export function simBackend(): SimBackend {
 
 function expandHome(raw: string): string {
   if (raw === "~") return homedir();
-  if (raw.startsWith("~/")) return join(homedir(), raw.slice(2));
+  if (raw.startsWith("~/") || raw.startsWith("~\\")) return join(homedir(), raw.slice(2));
   return raw;
 }
 
@@ -51,7 +58,7 @@ export function loadSimPin(repoRoot: string = REPO_ROOT): { repo: string; rev: s
 
 function cacheRoot(): string {
   const xdg = (process.env.XDG_CACHE_HOME ?? "").trim();
-  const base = xdg ? expandHome(xdg) : join(homedir(), ".cache");
+  const base = xdg ? resolve(expandHome(xdg)) : join(homedir(), ".cache");
   return join(base, "ft891-sim");
 }
 
@@ -97,13 +104,14 @@ export interface CargoBuildOptions {
   kind: string;
   suffix?: string;
   repoRoot?: string;
+  spawn?: CargoSpawnFn;
 }
 
 export function cargoBuildArtifact(
   cargoArgs: readonly string[],
   options: CargoBuildOptions,
 ): string {
-  const { targetName, kind, suffix, repoRoot = REPO_ROOT } = options;
+  const { targetName, kind, suffix, repoRoot = REPO_ROOT, spawn = spawnSync } = options;
   const simDir = resolveRustSimDir(repoRoot);
   const cargo = (process.env.CARGO ?? "").trim() || "cargo";
   const args = ["build", "--quiet", "--message-format=json"];
@@ -113,7 +121,7 @@ export function cargoBuildArtifact(
   }
   args.push(...cargoArgs);
 
-  const proc = spawnSync(cargo, args, {
+  const proc = spawn(cargo, args, {
     cwd: simDir,
     encoding: "utf8",
     maxBuffer: 32 * 1024 * 1024,
@@ -158,6 +166,101 @@ export function cargoBuildArtifact(
     throw new Error(`cargo build succeeded but did not emit expected ${kind} artifact ${JSON.stringify(targetName)}`);
   }
   return resolved;
+}
+
+export function platformCdylibSuffix(): string {
+  if (process.platform === "darwin") return ".dylib";
+  if (process.platform === "win32") return ".dll";
+  return ".so";
+}
+
+function stageNodeAddon(cdylibPath: string): string {
+  const staged = join(dirname(cdylibPath), "ft891sim.node");
+  const srcStat = statSync(cdylibPath);
+  if (existsSync(staged)) {
+    try {
+      const dstStat = statSync(staged);
+      if (dstStat.size === srcStat.size && dstStat.mtimeMs >= srcStat.mtimeMs) {
+        return staged;
+      }
+    } catch {
+      // Fall through to atomic restage.
+    }
+  }
+  const tmp = `${staged}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  try {
+    copyFileSync(cdylibPath, tmp);
+    renameSync(tmp, staged);
+  } finally {
+    if (existsSync(tmp)) {
+      try {
+        unlinkSync(tmp);
+      } catch {
+        // Ignore cleanup races.
+      }
+    }
+  }
+  return staged;
+}
+
+/** Build and stage the Node-API addon `ft891sim.node` from `rwjblue/ft891-sim`. */
+export function buildNapiAddon(options: { repoRoot?: string; spawn?: CargoSpawnFn } = {}): string {
+  const explicit = (process.env.FT891_SIM_NAPI_PATH ?? "").trim();
+  if (explicit) {
+    const resolved = resolve(expandHome(explicit));
+    if (!existsSync(resolved)) {
+      throw new Error(`FT891_SIM_NAPI_PATH does not exist: ${resolved}`);
+    }
+    return resolved;
+  }
+  simBackend();
+  const cdylib = cargoBuildArtifact(["--release", "-p", "ft891-sim-napi"], {
+    targetName: "ft891_sim_napi",
+    kind: "cdylib",
+    suffix: platformCdylibSuffix(),
+    repoRoot: options.repoRoot,
+    spawn: options.spawn,
+  });
+  return stageNodeAddon(cdylib);
+}
+
+/** Build and return the Rust `h8sx-elf-run` binary from `rwjblue/ft891-sim`. */
+export function buildElfSim(options: { repoRoot?: string; spawn?: CargoSpawnFn } = {}): string {
+  simBackend();
+  return cargoBuildArtifact(["--release", "-p", "ft891-sim-cli", "--bin", "h8sx-elf-run"], {
+    targetName: "h8sx-elf-run",
+    kind: "bin",
+    repoRoot: options.repoRoot,
+    spawn: options.spawn,
+  });
+}
+
+function findOnPath(name: string): string | null {
+  const raw = process.env.PATH ?? "";
+  for (const dir of raw.split(delimiter)) {
+    if (!dir) continue;
+    const candidate = join(dir, name);
+    if (isFile(candidate)) return resolve(candidate);
+  }
+  return null;
+}
+
+function resolveSimPath(raw: string): string {
+  const candidate = resolve(raw);
+  if (isFile(candidate)) return candidate;
+  if (!raw.includes("/") && !raw.includes("\\")) {
+    const found = findOnPath(raw);
+    if (found) return found;
+  }
+  return candidate;
+}
+
+/** Resolve an explicit `--sim` override, `$H8_SIM`, or built `h8sx-elf-run`. */
+export function resolveElfSim(explicit?: string | null): string {
+  if (explicit) return resolveSimPath(explicit);
+  const envSim = (process.env.H8_SIM ?? "").trim();
+  if (envSim) return resolveSimPath(envSim);
+  return buildElfSim();
 }
 
 export function buildCoreRlib(repoRoot: string = REPO_ROOT): string {

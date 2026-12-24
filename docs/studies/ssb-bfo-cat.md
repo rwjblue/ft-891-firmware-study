@@ -37,11 +37,11 @@ sideband requested by MAIN from the DSP mock (`cpu`).
   On the factory 7 MHz VFO, MAIN requested USB for `0` and LSB for `1` and
   `2`. This does not measure audio or RF behavior.
 
-Run the [opt-in verifier](../../sim/tests/verify_ssb_bfo_cat.py) from the study
+Run the [opt-in verifier](../../sim/tests/verify-ssb-bfo-cat.ts) from the study
 root with verified decoded files outside the checkout:
 
 ```sh
-mise exec -- python -m sim.tests.verify_ssb_bfo_cat /path/to/decoded
+mise exec -- node sim/tests/verify-ssb-bfo-cat.ts /path/to/decoded
 ```
 
 It also runs in [native simulator acceptance](../../.github/workflows/check.yml)

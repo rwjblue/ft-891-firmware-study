@@ -70,8 +70,8 @@ selects the FM menu pair in bits 3..2 of `0xff8d9e`. The same command as
 256 patterns varying menu and option bytes together.
 
 **Paired simulator check.** Run
-`mise exec -- python -m sim.tests.verify_mode_selection /path/to/decoded`
-with MAIN 01-10 and PANEL 01-01. [The test](../sim/tests/verify_mode_selection.py)
+`mise exec -- node sim/tests/verify-mode-selection.ts /path/to/decoded`
+with MAIN 01-10 and PANEL 01-01. [The test](../sim/tests/verify-mode-selection.ts)
 checks both direction bits (`0xfffb8c`) and data bits after CAT selection,
 during simulated MIC PTT and after release in 12 cycles. Both widths of AM
 and FM retain their own select throughout those samples. In the separate
@@ -126,9 +126,9 @@ Whenever either bit differs from its cached value, MAIN stores the new pair into
 bit 1)` pairs and all four initial 2-bit cache seeds (`0..3`), checking every
 Port D write, `0xff2014` cache update, `PM2` assertion, and
 `band_change_pulse_timer = 14` reload. Run
-`mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bin`
-to execute it. [The paired simulator test](../sim/tests/verify_mode_selection.py)
-(`mise exec -- python -m sim.tests.verify_mode_selection /path/to/decoded`)
+`mise exec -- node sim/tests/verify-dsp-queue.ts /path/to/AH065_M_V0110.bin`
+to execute it. [The paired simulator test](../sim/tests/verify-mode-selection.ts)
+(`mise exec -- node sim/tests/verify-mode-selection.ts /path/to/decoded`)
 also drives CAT `RA00`/`RA01` and `PA00`/`PA01` across all four combinations on
 MAIN `01-10` + PANEL `01-01`, checking both `PD6`/`PD7` output direction bits
 (`0xfffb8c & 0xc0`), the resulting `io_pddr & 0xc0` and `synth_change_flags & 3`
@@ -179,7 +179,7 @@ The [H8SX check](../sim/tests/fm_deviation.rs) executes the stock code from
    raise clock bit 5, lower it after `0x2a856`. Clearing the select bits
    completes the 39 writes.
 
-Run `mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bin`
+Run `mise exec -- node sim/tests/verify-dsp-queue.ts /path/to/AH065_M_V0110.bin`
 with [verified MAIN](sources.md#decoding-local-main-panel-and-dsp-images).
 Of **43,008 trials**, 32,768 cross all byte values, both VFOs, split, width,
 tone, cache hit, forced refresh and two seeds in FM. Another 10,240 vary the

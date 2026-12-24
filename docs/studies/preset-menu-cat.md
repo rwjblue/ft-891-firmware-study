@@ -2,7 +2,7 @@
 
 The [stock profile](../../data/stock-2022-12.toml) pins the decoded SHA-256
 for MAIN `01-10` and PANEL `01-01` from the December 2022 archive. The
-[verifier](../../sim/tests/verify_preset_menu_cat.py) checks both fingerprints,
+[verifier](../../sim/tests/verify-preset-menu-cat.ts) checks both fingerprints,
 boots both unpatched MCUs with virtual factory FRAM and checks for `AI0;` and
 `TX0;` before testing. This is `cpu` evidence, not `bench` evidence.
 
@@ -63,8 +63,8 @@ virtual FRAM, DSP traffic and restart persistence.
 Run from the study root with verified decoded images outside the checkout:
 
 ```sh
-mise exec -- python -m sim.tests.verify_preset_menu_cat /path/to/decoded --survey
-mise exec -- python -m sim.tests.verify_preset_menu_cat /path/to/decoded
+mise exec -- node sim/tests/verify-preset-menu-cat.ts /path/to/decoded --survey
+mise exec -- node sim/tests/verify-preset-menu-cat.ts /path/to/decoded
 ```
 
 The first command is read-only and does not require Node or the registry. The

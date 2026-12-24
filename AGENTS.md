@@ -67,7 +67,7 @@ change, and keep Yaesu firmware strictly outside this checkout.
 
 - Run `mise run check` before committing or opening a PR. CI and default tests must pass offline without Yaesu firmware, Ghidra projects, or a radio.
 - Also run `mise run test-ghidra` when changing `tools/ghidra/`, `tools/ghidra-project.ts`, or `tools/decomp-export.ts`. Optional H8/sim checks live in `test-patch`, `test-patch-sim`, `test-h8`, and `panel-splash` (all using the built-in MIT `h8sx_elf_run` simulator automatically).
-- Per-patch behavioral acceptance tests live in declarative `.sim.toml` scripts (`sim/script/examples/bundled_stack_smoke.sim.toml`, run in CI `sim-acceptance`) and in `ft-891-patches`'s dual-MCU acceptance suites; `ft891study/patchsim.py` asserts generic stack composition, ABI, and hook invariants only.
+- Per-patch behavioral acceptance tests live in declarative `.sim.toml` scripts (`sim/script/examples/bundled_stack_smoke.sim.toml`, run in CI `sim-acceptance`) and in `ft-891-patches`'s dual-MCU acceptance suites; `tools/patchsim.ts` asserts generic stack composition, ABI, and hook invariants only.
 
 ## Public-file and non-redistribution rules
 

@@ -121,7 +121,7 @@ pair also works. In the synthetic order `c7 06 22` the ACK clears the
 partial pair and MAIN treats `0x22` as a new first byte. No status is
 latched. This does not show that DSP interleaves replies on the wire.
 
-Run `mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bin`.
+Run `mise exec -- node sim/tests/verify-dsp-queue.ts /path/to/AH065_M_V0110.bin`.
 Two register seeds, selectors 0–4 and 15, every status and every DVS flag
 byte give 786,432 pairs. The 1,030 controls sweep the first byte and
 expected mode separately and try the three ACK positions per seed.
@@ -156,7 +156,7 @@ The flag's name is not evidence that the command controls CW.
   verifies a store even when the value is unchanged. The readback poll in
   that check comes from the probe, not the stock MAIN boot.
 
-Run `mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bin`
+Run `mise exec -- node sim/tests/verify-dsp-queue.ts /path/to/AH065_M_V0110.bin`
 with [verified MAIN 01-10](sources.md#decoding-local-main-panel-and-dsp-images).
 The [simulator guide](../sim/README.md) covers the paired stock boot.
 
@@ -229,7 +229,7 @@ word. It covers all 256 flag bytes × 256 mode bytes, then 16 mode IDs ×
 327,680 trials compare all queue bytes, including wrap at slot 99.
 The high menu codes are synthetic, not additional settings.
 
-**Simulated SCI2, stock MAIN and PANEL.** The [mode-selection test](../sim/tests/verify_mode_selection.py)
+**Simulated SCI2, stock MAIN and PANEL.** The [mode-selection test](../sim/tests/verify-mode-selection.ts)
 sets menu 11-09 over CAT in SSB. Values 0–4 each produce the matching
 word, including a repeat of 4. Values 5–9 return `?;`, leave the previous
 setting at 1 and produce no `0x55`. In twelve mode selections followed by
@@ -240,7 +240,7 @@ forces filter 6 for the corresponding codes in these trials. These are
 separate probes, not a claim that every mode runs the full TX chain.
 
 Run the [queue check above](#startup-command-0x52) and
-`mise exec -- python -m sim.tests.verify_mode_selection /path/to/decoded-directory`.
+`mise exec -- node sim/tests/verify-mode-selection.ts /path/to/decoded-directory`.
 
 ## Filter helpers and the `CW → SSB → CW` mode-switch path (`data/map/MAIN-01-10/filters.tsv`)
 
@@ -257,8 +257,8 @@ Tracing a **same-band, same-VFO `CW → SSB → CW` mode change** (`vfo_apply_mo
 
 ### Which width codes reach SCI2?
 
-Run `python -m sim.tests.verify_rx_widths /path/to/decoded` with stock MAIN
-01-10 and PANEL 01-01. The [generator](../sim/tests/verify_rx_widths.py)
+Run `node sim/tests/verify-rx-widths.ts /path/to/decoded` with stock MAIN
+01-10 and PANEL 01-01. The [generator](../sim/tests/verify-rx-widths.ts)
 checks CAT numbers 1–21 with NAR off and on, starting each of ten runs on
 fresh simulator FRAM (`cpu`). USB is forced on 40 m to avoid the AUTO rule.
 The ranges below are **zero-based DSP codes**, not CAT numbers.

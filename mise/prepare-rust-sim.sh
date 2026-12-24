@@ -6,12 +6,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PIN_FILE="$ROOT/data/ft891-sim.toml"
 NEED_WASM=0
+NEED_NAPI=0
 LOCAL_MODE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --wasm) NEED_WASM=1; shift ;;
+    --napi) NEED_NAPI=1; shift ;;
     --local) LOCAL_MODE=1; shift ;;
-    *) echo "usage: mise/prepare-rust-sim.sh [--local] [--wasm]" >&2; exit 2 ;;
+    *) echo "usage: mise/prepare-rust-sim.sh [--local] [--wasm] [--napi]" >&2; exit 2 ;;
   esac
 done
 
@@ -88,4 +90,8 @@ fi
 
 if [[ "$NEED_WASM" -eq 1 ]] && command -v rustup >/dev/null 2>&1; then
   rustup target add wasm32-unknown-unknown
+fi
+
+if [[ "$NEED_NAPI" -eq 1 ]] && command -v "$CARGO_BIN" >/dev/null 2>&1; then
+  (cd "$DEST" && "$CARGO_BIN" build --quiet --release -p ft891-sim-napi)
 fi

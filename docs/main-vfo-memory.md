@@ -42,7 +42,7 @@ MAIN `01-10` represents every VFO, band-stack slot, QMB entry, HOME channel, and
 
 ### QMB recall state vs. deferred VFO saves
 
-[Stock dual-MCU regression](../sim/tests/verify_qmb_fram.py) (`cpu`,
+[Stock dual-MCU regression](../sim/tests/verify-qmb-fram.ts) (`cpu`,
 MAIN 01-10 + PANEL 01-01, not a hardware observation):
 
 - FRAM `0x0164` mirrors `0xff8ce4`. Bit 0 marks active QMB recall. The next

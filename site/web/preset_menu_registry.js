@@ -25,7 +25,7 @@ export {
 
 const fixture = "sim/script/examples/stock_preset_menu_reads.sim.toml";
 const itemStudy = "docs/studies/menu-items.md";
-const modeCoverage = "sim/tests/verify_mode_selection.py";
+const modeCoverage = "sim/tests/verify-mode-selection.ts";
 /** @param {MenuEvidence["level"]} level @param {string} source */
 const evidence = (level, source) => Object.freeze({ level, source });
 const catalogEvidence = [

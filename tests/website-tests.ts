@@ -102,6 +102,8 @@ const rootOnly = [
   "menu-items-sim.test.ts", "multi-knob-sim.test.ts", "panel-frame20-sim.test.ts",
   "toast-menu-sim.test.ts", "tx-meters-sim.test.ts", "vfo-band-copy-sim.test.ts", "vfo-swap-sim.test.ts",
   "localfiles.test.ts", "ghidra-project.test.ts", "decomp-export.test.ts", "install-ghidra.test.ts",
+  "patch-sim.test.ts", "radiosim-observer.test.ts", "radiosim.test.ts", "scriptsim.test.ts",
+  "verify-preset-menu-cat.test.ts",
 ];
 await init();
 const [imports] = parse(readFileSync(import.meta.filename, "utf8"));
