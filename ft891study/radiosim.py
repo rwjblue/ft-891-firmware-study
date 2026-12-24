@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ctypes
 import hashlib
-import json
 import os
 import shutil
 import struct
@@ -16,6 +15,8 @@ from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
+
+from ft891study.simbuild import cargo_build_artifact, sim_backend
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SIM_CORE_DIR = REPO_ROOT / "sim" / "core"
@@ -686,101 +687,21 @@ class DspRtStatus:
 
 
 _LIB_CACHE: dict[Path, ctypes.CDLL] = {}
-_VALID_SIM_BACKENDS = ("c", "rust")
-
-
-def _sim_backend() -> str:
-    raw = os.environ.get("FT891_SIM_BACKEND", "c").strip().lower()
-    if raw not in _VALID_SIM_BACKENDS:
-        raise ValueError(
-            f"unsupported FT891_SIM_BACKEND={raw!r} (expected one of: {', '.join(_VALID_SIM_BACKENDS)})"
-        )
-    return raw
-
-
-def _rust_sim_dir() -> Path:
-    raw = os.environ.get("FT891_SIM_DIR", "").strip()
-    if raw:
-        return Path(raw).expanduser().resolve()
-    return (REPO_ROOT.parent / "ft891-sim").resolve()
-
-
-def _cargo_artifact_path(
-    sim_dir: Path,
-    cargo_args: list[str],
-    *,
-    target_name: str,
-    kind: str,
-    suffix: str | None = None,
-) -> Path:
-    cargo = os.environ.get("CARGO") or shutil.which("cargo")
-    if not cargo:
-        raise RuntimeError("FT891_SIM_BACKEND=rust requires 'cargo' on PATH (or CARGO)")
-    cmd = [cargo, "build", "--quiet", "--message-format=json"]
-    raw_target_dir = os.environ.get("CARGO_TARGET_DIR", "").strip()
-    if raw_target_dir:
-        cmd.extend(["--target-dir", str(Path(raw_target_dir).expanduser().resolve())])
-    cmd.extend(cargo_args)
-    proc = subprocess.run(
-        cmd,
-        cwd=sim_dir,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(
-            f"failed to build Rust artifact {target_name!r} ({' '.join(cmd)}):\n"
-            f"stderr:\n{proc.stderr}"
-        )
-    resolved: Path | None = None
-    for line in proc.stdout.splitlines():
-        if not line.startswith("{"):
-            continue
-        msg = json.loads(line)
-        if msg.get("reason") != "compiler-artifact":
-            continue
-        target = msg.get("target") or {}
-        if target.get("name") != target_name or kind not in (target.get("kind") or ()):
-            continue
-        if kind == "bin":
-            exe = msg.get("executable")
-            if isinstance(exe, str) and exe:
-                resolved = Path(exe)
-        else:
-            for fname in msg.get("filenames") or ():
-                if isinstance(fname, str) and (
-                    suffix is None or fname.endswith(suffix)
-                ):
-                    resolved = Path(fname)
-                    break
-    if resolved is None or not resolved.is_file():
-        raise FileNotFoundError(
-            f"cargo build succeeded but did not emit expected {kind} artifact {target_name!r}"
-        )
-    return resolved
 
 
 def _build_rust_shared_library() -> Path:
-    sim_dir = _rust_sim_dir()
-    manifest = sim_dir / "Cargo.toml"
-    if not manifest.is_file():
-        raise FileNotFoundError(
-            f"FT891_SIM_BACKEND=rust requires an ft891-sim checkout at {sim_dir} "
-            "(set FT891_SIM_DIR=/path/to/ft891-sim)"
-        )
     if sys.platform == "darwin":
         suffix = ".dylib"
     elif os.name == "nt":
         suffix = ".dll"
     else:
         suffix = ".so"
-    return _cargo_artifact_path(
-        sim_dir,
+    return cargo_build_artifact(
         ["--release", "-p", "ft891-sim-ffi"],
         target_name="ft891sim",
         kind="cdylib",
         suffix=suffix,
+        repo_root=REPO_ROOT,
     )
 
 
@@ -797,8 +718,8 @@ def _core_sources_digest() -> str:
 
 
 def build_shared_library(cache_dir: Path | None = None) -> Path:
-    """Compile libft891sim shared library (C99 default, or Rust when FT891_SIM_BACKEND=rust)."""
-    if _sim_backend() == "rust":
+    """Build libft891sim shared library (Rust ft891-sim default, or C99 when FT891_SIM_BACKEND=c)."""
+    if sim_backend() == "rust":
         return _build_rust_shared_library()
     ext = ".dylib" if sys.platform == "darwin" else ".so"
     digest = _core_sources_digest()

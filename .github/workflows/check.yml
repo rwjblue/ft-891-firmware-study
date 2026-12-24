@@ -23,6 +23,15 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           version: 2026.12.2
+      - name: Cache Rust simulator target directory
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/ft891-sim-target
+          key: ft891-sim-target-${{ runner.os }}-${{ hashFiles('data/ft891-sim.toml') }}
+          restore-keys: |
+            ft891-sim-target-${{ runner.os }}-
+      - name: Prepare pinned Rust ft891-sim checkout and wasm32 target
+        run: bash mise/prepare-rust-sim.sh --wasm
       - run: mise run setup
       - name: Check firmware distribution publication
         if: runner.os == 'Linux' && (github.event_name == 'pull_request' || github.event_name == 'push')
@@ -70,6 +79,15 @@ jobs:
         with:
           version: 2026.12.2
           install_args: node zig
+      - name: Cache Rust simulator target directory
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/ft891-sim-target
+          key: ft891-sim-target-${{ runner.os }}-${{ hashFiles('data/ft891-sim.toml') }}
+          restore-keys: |
+            ft891-sim-target-${{ runner.os }}-
+      - name: Prepare pinned Rust ft891-sim checkout and wasm32 target
+        run: bash mise/prepare-rust-sim.sh --wasm
       - run: mise run setup
         env:
           MISE_AUTO_INSTALL: "false"
@@ -158,6 +176,19 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           version: 2026.12.2
+
+      - name: Cache Rust simulator target directory
+        if: matrix.group == 'sys-emu'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/ft891-sim-target
+          key: ft891-sim-target-${{ runner.os }}-${{ hashFiles('data/ft891-sim.toml') }}
+          restore-keys: |
+            ft891-sim-target-${{ runner.os }}-
+
+      - name: Prepare pinned Rust ft891-sim checkout
+        if: matrix.group == 'sys-emu'
+        run: bash mise/prepare-rust-sim.sh
 
       - name: Set up Node tools for the offline DSP decoder
         run: mise run setup
@@ -253,6 +284,17 @@ jobs:
         with:
           version: 2026.12.2
           install_args: node python zig
+
+      - name: Cache Rust simulator target directory
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/ft891-sim-target
+          key: ft891-sim-target-${{ runner.os }}-${{ hashFiles('data/ft891-sim.toml') }}
+          restore-keys: |
+            ft891-sim-target-${{ runner.os }}-
+
+      - name: Prepare pinned Rust ft891-sim checkout and wasm32 target
+        run: bash mise/prepare-rust-sim.sh --wasm
 
       - name: Set up Node tools for WASM and the DSP model check
         run: mise run setup

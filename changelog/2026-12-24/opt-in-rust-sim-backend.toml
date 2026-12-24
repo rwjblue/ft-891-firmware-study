@@ -1,4 +1,4 @@
 audience = "developer"
-section = "Added"
-summary = "Add opt-in `FT891_SIM_BACKEND=rust` (with `FT891_SIM_DIR` defaulting to `../ft891-sim`) to `ft891study.radiosim`, `ft891study.elfsim`, `tools/check_dsp_sys_emu.py`, and `sim/wasm/build_wasm.sh` while keeping the in-tree C99 simulator as the default backend."
+section = "Changed"
+summary = "Switch the default FT-891 simulator backend across `ft891study.radiosim`, `ft891study.elfsim`, `tools/check_dsp_sys_emu.py`, `tools/check-dsp-routines.ts`, and `sim/wasm/build_wasm.sh` to the pinned standalone Rust workspace (`rwjblue/ft891-sim` via `data/ft891-sim.toml`), with `FT891_SIM_BACKEND=c` retained temporarily while full CI acceptance runs confirm parity."
 links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/README.md"]

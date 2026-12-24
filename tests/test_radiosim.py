@@ -1523,6 +1523,9 @@ class SimBackendSelectionTests(unittest.TestCase):
                     cmd, 0, stdout=json.dumps(msg) + "\n", stderr=""
                 )
 
+            from ft891study import elfsim, radiosim, simbuild
+            from tools import check_dsp_sys_emu
+
             env = {
                 "FT891_SIM_BACKEND": "rust",
                 "FT891_SIM_DIR": str(sim_dir),
@@ -1532,9 +1535,7 @@ class SimBackendSelectionTests(unittest.TestCase):
             }
             with (
                 patch.dict(os.environ, env),
-                patch.object(radiosim.subprocess, "run", side_effect=fake_run),
-                patch.object(elfsim.subprocess, "run", side_effect=fake_run),
-                patch.object(check_dsp_sys_emu.subprocess, "run", side_effect=fake_run),
+                patch.object(simbuild.subprocess, "run", side_effect=fake_run),
             ):
                 self.assertEqual(radiosim.build_shared_library(), expected_lib)
                 self.assertEqual(elfsim.build_elf_sim(), expected_elf)

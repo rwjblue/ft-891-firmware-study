@@ -16,9 +16,9 @@ test("Pages can be dispatched and rebuilds when its inputs change", () => {
   assert.doesNotMatch(paths[1], /CHANGELOG/);
   for (const path of [
     "sim/core/**", "sim/wasm/**", "site/**", "changelog/**",
-    "data/firmware-distributions/**", "data/distribution-notes.json", "data/public-changelog/**", "data/patches-web.toml", "data/891flash-web.toml", "data/mods/**", "data/configuration/v1/**", "data/configuration/menu-bus-items.json", "tools/sync_web_patches.py",
+    "data/firmware-distributions/**", "data/distribution-notes.json", "data/public-changelog/**", "data/patches-web.toml", "data/891flash-web.toml", "data/ft891-sim.toml", "data/mods/**", "data/configuration/v1/**", "data/configuration/menu-bus-items.json", "tools/sync_web_patches.py",
     ".npmrc", "package.json", "package-lock.json", "tsconfig.json", "mise.toml", "mise.lock",
-    "mise/require-node-tools.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",
+    "mise/require-node-tools.sh", "mise/prepare-rust-sim.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",
     "mise/tasks/build-mod-guides", "mise/tasks/build-menu-bus-items", "mise/tasks/build-changelog-index", "mise/tasks/fetch-web-flasher",
     "tools/toml.ts", "tools/upstream-flash-pin.ts", "tools/changelog.ts", "tools/build-changelog-index.ts", "tools/public-changelog.ts", "tools/build-mod-guides.ts", "tools/menu-bus-items.ts",
     "tools/fetch-web-flasher.ts", "tools/firmware-distribution.ts", "tools/build-web-guides.ts", "tools/sync-web-modules.ts",
@@ -37,7 +37,8 @@ test("the Pages build calls the WASM, flasher and changelog tasks directly", () 
 
 test("Pages verifies the pin before sparse checkout, then builds and uploads only site/dist", () => {
   const setup = readFileSync(join(repo, "mise/tasks/setup"), "utf8");
-  assert.match(setup, /^exec npm ci --ignore-scripts --no-audit --no-fund$/m);
+  assert.match(setup, /^npm ci --ignore-scripts --no-audit --no-fund$/m);
+  assert.match(setup, /^exec bash mise\/prepare-rust-sim\.sh --local --wasm$/m);
 
   // Match whole steps in the build job. A comment or another step mentioning
   // a pin, sparse path or artifact must not satisfy the corresponding check.
@@ -78,6 +79,10 @@ test("Pages verifies the pin before sparse checkout, then builds and uploads onl
   assert.deepEqual(steps.filter(step => ordered.includes(step)), ordered);
   assert.equal(workflow.match(/mise run setup/g)?.length, 1);
   assert.equal(workflow.match(/actions\/upload-pages-artifact@/g)?.length, 1);
-  assert.deepEqual(workflow.match(/^ +path: .*$/gm), ["          path: patch-notes", "          path: site/dist"]);
+  assert.deepEqual(workflow.match(/^ +path: .*$/gm), [
+    "          path: ${{ runner.temp }}/ft891-sim-target",
+    "          path: patch-notes",
+    "          path: site/dist",
+  ]);
   assert.equal(workflow.match(/^ +persist-credentials: false$/gm)?.length, 2);
 });

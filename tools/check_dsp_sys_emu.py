@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from ft891study import localfiles, stock
+from ft891study.simbuild import cargo_build_artifact, sim_backend
 
 ROOT = Path(__file__).resolve().parents[1]
 SIM_DIR = ROOT / "sim"
@@ -246,72 +247,18 @@ def apply_patch_jsons(
     return bytes(l2), applied_ids
 
 
-_VALID_SIM_BACKENDS = ("c", "rust")
-
-
-def _sim_backend() -> str:
-    raw = os.environ.get("FT891_SIM_BACKEND", "c").strip().lower()
-    if raw not in _VALID_SIM_BACKENDS:
-        raise ValueError(
-            f"unsupported FT891_SIM_BACKEND={raw!r} (expected one of: {', '.join(_VALID_SIM_BACKENDS)})"
-        )
-    return raw
-
-
 def _ensure_rust_runner() -> Path:
-    raw_dir = os.environ.get("FT891_SIM_DIR", "").strip()
-    sim_dir = (
-        Path(raw_dir).expanduser().resolve()
-        if raw_dir
-        else (ROOT.parent / "ft891-sim").resolve()
+    return cargo_build_artifact(
+        ["--release", "-p", "ft891-sim-cli", "--bin", "c674x-run"],
+        target_name="c674x-run",
+        kind="bin",
+        repo_root=ROOT,
     )
-    manifest = sim_dir / "Cargo.toml"
-    if not manifest.is_file():
-        raise FileNotFoundError(
-            f"FT891_SIM_BACKEND=rust requires an ft891-sim checkout at {sim_dir} "
-            "(set FT891_SIM_DIR=/path/to/ft891-sim)"
-        )
-    cargo = os.environ.get("CARGO") or shutil.which("cargo")
-    if not cargo:
-        raise RuntimeError("FT891_SIM_BACKEND=rust requires 'cargo' on PATH (or CARGO)")
-    cmd = [cargo, "build", "--quiet", "--message-format=json"]
-    raw_target_dir = os.environ.get("CARGO_TARGET_DIR", "").strip()
-    if raw_target_dir:
-        cmd.extend(["--target-dir", str(Path(raw_target_dir).expanduser().resolve())])
-    cmd.extend(["--release", "-p", "ft891-sim-cli", "--bin", "c674x-run"])
-    proc = subprocess.run(
-        cmd,
-        cwd=sim_dir,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(
-            f"failed to build Rust c674x-run ({' '.join(cmd)}):\nstderr:\n{proc.stderr}"
-        )
-    binary: Path | None = None
-    for line in proc.stdout.splitlines():
-        if not line.startswith("{"):
-            continue
-        msg = json.loads(line)
-        if msg.get("reason") != "compiler-artifact":
-            continue
-        target = msg.get("target") or {}
-        if target.get("name") == "c674x-run" and "bin" in (target.get("kind") or ()):
-            raw_exe = msg.get("executable")
-            if isinstance(raw_exe, str) and raw_exe:
-                binary = Path(raw_exe)
-    if binary is None or not binary.is_file():
-        raise FileNotFoundError(
-            "cargo build succeeded but did not emit expected Rust c674x-run binary"
-        )
-    return binary
 
 
 def ensure_native_runner() -> Path:
-    """Build (or reuse a cached build of) the zero-Java c674x_run CLI (C99 or Rust)."""
-    if _sim_backend() == "rust":
+    """Build (or reuse a cached build of) the zero-Java c674x-run CLI (Rust default, or C99)."""
+    if sim_backend() == "rust":
         return _ensure_rust_runner()
     cc = (
         os.environ.get("CC")

@@ -6,7 +6,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${1:-$ROOT/site/web/ft891sim.wasm}"
-BACKEND="$(printf '%s' "${FT891_SIM_BACKEND:-c}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+BACKEND="$(printf '%s' "${FT891_SIM_BACKEND:-rust}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
 
 write_backend_stamp() {
   local out_dir out_abs out_hash stamp_file
@@ -22,12 +22,37 @@ write_backend_stamp() {
   printf '%s\n' "$1" > "$stamp_file"
 }
 
-if [[ "$BACKEND" == "rust" ]]; then
-  SIM_DIR="${FT891_SIM_DIR:-$ROOT/../ft891-sim}"
-  if [[ ! -f "$SIM_DIR/Cargo.toml" ]]; then
-    echo "error: FT891_SIM_BACKEND=rust requires an ft891-sim checkout at '$SIM_DIR' (set FT891_SIM_DIR)" >&2
+resolve_rust_sim_dir() {
+  if [[ -n "${FT891_SIM_DIR:-}" ]]; then
+    if [[ ! -f "$FT891_SIM_DIR/Cargo.toml" ]]; then
+      echo "error: FT891_SIM_BACKEND=rust requires an ft891-sim checkout at '$FT891_SIM_DIR' (set FT891_SIM_DIR)" >&2
+      exit 1
+    fi
+    printf '%s\n' "$FT891_SIM_DIR"
+    return
+  fi
+  if [[ -f "$ROOT/../ft891-sim/Cargo.toml" ]]; then
+    (cd "$ROOT/../ft891-sim" && pwd)
+    return
+  fi
+  local pin_file="$ROOT/data/ft891-sim.toml"
+  local rev dest
+  rev="$(sed -n 's/^rev[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$pin_file" | head -n 1)"
+  if [[ ! "$rev" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "error: invalid ft891-sim pin in '$pin_file'" >&2
     exit 1
   fi
+  dest="${XDG_CACHE_HOME:-$HOME/.cache}/ft891-sim/$rev"
+  if [[ -f "$dest/Cargo.toml" ]]; then
+    printf '%s\n' "$dest"
+    return
+  fi
+  echo "error: pinned ft891-sim checkout (${rev:0:12}) not found at '$dest'; run 'mise run setup' (or set FT891_SIM_DIR)" >&2
+  exit 1
+}
+
+if [[ "$BACKEND" == "rust" ]]; then
+  SIM_DIR="$(resolve_rust_sim_dir)"
   CARGO_BIN="${CARGO:-cargo}"
   if ! command -v "$CARGO_BIN" >/dev/null 2>&1; then
     echo "error: FT891_SIM_BACKEND=rust requires 'cargo' on PATH (or CARGO)" >&2
@@ -58,7 +83,7 @@ if [[ "$BACKEND" == "rust" ]]; then
   ls -lh "$OUT"
   exit 0
 elif [[ "$BACKEND" != "c" ]]; then
-  echo "error: unsupported FT891_SIM_BACKEND='$BACKEND' (expected 'c' or 'rust')" >&2
+  echo "error: unsupported FT891_SIM_BACKEND='$BACKEND' (expected 'rust' or 'c')" >&2
   exit 1
 fi
 SRCS=(
