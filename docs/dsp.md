@@ -2074,13 +2074,18 @@ In the static call path from `c6xabi_math_log_d`, the wrapper at
 calls the split routine directly; it does not execute that wrapper or verify
 general C6000 ABI, pipeline or on-radio behavior.
 
-Despite its map name, `c6xabi_math_log_d` scales its result by a power of two,
-which supports interpreting it as a natural exponential (`exp(x)`). Its
-caller, mapped as `c6xabi_log10_d`, multiplies the input by `ln(10)` before
-calling it and returns the result without rescaling. That fits
-`exp(x × ln(10)) = 10^x`, not a base-10 logarithm (`log10(x)`). This is a
-static interpretation (`stock-binary`), not a library identification or
-verification of either routine's numerical behavior.
+Despite its map name, `c6xabi_math_log_d` (`0x11813ba0`) computes the natural
+exponential `exp(x)`, and its caller `c6xabi_log10_d` (`0x118171c0`) multiplies
+the input by `ln(10)` before calling `c6xabi_math_log_d` to compute
+`exp(x × ln(10)) = 10^x` (not `log10(x)`). Both routines, along with
+`c6xabi_divd` (`0x1180cfe0`) and `c6xabi_log10f` (`0x118154a0`), are verified
+directly on [authenticated DSP `02-05` stock](../data/stock-2022-12.toml) in the
+freestanding MIT C99 C674x core ([`tools/check-dsp-routines.ts`](../tools/check-dsp-routines.ts), `cpu`):
+
+- **`c6xabi_divd` (`0x1180cfe0`):** 13 binary64 cases spanning normal values, extreme exponents (`1e-200 / 1e100`, `1e200 / 1e-100`), signed zeros, division by zero, infinities, and `NaN / 1` match IEEE-754 `a / b` bit-for-bit (0 ULP) with `B15` preserved; two additional divisor-NaN cases (`1 / NaN`, `2.5 / NaN`) confirm a stock TI RTS early-exit quirk that returns the ordered dividend `a` unchanged.
+- **`c6xabi_math_log_d` (`0x11813ba0`, `exp(x)`):** 11 normal inputs (`-100` to `709`, including `0`, `±0.5`, `±1`, `-2.5`, `±10`) match IEEE-754 `exp(x)` within 1 ULP; positive overflow (`1000`) saturates to `DBL_MAX` (`0x7fefffffffffffff`) and deep negative inputs (`-709`, `-1000`) flush to `+0.0`.
+- **`c6xabi_log10_d` (`0x118171c0`, `10^x`):** 11 inputs across `-10` to `+3.5` (including scope-gain dB scaling) match `exp(x × ln(10))` within 1 ULP with `B15` preserved.
+- **`c6xabi_log10f` (`0x118154a0`):** 12 positive inputs (`1e-10` to `1e10`, including `1`, `2`, `0.5`, `10`, `100`, `0.1`, `0.001`, `π`, and AGC/meter/scope magnitudes) each run under three incoming `A8`/`A9` scratch poisons (`0x00000000`, `0xdeadbeef`, `0xffffffff`). Under the C99 core's SPRUFE8B §4.2.14 4-phase `MPYDP` operand-read model (where `INTDP`'s E4 low-word commit feeds `MPYDP`'s E2 read while the stale E1 low word enters only the low-order `lo × lo` partial product), all 36 trials return bit-exact `log10f(x)` (0 ULP) with identical `FMCR` flags across all three poisons. This reflects SPRUFE8B phased partial-product modeling (`cpu`), not physical TMS320C6746 silicon measurement (`bench`).
 
 ### Executing the binary64 NaN predicate
 

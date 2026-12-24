@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Model SPRUFE8B §4.2.14 4-phase MPYDP operand reads in `sim/core/c674x.c` (fixing stale-low-word corruption on 3-cycle `INTDP` -> `MPYDP` schedules) and verify DSP 02-05 `c6xabi_divd`, `c6xabi_math_log_d` (`exp(x)`), `c6xabi_log10_d` (`10^x`), and `c6xabi_log10f` in `tools/check-dsp-routines.ts`, bringing DSP 02-05 mapped code `cpu` evidence to 277/277 (100.0%)."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/status.md"]

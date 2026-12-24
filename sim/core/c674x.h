@@ -297,6 +297,15 @@ struct c674x_deferred_eval {
     uint64_t issue_cycle;
     uint64_t eval_cycle;
     uint32_t snap_gpr[64];
+    /* Phased operand captures for 4-cycle MPYDP (SPRUFE8B §4.2.14):
+     * E1 captures s1_lo, s2_lo in snap_gpr;
+     * E2 captures s1_lo, s2_hi;
+     * E3 captures s1_hi, s2_lo;
+     * E4 reads live s1_hi, s2_hi from cpu->gpr. */
+    uint32_t mpydp_e2_s1_lo;
+    uint32_t mpydp_e2_s2_hi;
+    uint32_t mpydp_e3_s1_hi;
+    uint32_t mpydp_e3_s2_lo;
     uint8_t active;
 };
 
