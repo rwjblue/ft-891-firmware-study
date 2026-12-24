@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Changed"
+summary = "Remove the superseded Stage 1 Ghidra/Java DSP system emulator (`tests/ghidra/C674xSysEmu.java`), the `--backend ghidra` path in `tools/check_dsp_sys_emu.py`, and its headless selftest in `mise/tasks/test-ghidra`, keeping DSP system simulation strictly on the freestanding MIT C99 C674x core while preserving Ghidra for decompilation exports and packet-probe checks."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/README.md"]
