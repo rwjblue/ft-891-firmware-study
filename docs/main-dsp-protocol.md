@@ -50,7 +50,7 @@ query but no second DVS request. The [DSP helper check](dsp.md#from-dvs-erase-re
 starts with a supplied command. It does not imply that ordinary startup
 sends it.
 
-**Isolated MAIN execution.** The [H8SX test](../sim/tests/dvs_setup.c)
+**Isolated MAIN execution.** The [H8SX test](../sim/tests/dvs_setup.rs)
 runs `dsp_link_init` (`0x1f158`) through return, including the SCI2 setup,
 delays, byte copy and queue helper. The SCI2 control writes go from zero
 to `0x20`, `0x30` and `0x70`. The initializer reads **seven**, not eight,
@@ -90,7 +90,7 @@ no poll expected and DVS flags `0xa0`, and MAIN writes `0xa1`. Change just
 the expected reply to mode 3 and MAIN stores `0x22c7` as its poll result
 instead. The DVS flags do not change.
 
-**Framing.** The [H8SX probe](../sim/tests/dvs_receive.c) delivers one
+**Framing.** The [H8SX probe](../sim/tests/dvs_receive.rs) delivers one
 supplied byte per interrupt through vector 153 (RXI2, `0x2031e`). With
 link flags `0xa0` at `0xff202c`, MAIN stores the first byte at `0xff2e83`,
 sets bit 4 and loads 5 at `0xff2e82`. It stores the second at `0xff2e84`,
@@ -138,7 +138,7 @@ The flag's name is not evidence that the command controls CW.
 - **Caller (`stock-binary`):** Reset sets bit 5 at `0x0008e4` in the request
   flags at `0xff202d`. The synthesis task (`0x26484`) called at `0x000908`
   reaches the producer (`0x2023e`) via the call at `0x2671c`.
-- **Queue (`cpu`):** The [isolated H8SX test](../sim/tests/dsp_queue.c)
+- **Queue (`cpu`):** The [isolated H8SX test](../sim/tests/dsp_queue.rs)
   executes the producer and the stock queue helper (`0x1f0ec`). Only bit
   5 decides whether it appends one `0x52` entry with argument `0x0032`.
   The producer leaves the flags unchanged. A full queue replaces the
@@ -173,7 +173,7 @@ even when the DSP mode byte is unchanged. It also
 [sets the deviation level over Port A](main-rf-tx.md#fm-deviation-on-port-a)
 without consulting the mode byte in that routine.
 
-The [H8SX check](../sim/tests/dsp_queue.c) runs `dsp_queue_mode`
+The [H8SX check](../sim/tests/dsp_queue.rs) runs `dsp_queue_mode`
 (`0x1fe32`), its mode helpers and all queue pushes. It supplies a VFO
 state that permits fixed BFO selection. On **both** paths the caller:
 
@@ -206,7 +206,7 @@ stock request for 6.
 
 ## TX passband command 0x55
 
-**MAIN mode IDs and DSP mode codes are different.** The [H8SX check](../sim/tests/dsp_queue.c)
+**MAIN mode IDs and DSP mode codes are different.** The [H8SX check](../sim/tests/dsp_queue.rs)
 runs the MAIN 01-10 producer, both mode helpers, inline switch and queue
 push. If neither bit 7 nor bit 4 is set at `0xff202d`, it returns without
 reading the mode. Otherwise the low nibble at `0xff2070` supplies the

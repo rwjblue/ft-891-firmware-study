@@ -6,13 +6,13 @@ Run from the study root: python -m sim.tests.verify_panel_bridge DECODED_DIR
 import argparse
 import ctypes
 import hashlib
-import os
-import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from ft891study.radiosim import SIM_CORE_DIR, SIM_CORE_SOURCES, RadioSim
+from ft891study.radiosim import RadioSim
+from ft891study.simbuild import compile_rust_probe
 from ft891study.stock import read_decoded
 
 BOOT_CHECK = 0x1366
@@ -48,24 +48,12 @@ def synthetic_map() -> bytes:
 
 
 def timing_driver(folder: Path) -> ctypes.CDLL:
-    library = folder / "bridge.so"
-    subprocess.run(
-        [
-            os.environ.get("CC", "cc"),
-            "-std=c99",
-            "-O2",
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-            "-fPIC",
-            "-shared",
-            f"-I{SIM_CORE_DIR}",
-            *(str(SIM_CORE_DIR / src) for src in SIM_CORE_SOURCES),
-            str(Path(__file__).with_name("panel_bridge_timing.c")),
-            "-o",
-            str(library),
-        ],
-        check=True,
+    ext = ".dylib" if sys.platform == "darwin" else ".so"
+    library = folder / f"bridge{ext}"
+    compile_rust_probe(
+        Path(__file__).with_name("panel_bridge_timing.rs"),
+        library,
+        crate_type="cdylib",
     )
     lib = ctypes.CDLL(str(library))
     lib.bridge_boot.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t]

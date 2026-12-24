@@ -136,7 +136,7 @@ caller behavior or `dsp_exit`.
 
 ### Executing `dsp_auto_init` and `dsp_exit` in C99 `c674x`
 
-The freestanding MIT C99 isolated-routine runner ([`sim/tools/c674x_call.c`](../sim/tools/c674x_call.c)) and TypeScript verifier ([`tools/check-dsp-routines.ts`](../tools/check-dsp-routines.ts)) execute `dsp_auto_init` (`0x118164e0`) and `dsp_exit` (`0x118165c0`) directly on [authenticated DSP `02-05` stock](../data/stock-2022-12.toml) (`cpu`):
+The standalone Rust isolated-routine runner (`c674x-call` in [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim)) and TypeScript verifier ([`tools/check-dsp-routines.ts`](../tools/check-dsp-routines.ts)) execute `dsp_auto_init` (`0x118164e0`) and `dsp_exit` (`0x118165c0`) directly on [authenticated DSP `02-05` stock](../data/stock-2022-12.toml) (`cpu`):
 
 - **`dsp_auto_init` (`0x118164e0`):**
   - Entering with TI's no-`.cinit` sentinel `A4 = 0xffffffff` or a zero-length terminator returns cleanly to `B3` with `B15` unchanged and zero `.cinit` copies.
@@ -871,7 +871,7 @@ and ordered UART stores. The transmitter is always ready.
 - **Link down:** Each of the 255 non-version bytes latches as an opcode
   without advancing the parser or sending a reply. `0xf0` opens the link
   and returns the version. This isolates the parser from the startup
-  countdown. The [simulator responder](../sim/core/dsp_mock.c) accepts
+  countdown. The [simulator responder](https://github.com/rwjblue/ft891-sim) accepts
   commands without waiting for that handshake.
 - **Link up:** Each four-byte burst contains a write and its matching poll.
   The task consumes one byte per call. The two payload bytes can have bit
@@ -1039,7 +1039,7 @@ unexpected writes or a bad return fail the check.
 
 At the helper return, 537 of 538 bytes have been written; the final byte
 is visible at the next checked packet. All 128 initialized mask halfwords
-match [the responder's acceptance decisions](../tests/ghidra/dsp_write_model.c):
+match [the responder's acceptance decisions](../tests/ghidra/dsp_write_model.rs):
 53 enabled and 75 disabled. This `cpu` result covers initialization only.
 The UART receiver, peripheral timing, interrupts and audio path did not run.
 Only the aggregate comparison leaves the temporary project.

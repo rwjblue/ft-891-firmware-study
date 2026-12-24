@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run the CW width and voltmeter display tests with the host C compiler"
+#MISE description="Run the host C behavioral model tests with the host C compiler"
 set -euo pipefail
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
@@ -28,19 +28,3 @@ echo 'CW selector: 20,480 cases passed'
 "$out/panel-frame20"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/vfo_band_copy.c tests/vfo_band_copy_test.c -o "$out/vfo-band-copy"
 "$out/vfo-band-copy"
-"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/h8sx.c sim/tests/h8sx_test.c -o "$out/h8sx-core"
-"$out/h8sx-core"
-dl_flags=()
-if [[ "$(uname -s)" == "Linux" ]]; then
-  dl_flags=(-ldl)
-fi
-"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/h8sx.c sim/core/fram.c sim/core/dsp_mock.c sim/core/c674x.c sim/core/ft891_dsp_board.c sim/core/ft891_board.c sim/tests/board_test.c -o "$out/ft891-board"
-"$out/ft891-board"
-"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -fPIC -shared -Isim/core sim/core/h8sx.c sim/core/fram.c sim/core/dsp_mock.c sim/core/c674x.c sim/core/c674x_aot.c sim/core/ft891_dsp_board.c sim/core/ft891_board.c sim/core/ft891_api.c ${dl_flags[@]+"${dl_flags[@]}"} -o "$out/libft891sim.so"
-"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/h8sx.c sim/tools/h8sx_elf_run.c -o "$out/h8sx-elf-run"
-"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/c674x.c sim/core/ft891_dsp_board.c sim/tests/c674x_test.c -o "$out/c674x-core"
-"$out/c674x-core"
-"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/c674x.c sim/core/c674x_aot.c sim/core/ft891_dsp_board.c sim/tests/c674x_aot_test.c ${dl_flags[@]+"${dl_flags[@]}"} -o "$out/c674x-aot"
-TMPDIR="$out" "$out/c674x-aot"
-"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/c674x.c sim/core/c674x_aot.c sim/core/ft891_dsp_board.c sim/c674x_run.c ${dl_flags[@]+"${dl_flags[@]}"} -o "$out/c674x-run"
-"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/c674x.c sim/tools/c674x_call.c -o "$out/c674x-call"

@@ -11,17 +11,17 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SIM_PIN_PATH = REPO_ROOT / "data" / "ft891-sim.toml"
-VALID_SIM_BACKENDS = ("c", "rust")
+VALID_SIM_BACKENDS = ("rust",)
 DEFAULT_SIM_BACKEND = "rust"
 
 
 def sim_backend() -> str:
-    """Return the active simulator backend (`rust` by default, or `c`)."""
+    """Return the active simulator backend (`rust` only; C99 simulator was removed)."""
     raw = os.environ.get("FT891_SIM_BACKEND", DEFAULT_SIM_BACKEND).strip().lower()
     if raw not in VALID_SIM_BACKENDS:
         raise ValueError(
             f"unsupported FT891_SIM_BACKEND={raw!r} "
-            f"(expected one of: {', '.join(VALID_SIM_BACKENDS)})"
+            "(only 'rust' is supported; the simulator lives in rwjblue/ft891-sim)"
         )
     return raw
 
@@ -128,3 +128,50 @@ def cargo_build_artifact(
             f"cargo build succeeded but did not emit expected {kind} artifact {target_name!r}"
         )
     return resolved
+
+
+def build_core_rlib(repo_root: Path = REPO_ROOT) -> Path:
+    """Build `ft891-sim-core` as a release `.rlib` and return its exact path."""
+    return cargo_build_artifact(
+        ["--release", "-p", "ft891-sim-core", "--lib"],
+        target_name="ft891_sim_core",
+        kind="lib",
+        suffix=".rlib",
+        repo_root=repo_root,
+    )
+
+
+def compile_rust_probe(
+    source: Path,
+    output: Path,
+    *,
+    crate_type: str = "bin",
+    repo_root: Path = REPO_ROOT,
+) -> Path:
+    """Compile a standalone single-file Rust probe against `ft891_sim_core`."""
+    sim_backend()
+    rlib = build_core_rlib(repo_root)
+    rustc = os.environ.get("RUSTC") or shutil.which("rustc")
+    if not rustc:
+        raise RuntimeError(
+            "compiling Rust sim probes requires 'rustc' on PATH (or RUSTC)"
+        )
+    cmd = [
+        rustc,
+        "--edition=2024",
+        "-O",
+        "--crate-type",
+        crate_type,
+        "--extern",
+        f"ft891_sim_core={rlib}",
+        str(source),
+        "-o",
+        str(output),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"failed to compile Rust probe {source.name} ({' '.join(cmd)}):\n"
+            f"stderr:\n{proc.stderr}"
+        )
+    return output

@@ -1,15 +1,12 @@
-"""Python bindings and runtime helpers for the clean-room C99 FT-891 simulator."""
+"""Python bindings and runtime helpers for the clean-room Rust FT-891 simulator."""
 
 from __future__ import annotations
 
 import ctypes
-import hashlib
 import os
 import shutil
 import struct
-import subprocess
 import sys
-import tempfile
 import tomllib
 from dataclasses import dataclass
 from enum import IntEnum
@@ -19,28 +16,6 @@ from typing import Any, Iterable, Mapping, Sequence
 from ft891study.simbuild import cargo_build_artifact, sim_backend
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SIM_CORE_DIR = REPO_ROOT / "sim" / "core"
-
-SIM_CORE_SOURCES = (
-    "h8sx.c",
-    "fram.c",
-    "dsp_mock.c",
-    "c674x.c",
-    "c674x_aot.c",
-    "ft891_dsp_board.c",
-    "ft891_board.c",
-    "ft891_api.c",
-)
-SIM_CORE_HEADERS = (
-    "h8sx.h",
-    "fram.h",
-    "dsp_mock.h",
-    "c674x.h",
-    "c674x_aot.h",
-    "ft891_dsp_board.h",
-    "ft891_board.h",
-    "ft891_api.h",
-)
 
 DSP_L2_SIZE = 256 * 1024
 DSP_AUDIO_SAMPLE_RATE = 96000
@@ -73,7 +48,7 @@ DSP_MODE_NAMES = {
 
 
 class Key(IntEnum):
-    """Front-panel key IDs matching sim/core/ft891_board.h."""
+    """Front-panel key IDs matching `ft891-sim-core` board definitions."""
 
     MULTI = 0
     F = 1
@@ -705,52 +680,11 @@ def _build_rust_shared_library() -> Path:
     )
 
 
-def _core_sources_digest() -> str:
-    h = hashlib.sha256()
-    for name in (*SIM_CORE_HEADERS, *SIM_CORE_SOURCES):
-        path = SIM_CORE_DIR / name
-        h.update(name.encode("ascii"))
-        h.update(b"\0")
-        h.update(path.read_bytes())
-    h.update(sys.platform.encode("ascii"))
-    h.update(b"\0-O3")
-    return h.hexdigest()[:16]
-
-
 def build_shared_library(cache_dir: Path | None = None) -> Path:
-    """Build libft891sim shared library (Rust ft891-sim default, or C99 when FT891_SIM_BACKEND=c)."""
-    if sim_backend() == "rust":
-        return _build_rust_shared_library()
-    ext = ".dylib" if sys.platform == "darwin" else ".so"
-    digest = _core_sources_digest()
-    base = cache_dir or (Path(tempfile.gettempdir()) / "ft891-sim-cache")
-    base.mkdir(parents=True, exist_ok=True)
-    lib_path = base / f"libft891sim-{digest}{ext}"
-    if lib_path.exists():
-        return lib_path
-
-    cc = os.environ.get("CC", "cc")
-    tmp_out = base / f"libft891sim-{digest}.{os.getpid()}{ext}"
-    cmd = [
-        cc,
-        "-std=c99",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-O3",
-        "-fPIC",
-        "-shared",
-        f"-I{SIM_CORE_DIR}",
-        *(str(SIM_CORE_DIR / src) for src in SIM_CORE_SOURCES),
-        "-o",
-        str(tmp_out),
-    ]
-    if sys.platform.startswith("linux"):
-        cmd.append("-ldl")
-    subprocess.run(cmd, check=True)
-    tmp_out.replace(lib_path)
-    return lib_path
+    """Build and locate the Rust `libft891sim` shared library from `rwjblue/ft891-sim`."""
+    del cache_dir
+    sim_backend()
+    return _build_rust_shared_library()
 
 
 def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:

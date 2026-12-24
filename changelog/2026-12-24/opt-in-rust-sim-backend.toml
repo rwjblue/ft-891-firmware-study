@@ -1,4 +1,7 @@
 audience = "developer"
 section = "Changed"
-summary = "Switch the default FT-891 simulator backend across `ft891study.radiosim`, `ft891study.elfsim`, `tools/check_dsp_sys_emu.py`, `tools/check-dsp-routines.ts`, and `sim/wasm/build_wasm.sh` to the pinned standalone Rust workspace (`rwjblue/ft891-sim` via `data/ft891-sim.toml`), with `FT891_SIM_BACKEND=c` retained temporarily while full CI acceptance runs confirm parity."
-links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/README.md"]
+summary = "Complete the migration from the frozen in-tree C99 FT-891 simulator (`sim/core/`, `sim/c674x_run.c`, `sim/tools/`, `sim/wasm/wasm_*.c`) to the standalone pure-Rust `rwjblue/ft891-sim` workspace (pinned in `data/ft891-sim.toml` with Cranelift native C674x JIT), port the six stock-verification probes in `sim/tests/` to standalone Rust against `ft891-sim-core`, and remove the retired C99 simulator sources and `zig` tool pin."
+links = [
+  "https://github.com/rwjblue/ft891-sim",
+  "https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/README.md",
+]

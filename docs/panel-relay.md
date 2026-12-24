@@ -306,7 +306,7 @@ mise exec -- python -m sim.tests.verify_panel_bridge "$DECODED" --candidate "$RE
 
 [The test](../sim/tests/verify_panel_bridge.py) boots MAIN with a silent
 synthetic peer, checks both UART configurations and restores that state per
-burst. [The fixture](../sim/tests/panel_bridge_timing.c) runs real H8SX
+burst. [The fixture](../sim/tests/panel_bridge_timing.rs) runs real H8SX
 instructions but replaces the normal slice-level SCI service (queued RX,
 immediate TX readiness) with single-register receive, a transmit holding
 register and a shifter. It checks every forwarded byte, models overrun on

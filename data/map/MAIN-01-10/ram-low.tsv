@@ -6,7 +6,7 @@ address	size	kind	name	evidence	source	note
 0xff200c	1	ram	region_band_config_flags	stock-binary	docs/main-architecture.md	Region jumper-derived band/memory-group capability flags set by boot_apply_region_limits
 0xff200e	1	ram	boot_link_ready_flags	cpu	docs/studies/key-dispatch.md	Boot handshake & main-loop ready flags (bit 3 key-dispatch ready gate verified in H8SX sim)
 0xff2010	1	ram	vfo_write_inhibit_flags	stock-binary	docs/main-vfo-memory.md	Transient VFO/memory write-in-progress and hardware power-off mute flags
-0xff2014	1	ram	synth_change_flags	cpu	sim/tests/mode_gpio.c	Bits 1..0 cache PD6 and PD7 respectively. Static: bit 7 mute timer, bit 6 mode/NAR changed, bit 4 band changed.
+0xff2014	1	ram	synth_change_flags	cpu	sim/tests/mode_gpio.rs	Bits 1..0 cache PD6 and PD7 respectively. Static: bit 7 mute timer, bit 6 mode/NAR changed, bit 4 band changed.
 0xff2015	1	ram	rx_audio_mute_flags	cpu	docs/studies/key-dispatch.md	RX audio mute / squelch gate flags (bits 3..2 cleared on key-dispatch teardown verified in H8SX sim)
 0xff201a	1	ram	vfo_temp_and_tx_flags	cpu	docs/studies/multi-knob.md	Temp-memory preview (bit 6), CW auto-mode (bits 5..4), and TX-active shadow (bit 0) flags
 0xff201b	1	ram	tx_band_and_1750_flags	cpu	docs/studies/key-dispatch.md	TX out-of-band inhibit (bit 7) and 1750 Hz tone burst active (bit 1, cleared on key-dispatch teardown verified in H8SX sim)
@@ -28,7 +28,7 @@ address	size	kind	name	evidence	source	note
 0xff203c	1	ram	cat_ai_shadow_flags_3	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 3 (SWR/etc.)
 0xff203d	1	ram	cat_ai_shadow_flags_4	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 4 (scan/TXW/etc.)
 0xff203e	1	ram	cat_ai_shadow_flags_5	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 5 (VFO A/B, contour/etc.)
-0xff2041	1	ram	dvs_dsp_ack_flags	cpu	sim/tests/dvs_receive.c	DVS flags. Bit 4 accepts 0x30 family (clear bit 4 then set 3), else 6 accepts 0x10 (set 2), else 5 accepts 0x40/0x20 (set 1/0).
+0xff2041	1	ram	dvs_dsp_ack_flags	cpu	sim/tests/dvs_receive.rs	DVS flags. Bit 4 accepts 0x30 family (clear bit 4 then set 3), else 6 accepts 0x10 (set 2), else 5 accepts 0x40/0x20 (set 1/0).
 0xff2042	1	ram	sidetone_active_flags	stock-binary	docs/main-dsp-protocol.md	Sidetone / beep TPU3 PWM active and source-select flags
 0xff2043	1	ram	beep_playback_flags	stock-binary	docs/main-dsp-protocol.md	Beep sequence stepping, mute, and TX-wait busy flags
 0xff2044	1	ram	sidetone_1750_flags	stock-binary	docs/main-dsp-protocol.md	1750 Hz tone burst sidetone active flags (bits 6..7)
@@ -37,7 +37,7 @@ address	size	kind	name	evidence	source	note
 0xff204a	1	ram	cat_ai_and_agc_flags	stock-binary	docs/cat.md	CAT AI cached AGC/mode flags and DSP AGC update flags
 0xff204c	1	ram	boot_update_bridge_flags	stock-binary	docs/main-architecture.md	Boot-mode DSP/PANEL firmware-update bridge status flags
 0xff204d	1	ram	panel_refresh_req_flags	cpu	docs/studies/multi-knob.md	PANEL screen/scope refresh request flags (bit 5 redraw, bit 6 auto-resweep)
-0xff204e	1	ram	rf_frontend_ph7_flag	cpu	sim/tests/mode_gpio.c	Bit 7 is copied to Port H bit 7 at 0x280dc. Static producer: rf_shift_reg_build_tx_rx_byte.
+0xff204e	1	ram	rf_frontend_ph7_flag	cpu	sim/tests/mode_gpio.rs	Bit 7 is copied to Port H bit 7 at 0x280dc. Static producer: rf_shift_reg_build_tx_rx_byte.
 0xff2054	1	ram	atas_active_and_tx_flags	stock-binary	docs/main-rf-tx.md	ATAS-120A tune-active (bit 5), TX-request (bit 4), and start/motor flags
 0xff2055	1	ram	atas_manual_ctrl_flags	stock-binary	docs/main-rf-tx.md	ATAS-120A manual UP/DOWN direction (bit 5), hold (bit 6), and active (bit 7) flags
 0xff205c	1	ram	memory_group_nav_flags	stock-binary	docs/main-vfo-memory.md	Memory-group list navigation filter flag (bit 0)
@@ -99,7 +99,7 @@ address	size	kind	name	evidence	source	note
 0xff23d0	1	ram	key_step_repeat_timer	stock-binary	docs/main-controls.md	Mic/panel UP/DOWN auto-repeat countdown timer
 0xff23d1	1	ram	dial_debounce_timer	stock-binary	docs/main-controls.md	Main dial / encoder debounce countdown timer
 0xff23d2	1	ram	memory_write_banner_timer	stock-binary	docs/main-vfo-memory.md	200-tick (2s) memory-write confirmation banner countdown timer
-0xff23d3	1	ram	band_change_pulse_timer	cpu	sim/tests/mode_gpio.c	Reloaded with 14 when PD6 or PD7 differs from the cached pair; this also sets Port M bit 2.
+0xff23d3	1	ram	band_change_pulse_timer	cpu	sim/tests/mode_gpio.rs	Reloaded with 14 when PD6 or PD7 differs from the cached pair; this also sets Port M bit 2.
 0xff23d4	2	ram	mode_popup_timer	stock-binary	docs/main-controls.md	Mode-selection popup timeout counter (300 ticks / 50 ticks on dial)
 0xff23d6	2	ram	factory_reset_popup_timer	stock-binary	docs/main-architecture.md	200-tick factory-reset popup countdown timer
 0xff23d8	2	ram	memory_temp_channel_timer	stock-binary	docs/main-vfo-memory.md	1000-tick (10s) temporary memory preview restore timer
@@ -133,7 +133,7 @@ address	size	kind	name	evidence	source	note
 0xff242c	1	ram	mic_adc_key_debounced	stock-binary	docs/main-controls.md	Debounced microphone resistor-ladder key code read by mic_key_matrix_decode
 0xff242d	1	ram	mic_adc_key_candidate	stock-binary	docs/main-controls.md	Candidate mic ADC key code awaiting 2 consecutive matches
 0xff242e	1	ram	mic_adc_debounce_cnt	stock-binary	docs/main-controls.md	Consecutive-match debounce counter (0..2) in mic_adc_key_scan_tick
-0xff242f	1	ram	keyer_or_dvs_sel_ch	cpu	sim/tests/dvs_receive.c	Selected keyer or DVS channel. RXI2 matches the status against this byte ORed with the family. Tested 0..4 and special selector 15.
+0xff242f	1	ram	keyer_or_dvs_sel_ch	cpu	sim/tests/dvs_receive.rs	Selected keyer or DVS channel. RXI2 matches the status against this byte ORed with the family. Tested 0..4 and special selector 15.
 0xff2430	1	ram	text_edit_repeat_timer	stock-binary	docs/main-controls.md	40-tick CW text / memory-tag editor auto-repeat timer
 0xff2431	1	ram	adc_fm_sql_noise_raw	stock-binary	docs/main-controls.md	Raw ADC channel sample for FM squelch noise detector
 0xff2432	1	ram	adc_fm_disc_raw	stock-binary	docs/main-controls.md	Raw ADC channel sample for FM discriminator/center-tune window
@@ -144,7 +144,7 @@ address	size	kind	name	evidence	source	note
 0xff244b	1	ram	rf_dac_ch9_work_val	stock-binary	docs/main-rf-tx.md	Working scaled value staged inside rf_dac_ch9_rf_gain
 0xff244e	1	ram	audio_dac_ch1_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 1 (TX gain)
 0xff244f	1	ram	audio_dac_ch2_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 2 (VOX anti-trip)
-0xff2450	1	ram	audio_dac_ch3_cache	cpu	sim/tests/fm_deviation.c	Cached audio DAC address 3 value after optional 9/10 scaling. Updated before bus selection, including a forced resend of the same value.
+0xff2450	1	ram	audio_dac_ch3_cache	cpu	sim/tests/fm_deviation.rs	Cached audio DAC address 3 value after optional 9/10 scaling. Updated before bus selection, including a forced resend of the same value.
 0xff2451	1	ram	audio_dac_ch4_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 4 (mode gain)
 0xff2452	1	ram	audio_dac_ch5_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 5 (VOX gain)
 0xff2453	1	ram	audio_dac_ch6_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 6 (DATA out level)

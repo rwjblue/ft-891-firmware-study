@@ -26,7 +26,7 @@ address	size	kind	name	evidence	source	note
 0x28098	12	data	rf_shift_reg_mode_offsets	stock-binary	docs/main-rf-tx.md	12-byte operating-mode offset table indexed in rf_shift_reg_build_tx_rx_byte.
 0x280a4	28	data	rf_shift_reg_tx_rx_bits_a	stock-binary	docs/main-rf-tx.md	28-byte TX/RX path routing byte table A read by rf_shift_reg_build_tx_rx_byte.
 0x280c0	28	data	rf_shift_reg_tx_rx_bits_b	stock-binary	docs/main-rf-tx.md	28-byte TX/RX path routing byte table B read by rf_shift_reg_build_tx_rx_byte.
-0x28342	12	data	rf_frontend_gpio_mode_flags	cpu	sim/tests/mode_gpio.c	12 bytes; tested effective IDs 0–9. Bit 7 selects PD5, else bit 6 selects PD4. Substituted reads with both bits set choose PD5.
+0x28342	12	data	rf_frontend_gpio_mode_flags	cpu	sim/tests/mode_gpio.rs	12 bytes; tested effective IDs 0–9. Bit 7 selects PD5, else bit 6 selects PD4. Substituted reads with both bits set choose PD5.
 0x28736	230	data	pll_vco_band_index_table	stock-binary	docs/main-rf-tx.md	23 x 10-byte PLL VCO band descriptor table (cutoff_ptr, vco_word_ptr, count) indexed by pll_lookup_vco_band_entry.
 0x2881c	908	data	pll_vco_band_entries_data	stock-binary	docs/main-rf-tx.md	Per-band PLL frequency cutoff and VCO control-word sub-tables referenced by pll_vco_band_index_table.
 0x29a06	32	data	rx_dsp_rf_gain_code_table	stock-binary	docs/main-rf-tx.md	32-byte DSP RF-gain control code lookup table indexed by rx_get_dsp_rf_gain_code.

@@ -46,7 +46,7 @@ controls. MAIN 01-10 also writes the following values to Port D
 | 5 | 1 | 0 | `0x20` |
 | 0–3, 6–9 | 0 | 0 | `0x00` |
 
-**Stock CPU check.** [The isolated probe](../sim/tests/mode_gpio.c)
+**Stock CPU check.** [The isolated probe](../sim/tests/mode_gpio.rs)
 executes `0x280dc` through return, including both mode lookups and the
 inline switch. It supplies registers, RAM and port bytes. The first lookup
 uses the low nibble of `0xff2070`, then the [effective TX mode helper](main-dsp-protocol.md#tx-passband-command-0x55)
@@ -121,7 +121,7 @@ Whenever either bit differs from its cached value, MAIN stores the new pair into
 `PM2` blanking pulse.
 
 **Stock CPU and paired simulator checks (`cpu`).**
-[The isolated probe](../sim/tests/mode_gpio.c) executes `0x0280dc` across
+[The isolated probe](../sim/tests/mode_gpio.rs) executes `0x0280dc` across
 327,680 stock MAIN `01-10` calls covering all four `(0xff2074 bit 0, 0xff2076
 bit 1)` pairs and all four initial 2-bit cache seeds (`0..3`), checking every
 Port D write, `0xff2014` cache update, `PM2` assertion, and
@@ -158,7 +158,7 @@ sends DSP code 5 for both AM and FM. In contrast, the MAIN 01-10 routine at
 `0x2be8c` uses TX VFO **options**, not its mode ID. Direct calls with IDs
 0–9 all follow the same rule. A write here does not mean FM is selected.
 
-The [H8SX check](../sim/tests/fm_deviation.c) executes the stock code from
+The [H8SX check](../sim/tests/fm_deviation.rs) executes the stock code from
 `0x2be8c` through return, including the VFO copy, serial transfer and delays:
 
 1. `vfo_load_tx` (`0x3a24`) copies 90 bytes to `0xff2070`. It chooses B
@@ -220,7 +220,7 @@ Structured tables under `data/hardware/` inventory all 81 MAIN `01-10` hardware 
 - [`rf-shift-reg.tsv`](../data/hardware/rf-shift-reg.tsv): all 21 fields (24 bits) on `Q1082` (`BU2152FS`, `CK3` pin 2, `DT3` pin 4, `/LE6` pin 30; pins `29..22` = `LPF7..LPF1`, `6m`; pins `21..18, 16..13` = `HF3..HF1`, `MF`, `TP1019`, `VCO3..VCO1`; pins `12..5` = `VOX`, `DATA`, `PBT`, `PBA`, `B-D..B-A`).
 - [`dacs.tsv`](../data/hardware/dacs.tsv): all 20 DAC channels — `Q1022` `DADR0`/`DADR1` (pins 107/108, `AFG`/`ENC`), 8 Audio DAC channels on `Q1109` (`BU2502FS-E2`, `/LE5` pin 6, `/SC2` pin 7, `SD2` pin 8: `DOG`, `AVOX`, `DEV`, `DAG`, `VOG`, `TPBG`, `RPBG`, `TOG`), and 10 RF DAC channels on `Q1076` (`BU2505FV-E2`, `LE4` pin 15, `CK2` pin 16, `DT2` pin 17: `A1`=`LLVL`, `A2`=`FREQ`, `A3`=`FFM`, `A4`=`IFG`, `A5`=`TXG`, `A6`=`IALC`, `A7`=`RALC`, `A8`=`FALC`, `A9`=`MICG`, `A10`=`ANCV`).
 
-The following stock MAIN `01-10` hardware-control behaviors are `stock-binary` verified against decoded `AH065_M_V0110.bin` (with `PD0`–`PD7`, `PH7`, and `PM2` also `cpu`-verified in [`sim/tests/mode_gpio.c`](../sim/tests/mode_gpio.c), and hardware nets `manual`-verified in `EH065H90D`):
+The following stock MAIN `01-10` hardware-control behaviors are `stock-binary` verified against decoded `AH065_M_V0110.bin` (with `PD0`–`PD7`, `PH7`, and `PM2` also `cpu`-verified in [`sim/tests/mode_gpio.rs`](../sim/tests/mode_gpio.rs), and hardware nets `manual`-verified in `EH065H90D`):
 
 - **Spectrum scope omits `rf_shift_reg_update()` across RX BPF and 1st-LO VCO boundaries (`synth_tune_scope_freq`, `0x028648`):** On every bin of a 191-bin sweep, `0x028648` recomputes `synth_rx_band_index` and `pll_vco_band_sel` (`1`: `≤ 13.9 MHz`, `2`: `13.9–33.0 MHz`, `3`: `33.0–56.0 MHz`), flags VCO bank changes on `panel_refresh_req_flags` bit 0 so `scope_set_bin_settle_delay` (`0x02a2a0`) waits 20 ticks, calls `synth_detect_band_change_and_pulse` (`0x026b5c`, asserting `PM2` for 6 ticks), and reprograms the PLL and both DDS chips — **without ever calling `rf_shift_reg_update()` (`0x027e1c`)**. Any sweep crossing an RX BPF boundary (`1.7`, `9.9`, `20.9`, or `33.0 MHz`) or a 1st-LO VCO boundary (`13.9` or `33.0 MHz`) leaves the `Q1082` RX BPF (`MF`/`HF1..HF3`/`6m`) and VCO (`VCO1..VCO3`) bits stuck on the pre-sweep band until all 191 bins finish and state `4` restores the operating VFO.
 - **`PD1`/`PD0` (`SWB`/`SWA`) USB/CAT `RTS`/`DTR` routing matches `Q1021` (`CD4052BPW`) (`rf_frontend_mode_bits_lookup`, `0x028244`):**

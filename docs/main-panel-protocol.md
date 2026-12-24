@@ -165,7 +165,7 @@ Sent whenever `enc1` or `enc2` changes (`link_tx_service` `0x00936a`, paced ever
 **Implementer cautions for `0xe1`:**
 
 - Keep each per-packet delta strictly within `[-127, +127]` (`-128` / `0x80` negates to `0x80` in 8-bit two's complement).
-- Stock PANEL's TPU2 phase counter produces 4 quadrature counts per `MULTI` detent (`-4` CW, `+4` CCW; see `sim/core/ft891_board.c`), while menu/list/parameter handlers (`menu_scroll_item` `0x00fdcc`, `knob_step_u8_wrap` `0x00bf8c`) step by **1 item per changed `0xe1` packet** and Quick Dial uses `|delta|`. Sending `-4`/`+4` per detent (or `-1`/`+1` for fine Quick Dial) matches stock behavior closely; tune to taste if using a different encoder PPR.
+- Stock PANEL's TPU2 phase counter produces 4 quadrature counts per `MULTI` detent (`-4` CW, `+4` CCW; see `ft891-sim-core`), while menu/list/parameter handlers (`menu_scroll_item` `0x00fdcc`, `knob_step_u8_wrap` `0x00bf8c`) step by **1 item per changed `0xe1` packet** and Quick Dial uses `|delta|`. Sending `-4`/`+4` per detent (or `-1`/`+1` for fine Quick Dial) matches stock behavior closely; tune to taste if using a different encoder PPR.
 - Because `0xe1` is unacknowledged, a custom head should emit the updated running counter byte (never a raw delta) so a dropped packet self-heals on the next tick — MAIN automatically catches up via modular subtraction.
 
 ## MAIN → Head message specification
@@ -304,7 +304,7 @@ The FT-891's split architecture is unusually friendly to a custom replacement co
 1. **Clean functional boundary:** All RF, IF, DSP audio, FRAM settings, CAT USB, microphone jack, internal speaker, CW key jack, and tuner interfaces live on the **main chassis**. The control head carries only human interface controls, indicators, and display rendering.
 2. **Rich structured wire data:** Because MAIN streams semantic fields rather than raw LCD pixels, a custom head can render a high-resolution color TFT/OLED dashboard (large frequency readout, simultaneous S/PO/SWR/ALC/ID/VDD gauges, waterfall history built from the 151-bin `0x21` scope frames, readable full-width menus, and custom softkey labels) without reverse-engineering bitmaps or modifying stock MAIN.
 3. **Standard UART hardware:** Any ESP32 (`ESP32`, `ESP32-S3`, `ESP32-C6`) or STM32/RP2040 hardware UART supports 115,200 8N2 natively with DMA/interrupt buffering.
-4. **Offline prototyping today:** [RadioSim](../sim/README.md) already executes stock `MAIN 01-10` with its real `SCI5` UART state machine (`sim/core/ft891_board.c`), so a custom head's parser, ACK loop, input encoder, and display renderer can be tested end-to-end against real MAIN firmware before ever wiring up a physical radio.
+4. **Offline prototyping today:** [RadioSim](../sim/README.md) already executes stock `MAIN 01-10` with its real `SCI5` UART state machine (`ft891-sim-core`), so a custom head's parser, ACK loop, input encoder, and display renderer can be tested end-to-end against real MAIN firmware before ever wiring up a physical radio.
 
 ### What works out of the box with untouched stock MAIN `01-10`
 

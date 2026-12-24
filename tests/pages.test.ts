@@ -15,7 +15,7 @@ test("Pages can be dispatched and rebuilds when its inputs change", () => {
   assert(paths);
   assert.doesNotMatch(paths[1], /CHANGELOG/);
   for (const path of [
-    "sim/core/**", "sim/wasm/**", "site/**", "changelog/**",
+    "sim/wasm/**", "site/**", "changelog/**",
     "data/firmware-distributions/**", "data/distribution-notes.json", "data/public-changelog/**", "data/patches-web.toml", "data/891flash-web.toml", "data/ft891-sim.toml", "data/mods/**", "data/configuration/v1/**", "data/configuration/menu-bus-items.json", "tools/sync_web_patches.py",
     ".npmrc", "package.json", "package-lock.json", "tsconfig.json", "mise.toml", "mise.lock",
     "mise/require-node-tools.sh", "mise/prepare-rust-sim.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",
@@ -53,7 +53,7 @@ test("Pages verifies the pin before sparse checkout, then builds and uploads onl
   const study = one(/^uses: actions\/checkout@/);
   assert(study.endsWith("\n        with:\n          persist-credentials: false"));
   const install = one(/^uses: jdx\/mise-action@/);
-  assert.match(install, /^          install_args: node zig$/m);
+  assert.match(install, /^          install_args: node$/m);
   const provision = one(/^run: mise run setup$/);
   const pin = one(/^        id: patches$/m);
   assert(pin.endsWith(`        run: |

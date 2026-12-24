@@ -51,21 +51,10 @@ UART_WRITE_MASK_BYTES = 128
 
 
 def model_mask(work):
+    from ft891study.simbuild import compile_rust_probe
+
     exe = work / "dsp-write-model"
-    core = ROOT / "sim" / "core"
-    subprocess.run(
-        [
-            os.environ.get("CC", "cc"),
-            "-std=c99",
-            "-I",
-            core,
-            core / "dsp_mock.c",
-            SCRIPTS / "dsp_write_model.c",
-            "-o",
-            exe,
-        ],
-        check=True,
-    )
+    compile_rust_probe(SCRIPTS / "dsp_write_model.rs", exe)
     return subprocess.check_output([exe])
 
 

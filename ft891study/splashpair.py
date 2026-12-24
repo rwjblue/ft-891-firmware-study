@@ -23,8 +23,7 @@ BASE = "8869cd0e1a87b7feae0f274afb23ba271cf6a32d"
 SOURCE_GLOBS = (
     "c/*",
     "ft891study/*.py",
-    "sim/core/h8sx.*",
-    "sim/tools/h8sx_elf_run.c",
+    "data/ft891-sim.toml",
     "tests/h8/splash/*",
     "mise*.toml",
     "mise*.lock",
