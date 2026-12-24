@@ -1525,7 +1525,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       if (!pureSelfEdge || anyRemain) return;
       c.get(P_FLAGS); c.b(W.i32_eqz);
       c.get(S_MMIO); c.b(W.i32_eqz); c.b(W.i32_and);
-      c.get(0); c.ld8u(O.STOP_ON_BP); c.b(W.i32_eqz); c.b(W.i32_and);
+      c.get(0); c.ld8u(O.STOP_BP); c.b(W.i32_eqz); c.b(W.i32_and);
       c.get(P_CYC); c.i64c(BigInt(sp.totalCyc)); c.b(W.i64_add); c.get(1); c.b(W.i64_lt_u); c.b(W.i32_and);
       c.b2(W.if_, T.void);
         c.get(1); c.get(P_CYC); c.b(W.i64_sub); c.i64c(1n); c.b(W.i64_sub);
