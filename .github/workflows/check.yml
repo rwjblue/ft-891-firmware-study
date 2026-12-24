@@ -31,7 +31,7 @@ jobs:
           restore-keys: |
             ft891-sim-target-${{ runner.os }}-
       - name: Prepare pinned Rust ft891-sim checkout and wasm32 target
-        run: bash mise/prepare-rust-sim.sh --wasm
+        run: bash mise/prepare-rust-sim.sh --wasm --napi
       - run: mise run setup
       - name: Check firmware distribution publication
         if: runner.os == 'Linux' && (github.event_name == 'pull_request' || github.event_name == 'push')
@@ -294,7 +294,7 @@ jobs:
             ft891-sim-target-${{ runner.os }}-
 
       - name: Prepare pinned Rust ft891-sim checkout and wasm32 target
-        run: bash mise/prepare-rust-sim.sh --wasm
+        run: bash mise/prepare-rust-sim.sh --wasm --napi
 
       - name: Set up Node tools for WASM and the DSP model check
         run: mise run setup
@@ -361,7 +361,11 @@ jobs:
           from pathlib import Path
           from ft891study.radiosim import build_shared_library
 
-          # Pre-build libft891sim once so parallel native tests reuse it without racing.
+          # Pre-build ft891-sim-napi (.node) and libft891sim (.so for verify_panel_bridge) once so parallel native tests reuse them without racing.
+          subprocess.run(
+              ["node", "--input-type=module", "-e", 'import { buildNapiAddon } from "./tools/radiosim.ts"; buildNapiAddon();'],
+              check=True,
+          )
           build_shared_library()
 
           temp = Path(os.environ["RUNNER_TEMP"])
@@ -378,14 +382,14 @@ jobs:
                   (
                       f"verify_preset_menu_cat_{shard}",
                       [
-                          "python", "-m", "sim.tests.verify_preset_menu_cat",
+                          "node", "sim/tests/verify-preset-menu-cat.ts",
                           str(decoded), "--shard", f"{shard}/4",
                       ],
                   )
                   for shard in range(1, 5)
               ),
-              ("verify_rx_widths", ["python", "-m", "sim.tests.verify_rx_widths", str(decoded)]),
-              ("verify_dsp_queue", ["python", "-m", "sim.tests.verify_dsp_queue", main_bin]),
+              ("verify_rx_widths", ["node", "sim/tests/verify-rx-widths.ts", str(decoded)]),
+              ("verify_dsp_queue", ["node", "sim/tests/verify-dsp-queue.ts", main_bin]),
               (
                   "sim_script_stock",
                   [
@@ -428,12 +432,12 @@ jobs:
               ("verify_relay_build", ["node", "sim/tests/verify_relay_build.mjs", zip_path, community_patches]),
               ("verify_recommended_wasm", ["node", "sim/tests/verify_recommended_wasm.mjs", zip_path, community_patches]),
               ("verify_panel_bridge", ["python", "-m", "sim.tests.verify_panel_bridge", str(decoded)]),
-              ("verify_mode_selection", ["python", "-m", "sim.tests.verify_mode_selection", str(decoded)]),
-              ("verify_ssb_bfo_cat", ["python", "-m", "sim.tests.verify_ssb_bfo_cat", str(decoded)]),
-              ("verify_qmb_fram", ["python", "-m", "sim.tests.verify_qmb_fram", str(decoded)]),
-              ("verify_fram_restore", ["python", "-m", "sim.tests.verify_fram_restore", str(decoded)]),
-              ("verify_swr_samples", ["python", "-m", "sim.tests.verify_swr_samples", str(decoded)]),
-              ("verify_dvs_playback", ["python", "-m", "sim.tests.verify_dvs_playback", str(decoded)]),
+              ("verify_mode_selection", ["node", "sim/tests/verify-mode-selection.ts", str(decoded)]),
+              ("verify_ssb_bfo_cat", ["node", "sim/tests/verify-ssb-bfo-cat.ts", str(decoded)]),
+              ("verify_qmb_fram", ["node", "sim/tests/verify-qmb-fram.ts", str(decoded)]),
+              ("verify_fram_restore", ["node", "sim/tests/verify-fram-restore.ts", str(decoded)]),
+              ("verify_swr_samples", ["node", "sim/tests/verify-swr-samples.ts", str(decoded)]),
+              ("verify_dvs_playback", ["node", "sim/tests/verify-dvs-playback.ts", str(decoded)]),
               ("study_dsp_check_models", ["mise", "run", "study", "dsp", dsp_dat, "--check-models", main_bin]),
           ]
 

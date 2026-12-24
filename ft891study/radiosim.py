@@ -7,7 +7,6 @@ import os
 import shutil
 import struct
 import sys
-import tomllib
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
@@ -1936,29 +1935,45 @@ def load_radio_images(
     applied: list[str] = []
 
     if patch_paths:
-        from ft891study.patchsim import compose_stack
-
-        profile_map: Mapping[str, Any] | None
-        if isinstance(profile, (Path, str)):
-            with Path(profile).open("rb") as fh:
-                profile_map = tomllib.load(fh)
-        else:
-            profile_map = profile
+        import json
+        import subprocess
+        import tempfile
 
         resolved_bindir = bindir
         if resolved_bindir is None:
             as_bin = shutil.which("h8300-elf-as")
             if as_bin:
                 resolved_bindir = Path(as_bin).parent
-        result = compose_stack(
-            [Path(p) for p in patch_paths],
-            {"main": main_bytes, "panel": panel_bytes},
-            profile=profile_map,
-            bindir=resolved_bindir,
-        )
-        main_bytes = result.images["main"]
-        panel_bytes = result.images["panel"]
-        applied = [spec.id for spec in result.specs]
+
+        with tempfile.TemporaryDirectory(prefix="ft891-load-images-") as tmp:
+            td = Path(tmp)
+            out_dir = td / "out"
+            cmd = [
+                "node",
+                str(REPO_ROOT / "tools" / "patchsim.ts"),
+                "--compose-out",
+                str(out_dir),
+                "--main",
+                str(main_path),
+                "--panel",
+                str(panel_path),
+            ]
+            for p in patch_paths:
+                cmd.extend(["--patch", str(p)])
+            if isinstance(profile, (Path, str)):
+                cmd.extend(["--profile", str(profile)])
+            elif profile is not None:
+                prof_json = td / "profile.json"
+                prof_json.write_text(json.dumps(dict(profile)), encoding="utf-8")
+                cmd.extend(["--profile-json", str(prof_json)])
+            if resolved_bindir is not None:
+                cmd.extend(["--bindir", str(resolved_bindir)])
+            proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+            if proc.returncode != 0:
+                raise ValueError(proc.stderr.strip() or "patchsim compose failed")
+            main_bytes = (out_dir / "main.bin").read_bytes()
+            panel_bytes = (out_dir / "panel.bin").read_bytes()
+            applied = list(json.loads((out_dir / "applied.json").read_text("utf-8")))
 
     return main_bytes, panel_bytes, applied
 

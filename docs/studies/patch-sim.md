@@ -1,6 +1,6 @@
 # Patched-image H8SX stack simulation (`patch_sim`)
 
-[`ft891study/patchsim.py`](../../ft891study/patchsim.py) applies one or more
+[`tools/patchsim.ts`](../../tools/patchsim.ts) applies one or more
 patches to a decoded 384 KiB MAIN `01-10` or PANEL `01-01` image, or both.
 `h8sx_elf_run` then executes the patched instructions and new code at their
 flash addresses. You can also run a synthetic image without firmware.
@@ -13,7 +13,7 @@ flash addresses. You can also run a synthetic image without firmware.
 
 ## Verification
 
-- **Engine & CLI:** [`ft891study/patchsim.py`](../../ft891study/patchsim.py), [`mise/tasks/test-patch-sim`](../../mise/tasks/test-patch-sim), [`tests/h8/patch_sim/README.md`](../../tests/h8/patch_sim/README.md).
+- **Engine & CLI:** [`tools/patchsim.ts`](../../tools/patchsim.ts), [`mise/tasks/test-patch-sim`](../../mise/tasks/test-patch-sim), [`tests/h8/patch_sim/README.md`](../../tests/h8/patch_sim/README.md).
 - `mise run test-patch-sim --synthetic` runs three `patch.toml` patches and one `.patch.json` overlay together on the built-in `h8sx_elf_run` simulator.
-- **Offline CI coverage:** [`tests/test_patch_sim.py`](../../tests/test_patch_sim.py) (`mise run check`) verifies `patch.toml` and `.patch.json` parsing, `expect`-byte mismatch rejection, `requires`/`conflicts`, RAM/FRAM allocation overlap rejection, mixed flash overlap & non-erased byte rejection, and stub protection.
+- **Offline CI coverage:** [`tests/patch-sim.test.ts`](../../tests/patch-sim.test.ts) (`mise run check`) verifies `patch.toml` and `.patch.json` parsing, `expect`-byte mismatch rejection, `requires`/`conflicts`, RAM/FRAM allocation overlap rejection, mixed flash overlap & non-erased byte rejection, and stub protection.
 - **[Patched radio](../bench-2026-12-12.md):** The operator tested specific features in a paired MAIN + PANEL build, not this synthetic stack or every patch combination. The model above was tested in simulation.

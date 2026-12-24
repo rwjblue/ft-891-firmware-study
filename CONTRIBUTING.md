@@ -91,7 +91,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | --- | --- | --- | --- |
 | `mise run build-wasm` | default | No | Compiles `site/web/ft891sim.wasm` (gitignored) from the pinned Rust [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim) workspace via `cargo` (`--force` rebuilds unconditionally). |
 | `mise run sim-tui` | default | Decoded MAIN + PANEL | Launches the interactive terminal FT-891 simulator (`sim/tui/ft891_tui.py`) with optional `--patch` stack and persistent `--fram`. |
-| `mise run sim-script` | default | Decoded MAIN + PANEL | Runs declarative `.sim.toml` multi-tick test scripts (`ft891study/scriptsim.py`) against stock or patched images. |
+| `mise run sim-script` | default | Decoded MAIN + PANEL | Runs declarative `.sim.toml` multi-tick test scripts (`tools/scriptsim.ts`) against stock or patched images. |
 | `mise run sim-web` | default + setup | Browser-local `.ZIP`/`.bin` | Build and serve `site/dist` on loopback (`http://127.0.0.1:8892/`). `--port` changes the port; `--build` forces WASM and writer refresh. |
 | `mise run test-site` | default + setup | No | Build and validate all nine offline pages in `site/.check`. `--root` only checks a prepared tree. |
 | `mise run build-site` | default + setup | No | Build and verify `site/dist` with pinned public notes and writer files. Does not deploy. |

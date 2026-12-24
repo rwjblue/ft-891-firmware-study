@@ -19,7 +19,7 @@ mise run test-patch-sim --main "$MAIN" --panel "$PANEL" \
   --patch site/web/patches/dual-tx-meter.patch.json
 ```
 
-The [engine](../../../ft891study/patchsim.py) accepts patch directories and
+The [engine](../../../tools/patchsim.ts) accepts patch directories and
 JSON files. It checks dependencies, conflicts, declared RAM/FRAM allocations,
 flash overlaps, erased slots and supplied byte preconditions. A boundary stub
 cannot overwrite a patched byte. The synthetic run exercises pass-through,

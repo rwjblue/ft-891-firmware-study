@@ -1,0 +1,160 @@
+/** Shared synthetic H8SX + C674x firmware image builders for offline RadioSim tests. */
+
+export function buildSyntheticPair(): [Buffer, Buffer] {
+  const mainRom = Buffer.alloc(0x1000, 0xff);
+  const panelRom = Buffer.alloc(0x1000, 0xff);
+
+  // Reset and TPU timer vectors
+  mainRom.writeUInt32BE(0x000400, 0);
+  mainRom.writeUInt32BE(0x000500, 88 * 4);
+  panelRom.writeUInt32BE(0x000400, 0);
+  panelRom.writeUInt32BE(0x000500, 101 * 4);
+
+  // MAIN: setup Mode 2 + TPU0 + SCI2/4/5, poll DSP 0xf0, echo CAT bytes +1
+  const mcode = Buffer.from([
+    0x7a, 0x07, 0x00, 0xff, 0xbf, 0x00, // mov.l #0xffbf00, er7
+    0x01, 0x7d, 0x48, 0x20, 0x00, 0xff, 0xff, 0x32, // io_intcr = 0x20
+    0x01, 0x7d, 0x48, 0x50, 0x00, 0xff, 0xfd, 0x4b, // io_iprf = 0x50
+    0x01, 0x7d, 0x48, 0x01, 0x00, 0xff, 0xff, 0xc4, // io_tier_0 = 1
+    0x01, 0x7d, 0x48, 0x01, 0x00, 0xff, 0xff, 0xbc, // io_tstr = 1
+    0x01, 0x7d, 0x48, 0x30, 0x00, 0xff, 0xff, 0x62, // io_scr_2 = 0x30
+    0x01, 0x7d, 0x48, 0x30, 0x00, 0xff, 0xfe, 0x92, // io_scr_4 = 0x30
+    // Send 0xf0 to DSP on SCI2
+    0x01, 0x7d, 0x48, 0xf0, 0x00, 0xff, 0xff, 0x63,
+    0x01, 0x7d, 0x48, 0x00, 0x00, 0xff, 0xff, 0x64,
+    // Store synthetic vdd_decivolts = 138 (0x8a)
+    0x01, 0x7d, 0x48, 0x8a, 0x00, 0xff, 0x24, 0x49,
+    // Clear tx_rx_seq_state (0xff23fc) = 0
+    0x01, 0x7d, 0x48, 0x00, 0x00, 0xff, 0x23, 0xfc,
+    0x01, 0x41, 0x07, 0x00, // ldc #0, exr
+    // loop_top (0x045a):
+    0x6a, 0x28, 0x00, 0xff, 0xfe, 0x94, // mov.b @io_ssr_4:32, r0l
+    0x73, 0x68, // btst #6, r0l
+    0x47, 0x1e, // beq +30
+    0x6a, 0x28, 0x00, 0xff, 0xfe, 0x95, // mov.b @io_rdr_4:32, r0l
+    0x01, 0x7d, 0x48, 0x80, 0x00, 0xff, 0xfe, 0x94, // clear RDRF
+    0x0a, 0x08, // inc.b r0l
+    0x6a, 0xa8, 0x00, 0xff, 0xfe, 0x93, // mov.b r0l, @io_tdr_4:32
+    0x01, 0x7d, 0x48, 0x00, 0x00, 0xff, 0xfe, 0x94, // clear TDRE
+    0x01, 0x80, // sleep
+    0x5a, 0x00, 0x04, 0x5a, // jmp @0x045a
+  ]);
+  const misr = Buffer.from([0x56, 0x70]); // rte
+  mcode.copy(mainRom, 0x0400);
+  misr.copy(mainRom, 0x0500);
+
+  // PANEL: setup Mode 2 + TPU3, draw 0x55 at LCD FB[0], copy keys 0xfffba3 -> 0xff2101
+  const pcode = Buffer.from([
+    0x7a, 0x07, 0x00, 0xff, 0xbf, 0x00,
+    0x01, 0x7d, 0x48, 0x20, 0x00, 0xff, 0xff, 0x32,
+    0x01, 0x7d, 0x48, 0x03, 0x00, 0xff, 0xfd, 0x4c,
+    0x01, 0x7d, 0x48, 0x01, 0x00, 0xff, 0xff, 0xf4,
+    0x01, 0x7d, 0x48, 0x08, 0x00, 0xff, 0xff, 0xbc,
+    0x01, 0x7d, 0x48, 0x55, 0x00, 0xff, 0x24, 0xf6, // LCD FB[0] = 0x55
+    0x01, 0x7d, 0x48, 0x80, 0x00, 0xff, 0xfb, 0xa6, // RX LED on
+    0x01, 0x41, 0x07, 0x00,
+    // loop_top (0x043a):
+    0x6a, 0x28, 0x00, 0xff, 0xfb, 0xa3, // keys0
+    0x6a, 0xa8, 0x00, 0xff, 0x21, 0x01,
+    0x6a, 0x28, 0x00, 0xff, 0xff, 0xd7, // enc1_lo
+    0x6a, 0xa8, 0x00, 0xff, 0x21, 0x02,
+    0x6a, 0x28, 0x00, 0xff, 0xff, 0xe7, // enc2_lo
+    0x6a, 0xa8, 0x00, 0xff, 0x21, 0x03,
+    0x01, 0x80,
+    0x5a, 0x00, 0x04, 0x3a,
+  ]);
+  pcode.copy(panelRom, 0x0400);
+  misr.copy(panelRom, 0x0500);
+  return [mainRom, panelRom];
+}
+
+export function dspEncNop(count: number): number {
+  return (((count - 1) & 0xf) << 13) >>> 0;
+}
+
+export function dspEncMvkS(imm16: number, dst: number, side: number): number {
+  return ((((dst & 31) << 23) | ((imm16 & 0xffff) << 7) | 0x28 | ((side & 1) << 1)) >>> 0);
+}
+
+export function dspEncMvkhS(hi16: number, dst: number, side: number): number {
+  return ((((dst & 31) << 23) | ((hi16 & 0xffff) << 7) | 0x68 | ((side & 1) << 1)) >>> 0);
+}
+
+export function dspEncLdwD(base: number, ucst5: number, dst: number, y: number, s: number): number {
+  return (
+    (((dst & 31) << 23) |
+      ((base & 31) << 18) |
+      ((ucst5 & 31) << 13) |
+      (1 << 9) |
+      ((y & 1) << 7) |
+      0x64 |
+      ((s & 1) << 1)) >>>
+    0
+  );
+}
+
+export function dspEncStwD(src: number, base: number, ucst5: number, y: number, s: number): number {
+  return (
+    (((src & 31) << 23) |
+      ((base & 31) << 18) |
+      ((ucst5 & 31) << 13) |
+      (1 << 9) |
+      ((y & 1) << 7) |
+      0x74 |
+      ((s & 1) << 1)) >>>
+    0
+  );
+}
+
+/** Synthetic C674x program at 0x11800400: polls UART0 RBR, replies [0x05, 0x02]. */
+export function buildSyntheticDspUartWords(): number[] {
+  return [
+    dspEncMvkS(0x2000, 0, 1), // B0 = 0x01c42000 (UART0)
+    dspEncMvkhS(0x01c4, 0, 1),
+    dspEncMvkS(0x0428, 4, 1), // B4 = 0x11800428 (poll loop)
+    dspEncMvkhS(0x1180, 4, 1),
+    dspEncMvkS(0x1000, 5, 1), // B5 = 0x11801000 (marker)
+    dspEncMvkhS(0x1180, 5, 1),
+    dspEncMvkS(0x0005, 3, 0), // A3 = 0x05 (minor)
+    dspEncMvkS(0x0002, 4, 0), // A4 = 0x02 (major)
+    dspEncNop(1),
+    dspEncNop(1),
+    // poll_loop (0x11800428):
+    dspEncLdwD(0, 0, 1, 1, 0),
+    dspEncNop(4),
+    (((4 << 29) | (1 << 28) | 0x00100362) >>> 0), // [!A1] B.S2 B4
+    dspEncNop(5),
+    dspEncStwD(1, 5, 0, 1, 0),
+    dspEncStwD(3, 0, 0, 1, 0),
+    dspEncStwD(4, 0, 0, 1, 0),
+    0x00100362, // B.S2 B4
+    dspEncNop(5),
+  ];
+}
+
+export function buildSyntheticDspBin(words: readonly number[], baseOff = 0x400): Buffer {
+  const buf = Buffer.alloc(0x2000, 0);
+  words.forEach((w, idx) => {
+    buf.writeUInt32LE(w >>> 0, baseOff + idx * 4);
+  });
+  return buf;
+}
+
+export function buildSyntheticDspDat(words: readonly number[], entryAddr = 0x11800400): Buffer {
+  const payload = Buffer.alloc(words.length * 4);
+  words.forEach((w, idx) => payload.writeUInt32LE(w >>> 0, idx * 4));
+  const hdr = Buffer.alloc(12);
+  hdr.writeUInt32LE(entryAddr >>> 0, 0);
+  hdr.writeUInt32LE(payload.length >>> 0, 4);
+  hdr.writeUInt32LE(entryAddr >>> 0, 8);
+  const term = Buffer.alloc(4, 0);
+  const body = Buffer.concat([hdr, payload, term]);
+  let checksum = 0;
+  for (let i = 0; i < body.length; i++) {
+    checksum = (checksum + body[i]) >>> 0;
+  }
+  const prefix = Buffer.alloc(8);
+  prefix.writeUInt32LE((8 + body.length) >>> 0, 0);
+  prefix.writeUInt32LE(checksum >>> 0, 4);
+  return Buffer.concat([prefix, body]);
+}

@@ -41,10 +41,10 @@ Because MAIN compares the selected width against its **last queued** width, an u
 
 ## Stock dual-MCU regression (`cpu` plus a DSP decision model)
 
-Run `python -m sim.tests.verify_rx_widths /path/to/decoded` with stock MAIN
+Run `node sim/tests/verify-rx-widths.ts /path/to/decoded` with stock MAIN
 01-10 and PANEL 01-01. This is separate from the historical seeded runs:
 it boots with fresh simulator FRAM and drives CAT on the same 40 m VFO.
-The [generator](../../sim/tests/verify_rx_widths.py) tries all 17 CW width
+The [generator](../../sim/tests/verify-rx-widths.ts) tries all 17 CW width
 codes plus four out-of-range CAT numbers with NAR both ways. CAT numbers start at one, DSP codes at zero.
 
 - NAR accepts codes 0–9, normal accepts 9–16. Both include 500 Hz.

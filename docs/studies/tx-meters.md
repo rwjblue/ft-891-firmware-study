@@ -17,7 +17,7 @@ This study documents and differentially verifies both ends of the FT-891's opera
 ## When a zero is not a match
 
 The [H8SX differential tests](../../tests/h8/tx_meters/README.md) stub the SWR calculation. The separate
-[RadioSim check](../../sim/tests/verify_swr_samples.py) runs stock MAIN
+[RadioSim check](../../sim/tests/verify-swr-samples.ts) runs stock MAIN
 01-10 and PANEL 01-01 with synthetic detector inputs. No physical RF or
 radio calibration data is involved. See the [image fingerprints](../../data/stock-2022-12.toml).
 
