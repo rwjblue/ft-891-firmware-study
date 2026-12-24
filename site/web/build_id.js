@@ -12,6 +12,7 @@ import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js
 import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
 import { BuildCodeV2Error, EMBEDDED_BUILD_CODE_FORMAT, decodeBuildCodeV2, encodeBuildCodeV2 } from "./build_code_v2.js";
+export { BuildCodeV2Error };
 import { recoverDistributionRecipe, sharedProviderConsumers } from "./distribution_recipe.js";
 
 export const CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

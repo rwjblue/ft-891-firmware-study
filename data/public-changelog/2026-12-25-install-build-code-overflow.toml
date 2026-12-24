@@ -1,0 +1,15 @@
+date = "2026-12-25"
+title = "Install: Clear Guidance When a Mod Combination Exceeds the Build-Code Limit"
+surface = "install"
+summary = "Install now explains clearly when a custom mod combination cannot fit in the 10-character Menu 18-01 firmware build code, reassuring operators that the radio is not out of flash or RAM memory and showing exactly how many mods to adjust."
+covers = [
+  "ft-891-firmware-study:2026-12-25/flash-build-code-overflow-guidance.toml",
+]
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/765"]
+
+[[items]]
+section = "Fixed"
+text = "Replaced the cryptic Web Flasher error when a custom mod selection differs too far from every v2 build-code base preset: Install now explicitly reassures operators that the radio is not out of flash or RAM memory, names the closest preset (Recommended, Stock, or Recommended (Mode Keys)) with the current difference count versus the guaranteed limit, and gives immediate steps to get back within the limit."
+mods = []
+technical = "Throws structured BuildCodeV2Error(\"selection-overflow\") details from canonicalRank() in site/web/build_code_v2.js (closestBase/closestPreset, distance, added/removed breakdown, exact full-class maxGuaranteedDistance, overBy, inPartialBoundaryClass, and per-base distances) without changing the v2 wire format or decoder; re-exports BuildCodeV2Error from site/web/build_id.js; formats operator guidance via describeBuildCodeOverflow() in site/web/flash_ui.js."
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/765"]

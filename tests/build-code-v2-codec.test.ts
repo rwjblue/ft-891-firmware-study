@@ -4,6 +4,7 @@ import { BuildCodeV2Error, decodeBuildCodeV2, encodeBuildCodeV2 } from "../site/
 import { readDistribution } from "../tools/firmware-distribution.ts";
 
 const distribution1 = readDistribution(new URL("../data/firmware-distributions/1.json", import.meta.url));
+const distribution16 = readDistribution(new URL("../data/firmware-distributions/16.json", import.meta.url));
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 function synthetic(revision: number, choices: string[], presets: Record<string, string[]> = {}) {
@@ -154,12 +155,162 @@ test("build-code v2 checks revision/rank boundaries and uses the last partial si
   const firstUnencodable = [...choices.slice(0, 14), choices[29]];
   assert.equal(encodeBuildCodeV2(partial30, last, true), word);
   assert.deepEqual(decodeBuildCodeV2(word, () => partial30).choiceIds, last);
-  assert.throws(() => encodeBuildCodeV2(partial30, firstUnencodable), /cannot fit/);
+  assert.throws(() => encodeBuildCodeV2(partial30, firstUnencodable), error("selection-overflow", /cannot fit/));
   // Both bases are 15 changes away, but only Recommended has an encodable rank.
   const withPreset = synthetic(2048, choices, { recommended: [choices[14], choices[29]] });
   const fromPreset = decodeBuildCodeV2(encodeBuildCodeV2(withPreset, firstUnencodable), () => withPreset);
   assert.equal(fromPreset.base, 1);
   assert.deepEqual(fromPreset.choiceIds, firstUnencodable);
+});
+
+test("build-code v2 selection overflow reports closest base, partial boundary class, and guaranteed limit", () => {
+  // Partial boundary class on 30 choices: guaranteed limit is 14; class 15 is partially covered.
+  const choices30 = numberedChoices(30);
+  const partial30 = synthetic(2048, choices30);
+  const firstUnencodable = [...choices30.slice(0, 14), choices30[29]];
+  assert.throws(
+    () => encodeBuildCodeV2(partial30, firstUnencodable),
+    (thrown: unknown) => {
+      assert.ok(thrown instanceof BuildCodeV2Error);
+      assert.equal(thrown.code, "selection-overflow");
+      assert.deepEqual(thrown.details, {
+        closestBase: 0,
+        closestPreset: "stock",
+        distance: 15,
+        added: 15,
+        removed: 0,
+        maxGuaranteedDistance: 14,
+        overBy: 1,
+        choiceCount: 30,
+        inPartialBoundaryClass: true,
+        bases: [{ base: 0, preset: "stock", distance: 15, added: 15, removed: 0 }],
+      });
+      return true;
+    }
+  );
+  // Distance 16 is strictly beyond the partial boundary class.
+  assert.throws(
+    () => encodeBuildCodeV2(partial30, choices30.slice(0, 16)),
+    (thrown: unknown) => {
+      assert.ok(thrown instanceof BuildCodeV2Error);
+      assert.equal(thrown.code, "selection-overflow");
+      assert.equal(thrown.details?.distance, 16);
+      assert.equal(thrown.details?.maxGuaranteedDistance, 14);
+      assert.equal(thrown.details?.overBy, 2);
+      assert.equal(thrown.details?.inPartialBoundaryClass, false);
+      return true;
+    }
+  );
+
+  // Closest preset reporting across stock, recommended, and recommended-modekeys on 37 choices (limit 10).
+  const choices37 = numberedChoices(37);
+  const rec = choices37.slice(0, 19);
+  const recModekeys = [...choices37.slice(0, 10), ...choices37.slice(19, 22)];
+  const dist37 = synthetic(16, choices37, { recommended: rec, "recommended-modekeys": recModekeys });
+  // Uncheck the first 7 Recommended choices (shared with recommended-modekeys) and add the last 4 opt-in choices:
+  // distance 11 from recommended (7 removed, 4 added), 16 from stock, 23 from recommended-modekeys.
+  const nearRec = [...rec.slice(7), ...choices37.slice(33, 37)];
+  assert.throws(
+    () => encodeBuildCodeV2(dist37, nearRec),
+    (thrown: unknown) => {
+      assert.ok(thrown instanceof BuildCodeV2Error);
+      assert.equal(thrown.code, "selection-overflow");
+      assert.deepEqual(thrown.details, {
+        closestBase: 1,
+        closestPreset: "recommended",
+        distance: 11,
+        added: 4,
+        removed: 7,
+        maxGuaranteedDistance: 10,
+        overBy: 1,
+        choiceCount: 37,
+        inPartialBoundaryClass: true,
+        bases: [
+          { base: 0, preset: "stock", distance: 16, added: 16, removed: 0 },
+          { base: 1, preset: "recommended", distance: 11, added: 4, removed: 7 },
+          { base: 2, preset: "recommended-modekeys", distance: 23, added: 13, removed: 10 },
+        ],
+      });
+      return true;
+    }
+  );
+  // Closest to recommended-modekeys: keep 7 of its choices, remove 6, add 6 opt-in (distance 12).
+  const nearModekeys = [...recModekeys.slice(0, 7), ...choices37.slice(31, 37)];
+  assert.throws(
+    () => encodeBuildCodeV2(dist37, nearModekeys),
+    (thrown: unknown) => {
+      assert.ok(thrown instanceof BuildCodeV2Error);
+      assert.equal(thrown.code, "selection-overflow");
+      assert.equal(thrown.details?.closestBase, 2);
+      assert.equal(thrown.details?.closestPreset, "recommended-modekeys");
+      assert.equal(thrown.details?.distance, 12);
+      assert.equal(thrown.details?.added, 6);
+      assert.equal(thrown.details?.removed, 6);
+      assert.equal(thrown.details?.maxGuaranteedDistance, 10);
+      assert.equal(thrown.details?.overBy, 2);
+      assert.equal(thrown.details?.inPartialBoundaryClass, false);
+      return true;
+    }
+  );
+  // Tie-breaking matches canonicalRank (base 0 stock wins over base 1 recommended).
+  const evenRec = choices37.slice(0, 18);
+  const tiedDist = synthetic(16, choices37, { recommended: evenRec });
+  const tiedSelection = [...evenRec.slice(0, 9), ...choices37.slice(34, 37)];
+  assert.throws(
+    () => encodeBuildCodeV2(tiedDist, tiedSelection),
+    (thrown: unknown) => {
+      assert.ok(thrown instanceof BuildCodeV2Error);
+      assert.equal(thrown.code, "selection-overflow");
+      assert.equal(thrown.details?.closestBase, 0);
+      assert.equal(thrown.details?.closestPreset, "stock");
+      assert.equal(thrown.details?.distance, 12);
+      assert.deepEqual(thrown.details?.bases, [
+        { base: 0, preset: "stock", distance: 12, added: 12, removed: 0 },
+        { base: 1, preset: "recommended", distance: 12, added: 3, removed: 9 },
+      ]);
+      return true;
+    }
+  );
+
+  // Guaranteed radius boundaries (including 37/38 and 61/62 transitions).
+  for (const [count, radius] of [[37, 10], [38, 9], [61, 7], [62, 6]] as const) {
+    const c = numberedChoices(count);
+    const d = synthetic(1, c);
+    assert.throws(
+      () => encodeBuildCodeV2(d, c.slice(count - radius - 1)),
+      (thrown: unknown) => {
+        assert.ok(thrown instanceof BuildCodeV2Error);
+        assert.equal(thrown.code, "selection-overflow");
+        assert.equal(thrown.details?.maxGuaranteedDistance, radius);
+        assert.equal(thrown.details?.distance, radius + 1);
+        assert.equal(thrown.details?.overBy, 1);
+        assert.equal(thrown.details?.inPartialBoundaryClass, true);
+        return true;
+      }
+    );
+  }
+
+  // Real Distribution 16 scenario (#765): 7 Recommended unchecked + 4 opt-in added = 11 differences.
+  const d16Rec = distribution16.firmware.presets.recommended;
+  const d16Removed = d16Rec.slice(0, 7);
+  const d16Added = ["swr-sweep", "eco-dim", "s-meter-hold", "swr-hold"];
+  const d16Selection = [...d16Rec.filter(id => !d16Removed.includes(id)), ...d16Added];
+  assert.throws(
+    () => encodeBuildCodeV2(distribution16, d16Selection),
+    (thrown: unknown) => {
+      assert.ok(thrown instanceof BuildCodeV2Error);
+      assert.equal(thrown.code, "selection-overflow");
+      assert.equal(thrown.details?.closestPreset, "recommended");
+      assert.equal(thrown.details?.distance, 11);
+      assert.equal(thrown.details?.removed, 7);
+      assert.equal(thrown.details?.added, 4);
+      assert.equal(thrown.details?.maxGuaranteedDistance, 10);
+      assert.equal(thrown.details?.overBy, 1);
+      assert.equal(thrown.details?.choiceCount, 37);
+      assert.equal(thrown.details?.inPartialBoundaryClass, true);
+      return true;
+    }
+  );
 });
 
 test("build-code v2 guaranteed radii include the 61/62-choice boundary", () => {
