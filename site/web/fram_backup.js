@@ -3,7 +3,7 @@
  * Enhanced USB CAT (normal operating mode, NOT programming mode).
  *
  * Protocol: docs/cat.md ("Full FRAM backup over Enhanced USB CAT")
- * Integrity checks: ft891study/framverify.py
+ * Integrity checks: tools/study-fram-verify.ts
  *
  * SAFETY: This module ONLY issues read-only `SPR` frames. It never constructs
  * or sends any FRAM write command.
@@ -76,7 +76,7 @@ export function parseSprReply(reply, expectedAddr) {
 }
 
 /**
- * Verify a single 32 KiB FRAM capture (exact port of ft891study/framverify.py).
+ * Verify a single 32 KiB FRAM capture.
  */
 export async function verifyFramDump(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length !== FRAM_SIZE) {

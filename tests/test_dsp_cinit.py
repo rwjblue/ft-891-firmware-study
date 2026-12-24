@@ -1,16 +1,12 @@
 """Synthetic, offline tests of DSP .cinit reconstruction and the stock audit."""
 
 import hashlib
-import io
 import struct
-import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from ft891study import __main__ as study
 from ft891study import dsp_cinit, dsp_image, firmware_map, stock
 from tests.test_dsp_image import build_boot_table
 
@@ -131,7 +127,7 @@ class StockRuntimeTests(unittest.TestCase):
             decoded_sha256=hashlib.sha256(self.boot).hexdigest(),
         )
 
-    def test_reconstructs_only_initialized_bytes_and_cli_is_aggregate_only(self):
+    def test_reconstructs_only_initialized_bytes_and_summary_is_aggregate_only(self):
         runtime = dsp_cinit.read_stock_runtime(self.dat)
         expected = self.boot.copy()
         expected[0x200:0x208] = b"fake1234"
@@ -143,12 +139,8 @@ class StockRuntimeTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             runtime.table("bss")
         self.assertNotIn("fake1234", repr(runtime))
-        args = study.parser().parse_args(["dsp", str(self.dat), "--audit-cinit"])
-        output = io.StringIO()
-        with redirect_stdout(output):
-            self.assertEqual(study.run(args), 0)
         self.assertEqual(
-            output.getvalue().splitlines(),
+            dsp_cinit.format_summary(runtime).splitlines(),
             [
                 "DSP 02-05 .cinit: 3 exact RAM extents (14 B)",
                 "Verified ram-cinit.tsv: 1, ram-cinit-near.tsv: 1, other RAM rows: 1",
@@ -157,19 +149,13 @@ class StockRuntimeTests(unittest.TestCase):
             ],
         )
 
-    def test_audit_requires_both_stock_fingerprints_and_never_writes(self):
+    def test_audit_requires_both_stock_fingerprints(self):
         self.entry["decoded_sha256"] = "0" * 64
         with self.assertRaisesRegex(ValueError, "decoded stock"):
             dsp_cinit.read_stock_runtime(self.dat)
         self.dat.write_bytes(b"wrong input")
-        argv = ["study", "dsp", str(self.dat), "--audit-cinit"]
-        out = self.root / "out.bin"
-        with patch.object(sys, "argv", argv), redirect_stderr(io.StringIO()) as error:
-            self.assertEqual(study.main(), 1)
-            self.assertIn("expected stock DSP", error.getvalue())
-            with self.assertRaises(SystemExit):
-                study.parser().parse_args(argv[1:] + ["--decode", str(out)])
-        self.assertFalse(out.exists())
+        with self.assertRaisesRegex(ValueError, "expected stock DSP"):
+            dsp_cinit.read_stock_runtime(self.dat)
 
     def test_audit_checks_source_extent_record_count_and_loaded_sections(self):
         with (

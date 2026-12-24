@@ -2,8 +2,6 @@
 
 import hashlib
 import struct
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -132,20 +130,6 @@ class DspImageTests(unittest.TestCase):
             # Refuses writing inside the study checkout.
             with self.assertRaises(ValueError):
                 dsp_image.write_decoded_l2(raw, firmware_map.ROOT / "bad-dsp.bin")
-
-    def test_cli_rejects_wrong_dat_cleanly(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            bad = Path(tmp) / "bad.dat"
-            bad.write_bytes(b"not a stock dsp dat")
-            proc = subprocess.run(
-                [sys.executable, "-m", "ft891study", "dsp", bad],
-                check=False,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(proc.returncode, 1)
-            self.assertIn("study:", proc.stderr)
-            self.assertNotIn("Traceback", proc.stderr)
 
     def test_32bit_function_index_validation(self):
         with tempfile.TemporaryDirectory() as tmp:

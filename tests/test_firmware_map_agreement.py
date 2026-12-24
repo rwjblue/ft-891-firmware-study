@@ -3,7 +3,7 @@
 import unittest
 from types import SimpleNamespace
 
-from ft891study import cat, cw, dsp_models, firmware_map, panel_ui, stock
+from ft891study import cw, firmware_map, panel_ui, stock
 
 
 def reader_addresses(module):
@@ -16,9 +16,6 @@ def reader_addresses(module):
         "MENU_STRIDE",
         "FUNCTION_STRIDE",
         "FUNCTION_COUNT",
-        "COMMAND_COUNT",
-        "COMMAND_STRIDE",
-        "HANDLER_STRIDE",
     }
 
     def flatten(value):
@@ -75,7 +72,7 @@ class MapAgreementTests(unittest.TestCase):
                 self.assertTrue(table.rows)
 
     def test_main_reader_addresses_have_rows(self):
-        for module in (cat, cw, dsp_models, panel_ui):
+        for module in (cw, panel_ui):
             with self.subTest(module=module.__name__):
                 addresses = list(reader_addresses(module))
                 self.assertTrue(addresses)

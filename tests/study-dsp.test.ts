@@ -5,7 +5,8 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
-import { checkDspModels } from "../tools/study-dsp-models.ts";
+import { loadMaps } from "../tools/firmware-map.ts";
+import { checkDspModels, ssbWords } from "../tools/study-dsp-models.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
@@ -300,4 +301,11 @@ options:
       "                            {fram-verify,fram-diff,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...\n" +
       "python -m ft891study: error: unrecognized arguments: --xyz\n",
   });
+});
+
+test("study dsp-models MAIN reader addresses have map rows", () => {
+  const mainMap = loadMaps(root).find(table => table.board === "MAIN");
+  assert.ok(mainMap, "missing MAIN map");
+  const mapped = new Set(mainMap.rows.map(row => row.address));
+  assert.ok(mapped.has(BigInt(ssbWords)), `ssbWords at 0x${ssbWords.toString(16)} has no MAIN map row`);
 });

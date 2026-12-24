@@ -2861,10 +2861,9 @@ nonfinite or very large phases, the [RTS cosine](#executing-the-rts-cosine)
 or [APF sine](#executing-one-cw-apf-sample), oscillator callers or radio
 hardware.
 
-The [shared Python oscillator helpers](../tools/dsp_nco_model.py) still
-model TX FM, FM subtone and SSB, but no longer generate or check a separate
-`nco-math` report. The TypeScript test pins the bytes and record boundaries
-of the former Python schedule.
+The [TypeScript oscillator helpers](../tools/dsp/nco-math.ts) own `nco-math`,
+and [its test](../tests/dsp/nco-math.test.ts) pins the bytes and record
+boundaries of the former Python schedule.
 
 ### Executing TX modulator dispatch
 

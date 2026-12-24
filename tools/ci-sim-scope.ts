@@ -19,7 +19,7 @@ const SHARED_DOCS_AND_META = [
   /^\.github\/workflows\/pages\.yml$/,
   /^tests\/(?:website-tests|compare-site-inputs)\.ts$/,
   /^tests\/(?:[^/]+\.test\.ts|dsp\/[^/]+\.test\.ts|node\/.+)$/,
-  /^tests\/test_(?:public_files|docs|progress)\.py$/,
+  /^tests\/test_(?:public_files|docs)\.py$/,
   /^tests\/test_firmware_map(?:_cli|_agreement)?\.py$/,
 ];
 
@@ -41,7 +41,7 @@ const NATIVE_EXEMPT_PATTERNS: readonly RegExp[] = [
   // Stock WASM tests import the browser modules and load their bundled patches.
   /^site\/(?!web\/)/,
   /^tests\/ghidra\//,
-  /^tests\/test_dsp_(?!cinit|image|models)[^/]+\.py$/,
+  /^tests\/test_dsp_(?!cinit|image)[^/]+\.py$/,
   /^tools\/check_dsp_(?:execution|sys_emu)\.py$/,
   /^tools\/check-dsp-routines\.ts$/,
   /^tools\/dsp_[^/]+_model\.py$/,

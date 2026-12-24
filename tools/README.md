@@ -32,11 +32,10 @@ set labels or decide whether a PR can merge. The title highlights at most three
 mod names; the body keeps both audiences and HTTPS links, and errors above
 65,536 bytes rather than dropping notes.
 
-[`mise run study`](study.ts) uses Node for all nine commands, root help and errors.
-No command installs dependencies or falls back to Python. Root help and `fram-verify`
-need only Node; run `mise run setup` separately for the other commands. Help and
-usage diagnostics retain the plain `python -m ft891study` spelling for compatibility.
-The direct Python entry point remains available independently.
+[`mise run study`](study.ts) uses Node for all ten commands, root help and errors.
+No command installs dependencies or falls back to Python. Root help, `fram-verify`
+and `fram-diff` need only Node; run `mise run setup` separately for the other commands.
+Help and usage diagnostics retain the plain `python -m ft891study` spelling for compatibility.
 
 The [`study dsp` boot-table reader](study-dsp-image.ts) checks the raw
 `.dat` fingerprint and reports metadata. Only `--decode` writes the flat 256 KiB
@@ -44,7 +43,7 @@ L2 image to a new `0600` path outside Git/jj. The [`.cinit` audit](study-dsp-cin
 also checks the decoded L2 fingerprint and exact initialized RAM extents.
 [`--check-models`](study-dsp-models.ts) prints that audit before checking the
 verified MAIN width lookups and comparing binary32 gains in memory. Both report
-aggregates only. Public tests use fictional images; direct Python APIs and their
+aggregates only. Public tests use fictional images; remaining direct Python APIs (`dsp_image`, `dsp_cinit`) and their
 tests are unchanged.
 
 For the [website build](../tests/site.md) and [its tests](../CONTRIBUTING.md#node-tooling-comparison) alone, install `node` with mise and run the same `mise run setup`. Node generates the changelog, module graphs and guide articles, verifies the pinned writer and checks the emitted site. The build, `mise run test-site` and the `mise run sim-web` loopback preview do not need Python.

@@ -15,16 +15,9 @@ mise run study progress
 
 `study map` prints a tab-separated table prefixed with `board` and `version`. `study map --coverage` counts rows by [evidence level](sources.md#evidence-levels) and calculates non-erased flash coverage by dividing top-level sized `code` and `data` bytes by `decoded_bytes - free`. Erased bytes (`free`) and nested rows (such as upstream patch-cave allocations inside erased stock flash) do not add bytes. Unsized rows also contribute 0 bytes to `--coverage`, so use `mise run study progress` (and [Progress & status](status.md)) to see both public map bytes and static function/call-graph naming shares together.
 
-## Compare the Node reader
+## Node reader
 
-`mise run study map` and `mise run study progress` use Node after [setup](../CONTRIBUTING.md#setup). Read-only reports validate every board before filtering. Progress compares the [raw table digest](#export-digest-map_sha256) with each snapshot and requires `format_version` to be the integer `1`, not `true` or `1.0`. The same command handles `progress --help` and [snapshot updates](ghidra-decomp.md#refreshing-public-progress-snapshots); it never installs dependencies or retries with Python.
-
-Top-level help and `dsp` still use Python. To compare a report with the Python reader, run:
-
-```sh
-mise run study progress --board PANEL
-mise exec -- python -m ft891study progress --board PANEL
-```
+`mise run study map` and `mise run study progress` use Node after [setup](../CONTRIBUTING.md#setup). Read-only reports validate every board before filtering. Progress compares the [raw table digest](#export-digest-map_sha256) with each snapshot and requires `format_version` to be the integer `1`, not `true` or `1.0`. The same command handles `progress --help` and [snapshot updates](ghidra-decomp.md#refreshing-public-progress-snapshots); it never installs dependencies or falls back to Python.
 
 [The Node test suite](../tools/README.md) checks reports, diagnostics and snapshot updates against public inputs and synthetic fixtures without launching Python. The direct `node tools/study-progress.ts` entry point is read-only unless explicitly given the leading `--allow-update` switch that the `mise` task supplies.
 
@@ -87,9 +80,9 @@ To re-extract the register table from your local manual PDF (kept outside all ch
 uv run --no-project --with pymupdf==2.2 python -c \
   'import sys, pymupdf; print("\f".join(p.get_text(sort=True) for p in pymupdf.open(sys.argv[1])))' \
   "$MANUAL_PDF" > "$MANUAL_TEXT"
-mise exec -- python -m tools.h8sx1653_registers extract "$MANUAL_TEXT" > "$REGISTER_TSV"
+mise exec -- node tools/h8sx1653-registers.ts extract "$MANUAL_TEXT" > "$REGISTER_TSV"
 diff -u data/h8sx1653/registers.tsv "$REGISTER_TSV"
-mise exec -- python -m tools.h8sx1653_registers generate
+mise exec -- node tools/h8sx1653-registers.ts generate
 ```
 
 For interrupt vector names (`vectors.tsv`), use H8SX/1653 Manual §4.2 (Table 4.2) and §5.5 (Table 5.2). In each decoded image, vector slot *n* starts at file offset `4 * n` (4-byte big-endian word; top byte ignored by the CPU). Group slots sharing the same handler address into one row and list the slots in `note`. A named vector target proves where the stock table points, not whether that interrupt fires on a radio. The `vector_table` data row covers all 1,024 bytes while Ghidra retains the individual pointer types.

@@ -80,6 +80,10 @@ test("fram-verify reports only the aggregate digest, alignment and arena bounds 
   assert.deepEqual(readdirSync(cwd), entries);
   assert.deepEqual(readFileSync(join(cwd, "first pass")), data);
   assert.deepEqual(readFileSync(join(cwd, "-second")), data);
+
+  const emptyArena = Buffer.from(data).fill(0, 0x556a);
+  write("empty-arena", emptyArena);
+  run(["empty-arena"], 0, report(emptyArena, "single dump; pre-flash pair NOT verified").replace("2/10902", "0/10902"), "");
 });
 
 test("fram-verify rejects aliases of one capture before validating signatures", t => {

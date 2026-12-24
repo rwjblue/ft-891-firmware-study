@@ -2290,7 +2290,7 @@ async function testDspPatchingAndFramBackup() {
   rep[7] ^= 0x01;
   assert.throws(() => parseSprReply(rep, 0x3b3a), /bad checksum/);
 
-  // Build synthetic valid 32 KiB FRAM image (matching framverify.py rules)
+  // Build synthetic valid 32 KiB FRAM image (matching fram_backup.js rules)
   const makeValidFram = () => {
     const img = new Uint8Array(FRAM_SIZE).fill(0xff);
     img[2] = FRAM_SIGNATURE_HI;

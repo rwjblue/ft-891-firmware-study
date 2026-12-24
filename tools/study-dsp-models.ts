@@ -1,7 +1,7 @@
 import { raisedCosineTable } from "./dsp/cw-wave.ts";
 import { displayWords, widthReadings } from "./study-cw-width.ts";
 
-const ssbWords = 0x1f52e; // MAIN 01-10, between the USB and CW selectors.
+export const ssbWords = 0x1f52e; // MAIN 01-10, between the USB and CW selectors.
 const ssbCount = 21;
 
 type ReadTable = (name: string) => Buffer | undefined;
