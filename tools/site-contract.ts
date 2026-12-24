@@ -42,8 +42,8 @@ export const routes = new Set([...entries.keys(), ...guideRoutes, ...staticRoute
 export const feeds = new Set(["changelog.xml", "firmware.xml"]);
 // Match sync-web-patches.ts BUNDLED_PATCH_IDS, never a glob of the candidate.
 const bundledPatchIds = [
-  "atas-tune", "badge-bus", "band-badge", "band-filters", "band-key", "build-version", "cat-atas-tune", "cat-dvs-upload", "cessb", "clar-xit", "cw-decode", "data-wide-default", "display-bus", "dsp-idle", "dual-tx-meter", "dynamic-power", "eco-dim", "function-pages",
-  "idle-sleep", "key-bus", "lifecycle-bus", "menu-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scope-auto-level", "scratch-bus", "shift-multi", "smart-quick-dial", "softkey-pages",
+  "atas-tune", "badge-bus", "band-badge", "band-filters", "band-key", "build-version", "cat-atas-tune", "cat-dvs-upload", "cessb", "clar-xit", "ctcss-lpf-sync", "cw-decode", "data-wide-default", "display-bus", "dsp-idle", "dual-tx-meter", "dynamic-power", "eco-dim", "function-pages",
+  "idle-sleep", "key-bus", "lifecycle-bus", "menu-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scope-auto-level", "scope-band-switch", "scratch-bus", "shift-multi", "smart-quick-dial", "softkey-pages",
   "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "swr-tone", "true-ipo", "tx-bus", "us-60m-vfo", "vfo-dial-steps", "voice-memory-repeat",
 ];
 const ogImages: Readonly<Record<string, string>> = {

@@ -1,14 +1,16 @@
 {
   "id": "s-meter-hold",
   "name": "FT-891 S-Meter Hold",
-  "version": "0.2.0",
-  "note": "When you transmit, see the peak S-meter reading from the last five seconds of receive for a configurable hold time (OFF / 3s / 5s / 10s via Menu 19-09 / CAT EX1909, default 5s). Simulator tested only.",
+  "version": "1.0.0",
+  "note": "When you transmit, see the peak S-meter reading from the last five seconds of receive for a configurable hold time (OFF / 3s / 5s / 10s via Menu 19-09 / CAT EX1909, default 5s).",
   "requires": [
     "badge-bus",
     "menu-bus"
   ],
   "testing": {
-    "status": "cpu"
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 15 072NWC6KEF, 2026-12-23, Nallo_pro): live peak-hold LCD rendering (PK / S9) confirmed on real radio with photo."
   },
   "allocations": {
     "main_ram": [

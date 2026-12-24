@@ -598,7 +598,7 @@ all owning manifests. This is **not** a bundle update. To reproduce the
 `PATCHES` to a public `ft-891-patches` clone with the named commit:
 
 ```sh
-rev=04fbe91e50c80f3a573cd4461d92ffb0508edb74
+rev=835450816baf744b2dc0fdcc0d0d9a111d6e64b9
 archive=$(mktemp -d)
 git -C "$PATCHES" archive "$rev" 'patches/*/patch.toml' | tar -C "$archive" -xf -
 mise exec -- node tools/preset-actions.ts "$archive" "$rev" > "$archive/actions.json"
@@ -606,7 +606,9 @@ cmp "$archive/actions.json" data/configuration/mods-actions.json
 ```
 
 For a refresh, substitute the new merged revision. Review the diff instead
-of expecting `cmp` to match. Keep typed IDs permanent, review label and
+of expecting `cmp` to match. Keep typed IDs permanent (for example,
+historical `tool:ECO` from Distribution 12 stays in `mods-actions.json` with
+`assignable: false` even after `eco-dim` moved to Menu `19-04`), review label and
 assignability changes, and check the operator names and transmit warnings
 in `site/web/preset_model.js`. Copy the reviewed JSON into place and update
 the revision above and the digest in `tests/preset-model.test.ts`. Run the

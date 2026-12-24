@@ -33,7 +33,7 @@ tips = [
   "HARDWARE WARNING: Strictly for confirmed DSP 02-05 (CS4270 codec) radios — check Menu 18-02 DSP VERSION reads 02-05 before flashing. NEVER flash onto late-production V02-06 or rev-5 V02-08 (TLV320AIC3204) units; downgrading DSP locks the radio.",
   "Simulator tested only (C99 TMS320C6746 system emulator + dual-MCU RadioSim across a 9-voice speech corpus and 3-tone odd-harmonic probe). Physical radio dummy-load, on-air, and RF bench verification are pending.",
   "PROC OFF and non-voice-SSB modes (DATA-U, DATA-L, CW, RTTY, AM, FM) stay bit-exact stock. TX EQ, TX BPF, and DVS voice memories work natively upstream of CESSB — DVS playback is ideal for repeatable dummy-load A/B checks.",
-  "Mixed-flash safe (DSP-only defaults CESSB ON; MAIN-only is transparent to stock DSP 02-05). Stacks cleanly with dsp-idle and Panadapter under the 128 KiB 2-sector DSP NOR ceiling, and declares a conflict with cat-dvs-upload solely for that NOR size limit.",
+  "Mixed-flash safe (DSP-only defaults CESSB ON; MAIN-only is transparent to stock DSP 02-05). Compacted to a 1,632 B DSP L2 cave so all four DSP mods (Panadapter, dsp-idle, cat-dvs-upload, and cessb) stack simultaneously under the 128 KiB 2-sector NOR ceiling (131,020 B, 52 B headroom).",
 ]
 
 [guide.panel]

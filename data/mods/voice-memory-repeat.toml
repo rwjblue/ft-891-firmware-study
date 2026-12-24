@@ -26,10 +26,10 @@ softKeyAccent = "cyan"
 
 [guide]
 mode = "setup-and-use"
-modeBadge = "Long-hold CH1–CH5 · Transmits · Simulator tested"
+modeBadge = "Long-hold CH1–CH5 · Transmits · Radio tested"
 group = "Controls & Shortcuts"
 tips = [
-  "Check the frequency first and remain at the controls. Requires physical dummy-load bench qualification before on-air use.",
+  "Check the frequency first and remain at the controls. Radio tested (1.0.0) on a physical FT-891.",
   "Caps each session at 5 repeats (6 total plays) with a 25 s per-play watchdog; never arms on boot or restart.",
   "F-LIST stays 100% stock, and CH1–CH5 bound to Shift favorites ([F]+[A]/[B]/[C]) stay one-shot only.",
 ]

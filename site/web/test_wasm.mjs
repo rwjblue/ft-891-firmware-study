@@ -922,11 +922,17 @@ async function testCatalogAndBundledPatches() {
   const rTrueIpo = togglePatchSelection(new Set(), "true-ipo", true);
   assert.equal(rTrueIpo.nextIds.has("key-bus"), false);
   assert.equal(rTrueIpo.nextIds.has("true-ipo"), true);
-  // cessb conflicts with cat-dvs-upload (DSP 128 KiB NOR ceiling)
-  const rCessbSwap = togglePatchSelection(new Set(["cat-dvs-upload"]), "cessb", true, { includeNonSimulatable: true });
-  assert.equal(rCessbSwap.nextIds.has("cessb"), true);
-  assert.equal(rCessbSwap.nextIds.has("cat-dvs-upload"), false);
-  assert.equal(rCessbSwap.nextIds.has("key-bus"), false);
+  const rScopeBand = togglePatchSelection(new Set(), "scope-band-switch", true);
+  assert.equal(rScopeBand.nextIds.has("key-bus"), false);
+  assert.equal(rScopeBand.nextIds.has("scope-band-switch"), true);
+  const rCtcss = togglePatchSelection(new Set(), "ctcss-lpf-sync", true);
+  assert.equal(rCtcss.nextIds.has("key-bus"), false);
+  assert.equal(rCtcss.nextIds.has("ctcss-lpf-sync"), true);
+  // cessb and cat-dvs-upload now stack simultaneously under 128 KiB (4-way DSP compaction)
+  const rCessbStack = togglePatchSelection(new Set(["cat-dvs-upload"]), "cessb", true, { includeNonSimulatable: true });
+  assert.equal(rCessbStack.nextIds.has("cessb"), true);
+  assert.equal(rCessbStack.nextIds.has("cat-dvs-upload"), true);
+  assert.equal(rCessbStack.nextIds.has("key-bus"), false);
 
   // Enabling modekeys must swap out softkey-pages
   const r2 = togglePatchSelection(new Set(["key-bus", "softkey-pages"]), "modekeys", true);
@@ -942,7 +948,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 41);
+  assert.equal(localPatches.length, 43);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -986,14 +992,9 @@ async function testCatalogAndBundledPatches() {
       }
     }
   }
-  // cat-dvs-upload and cessb mutually conflict (128 KiB DSP NOR ceiling); verify both
-  // maximal local stacks pass and the combined stack rejects the declared conflict.
-  assert.throws(() => validatePatchStackMetadata(localPatchObjs), /conflicts with patch "(cessb|cat-dvs-upload)"/);
-  const localWithCessb = localPatchObjs.filter((p) => p.id !== "cat-dvs-upload");
-  const localWithDvs = localPatchObjs.filter((p) => p.id !== "cessb");
-  validatePatchStackMetadata(localWithCessb);
-  validatePatchStackMetadata(localWithDvs);
-  const checkExtra = (extra) => validatePatchStackMetadata([...localWithCessb, extra]);
+  // All local bundled patches (including both cessb and cat-dvs-upload after DSP compaction) stack cleanly.
+  validatePatchStackMetadata(localPatchObjs);
+  const checkExtra = (extra) => validatePatchStackMetadata([...localPatchObjs, extra]);
   for (const id of ["ifshift_preserve", "ifshift-preserve"]) {
     assert.throws(() => checkExtra({ id }), /Retired patches are not supported: ifshift_preserve/);
   }
@@ -1859,6 +1860,8 @@ function testBuildVersionSpecAndDecoder() {
     "cw-decode": 37,
     "cessb": 38,
     "true-ipo": 39,
+    "scope-band-switch": 40,
+    "ctcss-lpf-sync": 41,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -2805,8 +2808,8 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(fromStock.selectedIds.size, 0);
 
   // Mod classification & evidence grouping keeps untested mods distinct from simulator-tested mods
-  const classified = classifySelectedMods(["voltmeter", "atas-tune", "scope"]);
-  assert.deepEqual(classified.radioTested.map((m) => m.id), ["voltmeter"]);
+  const classified = classifySelectedMods(["true-ipo", "atas-tune", "scope"]);
+  assert.deepEqual(classified.radioTested.map((m) => m.id), ["true-ipo"]);
   assert.deepEqual(classified.simTested.map((m) => m.id), ["atas-tune"]);
   assert.deepEqual(classified.untested.map((m) => m.id), ["scope"]);
   assert.deepEqual(classified.labMods.map((m) => m.id), ["atas-tune", "scope"]);
@@ -2816,24 +2819,28 @@ async function testFlashUiGateAndHelpers() {
   const issueGroup = evidenceGroups.find((g) => g.id === "issue");
   const cpuGroup = evidenceGroups.find((g) => g.id === "cpu");
   const untestedGroup = evidenceGroups.find((g) => g.id === "untested");
-  assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
+  assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "true-ipo" && m.version === "1.0.0"));
+  assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "s-meter-hold" && m.version === "1.0.0"));
+  assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voice-memory-repeat" && m.version === "1.0.0"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   for (const [id, version] of Object.entries({
+    voltmeter: "1.1",
     "atas-tune": "0.4.0",
     "band-filters": "1.1.0",
     "band-key": "0.3.0",
     "cat-atas-tune": "0.1.0",
+    "ctcss-lpf-sync": "0.1.0",
     "data-wide-default": "0.2.0",
-    "dsp-idle": "0.2.0",
-    "cat-dvs-upload": "0.1.0",
-    "cw-decode": "0.1.0",
-    "cessb": "0.2.0",
-    "true-ipo": "0.1.0",
-    "menu-favorites": "1.13.0", "softkey-pages": "2.3.0", "shift-multi": "0.7.0",
-    "mode-select": "0.3.1", "swr-hold": "0.2.0", "s-meter-hold": "0.2.0", "swr-sweep": "0.5.0", profiles: "0.3.3",
+    "dsp-idle": "0.2.1",
+    "dual-tx-meter": "1.1.0",
+    "cat-dvs-upload": "0.1.1",
+    "cw-decode": "0.2.0",
+    "cessb": "0.2.1",
+    "menu-favorites": "1.15.0", "softkey-pages": "2.4.0", "shift-multi": "0.8.0",
+    "mode-select": "1.1.0", "swr-hold": "0.2.0", "swr-sweep": "0.7.0", profiles: "1.2.0",
     "dynamic-power": "0.2.2", "smart-quick-dial": "0.2.0", "vfo-dial-steps": "0.1.0",
-    "clar-xit": "0.1.0", "us-60m-vfo": "0.1.1", "voice-memory-repeat": "0.1.2",
-    "scope-auto-level": "0.2.0", "swr-tone": "0.3.0", "band-badge": "0.1.1",
+    "clar-xit": "0.1.0", "us-60m-vfo": "0.1.1",
+    "scope-auto-level": "0.2.0", "scope-band-switch": "0.1.0", "swr-tone": "0.3.0", "band-badge": "0.1.1",
     "idle-sleep": "0.2.0", "eco-dim": "0.3.0",
   })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
   assert.equal(patchEvidence("dynamic-power", "0.1").status, "cpu");
@@ -2871,10 +2878,14 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence("key-bus", "1.2.0").status, "untested");
   assert.equal(patchEvidence("key-bus", "2.0.0").status, "untested");
 
-  const voltmeter = benchGroup.items.find((m) => m.id === "voltmeter");
-  assert.equal(voltmeter.statusLabel, "Radio tested");
-  assert.equal(voltmeter.radioNote, undefined);
-  assert.equal(patchEvidence(voltmeter.id, voltmeter.version).status, "bench");
+  const bandupdown = benchGroup.items.find((m) => m.id === "bandupdown");
+  assert.equal(bandupdown.statusLabel, "Radio tested");
+  assert.equal(bandupdown.radioNote, undefined);
+  assert.equal(patchEvidence(bandupdown.id, bandupdown.version).status, "bench");
+  const voltmeter = cpuGroup.items.find((m) => m.id === "voltmeter");
+  assert.equal(voltmeter.version, "1.1");
+  assert.equal(voltmeter.statusLabel, "Simulator tested");
+  assert.equal(patchEvidence("voltmeter", "1.0").status, "bench");
 
   const quickTune = cpuGroup.items.find((m) => m.id === "quick-tune");
   assert.equal(quickTune.version, "2.5.0");
@@ -2928,11 +2939,11 @@ async function testFlashUiGateAndHelpers() {
   assert.match(sheet, /MLT:.*Dynamic TX Power.*MLT:HF SSB PWR/);
   assert.match(sheet, /CW SPEED/);
   assert.match(sheet, /MULTI offers SHIFT/);
-  assert.match(sheet, /BIND MODS: A B C.*PROFL is grid-only/);
+  assert.match(sheet, /BIND MODS: A B C/);
   assert.match(sheet, /QTUNE can transmit immediately.*SWEEP requests one automatic pass/);
   assert.match(formatCheatSheetText(["modekeys"]), /MODEKEYS/);
   const pagesPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(["softkey-pages"]));
-  assert.match(pagesPdf, /BIND MODS: A B C/);
+  assert.match(pagesPdf, /BIND[\s\S]*MODS:[\s\S]*A[\s\S]*B[\s\S]*C/);
   assert.match(pagesPdf, /MODEKEYS[\s\S]*PAGES/);
   assert.ok(cpuGroup && !cpuGroup.items.some((m) => m.id === "scope"));
   assert.ok(untestedGroup && untestedGroup.items.some((m) => m.id === "scope"));
@@ -3672,9 +3683,9 @@ async function testFlashUiGateAndHelpers() {
 
     // Exact parity between dspPatchDatOverhead and bundled patch JSONs / serializeDspBootTable
     for (const [id, expectedOverhead] of [
-      ["dsp-idle", 360],
-      ["cat-dvs-upload", 1384],
-      ["cessb", 2696],
+      ["dsp-idle", 296],
+      ["cat-dvs-upload", 1096],
+      ["cessb", 1640],
     ]) {
       const doc = JSON.parse(fs.readFileSync(path.join(__dirname, "patches", `${id}.patch.json`), "utf8"));
       assert.equal(dspPatchDatOverhead(doc), expectedOverhead);
@@ -3712,30 +3723,35 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(emptyBudget.overheadBytes, 0);
     assert.equal(emptyBudget.exceeded, false);
 
-    // Solo DSP mods
-    assert.equal(computeDspDatBudget(["dsp-idle"]).usedBytes, 124620);
-    assert.equal(computeDspDatBudget(["cat-dvs-upload"]).usedBytes, 125644);
-    assert.equal(computeDspDatBudget(["cessb"]).usedBytes, 126956);
+    // Solo DSP mods (compacted caves in Dist 17)
+    assert.equal(computeDspDatBudget(["dsp-idle"]).usedBytes, 124556);
+    assert.equal(computeDspDatBudget(["cat-dvs-upload"]).usedBytes, 125356);
+    assert.equal(computeDspDatBudget(["cessb"]).usedBytes, 125900);
     const soloScope = computeDspDatBudget(["scope"]);
     assert.equal(soloScope.hasScope, true);
     assert.equal(soloScope.baseBytes, 127988);
     assert.equal(soloScope.usedBytes, 127988);
     assert.equal(soloScope.exceeded, false);
 
-    // Under-budget combinations: dsp-idle + cat-dvs-upload, scope + dsp-idle + cat-dvs-upload, scope + dsp-idle + cessb
+    // Under-budget combinations including the full 4-way DSP stack (131,020 B <= 131,072 B, 52 B headroom)
     const idleDvs = computeDspDatBudget(["dsp-idle", "cat-dvs-upload"]);
-    assert.equal(idleDvs.usedBytes, 126004);
+    assert.equal(idleDvs.usedBytes, 125652);
     assert.equal(idleDvs.exceeded, false);
 
     const scopeIdleDvs = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload"]);
-    assert.equal(scopeIdleDvs.usedBytes, 129732);
-    assert.equal(scopeIdleDvs.remainingBytes, 1340);
+    assert.equal(scopeIdleDvs.usedBytes, 129380);
+    assert.equal(scopeIdleDvs.remainingBytes, 1692);
     assert.equal(scopeIdleDvs.exceeded, false);
 
     const scopeIdleCessb = computeDspDatBudget(["scope", "dsp-idle", "cessb"]);
-    assert.equal(scopeIdleCessb.usedBytes, 131044);
-    assert.equal(scopeIdleCessb.remainingBytes, 28);
+    assert.equal(scopeIdleCessb.usedBytes, 129924);
+    assert.equal(scopeIdleCessb.remainingBytes, 1148);
     assert.equal(scopeIdleCessb.exceeded, false);
+
+    const fourWay = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload", "cessb"]);
+    assert.equal(fourWay.usedBytes, 131020);
+    assert.equal(fourWay.remainingBytes, 52);
+    assert.equal(fourWay.exceeded, false);
 
     // Exact ceiling boundary (131,072 B fits; +4 B exceeds)
     const exactFitCustom = {
@@ -3744,12 +3760,12 @@ async function testFlashUiGateAndHelpers() {
         targets: {
           dsp: {
             format: "dat-l2",
-            sections: [{ address: "0x1183b000", hex: "aa".repeat(1332) }], // 8 + 1332 = 1340 B -> 129,732 + 1,340 = 131,072
+            sections: [{ address: "0x1183b000", hex: "aa".repeat(44) }], // 8 + 44 = 52 B -> 131,020 + 52 = 131,072
           },
         },
       },
     };
-    const exactBudget = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload"], [exactFitCustom]);
+    const exactBudget = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload", "cessb"], [exactFitCustom]);
     assert.equal(exactBudget.usedBytes, 131072);
     assert.equal(exactBudget.remainingBytes, 0);
     assert.equal(exactBudget.overflowBytes, 0);
@@ -3779,10 +3795,10 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(legacySharedBudget.exceeded, false);
     // Adding a dat-l2 patch lifts legacy patches into L2 sections (additive section accounting)
     const legacyPlusL2Budget = computeDspDatBudget(["dsp-idle"], [legacyA, legacyB]);
-    assert.equal(legacyPlusL2Budget.usedBytes, 124260 + 360 + 4000 + 4000);
+    assert.equal(legacyPlusL2Budget.usedBytes, 124260 + 296 + 4000 + 4000);
     assert.equal(legacyPlusL2Budget.exceeded, true);
 
-    // Over-budget combination: custom dat-l2 DSP patch (+1,408 B) pushes scope + dsp-idle + cat-dvs-upload to 131,140 B (+68 B over)
+    // Over-budget combination: custom dat-l2 DSP patch (+1,760 B) pushes scope + dsp-idle + cat-dvs-upload to 131,140 B (+68 B over)
     const overCustom = {
       name: "custom-dsp-extra.patch.json",
       doc: {
@@ -3790,7 +3806,7 @@ async function testFlashUiGateAndHelpers() {
         targets: {
           dsp: {
             format: "dat-l2",
-            sections: [{ address: "0x1183b000", hex: "aa".repeat(1400) }], // 8 + 1400 = 1408 B
+            sections: [{ address: "0x1183b000", hex: "aa".repeat(1752) }], // 8 + 1752 = 1760 B
           },
         },
       },
@@ -3803,9 +3819,9 @@ async function testFlashUiGateAndHelpers() {
     assert.match(overMsg, /131,140 B/);
     assert.match(overMsg, /by 68 bytes over the 131,072 B 2-sector NOR limit/);
     assert.match(overMsg, /DSP-FFT Panadapter \(\+3,728 B\)/);
-    assert.match(overMsg, /custom-dsp-extra\.patch\.json \(\+1,408 B\)/);
-    assert.match(overMsg, /DVS over USB CAT \(\+1,384 B\)/);
-    assert.match(overMsg, /DSP Idle Sleep \(02-05\) \(\+360 B\)/);
+    assert.match(overMsg, /custom-dsp-extra\.patch\.json \(\+1,760 B\)/);
+    assert.match(overMsg, /DVS over USB CAT \(\+1,096 B\)/);
+    assert.match(overMsg, /DSP Idle Sleep \(02-05\) \(\+296 B\)/);
 
     // Flashing plan: under-budget includes calm byte readout in DSP reason
     const underPlan = computeFlashingPlan({
@@ -3815,7 +3831,7 @@ async function testFlashUiGateAndHelpers() {
     });
     assert.equal(underPlan.dspBudgetExceeded, false);
     assert.deepEqual(underPlan.requiredBoards, ["main", "dsp"]);
-    assert.match(underPlan.steps.find((s) => s.board === "dsp").reason, /129,732 \/ 131,072 B/);
+    assert.match(underPlan.steps.find((s) => s.board === "dsp").reason, /129,380 \/ 131,072 B/);
 
     // Flashing plan: over-budget blocks DSP (dspBudgetExceeded) AND blocks companion MAIN (selectionBlocked) because mixed MAIN+DSP mods participate
     const overPlan = computeFlashingPlan({
@@ -5471,7 +5487,7 @@ function testModsPackBuilderAndPreviews() {
   assert.match(holdGuide, /19-09 SMETER HOLD \(EX1909\)/);
   const holdPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(holds));
   assert.match(holdPdf, /Default 10 s - Menu 19-08 \/ CAT EX1908 - Simulator tested/);
-  assert.match(holdPdf, /Default 5 s - Menu 19-09 \/ CAT EX1909 - Simulator tested/);
+  assert.match(holdPdf, /Default 5 s - Menu 19-09 \/ CAT EX1909\)/);
   const pickerGuide = formatCheatSheetText(["mode-select"]).replace(/\s+/g, " ");
   assert.match(pickerGuide, /MODE SELECT.*LSB.*AUTO.*USB.*per band.*11-07/);
   assert.doesNotMatch(pickerGuide, /\[F\]\s*\+\s*\[C\]/);

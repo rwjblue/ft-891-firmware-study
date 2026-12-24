@@ -18,7 +18,7 @@ swrSweep = true
 mode = "controls"
 modeBadge = "Automatic TX · simulator tested only"
 group = "Display & Metering"
-tips = ["SWEEP transmits automatically on 41 frequencies per pass. Bench only. Never leave repeat unattended. Use a rated shielded load, not an antenna. Never transmit into an analyzer.", "Gaps mean no valid reading. LOW marks the lowest valid indication, not a calibrated measurement. A full-scale reflected reading stops the sweep and clears the graph."]
+tips = ["SWEEP transmits automatically on 41 frequencies per pass using a relay-held, RF-gate-blanked step sweep (1 TX/RX relay cycle per in-band pass instead of 41). Bench only — requires hardware RF-envelope, spur, and thermal verification. Never leave repeat unattended. Use a rated shielded load, not an antenna. Never transmit into an analyzer.", "Tolerates ±1 LSB 5 W ADC jitter and displays floor tenths while keeping the conservative >= 3.0 ceiling abort and R == 0 gap guard. Gaps mean no valid reading. LOW marks the lowest valid indication, not a calibrated measurement. A full-scale reflected reading stops the sweep and clears the graph."]
 
 [guide.panel]
 lcdZone = "banner"
@@ -62,5 +62,5 @@ keys = "After tuning"
 text = "SWEEP lets the radio finish saving the starting frequency before the first pass. Split and clarifier must be off."
 
 [[guide.use]]
-keys = "With Two-Page Soft Keys"
-text = "Hold A, B or C on SWEEP to assign it. Hold F to exit. A fresh tap on receive requests one automatic transmit pass. A long hold cancels, never repeats."
+keys = "Hotkey binding (A/B/C, F+A/B/C, F+MULTI)"
+text = "Highlight SWEEP on MODS and hold A/B/C (plain soft key), press F+A/B/C (Menu Favorites), or press F+push MULTI (Shift MULTI) to bind it. A fresh press on receive requests one automatic transmit pass. A long hold cancels, never repeats."

@@ -249,6 +249,8 @@ named("tool", "MODS", {
   PLOT: ["Opens the manual SWR plotting tool.", "swr plot", "manual swr", "swr graph"],
   PWR: ["Adjusts transmit power for the active TX band and mode (16-01 through 16-06) automatically.", "tx power", "dynamic power", "rf power", "watts", "hf 50 mhz power"],
   ECO: ["Toggles Eco backlight dimming between dark and awake, or opens the timeout picker in MODS.", "eco", "dim", "backlight", "dark", "battery", "power"],
+  CWDEC: ["Toggles live CW send decoding on the sub-frequency row (Menu 19-10).", "cw decode", "morse decode", "cw send", "sidetone practice"],
+  MODE: ["Opens Mode & Sideband Select (including per-band USB/LSB picker for SSB).", "mode select", "sideband", "usb lsb", "ssb bfo"],
 });
 
 function metadataFor(action) {

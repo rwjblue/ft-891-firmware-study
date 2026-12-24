@@ -405,9 +405,9 @@ test("syncCatalogMetadata matches and repairs dspDatOverhead for bundled DSP pat
     }
   }
   assert.ok(Object.keys(dspDocs).length >= 3);
-  assert.equal(computeDspDatOverhead(dspDocs["dsp-idle"]), 360);
-  assert.equal(computeDspDatOverhead(dspDocs["cat-dvs-upload"]), 1384);
-  assert.equal(computeDspDatOverhead(dspDocs["cessb"]), 2696);
+  assert.equal(computeDspDatOverhead(dspDocs["dsp-idle"]), 296);
+  assert.equal(computeDspDatOverhead(dspDocs["cat-dvs-upload"]), 1096);
+  assert.equal(computeDspDatOverhead(dspDocs["cessb"]), 1640);
 
   const tmp = mkdtempSync(join(tmpdir(), "ft891-sync-dsp-overhead-"));
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -415,7 +415,7 @@ test("syncCatalogMetadata matches and repairs dspDatOverhead for bundled DSP pat
   writeFileSync(catalogPath, catalogText, "utf8");
   assert.equal(syncCatalogMetadata(dspDocs, rendered, catalogPath, { checkOnly: true }), false);
   // Stale dspDatOverhead must be detected and corrected automatically.
-  const stale = catalogText.replace("dspDatOverhead: 360,", "dspDatOverhead: 999,");
+  const stale = catalogText.replace("dspDatOverhead: 296,", "dspDatOverhead: 999,");
   writeFileSync(catalogPath, stale, "utf8");
   assert.equal(syncCatalogMetadata(dspDocs, rendered, catalogPath, { checkOnly: true }), true);
   assert.equal(syncCatalogMetadata(dspDocs, rendered, catalogPath, { checkOnly: false }), true);

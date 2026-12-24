@@ -1,0 +1,46 @@
+# Operator manual & LCD preview specification for Spectrum Scope RX BPF & VCO Band Switch Fix (scope-band-switch).
+
+[preview]
+caption = "8-byte MAIN 01-10 bug fix (0 B RAM/FRAM): latches updated RX BPF and 1st-LO VCO shift-register bits when built-in Band Scope sweeps cross 1.7, 9.9, 13.9, 20.9, or 33.0 MHz."
+
+[preview.stock]
+topLeft = "14.000.00  SCOPE"
+topRight = "BPF STALE"
+freq = "14.000.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "Sweep crosses 13.9 MHz without RF latch"
+softKeys = ["SPAN", "SWP", "LV2"]
+
+[preview.patched]
+topLeft = "14.000.00  SCOPE"
+topRight = "RF SYNC"
+topRightAccent = "cyan"
+freq = "14.000.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "BPF & VCO latched across 1.7–33 MHz"
+subAccent = "cyan"
+softKeys = ["SPAN", "SWP", "LV2"]
+spectrum = true
+
+[guide]
+mode = "always-on"
+modeBadge = "MAIN 01-10 · 8 B cave · Automatic on Band Scope"
+group = "Display & Metering"
+tips = [
+  "Simulator tested only (host C, H8SX CPU sim, and dual-MCU RadioSim decoding live Port A latch-6 shift-register frames across 9.9, 13.9, and 33.0 MHz plus state-4 VFO restore). Physical bench verification pending.",
+  "Uses 8 B in MAIN flash cave, 0 B RAM, and 0 B FRAM — 100% rollback-safe with zero PANEL or DSP changes and zero new menus.",
+  "In-band scope bins add zero extra Port A traffic because stock rf_shift_reg_update skips unchanged 3-byte shift-register images; TX LPF and control bits stay untouched throughout RX sweeps.",
+  "Stacks cleanly with Band Scope Auto Level (scope-auto-level) and all Recommended mods.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "SCOPE RF SYNC"
+caption = "Runs automatically whenever you sweep the built-in Band Scope across an RX BPF (1.7, 9.9, 20.9, 33.0 MHz) or 1st-LO VCO (13.9, 33.0 MHz) boundary."
+controls = []
+
+[[guide.use]]
+keys = "Open Band Scope near a band boundary"
+text = "Sweep normally with stock SPAN and SWP controls (for example across 9.9, 13.9, 20.9, or 33.0 MHz). Updated RX BPF and 1st-LO VCO bits latch automatically on boundary crossings, and stock state 4 restores your operating VFO when the sweep finishes or aborts on TX."

@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Simultaneous Dual TX Meters (dual-tx-meter).
 
 [preview]
-caption = "During TX, pairs your chosen meter automatically: PO+SWR, SWR+PO, ALC+PO, COMP+ALC, or ID+PO. VFO-B or Clarifier returns on RX."
+caption = "During TX, shows a second live meter bar: Menu 19-14 DUAL TX MTR defaults to AUTO smart pairing (PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO) or locks the second bar to PO, ALC, SWR, COMP, or ID. VFO-B or Clarifier returns on RX."
 
 [preview.stock]
 topLeft = "USB  TX"
@@ -24,9 +24,13 @@ secondMeterAccent = "amber"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]
-mode = "always-on"
-modeBadge = "Always on during TX"
+mode = "setup-and-use"
+modeBadge = "Always on during TX · Menu 19-14 / CAT EX1914"
 group = "Display & Metering"
+tips = [
+  "Menu 19-14 DUAL TX MTR (CAT EX1914) defaults to AUTO smart pairing, or lets you lock the second bar to PO, ALC, SWR, COMP, or ID independently of F-LIST MTR (for example SWR + ALC).",
+  "Bind Menu 19-14 to plain A/B/C, F+A/B/C, or F+MULTI for quick secondary meter switching.",
+]
 
 [guide.panel]
 lcdZone = "meters"
@@ -38,5 +42,5 @@ keys = "Transmit (PTT / Key)"
 text = "Displays two live TX bars together (PO + SWR by default) and restores VFO-B or Clarifier on RX."
 
 [[guide.setup]]
-keys = "F-LIST → MTR"
-text = "Choose your primary TX meter as usual. The companion bar pairs automatically: PO→SWR, SWR/ALC/ID→PO, and COMP→ALC."
+keys = "F-LIST → MTR & Menu 19-14 DUAL TX MTR (CAT EX1914)"
+text = "Choose your primary TX meter via F-LIST → MTR. In Menu 19-14 (EX19140;–EX19145;), leave AUTO (0, default) for smart pairing (PO→SWR, SWR/ALC/ID→PO, COMP→ALC), or pick a fixed secondary meter: PO (1), ALC (2), SWR (3), COMP (4), or ID (5)."

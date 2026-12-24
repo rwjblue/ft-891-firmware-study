@@ -399,9 +399,9 @@ const dist7Diff = compareRecipeChangelog({
   },
 });
 assert.equal(dist7Diff.latestRevision, FIRMWARE_DISTRIBUTION.revision);
-assert.deepEqual(dist7Diff.modVersionChanges["mode-select"], { before: "0.2.1", after: "0.3.1" });
+assert.deepEqual(dist7Diff.modVersionChanges["mode-select"], { before: "0.2.1", after: "1.1.0" });
 assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "display-bus" && p.before === "0.2.0" && p.after === "0.3.0"));
-assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "tx-bus" && p.before === "0.4.2" && p.after === "0.6.0"));
+assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "tx-bus" && p.before === "0.4.2" && p.after === "0.8.0"));
 const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.updatesAfterRevision, {
   providerConsumers: dist7Diff.providerConsumers,
   modVersionChanges: dist7Diff.modVersionChanges,
@@ -410,18 +410,20 @@ const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.upda
 assert.deepEqual(
   dist7Grouped.groups.map(g => ({ title: g.title, versionChange: g.versionChange, hasConsumers: g.consumers.length > 0 })),
   [
-    { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.13.0" }, hasConsumers: false },
-    { title: "Shift MULTI", versionChange: { before: "0.6.2", after: "0.7.0" }, hasConsumers: false },
+    { title: "Voltmeter", versionChange: { before: "1.0", after: "1.1" }, hasConsumers: false },
+    { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.15.0" }, hasConsumers: false },
+    { title: "Shift MULTI", versionChange: { before: "0.6.2", after: "0.8.0" }, hasConsumers: false },
+    { title: "Dual TX Meters", versionChange: { before: "1.0.0", after: "1.1.0" }, hasConsumers: false },
     { title: "Per-Band Filters", versionChange: { before: "1.0.0", after: "1.1.0" }, hasConsumers: false },
-    { title: "Hybrid Soft Keys", versionChange: { before: "2.1.1", after: "2.3.0" }, hasConsumers: false },
-    { title: "Operating Profiles", versionChange: { before: "0.3.2", after: "0.3.3" }, hasConsumers: false },
+    { title: "Hybrid Soft Keys", versionChange: { before: "2.1.1", after: "2.4.0" }, hasConsumers: false },
+    { title: "Operating Profiles", versionChange: { before: "0.3.2", after: "1.2.0" }, hasConsumers: false },
     { title: "DATA Default Width", versionChange: { before: "0.1.0", after: "0.2.0" }, hasConsumers: false },
     { title: "Quick Tune", versionChange: { before: "2.3.0", after: "2.5.0" }, hasConsumers: false },
-    { title: "Mode & Sideband Select", versionChange: { before: "0.2.1", after: "0.3.1" }, hasConsumers: false },
-    { title: "Voice CQ Repeat", versionChange: { before: "0.1.1", after: "0.1.2" }, hasConsumers: false },
+    { title: "Mode & Sideband Select", versionChange: { before: "0.2.1", after: "1.1.0" }, hasConsumers: false },
+    { title: "Voice CQ Repeat", versionChange: { before: "0.1.1", after: "1.0.0" }, hasConsumers: false },
     { title: "Dynamic TX Power", versionChange: { before: "0.2.1", after: "0.2.2" }, hasConsumers: false },
     { title: "Smart Quick Dial", versionChange: { before: "0.1.0", after: "0.2.0" }, hasConsumers: false },
-    { title: "MODS Grid", versionChange: null, hasConsumers: true },
+    { title: "MODS Grid", versionChange: { before: "0.7.1", after: "1.2.0" }, hasConsumers: true },
   ],
 );
 assert.ok(dist7Grouped.sharedUpdates.some(u => u.id === "display-bus" && u.shortName === "Display Bus"));

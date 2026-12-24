@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Live Supply Voltage (voltmeter).
 
 [preview]
-caption = "Live DC voltage stays in the upper right on RX and TX. CAT RM8; reports tenths of a volt (138 = 13.8 V)."
+caption = "Live DC voltage stays in the upper right on RX and TX (hiding automatically while DVS PLAY/REC, TOT, or APO status boxes are active). CAT RM8; reports tenths of a volt (138 = 13.8 V)."
 
 [preview.stock]
 topLeft = "USB  VFO-A"
@@ -34,7 +34,7 @@ caption = "Always visible in the upper-right corner of the display — no button
 
 [[guide.use]]
 keys = "Top-right LCD"
-text = "Shows live DC supply voltage continuously on receive and transmit."
+text = "Shows live DC supply voltage continuously on receive and transmit, automatically hiding while stock top-right status boxes (DVS PLAY/REC, TOT, APO) are active and restoring once they clear."
 
 [[guide.use]]
 keys = "CAT RM8;"

@@ -187,7 +187,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "schemas/ft-891-preset-v2.json", "selection_links.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "sim_runtime_helpers.js", "sim_worker.js",
     "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "tokens.css", "upgrade_rules.js", "version_report.js", "walkthrough.js",
   ].sort());
-  assert.equal(copied.length, 127);
+  assert.equal(copied.length, 129);
   const source = (name: string) => ["build_wasm.sh"].includes(name)
     ? join(import.meta.dirname, "../sim/wasm", name) : join(web, name);
   const lines = copied.map(name => {
@@ -195,7 +195,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "14 routes, 127 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "14 routes, 129 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
@@ -242,11 +242,11 @@ test("check a prepared offline site without touching the served HTML, index or w
 
   await t.test("verifyUpstreamFlashPinMatchesCatalog checks cross-repo data/891flash.toml agreement", async () => {
     const { verifyUpstreamFlashPinMatchesCatalog } = await import("../tools/build-changelog-index.ts");
-    const { FLASH_891_PATCHES_REF } = await import("../site/web/catalog.js");
+    const { FLASH_891_PATCHES_REF, PATCH_BY_ID } = await import("../site/web/catalog.js");
     const catalogPath = join(root, "catalog.js");
     const legacyRev = "967e252d96a0a0040f6e74b0156662c04ce94417";
     const patchesRef = FLASH_891_PATCHES_REF;
-    const legacyToml = `revision = "${patchesRef}"\n[recommended_sha256]\nft891_voltmeter = "a00d6ea01db681387289392b431cc6f679bbafa2241b7311e92fbb76ce388929"\n`;
+    const legacyToml = `revision = "${patchesRef}"\n[recommended_sha256]\nft891_voltmeter = "${PATCH_BY_ID.voltmeter.source.sha256}"\n`;
     verifyUpstreamFlashPinMatchesCatalog(legacyToml, "legacy-pin", catalogPath, { bundleRevision: legacyRev });
     assert.throws(
       () => verifyUpstreamFlashPinMatchesCatalog(legacyToml.replace(patchesRef, "0".repeat(40)), "legacy-pin", catalogPath, { bundleRevision: legacyRev }),

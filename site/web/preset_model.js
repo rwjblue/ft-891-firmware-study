@@ -53,6 +53,8 @@ const dynamic = {
   "tool:PLOT": "Manual SWR plot",
   "tool:PWR": "Dynamic TX power (active TX band & mode)",
   "tool:ECO": "Eco backlight dark/wake toggle",
+  "tool:CWDEC": "CW send decoder toggle",
+  "tool:MODE": "Mode & sideband select",
 };
 
 export const keyOf = action => `${action.type}:${action.id}`;
@@ -107,21 +109,24 @@ export function layoutConflict(keys) {
 }
 
 // Panel choices, not file validity or permission to write. MAIN 01-10:
-// ft-891-patches shift-multi (im_is_bindable_flist, IDs <= 42) and softkey-pages 2.0.
+// ft-891-patches shift-multi 0.8 (all non-excluded F-LIST + menus 01-01..18-03 on SHIFT;
+// adjustable/editable-only on NORMAL) and softkey-pages 2.0.
 const adjustable = new Set([2, 3, 8, 9, 10, 11, 12, 14, 15, 17, 30, 32, 33, 36, 37, 38, 39]);
-export function offered(bank, action, hybrid = false) {
+export function offered(bank, action, hybrid = false, slot = undefined) {
   if (action.buildSpecific) return false;
   switch (bank) {
     case "favorites": return !action.excluded;
     case "plain": return action.type === "function";
     case "modes": return hybrid ? (action.type === "function" || action.type === "menu") : action.type === "function";
     case "pages": return true;
-    case "multi": return action.type === "menu" ? action.id <= "16-23" : adjustable.has(stock.functions[action.id]);
+    case "multi":
+      if (slot === "SHIFT") return !action.excluded;
+      return action.type === "menu" ? action.id <= "16-23" : adjustable.has(stock.functions[action.id]);
   }
 }
 
 export function inPicker(destination, action, radio, hybrid = false) {
-  if (!action.buildSpecific) return offered(destination.bank, action, hybrid || Boolean(radio?.hybrid));
+  if (!action.buildSpecific) return offered(destination.bank, action, hybrid || Boolean(radio?.hybrid), destination.slot);
   return Boolean(radio?.choicesFor(destination)?.some(row => row.action === action && row.assignable));
 }
 
@@ -162,9 +167,10 @@ export function setBinding(preset, destination, key, radio, hybrid = false) {
 export function panelStep({ bank, slot, group }, binding, hybrid = false) {
   const action = describe(binding);
   const { type, id, label } = action;
-  if (!offered(bank, action, hybrid)) {
+  if (!offered(bank, action, hybrid, slot)) {
     const title = type === "menu" ? `${id} · ${label}` : label;
-    if ((bank === "pages" || (hybrid && bank === "modes")) && (type === "page" || (type === "tool" && (id === "QTUNE" || id === "SWEEP" || id === "PWR" || id === "ECO")))) {
+    const modsBindable = type === "page" || (type === "tool" && (id === "QTUNE" || id === "SWEEP" || id === "PWR" || id === "ECO" || id === "PROFL" || id === "PLOT" || id === "CWDEC" || id === "MODE"));
+    if ((bank === "pages" || (hybrid && bank === "modes")) && modsBindable) {
       const letter = slot.at(-1);
       const select = bank === "pages" ? `Check for ${slot.slice(0, 2)} on receive (F + CLAR to switch).`
         : `Switch to ${group} on Page 1 (F + CLAR if on P2).`;
@@ -173,11 +179,17 @@ export function panelStep({ bank, slot, group }, binding, hybrid = false) {
         : `Tap F to open MODS, highlight ${id}, then hold ${letter} alone.`;
       return `${title}. Outside the stock picker for this key; check support on your build. ${select} ${bind}`;
     }
-    if (bank === "favorites" && type === "tool" && id === "PWR") {
-      return `${title}. Outside the stock picker for this key; check support on your build. Tap F to open MODS, highlight PWR, then hold F and tap ${slot} within 1 second until the beep.`;
+    if (bank === "favorites" && modsBindable) {
+      const bind = type === "page"
+        ? `Tap F to open MODS, tap CLAR to target the grid, then hold F and tap ${slot} within 1 second until the beep.`
+        : `Tap F to open MODS, highlight ${id}, then hold F and tap ${slot} within 1 second until the beep.`;
+      return `${title}. Outside the stock picker for this key; check support on your build. ${bind}`;
     }
-    if (bank === "multi" && slot === "SHIFT" && type === "tool" && id === "PWR") {
-      return `${title}. Outside the stock picker for this key; check support on your build. Tap F to open MODS, highlight PWR, then hold F and promptly push MULTI until the beep.`;
+    if (bank === "multi" && slot === "SHIFT" && modsBindable) {
+      const bind = type === "page"
+        ? `Tap F to open MODS, tap CLAR to target the grid, then hold F and promptly push MULTI until the beep.`
+        : `Tap F to open MODS, highlight ${id}, then hold F and promptly push MULTI until the beep.`;
+      return `${title}. Outside the stock picker for this key; check support on your build. ${bind}`;
     }
     return `${title}. Outside the stock picker for this key. Check support on your build.`;
   }

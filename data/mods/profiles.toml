@@ -22,10 +22,11 @@ softKeys = ["SFT", "SCP", "NB"]
 
 [guide]
 mode = "setup-and-use"
-modeBadge = "Four saved setups · v0.3.1"
+modeBadge = "Four saved setups · includes display dimmers"
 group = "Controls & Shortcuts"
 tips = [
   "SSB, CW, FT8 and USR are labels, not presets. New slots start EMPTY. Existing version 2 records still work.",
+  "Profiles 1.1.0+ saves display illumination dimmers (02-02 KEY BACKLIT, 02-03 LCD DIMMER, 02-04 TX/BUSY LED) per profile for Day/Night setups while keeping 02-01 LCD Contrast, oscillator calibration (05-17), and CAT port settings (05-06–05-08) station-global.",
   "Check power and audio routing after loading. Frequency, active VFO and split stay as they were.",
 ]
 
@@ -39,8 +40,8 @@ controls = [
 ]
 
 [[guide.use]]
-keys = "F → MODS → PROFL"
-text = "Tap F to MODS. Turn MULTI to PROFL, push and release. Turn to a slot and tap MULTI again to load. EMPTY changes nothing. PROFL is grid-only. With Two-Page Soft Keys you can assign MODS, not PROFL itself."
+keys = "F → MODS → PROFL (or bound PROFL hotkey)"
+text = "Tap F to MODS, turn MULTI to PROFL, push and release — or press a bound soft key (A, B or C), Menu Favorite, or Shift MULTI shortcut. Turn to a slot and tap MULTI to load. EMPTY changes nothing."
 
 [[guide.use]]
 keys = "Tap F / hold F"

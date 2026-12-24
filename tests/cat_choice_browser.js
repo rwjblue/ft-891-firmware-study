@@ -303,8 +303,8 @@
       "untouched PANEL exposed setup or write controls");
 
     // Live DSP 2-sector 131,072 B .dat size-budget check:
-    // Clear the synthetic custom patch, select scope + dsp-idle + cat-dvs-upload (129,732 / 131,072 B),
-    // then add a custom dat-l2 DSP patch (+1,408 B -> 131,140 B, +68 B over) and verify proactive UI blocking
+    // Clear the synthetic custom patch, select scope + dsp-idle + cat-dvs-upload (129,380 / 131,072 B),
+    // then add a custom dat-l2 DSP patch (+1,760 B -> 131,140 B, +68 B over) and verify proactive UI blocking
     // and clean recovery when unchecking scope (127,412 / 131,072 B).
     $("custom-patch-list").querySelector(".flash-chip-remove")?.click();
     for (const id of ["scope", "dsp-idle", "cat-dvs-upload"]) {
@@ -312,13 +312,13 @@
       check(Boolean(box), `missing ${id} checkbox for DSP budget test`);
       if (!box.checked) box.click();
     }
-    check($("dsp-budget-pill")?.textContent === "DSP flash: 129,732 / 131,072 B",
+    check($("dsp-budget-pill")?.textContent === "DSP flash: 129,380 / 131,072 B",
       `unexpected under-budget DSP pill: ${$("dsp-budget-pill")?.textContent}`);
     check(!visible($("dsp-budget-banner")), "under-budget DSP stack showed overflow banner");
     const overDspPatch = JSON.stringify({
       id: "synthetic-dsp-over",
       name: "Synthetic DSP Over",
-      targets: { dsp: { format: "dat-l2", sections: [{ address: "0x1183b000", hex: "aa".repeat(1400) }] } },
+      targets: { dsp: { format: "dat-l2", sections: [{ address: "0x1183b000", hex: "aa".repeat(1752) }] } },
     });
     const overFiles = new win.DataTransfer();
     overFiles.items.add(new win.File([overDspPatch], "synthetic-dsp-over.patch.json", { type: "application/json" }));

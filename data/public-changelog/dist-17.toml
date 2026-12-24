@@ -1,0 +1,90 @@
+date = "2026-12-24"
+title = "Distribution 17: Universal Hotkeys, Menu 19-14 Dual TX Meter, 4-Way DSP Stacking, and Hardware Bug Fixes"
+surface = "firmware"
+distributionRevision = 17
+summary = "Recommended gains Menu 19-14 secondary TX meter selection, per-profile display dimmers, universal hotkey binding for all MODS/F-LIST/Menu 19-xx items (including Mode Select), and Voltmeter hiding during DVS PLAY/REC. Customize adds two optional hardware bug fixes (Scope Band Switch and CTCSS/DCS LPF Sync), unlocks 4-way DSP 02-05 stacking under 128 KiB, upgrades SWR Sweep to relay-held stepping, and promotes True IPO, S-Meter Hold, and Voice CQ Repeat to Radio-tested 1.0.0. Recommended still leaves DSP untouched."
+covers = [
+  "ft-891-firmware-study:2026-12-24/firmware-distribution-17.toml",
+  "ft-891-patches:2026-12-23/ctcss-lpf-sync.toml",
+  "ft-891-patches:2026-12-23/dsp-4way-stack-compaction.toml",
+  "ft-891-patches:2026-12-23/dual-tx-meter-menu19.toml",
+  "ft-891-patches:2026-12-23/hotkey-binding-policy.toml",
+  "ft-891-patches:2026-12-23/mode-select-hotkey.toml",
+  "ft-891-patches:2026-12-23/profiles-lcd-dimmer.toml",
+  "ft-891-patches:2026-12-23/radio-tested-promotions.toml",
+  "ft-891-patches:2026-12-23/scope-band-switch.toml",
+  "ft-891-patches:2026-12-23/swr-sweep-jitter-and-floor.toml",
+  "ft-891-patches:2026-12-24/swr-sweep-relay-held-blanked-step.toml",
+  "ft-891-patches:2026-12-24/voltmeter-dvs-overlay.toml",
+]
+links = ["./manual.html", "./features.html", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Dual TX Meters (included in Recommended; 1.1.0 simulator tested): adds Menu 19-14 DUAL TX MTR (CAT EX1914) so you can keep AUTO smart pairing or lock the second transmit bar to PO, ALC, SWR, COMP, or ID independently of F-LIST MTR (for example SWR + ALC)."
+mods = ["dual-tx-meter"]
+technical = "dual-tx-meter 1.1.0 (MAIN requires menu-bus; PANEL unchanged from 1.0.0; 4 B MAIN RAM + 2 B FRAM; bindable to A/B/C, F+A/B/C, and F+MULTI)."
+links = ["./features.html?mod=dual-tx-meter", "https://github.com/rwjblue/ft-891-patches/pull/305"]
+
+[[items]]
+section = "Added"
+text = "Spectrum Scope RX BPF & VCO Band Switch Fix (optional, simulator tested only): latches updated RX band-pass filter and 1st-LO VCO shift-register bits whenever built-in Band Scope sweeps cross 1.7, 9.9, 13.9, 20.9, or 33.0 MHz, then restores the operating VFO on completion."
+mods = ["scope-band-switch"]
+technical = "scope-band-switch 0.1.0 (MAIN 01-10, 8 B flash cave, 0 B RAM, 0 B FRAM; hooks synth_tune_scope_freq tail to call rf_shift_reg_update with zero extra Port A traffic on in-band bins)."
+links = ["./features.html?mod=scope-band-switch", "https://github.com/rwjblue/ft-891-patches/pull/285"]
+
+[[items]]
+section = "Added"
+text = "CTCSS / DCS RX LPF Select Sync Fix (optional, simulator tested only): keeps the hardware CTCSS/DCS RX low-pass filter pin synchronized immediately on cold boot in FM TSQL/DCS and when scrolling MULTI across 127.3 ↔ 131.8 Hz or DCS codes without waiting to retune or transmit."
+mods = ["ctcss-lpf-sync"]
+technical = "ctcss-lpf-sync 0.1.0 (MAIN 01-10, 40 B flash cave, 0 B RAM, 0 B FRAM; mirrors ctcss_isr_flags bit 4 onto Port D bit 2 / PD2 at both RX tails of ctcss_dcs_sync_mode)."
+links = ["./features.html?mod=ctcss-lpf-sync", "https://github.com/rwjblue/ft-891-patches/pull/286"]
+
+[[items]]
+section = "Added"
+text = "Mode & Sideband Select (included in Recommended; 1.1.0 simulator tested): can now also be launched from MODS → MODE or bound directly to plain A/B/C, F+A/B/C, or F+push MULTI while standalone hold-[BAND] continues working without Function Pages."
+mods = ["mode-select"]
+technical = "mode-select 1.1.0 (optional TOOL:MODE code 0xa8 when function-pages 1.2+ is installed; function-pages 1.2 expands MODS capacity to 12 tools across two wide-box pages)."
+links = ["./features.html?mod=mode-select", "https://github.com/rwjblue/ft-891-patches/pull/306"]
+
+[[items]]
+section = "Changed"
+text = "Universal hotkey binding across Recommended (simulator tested): bind any non-momentary F-LIST function, any MODS page or tool (MODS, QTUNE, SWEEP, PROFL, PWR, CWDEC, MODE), or any numbered Menu item (including 19-xx) to plain A/B/C, F+A/B/C, or F+MULTI — rotary items step on F+turn MULTI and non-rotary items invoke on F+push MULTI."
+mods = ["menu-favorites", "shift-multi", "softkey-pages", "profiles", "cw-decode"]
+technical = "function-pages 1.2.0, menu-favorites 1.15.0, shift-multi 0.8.0, softkey-pages 2.4.0, profiles 1.2.0, cw-decode 0.2.0, tx-bus 0.8.0; excludes only momentary MOX, TXW, and ATAS UP/DN on Shift chords."
+links = ["./features.html?mod=menu-favorites", "./features.html?mod=shift-multi", "./features.html?mod=softkey-pages", "https://github.com/rwjblue/ft-891-patches/pull/304"]
+
+[[items]]
+section = "Changed"
+text = "Operating Profiles (included in Recommended; 1.2.0 simulator tested): display illumination dimmers (02-02 Key Backlit, 02-03 LCD Dimmer, 02-04 TX/BUSY LED) now save and switch per profile for Day/Night setups while 02-01 LCD Contrast, oscillator calibration, and CAT port settings stay station-global."
+mods = ["profiles"]
+technical = "profiles 1.1.0 -> 1.2.0 (1.0.0 verified on physical FT-891; 1.1.0 moves 02-02..02-04 dimmers to profile-local; 1.2.0 makes TOOL:PROFL assignable to hotkeys)."
+links = ["./features.html?mod=profiles", "https://github.com/rwjblue/ft-891-patches/pull/301"]
+
+[[items]]
+section = "Changed"
+text = "4-way DSP 02-05 stacking unlocked (optional, DSP 02-05 / CS4270 only — never flash onto V02-06 or V02-08; simulator tested only): compacted DSP caves remove the mutual exclusion between CESSB and DVS over USB CAT so all four DSP mods (Panadapter, DSP Idle Sleep, DVS over USB CAT, and CESSB) now fit simultaneously under the 128 KiB DSP NOR limit."
+mods = ["cessb", "cat-dvs-upload", "dsp-idle"]
+technical = "cessb 0.2.1 (2,688 -> 1,632 B), cat-dvs-upload 0.1.1 (1,376 -> 1,088 B), dsp-idle 0.2.1 (352 -> 288 B); combined 4-way DSP .dat is 131,020 B <= 131,072 B (52 B headroom)."
+links = ["./features.html?mod=cessb", "./features.html?mod=cat-dvs-upload", "./features.html?mod=dsp-idle", "https://github.com/rwjblue/ft-891-patches/pull/288"]
+
+[[items]]
+section = "Changed"
+text = "Radio-tested 1.0.0 promotions after community physical FT-891 verifications: True IPO (optional; qualitative 4-state S-meter/GPIO behavior verified on hardware, quantitative MDS/IMD RF bench check remains optional follow-up), S-Meter Hold (optional), and Voice CQ Repeat (included in Recommended) now carry Radio-tested 1.0.0 badges."
+mods = ["true-ipo", "s-meter-hold", "voice-memory-repeat"]
+technical = "Community hardware checks on 2026-12-23 also verified mode-select, profiles, and function-pages at 1.0.0 before their Distribution 17 minor feature updates (1.1.0/1.2.0, simulator tested)."
+links = ["./features.html?mod=true-ipo", "./features.html?mod=s-meter-hold", "./features.html?mod=voice-memory-repeat", "https://github.com/rwjblue/ft-891-patches/pull/297"]
+
+[[items]]
+section = "Changed"
+text = "SWR Sweep (optional, experimental, simulator tested only — shielded bench load only, never on air; requires hardware RF-envelope, spur, and thermal verification): holds the TX/RX relay closed across each in-band pass while blanking the RF carrier gate between steps (1 relay cycle instead of 41), tolerates 5 W ADC jitter with floor tenths to avoid spurious GAP dropouts, flushes dual dirty VFOs cleanly, and centers the [BACK] refusal button."
+mods = ["swr-sweep"]
+technical = "swr-sweep 0.5.0 -> 0.7.0 + tx-bus 0.8.0 (5-sample settled +/-1 LSB ADC jitter window, floor tenths with >= 3.0 ceiling abort and R == 0 guard, relay-held RF-gate-blanked stepping)."
+links = ["./features.html?mod=swr-sweep", "https://github.com/rwjblue/ft-891-patches/pull/289", "https://github.com/rwjblue/ft-891-patches/pull/302", "https://github.com/rwjblue/ft-891-patches/pull/308"]
+
+[[items]]
+section = "Fixed"
+text = "Live Supply Voltage (included in Recommended; 1.1 simulator tested): hides the top-right voltage readout while stock top-right status boxes (DVS PLAY/REC, TOT, APO) are active and restores automatically once they clear."
+mods = ["voltmeter"]
+technical = "Upstream voltmeter 1.0 -> 1.1 synced from ft-891-patches data/891flash.toml (rwjblue/891flash@0f8d9e4a)."
+links = ["./features.html?mod=voltmeter", "https://github.com/rwjblue/ft-891-patches/pull/307", "https://github.com/fventuri/891flash/pull/25"]

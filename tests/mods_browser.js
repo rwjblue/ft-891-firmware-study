@@ -78,7 +78,7 @@
     selection(recommendedVisible);
     check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
 
-    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "cat-dvs-upload", "cw-decode", "cessb", "true-ipo", "voice-memory-repeat"]) {
+    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "scope-band-switch", "ctcss-lpf-sync", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "cat-dvs-upload", "cw-decode", "cessb", "true-ipo", "voice-memory-repeat"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
@@ -106,8 +106,18 @@
       }
       if (id === "true-ipo") {
         const guide = $("#modal-mod-guide").textContent;
-        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
+        check(!badges.includes("Simulator tested") && !badges.includes("Untested") && !badges.includes("In Recommended") &&
           guide.includes("RL1001") && guide.includes("VFO-A") && guide.includes("VFO-B"), "True IPO RFAMP1 bypass and VFO A/B comparison");
+      }
+      if (id === "scope-band-switch") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
+          guide.includes("13.9") && guide.includes("33.0 MHz"), "Scope Band Switch Fix boundaries and evidence");
+      }
+      if (id === "ctcss-lpf-sync") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
+          guide.includes("127.3") && guide.includes("PD2"), "CTCSS/DCS LPF Sync Fix controls and evidence");
       }
       if (id === "cw-decode") {
         const guide = $("#modal-mod-guide").textContent;
@@ -122,7 +132,10 @@
       }
       if (id.endsWith("-hold")) {
         const pair = id === "swr-hold" ? "SWR over 1.5" : "S9 over +10";
-        check(badges.includes("Simulator tested") &&
+        const evidenceOk = id === "s-meter-hold"
+          ? (!badges.includes("Simulator tested") && !badges.includes("Untested"))
+          : badges.includes("Simulator tested");
+        check(evidenceOk &&
           $("#modal-mod-preview .is-patched svg").getAttribute("aria-label").includes(pair), "side badge: " + id);
         check($("#link-modal-sim").search === "?mods=" + id, "standalone launch: " + id);
       }

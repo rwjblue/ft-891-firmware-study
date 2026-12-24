@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for 3 Programmable Menu Favorites (menu-favorites).
 
 [preview]
-caption = "Defaults: [F]+[A] DNR, [F]+[B] IPO, [F]+[C] WDH (filter width). Bind any Menu row (including 19-xx MODS with menu-bus 0.2+), supported F-LIST function, or MODS → PWR; 04-01, 11-07, 16-01–16-06, editable 19-xx MODS, and PWR edit live on screen with MULTI."
+caption = "Defaults: [F]+[A] DNR, [F]+[B] IPO, [F]+[C] WDH (filter width). Bind any Menu row (including 19-xx MODS with menu-bus 0.2+), any non-momentary F-LIST function, or any MODS page/tool (MODS, QTUNE, SWEEP, PROFL, PWR, CWDEC, MODE); 04-01, 11-07, 16-01–16-06, editable 19-xx MODS, and PWR edit live on screen with MULTI."
 
 [preview.stock]
 
@@ -32,8 +32,8 @@ group = "Controls & Shortcuts"
 tips = [
   "Fixed power shortcuts (16-01..16-06) edit the specific menu you bound regardless of band or mode (16-01 previews as HSP); bind MODS → PWR (TOOL:PWR) for automatic active-TX band/mode power (displays AUTO:HF SSB through AUTO:50M OTHER with W suffix).",
   "Recalled adjustable F-LIST favorites (SPD, PRC, MON, NB, PTC, T/D, TNE, DCS, RPT) keep MULTI focused across repeated turns, and dismissing recalled DSP bars cleanly releases temporary focus.",
-  "Menu Favorites 1.13 binds, previews (19-XX or N/A if uninstalled), and live-edits on receive any editable Menu 19-xx mod item (such as 19-13 CESSB or 19-05 BAND KEY) when menu-bus 0.2+ is installed, and opens read-only 19-xx items in Menu browse.",
-  "Menu Favorites 1.13 offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS, modekeys 1.0/1.1) — including MENU:19XX over CAT FK v1 — depending on your build. Shift MULTI adds F + turn MULTI on any layout. Check discovery, not the build code.",
+  "Menu Favorites 1.15 binds, previews (19-XX or N/A if uninstalled), and live-edits on receive any editable Menu 19-xx mod item (such as 19-13 CESSB, 19-14 DUAL TX MTR, or 19-05 BAND KEY) when menu-bus 0.2+ is installed, opens read-only 19-xx items in Menu browse, and binds any MODS page or tool (MODS, QTUNE, SWEEP, PROFL, PWR, CWDEC, MODE) even without softkey-pages installed.",
+  "Menu Favorites 1.15 offers global A/B/C functions (KEYS), hybrid per-mode Page 1 + universal Page 2 (MODEKEYS + PAGES), legacy two pages (PAGES), or community per-mode functions (MODEKEYS, modekeys 1.0/1.1) — including MENU:19XX and MODS actions over CAT FK v1 — depending on your build. Shift MULTI adds F + turn / push MULTI on any layout. Check discovery, not the build code.",
 ]
 
 [guide.panel]
@@ -66,8 +66,8 @@ keys = "Menu browse → hold [A]/[B]/[C] (~1 s)"
 text = "Hold [F] (~2 s) to open Menu, scroll to any item (01-01..18-03 or installed 19-xx MODS, in browse mode, not editing), and hold [A], [B], or [C] until it beeps."
 
 [[guide.setup]]
-keys = "F-LIST or MODS → PWR → [F] + [A]/[B]/[C]"
-text = "Tap [F] to open F-LIST (or MODS → PWR), highlight a supported action with MULTI, and press [F] + [A], [B], or [C] to bind it."
+keys = "F-LIST or MODS → [F] + [A]/[B]/[C]"
+text = "Tap [F] to open F-LIST or MODS, highlight any non-momentary function or MODS tool with MULTI (tap [CLAR] first on MODS to target PAGE:MODS), and press [F] + [A], [B], or [C] to bind it (excluding momentary MOX, TXW, and ATAS UP/DN)."
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"

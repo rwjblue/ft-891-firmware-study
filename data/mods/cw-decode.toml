@@ -51,8 +51,8 @@ keys = "Straight key vs. paddles"
 text = "Use stock controls — no separate decoder input setting is needed. Turn the electronic keyer OFF (or set Menu 04-01 KEYER TYPE to OFF) for adaptive straight-key timing, or leave the keyer ON for paddle timing locked to your WPM."
 
 [[guide.use]]
-keys = "MODS → CWDEC quick toggle"
-text = "Tap [F] to MODS and push MULTI on CWDEC to toggle sending decode (OFF ↔ SEND, or RECEIVE ↔ BOTH). CWDEC is grid-only (non-assignable over CAT), or bind Menu 19-10 directly via Menu Favorites / Soft-key pages / Shift MULTI."
+keys = "MODS → CWDEC quick toggle (or bound hotkey)"
+text = "Tap [F] to MODS and push MULTI on CWDEC to toggle sending decode (OFF ↔ SEND, or RECEIVE ↔ BOTH), or bind CWDEC directly to plain A/B/C, F+A/B/C, or F+push MULTI (or bind Menu 19-10)."
 
 [[guide.use]]
 keys = "Live scrolling readout"

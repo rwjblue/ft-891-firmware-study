@@ -70,8 +70,19 @@
     "2026-12-21/swr-sweep-ranges.toml": 15,
     "2026-12-22/cessb.toml": 16,
     "2026-12-22/true-ipo.toml": 16,
+    "2026-12-23/ctcss-lpf-sync.toml": 17,
+    "2026-12-23/dsp-4way-stack-compaction.toml": 17,
+    "2026-12-23/dual-tx-meter-menu19.toml": 17,
+    "2026-12-23/hotkey-binding-policy.toml": 17,
     "2026-12-23/menu-favorites-menu19.toml": 16,
+    "2026-12-23/mode-select-hotkey.toml": 17,
+    "2026-12-23/profiles-lcd-dimmer.toml": 17,
+    "2026-12-23/radio-tested-promotions.toml": 17,
+    "2026-12-23/scope-band-switch.toml": 17,
     "2026-12-23/shift-multi-menu19.toml": 16,
-    "2026-12-23/softkey-pages-menu19.toml": 16
+    "2026-12-23/softkey-pages-menu19.toml": 16,
+    "2026-12-23/swr-sweep-jitter-and-floor.toml": 17,
+    "2026-12-24/swr-sweep-relay-held-blanked-step.toml": 17,
+    "2026-12-24/voltmeter-dvs-overlay.toml": 17
   }
 }

@@ -170,7 +170,7 @@ test("publishedRevision verifies raw bytes, file names, automatic components and
   ));
   assert.throws(() => publishedRevision(undefined, root), /upstream 891flash patch pins changed/);
   writeFileSync(catalogCopy, originalCatalog.replace(
-    'sha256: "a00d6ea01db681387289392b431cc6f679bbafa2241b7311e92fbb76ce388929"',
+    'sha256: "f1cf5a955cac90edb9f58af9e2b4a444d790d56a7fdbe58548760082f61782d2"',
     `sha256: "${"1".repeat(64)}"`,
   ));
   assert.throws(() => publishedRevision(undefined, root), /upstream 891flash patch pins changed/);

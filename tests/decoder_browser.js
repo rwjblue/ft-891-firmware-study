@@ -287,7 +287,7 @@
     check(Boolean(updates().querySelector(".decoder-updates .decoder-uptodate")), "latest v2 up-to-date card");
     check(updates().textContent.includes(`Distribution ${FIRMWARE_DISTRIBUTION.revision}`), "latest v2 distribution mention");
     manual("032GG0000H");
-    await until(() => updates().textContent.includes("0.2.1 → 0.3.1"), "dist 7 version diff");
+    await until(() => updates().textContent.includes("0.2.1 → 1.1.0"), "dist 7 version diff");
     check(updates().textContent.includes("Shared framework updates"), "dist 7 collapsed shared framework updates");
     check(updates().textContent.includes("New mods since distribution 7") && updates().textContent.includes("Recommended"), "dist 7 new mods with summaries");
     manual(`VS${realV2Date},f3ca8bd,${currentCode},key-bus,...,custom;`);

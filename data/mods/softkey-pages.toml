@@ -74,8 +74,8 @@ text = "Replaces the shortcut with a function on the active bank. Replace N/A (m
 
 [[guide.setup]]
 keys = "MODS → hold [A]/[B]/[C]"
-text = "With a grid tool installed, highlight it without pushing MULTI. PWR, QTUNE, and SWEEP allow direct shortcuts (PWR edits TX power without transmitting; QTUNE and SWEEP can transmit). To bind the grid instead, tap CLAR for BIND MODS: A B C. Hold a letter alone about 1 s. Check the bank (SSB/CW/DAT/FM/P2) and SAVED. PROFL is grid-only. Hold F to exit."
+text = "With a grid tool installed, highlight it without pushing MULTI. All MODS tools (PWR, QTUNE, SWEEP, PROFL, CWDEC, MODE) allow direct shortcuts (QTUNE and SWEEP can transmit). Tap CLAR for BIND MODS: A B C to bind the grid instead. Hold a letter alone about 1 s. Check the bank (SSB/CW/DAT/FM/P2) and SAVED. Hold F to exit."
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "With Menu Favorites 1.13, MODEKEYS (SSBA..FMC) and PAGES (P2A..P2C) configure all 15 slots with F-LIST, Menu (including MENU:1901..MENU:1996 when menu-bus 0.2+ is installed), or MODS shortcuts without switching mode or page. Binding a tool does not run it."
+text = "With Menu Favorites 1.15, MODEKEYS (SSBA..FMC) and PAGES (P2A..P2C) configure all 15 slots with F-LIST, Menu (including MENU:1901..MENU:1996 when menu-bus 0.2+ is installed), or MODS shortcuts without switching mode or page. Binding a tool does not run it."

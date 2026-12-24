@@ -1,5 +1,5 @@
 {
-  "revision": "07135221577955b21fa32c378d74e98fc1683a7d",
+  "revision": "835450816baf744b2dc0fdcc0d0d9a111d6e64b9",
   "items": [
     {
       "menu": "19-01",
@@ -474,6 +474,55 @@
           "value": 1,
           "label": "ON",
           "description": "Run Weaver-folded CESSB when PROC is ON in USB/LSB (default)."
+        }
+      ]
+    },
+    {
+      "menu": "19-14",
+      "slot": 13,
+      "cat": "EX1914",
+      "catWidth": 1,
+      "modId": "dual-tx-meter",
+      "path": "patches/dual-tx-meter/patch.toml",
+      "title": "DUAL TX MTR",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Secondary TX meter shown on Page 4 while transmitting (AUTO pairs automatically with F-LIST MTR; explicit choices stay fixed).",
+      "options": [
+        {
+          "value": 0,
+          "label": "AUTO",
+          "description": "Smart auto-pairing based on primary TX meter: PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO (default)."
+        },
+        {
+          "value": 1,
+          "label": "PO",
+          "description": "Always show RF Power Output (PO) on Page 4 during transmit."
+        },
+        {
+          "value": 2,
+          "label": "ALC",
+          "description": "Always show Automatic Level Control (ALC) on Page 4 during transmit."
+        },
+        {
+          "value": 3,
+          "label": "SWR",
+          "description": "Always show Standing Wave Ratio (SWR) on Page 4 during transmit."
+        },
+        {
+          "value": 4,
+          "label": "COMP",
+          "description": "Always show Speech Processor Compression (COMP) on Page 4 during transmit."
+        },
+        {
+          "value": 5,
+          "label": "ID",
+          "description": "Always show PA Drain Current (ID) on Page 4 during transmit."
         }
       ]
     }

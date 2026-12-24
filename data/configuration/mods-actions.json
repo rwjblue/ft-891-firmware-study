@@ -1,6 +1,13 @@
 {
-  "revision": "04fbe91e50c80f3a573cd4461d92ffb0508edb74",
+  "revision": "835450816baf744b2dc0fdcc0d0d9a111d6e64b9",
   "actions": [
+    {
+      "path": "patches/cw-decode/patch.toml",
+      "type": "tool",
+      "id": "CWDEC",
+      "label": "CWDEC",
+      "assignable": true
+    },
     {
       "path": "patches/dynamic-power/patch.toml",
       "type": "tool",
@@ -13,7 +20,7 @@
       "type": "tool",
       "id": "ECO",
       "label": "ECO",
-      "assignable": true
+      "assignable": false
     },
     {
       "path": "patches/function-pages/patch.toml",
@@ -23,11 +30,18 @@
       "assignable": true
     },
     {
+      "path": "patches/mode-select/patch.toml",
+      "type": "tool",
+      "id": "MODE",
+      "label": "MODE",
+      "assignable": true
+    },
+    {
       "path": "patches/profiles/patch.toml",
       "type": "tool",
       "id": "PROFL",
       "label": "PROFL",
-      "assignable": false
+      "assignable": true
     },
     {
       "path": "patches/quick-tune/patch.toml",
@@ -41,7 +55,7 @@
       "type": "tool",
       "id": "PLOT",
       "label": "PLOT",
-      "assignable": false
+      "assignable": true
     },
     {
       "path": "patches/swr-sweep/patch.toml",
