@@ -148,7 +148,7 @@ Note the difference between private destinations: `ghidra-project`, private `bui
 Two test invariants to know before editing `c/` or `ft891study/`:
 
 - [`tests/study-linkers.test.ts`](tests/study-linkers.test.ts) checks every `c/*.x` linker script against `PANEL`'s address map (`data/map/PANEL-01-01.tsv`). Keep standalone MAIN patch specs and linker scripts outside `c/` (or update the agreement test if adding a MAIN linker script under `c/`).
-- `ft891study/splashpair.py` audits Git history of fingerprinted splash inputs (including `c/*` and `ft891study/*.py`) during private `panel-splash` verification; see [Provenance and audit checks](docs/studies/panel-splash.md#provenance-and-audit-checks).
+- `tools/splash/splashpair.ts` audits Git history of fingerprinted splash inputs (including `c/*`, `tools/splash/*.ts`, and `ft891study/*.py`) during private `panel-splash` verification; see [Provenance and audit checks](docs/studies/panel-splash.md#provenance-and-audit-checks).
 
 ## Progress snapshot policy (`data/progress/`)
 

@@ -21,7 +21,7 @@ Build from stock with [Menu Favorites 1.7](https://github.com/rwjblue/ft-891-pat
 Key Bus and Display Bus. Without Menu Favorites, the other mods below
 still work from the panel but don't provide `FK`. A build code identifies
 a selection, not its version. Discover the resources on each connection.
-The [reference validators](../tools/configuration.py) run offline.
+The [reference validators](../tools/configuration.ts) run offline.
 
 | Selection with Menu Favorites | Resource and mask | What you can change |
 | --- | --- | --- |

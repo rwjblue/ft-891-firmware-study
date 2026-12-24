@@ -32,8 +32,8 @@ installed_boot_records_per_variant_per_build = 364
 installed_full_messages_per_variant_per_build = 70
 installed_200_poll_cases_per_variant_per_build = 4
 installed_initialized_startups_per_variant_per_build = 2
-callsign_layout = "ft891study/splashcallsign.py"
-installed_execution = "ft891study/splashinstalled.py"
+callsign_layout = "tools/splash/splashcallsign.ts"
+installed_execution = "tools/splash/splashinstalled.ts"
 native_sprite_probe = "Separate test caller; two native sprite draws matched all 960 bytes; missing two-row shift differed by 82 pixels."
 model_gcc = "16.2.1"
 model_executable_bytes = 180
@@ -41,7 +41,7 @@ model_test_elf_text_sha256 = "7e618826ead8770c204186a7e7f7709a431645792bf76ab956
 stock_fixture_spans_compared_before_execution = 8
 original_lettering_bytes = 25
 request_observation = "At stock draw entry: startup 0 after RAM, LCD initialization and real ready work; message 1 after its assignment. Six startup, three message and four control CPU cases."
-request_probe = "ft891study/splashrequest.py"
+request_probe = "tools/splash/splashrequest.ts"
 # Additional preparation for the second caller. This is a CPU link, NOT part
 # of the 76 verified installed bytes in the baseline or a callsign update.
 legend_stock_preparation_range = [0x21c4, 0x2292]

@@ -132,15 +132,15 @@ reply or a constant to match for other builds.
 To reproduce the arithmetic offline, keep both inputs outside Git/jj:
 
 ```sh
-mise exec -- python -m tools.check_main_sum "$FACTORY_ZIP" "$MAIN_IMAGE"
-mise exec -- python -m tools.check_main_sum --board PANEL "$FACTORY_ZIP" "$PANEL_IMAGE"
+mise exec -- node tools/check-main-sum.ts "$FACTORY_ZIP" "$MAIN_IMAGE"
+mise exec -- node tools/check-main-sum.ts --board PANEL "$FACTORY_ZIP" "$PANEL_IMAGE"
 ```
 
-[The audit](../tools/check_main_sum.py) checks the ZIP and updater digests,
+[The audit](../tools/check-main-sum.ts) checks the ZIP and updater digests,
 then reads the count and addend from file offsets `0x8E6F0` and `0x8E705`.
 Omit the image to inspect just those parameters. This is a static calculation,
 not an emulator or a verifier. It never runs the updater. The synthetic
-[regression](../tests/test_main_sum.py) also demonstrates two different images
+[regression](../tests/main-sum.test.ts) also demonstrates two different images
 with identical totals.
 
 ## What the radio evidence cannot decide

@@ -58,25 +58,46 @@ function inventoryProfile(reference: Record<string, unknown>) {
   return { archiveSha256: archive.sha256, components };
 }
 
-function readRange(fd: number, offset: number, length: number, error: string): Buffer {
-  const buffer = Buffer.allocUnsafe(length);
-  for (let read = 0; read < length;) {
-    const count = readSync(fd, buffer, read, length - read, offset + read);
-    if (!count) throw new Error(error);
-    read += count;
-  }
-  return buffer;
+interface ZipReader {
+  size: number;
+  readRange(offset: number, length: number, error: string): Buffer;
 }
 
-function* chunks(fd: number, start: number, end: number) {
+function fdReader(fd: number, size: number): ZipReader {
+  return {
+    size,
+    readRange(offset: number, length: number, error: string): Buffer {
+      const buffer = Buffer.allocUnsafe(length);
+      for (let read = 0; read < length;) {
+        const count = readSync(fd, buffer, read, length - read, offset + read);
+        if (!count) throw new Error(error);
+        read += count;
+      }
+      return buffer;
+    },
+  };
+}
+
+function bufferReader(data: Buffer): ZipReader {
+  return {
+    size: data.length,
+    readRange(offset: number, length: number, error: string): Buffer {
+      if (offset < 0 || length < 0 || offset + length > data.length) throw new Error(error);
+      return data.subarray(offset, offset + length);
+    },
+  };
+}
+
+function* chunks(reader: ZipReader, start: number, end: number) {
   for (let offset = start; offset < end; offset += chunkSize) {
-    yield readRange(fd, offset, Math.min(end - offset, chunkSize), "Unexpected end of ZIP file");
+    yield reader.readRange(offset, Math.min(end - offset, chunkSize), "Unexpected end of ZIP file");
   }
 }
 
-function directory(fd: number, size: number) {
+function directory(reader: ZipReader) {
+  const { size } = reader;
   const tailStart = Math.max(0, size - 20 - 22 - 0xffff);
-  const tail = readRange(fd, tailStart, size - tailStart, "File is not a zip file");
+  const tail = reader.readRange(tailStart, size - tailStart, "File is not a zip file");
   for (let i = tail.length - 22; i >= Math.max(0, tail.length - 22 - 0xffff); i--) {
     if (tail.readUInt32LE(i) !== eocdSignature || i + 22 + tail.readUInt16LE(i + 20) !== tail.length) continue;
     const count = tail.readUInt16LE(i + 10);
@@ -125,13 +146,13 @@ function centralName(original: string, raw: Buffer, extra: Buffer): string {
   return name.split("\0", 1)[0];
 }
 
-function findMembers(fd: number, size: number, wanted: Map<string, Member[]>) {
-  const { start, end, count, prefix } = directory(fd, size);
+function findMembers(reader: ZipReader, wanted: Map<string, Member[]>) {
+  const { start, end, count, prefix } = directory(reader);
   const offsets = new Map<number, Member[]>();
   let cursor = start;
   for (let i = 0; i < count; i++) {
     if (cursor + 46 > end) throw new Error("Truncated central directory");
-    const header = readRange(fd, cursor, 46, "Truncated central directory");
+    const header = reader.readRange(cursor, 46, "Truncated central directory");
     if (header.readUInt32LE(0) !== centralSignature) throw new Error("Bad magic number for central directory");
     const flags = header.readUInt16LE(8);
     const compressedBytes = header.readUInt32LE(20);
@@ -144,7 +165,7 @@ function findMembers(fd: number, size: number, wanted: Map<string, Member[]>) {
     const fields = cursor + 46;
     cursor = fields + nameBytes + extraBytes + header.readUInt16LE(32);
     if (cursor > end) throw new Error("Truncated central directory");
-    const nameAndExtra = readRange(fd, fields, nameBytes + extraBytes, "Truncated central directory");
+    const nameAndExtra = reader.readRange(fields, nameBytes + extraBytes, "Truncated central directory");
     const raw = nameAndExtra.subarray(0, nameBytes);
     const originalName = zipName(raw, flags);
     const name = centralName(originalName, raw, nameAndExtra.subarray(nameBytes));
@@ -169,11 +190,11 @@ function findMembers(fd: number, size: number, wanted: Map<string, Member[]>) {
   }
 }
 
-function verifyDescriptor(fd: number, start: number, member: Member) {
+function verifyDescriptor(reader: ZipReader, start: number, member: Member) {
   const invalid = `Invalid ZIP data descriptor for ${quoted(member.originalName)}`;
   const length = Math.min(16, member.end - start);
   if (length < 12) throw new Error(invalid);
-  const descriptor = readRange(fd, start, length, invalid);
+  const descriptor = reader.readRange(start, length, invalid);
   function matches(offset: number) {
     return descriptor.readUInt32LE(offset) === member.crc
       && descriptor.readUInt32LE(offset + 4) === member.compressedBytes
@@ -183,17 +204,17 @@ function verifyDescriptor(fd: number, start: number, member: Member) {
   throw new Error(invalid);
 }
 
-async function memberDigest(fd: number, member: Member): Promise<string> {
+async function streamMember(reader: ZipReader, member: Member, onChunk: (chunk: Buffer) => void): Promise<void> {
   const label = quoted(member.originalName);
   if (member.offset + 30 > member.end) throw new Error("Truncated file header");
-  const header = readRange(fd, member.offset, 30, "Truncated file header");
+  const header = reader.readRange(member.offset, 30, "Truncated file header");
   if (header.readUInt32LE(0) !== localSignature) throw new Error("Bad magic number for file header");
   const flags = header.readUInt16LE(6);
   const nameBytes = header.readUInt16LE(26);
   const start = member.offset + 30 + nameBytes + header.readUInt16LE(28);
   const end = start + member.compressedBytes;
   if (end > member.end) throw new Error(`Overlapped entries: ${label} (possible zip bomb)`);
-  const name = zipName(readRange(fd, member.offset + 30, nameBytes, "Truncated file header"), flags);
+  const name = zipName(reader.readRange(member.offset + 30, nameBytes, "Truncated file header"), flags);
   if (name !== member.originalName) throw new Error(`File name in directory ${label} and header ${quoted(name)} differ`);
   if (flags !== member.flags || header.readUInt16LE(8) !== member.method) throw new Error(`Inconsistent ZIP file header for ${label}`);
   if (flags & 0x2041) throw new Error(`Encrypted ZIP member ${label} is not supported`);
@@ -205,9 +226,8 @@ async function memberDigest(fd: number, member: Member): Promise<string> {
       throw new Error(`Inconsistent ZIP file header for ${label}`);
     }
   }
-  if (flags & dataDescriptor) verifyDescriptor(fd, end, member);
+  if (flags & dataDescriptor) verifyDescriptor(reader, end, member);
 
-  const digest = createHash("sha256");
   let bytes = 0;
   let crc = 0;
   const badSize = `Bad uncompressed size for file ${label}`;
@@ -215,21 +235,61 @@ async function memberDigest(fd: number, member: Member): Promise<string> {
     bytes += chunk.length;
     if (bytes > member.bytes) throw new Error(badSize);
     crc = crc32(chunk, crc);
-    digest.update(chunk);
+    onChunk(chunk);
   }
   if (member.method === 0) {
     if (member.compressedBytes !== member.bytes) throw new Error(badSize);
-    for (const chunk of chunks(fd, start, end)) consume(chunk);
+    for (const chunk of chunks(reader, start, end)) consume(chunk);
   } else {
     const inflate = createInflateRaw();
-    await pipeline(chunks(fd, start, end), inflate, async source => {
+    await pipeline(chunks(reader, start, end), inflate, async source => {
       for await (const chunk of source) consume(chunk);
     });
     if (inflate.bytesWritten !== member.compressedBytes) throw new Error(`Trailing data in deflated ZIP member ${label}`);
   }
   if (bytes !== member.bytes) throw new Error(badSize);
   if (crc !== member.crc) throw new Error(`Bad CRC-32 for file ${label}`);
+}
+
+async function memberDigest(reader: ZipReader, member: Member): Promise<string> {
+  const digest = createHash("sha256");
+  await streamMember(reader, member, chunk => { digest.update(chunk); });
   return digest.digest("hex");
+}
+
+async function readMemberBytes(reader: ZipReader, member: Member): Promise<Buffer> {
+  const parts: Buffer[] = [];
+  await streamMember(reader, member, chunk => { parts.push(Buffer.from(chunk)); });
+  return Buffer.concat(parts);
+}
+
+/** Read and validate a single ZIP member by its POSIX basename from a file path or Buffer. */
+export async function readZipMember(source: string | Buffer, memberBasename: string): Promise<Buffer> {
+  const wanted = new Map<string, Member[]>([[memberBasename, []]]);
+  if (Buffer.isBuffer(source)) {
+    const reader = bufferReader(source);
+    findMembers(reader, wanted);
+    const found = wanted.get(memberBasename)!;
+    if (found.length !== 1) {
+      throw new Error(`expected one ZIP member named ${quoted(memberBasename)}, found ${found.length}`);
+    }
+    return readMemberBytes(reader, found[0]);
+  }
+  const fd = openSync(source, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    const stat = fstatSync(fd);
+    if (stat.isDirectory()) throw new Error(`[Errno ${osConstants.errno.EISDIR}] Is a directory: ${quoted(source)}`);
+    if (!stat.isFile() || !Number.isSafeInteger(stat.size)) throw new Error("expected a regular ZIP file of known size");
+    const reader = fdReader(fd, stat.size);
+    findMembers(reader, wanted);
+    const found = wanted.get(memberBasename)!;
+    if (found.length !== 1) {
+      throw new Error(`expected one ZIP member named ${quoted(memberBasename)}, found ${found.length}`);
+    }
+    return await readMemberBytes(reader, found[0]);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export async function readStockInventory(path: string, reference: Record<string, unknown>): Promise<InventoryRow[]> {
@@ -240,13 +300,14 @@ export async function readStockInventory(path: string, reference: Record<string,
     if (stat.isDirectory()) throw new Error(`[Errno ${osConstants.errno.EISDIR}] Is a directory: ${quoted(path)}`);
     if (!stat.isFile() || !Number.isSafeInteger(stat.size)) throw new Error("expected a regular ZIP file of known size");
 
+    const reader = fdReader(fd, stat.size);
     const hash = createHash("sha256");
-    for (const chunk of chunks(fd, 0, stat.size)) hash.update(chunk);
+    for (const chunk of chunks(reader, 0, stat.size)) hash.update(chunk);
     const digest = hash.digest("hex");
     const exact = digest === archiveSha256;
     const rows = [{ matches: exact, report: `ZIP    ${exact ? "match" : "different"}  ${digest}` }];
     const wanted = new Map<string, Member[]>(components.map(({ name }) => [name, []]));
-    findMembers(fd, stat.size, wanted);
+    findMembers(reader, wanted);
     for (const { board, version, name, bytes, sha256 } of components) {
       const found = wanted.get(name)!;
       const prefix = `${board.padEnd(5)}  ${version}  ${name}: `;
@@ -255,7 +316,7 @@ export async function readStockInventory(path: string, reference: Record<string,
       } else if (found[0].bytes !== bytes) {
         rows.push({ matches: false, report: `${prefix}different size (${found[0].bytes})` });
       } else {
-        const got = await memberDigest(fd, found[0]);
+        const got = await memberDigest(reader, found[0]);
         const matches = got === sha256;
         rows.push({ matches, report: `${prefix}${matches ? "match" : "different"}  ${got}` });
       }

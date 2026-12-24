@@ -31,13 +31,13 @@ node --test \
   tests/toast-menu-sim.test.ts \
   tests/tx-meters-sim.test.ts \
   tests/vfo-band-copy-sim.test.ts \
-  tests/vfo-swap-sim.test.ts
+  tests/vfo-swap-sim.test.ts \
+  tests/splash-delivery.test.ts
 
 # Run Darwin-sensitive Python tests: .dylib / ctypes loading, h8sx_elf_run,
 # Darwin renameatx_np atomic directory swaps, kqueue pipes, and Zig WASM output.
 exec python -m unittest -v \
   tests/test_radiosim.py \
   tests/test_elfsim.py \
-  tests/test_splashdelivery.py \
   tests/test_dsp_transport.py \
   tests/test_wasm_web.py

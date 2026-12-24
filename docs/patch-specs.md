@@ -88,7 +88,7 @@ _stock_routine = 0x120
 
 Keep these bare-metal rules in mind when writing C for `build-patch`:
 
-- **Fixed GCC flags (`ft891study/h8cc.py`):** C sources are compiled with `-msx -std=c99 -Os -ffreestanding -fomit-frame-pointer -fno-jump-tables -Ic`. There is no `patch.toml` option for custom `-D`, `-I`, or optimization flags. Include local headers relative to the `.c` file (or from a `c/` subdirectory inside the `patch.toml` directory, listed in `headers`).
+- **Fixed GCC flags (`tools/h8cc.ts`):** C sources are compiled with `-msx -std=c99 -Os -ffreestanding -fomit-frame-pointer -fno-jump-tables -Ic`. There is no `patch.toml` option for custom `-D`, `-I`, or optimization flags. Include local headers relative to the `.c` file (or from a `c/` subdirectory inside the `patch.toml` directory, listed in `headers`).
 - **Bare linker — no `libgcc` or `libc`:** Linking runs `h8300-elf-ld -m h8300sxelf --no-relax` without standard libraries. Avoid C constructs that emit helper calls (such as `memcpy`, `memset`, or 32-bit divide/modulo), which will fail with undefined symbols.
 - **No initialized RAM sections:** Nothing runs a C runtime startup loop to copy `.data` or zero `.bss`, so `.data`, `.bss`, and common symbols are rejected. Only `.text` and `.rodata` are linked into each `place`.
 - **Leading-underscore symbol spelling:** Match the exact linker symbol name in `hook.symbol` and `[target.<board>.symbols]`. GCC builds can differ on leading underscores; see [`tests/h8/patch/fixture.c`](../tests/h8/patch/fixture.c) for using `__asm__("_sym")` to pin an explicit assembly label.
