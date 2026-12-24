@@ -14,7 +14,7 @@ After [Node setup](../../CONTRIBUTING.md#setup), run `mise run study cw-width "$
 | What units are those codes? | They are **table indices**, not Hz. The CW width table starts at `0x1f59e`. The general width-to-Hz lookup at `0x1f66c` uses a second table at `0x1f6f2`; its CW branch (`0x1f6ca`) adds `25` to the code before indexing. Omitting that `+25` offset makes code `4` look like 1,100 Hz instead of 250 Hz. |
 | Do both tables agree? | All 17 big-endian CW entries match the CW slice of the general table: code `4` = 250 Hz, code `11` = 1,200 Hz, and `WDH`-off fallbacks `9` (narrow) / `15` (normal) = 500 Hz / 2,400 Hz. These are nominal table values, not acoustic measurements. |
 
-- Reader code: [`ft891study/cw.py`](../../ft891study/cw.py) (verifies the `+25` offset and both fallback codes).
+- Reader code: [`tools/study-cw-width.ts`](../../tools/study-cw-width.ts) (verifies the `+25` offset and both fallback codes).
 - Optional disassembly of just the selector and CW index helper on your terminal: `mise -E h8 run study cw-width "$MAIN" --assembly` (see [Optional host H8 disassembler](../h8-toolchain.md#optional-host-h8-disassembler-mise--e-h8)).
 
 ## Behavioral C model & H8SX differential tests (`cpu`)

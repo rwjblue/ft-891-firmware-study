@@ -8,7 +8,7 @@ boots both unpatched MCUs with virtual factory FRAM and checks for `AI0;` and
 
 ## Read survey
 
-The stock MAIN [menu table](../../ft891study/panel_ui.py) identifies 159 keys
+The stock MAIN [menu table](../../tools/panel-ui.ts) identifies 159 keys
 (`stock-binary`). The survey sends exactly one `EX<mm><ii>;` Read per eligible
 key. It never addresses `05-06`, `05-07`, `05-08`, `05-17`, `17-01`, `18-01`,
 `18-02`, or `18-03`, even for Reads. All **151 of 151** Reads returned a complete

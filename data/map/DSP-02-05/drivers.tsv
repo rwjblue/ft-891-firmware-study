@@ -1,57 +1,57 @@
 address	size	kind	name	evidence	source	note
-0x11804d48		code	edma3_set_param	cpu	tools/check_dsp_execution.py	Copies eight words to PaRAM set n at EDMA3CC + 0x4000 + 32*n. Audio setup checked with a delayed return after the pipelined copy.
-0x11804e64		code	edma3_request_channel	cpu	tools/check_dsp_execution.py	Audio requests for channels 0 then 1 touch DRAE1, DMAQNUM0, region 1 IESR and the channel PaRAM option word.
-0x11805100		code	edma3_init	cpu	tools/check_dsp_execution.py	Audio start writes the EDMA error-clear and region-access registers and visits four DMA queue-number words and one QDMA queue-number word.
-0x11805260		code	edma3_clear_channel_events	cpu	tools/check_dsp_execution.py	Writes the channel bit to SECR (+0x2240) and ORs it into the supplied EMCR read (+0x308). Used by INT4 and audio start, not an EESR write.
-0x118055e4		code	edma3_enable_channel_event	cpu	tools/check_dsp_execution.py	Reads and ORs channel bits into region 1 EESR (+0x2230), first channel 0 then 1. This is not IESR.
-0x11809500		code	mcasp_write_fifo_enable	cpu	tools/check_dsp_execution.py	Sets WFIFOCTL at +0x1010 to 0x101 then sets bit 16. The probe executes the FIFO multiply separately.
-0x11809520		code	mcasp_tx_slot_mask_set	cpu	tools/check_dsp_execution.py	Writes all ones to XTDM (+0xb8) for the two-slot stream.
-0x11809548		code	mcasp_tx_status_clear	cpu	tools/check_dsp_execution.py	Writes 0xffff to XSTAT before serializer activation. No hardware status change assumed.
-0x11809560		code	mcasp_tx_ser_activate	cpu	tools/check_dsp_execution.py	Writes 0xffff to XSTAT then sets and polls GBLCTL bit 10.
-0x118095c8		code	mcasp_tx_reset	cpu	tools/check_dsp_execution.py	Writes zero to XGBLCTL at +0xa0 after the receive reset in dsp_mcasp0_psc_init.
-0x118095e8		code	mcasp_tx_int_disable	cpu	tools/check_dsp_execution.py	Clears the XINTCTL (+0xbc) mask during audio startup. Tested from zero.
-0x11809614		code	mcasp_tx_frame_sync_cfg	cpu	tools/check_dsp_execution.py	Writes AFSXCTL = 0x111: two slots and an external falling-edge frame start.
-0x1180962c		code	mcasp_tx_fmt_set	cpu	tools/check_dsp_execution.py	Writes XFMT = 0x80f6: MSB first, 32-bit slots, rotate right 24, zero pad, no bit delay.
-0x11809638		code	mcasp_tx_fmt_mask_set	cpu	tools/check_dsp_execution.py	Writes the low 24 bits set to XMASK (+0xa4).
-0x11809680		code	mcasp_tx_enable	cpu	tools/check_dsp_execution.py	Sets and polls GBLCTL bits 11 then 12 after the second XSTAT wait.
-0x118096ec		code	mcasp_tx_clk_start	cpu	tools/check_dsp_execution.py	Sets and polls GBLCTL bit 9 during audio startup. Does not set bit 8 on this path.
-0x11809784		code	mcasp_tx_clk_polarity_set	cpu	tools/check_dsp_execution.py	Clears then sets bit 7 of ACLKXCTL, leaving 0x80 for synchronous external bit clock.
-0x118097a0		code	mcasp_tx_clk_check_cfg	cpu	tools/check_dsp_execution.py	Writes 0xff0005 to XCLKCHK (+0xc8).
-0x11809824		code	mcasp_ser_tx_set	cpu	tools/check_dsp_execution.py	Selects transmit mode 1 for serializer 1 at +0x184.
-0x1180984c		code	mcasp_ser_rx_set	cpu	tools/check_dsp_execution.py	Selects receive mode 2 for serializer 0 at +0x180.
-0x11809894		code	mcasp_rx_slot_mask_set	cpu	tools/check_dsp_execution.py	Writes all ones to RTDM (+0x78) for the two-slot stream.
-0x118098a8		code	mcasp_rx_status_clear	cpu	tools/check_dsp_execution.py	Writes 0xffff to RSTAT before serializer activation. No hardware status change assumed.
-0x118098c0		code	mcasp_rx_ser_activate	cpu	tools/check_dsp_execution.py	Writes 0xffff to RSTAT then sets and polls GBLCTL bit 2.
-0x1180990c		code	mcasp_rx_reset	cpu	tools/check_dsp_execution.py	Writes zero to RGBLCTL at +0x60 before the transmit reset in dsp_mcasp0_psc_init.
-0x11809928		code	mcasp_rx_int_disable	cpu	tools/check_dsp_execution.py	Clears the RINTCTL (+0x7c) mask during audio startup. Tested from zero.
-0x11809958		code	mcasp_rx_frame_sync_cfg	cpu	tools/check_dsp_execution.py	Writes AFSRCTL = 0x111 for the two-slot stream. The clocks run in synchronous mode.
-0x11809970		code	mcasp_rx_fmt_set	cpu	tools/check_dsp_execution.py	Writes RFMT = 0xd7f2: MSB first, 32-bit slots, rotate right 8, pad from bit 23, no bit delay.
-0x11809978		code	mcasp_rx_fmt_mask_set	cpu	tools/check_dsp_execution.py	Writes the low 24 bits set to RMASK (+0x64).
-0x118099c0		code	mcasp_rx_enable	cpu	tools/check_dsp_execution.py	Sets and polls GBLCTL bits 3 then 4 after the transmit side.
-0x11809a38		code	mcasp_rx_clk_start	cpu	tools/check_dsp_execution.py	Sets and polls GBLCTL bit 1 during audio startup. Does not set bit 0 on this path.
-0x11809ac0		code	mcasp_rx_clk_polarity_set	cpu	tools/check_dsp_execution.py	Clears then sets bit 7 of ACLKRCTL, leaving 0x80 from a zero start.
-0x11809ad8		code	mcasp_rx_clk_check_cfg	cpu	tools/check_dsp_execution.py	Writes 0xff0005 to RCLKCHK (+0x88).
-0x11809af4		code	mcasp_rx_clk_cfg	cpu	tools/check_dsp_execution.py	Reads and writes ACLKRCTL and AHCLKRCTL twice each before the receive polarity change. Tested from zero.
-0x11809b54		code	mcasp_read_fifo_enable	cpu	tools/check_dsp_execution.py	Sets RFIFOCTL at +0x1018 to 0x101 then sets bit 16. The probe executes the FIFO multiply separately.
-0x11809b74		code	mcasp_pin_mcasp_set	cpu	tools/check_dsp_execution.py	Reads and writes PFUNC at +0x10 with a zero starting value and a zero result.
-0x11809ba0		code	mcasp_pin_dir_output_set	cpu	tools/check_dsp_execution.py	Sets output bits 1 and 27 in PDIR at +0x14 from a zero starting value.
-0x11809bb0		code	mcasp_pin_dir_input_set	cpu	tools/check_dsp_execution.py	The input direction update leaves PDIR at 0x08000002 after the output setup.
-0x1180f868		code	dsp_edma3_audio_setup	cpu	tools/check_dsp_execution.py	Programs McASP0 receive sets 0/40/41 then transmit sets 1/42/43. Only 40 and 41 request transfer completion interrupts.
-0x118136e0		code	epwm_tb_sync_disable	cpu	tools/check_dsp_execution.py	Reads and rewrites TBCTL (+0x00) with PHSEN bit 2 clear.
-0x118136e8		code	epwm_tb_clk_freq_cfg	cpu	tools/check_dsp_execution.py	Uses unsigned A6 / B4 to update TBCTL bits 12:10 then 9:7. Startup uses 184320000 / 18432000 and writes fields 0 and 5.
-0x11813774		code	epwm_tz_trip_disable	cpu	tools/check_dsp_execution.py	Reads and rewrites TZSEL (+0x24) to clear bit 8 for selector 0 or bit 0 for selector 1. No access for tested out-of-range selectors.
-0x118137a8		code	epwm_tb_emulation_mode_set	cpu	tools/check_dsp_execution.py	Replaces TBCTL bits 15:14 with B4 bits 15:14. Startup supplies zero.
-0x118137c0		code	epwm_tb_sync_out_mode_set	cpu	tools/check_dsp_execution.py	Clears TBCTL bits 5:4 then ORs in the low halfword of B4, not just those bits. Startup supplies 0x30.
-0x118137d4		code	epwm_tb_pwm_freq_cfg	cpu	tools/check_dsp_execution.py	Updates TBCTL bit 3 then bits 1:0. Writes the low halfword of unsigned B4 / A6 to TBPRD (+0x0a), halving that halfword for B6 exactly 2. Startup writes 255.
-0x11813824		code	epwm_load_cmpb	cpu	tools/check_dsp_execution.py	Tests CMPCTL bit 9 unless forced. Returns 0 if blocked; otherwise updates bit 6 and bits 3:2, writes CMPB (+0x14) and returns 1.
-0x11813874		code	epwm_load_cmpa	cpu	tools/check_dsp_execution.py	Tests CMPCTL bit 8 unless forced. Returns 0 if blocked; otherwise updates bit 4 and bits 1:0, writes CMPA (+0x12) and returns 1.
-0x118138c8		code	epwm_db_noop	cpu	tools/check_dsp_execution.py	Final ePWM1 output setup call returns to 0x11814fd8 without a data access.
-0x118138cc		code	epwm_db_output_mode_set	cpu	tools/check_dsp_execution.py	Replaces DBCTL (+0x1e) bits 1:0 with the low two bits of B4. Startup supplies zero.
-0x118138f0		code	epwm_aq_action_on_a_cfg	cpu	tools/check_dsp_execution.py	Writes six two-bit actions to AQCTLA (+0x16) and updates AQSFRC (+0x1a) bits 1:0. Startup writes 0x0120 to A without accessing AQCTLB.
-0x11813950		code	epwm_chopper_disable	cpu	tools/check_dsp_execution.py	Reads and rewrites PCCTL (+0x3c), clearing bit 0 only.
-0x11814200		code	dsp_pllc0_delay	cpu	tools/check_dsp_execution.py	For PLLC0 delay arguments 2, 300, 40 and 300 the stack counter decrements through -1. Returns via A2 with the stack restored; no elapsed time inferred.
-0x11816300		code	timer_period_set	cpu	tools/check_dsp_execution.py	Timer2 setup writes PRD12 (+0x18) = 0x02000000 and PRD34 (+0x1c) = 0.
-0x11816324		code	timer_int_status_clear	cpu	tools/check_dsp_execution.py	On each INT4 entry, reads Timer64P2 INTCTLSTAT twice and writes back 0x50703 for two identical supplied reads of that value.
-0x11816354		code	timer_int_enable	cpu	tools/check_dsp_execution.py	Timer2 setup sets bit 0 in INTCTLSTAT (+0x44) on zero and nonzero inputs.
-0x11816380		code	timer_enable	cpu	tools/check_dsp_execution.py	Timer2 setup sets TCR (+0x20) to 0x80 after enabling INT4.
-0x118163b0		code	timer_configure	cpu	tools/check_dsp_execution.py	Timer2 setup zeroes TCR, TIM12 and TIM34 and programs TGCR (+0x24), yielding 0x13 from zero.
+0x11804d48		code	edma3_set_param	cpu	tools/check-dsp-execution.ts	Copies eight words to PaRAM set n at EDMA3CC + 0x4000 + 32*n. Audio setup checked with a delayed return after the pipelined copy.
+0x11804e64		code	edma3_request_channel	cpu	tools/check-dsp-execution.ts	Audio requests for channels 0 then 1 touch DRAE1, DMAQNUM0, region 1 IESR and the channel PaRAM option word.
+0x11805100		code	edma3_init	cpu	tools/check-dsp-execution.ts	Audio start writes the EDMA error-clear and region-access registers and visits four DMA queue-number words and one QDMA queue-number word.
+0x11805260		code	edma3_clear_channel_events	cpu	tools/check-dsp-execution.ts	Writes the channel bit to SECR (+0x2240) and ORs it into the supplied EMCR read (+0x308). Used by INT4 and audio start, not an EESR write.
+0x118055e4		code	edma3_enable_channel_event	cpu	tools/check-dsp-execution.ts	Reads and ORs channel bits into region 1 EESR (+0x2230), first channel 0 then 1. This is not IESR.
+0x11809500		code	mcasp_write_fifo_enable	cpu	tools/check-dsp-execution.ts	Sets WFIFOCTL at +0x1010 to 0x101 then sets bit 16. The probe executes the FIFO multiply separately.
+0x11809520		code	mcasp_tx_slot_mask_set	cpu	tools/check-dsp-execution.ts	Writes all ones to XTDM (+0xb8) for the two-slot stream.
+0x11809548		code	mcasp_tx_status_clear	cpu	tools/check-dsp-execution.ts	Writes 0xffff to XSTAT before serializer activation. No hardware status change assumed.
+0x11809560		code	mcasp_tx_ser_activate	cpu	tools/check-dsp-execution.ts	Writes 0xffff to XSTAT then sets and polls GBLCTL bit 10.
+0x118095c8		code	mcasp_tx_reset	cpu	tools/check-dsp-execution.ts	Writes zero to XGBLCTL at +0xa0 after the receive reset in dsp_mcasp0_psc_init.
+0x118095e8		code	mcasp_tx_int_disable	cpu	tools/check-dsp-execution.ts	Clears the XINTCTL (+0xbc) mask during audio startup. Tested from zero.
+0x11809614		code	mcasp_tx_frame_sync_cfg	cpu	tools/check-dsp-execution.ts	Writes AFSXCTL = 0x111: two slots and an external falling-edge frame start.
+0x1180962c		code	mcasp_tx_fmt_set	cpu	tools/check-dsp-execution.ts	Writes XFMT = 0x80f6: MSB first, 32-bit slots, rotate right 24, zero pad, no bit delay.
+0x11809638		code	mcasp_tx_fmt_mask_set	cpu	tools/check-dsp-execution.ts	Writes the low 24 bits set to XMASK (+0xa4).
+0x11809680		code	mcasp_tx_enable	cpu	tools/check-dsp-execution.ts	Sets and polls GBLCTL bits 11 then 12 after the second XSTAT wait.
+0x118096ec		code	mcasp_tx_clk_start	cpu	tools/check-dsp-execution.ts	Sets and polls GBLCTL bit 9 during audio startup. Does not set bit 8 on this path.
+0x11809784		code	mcasp_tx_clk_polarity_set	cpu	tools/check-dsp-execution.ts	Clears then sets bit 7 of ACLKXCTL, leaving 0x80 for synchronous external bit clock.
+0x118097a0		code	mcasp_tx_clk_check_cfg	cpu	tools/check-dsp-execution.ts	Writes 0xff0005 to XCLKCHK (+0xc8).
+0x11809824		code	mcasp_ser_tx_set	cpu	tools/check-dsp-execution.ts	Selects transmit mode 1 for serializer 1 at +0x184.
+0x1180984c		code	mcasp_ser_rx_set	cpu	tools/check-dsp-execution.ts	Selects receive mode 2 for serializer 0 at +0x180.
+0x11809894		code	mcasp_rx_slot_mask_set	cpu	tools/check-dsp-execution.ts	Writes all ones to RTDM (+0x78) for the two-slot stream.
+0x118098a8		code	mcasp_rx_status_clear	cpu	tools/check-dsp-execution.ts	Writes 0xffff to RSTAT before serializer activation. No hardware status change assumed.
+0x118098c0		code	mcasp_rx_ser_activate	cpu	tools/check-dsp-execution.ts	Writes 0xffff to RSTAT then sets and polls GBLCTL bit 2.
+0x1180990c		code	mcasp_rx_reset	cpu	tools/check-dsp-execution.ts	Writes zero to RGBLCTL at +0x60 before the transmit reset in dsp_mcasp0_psc_init.
+0x11809928		code	mcasp_rx_int_disable	cpu	tools/check-dsp-execution.ts	Clears the RINTCTL (+0x7c) mask during audio startup. Tested from zero.
+0x11809958		code	mcasp_rx_frame_sync_cfg	cpu	tools/check-dsp-execution.ts	Writes AFSRCTL = 0x111 for the two-slot stream. The clocks run in synchronous mode.
+0x11809970		code	mcasp_rx_fmt_set	cpu	tools/check-dsp-execution.ts	Writes RFMT = 0xd7f2: MSB first, 32-bit slots, rotate right 8, pad from bit 23, no bit delay.
+0x11809978		code	mcasp_rx_fmt_mask_set	cpu	tools/check-dsp-execution.ts	Writes the low 24 bits set to RMASK (+0x64).
+0x118099c0		code	mcasp_rx_enable	cpu	tools/check-dsp-execution.ts	Sets and polls GBLCTL bits 3 then 4 after the transmit side.
+0x11809a38		code	mcasp_rx_clk_start	cpu	tools/check-dsp-execution.ts	Sets and polls GBLCTL bit 1 during audio startup. Does not set bit 0 on this path.
+0x11809ac0		code	mcasp_rx_clk_polarity_set	cpu	tools/check-dsp-execution.ts	Clears then sets bit 7 of ACLKRCTL, leaving 0x80 from a zero start.
+0x11809ad8		code	mcasp_rx_clk_check_cfg	cpu	tools/check-dsp-execution.ts	Writes 0xff0005 to RCLKCHK (+0x88).
+0x11809af4		code	mcasp_rx_clk_cfg	cpu	tools/check-dsp-execution.ts	Reads and writes ACLKRCTL and AHCLKRCTL twice each before the receive polarity change. Tested from zero.
+0x11809b54		code	mcasp_read_fifo_enable	cpu	tools/check-dsp-execution.ts	Sets RFIFOCTL at +0x1018 to 0x101 then sets bit 16. The probe executes the FIFO multiply separately.
+0x11809b74		code	mcasp_pin_mcasp_set	cpu	tools/check-dsp-execution.ts	Reads and writes PFUNC at +0x10 with a zero starting value and a zero result.
+0x11809ba0		code	mcasp_pin_dir_output_set	cpu	tools/check-dsp-execution.ts	Sets output bits 1 and 27 in PDIR at +0x14 from a zero starting value.
+0x11809bb0		code	mcasp_pin_dir_input_set	cpu	tools/check-dsp-execution.ts	The input direction update leaves PDIR at 0x08000002 after the output setup.
+0x1180f868		code	dsp_edma3_audio_setup	cpu	tools/check-dsp-execution.ts	Programs McASP0 receive sets 0/40/41 then transmit sets 1/42/43. Only 40 and 41 request transfer completion interrupts.
+0x118136e0		code	epwm_tb_sync_disable	cpu	tools/check-dsp-execution.ts	Reads and rewrites TBCTL (+0x00) with PHSEN bit 2 clear.
+0x118136e8		code	epwm_tb_clk_freq_cfg	cpu	tools/check-dsp-execution.ts	Uses unsigned A6 / B4 to update TBCTL bits 12:10 then 9:7. Startup uses 184320000 / 18432000 and writes fields 0 and 5.
+0x11813774		code	epwm_tz_trip_disable	cpu	tools/check-dsp-execution.ts	Reads and rewrites TZSEL (+0x24) to clear bit 8 for selector 0 or bit 0 for selector 1. No access for tested out-of-range selectors.
+0x118137a8		code	epwm_tb_emulation_mode_set	cpu	tools/check-dsp-execution.ts	Replaces TBCTL bits 15:14 with B4 bits 15:14. Startup supplies zero.
+0x118137c0		code	epwm_tb_sync_out_mode_set	cpu	tools/check-dsp-execution.ts	Clears TBCTL bits 5:4 then ORs in the low halfword of B4, not just those bits. Startup supplies 0x30.
+0x118137d4		code	epwm_tb_pwm_freq_cfg	cpu	tools/check-dsp-execution.ts	Updates TBCTL bit 3 then bits 1:0. Writes the low halfword of unsigned B4 / A6 to TBPRD (+0x0a), halving that halfword for B6 exactly 2. Startup writes 255.
+0x11813824		code	epwm_load_cmpb	cpu	tools/check-dsp-execution.ts	Tests CMPCTL bit 9 unless forced. Returns 0 if blocked; otherwise updates bit 6 and bits 3:2, writes CMPB (+0x14) and returns 1.
+0x11813874		code	epwm_load_cmpa	cpu	tools/check-dsp-execution.ts	Tests CMPCTL bit 8 unless forced. Returns 0 if blocked; otherwise updates bit 4 and bits 1:0, writes CMPA (+0x12) and returns 1.
+0x118138c8		code	epwm_db_noop	cpu	tools/check-dsp-execution.ts	Final ePWM1 output setup call returns to 0x11814fd8 without a data access.
+0x118138cc		code	epwm_db_output_mode_set	cpu	tools/check-dsp-execution.ts	Replaces DBCTL (+0x1e) bits 1:0 with the low two bits of B4. Startup supplies zero.
+0x118138f0		code	epwm_aq_action_on_a_cfg	cpu	tools/check-dsp-execution.ts	Writes six two-bit actions to AQCTLA (+0x16) and updates AQSFRC (+0x1a) bits 1:0. Startup writes 0x0120 to A without accessing AQCTLB.
+0x11813950		code	epwm_chopper_disable	cpu	tools/check-dsp-execution.ts	Reads and rewrites PCCTL (+0x3c), clearing bit 0 only.
+0x11814200		code	dsp_pllc0_delay	cpu	tools/check-dsp-execution.ts	For PLLC0 delay arguments 2, 300, 40 and 300 the stack counter decrements through -1. Returns via A2 with the stack restored; no elapsed time inferred.
+0x11816300		code	timer_period_set	cpu	tools/check-dsp-execution.ts	Timer2 setup writes PRD12 (+0x18) = 0x02000000 and PRD34 (+0x1c) = 0.
+0x11816324		code	timer_int_status_clear	cpu	tools/check-dsp-execution.ts	On each INT4 entry, reads Timer64P2 INTCTLSTAT twice and writes back 0x50703 for two identical supplied reads of that value.
+0x11816354		code	timer_int_enable	cpu	tools/check-dsp-execution.ts	Timer2 setup sets bit 0 in INTCTLSTAT (+0x44) on zero and nonzero inputs.
+0x11816380		code	timer_enable	cpu	tools/check-dsp-execution.ts	Timer2 setup sets TCR (+0x20) to 0x80 after enabling INT4.
+0x118163b0		code	timer_configure	cpu	tools/check-dsp-execution.ts	Timer2 setup zeroes TCR, TIM12 and TIM34 and programs TGCR (+0x24), yielding 0x13 from zero.

@@ -144,7 +144,16 @@ function diagnostic(error: unknown, filename?: string): string {
 
 const objdump = "h8300-elf-objdump";
 // Stop before the first data word and after the index helper's return.
-const codeRanges = [[0x1f560, 0x1f59e], [0x1f6ca, 0x1f6d2]];
+const codeRanges = [[0x1f560, 0x1f59e], [0x1f6ca, 0x1f6d2]] as const;
+
+export const CW_WIDTH_READER_ADDRESSES: Readonly<Record<string, number | readonly (readonly [number, number])[]>> = {
+  CW_WORDS: cwWords,
+  DISPLAY_WORDS: displayWords,
+  DISPLAY_BIAS: displayBias,
+  NORMAL_DEFAULT: normalDefault,
+  NARROW_DEFAULT: narrowDefault,
+  CODE_RANGES: codeRanges,
+};
 
 function findObjdump(): string {
   const path = process.env.PATH ?? "/usr/bin:/bin";

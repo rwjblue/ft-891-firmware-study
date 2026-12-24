@@ -14,13 +14,13 @@ const sha256 = (data: Buffer) => createHash("sha256").update(data).digest("hex")
 
 type MapRow = FirmwareMap["rows"][number];
 
-interface CinitRecord {
+export interface CinitRecord {
   address: number;
   end: number;
   data: Buffer;
 }
 
-function parseCinit(data: Buffer): CinitRecord[] {
+export function parseCinit(data: Buffer): CinitRecord[] {
   const records: CinitRecord[] = [];
   let offset = 0;
   for (;;) {

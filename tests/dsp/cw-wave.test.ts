@@ -36,6 +36,12 @@ test("gainSamples uses the explicit curve, but shape 1 never reads it", () => {
   assert.equal(curve.length, 99);
   assert.equal(curve[0], 0);
   assert.deepEqual(curve.slice(96), [1, 1, 1]);
+  for (let i = 0; i < 96; i++) {
+    assert.ok(curve[i] < curve[i + 1], `curve not strictly increasing at ${i}`);
+  }
+  for (let i = 0; i <= 96; i++) {
+    assert.equal(curve[i], f(Math.sin(Math.PI * i / 192) ** 2));
+  }
   assert.equal(gainSamples(2, true, exact)[1], 1 / 8192);
   assert.notEqual(gainSamples(2, true)[1], 1 / 8192);
   assert.equal(changeSamples(1, 2, true, exact)[33], 1 / 8192);
@@ -51,6 +57,27 @@ test("gainSamples preserves arithmetic and interpolation rounding and stable end
       assert.equal(gains.length, 32 * blocks);
       assert.equal(gains.indexOf(Number(down)) + 1, endpoint);
       assert.ok(gains.slice(endpoint).every(gain => gain === Number(down)));
+      assert.ok(gains.every(x => x === f(x)));
+      const ramp = gains.slice(0, endpoint - 1);
+      const sorted = [...ramp].sort((a, b) => (down ? a - b : b - a));
+      assert.deepEqual(ramp, sorted);
+      if (shape !== 1) {
+        assert.equal(gains[0], down ? 0 : curve[95]);
+        assert.ok(gains.every(x => x >= 0 && x <= 1));
+      }
+    }
+  }
+  // Rollover at block end reloads old substep.
+  for (const [shape, offset, attackIdx, releaseIdx, fraction] of [
+    [2, 32, 16, 78, 1 / 2],
+    [3, 32, 8, 86, 3 / 4],
+    [4, 96, 16, 78, 5 / 6],
+    [4, 32, 5, 89, 2 / 6],
+  ] as const) {
+    for (const [down, i, t] of [[true, attackIdx, fraction], [false, releaseIdx, 1 - fraction]] as const) {
+      const expected = (1 - t) * curve[i] + t * curve[i + 1];
+      const actual = gainSamples(shape, down)[offset];
+      assert.ok(Math.abs(actual - expected) < 1e-7);
     }
   }
   const attack = gainSamples(1, true), release = gainSamples(1, false);

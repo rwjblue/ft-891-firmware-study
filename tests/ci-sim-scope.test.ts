@@ -49,9 +49,7 @@ describe("classifySimScope", () => {
       "sim/wasm/build_wasm.sh",
       "data/mods/menu-favorites.toml",
       "tools/build-mod-guides.ts",
-      "tools/study-dsp-cinit.ts",
       "tools/study-dsp-models.ts",
-      "tools/stock-main.ts",
       "tools/study-cw-width.ts",
     ]) {
       const res = classifySimScope([path]);
@@ -61,15 +59,15 @@ describe("classifySimScope", () => {
     }
   });
 
-  it("runs only DSP for Ghidra probe and isolated DSP model changes", () => {
+  it("runs only DSP for Ghidra probe and isolated DSP runner changes", () => {
     for (const path of [
       "tests/ghidra/C674xProbe.java",
-      "tools/check_dsp_execution.py",
+      "tools/check-dsp-execution.ts",
+      "tools/dsp-transport.ts",
       "tools/check_dsp_sys_emu.py",
       "tools/check-dsp-sys-emu.ts",
       "tools/check-dsp-routines.ts",
-      "tools/dsp_rx_fm_af_model.py",
-      "tests/test_dsp_rx_fm_af.py",
+      "tests/test_dsp_sys_emu.py",
     ]) {
       const res = classifySimScope([path]);
       assert.equal(res.runDsp, true, `expected dsp=true for ${path}`);
@@ -84,7 +82,12 @@ describe("classifySimScope", () => {
       "data/stock-2022-12.toml",
       "tools/study.ts",
       "tools/study-dsp.ts",
+      "tools/study-dsp-cinit.ts",
       "tools/study-dsp-image.ts",
+      "tools/stock-main.ts",
+      "tools/ghidra-project.ts",
+      "tools/localfiles.ts",
+      "tools/simbuild.ts",
       "tools/private-output.ts",
       "tools/firmware-map.ts",
       "tools/map-source.ts",
@@ -96,8 +99,6 @@ describe("classifySimScope", () => {
       "package.json",
       "package-lock.json",
       "data/ft891-sim.toml",
-      "ft891study/dsp_cinit.py",
-      "tests/test_dsp_cinit.py",
       "mise.toml",
       "mise.lock",
       "mise/tasks/study",

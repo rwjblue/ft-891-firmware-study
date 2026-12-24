@@ -10,6 +10,13 @@ const functionOffset = 0x5b38;
 const functionStride = 6;
 const functionCount = 44;
 
+export const PANEL_UI_READER_ADDRESSES: Readonly<Record<string, number>> = {
+  COUNTS: countsOffset,
+  BASES: basesOffset,
+  MENU_ROWS: menuOffset,
+  FUNCTION_ROWS: functionOffset,
+};
+
 interface Menu {
   number: string;
   group: string;

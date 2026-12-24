@@ -43,8 +43,7 @@ L2 image to a new `0600` path outside Git/jj. The [`.cinit` audit](study-dsp-cin
 also checks the decoded L2 fingerprint and exact initialized RAM extents.
 [`--check-models`](study-dsp-models.ts) prints that audit before checking the
 verified MAIN width lookups and comparing binary32 gains in memory. Both report
-aggregates only. Public tests use fictional images; remaining direct Python APIs (`dsp_image`, `dsp_cinit`) and their
-tests are unchanged.
+aggregates only, and public tests use fictional images.
 
 For the [website build](../tests/site.md) and [its tests](../CONTRIBUTING.md#node-tooling-comparison) alone, install `node` with mise and run the same `mise run setup`. Node generates the changelog, module graphs and guide articles, verifies the pinned writer and checks the emitted site. The build, `mise run test-site` and the `mise run sim-web` loopback preview do not need Python.
 

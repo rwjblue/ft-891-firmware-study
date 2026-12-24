@@ -35,7 +35,7 @@ Omit `--id` to print the complete table. The hex offsets printed by these comman
 
 - **Numbered menu index (159 settings):** 18 section counts and 18 cumulative row bases. Each record stores a 5-character menu number, 10-character group name, and 20-character title. The reader cross-checks section counts, cumulative bases, and the printed ID inside every record. A menu number like `07-11` is a label ID, not a key number or code address.
 - **Front-panel function table (44 entries):** 6-byte records whose first byte gives the label length. IDs `41` and `42` store single LCD glyph codes instead of ASCII text; the reader preserves them as glyph identifiers instead of guessing what they depict. A function ID is independent of the numbered menu.
-- Exact table locations and validation logic live in [`tools/panel-ui.ts`](../../tools/panel-ui.ts) and are recorded in the [firmware address map](../firmware-map.md). The independent [`ft891study/panel_ui.py`](../../ft891study/panel_ui.py) reader remains available.
+- Exact table locations and validation logic live in [`tools/panel-ui.ts`](../../tools/panel-ui.ts) and are recorded in the [firmware address map](../firmware-map.md).
 
 ### Cross-check against your Operating Manual PDF
 

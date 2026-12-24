@@ -31,9 +31,10 @@ const DSP_EXEMPT_PATTERNS: readonly RegExp[] = [
   /^data\/public-changelog\//,
   /^data\/(?:891flash|patches)-web\.toml$/,
   /^tsconfig\.json$/,
-  // DSP shards run study dsp --decode, check-dsp-sys-emu.ts, and check-dsp-routines.ts. The dispatcher and boot decoder are shared with Native & WASM;
-  // other commands and the audit/model modules are loaded only when selected.
-  /^tools\/(?!(?:ci-sim-scope|check-dsp-(?:routines|sys-emu)|study(?:-dsp(?:-image)?)?|private-output|firmware-map|map-source|toml)\.ts$)[^/]+\.ts$/,
+  // DSP shards run study dsp --decode, check-dsp-execution.ts, check-dsp-sys-emu.ts, and check-dsp-routines.ts.
+  // The dispatcher, boot/.cinit/stock readers, and simbuild are shared with Native & WASM;
+  // other commands and model modules are loaded only when selected.
+  /^tools\/(?!(?:ci-sim-scope|check-dsp-(?:execution|routines|sys-emu)|dsp-transport|ghidra-project|localfiles|simbuild|stock-main|study(?:-dsp(?:-cinit|-image)?)?|private-output|firmware-map|map-source|toml)\.ts$)[^/]+\.ts$/,
 ];
 
 const NATIVE_EXEMPT_PATTERNS: readonly RegExp[] = [
@@ -42,9 +43,8 @@ const NATIVE_EXEMPT_PATTERNS: readonly RegExp[] = [
   /^site\/(?!web\/)/,
   /^tests\/ghidra\//,
   /^tests\/test_dsp_(?!cinit|image)[^/]+\.py$/,
-  /^tools\/check_dsp_(?:execution|sys_emu)\.py$/,
-  /^tools\/check-dsp-(?:routines|sys-emu)\.ts$/,
-  /^tools\/dsp_[^/]+_model\.py$/,
+  /^tools\/check_dsp_sys_emu\.py$/,
+  /^tools\/(?:check-dsp-(?:execution|routines|sys-emu)|dsp-transport)\.ts$/,
   /^tools\/(?:check-public-files|changelog|build-changelog-index|public-changelog|build-web-guides|site-contract|site-html|fetch-web-flasher|study-map|study-progress|preview-site)\.ts$/,
 ];
 

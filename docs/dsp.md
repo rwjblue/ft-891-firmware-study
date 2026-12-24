@@ -1028,7 +1028,7 @@ windows also leave the slot untouched, including a paired wrap test.
 
 ### Executing the command-table initializer
 
-Run `mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin`
+Run `mise exec -- node tools/check-dsp-execution.ts /path/to/AH065_V0205.bin`
 with the [verified decoded L2 image](sources.md#decoding-local-main-panel-and-dsp-images)
 and pinned Ghidra install. The [probe](../tests/ghidra/C674xProbe.java)
 executes the stock initializer at `0x1180ef84` and its memory-clear helper at
@@ -3026,7 +3026,7 @@ and guarded memory. Block lengths follow the shift-cache and phase paths;
 the cascade coefficients change values, not the access schedule. The
 stock route requires zero synthetic blocks and ten stock blocks.
 
-Before dispatch, the [runner](../tools/check_dsp_execution.py) compares the
+Before dispatch, the [runner](../tools/check-dsp-execution.ts) compares the
 prefix on those same bytes with the independently decoded `.cinit` records.
 TypeScript predicts the sample blocks; Python no longer duplicates that
 prediction. The [offline controls](../tests/dsp/tx-ssb.test.ts) pin the raw
@@ -3495,7 +3495,7 @@ result is supplied.
 The [stock TX catalog](../data/dsp-reports.toml) requires `tx-fm-subtone`
 beside the gain-math output (`args[37]`), with no new probe argument. It
 expects 136,565 bytes and 62 stock blocks, with zero synthetic blocks.
-The [runner](../tools/check_dsp_execution.py) reads the report once. Before
+The [runner](../tools/check-dsp-execution.ts) reads the report once. Before
 restricted TypeScript dispatch it matches the four `.cinit` payloads (12,
 8, 12 and 8 bytes in address order) against independently decoded records,
 and the 200 lookup bytes against the verified image. TypeScript checks the
@@ -3506,7 +3506,7 @@ a ramp, is counted separately and cannot satisfy the stock catalog.
 The [offline controls](../tests/dsp/tx-fm-subtone.test.ts) pin the raw report
 and its length-framed prefix and blocks. They reproduce and reject all 21
 historical damaged payloads, including six traces regenerated with changed
-tables. Separate [runner tests](../tests/test_dsp_report_catalog.py) use a
+tables. Separate [runner tests](../tests/dsp-report-catalog.test.ts) use a
 valid report to check rejection of missing, truncated and wrong external
 tables or lookup bytes. These checks do not run the continuous baseband
 path or [FM modulator](#executing-the-fm-transmit-modulator) `0x118120cc`,
@@ -3564,7 +3564,7 @@ compression or the restore helper; only processor RAM carries between
 entries. This does not run the math helpers, compression, EQ or a continuous
 audio path, or measure sound or RF output.
 
-The TX shard [runner](../tools/check_dsp_execution.py) reads the 51,556-byte
+The TX shard [runner](../tools/check-dsp-execution.ts) reads the 51,556-byte
 `tx-processor` file once and prefixes the exact 202-byte gain table at
 `.cinit` destination `0x11832ba8` from the
 [verified DSP 02-05 image](../data/stock-2022-12.toml) before mandatory
@@ -4970,9 +4970,9 @@ intervals and two extra unity entries. The pointer at `0x11835ec4` selects
 the first for both directions. We found no selection of the second in
 CW setup, INT5 or shape update; that does not prove it is unused elsewhere.
 
-[`gain_samples`](../ft891study/cw_envelope.py) predicts the post-modulation
+[`gainSamples`](../tools/dsp/cw-wave.ts) predicts the post-modulation
 gains for one fresh edge with stable opcode `0x5a`. For example, run
-`python -c 'from ft891study.cw_envelope import gain_samples; print(len(gain_samples(3, key_down=True)))'`
+`node --input-type=module -e 'import { gainSamples } from "./tools/dsp/cw-wave.ts"; console.log(gainSamples(3, true).length)'`
 for the number of samples including the final block's endpoint hold.
 
 | Wire value | Model | First unity on attack | First zero on release | 32-sample blocks |
@@ -5039,7 +5039,7 @@ attack 3 → 2 reaches index 8 and substep 3 at the boundary. Sample 33
 uses **3/2 of the interval** from entry 8 to 9, then sample 34 returns
 to entry 9. This is a local reversal, not a gain above unity.
 
-[`change_samples`](../ft891study/cw_envelope.py) models those two blocks.
+[`changeSamples`](../tools/dsp/cw-wave.ts) models those two blocks.
 The change trials add 48 blocks per seed to the stable runs. Across both
 seeds all 9,984 output floats and 312 active flags match. The comparison
 covers a change at sample 33 only, not arbitrary switching or an observed
