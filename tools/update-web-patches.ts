@@ -155,7 +155,7 @@ export async function prepareWebPatchCandidate({
   log(`Patch source and notes: ${current} -> ${selected}`);
   const range = `${current}..${selected}`;
   log(git(source, "log", "--no-color", "--format=%h %s", range).trim() || "No merged commits since the current pin.");
-  const sync = (...args: string[]) => run(candidate, "python", ["tools/sync_web_patches.py", ...args], {
+  const sync = (...args: string[]) => run(candidate, process.execPath, ["tools/sync-web-patches.ts", ...args], {
     // Only the exact commit already verified on canonical main may run its mise tasks.
     env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: source },
   });

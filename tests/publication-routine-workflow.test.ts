@@ -19,7 +19,7 @@ test("routine publication workflow schedules at NY 01:00 with read-only defaults
   const [checkout, mise, setup, upstream, provision, header, planMerge, mergeToken, runMerge, planPrepare, prepareToken, runPrepare] = steps;
   assert.match(checkout, /^uses: actions\/checkout@[a-f0-9]{40} .+\n        with:\n          ref: \$\{\{ github\.workflow_sha \}\}\n          path: study\n          persist-credentials: false$/);
   assert.match(mise, /^uses: jdx\/mise-action@[a-f0-9]{40} .+$/m);
-  assert.match(mise, /^          install_args: node python\n          cache: false\n          env: false$/m);
+  assert.match(mise, /^          install_args: node\n          cache: false\n          env: false$/m);
   assert.match(mise, /^          github_token: ""$/m);
   assert.equal(setup, "run: mise run setup");
   assert.match(upstream, /^          repository: rwjblue\/ft-891-patches\n          # Provision tools from this reviewed commit, not from the candidate\.\n          ref: [a-f0-9]{40}\n          path: patch-toolchain\n          persist-credentials: false$/m);
@@ -49,7 +49,7 @@ ${appAction}
         env:
           GH_TOKEN: \${{ github.token }}
           FT891_PUBLICATION_APP_TOKEN: \${{ steps.merge-token.outputs.token }}
-        run: mise exec -- python mise/publication-lock.py tools/publication-routine.ts merge`);
+        run: mise exec -- node tools/publication-lock.ts tools/publication-routine.ts merge`);
   assert.equal(planPrepare, `name: Plan routine preparation
         id: plan-prepare
         if: steps.plan-merge.outputs.prepare == 'continue' || steps.run-merge.outputs.prepare == 'continue'
@@ -72,7 +72,7 @@ ${appAction}
         env:
           GH_TOKEN: \${{ github.token }}
           FT891_PUBLICATION_APP_TOKEN: \${{ steps.prepare-token.outputs.token }}
-        run: mise exec -- python mise/publication-lock.py tools/publication-routine.ts prepare`);
+        run: mise exec -- node tools/publication-lock.ts tools/publication-routine.ts prepare`);
 });
 
 test("assertRoutineWorkflowEnv enforces canonical main dispatch and strict read/write token separation", () => {

@@ -46,7 +46,7 @@ jobs:
         with:
           version: 2026.12.2
           working_directory: study
-          install_args: node python
+          install_args: node
           cache: false
           env: false
           # By default this action exports MISE_GITHUB_TOKEN to subsequent steps.
@@ -99,7 +99,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FT891_PUBLICATION_APP_TOKEN: ${{ steps.merge-token.outputs.token }}
-        run: mise exec -- python mise/publication-lock.py tools/publication-routine.ts merge
+        run: mise exec -- node tools/publication-lock.ts tools/publication-routine.ts merge
       - name: Plan routine preparation
         id: plan-prepare
         if: steps.plan-merge.outputs.prepare == 'continue' || steps.run-merge.outputs.prepare == 'continue'
@@ -122,4 +122,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FT891_PUBLICATION_APP_TOKEN: ${{ steps.prepare-token.outputs.token }}
-        run: mise exec -- python mise/publication-lock.py tools/publication-routine.ts prepare
+        run: mise exec -- node tools/publication-lock.ts tools/publication-routine.ts prepare

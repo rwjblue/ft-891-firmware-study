@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Sync clean-room public patch JSONs from ../ft-891-patches into site/web/patches/"
 set -euo pipefail
-exec python tools/sync_web_patches.py "$@"
+source mise/require-node-tools.sh
+exec node tools/sync-web-patches.ts "$@"

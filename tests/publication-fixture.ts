@@ -88,9 +88,9 @@ export function publicationFixture(t: { after: (fn: () => void) => void }) {
     mkdirSync(dirname(join(target, path)), { recursive: true });
     copyFileSync(join(root, path), join(target, path));
   }
-  write(target, "tools/sync_web_patches.py", readFileSync(join(root, "tools/sync_web_patches.py"), "utf8").replace(
-    /BUNDLED_PATCH_IDS: tuple\[str, \.\.\.\] = \([\s\S]*?\n\)/,
-    `BUNDLED_PATCH_IDS: tuple[str, ...] = (${patchIds.map(id => JSON.stringify(id)).join(", ")})`));
+  write(target, "tools/sync-web-patches.ts", readFileSync(join(root, "tools/sync-web-patches.ts"), "utf8").replace(
+    /export const BUNDLED_PATCH_IDS: readonly string\[\] = \[[\s\S]*?\n\];/,
+    `export const BUNDLED_PATCH_IDS: readonly string[] = [${patchIds.map(id => JSON.stringify(id)).join(", ")}];`));
   for (const [id, bytes] of raw) write(target, `${web}/patches/${id}.patch.json`, bytes);
   write(target, "data/patches-web.toml", `bundle_revision = "${pin}"\nrevision = "${pin}"\n` +
     `bundle_sha256 = "${webBundleSha256(join(target, web))}"\n`);

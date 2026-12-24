@@ -6,4 +6,4 @@
 #USAGE flag "--wait" help="With --auto-merge, poll pending eligibility about once a minute for up to 20 minutes"
 set -euo pipefail
 source mise/require-node-tools.sh
-exec python mise/publication-lock.py tools/publication-collapse.ts "$@"
+exec node tools/publication-lock.ts tools/publication-collapse.ts "$@"
