@@ -30,7 +30,7 @@ address	size	kind	name	evidence	source	note
 0x1c883	1	label	meter_index_limit_edit	stock-binary	docs/cat.md	Edited byte in the RM range check.
 0x1c88a	2	label	meter_read_redirect	stock-binary	docs/cat.md	Edited bytes for the RM8 handler redirect.
 0x1ef56		code	scope_poll_hook	stock-binary	docs/main-dsp-protocol.md	Scope sender hook in the stock image.
-0x1f3f8	30	code	cw_request_decision	cpu	ft891study/h8sim.py	Only the stock slice used by the CPU request test.
+0x1f3f8	30	code	cw_request_decision	cpu	tools/h8sim.ts	Only the stock slice used by the CPU request test.
 0x1f560	62	code	cw_width_selector	stock-binary	ft891study/cw.py	Selection window immediately before the CW words.
 0x1f58f	1	label	cw_default_normal	stock-binary	ft891study/cw.py	Normal fallback code in the selector.
 0x1f59b	1	label	cw_default_narrow	stock-binary	ft891study/cw.py	Narrow fallback code in the selector.

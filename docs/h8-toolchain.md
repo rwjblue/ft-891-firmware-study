@@ -12,7 +12,7 @@ The tools you get from `mise -E h8` depend on which repo you run it in:
 | **This repo:** `mise -E h8 install` | `http:ft891-h8-objdump@2.47` (**`h8300-elf-objdump` only**) | `mise -E h8 run study cw-width "$MAIN" --assembly` |
 | **`891flash` / `ft-891-patches`:** `(cd "$TOOLS" && mise -E h8 install)` | `http:h8300-elf@2.47` (full binutils: `as`, `ld`, `objcopy`, `nm`) ; Go comes from `891flash` only | `build-patch`, `test-patch`, `test-h8`, `test-patch-sim`, `reproduce-voltmeter`, `panel-splash`, and subsystem differential harnesses |
 
-`ft891study/h8cc.py` locates `as`, `ld`, `objcopy` and `nm` with
+`tools/h8cc.ts` (and `ft891study/h8cc.py` for remaining Python harnesses) locates `as`, `ld`, `objcopy` and `nm` with
 `mise where http:h8300-elf@2.47`. It doesn't search your system `PATH`.
 Run `(cd "$TOOLS" && mise trust && mise -E h8 install)` once in the
 [891flash checkout](https://github.com/fventuri/891flash) to populate the
@@ -55,7 +55,7 @@ This requires a native C/C++ build toolchain and `make` (Xcode Command Line Tool
 
 ## Built-in MIT H8SX simulator and differential tests
 
-All H8SX CPU simulation tasks automatically build and cache the clean-room MIT Rust ELF runner (`h8sx-elf-run` from [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim), pinned in [`data/ft891-sim.toml`](../data/ft891-sim.toml) and built via [`ft891study/elfsim.py`](../ft891study/elfsim.py)) — no separate GDB simulator install is needed:
+All H8SX CPU simulation tasks automatically build and cache the clean-room MIT Rust ELF runner (`h8sx-elf-run` from [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim), pinned in [`data/ft891-sim.toml`](../data/ft891-sim.toml) and built via [`tools/elfsim.ts`](../tools/elfsim.ts) / [`ft891study/elfsim.py`](../ft891study/elfsim.py)) — no separate GDB simulator install is needed:
 
 ```sh
 mise run test-h8 --gcc-image ft891-h8-cc:16.2.1 \

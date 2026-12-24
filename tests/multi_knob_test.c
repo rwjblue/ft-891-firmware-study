@@ -196,7 +196,7 @@ static void test_screen_priorities_and_tuner_guard(void)
 }
 
 /*
- * Batch binary oracle layout for ft891study.multiknobsim:
+ * Batch binary oracle layout for tools/h8-sim/multi-knob.ts:
  *   Input  (34 bytes): 33 state bytes (softkey_focus_timer big-endian) + 1 pred_flags byte
  *   Output (48 bytes): 33 state bytes + 1 observed_steps + 1 event_count + 13 event IDs
  */

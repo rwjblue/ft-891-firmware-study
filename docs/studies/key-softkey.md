@@ -13,6 +13,6 @@ This study documents and differentially verifies **2,150 bytes** of stock **MAIN
 ## Verification
 
 - **Host C model:** [`c/key_softkey.h`](../../c/key_softkey.h), [`c/key_softkey.c`](../../c/key_softkey.c), [`tests/key_softkey_test.c`](../../tests/key_softkey_test.c) (`mise run test-c`).
-- **H8SX differential suite:** [`tests/h8/key_softkey/README.md`](../../tests/h8/key_softkey/README.md), [`ft891study/keysoftkeysim.py`](../../ft891study/keysoftkeysim.py) — **244** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` in `h8sx_elf_run`.
-- **Offline CI coverage:** [`tests/test_key_softkey_sim.py`](../../tests/test_key_softkey_sim.py) (`mise run check`).
+- **H8SX differential suite:** [`tests/h8/key_softkey/README.md`](../../tests/h8/key_softkey/README.md), [`tools/h8-sim/key-softkey.ts`](../../tools/h8-sim/key-softkey.ts) — **244** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` in `h8sx_elf_run`.
+- **Offline CI coverage:** [`tests/key-softkey-sim.test.ts`](../../tests/key-softkey-sim.test.ts) (`mise run check`).
 - **[Patched radio](../bench-2026-12-12.md):** The operator assigned a numbered menu item to a plain P1 key, used A and F + A separately on P2 and restarted on P2. That does not validate the stock dispatch table. The model above was tested in simulation.

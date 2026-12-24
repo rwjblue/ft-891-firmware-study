@@ -281,7 +281,7 @@ static void test_chord_and_multi_press_suppress(void)
 static int run_batch_mode(void)
 {
     /*
-     * Binary differential oracle mode for ft891study.keydispatchsim:
+     * Binary differential oracle mode for tools/h8-sim/key-dispatch.ts:
      * Reads 12-byte records [11 state bytes, 1 hook_flags byte] from stdin and
      * writes 24-byte records [11 output state bytes, 1 event_count, 12 event IDs]
      * to stdout.

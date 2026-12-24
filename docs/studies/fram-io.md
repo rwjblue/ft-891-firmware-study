@@ -23,6 +23,6 @@ Key patch-authoring invariants proven against stock bytes:
 ## Verification
 
 - **Host C model:** [`c/fram_io.h`](../../c/fram_io.h), [`c/fram_io.c`](../../c/fram_io.c), [`tests/fram_io_test.c`](../../tests/fram_io_test.c) (`mise run test-c`).
-- **H8SX differential suite:** [`tests/h8/fram_io/README.md`](../../tests/h8/fram_io/README.md), [`ft891study/framiosim.py`](../../ft891study/framiosim.py) — **768** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` (`0x003762`–`0x003987`, 550 B) in `h8sx_elf_run`.
-- **Offline CI coverage:** [`tests/test_fram_io_sim.py`](../../tests/test_fram_io_sim.py) (`mise run check`).
+- **H8SX differential suite:** [`tests/h8/fram_io/README.md`](../../tests/h8/fram_io/README.md), [`tools/h8-sim/fram-io.ts`](../../tools/h8-sim/fram-io.ts) — **768** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` (`0x003762`–`0x003987`, 550 B) in `h8sx_elf_run`.
+- **Offline CI coverage:** [`tests/fram-io-sim.test.ts`](../../tests/fram-io-sim.test.ts) (`mise run check`).
 - **Hardware status:** [P2 survived a restart](../bench-2026-12-12.md). That does not identify storage addresses or verify the FRAM model, silicon timing or endurance.

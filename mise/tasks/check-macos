@@ -6,12 +6,25 @@ set -euo pipefail
 mise run build-wasm --force
 node site/web/test_wasm.mjs
 
-# Run Darwin-sensitive Node tests: atomic publication writer lock (linkSync + stale recovery).
-node --test tests/publication-lock.test.ts
+# Run Darwin-sensitive Node tests: atomic publication writer lock, h8sx-elf-run,
+# and Apple Clang host-oracle C harnesses.
+node --test \
+  tests/publication-lock.test.ts \
+  tests/elfsim.test.ts \
+  tests/fram-io-sim.test.ts \
+  tests/key-dispatch-sim.test.ts \
+  tests/key-softkey-sim.test.ts \
+  tests/menu-items-sim.test.ts \
+  tests/multi-knob-sim.test.ts \
+  tests/panel-frame20-sim.test.ts \
+  tests/toast-menu-sim.test.ts \
+  tests/tx-meters-sim.test.ts \
+  tests/vfo-band-copy-sim.test.ts \
+  tests/vfo-swap-sim.test.ts
 
 # Run Darwin-sensitive Python tests: .dylib / ctypes loading, h8sx_elf_run,
 # Darwin renameatx_np atomic directory swaps, kqueue pipes,
-# Zig WASM output, and Apple Clang host-oracle C harnesses.
+# Zig WASM output, and patch_sim harness.
 exec python -m unittest -v \
   tests/test_radiosim.py \
   tests/test_scriptsim.py \
@@ -21,4 +34,4 @@ exec python -m unittest -v \
   tests/test_ghidraproject.py \
   tests/test_dsp_transport.py \
   tests/test_wasm_web.py \
-  tests/test_*_sim.py
+  tests/test_patch_sim.py

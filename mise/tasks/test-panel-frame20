@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Verify the cross-board MAIN->PANEL 0x20 operating-frame model against stock H8SX binaries"
+#MISE raw_args=true
 set -euo pipefail
-exec python3 -m ft891study.panelframe20sim "$@"
+exec node tools/h8-sim/panel-frame20.ts "$@"

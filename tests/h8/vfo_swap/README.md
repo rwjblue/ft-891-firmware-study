@@ -14,7 +14,7 @@ Five contiguous stock slices linked at their original MAIN flash addresses by [`
 
 ## What permutations are tested (363 differential vectors)
 
-Built by [`ft891study/vfoswapsim.py`](../../../ft891study/vfoswapsim.py) and driven by [`runner.s`](runner.s):
+Built by [`tools/h8-sim/vfo-swap.ts`](../../../tools/h8-sim/vfo-swap.ts) and driven by [`runner.s`](runner.s):
 
 1. **`vfo_calc_band_fram_addr` (32 vectors):** all 16 band nibble values `0..15` for both VFO-A and VFO-B with non-zero band-stack bytes (`0x5a` / `0xa5`) preloaded into `0xff8cdc`–`0xff8ce3`, proving bank-0 invariance (`0x089e + band * 0x5a` for VFO-A, `0x1654 + band * 0x5a` for VFO-B).
 2. **`vfo_swap_records_raw` (4 vectors):** four distinct seed pairs verifying every byte of the 90-byte (`0x5a`) in-place swap between `vfo_a_record` (`0xff20ca`) and `vfo_b_record` (`0xff2124`).
