@@ -4,9 +4,14 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 
 ## 2026-12-23
 
+### Added
+
+- Web Flasher now computes the composed DSP 02-05 `.dat` flash size budget live across catalog and custom `.patch.json` DSP mods, shows a calm byte readout when DSP mods are selected, and proactively blocks flashing and downloads with per-mod byte contributors if a combination would exceed the 131,072 B (128 KiB, 2-sector NOR) ceiling.
+
 ### Changed
 
 - Distribution 16 adds Menu 19-xx MODS shortcut support across Recommended Menu Favorites, Hybrid Soft Keys, and Shift MULTI, and adds three optional simulator-tested mods under Customize: CW Send Decoder (Menu 19-10), Controlled-Envelope SSB (CESSB, Menu 19-13, strictly DSP 02-05 / CS4270 only), and True IPO (2-byte RFAMP1 bypass). Recommended still leaves DSP untouched. [ft-891-patches#266](https://github.com/rwjblue/ft-891-patches/pull/266) [ft-891-patches#268](https://github.com/rwjblue/ft-891-patches/pull/268) [ft-891-patches#270](https://github.com/rwjblue/ft-891-patches/pull/270) [ft-891-patches#273](https://github.com/rwjblue/ft-891-patches/pull/273) [ft-891-patches#278](https://github.com/rwjblue/ft-891-patches/pull/278) [ft-891-patches#279](https://github.com/rwjblue/ft-891-patches/pull/279) [ft-891-patches#280](https://github.com/rwjblue/ft-891-patches/pull/280)
+- Expanded the web Operating Manual's Operating Profiles (`PROFL`) chapter with a version-aware breakdown of profile-local settings versus protected station-global settings (`05-17` oscillator calibration, `05-06`–`05-08` CAT port, `02-01` LCD contrast, and `02-02`–`02-04` dimmers on shipped `0.3.3` until `1.1.0` publishes). [ft-891-patches#294](https://github.com/rwjblue/ft-891-patches/issues/294)
 
 ## 2026-12-22
 

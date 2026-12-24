@@ -7,7 +7,12 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 ### Added
 
 - Verify the first redirect from the prepared DSP 02-05 boot-table entry in the cpkt.10 model, stopping before either successor executes.
-- Add canonical MAIN 01-10 hardware-output tables under data/hardware/ (MCU Q1022 GPIO pins, 24-bit RF shift register, and MCU/Audio/RF DAC channels) with schema and evidence-honesty checks, fix map misnomers at 0x02adc0 and 0x003e62, document verified stock hardware-control quirks in docs/main-rf-tx.md, and add named ATT/IPO semantics to sim/tests/mode_gpio.c. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/main-rf-tx.md#main-01-10-hardware-output-inventory-and-verified-stock-quirks> [#737](https://github.com/rwjblue/ft-891-firmware-study/issues/737)
+- Add and manual-verify all 81 MAIN 01-10 hardware-output entries under data/hardware/ (MCU Q1022 GPIO pins, Q1082 BU2152FS 24-bit RF shift register, and Q1022/Q1109/Q1076 DAC channels) against EH065H90D and Renesas REJ09B0413-0200, confirm Q1021 CD4052BPW RTS/DTR wiring, Q1041 MB85RS256APNF-G-JNERE1 FRAM, PI6 UPDATE to Q6007 ball A2, and 2017 Q6003 PZ28F064M29EWBA NOR flash, fix map misnomers at 0x02adc0 and 0x003e62, document verified stock hardware-control quirks in docs/main-rf-tx.md, and add named ATT/IPO semantics to sim/tests/mode_gpio.c. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/main-rf-tx.md#main-01-10-hardware-output-inventory-and-verified-stock-quirks> [#737](https://github.com/rwjblue/ft-891-firmware-study/issues/737) [#742](https://github.com/rwjblue/ft-891-firmware-study/issues/742)
+
+### Fixed
+
+- Corrected the DSP 02-05 map and documentation to describe two double-precision helpers as likely natural and base-10 exponentials, not logarithms, based on static analysis.
+- Clarify the static DSP 02-05 exit defaults, distinguishing skipped cleanup calls and the terminal software loop from observed execution.
 
 ## 2026-12-22
 
