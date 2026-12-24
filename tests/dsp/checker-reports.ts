@@ -1,18 +1,27 @@
 import { afCutInitTrials } from "../../tools/dsp/af-cut-init.ts";
 import { agcTrials } from "../../tools/dsp/agc.ts";
 import { apfTrials } from "../../tools/dsp/apf.ts";
+import { apfLinkedTrials } from "../../tools/dsp/apf-linked.ts";
 import { apfSampleTrials } from "../../tools/dsp/apf-sample.ts";
 import { inputTrial } from "../../tools/dsp/audio-input.ts";
 import { outputs } from "../../tools/dsp/audio-output.ts";
 import { switchTrial } from "../../tools/dsp/audio-switch.ts";
 import { syntheticBasebandReport } from "../../tools/dsp/baseband.ts";
+import {
+  BAND_CHANGES, cascadeBlocks, switchedBlocks, syntheticPassbandPrefix,
+} from "../../tools/dsp/cascades.ts";
 import { codecTrial } from "../../tools/dsp/codec.ts";
 import { coreResultTrials } from "../../tools/dsp/core-result.ts";
+import { ctcssTrials } from "../../tools/dsp/ctcss.ts";
 import { raisedCosineTable, waveBlocks } from "../../tools/dsp/cw-wave.ts";
+import { cwZeroBeatTrials } from "../../tools/dsp/cw-zerobeat.ts";
 import { dmaTrial } from "../../tools/dsp/dma.ts";
 import { epwmCompareTrials } from "../../tools/dsp/epwm-compare.ts";
 import { epwmOutputTrials } from "../../tools/dsp/epwm-output.ts";
 import { epwmTimebaseTrials } from "../../tools/dsp/epwm-timebase.ts";
+import { fftTrials } from "../../tools/dsp/fft.ts";
+import { AF_TABLE, FIR_VECTORS, firTrials, MOD_TABLE } from "../../tools/dsp/fir-steps.ts";
+import { FM_AF_TABLE_LAYOUT, fmAfWindows } from "../../tools/dsp/fm-af.ts";
 import { fmTrials } from "../../tools/dsp/fm-phase.ts";
 import { gainTrials } from "../../tools/dsp/gain-math.ts";
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
@@ -22,11 +31,13 @@ import { meterTrial } from "../../tools/dsp/meters.ts";
 import { dispatchTrials, modDispatch } from "../../tools/dsp/mod-dispatch.ts";
 import { modResetTrials } from "../../tools/dsp/mod-reset.ts";
 import { syntheticNbSamplesReport } from "../../tools/dsp/nb-samples.ts";
+import { NB_SETUP_TABLE_LAYOUT, nbSetupTrials } from "../../tools/dsp/nb-setup.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 import { notchTrials } from "../../tools/dsp/notches.ts";
-import { filterTrial, runTrial } from "../../tools/dsp/passband.ts";
+import { FILTERS, filterTrial, runTrial } from "../../tools/dsp/passband.ts";
 import { cosineTrials } from "../../tools/dsp/rts-cosine.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
+import { tangentTrials } from "../../tools/dsp/rts-tangent.ts";
 import { afNotchBlocks, afNotchRoutes } from "../../tools/dsp/rx-af-manual-notch.ts";
 import { rxAmEnvelopeTrials } from "../../tools/dsp/rx-am-envelope.ts";
 import { rxAutoNotchUpdateTrials } from "../../tools/dsp/rx-auto-notch-update.ts";
@@ -39,11 +50,15 @@ import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
 import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
 import { rxIfCascadeBlocks } from "../../tools/dsp/rx-if-cascade.ts";
+import { cwDataTrials, RX_IF_CW_DATA_TABLE_LAYOUT } from "../../tools/dsp/rx-if-cw-data.ts";
 import { rxIfDispatchTrials } from "../../tools/dsp/rx-if-dispatch.ts";
+import { RX_IF_STAGES_TABLE_LAYOUT, stageTrials } from "../../tools/dsp/rx-if-stages.ts";
+import { RX_IF_WIDTH_TABLE_LAYOUT, widthTrials } from "../../tools/dsp/rx-if-width.ts";
 import { syntheticRxLowCutReport } from "../../tools/dsp/rx-low-cut.ts";
 import { rxManualNotchBlocks } from "../../tools/dsp/rx-manual-notch.ts";
 import { rxResetTrials } from "../../tools/dsp/rx-reset.ts";
 import { rxScopeGainRecords } from "../../tools/dsp/rx-scope-gain.ts";
+import { softDivisionTrials } from "../../tools/dsp/soft-division.ts";
 import { spiTrial } from "../../tools/dsp/spi.ts";
 import { startupInterruptTrials } from "../../tools/dsp/startup-interrupts.ts";
 import { streamTrials } from "../../tools/dsp/stream.ts";
@@ -259,11 +274,171 @@ export const reports: readonly CheckerReport[] = [
   { source: "apf", bytes: 381210, counts: { records: 64 }, data: Buffer.concat([...apfTrials()]) },
   { source: "baseband", bytes: 15304, counts: { syntheticRecords: 20, stockRecords: 0 },
     data: syntheticBasebandReport() },
+  { source: "fft", bytes: 2007368, counts: { records: 15 }, data: syntheticFftReport() },
+  { source: "rx-fm-af", bytes: 395786, counts: { blocks: 11 }, data: syntheticRxFmAfReport() },
+  { source: "ctcss", bytes: 2867215, counts: { records: 15 }, data: syntheticCtcssReport() },
+  { source: "cw-zerobeat", bytes: 1709346, counts: { records: 17 }, data: syntheticCwZeroBeatReport() },
+  { source: "rx-if-width", bytes: 1638170, counts: { records: 320 }, data: syntheticRxIfWidthReport() },
+  { source: "rx-if-stages", bytes: 1162820, counts: { records: 148 }, data: syntheticRxIfStagesReport() },
+  { source: "rx-if-cw-data", bytes: 3164612, counts: { records: 364 }, data: syntheticRxIfCwDataReport() },
+  { source: "nb-setup", bytes: 1374124, counts: { records: 114 }, data: syntheticNbSetupReport() },
+  { source: "apf-linked", bytes: 65840, counts: { syntheticUpdates: 48, stockUpdates: 0 }, data: syntheticApfLinkedReport() },
+  { source: "soft-division", bytes: 55090, counts: { records: 134 }, data: syntheticSoftDivisionReport() },
+  { source: "rts-tangent", bytes: 172160, counts: { syntheticCalls: 160, stockCalls: 0 }, data: syntheticRtsTangentReport() },
+  { source: "fir-steps", bytes: 50452, counts: { records: 86 }, data: syntheticFirStepsReport() },
+  { source: "cascades", bytes: 5540, counts: { blocks: 64 }, data: syntheticCascadesReport() },
+  { source: "live", bytes: 4404, counts: { blocks: 22 }, data: syntheticLiveReport() },
 ];
 
 function syntheticContourCoeffReport(): Buffer {
   const table = syntheticContourGainTable();
   return Buffer.concat([table, ...rxContourCoeffTrials(table)]);
+}
+
+function syntheticTwiddles(n: number): Buffer {
+  const angles = [0];
+  for (let step = Math.PI / 2; angles.length < n / 2; step /= 2) {
+    angles.push(...angles.map(x => x + step));
+  }
+  return words(...angles.flatMap(x => [bits(Math.cos(x)), bits(Math.sin(x))]));
+}
+
+function syntheticFftReport(): Buffer {
+  const tw512 = syntheticTwiddles(512), tw1024 = syntheticTwiddles(1024);
+  return Buffer.concat([tw512, tw1024, ...Array.from(fftTrials({ 512: tw512, 1024: tw1024 }), ([, record]) => record)]);
+}
+
+function syntheticRxFmAfReport(): Buffer {
+  const floats = (...xs: number[]) => words(...xs.map(bits));
+  const map = new Map<number, Buffer>([
+    [0x1182e4f0, floats(1, 0, 0, 2, 0, 0, -1, 0, 0, 0.5, 0, 0)], [0x1182e520, Buffer.alloc(32)],
+    [0x11832720, floats(0.5, 0, 0)], [0x11832730, Buffer.alloc(8)],
+    [0x11832740, floats(3, 0, 0)], [0x11832750, Buffer.alloc(8)],
+    [0x11832760, floats(1.25, 0, 0)], [0x11832770, Buffer.alloc(8)],
+    [0x11832780, floats(1, 0, 0, 1, 0, 0, 1, 0, 0)], [0x118327a8, floats(0, 1, 2, 3, 4, 5)],
+  ]);
+  const prefix = Buffer.concat(FM_AF_TABLE_LAYOUT.map(([addr]) => map.get(addr)!));
+  return Buffer.concat([prefix, ...fmAfWindows(map)]);
+}
+
+function syntheticCtcssReport(): Buffer {
+  const bins = [...Array.from({ length: 49 }, (_, i) => i + 29), 108];
+  const binBytes = Buffer.alloc(100);
+  bins.forEach((b, i) => binBytes.writeUInt16LE(b, 2 * i));
+  const twiddles = syntheticTwiddles(1024);
+  return Buffer.concat([binBytes, twiddles, ...Array.from(ctcssTrials({ bins, twiddles }), ([, record]) => record)]);
+}
+
+function syntheticCwZeroBeatReport(): Buffer {
+  const numerators = words(...[1, 0.25, 0, -0.5, -0.5, 0, 0.125, 0, 0.125, 2, 0, 0, -0.5, 0, 0, 0.25, 0, 0].map(bits));
+  const denominators = words(bits(0.25), ...Array<number>(11).fill(0));
+  const twiddles = syntheticTwiddles(512);
+  return Buffer.concat([
+    numerators, denominators, twiddles,
+    ...Array.from(cwZeroBeatTrials({ numerators, denominators, twiddles }), ([, record]) => record),
+  ]);
+}
+
+function u16(...values: number[]): Buffer {
+  const out = Buffer.alloc(2 * values.length);
+  values.forEach((v, i) => out.writeUInt16LE(v, 2 * i));
+  return out;
+}
+
+function floatRange(start: number, count: number): Buffer {
+  return words(...Array.from({ length: count }, (_, i) => bits(start + i)));
+}
+
+function syntheticRxIfWidthReport(): Buffer {
+  const b = [0x1182d6a0, 0x1182d7c8, 0x1182d888, 0x1182d948];
+  const a = [0x1182d708, 0x1182d810, 0x1182d8d0, 0x1182d990];
+  const map = new Map<number, Buffer>([
+    [0x1182cfe0, floatRange(17107, 21)], [0x1182d038, floatRange(15211, 21)],
+    [0x1182da08, u16(24, 15, 15, 15)], [0x1182da10, words(...b)], [0x1182da20, words(...a)],
+    [0x1182db68, u16(7, 7, 9)], [0x1182db70, words(41, 42, 43)], [0x1182db80, words(51, 52, 53)],
+    ...b.map((addr, i): [number, Buffer] => [addr, floatRange(i * 100 + 2, i === 0 ? 26 : 17)]),
+  ]);
+  const prefix = Buffer.concat(RX_IF_WIDTH_TABLE_LAYOUT.map(([addr]) => map.get(addr)!));
+  return Buffer.concat([prefix, ...widthTrials(map)]);
+}
+
+function syntheticRxIfStagesReport(): Buffer {
+  const map = new Map<number, Buffer>([
+    [0x1182d090, floatRange(100, 21)], [0x1182d0e8, floatRange(200, 21)],
+    [0x1182d218, floatRange(-30, 21)], [0x1182d270, floatRange(40, 21)],
+    [0x1182d448, floatRange(300, 14)], [0x1182d608, floatRange(400, 14)],
+    [0x1182da30, floatRange(500, 9)], [0x1182da90, floatRange(600, 9)],
+  ]);
+  const prefix = Buffer.concat(RX_IF_STAGES_TABLE_LAYOUT.map(([addr]) => map.get(addr)!));
+  return Buffer.concat([prefix, ...stageTrials(map)]);
+}
+
+function syntheticRxIfCwDataReport(): Buffer {
+  const map = new Map<number, Buffer>([
+    [0x1182d140, floatRange(100, 17)], [0x1182d188, floatRange(400, 17)],
+    [0x1182d1d0, floatRange(200, 17)], [0x1182d2c8, floatRange(10, 21)],
+    [0x1182d320, floatRange(500, 26)], [0x1182d4e0, floatRange(600, 26)],
+    [0x1182d448, floatRange(700, 14)], [0x1182d608, floatRange(800, 14)],
+  ]);
+  const prefix = Buffer.concat(RX_IF_CW_DATA_TABLE_LAYOUT.map(([addr]) => map.get(addr)!));
+  return Buffer.concat([prefix, ...cwDataTrials(map)]);
+}
+
+function syntheticNbSetupReport(): Buffer {
+  const tables = Buffer.from(Array.from({ length: 256 * 512 }, (_, i) => i % 256));
+  const prefix = Buffer.concat(NB_SETUP_TABLE_LAYOUT.map(([addr, size]) =>
+    tables.subarray(addr - 0x11800000, addr - 0x11800000 + size)));
+  return Buffer.concat([prefix, ...nbSetupTrials(tables)]);
+}
+
+function syntheticTangentTable(): Buffer {
+  return Buffer.concat([
+    words(bits(-2 / 21), bits(1 / 105), bits(-3 / 7)),
+    Buffer.from(Array.from({ length: 8 }, (_, i) => Math.floor(4096 / (17 + 2 * i)))),
+  ]);
+}
+
+function syntheticApfLinkedReport(): Buffer {
+  const table = syntheticTangentTable();
+  return Buffer.concat([table, ...apfLinkedTrials(table)]);
+}
+
+function syntheticSoftDivisionReport(): Buffer {
+  const seeds = Uint8Array.from({ length: 8 }, (_, i) => Math.floor(2048 / (8 + i)) + Number(i === 5));
+  return Buffer.concat([seeds, ...softDivisionTrials(seeds)]);
+}
+
+function syntheticRtsTangentReport(): Buffer {
+  const table = syntheticTangentTable();
+  return Buffer.concat([table, ...tangentTrials(table)]);
+}
+
+function syntheticFirStepsReport(): Buffer {
+  const ramp = (n: number) => words(...Array.from({ length: n }, (_, i) => bits(i + 1)));
+  const af = ramp(36), mod = ramp(91);
+  return Buffer.concat([af, mod, ...firTrials(new Map([[AF_TABLE, af], [MOD_TABLE, mod]]), FIR_VECTORS)]);
+}
+
+function syntheticPassbandMap(): Map<number, Buffer> {
+  const map = new Map<number, Buffer>();
+  for (const [bp, ap, n] of FILTERS) {
+    map.set(bp, Buffer.concat(Array.from({ length: n }, () => words(bits(1), 0, 0))));
+    map.set(ap, Buffer.alloc(8 * n));
+  }
+  return map;
+}
+
+function syntheticCascadesReport(): Buffer {
+  const one = Buffer.concat([...cascadeBlocks(syntheticPassbandMap())].map(([, , data]) => data));
+  return Buffer.concat([syntheticPassbandPrefix(), one, one]);
+}
+
+function syntheticLiveReport(): Buffer {
+  const audio = [...switchedBlocks(syntheticPassbandMap())];
+  const blocks = [0x0032, 0xab57].flatMap(word =>
+    BAND_CHANGES.map(([mode, selector, idx], i) =>
+      Buffer.concat([u16(mode, i < 4 ? 0x0032 : word, selector, idx === null ? 0 : 1), audio[i]])));
+  return Buffer.concat([syntheticPassbandPrefix(), ...blocks]);
 }
 
 // Export public test inputs only when the host transport tests request them.

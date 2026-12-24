@@ -196,6 +196,11 @@ export function* nbSetupTrials(tables: Uint8Array): Generator<Buffer> {
   }
 }
 
+export const NB_SETUP_TABLE_LAYOUT: readonly (readonly [address: number, size: number])[] = [
+  [LEVEL_TABLE, 44], [SCALE_TABLE, 16], [DEPTH_TABLE, 16], [LENGTH_TABLE, 8], [WIDTH_TABLE, 8],
+];
+export const NB_SETUP_PREFIX_BYTES = NB_SETUP_TABLE_LAYOUT.reduce((sum, [, size]) => sum + size, 0);
+
 export function checkNbSetup(bytes: Uint8Array, tables: Uint8Array): void {
   let offset = 0, index = 0;
   for (const expected of nbSetupTrials(tables)) {
@@ -205,4 +210,16 @@ export function checkNbSetup(bytes: Uint8Array, tables: Uint8Array): void {
     index++;
   }
   if (offset !== bytes.length) throw new Error("extra NB setup records");
+}
+
+export function checkNbSetupReport(bytes: Uint8Array): { records: number } {
+  if (bytes.byteLength < NB_SETUP_PREFIX_BYTES) throw new Error("missing or malformed NB setup tables");
+  const tables = Buffer.alloc(WIDTH_TABLE + 8 - TABLE_BASE);
+  let offset = 0;
+  for (const [address, size] of NB_SETUP_TABLE_LAYOUT) {
+    tables.set(bytes.subarray(offset, offset + size), address - TABLE_BASE);
+    offset += size;
+  }
+  checkNbSetup(bytes.subarray(offset), tables);
+  return { records: 114 };
 }

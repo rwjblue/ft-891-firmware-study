@@ -159,3 +159,12 @@ export function checkFft(bytes: Uint8Array, tables: FftTables): void {
   }
   if (offset !== bytes.length) throw new Error("extra FFT probe data");
 }
+
+export const FFT_PREFIX_BYTES = 2048 + 4096;
+
+export function checkFftReport(bytes: Uint8Array): { records: number } {
+  if (bytes.byteLength < FFT_PREFIX_BYTES) throw new Error("incomplete FFT tables");
+  const tables: FftTables = { 512: bytes.subarray(0, 2048), 1024: bytes.subarray(2048, FFT_PREFIX_BYTES) };
+  checkFft(bytes.subarray(FFT_PREFIX_BYTES), tables);
+  return { records: 15 };
+}

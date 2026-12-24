@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkCwZeroBeat, cwZeroBeatTrials } from "../../tools/dsp/cw-zerobeat.ts";
+import { checkCwZeroBeat, checkCwZeroBeatReport, cwZeroBeatTrials } from "../../tools/dsp/cw-zerobeat.ts";
 import { bits, words } from "../../tools/dsp/words.ts";
 
 // Same artificial sections and roots as test_dsp_cw_zerobeat.py, not firmware data.
@@ -116,4 +116,5 @@ test("checkCwZeroBeat matches Python on synthetic inputs and rejects reordered a
   assert.throws(() => checkCwZeroBeat(bad, tables), /reset 0x0/);
   assert.throws(() => checkCwZeroBeat(report.subarray(0, -1), tables), /scaled above/);
   assert.throws(() => checkCwZeroBeat(Buffer.concat([report, Buffer.of(0)]), tables), /extra CW/);
+  assert.deepEqual(checkCwZeroBeatReport(Buffer.concat([tables.numerators, tables.denominators, tables.twiddles, report])), { records: 17 });
 });

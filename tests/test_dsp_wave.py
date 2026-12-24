@@ -4,7 +4,7 @@ import struct
 import unittest
 
 from ft891study.cw_envelope import change_samples, gain_samples, raised_cosine_table
-from tools.dsp_wave_model import cosine_table, cosine_table_bytes
+from tools.check_dsp_execution import cw_cosine_table_bytes
 
 
 class WaveTests(unittest.TestCase):
@@ -26,8 +26,8 @@ class WaveTests(unittest.TestCase):
             )
 
         decoded = section(0x11831AA0)
-        self.assertEqual(cosine_table_bytes(decoded), payload)
-        table = cosine_table(decoded)
+        self.assertEqual(cw_cosine_table_bytes(decoded), payload)
+        table = struct.unpack("<99f", cw_cosine_table_bytes(decoded))
         self.assertEqual(table, tuple(curve))
         self.assertEqual(gain_samples(2, key_down=True, table=table)[1], 1 / 8192)
         self.assertNotEqual(gain_samples(2, key_down=True)[1], 1 / 8192)
@@ -37,7 +37,7 @@ class WaveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "99 CW"):
             gain_samples(2, key_down=True, table=table[:-1])
         with self.assertRaisesRegex(ValueError, "Missing CW"):
-            cosine_table(section(0x11831C30))
+            cw_cosine_table_bytes(section(0x11831C30))
 
     def test_changing_shape_keeps_the_old_substep_before_rollover(self):
         # The attack ends block one at index 8, substep 3. At N=2 the

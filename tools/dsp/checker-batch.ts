@@ -5,6 +5,7 @@ type Checker = (bytes: Buffer) => void | Record<string, number>;
 export type CheckerRegistrations = readonly (readonly [name: string, check: Checker])[];
 
 const maxPayloadBytes = 1024 * 1024;
+const maxSinglePayloadBytes = 4 * 1024 * 1024;
 const maxResponseBytes = 2048;
 const responseStart = '{"version":3,"checked":[';
 const responseEnd = "]}\n";
@@ -47,7 +48,7 @@ export function serveChecker(directory: string, registrations: CheckerRegistrati
     // uint32 LE report count, then (uint8 name length, ASCII name, uint32 LE byte count, report) per entry.
     const count = readExactly(4).readUInt32LE();
     if (!count || count > maxFrames) throw new Error("invalid DSP report count");
-    let remaining = maxPayloadBytes;
+    let remaining = count === 1 ? maxSinglePayloadBytes : maxPayloadBytes;
     let responseBytes = responseOverhead;
     const selected = new Set<string>();
     const checked: string[] = [];

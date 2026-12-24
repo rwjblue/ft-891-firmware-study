@@ -122,6 +122,37 @@ export function* firTrials(tables: Tables, vectors: FirVectors): Generator<Buffe
   }
 }
 
+export const FIR_VECTORS: FirVectors = {
+  steps: [
+    {
+      index: 3, delay: [0, 0, 0, 0, 0], samples: [1, 0, 0, 0, 0, 0],
+      step: { coefficients: [2, -3, 5] },
+      mod: { coefficients: [2, -3, 5, -7, 11] },
+    },
+    {
+      index: 2, delay: [3, -2, 5, -8, 13], samples: [-1, 4, 2, 0.5, -5],
+      step: { coefficients: [2, -3, 5] },
+      mod: { coefficients: [2, -3, 5, -7, 11] },
+    },
+    {
+      index: 2, delay: [1.0000001192092896, 0, 0, -1.000000238418579, 0], samples: [0],
+      step: { coefficients: [1, 1.0000001192092896, 1] },
+      mod: { coefficients: [1, 1, 1.0000001192092896, 1, 1] },
+    },
+    {
+      index: 2, delay: [5.960464477539063e-8, 0, 0, 1, 0], samples: [-1],
+      step: { coefficients: [1, 1, 1] },
+      mod: { coefficients: [1, 1, 1, 1, 1] },
+    },
+  ],
+  remainders: [
+    [17, 5, 2], [-17, 5, -2], [17, -5, 2], [-17, -5, -2],
+    [-2, 5, -2], [0, -5, 0], [-15, 5, 0], [2147483647, -91, 36], [-2147483648, 91, -37],
+  ],
+};
+
+export const FIR_PREFIX_BYTES = 36 * 4 + 91 * 4;
+
 export function checkFirSteps(bytes: Uint8Array, tables: Tables, vectors: FirVectors): void {
   let offset = 0, trial = 0;
   for (const expected of firTrials(tables, vectors)) {
@@ -131,4 +162,14 @@ export function checkFirSteps(bytes: Uint8Array, tables: Tables, vectors: FirVec
     trial++;
   }
   if (offset !== bytes.length) throw new Error("unexpected data after final DSP FIR trial");
+}
+
+export function checkFirStepsReport(bytes: Uint8Array): { records: number } {
+  if (bytes.byteLength < FIR_PREFIX_BYTES) throw new Error("missing or malformed FIR coefficients");
+  const tables = new Map<number, Uint8Array>([
+    [AF_TABLE, bytes.subarray(0, 144)],
+    [MOD_TABLE, bytes.subarray(144, FIR_PREFIX_BYTES)],
+  ]);
+  checkFirSteps(bytes.subarray(FIR_PREFIX_BYTES), tables, FIR_VECTORS);
+  return { records: 86 };
 }

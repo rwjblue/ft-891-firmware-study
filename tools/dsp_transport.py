@@ -14,6 +14,7 @@ from typing import NamedTuple
 
 _CODE = Path(__file__).resolve().parent / "dsp"
 _MAX_PAYLOAD_BYTES = 1024 * 1024
+_MAX_SINGLE_REPORT_BYTES = 4 * 1024 * 1024
 _MAX_RESPONSE_BYTES = 2048
 _RESPONSE_START = b'{"version":3,"checked":['
 _RESPONSE_END = b"]}\n"
@@ -47,7 +48,7 @@ def _prepare_batches(
         if source in names or not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", source):
             raise ValueError
         names.add(source)
-        if type(size) is not int or not 0 < size <= _MAX_PAYLOAD_BYTES:
+        if type(size) is not int or not 0 < size <= _MAX_SINGLE_REPORT_BYTES:
             raise ValueError
         data = reports.get(source)
         if type(data) is not bytes or len(data) != size:

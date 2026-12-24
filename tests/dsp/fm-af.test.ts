@@ -3,7 +3,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { biquadEvents } from "../../tools/dsp/biquad.ts";
-import { biquad48Access, checkRxFmAf, collectTap, fmAfBiquad, fmAfCascade, fmAfWindows } from "../../tools/dsp/fm-af.ts";
+import {
+  biquad48Access, checkRxFmAf, checkRxFmAfReport, collectTap, FM_AF_TABLE_LAYOUT, fmAfBiquad, fmAfCascade, fmAfWindows,
+} from "../../tools/dsp/fm-af.ts";
 
 const vectors: Record<string, unknown> = JSON.parse(readFileSync(new URL("./fm-af.json", import.meta.url), "utf8"));
 
@@ -334,4 +336,7 @@ test("checkRxFmAf rejects changed accesses, pointers, state, copy, handoff, guar
   assert.throws(() => checkRxFmAf(reordered, tables()), /block 0 mismatch/);
   assert.throws(() => checkRxFmAf(report.subarray(0, -1), tables()), /FM AF block 10 mismatch/);
   assert.throws(() => checkRxFmAf(Buffer.concat([report, Buffer.of(0)]), tables()), /extra FM AF data/);
+  const map = tables();
+  const prefix = Buffer.concat(FM_AF_TABLE_LAYOUT.map(([addr]) => map.get(addr)!));
+  assert.deepEqual(checkRxFmAfReport(Buffer.concat([prefix, report])), { blocks: 11 });
 });

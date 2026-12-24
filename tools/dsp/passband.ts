@@ -9,7 +9,7 @@ const UNCACHED = 999;
 const seeds = [0, 0x5a5a5a5a];
 const selectors = [0, 1, 2, 3, 4, 5, 6, 7, 8, 255, 256, 32767, 32768, 65535];
 // Coefficient addresses and section counts from the sized filter rows in ram-cinit.tsv.
-const FILTERS = [
+export const FILTERS = [
   [0x11831600, 0x11831660, 8],
   [0x118316a0, 0x11831700, 8],
   [0x11831740, 0x118317b0, 9],

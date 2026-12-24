@@ -2,6 +2,7 @@ import { checkAbortHalt } from "./abort-halt.ts";
 import { checkAfCutInit } from "./af-cut-init.ts";
 import { checkAgc } from "./agc.ts";
 import { checkApf } from "./apf.ts";
+import { checkApfLinked } from "./apf-linked.ts";
 import { checkApfSample } from "./apf-sample.ts";
 import { checkArgsMain } from "./args-main.ts";
 import { checkInput } from "./audio-input.ts";
@@ -9,15 +10,21 @@ import { checkAudioOut } from "./audio-output.ts";
 import { checkAudioPipelineInit } from "./audio-pipeline-init.ts";
 import { checkSwitch } from "./audio-switch.ts";
 import { checkBaseband } from "./baseband.ts";
+import { checkCascadesReport, checkLiveBandReport } from "./cascades.ts";
 import type { CheckerRegistrations } from "./checker-batch.ts";
 import { checkCodec } from "./codec.ts";
 import { checkCoreResultReport } from "./core-result.ts";
+import { checkCtcssReport } from "./ctcss.ts";
 import { checkCwWavesReport } from "./cw-wave.ts";
+import { checkCwZeroBeatReport } from "./cw-zerobeat.ts";
 import { checkDma } from "./dma.ts";
 import { checkEpwmCompare } from "./epwm-compare.ts";
 import { checkEpwmOutput } from "./epwm-output.ts";
 import { checkEpwmTimebase } from "./epwm-timebase.ts";
 import { checkExpf } from "./expf.ts";
+import { checkFftReport } from "./fft.ts";
+import { checkFirStepsReport } from "./fir-steps.ts";
+import { checkRxFmAfReport } from "./fm-af.ts";
 import { checkRxFm } from "./fm-phase.ts";
 import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
@@ -27,6 +34,7 @@ import { checkMeters } from "./meters.ts";
 import { checkDispatch } from "./mod-dispatch.ts";
 import { checkModResets } from "./mod-reset.ts";
 import { checkNbSamples } from "./nb-samples.ts";
+import { checkNbSetupReport } from "./nb-setup.ts";
 import { checkNcoMath } from "./nco-math.ts";
 import { checkNotches } from "./notches.ts";
 import { checkFilters, checkRuns } from "./passband.ts";
@@ -38,6 +46,7 @@ import { checkRtsLdexpD } from "./rts-ldexp-d.ts";
 import { checkRtsModfD } from "./rts-modf-d.ts";
 import { checkRtsMulhi } from "./rts-mulhi.ts";
 import { checkRtsRounding } from "./rts-rounding.ts";
+import { checkRtsTangent } from "./rts-tangent.ts";
 import { checkRxAfManualNotch } from "./rx-af-manual-notch.ts";
 import { checkRxAmEnvelope } from "./rx-am-envelope.ts";
 import { checkRxAutoNotchUpdate } from "./rx-auto-notch-update.ts";
@@ -55,12 +64,16 @@ import { checkRxHighCut } from "./rx-high-cut.ts";
 import { checkRxIfAmFmApply } from "./rx-if-am-fm-apply.ts";
 import { checkRxIfApply } from "./rx-if-apply.ts";
 import { checkRxIfCascade } from "./rx-if-cascade.ts";
+import { checkRxIfCwDataReport } from "./rx-if-cw-data.ts";
 import { checkRxIfDispatch } from "./rx-if-dispatch.ts";
+import { checkRxIfStagesReport } from "./rx-if-stages.ts";
+import { checkRxIfWidthReport } from "./rx-if-width.ts";
 import { checkRxLowCut } from "./rx-low-cut.ts";
 import { checkRxManualNotch } from "./rx-manual-notch.ts";
 import { checkRxResets } from "./rx-reset.ts";
 import { checkRxScopeGain } from "./rx-scope-gain.ts";
 import { rxSsbFrameRegistrations } from "./rx-ssb-frames.ts";
+import { checkSoftDivisionReport } from "./soft-division.ts";
 import { checkSpi } from "./spi.ts";
 import { checkStartupFirstRedirect } from "./startup-first-redirect.ts";
 import { checkStartupInterrupts } from "./startup-interrupts.ts";
@@ -89,27 +102,35 @@ export const registrations: CheckerRegistrations = [
   ["af-cut-init", checkAfCutInit],
   ["agc", checkAgc],
   ["apf", checkApf],
+  ["apf-linked", checkApfLinked],
   ["apf-sample", checkApfSample],
   ["args-main", checkArgsMain],
   ["audio-out", checkAudioOut],
   ["audio-pipeline-init", checkAudioPipelineInit],
   ["baseband", checkBaseband],
   ["blocks", checkInput],
+  ["cascades", checkCascadesReport],
   ["codec", checkCodec],
   ["commands", checkUartCommandsReport],
+  ["ctcss", checkCtcssReport],
+  ["cw-zerobeat", checkCwZeroBeatReport],
   ["dma", checkDma],
   ["erases", checkErase],
   ["expf", checkExpf],
+  ["fft", checkFftReport],
   ["filters", checkFilters],
+  ["fir-steps", checkFirStepsReport],
   ["gain-math", checkGainMath],
   ["interrupts", checkUartInterrupts],
   ["istp-vectors", checkIstpVectors],
+  ["live", checkLiveBandReport],
   ["mcasp", checkMcasp],
   ["memory-helpers", checkMemoryHelpers],
   ["meters", checkMeters],
   ["mod-dispatch", checkDispatch],
   ["mod-resets", checkModResets],
   ["nb-samples", checkNbSamples],
+  ["nb-setup", checkNbSetupReport],
   ["nco-math", checkNcoMath],
   ["notches", checkNotches],
   ["playback", checkPlayback],
@@ -125,6 +146,7 @@ export const registrations: CheckerRegistrations = [
   ["rts-modf-d", checkRtsModfD],
   ["rts-mulhi", checkRtsMulhi],
   ["rts-rounding", checkRtsRounding],
+  ["rts-tangent", checkRtsTangent],
   ["runs", checkRuns],
   ["rx-af-manual-notch", checkRxAfManualNotch],
   ["rx-am-envelope", checkRxAmEnvelope],
@@ -138,17 +160,22 @@ export const registrations: CheckerRegistrations = [
   ["rx-dnr-init", checkRxDnrInit],
   ["rx-dnr-update", checkRxDnrUpdate],
   ["rx-dnr-spectral", checkRxDnrSpectral],
+  ["rx-fm-af", checkRxFmAfReport],
   ["rx-fm-phase", checkRxFm],
   ["rx-frames", checkRxFrames],
   ["rx-high-cut", checkRxHighCut],
   ["rx-if-cascade", checkRxIfCascade],
   ["rx-if-apply", checkRxIfApply],
   ["rx-if-am-fm-apply", checkRxIfAmFmApply],
+  ["rx-if-cw-data", checkRxIfCwDataReport],
   ["rx-if-dispatch", checkRxIfDispatch],
+  ["rx-if-stages", checkRxIfStagesReport],
+  ["rx-if-width", checkRxIfWidthReport],
   ["rx-low-cut", checkRxLowCut],
   ["rx-manual-notch", checkRxManualNotch],
   ["rx-resets", checkRxResets],
   ...rxSsbFrameRegistrations,
+  ["soft-division", checkSoftDivisionReport],
   ["spi", checkSpi],
   ["startup", checkStream],
   ["rx-scope-gain", checkRxScopeGain],

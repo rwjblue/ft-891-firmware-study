@@ -1166,7 +1166,7 @@ startup routines through return, including one call each to the real
 `dsp_memset`. The `rx` shard requires the [restricted TypeScript checker](../tools/dsp/rx-reset.ts)
 to validate all 24 records from one bounded read of the 77,364-byte `rx-resets`
 report. It compares ordered reads and writes separately from the final bytes.
-Offline tests check the TypeScript-generated fixtures against the [Python model](../tools/dsp_rx_reset_model.py).
+Offline [Node tests](../tests/dsp/rx-reset.test.ts) pin the synthetic fixtures.
 
 - **RX IF** (`0x11803a0c` up to `0x11803a74`, exclusive): clear 2,016
   bytes from `0x1182db8c`. The helper writes a word to reach eight-byte
@@ -1293,7 +1293,7 @@ pointers at +4 and +12. They do not read the denominator coefficients.
   three 384-byte ranges: `A4 + 628`, `A4 + 1616` and the **fixed** table at
   `0x1182e370`. The clears still occur on pointer hits.
 
-**Bounds.** The [Python oracle](../tools/dsp_rx_if_width_model.py) checks
+**Bounds.** The [TypeScript checker](../tools/dsp/rx-if-width.ts) checks
 ordered accesses, helper entries and guarded final state on 320 calls.
 Two register seeds cover each row, one past the last selected index,
 `0x0100`, 999, `0x7fff`, `0x8000` and `0xffff`. Additional width-1 pairs
@@ -1348,7 +1348,7 @@ loader returns, even on two hits, the builder clears 384 bytes each at
 `+32`, `+2012` and `+1020`. The last store retires during the two idle
 advances after return. Direct loader calls do not clear history.
 
-The [Python oracle](../tools/dsp_rx_if_stages_model.py) compares ordered
+The [TypeScript checker](../tools/dsp/rx-if-stages.ts) compares ordered
 accesses, loader entries and guarded RAM with two register seeds and state
 at `0x1182db8c` or 4096 bytes higher. The **116 builds** include rows
 0–20 for modes 0 and 1, then mismatched argument/cache pairs `20/0` and
@@ -1420,7 +1420,7 @@ the raw `0x41` halfword to `0x11835dfc` and stores the scaled value at
 
 Even on two pointer hits the builder clears 384 bytes at each of `+628`,
 `+1616` and fixed `0x1182e370`, clears words `+32`, `+2012` and `+1020`
-and sets ready (`0x11835e06`) to 1. The [Python oracle](../tools/dsp_rx_if_cw_data_model.py)
+and sets ready (`0x11835e06`) to 1. The [TypeScript checker](../tools/dsp/rx-if-cw-data.ts)
 checks ordered accesses, call arguments, links and guarded RAM across
 **364 windows: 304 linked builds, 48 cache hits and 12 bypasses**.
 Two seeds place state at `0x1182db8c` or 4096 bytes higher. Width inputs
@@ -1608,7 +1608,7 @@ The [MAIN command format](main-dsp-protocol.md) matters: repeated level
 `0x1005` misses against cached **5** and restores entry 5, whereas **5**
 alone leaves the configuration default in place after a rebuild.
 
-The [model](../tools/dsp_nb_model.py) compares access order, widths and
+The [TypeScript checker](../tools/dsp/nb-setup.ts) compares access order, widths and
 values plus guarded RAM for two register and memory seeds, including dirty
 buffers, repeated calls and independent changes to each slot. Calls carry
 RAM but start with fresh registers and a drained pipeline. Two idle
@@ -1883,8 +1883,8 @@ uses return shims at the tangent and coefficient-divider calls in the
 update schedule. It runs each stock helper separately on the same registers
 and RAM before continuing the caller. The register restore also runs
 separately. Tangent resumes at checked links, with two modeled idle
-advances at software-divider store splits. The [Python oracle](../tools/dsp_apf_model.py)
-and [standalone Node check](../tools/dsp/apf-linked.ts) compare ordered
+advances at software-divider store splits. The
+[TypeScript checker](../tools/dsp/apf-linked.ts) compares ordered
 accesses, arguments, results and guarded state. Stock runs load the checked
 `.cinit` inputs;
 [offline tests](../tests/dsp/apf-linked.test.ts) use synthetic tables.
@@ -1973,7 +1973,7 @@ returns the original numerator, even for 1 divided by a signaling NaN.
 
 **The other helper takes an unsigned high product.** `0x11816b80` returns
 the upper 32 bits of A4 × B4 in A4, including the carries from the low
-halves. The [model](../tools/dsp_soft_division_model.py) checks 20 direct
+halves. The [TypeScript checker](../tools/dsp/soft-division.ts) checks 20 direct
 products and every intermediate product in the divider. On the normal
 input pairs the divider reads one byte of the eight-byte `.cinit` record
 at `0x11833440`, indexed by the top three fraction bits of the divisor.
@@ -2154,7 +2154,7 @@ For each nonzero control the divider reads one seed byte from the table
 at `0x11833440`. All eight indices occur. Neither zero needs a seed. No
 helper result is supplied. The schedules resume at checked
 links on the same registers and RAM, with the divider's two idle advances
-at store-tail splits. The [Python oracle](../tools/dsp_rts_tangent_model.py)
+at store-tail splits. The [TypeScript checker](../tools/dsp/rts-tangent.ts)
 checks exact operands, integer-ratio rounding, ordered accesses, results,
 stack guards and unchanged `errno`. A separate identity check requires
 `atan(result)` to differ from `atan(tan(x))` by less than `2⁻¹⁹` radians.
@@ -3391,7 +3391,7 @@ address precede helper entry. In separate signed controls `−17` divided
 by either `5` or `−5` leaves `−2`; `17` leaves `2`. No zero divisor or
 signed division overflow is tested.
 
-Across two register seeds the [model](../tools/dsp_fir_model.py) checks
+Across two register seeds the [TypeScript checker](../tools/dsp/fir-steps.ts) checks
 68 steps (34 linked remainder calls) and 18 direct remainders. It compares
 ordered accesses, links, results, stack and guarded buffers after each call.
 The short runs carry the actual line and index across wrap. The longer lines
@@ -3641,9 +3641,7 @@ The [TX report catalog](../data/dsp-reports.toml) requires the same
 The checker compares all 136 records and returns no separate counts.
 The [offline TypeScript tests](../tests/dsp/tx-compression.test.ts) pin the
 bytes and record boundaries of the former Python model's synthetic output.
-Only the [shared Python division helpers](../tools/dsp_tx_compression_model.py)
-remain, for linked APF and the software-division comparison tests. The
-offline tests do not run the stock probe or radio hardware.
+The offline tests do not run the stock probe or radio hardware.
 
 ### Executing the shared gain square root
 
@@ -3674,7 +3672,7 @@ returns −0 and +0 respectively.
 its return to `0x11814d34`, with the signed exponent at the callee's SP+4.
 The next starts there with the same register and RAM state and runs the
 scaler through its return to `0x11814d80` and the root epilogue. No helper
-result is supplied. The [model](../tools/dsp_gain_math_model.py) checks the
+result is supplied. The [TypeScript checker](../tools/dsp/gain-math.ts) checks the
 intermediate reciprocal-root estimate and power `−ceil(exponent / 2)` at
 the scale call, both helper results, ordered accesses and final memory.
 The [probe](../tests/ghidra/C674xProbe.java) checks the links, stack pointer
@@ -3864,7 +3862,7 @@ The numerator pointer advances by three floats, the denominator pointer
 by two and the history pointer by two. Starting at `0x11831580`, the
 largest tested cascade updates **88 of the 128 bytes** cleared at setup.
 
-The [independent model](../tools/dsp_cascade_model.py) rounds each product,
+The [independent TypeScript checker](../tools/dsp/cascades.ts) rounds each product,
 sum and difference to binary32. The order matters. With inputs `x`,
 outputs `y`, numerator `b0, b1, b2`, denominator `a1, a2` and saved words
 `s0, s1`, the first output adds `s0` to `b0*x0`. The second adds `s1` to
@@ -3910,7 +3908,7 @@ filter 4 before setup. Each block supplies the same four-sample impulse.
 
 Two runs differ only in the `0x52` payload: the startup value `0x0032`
 versus synthetic `0xab57`. Both bytes are stored in each run. All 88 output
-floats and all 128 history bytes after each block match the [model](../tools/dsp_cascade_model.py)
+floats and all 128 history bytes after each block match the [TypeScript checker](../tools/dsp/cascades.ts)
 in both runs. This does not rule out other consumers of the slot.
 
 The caller schedule pauses at the apply entry. The stock cascade and
@@ -4094,8 +4092,7 @@ widths, links and stack state in four initializer windows and 256 task
 entries (two register seeds, paired `0x52` values). The
 [offline tests](../tests/dsp/rx-frame.test.ts) pin the synthetic report bytes
 and record boundaries verified against the former standalone Python checker.
-The [Python frame helpers](../tools/dsp_rx_frame_model.py) still support linked
-checks, including demod setup and SSB quadrature. At 224 demod entries a
+At 224 demod entries a
 separate schedule starts on the same state after the five call delay cycles,
 with B3 = `0x11804b16`.
 On a skipped SSB init that link distinguishes the continuation from idle
@@ -4155,8 +4152,8 @@ and B4 = `0x118270a0`. The `rx` shard requires the
 [restricted TypeScript checker](../tools/dsp/rx-demod.ts) to validate the
 144,620-byte `rx-demod-setup` report from one bounded read. It checks
 ordered accesses, links and guarded RAM before and after all 64 linked
-and 40 isolated calls. Offline tests check the TypeScript-generated fixtures
-against the [Python model](../tools/dsp_rx_demod_model.py).
+and 40 isolated calls. Offline [Node tests](../tests/dsp/rx-demod.test.ts) pin
+the synthetic fixtures.
 Both register seeds start with nonzero histories.
 Unlike `0x43`, changing [slot `0x52`](#what-reads-slot-0x52) from `0x0032`
 to `0xab57` changes nothing checked; neither byte is accessed in these
@@ -4342,15 +4339,14 @@ uses overlapping triples and pairs in **one** nine-word record. Neither
 path reads `0x118327a8` or uses the history pair at `0x118326b0`.
 The [synthetic vectors](../tests/dsp/fm-af.json) check all five tap
 phases and the first three AF impulse outputs for each route. The
-[Node test](../tests/dsp/fm-af.test.ts) checks the impulse outputs by
-multiplying polynomials. The [Python tests](../tests/test_dsp_rx_fm_af.py)
-compare the same vectors with the sample and memory model.
+[Node tests](../tests/dsp/fm-af.test.ts) check the impulse outputs by
+multiplying polynomials and compare the same vectors with the sample and memory model.
 
 The [probe](../tests/ghidra/C674xProbe.java) runs the tap on the caller's
 state in a separate schedule because the packet compiler cannot nest
 `CALLP`. Both schedules include the real save and biquads. Each real
 restore runs separately; a return bridge resumes AF only after the tap
-returns. The [model](../tools/dsp_rx_fm_af_model.py) checks ordered
+returns. The [TypeScript checker](../tools/dsp/fm-af.ts) checks ordered
 accesses and exact binary32 words, including overwritten buffers, both
 history stores (the second follows the continuation), links, arguments
 and guarded RAM. Eleven impulse or asymmetric blocks with clear or
@@ -4383,7 +4379,7 @@ bin 96 is the strongest remaining competitor.
 
 **Eleven more windows supply ordered FFT pairs** and a saved stack frame
 at `0x1180fcd4`, skipping both transforms. All thirteen searches agree with
-the [independent model](../tools/dsp_ctcss_model.py):
+the [TypeScript checker](../tools/dsp/ctcss.ts):
 
 1. Read **50** consecutive unsigned halfwords at `0x1181e960` and the
    corresponding pairs, not the two trailing halfwords of the mapped span.
@@ -4422,9 +4418,8 @@ data accesses, saved registers, return targets and guarded RAM.
 
 The [Node model](../tools/dsp/ctcss.ts) replays all 15 windows with
 synthetic bin and twiddle tables. Its [tests](../tests/dsp/ctcss.test.ts)
-compare the square wave to a direct DFT and use the [power vectors](../tests/dsp/ctcss.json)
-shared with the [offline Python tests](../tests/test_dsp_ctcss.py). These
-windows do not establish continuous execution from the tap, interrupt
+compare the square wave to a direct DFT and verify the [power vectors](../tests/dsp/ctcss.json).
+These windows do not establish continuous execution from the tap, interrupt
 timing, physical tone frequencies or radio behavior.
 
 ### Executing prepared AF manual notch samples
@@ -4514,7 +4509,7 @@ decimal byte counts from `0x11832eb0`.
 
 **Eleven more trials start at `0x1180e798` with supplied ordered spectra**
 and a saved frame. They skip filtering and both FFT passes. These and the
-two complete calls agree with the [Python model](../tools/dsp_cw_zerobeat_model.py):
+two complete calls agree with the [TypeScript checker](../tools/dsp/cw-zerobeat.ts):
 
 1. Store all 512 powers, rounding each square and the sum to binary32.
    Keep the first maximum at `+18`: equal powers of 25 at bins 77 and 78
@@ -4544,9 +4539,8 @@ advances after return. The other trials stop before the temporary branch
 at the restore entry and run the stock register restore separately on the
 same state. The [Node model](../tools/dsp/cw-zerobeat.ts) uses synthetic
 coefficients and twiddles. Its [tests](../tests/dsp/cw-zerobeat.test.ts)
-check a direct DFT and share [offset cases](../tests/dsp/cw-zerobeat.json)
-with the [offline Python tests](../tests/test_dsp_cw_zerobeat.py). These
-checks do not establish continuous collection, mode dispatch, timing,
+check a direct DFT and verify the [offset cases](../tests/dsp/cw-zerobeat.json).
+These checks do not establish continuous collection, mode dispatch, timing,
 physical frequencies or on-radio response.
 
 ### Executing SSB receive quadrature
@@ -5168,7 +5162,7 @@ Two extra eight-point controls per seed use the shifted impulse or change
 only the sine component of twiddle 1 from 1 to −0.5. The latter changes
 all bins except DC and Nyquist. A [direct DFT](../tests/dsp/fft.test.ts)
 checks the [asymmetric eight-point example](../tests/dsp/fft.json)
-independently of the [Python butterfly and access model](../tools/dsp_fft_model.py).
+independently of the [TypeScript butterfly and access checker](../tools/dsp/fft.ts).
 
 The 512- and 1024-point sizes come from static call sites (`stock-binary`).
 One trial each uses synthetic complex inputs at `0x118288a0` with the
@@ -5214,10 +5208,7 @@ the sign order and moves the stack and direct output pointer. The
 [stock report catalog](../data/dsp-reports.toml) routes the 57,720-byte
 `rts-rounding` report from the `core` shard to the
 [TypeScript checker](../tools/dsp/rts-rounding.ts), which uses the
-binary32 exponent and fraction. The standalone report schedule lives in
-TypeScript. The [shared Python helper](../tools/dsp_rts_rounding_model.py)
-still uses exact integer ratios for linked cosine and tangent checks and
-retains its [shared-vector tests](../tests/test_dsp_rts_rounding.py).
+binary32 exponent and fraction.
 The [Node tests](../tests/dsp/rts-rounding.test.ts) pin all 360 synthetic
 records to the former Python schedule and reject a missing repeated +0 store.
 Independent interval checks cover the immediate neighbors of half ties and

@@ -18,28 +18,28 @@ import tomllib
 from pathlib import Path
 from typing import NamedTuple
 
-from ft891study import ghidraproject, localfiles, stock
-from tools.dsp_apf_model import check_apf_linked
-from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
-from tools.dsp_ctcss_model import check_ctcss
-from tools.dsp_cw_zerobeat_model import check_cw_zerobeat
-from tools.dsp_fft_model import check_fft
-from tools.dsp_fir_model import check_fir_steps
-from tools.dsp_gain_math_model import check_gain_math
-from tools.dsp_nb_model import check_nb
-from tools.dsp_rts_tangent_model import check_rts_tangent
-from tools.dsp_rx_fm_af_model import check_rx_fm_af
-from tools.dsp_rx_if_cw_data_model import check_rx_if_cw_data
-from tools.dsp_rx_if_stages_model import check_rx_if_stages
-from tools.dsp_rx_if_width_model import check_rx_if_width
-from tools.dsp_soft_division_model import check_soft_division
+from ft891study import dsp_cinit, ghidraproject, localfiles, stock
 from tools.dsp_transport import ExpectedReport, check_reports
-from tools.dsp_wave_model import cosine_table_bytes
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
 REPORT_CATALOG = ROOT / "data" / "dsp-reports.toml"
 UART_WRITE_MASK_BYTES = 128
+MAX_CATALOG_REPORT_BYTES = 4 * 1024 * 1024
+
+
+def coefficient_tables(decoded):
+    """Select the private .cinit payloads by destination, not file offset."""
+    records = dsp_cinit.parse_cinit(decoded[0x17400:0x1AA0C])
+    return {record.address: record.data for record in records}
+
+
+def cw_cosine_table_bytes(decoded):
+    """Resolve the original CW curve by .cinit destination, not file offset."""
+    for record in dsp_cinit.parse_cinit(decoded[0x17400:0x1AA0C]):
+        if record.address == 0x11831AA0 and len(record.data) == 396:
+            return record.data
+    raise ValueError("Missing CW cosine table")
 
 
 def model_mask(work):
@@ -62,27 +62,7 @@ def compare_masks(actual, model):
 
 PROBE_GROUPS = ("core", "rx", "io", "tx")
 
-GROUP_OUTPUTS = {
-    "core": ("fft",),
-    "rx": (
-        "rx-fm-af",
-        "ctcss",
-        "cw-zerobeat",
-        "rx-if-width",
-        "rx-if-stages",
-        "rx-if-cw-data",
-        "nb-setup",
-        "apf-linked",
-        "soft-division",
-        "rts-tangent",
-    ),
-    "io": (
-        "fir-steps",
-        "cascades",
-        "live",
-    ),
-    "tx": ("gain-math",),
-}
+GROUP_OUTPUTS = dict.fromkeys(PROBE_GROUPS, ())
 
 
 class CinitReportTable(NamedTuple):
@@ -98,11 +78,142 @@ CINIT_REPORT_TABLES = {
     "tx-eq": CinitReportTable("tx", 0x118327D0, 324),
     "tx-input": CinitReportTable("tx", 0x11831AA0, 396),
 }
-BASEBAND_CINIT_TABLES = (
-    (0x11833268, 48),
-    (0x11833298, 32),
+
+PASSBAND_CINIT_SPECS = (
+    ("cinit", 0x11831600, 96),
+    ("cinit", 0x11831660, 64),
+    ("cinit", 0x118316A0, 96),
+    ("cinit", 0x11831700, 64),
+    ("cinit", 0x11831740, 108),
+    ("cinit", 0x118317B0, 72),
+    ("cinit", 0x118317F8, 108),
+    ("cinit", 0x11831868, 72),
+    ("cinit", 0x118318B0, 132),
+    ("cinit", 0x11831938, 88),
+    ("cinit", 0x11831990, 48),
+    ("cinit", 0x118319C0, 32),
+    ("cinit", 0x118319E0, 48),
+    ("cinit", 0x11831A10, 32),
 )
-BASEBAND_PREFIX_BYTES = sum(size for _, size in BASEBAND_CINIT_TABLES)
+
+# Multi-table and ROM-backed reports whose decoded tables are prefixed in memory.
+PREFIX_REPORT_SPECS = {
+    "baseband": (
+        "tx",
+        (
+            ("cinit", 0x11833268, 48),
+            ("cinit", 0x11833298, 32),
+        ),
+    ),
+    "fft": (
+        "core",
+        (
+            ("rom", 0x1181E090, 2048),
+            ("rom", 0x1181D090, 4096),
+        ),
+    ),
+    "rx-fm-af": (
+        "rx",
+        (
+            ("cinit", 0x1182E4F0, 48),
+            ("cinit", 0x1182E520, 32),
+            ("cinit", 0x11832720, 12),
+            ("cinit", 0x11832730, 8),
+            ("cinit", 0x11832740, 12),
+            ("cinit", 0x11832750, 8),
+            ("cinit", 0x11832760, 12),
+            ("cinit", 0x11832770, 8),
+            ("cinit", 0x11832780, 36),
+            ("cinit", 0x118327A8, 24),
+        ),
+    ),
+    "ctcss": (
+        "rx",
+        (
+            ("rom", 0x1181E960, 100),
+            ("rom", 0x1181D090, 4096),
+        ),
+    ),
+    "cw-zerobeat": (
+        "rx",
+        (
+            ("cinit", 0x11832E38, 72),
+            ("cinit", 0x11832E80, 48),
+            ("rom", 0x1181E090, 2048),
+        ),
+    ),
+    "rx-if-width": (
+        "rx",
+        (
+            ("cinit", 0x1182D038, 84),
+            ("cinit", 0x1182CFE0, 84),
+            ("cinit", 0x1182DA08, 8),
+            ("cinit", 0x1182DA10, 16),
+            ("cinit", 0x1182DA20, 16),
+            ("cinit", 0x1182DB68, 6),
+            ("cinit", 0x1182DB70, 12),
+            ("cinit", 0x1182DB80, 12),
+            ("cinit", 0x1182D6A0, 104),
+            ("cinit", 0x1182D7C8, 68),
+            ("cinit", 0x1182D888, 68),
+            ("cinit", 0x1182D948, 68),
+        ),
+    ),
+    "rx-if-stages": (
+        "rx",
+        (
+            ("cinit", 0x1182D090, 84),
+            ("cinit", 0x1182D0E8, 84),
+            ("cinit", 0x1182D270, 84),
+            ("cinit", 0x1182D218, 84),
+            ("cinit", 0x1182D448, 56),
+            ("cinit", 0x1182D608, 56),
+            ("cinit", 0x1182DA30, 36),
+            ("cinit", 0x1182DA90, 36),
+        ),
+    ),
+    "rx-if-cw-data": (
+        "rx",
+        (
+            ("cinit", 0x1182D140, 68),
+            ("cinit", 0x1182D188, 68),
+            ("cinit", 0x1182D1D0, 68),
+            ("cinit", 0x1182D2C8, 84),
+            ("cinit", 0x1182D320, 104),
+            ("cinit", 0x1182D4E0, 104),
+            ("cinit", 0x1182D448, 56),
+            ("cinit", 0x1182D608, 56),
+        ),
+    ),
+    "nb-setup": (
+        "rx",
+        (
+            ("rom", 0x1181EAD8, 44),
+            ("rom", 0x1181EB28, 16),
+            ("rom", 0x1181EB38, 16),
+            ("rom", 0x1181EB48, 8),
+            ("rom", 0x1181EB50, 8),
+        ),
+    ),
+    "soft-division": (
+        "rx",
+        (("cinit", 0x11833440, 8),),
+    ),
+    "fir-steps": (
+        "io",
+        (
+            ("cinit", 0x11831150, 144),
+            ("cinit", 0x1182C350, 364),
+        ),
+    ),
+    "cascades": ("io", PASSBAND_CINIT_SPECS),
+    "live": ("io", PASSBAND_CINIT_SPECS),
+}
+TANGENT_CINIT_TABLES = (
+    (0x11833400, 4),
+    (0x11833408, 8),
+    (0x11833440, 8),
+)
 
 
 class CatalogReport(NamedTuple):
@@ -170,20 +281,21 @@ def load_report_catalog():
                 row[key] for key in ("group", "route", "bytes", "counts")
             )
             reference = CINIT_REPORT_TABLES.get(source)
+            prefix_spec = PREFIX_REPORT_SPECS.get(source)
             prefix_size = reference.size if reference else 0
             if source == "commands":
                 prefix_size = UART_WRITE_MASK_BYTES
-            elif source == "baseband":
-                prefix_size = BASEBAND_PREFIX_BYTES
+            elif prefix_spec is not None:
+                prefix_size = sum(part_size for _, _, part_size in prefix_spec[1])
             if (
                 group not in PROBE_GROUPS
                 or route not in ("check", "shadow")
                 or (route == "check" and source in legacy)
                 or (route == "shadow" and legacy.get(source) != group)
                 or (reference is not None and group != reference.group)
-                or (source == "baseband" and group != "tx")
+                or (prefix_spec is not None and group != prefix_spec[0])
                 or type(size) is not int
-                or not prefix_size < size <= 1024 * 1024
+                or not prefix_size < size <= MAX_CATALOG_REPORT_BYTES
                 or not isinstance(counts, dict)
                 or any(
                     not re.fullmatch(r"[a-z][a-zA-Z0-9]*", key)
@@ -264,6 +376,24 @@ def require_cinit_table(tables, source, address, size):
     if len(payload) != size:
         raise ValueError(f"missing or malformed {source} .cinit table")
     return payload
+
+
+def require_rom_slice(decoded, source, address, size):
+    start = address - 0x11800000
+    payload = decoded[start : start + size]
+    if len(payload) != size:
+        raise ValueError(f"missing or malformed {source} ROM table")
+    return payload
+
+
+def check_tangent_tables(report, tables, source):
+    """Compare the 20-byte tangent/division prefix with decoded .cinit tables."""
+    expected = b"".join(
+        require_cinit_table(tables, source, address, size)
+        for address, size in TANGENT_CINIT_TABLES
+    )
+    if report[: len(expected)] != expected:
+        raise ValueError(f"{source} inputs do not match decoded tables")
 
 
 def require_rx_ssb_prefixes(reports, tables):
@@ -409,9 +539,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         result = work / "result"
         commands = work / "commands"
         interrupts = work / "interrupts"
-        rx_fm_af = work / "rx-fm-af"
-        ctcss = work / "ctcss"
-        cw_zerobeat = work / "cw-zerobeat"
         # The catalog validates timers, meters and spi; Java still writes them via args[4..6].
         timers = work / "timers"
         meters = work / "meters"
@@ -426,10 +553,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         # Java writes raw records for the table-prefixed reports; the catalog
         # pins their framed sizes and the runner adds the decoded tables.
         ramps = work / "ramps"
-        fft = work / "fft"
         switches = work / "switches"
         filters = work / "filters"
-        fir_steps = work / "fir-steps"
         runs = work / "runs"
         cascades = work / "cascades"
         live = work / "live"
@@ -440,15 +565,11 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         audio_out = work / "audio-out"
         # The catalog validates DVS reports; Java still needs their positional paths.
         voice = work / "voice"
-        rx_if_width = work / "rx-if-width"
-        rx_if_stages = work / "rx-if-stages"
-        rx_if_cw_data = work / "rx-if-cw-data"
         rx_resets = work / "rx-resets"
         erases = work / "erases"
         recordings = work / "recordings"
         playback = work / "playback"
         notches = work / "notches"
-        nb_setup = work / "nb-setup"
         # The catalog validates these three reports; Java still writes them
         # via args[30], args[31] and args[32], respectively.
         epwm = work / "epwm"
@@ -462,9 +583,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         # The catalog validates this report; Java still writes it via args[38].
         tx_compression = work / "tx-compression"
         apf = work / "apf"
-        apf_linked = work / "apf-linked"
         soft_division = work / "soft-division"
-        rts_tangent = work / "rts-tangent"
         settings = ghidraproject.settings_for("DSP", "02-05")
         headless = ghidraproject.headless()
         script_args = [
@@ -593,31 +712,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                     flush=True,
                 )
         # Headless may return zero after a script exception.
-        all_outputs = {
-            path.name: path
-            for path in (
-                rx_fm_af,
-                ctcss,
-                cw_zerobeat,
-                fft,
-                fir_steps,
-                cascades,
-                live,
-                rx_if_width,
-                rx_if_stages,
-                rx_if_cw_data,
-                nb_setup,
-                gain_math,
-                apf_linked,
-                soft_division,
-                rts_tangent,
-            )
-        }
-        all_group_names = {
-            name for group in PROBE_GROUPS for name in GROUP_OUTPUTS[group]
-        }
-        if set(all_outputs) != all_group_names:
-            raise RuntimeError("GROUP_OUTPUTS does not match expected DSP outputs")
         expected_inventory = {
             name for group in selected_groups for name in GROUP_OUTPUTS[group]
         } | {report.expected.source for report in catalog}
@@ -629,46 +723,22 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         tables = coefficient_tables(decoded)
         reports = {}
 
-        if "core" in selected:
-            if full_spi:
-                check_full_spi_report(spi)
-            check_fft(fft.read_bytes(), decoded)
-
-        if "rx" in selected:
-            check_rx_fm_af(rx_fm_af.read_bytes(), tables)
-            check_ctcss(ctcss.read_bytes(), decoded)
-            check_cw_zerobeat(cw_zerobeat.read_bytes(), decoded, tables)
-            check_rx_if_width(rx_if_width.read_bytes(), tables)
-            check_rx_if_stages(rx_if_stages.read_bytes(), tables)
-            check_rx_if_cw_data(rx_if_cw_data.read_bytes(), tables)
-            check_apf_linked(apf_linked.read_bytes(), tables)
-            check_soft_division(soft_division.read_bytes(), tables)
-            check_rts_tangent(rts_tangent.read_bytes(), tables)
-            check_nb(nb_setup.read_bytes(), decoded)
-
-        if "io" in selected:
-            check_fir_steps(fir_steps.read_bytes(), tables)
-            check_cascades(cascades.read_bytes(), tables)
-            check_live_band(live.read_bytes(), tables)
-
-        if "tx" in selected:
-            gain_data = gain_math.read_bytes()
-            check_gain_math(gain_data)
-            if check_ts_shadow:
-                reports[gain_math.name] = gain_data
+        if "core" in selected and full_spi:
+            check_full_spi_report(spi)
 
         for report in catalog:
             if report.route != "check":
                 continue
             source, framed_size, _ = report.expected
-            if source == "baseband":
+            prefix_spec = PREFIX_REPORT_SPECS.get(source)
+            if prefix_spec is not None:
                 prefix = b"".join(
                     require_cinit_table(tables, source, address, size)
-                    for address, size in BASEBAND_CINIT_TABLES
+                    if kind == "cinit"
+                    else require_rom_slice(decoded, source, address, size)
+                    for kind, address, size in prefix_spec[1]
                 )
-                raw = read_catalog_report(
-                    work / source, framed_size - BASEBAND_PREFIX_BYTES
-                )
+                raw = read_catalog_report(work / source, framed_size - len(prefix))
                 reports[source] = prefix + raw
                 continue
             reference = CINIT_REPORT_TABLES.get(source)
@@ -683,7 +753,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             )
             file_size = framed_size - reference.size
             raw = read_catalog_report(work / source, file_size)
-            if source == "tx-input" and table != cosine_table_bytes(decoded):
+            if source == "tx-input" and table != cw_cosine_table_bytes(decoded):
                 raise ValueError(
                     "TX input .cinit table does not match the decoded curve"
                 )
@@ -691,6 +761,9 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
 
         if "rx" in selected:
             require_rx_ssb_prefixes(reports, tables)
+            for source in ("rts-tangent", "apf-linked"):
+                if source in reports:
+                    check_tangent_tables(reports[source], tables, source)
 
         enabled = None
         write_mask = None
@@ -706,15 +779,9 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_tx_ssb_coefficients(reports["tx-ssb"], tables)
         if "tx-fm-subtone" in reports:
             check_tx_fm_subtone_tables(reports["tx-fm-subtone"], decoded, tables)
-        # Even if the pilot's catalog row is lost, its selected bytes must not
-        # disappear silently: the transport requires identical name inventories.
         if catalog or reports:
             check_reports([report.expected for report in catalog], reports)
         print_qualification_table_fingerprints(tables, selected)
-        if check_ts_shadow and "tx" in selected:
-            print(
-                "DSP gain-math shadow: same report passed legacy Python and restricted TypeScript"
-            )
         return enabled
 
 

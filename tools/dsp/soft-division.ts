@@ -140,6 +140,8 @@ export function* softDivisionTrials(table: Uint8Array): Generator<Buffer> {
   }
 }
 
+export const SOFT_DIVISION_PREFIX_BYTES = 8;
+
 export function checkSoftDivision(bytes: Uint8Array, tables: ReadonlyMap<number, Uint8Array>): void {
   const table = tables.get(TABLE);
   if (table?.length !== 8) throw new Error("missing or malformed software division table");
@@ -156,4 +158,10 @@ export function checkSoftDivision(bytes: Uint8Array, tables: ReadonlyMap<number,
     index++;
   }
   if (offset !== bytes.length) throw new Error("extra software division records");
+}
+
+export function checkSoftDivisionReport(bytes: Uint8Array): { records: number } {
+  if (bytes.byteLength < SOFT_DIVISION_PREFIX_BYTES) throw new Error("missing or malformed software division table");
+  checkSoftDivision(bytes.subarray(SOFT_DIVISION_PREFIX_BYTES), new Map([[TABLE, bytes.subarray(0, SOFT_DIVISION_PREFIX_BYTES)]]));
+  return { records: 134 };
 }

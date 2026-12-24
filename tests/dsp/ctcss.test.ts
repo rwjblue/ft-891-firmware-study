@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkCtcss, ctcssTrials } from "../../tools/dsp/ctcss.ts";
+import { checkCtcss, checkCtcssReport, ctcssTrials } from "../../tools/dsp/ctcss.ts";
 
 // Same synthetic inputs as test_dsp_ctcss.py. No stock bin list or twiddle bytes.
 const bins = [...Array.from({ length: 49 }, (_, i) => i + 29), 108];
@@ -119,4 +119,7 @@ test("checkCtcss checks synthetic tables, ordered accesses, guards and complete 
   assert.throws(() => checkCtcss(bad, tables), /reset 0x0/);
   assert.throws(() => checkCtcss(report.subarray(0, -1), tables), /rounded products/);
   assert.throws(() => checkCtcss(Buffer.concat([report, Buffer.of(0)]), tables), /extra CTCSS/);
+  const binBytes = Buffer.alloc(100);
+  bins.forEach((b, i) => binBytes.writeUInt16LE(b, 2 * i));
+  assert.deepEqual(checkCtcssReport(Buffer.concat([binBytes, twiddles, report])), { records: 15 });
 });

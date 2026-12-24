@@ -16,10 +16,7 @@ from unittest.mock import DEFAULT, patch
 from ft891study.cw_envelope import raised_cosine_table
 from tools import check_dsp_execution as probe
 from tools import dsp_transport
-from tools.dsp_cascade_model import coefficient_tables
-from tools.dsp_gain_math_model import gain_trials
-from tools.dsp_rx_demod_model import check_rx_demod_setup
-from tools.dsp_rx_reset_model import check_rx_resets
+from tools.check_dsp_execution import coefficient_tables
 
 ERASES_REPORT = dsp_transport.ExpectedReport("erases", 201048, {"records": 2688})
 STOCK_WRITE_COUNTS = {"syntheticEnabled": 0, "stockEnabled": 53}
@@ -77,9 +74,14 @@ INT5_IO_BATCH = [b"blocks", b"switches", b"mod-resets", b"mod-dispatch", b"dma"]
 FULL_IO_BATCHES = [
     [b"codec", b"mcasp", b"startup", b"audio-pipeline-init"],
     [b"filters", b"runs", *INT5_IO_BATCH[:3]],
-    [*INT5_IO_BATCH[3:], b"af-cut-init"],
+    [*INT5_IO_BATCH[3:], b"af-cut-init", b"fir-steps", b"cascades", b"live"],
 ]
 AF_CUT_INIT_REPORT = dsp_transport.ExpectedReport("af-cut-init", 50268, {"records": 12})
+BATCH2_IO_REPORTS = (
+    dsp_transport.ExpectedReport("fir-steps", 50452, {"records": 86}),
+    dsp_transport.ExpectedReport("cascades", 5540, {"blocks": 64}),
+    dsp_transport.ExpectedReport("live", 4404, {"blocks": 22}),
+)
 TX_AUDIO_BATCH = [b"audio-out", b"tx-input"]
 AUDIO_OUT_REPORT = dsp_transport.ExpectedReport("audio-out", 622636, {"records": 432})
 TX_INPUT_REPORT = dsp_transport.ExpectedReport(
@@ -273,6 +275,80 @@ BATCH1_CATALOG_REPORTS = (
     ),
     probe.CatalogReport("tx", "check", BASEBAND_REPORT),
 )
+BATCH2_CATALOG_REPORTS = (
+    probe.CatalogReport(
+        "tx",
+        "check",
+        GAIN_MATH_REPORT,
+    ),
+    probe.CatalogReport(
+        "core",
+        "check",
+        dsp_transport.ExpectedReport("fft", 2007368, {"records": 15}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("rx-fm-af", 395786, {"blocks": 11}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("ctcss", 2867215, {"records": 15}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("cw-zerobeat", 1709346, {"records": 17}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("rx-if-width", 1638170, {"records": 320}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("rx-if-stages", 1162820, {"records": 148}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("rx-if-cw-data", 3164612, {"records": 364}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("nb-setup", 1374124, {"records": 114}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport(
+            "apf-linked", 66020, {"syntheticUpdates": 0, "stockUpdates": 48}
+        ),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("soft-division", 55090, {"records": 134}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport(
+            "rts-tangent", 172340, {"syntheticCalls": 0, "stockCalls": 160}
+        ),
+    ),
+    *(probe.CatalogReport("io", "check", report) for report in BATCH2_IO_REPORTS),
+)
+GAIN_MATH_ROW = """
+[gain-math]
+group = "tx"
+route = "check"
+bytes = 83456
+counts = {}
+"""
 SHADOW_ROW = """
 [gain-math]
 group = "tx"
@@ -302,11 +378,27 @@ def synthetic_cinit_image(tables):
 
 
 class StockDspReportCatalogTests(unittest.TestCase):
-    def test_stock_catalog_is_valid_and_declares_gain_math_shadow(self):
+    def test_stock_catalog_is_valid_and_declares_gain_math_check(self):
         self.assertIn(
-            probe.CatalogReport("tx", "shadow", GAIN_MATH_REPORT),
+            probe.CatalogReport("tx", "check", GAIN_MATH_REPORT),
             probe.load_report_catalog(),
         )
+        self.assertNotIn("gain-math", probe.GROUP_OUTPUTS["tx"])
+
+    def test_stock_catalog_requires_batch2_migrated_reports_and_empty_legacy_groups(
+        self,
+    ):
+        catalog = {row.expected.source: row for row in probe.load_report_catalog()}
+        for group in probe.PROBE_GROUPS:
+            self.assertEqual(probe.GROUP_OUTPUTS[group], ())
+        for row in BATCH2_CATALOG_REPORTS:
+            source = row.expected.source
+            with self.subTest(source=source):
+                actual = catalog[source]
+                self.assertEqual(actual, row)
+                self.assertEqual(
+                    list(actual.expected.counts), list(row.expected.counts)
+                )
 
     def test_stock_catalog_requires_memory_helpers_in_the_core_shard(self):
         self.assertIn(
@@ -422,62 +514,40 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     self.assertEqual(list(row.expected.counts), list(report.counts))
                     self.assertNotIn(report.source, probe.GROUP_OUTPUTS[group])
 
-    def test_stock_tx_catalog_splits_erase_table_and_voice_batches_with_or_without_shadow(
-        self,
-    ):
+    def test_stock_tx_catalog_splits_erase_table_and_voice_batches(self):
         catalog = [row for row in probe.load_report_catalog() if row.group == "tx"]
         self.assertIn(probe.CatalogReport("tx", "check", AUDIO_OUT_REPORT), catalog)
         self.assertNotIn(AUDIO_OUT_REPORT.source, probe.GROUP_OUTPUTS["tx"])
-        for shadow, sizes, erase_batch_names in (
-            (
-                False,
-                [
-                    (11, 976743, 677),
-                    (6, 866926, 448),
-                    (1, 1009410, 87),
-                    (9, 915010, 689),
-                ],
-                TX_DVS_BATCH,
-            ),
-            (
-                True,
-                [
-                    (11, 923634, 636),
-                    (7, 1003491, 538),
-                    (1, 1009410, 87),
-                    (9, 915010, 689),
-                ],
+        expected = [row.expected for row in catalog if row.route == "check"]
+        reports = {report.source: bytes(report.size) for report in expected}
+        batches = dsp_transport._prepare_batches(expected, reports)
+        self.assertEqual(
+            [
+                (
+                    len(batch.frames),
+                    sum(len(data) for _, data in batch.frames),
+                    len(batch.response),
+                )
+                for batch in batches
+            ],
+            [
+                (11, 923634, 636),
+                (7, 1003491, 538),
+                (1, 1009410, 87),
+                (9, 915010, 689),
+            ],
+        )
+        self.assertEqual(
+            [[name for name, _ in batch.frames] for batch in batches[1:]],
+            [
                 [b"tx-fm-subtone", *TX_DVS_BATCH],
-            ),
-        ):
-            with self.subTest(shadow=shadow):
-                expected = [
-                    row.expected for row in catalog if row.route == "check" or shadow
-                ]
-                reports = {report.source: bytes(report.size) for report in expected}
-                batches = dsp_transport._prepare_batches(expected, reports)
-                self.assertEqual(
-                    [
-                        (
-                            len(batch.frames),
-                            sum(len(data) for _, data in batch.frames),
-                            len(batch.response),
-                        )
-                        for batch in batches
-                    ],
-                    sizes,
-                )
-                self.assertEqual(
-                    [[name for name, _ in batch.frames] for batch in batches[1:]],
-                    [
-                        erase_batch_names,
-                        [b"voice"],
-                        [
-                            *TX_AUDIO_BATCH,
-                            *(report.source.encode() for report in expected[-7:]),
-                        ],
-                    ],
-                )
+                [b"voice"],
+                [
+                    *TX_AUDIO_BATCH,
+                    *(report.source.encode() for report in expected[-7:]),
+                ],
+            ],
+        )
 
     def test_stock_catalog_batches_core_io_and_tx_reports_by_payload_not_shard(self):
         catalog = [
@@ -485,52 +555,49 @@ class StockDspReportCatalogTests(unittest.TestCase):
             for row in probe.load_report_catalog()
             if row.group in {"core", "io", "tx"}
         ]
-        for shadow, first_batch in (
-            (False, (12, 725464, 892)),
-            (True, (13, 808920, 941)),
-        ):
-            with self.subTest(shadow=shadow):
-                expected = [
-                    row.expected for row in catalog if row.route == "check" or shadow
-                ]
-                batches = dsp_transport._prepare_batches(
-                    expected, {report.source: bytes(report.size) for report in expected}
+        expected = [row.expected for row in catalog if row.route == "check"]
+        batches = dsp_transport._prepare_batches(
+            expected, {report.source: bytes(report.size) for report in expected}
+        )
+        self.assertEqual(
+            [
+                (
+                    len(b.frames),
+                    sum(len(data) for _, data in b.frames),
+                    len(b.response),
                 )
-                self.assertEqual(
-                    [
-                        (
-                            len(b.frames),
-                            sum(len(data) for _, data in b.frames),
-                            len(b.response),
-                        )
-                        for b in batches
-                    ],
-                    [
-                        first_batch,
-                        (5, 1033858, 366),
-                        (11, 976743, 677),
-                        (7, 878486, 507),
-                        (2, 727404, 145),
-                        (2, 1034092, 146),
-                        (5, 700762, 333),
-                        (10, 1028404, 744),
-                        (2, 65572, 175),
-                    ],
-                )
-                self.assertEqual(
-                    [[name for name, _ in b.frames] for b in batches[3:]],
-                    [
-                        [*TX_DVS_BATCH, b"timers"],
-                        [b"filters", b"runs"],
-                        [b"voice", b"meters"],
-                        INT5_IO_BATCH,
-                        [
-                            *TX_AUDIO_BATCH,
-                            *(report.source.encode() for report in expected[-10:-2]),
-                        ],
-                        [b"af-cut-init", b"baseband"],
-                    ],
-                )
+                for b in batches
+            ],
+            [
+                (13, 808920, 941),
+                (5, 1033858, 366),
+                (11, 976743, 677),
+                (7, 878486, 507),
+                (2, 727404, 145),
+                (2, 1034092, 146),
+                (5, 700762, 333),
+                (10, 1028404, 744),
+                (2, 65572, 175),
+                (1, 2007368, 83),
+                (3, 60396, 199),
+            ],
+        )
+        self.assertEqual(
+            [[name for name, _ in b.frames] for b in batches[3:]],
+            [
+                [*TX_DVS_BATCH, b"timers"],
+                [b"filters", b"runs"],
+                [b"voice", b"meters"],
+                INT5_IO_BATCH,
+                [
+                    *TX_AUDIO_BATCH,
+                    *(report.source.encode() for report in expected[-14:-6]),
+                ],
+                [b"af-cut-init", b"baseband"],
+                [b"fft"],
+                [b"fir-steps", b"cascades", b"live"],
+            ],
+        )
 
     def test_stock_catalog_requires_batch1_migrated_reports(self):
         catalog = {row.expected.source: row for row in probe.load_report_catalog()}
@@ -708,9 +775,11 @@ class DspReportCatalogTests(unittest.TestCase):
         sources = {
             report.source
             for report in (
+                GAIN_MATH_REPORT,
                 *POSITIONAL_IO_REPORTS,
                 AUDIO_PIPELINE_INIT_REPORT,
                 AF_CUT_INIT_REPORT,
+                *BATCH2_IO_REPORTS,
                 *POSITIONAL_EPWM_REPORTS,
                 *UART_REPORTS,
                 METERS_REPORT,
@@ -735,11 +804,20 @@ class DspReportCatalogTests(unittest.TestCase):
                 *STARTUP_REPORTS,
             )
         }
+        sources |= {"fft", "nb-setup", "rts-tangent", "apf-linked"}
         fixtures = {
             row["source"]: base64.b64decode(row["data"], validate=True)
             for row in rows
             if row["source"] in sources
         }
+        cls.gain_fixture = fixtures[GAIN_MATH_REPORT.source]
+        cls.batch2_io_fixtures = {
+            report.source: fixtures[report.source] for report in BATCH2_IO_REPORTS
+        }
+        cls.fft_fixture = fixtures["fft"]
+        cls.nb_setup_fixture = fixtures["nb-setup"]
+        cls.rts_tangent_fixture = fixtures["rts-tangent"]
+        cls.apf_linked_fixture = fixtures["apf-linked"]
         cls.startup_fixtures = {
             report.source: fixtures[report.source] for report in STARTUP_REPORTS
         }
@@ -789,8 +867,8 @@ class DspReportCatalogTests(unittest.TestCase):
         self.temp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.stock_catalog = probe.REPORT_CATALOG
         self.catalog = self.temp / "catalog.toml"
-        self.write_catalog(SHADOW_ROW)
-        self.gain = b"".join(gain_trials())
+        self.write_catalog("")
+        self.gain = None
         self.io_reports = {}
         self.epwm_reports = {}
         self.dvs_reports = {}
@@ -827,34 +905,10 @@ class DspReportCatalogTests(unittest.TestCase):
         self.fingerprints = self.enterContext(
             patch.object(probe, "print_qualification_table_fingerprints")
         )
-        # Keep all other legacy model checks out of this synthetic producer test.
-        self.enterContext(
-            patch.multiple(
-                probe,
-                **{
-                    name: DEFAULT
-                    for name, check in vars(probe).items()
-                    if name.startswith("check_")
-                    and name
-                    not in (
-                        "check_gain_math",
-                        "check_tx_fm_subtone_tables",
-                        "check_tx_ssb_coefficients",
-                    )
-                    and (
-                        check.__module__ == probe.__name__
-                        or check.__module__.endswith("_model")
-                    )
-                },
-            )
-        )
         self.run_probe = self.enterContext(
             patch.object(
                 probe.subprocess, "run", wraps=subprocess.run, side_effect=self.produce
             )
-        )
-        self.python = self.enterContext(
-            patch.object(probe, "check_gain_math", wraps=probe.check_gain_math)
         )
         self.enterContext(
             patch.object(
@@ -972,9 +1026,10 @@ class DspReportCatalogTests(unittest.TestCase):
         if "io" in groups:
             for output in (
                 *args[8:13],
-                *(args[index] for index in (14, 15, 16, 19, 20)),
+                *(args[index] for index in (14, 15, 16, 17, 18, 19, 20)),
                 args[11].with_name(AUDIO_PIPELINE_INIT_REPORT.source),
                 args[15].with_name(AF_CUT_INIT_REPORT.source),
+                args[15].with_name("fir-steps"),
             ):
                 if output.name in self.io_reports and output.name not in self.omit:
                     output.write_bytes(self.io_reports[output.name])
@@ -992,7 +1047,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 args[37].with_name("tx-fm-subtone").write_bytes(self.tx_fm_subtone)
             if self.tx_ssb is not None and "tx-ssb" not in self.omit:
                 args[37].with_name("tx-ssb").write_bytes(self.tx_ssb)
-            if "gain-math" not in self.omit:
+            if self.gain is not None and "gain-math" not in self.omit:
                 args[37].write_bytes(self.gain)
             if self.compression is not None and "tx-compression" not in self.omit:
                 args[38].write_bytes(self.compression)
@@ -1006,7 +1061,9 @@ class DspReportCatalogTests(unittest.TestCase):
             ]
         self.enterContext(patch.object(probe, "load_report_catalog", return_value=rows))
 
-    def test_gain_math_shadow_reads_once_and_passes_same_bytes_to_both_checkers(self):
+    def test_gain_math_check_reads_once_and_passes_to_restricted_checker(self):
+        self.write_catalog(GAIN_MATH_ROW)
+        self.gain = self.gain_fixture
         reads = []
         path_open = Path.open
 
@@ -1015,21 +1072,14 @@ class DspReportCatalogTests(unittest.TestCase):
                 reads.append(path.name)
             return path_open(path, mode, *args, **kwargs)
 
-        with (
-            patch.object(Path, "open", track_read),
-            contextlib.redirect_stdout(io.StringIO()) as out,
-        ):
-            probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
+        with patch.object(Path, "open", track_read):
+            probe.check(Path(__file__), groups="tx")
         self.run_probe.assert_called_once()
         self.assertEqual(reads, ["gain-math"])
-        self.python.assert_called_once_with(self.gain)
         self.ts.assert_called_once()
         expected, reports = self.ts.call_args.args
         self.assertEqual(expected, [GAIN_MATH_REPORT])
-        self.assertEqual(reports.keys(), {"gain-math"})
-        self.assertIs(reports["gain-math"], self.python.call_args.args[0])
-        self.assertIn("gain-math shadow: same report passed", out.getvalue())
-        self.assertNotIn(str(self.temp), out.getvalue())
+        self.assertEqual(reports, {"gain-math": self.gain})
 
     def test_dvs_rejects_unlisted_missing_and_wrong_size_outputs_before_dispatch(self):
         self.use_stock_catalog_rows(*DVS_REPORTS)
@@ -1273,14 +1323,6 @@ class DspReportCatalogTests(unittest.TestCase):
             check_batch.call_args.args[0].frames, [(b"audio-out", self.audio_out)]
         )
         self.fingerprints.assert_not_called()
-
-    def test_rx_control_typescript_fixtures_match_python_models(self):
-        for source, validate in (
-            ("rx-resets", check_rx_resets),
-            ("rx-demod-setup", check_rx_demod_setup),
-        ):
-            with self.subTest(source=source):
-                validate(self.rx_control_fixtures[source])
 
     def test_unlisted_rx_control_reports_fail_before_dispatch(self):
         self.use_stock_catalog_rows(*RX_SSB_STOCK_REPORTS)
@@ -2354,33 +2396,29 @@ class DspReportCatalogTests(unittest.TestCase):
                 self.fingerprints.assert_not_called()
                 self.ts.reset_mock()
 
-    def test_default_tx_and_opt_in_non_tx_do_not_run_gain_math_shadow(self):
-        probe.check(Path(__file__), groups="tx")
-        self.python.assert_called_once_with(self.gain)
-        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
-        self.python.assert_called_once()
+    def test_gain_math_rejects_unlisted_missing_wrong_size_and_corrupt_output(self):
+        self.write_catalog("")
+        self.gain = self.gain_fixture
+        with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"):
+            probe.check(Path(__file__), groups="tx")
+
+        self.write_catalog(GAIN_MATH_ROW)
+        self.gain = None
+        with self.assertRaisesRegex(RuntimeError, "missing report"):
+            probe.check(Path(__file__), groups="tx")
+
+        for wrong_size in (self.gain_fixture[:-1], self.gain_fixture + b"\0"):
+            self.gain = wrong_size
+            with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
+                probe.check(Path(__file__), groups="tx")
         self.ts.assert_not_called()
 
-    def test_gain_math_shadow_fails_on_wrong_counts_or_missing_catalog_row(self):
-        for catalog in (SHADOW_ROW.replace("{}", "{ trial = 1 }"), ""):
-            with (
-                self.subTest(catalog=catalog),
-                contextlib.redirect_stdout(io.StringIO()) as out,
-            ):
-                self.write_catalog(catalog)
-                with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
-                    probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
-                self.assertEqual(out.getvalue(), "")
-        self.assertEqual(self.python.call_count, 2)
-        self.assertEqual(self.ts.call_count, 2)
+        self.gain = self.gain_fixture[:-1] + bytes([self.gain_fixture[-1] ^ 1])
+        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+            probe.check(Path(__file__), groups="tx")
+        self.ts.assert_called_once_with([GAIN_MATH_REPORT], {"gain-math": self.gain})
 
-    def test_gain_math_shadow_does_not_bypass_legacy_python_failure(self):
-        self.gain = self.gain[:-1]
-        with self.assertRaisesRegex(ValueError, "unexpected DSP gain math trial"):
-            probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
-        self.ts.assert_not_called()
-
-    def test_tx_am_selection_does_not_depend_on_gain_math_shadow(self):
+    def test_tx_am_and_gain_math_selection_follows_group(self):
         with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
             rows = [
                 report
@@ -2389,17 +2427,13 @@ class DspReportCatalogTests(unittest.TestCase):
             ]
         self.enterContext(patch.object(probe, "load_report_catalog", return_value=rows))
         self.ts.return_value = None  # Test routing with a placeholder, not stock bytes.
-        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        probe.check(Path(__file__), groups="io")
         self.ts.assert_not_called()
 
+        self.gain = self.gain_fixture
         data = bytes(TX_AM_REPORT.size)
         self.extra["tx-am"] = lambda path: path.write_bytes(data)
         probe.check(Path(__file__), groups="tx")
-        self.ts.assert_called_once_with([TX_AM_REPORT], {"tx-am": data})
-
-        self.ts.reset_mock()
-        with contextlib.redirect_stdout(io.StringIO()):
-            probe.check(Path(__file__), groups="io,tx", check_ts_shadow=True)
         self.ts.assert_called_once_with(
             [GAIN_MATH_REPORT, TX_AM_REPORT], {"gain-math": self.gain, "tx-am": data}
         )
@@ -2418,11 +2452,26 @@ class DspReportCatalogTests(unittest.TestCase):
                 if row.group == "io"
             ]
         self.enterContext(patch.object(probe, "load_report_catalog", return_value=rows))
+        io_tables = {}
+        raw_batch2 = {}
+        for source in ("fir-steps", "cascades", "live"):
+            framed = self.batch2_io_fixtures[source]
+            cursor = 0
+            for _, address, size in probe.PREFIX_REPORT_SPECS[source][1]:
+                chunk = framed[cursor : cursor + size]
+                if address in io_tables:
+                    self.assertEqual(io_tables[address], chunk)
+                io_tables[address] = chunk
+                cursor += size
+            raw_batch2[source] = framed[cursor:]
+        self.coefficient_tables.side_effect = None
+        self.coefficient_tables.return_value = io_tables
         self.io_reports = {
             **self.io_fixtures,
             audio_init.source: self.audio_pipeline_init_fixture,
             **self.passband_and_int5_fixtures,
             AF_CUT_INIT_REPORT.source: self.af_cut_init_fixture,
+            **raw_batch2,
         }
         return rows
 
@@ -2465,7 +2514,10 @@ class DspReportCatalogTests(unittest.TestCase):
                 for report in PASSBAND_AND_INT5_REPORTS
             ],
         )
-        self.ts.assert_called_once_with([row.expected for row in rows], self.io_reports)
+        self.ts.assert_called_once_with(
+            [row.expected for row in rows],
+            self.io_reports | self.batch2_io_fixtures,
+        )
         self.assertEqual(
             [
                 [name for name, _ in call.args[0].frames]
@@ -2509,30 +2561,23 @@ class DspReportCatalogTests(unittest.TestCase):
                 )
                 self.ts.reset_mock()
 
-    def test_epwm_checks_positional_tx_outputs_with_compression_and_optional_gain_shadow(
-        self,
-    ):
-        expected = [*POSITIONAL_EPWM_REPORTS, TX_COMPRESSION_REPORT]
-        self.use_stock_catalog_rows(GAIN_MATH_REPORT, *expected)
+    def test_epwm_checks_positional_tx_outputs_with_compression_and_gain_math(self):
+        expected = [GAIN_MATH_REPORT, *POSITIONAL_EPWM_REPORTS, TX_COMPRESSION_REPORT]
+        self.use_stock_catalog_rows(*expected)
+        self.gain = self.gain_fixture
         self.epwm_reports = self.epwm_fixtures.copy()
         self.compression = self.compression_fixture
-        reports = {**self.epwm_reports, "tx-compression": self.compression}
+        reports = {
+            "gain-math": self.gain,
+            **self.epwm_reports,
+            "tx-compression": self.compression,
+        }
 
-        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        probe.check(Path(__file__), groups="io")
         self.ts.assert_not_called()
-        self.python.assert_not_called()
 
         probe.check(Path(__file__), groups="tx")
         self.ts.assert_called_once_with(expected, reports)
-        self.python.assert_called_once_with(self.gain)
-
-        self.ts.reset_mock()
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            probe.check(Path(__file__), groups="io,tx", check_ts_shadow=True)
-        self.ts.assert_called_once_with(
-            [GAIN_MATH_REPORT, *expected], {"gain-math": self.gain, **reports}
-        )
-        self.assertIn("gain-math shadow: same report passed", out.getvalue())
 
     def test_unlisted_epwm_reports_fail_before_dispatch(self):
         for source, data in self.epwm_fixtures.items():
@@ -2571,26 +2616,18 @@ class DspReportCatalogTests(unittest.TestCase):
                 )
                 self.ts.reset_mock()
 
-    def test_tx_compression_checks_positional_output_with_or_without_shadow(self):
+    def test_tx_compression_checks_positional_output_with_gain_math(self):
         self.use_stock_catalog_rows(GAIN_MATH_REPORT, TX_COMPRESSION_REPORT)
+        self.gain = self.gain_fixture
         self.compression = self.compression_fixture
-        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        probe.check(Path(__file__), groups="io")
         self.ts.assert_not_called()
 
         probe.check(Path(__file__), groups="tx")
         self.ts.assert_called_once_with(
-            [TX_COMPRESSION_REPORT], {"tx-compression": self.compression}
-        )
-        self.python.assert_called_once_with(self.gain)
-
-        self.ts.reset_mock()
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            probe.check(Path(__file__), groups="io,tx", check_ts_shadow=True)
-        self.ts.assert_called_once_with(
             [GAIN_MATH_REPORT, TX_COMPRESSION_REPORT],
             {"gain-math": self.gain, "tx-compression": self.compression},
         )
-        self.assertIn("gain-math shadow: same report passed", out.getvalue())
 
     def test_tx_compression_rejects_unlisted_wrong_size_and_corrupt_output(self):
         data = self.compression_fixture
@@ -2599,6 +2636,7 @@ class DspReportCatalogTests(unittest.TestCase):
             probe.check(Path(__file__), groups="tx")
 
         self.use_stock_catalog_rows(GAIN_MATH_REPORT, TX_COMPRESSION_REPORT)
+        self.gain = self.gain_fixture
         for wrong_size in (data[:-1], data + b"\0"):
             self.compression = wrong_size
             with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
@@ -2609,33 +2647,29 @@ class DspReportCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
             probe.check(Path(__file__), groups="tx")
         self.ts.assert_called_once_with(
-            [TX_COMPRESSION_REPORT], {"tx-compression": self.compression}
+            [GAIN_MATH_REPORT, TX_COMPRESSION_REPORT],
+            {"gain-math": self.gain, "tx-compression": self.compression},
         )
 
-    def test_nco_math_checks_tx_sibling_with_compression_and_optional_gain_shadow(self):
+    def test_nco_math_checks_tx_sibling_with_compression_and_gain_math(self):
         self.use_stock_catalog_rows(
             GAIN_MATH_REPORT, TX_COMPRESSION_REPORT, NCO_MATH_REPORT
         )
+        self.gain = self.gain_fixture
         self.nco = self.nco_fixture
         self.compression = self.compression_fixture
-        reports = {"tx-compression": self.compression, "nco-math": self.nco}
-        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        reports = {
+            "gain-math": self.gain,
+            "tx-compression": self.compression,
+            "nco-math": self.nco,
+        }
+        probe.check(Path(__file__), groups="io")
         self.ts.assert_not_called()
 
         probe.check(Path(__file__), groups="tx")
         self.ts.assert_called_once_with(
-            [TX_COMPRESSION_REPORT, NCO_MATH_REPORT], reports
+            [GAIN_MATH_REPORT, TX_COMPRESSION_REPORT, NCO_MATH_REPORT], reports
         )
-        self.python.assert_called_once_with(self.gain)
-
-        self.ts.reset_mock()
-        with contextlib.redirect_stdout(io.StringIO()) as out:
-            probe.check(Path(__file__), groups="io,tx", check_ts_shadow=True)
-        self.ts.assert_called_once_with(
-            [GAIN_MATH_REPORT, TX_COMPRESSION_REPORT, NCO_MATH_REPORT],
-            {"gain-math": self.gain, **reports},
-        )
-        self.assertIn("gain-math shadow: same report passed", out.getvalue())
 
     def test_nco_math_rejects_unlisted_wrong_size_and_corrupt_sibling(self):
         data = self.nco_fixture
@@ -2646,6 +2680,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.use_stock_catalog_rows(
             GAIN_MATH_REPORT, TX_COMPRESSION_REPORT, NCO_MATH_REPORT
         )
+        self.gain = self.gain_fixture
         self.compression = self.compression_fixture
         for wrong_size in (data[:-1], data + b"\0"):
             self.nco = wrong_size
@@ -2655,7 +2690,7 @@ class DspReportCatalogTests(unittest.TestCase):
 
         self.nco = data[:-1] + bytes([data[-1] ^ 1])
         with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
-            probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
+            probe.check(Path(__file__), groups="tx")
         self.ts.assert_called_once_with(
             [GAIN_MATH_REPORT, TX_COMPRESSION_REPORT, NCO_MATH_REPORT],
             {
@@ -2706,19 +2741,20 @@ class DspReportCatalogTests(unittest.TestCase):
             probe.check(Path(__file__), groups="tx")
         self.ts.assert_called_once_with([TX_FM_REPORT], {"tx-fm": self.tx_fm})
 
-    def test_tx_ssb_checks_one_read_with_decoded_tables_and_optional_gain_shadow(self):
+    def test_tx_ssb_checks_one_read_with_decoded_tables_and_gain_math(self):
         # The coefficient comparison and TypeScript checker use public unit delays.
         synthetic = TX_SSB_SYNTHETIC_REPORT
         rows = [
-            probe.CatalogReport("tx", "shadow", GAIN_MATH_REPORT),
+            probe.CatalogReport("tx", "check", GAIN_MATH_REPORT),
             probe.CatalogReport("tx", "check", TX_FM_REPORT),
             probe.CatalogReport("tx", "check", synthetic),
         ]
         self.enterContext(patch.object(probe, "load_report_catalog", return_value=rows))
         self.coefficient_tables.return_value = TX_SSB_UNIT_DELAYS
+        self.gain = self.gain_fixture
         self.tx_fm = self.tx_fm_fixture
         self.tx_ssb = self.tx_ssb_fixture
-        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        probe.check(Path(__file__), groups="io")
         self.ts.assert_not_called()
         self.tx_ssb_coefficients.assert_not_called()
 
@@ -2730,33 +2766,25 @@ class DspReportCatalogTests(unittest.TestCase):
                 reads.append(path.name)
             return path_open(path, mode, *args, **kwargs)
 
-        reports = {"tx-fm": self.tx_fm, "tx-ssb": self.tx_ssb}
-        for shadow in (False, True):
-            with (
-                self.subTest(shadow=shadow),
-                patch.object(Path, "open", track_read),
-                contextlib.redirect_stdout(io.StringIO()),
-            ):
-                probe.check(Path(__file__), groups="tx", check_ts_shadow=shadow)
-                self.assertEqual(reads, ["tx-ssb"])
-                self.coefficient_tables.assert_called_with(b"synthetic")
-                self.tx_ssb_coefficients.assert_called_once_with(
-                    self.tx_ssb, TX_SSB_UNIT_DELAYS
-                )
-                if shadow:
-                    self.ts.assert_called_once_with(
-                        [GAIN_MATH_REPORT, TX_FM_REPORT, synthetic],
-                        {"gain-math": self.gain, **reports},
-                    )
-                else:
-                    self.ts.assert_called_once_with([TX_FM_REPORT, synthetic], reports)
-                self.assertIs(
-                    self.tx_ssb_coefficients.call_args.args[0],
-                    self.ts.call_args.args[1]["tx-ssb"],
-                )
-                reads.clear()
-                self.ts.reset_mock()
-                self.tx_ssb_coefficients.reset_mock()
+        reports = {
+            "gain-math": self.gain,
+            "tx-fm": self.tx_fm,
+            "tx-ssb": self.tx_ssb,
+        }
+        with patch.object(Path, "open", track_read):
+            probe.check(Path(__file__), groups="tx")
+        self.assertEqual(reads, ["tx-ssb"])
+        self.coefficient_tables.assert_called_with(b"synthetic")
+        self.tx_ssb_coefficients.assert_called_once_with(
+            self.tx_ssb, TX_SSB_UNIT_DELAYS
+        )
+        self.ts.assert_called_once_with(
+            [GAIN_MATH_REPORT, TX_FM_REPORT, synthetic], reports
+        )
+        self.assertIs(
+            self.tx_ssb_coefficients.call_args.args[0],
+            self.ts.call_args.args[1]["tx-ssb"],
+        )
 
     def test_tx_ssb_valid_report_rejects_bad_independently_decoded_tables(self):
         row = probe.CatalogReport("tx", "check", TX_SSB_SYNTHETIC_REPORT)
@@ -2818,7 +2846,7 @@ class DspReportCatalogTests(unittest.TestCase):
             [TX_SSB_SYNTHETIC_REPORT], {"tx-ssb": self.tx_ssb}
         )
 
-    def test_full_tx_batches_include_table_reports_with_optional_shadow(self):
+    def test_full_tx_batches_include_table_reports(self):
         with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
             stock_rows = [
                 row for row in probe.load_report_catalog() if row.group == "tx"
@@ -2858,6 +2886,7 @@ class DspReportCatalogTests(unittest.TestCase):
                             size=fixture["bytes"], counts=counts
                         )
             rows.append(row._replace(expected=expected))
+        self.gain = self.gain_fixture
         self.epwm_reports = self.epwm_fixtures.copy()
         self.compression = self.compression_fixture
         self.nco = self.nco_fixture
@@ -2883,8 +2912,11 @@ class DspReportCatalogTests(unittest.TestCase):
             with path.open("xb") as output:
                 output.write(data)
 
+        baseband_prefix = sum(
+            size for _, _, size in probe.PREFIX_REPORT_SPECS["baseband"][1]
+        )
         with patch.object(probe, "load_report_catalog", return_value=rows) as catalog:
-            probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+            probe.check(Path(__file__), groups="io")
             self.tx_fm_subtone_tables.assert_not_called()
             self.ts.assert_not_called()
             sources = (row.expected.source for row in rows if row.route == "check")
@@ -2897,7 +2929,7 @@ class DspReportCatalogTests(unittest.TestCase):
                         path, data
                     )
             self.extra["baseband"] = lambda path: write_fixture(
-                path, self.baseband_fixture[probe.BASEBAND_PREFIX_BYTES :]
+                path, self.baseband_fixture[baseband_prefix:]
             )
 
             reads = []
@@ -2915,117 +2947,91 @@ class DspReportCatalogTests(unittest.TestCase):
                     reads.append(path.name)
                 return path_open(path, mode, *args, **kwargs)
 
+            second_batch = [b"tx-fm-subtone", *TX_DVS_BATCH]
             final_batch = [
                 *TX_AUDIO_BATCH,
                 *(row.expected.source.encode() for row in rows[-7:]),
             ]
-            for shadow, second_batch in (
-                (False, TX_DVS_BATCH),
-                (True, [b"tx-fm-subtone", *TX_DVS_BATCH]),
+            with (
+                patch.object(Path, "open", track_read),
+                patch.object(
+                    probe, "read_catalog_report", wraps=probe.read_catalog_report
+                ) as read,
+                patch.object(
+                    dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
+                ) as check_batch,
             ):
-                with (
-                    self.subTest(shadow=shadow),
-                    patch.object(Path, "open", track_read),
-                    patch.object(
-                        probe, "read_catalog_report", wraps=probe.read_catalog_report
-                    ) as read,
-                    patch.object(
-                        dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
-                    ) as check_batch,
-                    contextlib.redirect_stdout(io.StringIO()) as out,
-                ):
-                    probe.check(Path(__file__), groups="tx", check_ts_shadow=shadow)
-                    self.assertEqual(reads, tracked)
-                    self.assertEqual(
-                        [
-                            (call.args[0].name, call.args[1])
-                            for call in read.call_args_list
-                            if call.args[0].name in self.dvs_reports
-                            or call.args[0].name in {"audio-out", "tx-input"}
-                        ],
-                        [
-                            *((report.source, report.size) for report in DVS_REPORTS),
-                            (AUDIO_OUT_REPORT.source, AUDIO_OUT_REPORT.size),
-                            (TX_INPUT_REPORT.source, CINIT_FILE_SIZES["tx-input"]),
-                        ],
-                    )
-                    self.tx_fm_subtone_tables.assert_called_once_with(
-                        self.tx_fm_subtone, image, tables
-                    )
-                    self.ts.assert_called_once()
-                    expected, reports = self.ts.call_args.args
-                    self.assertIs(
-                        self.tx_fm_subtone_tables.call_args.args[0],
-                        reports["tx-fm-subtone"],
-                    )
-                    batches = [
-                        call.args[0].frames for call in check_batch.call_args_list
-                    ]
-                    dispatched = {
-                        name.decode(): data for batch in batches for name, data in batch
-                    }
-                    for source, data in self.dvs_reports.items():
-                        self.assertEqual(reports[source], data)
-                        self.assertIs(dispatched[source], reports[source])
-                    for source in self.cinit_reports:
-                        self.assertEqual(
-                            dispatched[source], self.cinit_fixtures[source]
-                        )
-                    self.assertEqual(reports["audio-out"], self.audio_out)
-                    self.assertIs(dispatched["audio-out"], reports["audio-out"])
-                    self.read_decoded.assert_called_with(
-                        Path(__file__).resolve(), "DSP"
-                    )
-                    self.coefficient_tables.assert_called_with(image)
-                    self.fingerprints.assert_called_with(tables, {"tx"})
-                    self.assertEqual(
-                        expected,
-                        [
-                            row.expected
-                            for row in rows
-                            if row.route == "check" or shadow
-                        ],
-                    )
-                    self.assertEqual(
-                        [[name for name, _ in batch] for batch in batches],
-                        [
-                            [report.source.encode() for report in expected[:11]],
-                            second_batch,
-                            [b"voice"],
-                            final_batch,
-                        ],
-                    )
-                    self.assertEqual(
-                        "gain-math shadow: same report passed" in out.getvalue(), shadow
-                    )
-                    reads.clear()
-                    self.tx_fm_subtone_tables.reset_mock()
-                    self.ts.reset_mock()
+                probe.check(Path(__file__), groups="tx")
+                self.assertEqual(reads, tracked)
+                self.assertEqual(
+                    [
+                        (call.args[0].name, call.args[1])
+                        for call in read.call_args_list
+                        if call.args[0].name in self.dvs_reports
+                        or call.args[0].name in {"audio-out", "tx-input"}
+                    ],
+                    [
+                        *((report.source, report.size) for report in DVS_REPORTS),
+                        (AUDIO_OUT_REPORT.source, AUDIO_OUT_REPORT.size),
+                        (TX_INPUT_REPORT.source, CINIT_FILE_SIZES["tx-input"]),
+                    ],
+                )
+                self.tx_fm_subtone_tables.assert_called_once_with(
+                    self.tx_fm_subtone, image, tables
+                )
+                self.ts.assert_called_once()
+                expected, reports = self.ts.call_args.args
+                self.assertIs(
+                    self.tx_fm_subtone_tables.call_args.args[0],
+                    reports["tx-fm-subtone"],
+                )
+                batches = [call.args[0].frames for call in check_batch.call_args_list]
+                dispatched = {
+                    name.decode(): data for batch in batches for name, data in batch
+                }
+                for source, data in self.dvs_reports.items():
+                    self.assertEqual(reports[source], data)
+                    self.assertIs(dispatched[source], reports[source])
+                for source in self.cinit_reports:
+                    self.assertEqual(dispatched[source], self.cinit_fixtures[source])
+                self.assertEqual(reports["audio-out"], self.audio_out)
+                self.assertIs(dispatched["audio-out"], reports["audio-out"])
+                self.read_decoded.assert_called_with(Path(__file__).resolve(), "DSP")
+                self.coefficient_tables.assert_called_with(image)
+                self.fingerprints.assert_called_with(tables, {"tx"})
+                self.assertEqual(expected, [row.expected for row in rows])
+                self.assertEqual(
+                    [[name for name, _ in batch] for batch in batches],
+                    [
+                        [report.source.encode() for report in expected[:11]],
+                        second_batch,
+                        [b"voice"],
+                        final_batch,
+                    ],
+                )
 
-            # A later count mismatch still withholds fingerprints and the
-            # shadow success notice, even after earlier batches have passed.
+            # A later count mismatch still withholds fingerprints, even after earlier batches pass.
             stock_reports = {row.expected.source: row.expected for row in stock_rows}
-            shadow_dvs_batch = [b"tx-fm-subtone", *TX_DVS_BATCH]
             for mismatched, failed_batch, failed_names in (
-                (TX_FM_SUBTONE_REPORT, 2, shadow_dvs_batch),
+                (TX_FM_SUBTONE_REPORT, 2, second_batch),
                 (
                     synthetic_reports["tx-processor"]._replace(
                         counts={"syntheticRecords": 185, "stockRecords": 0}
                     ),
                     2,
-                    shadow_dvs_batch,
+                    second_batch,
                 ),
                 (
                     synthetic_reports["tx-eq"]._replace(
                         counts={"syntheticRecords": 31, "stockRecords": 0}
                     ),
                     2,
-                    shadow_dvs_batch,
+                    second_batch,
                 ),
                 (
                     stock_reports["tx-voice"]._replace(counts={"records": 65}),
                     2,
-                    shadow_dvs_batch,
+                    second_batch,
                 ),
                 (
                     VOICE_REPORT._replace(counts={"records": 3587}),
@@ -3050,7 +3056,7 @@ class DspReportCatalogTests(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()) as out,
                     self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"),
                 ):
-                    probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
+                    probe.check(Path(__file__), groups="tx")
                 self.assertEqual(check_batch.call_count, failed_batch)
                 self.assertEqual(
                     [name for name, _ in check_batch.call_args.args[0].frames],
@@ -3287,7 +3293,7 @@ class DspReportCatalogTests(unittest.TestCase):
             {"istp-vectors": self.istp_fixture, "rts-rounding": self.rounding},
         )
 
-    def test_nb_samples_is_selected_with_other_rx_checks_without_shadowing(self):
+    def test_nb_samples_is_selected_with_other_rx_checks(self):
         with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
             rows = probe.load_report_catalog()
         self.ts.return_value = None  # Test catalog routing, not stock report contents.
@@ -3296,28 +3302,103 @@ class DspReportCatalogTests(unittest.TestCase):
             "load_report_catalog",
             return_value=[row for row in rows if row.group == "rx"],
         ):
-            probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+            probe.check(Path(__file__), groups="io")
         self.ts.assert_not_called()
 
         expected = [row.expected for row in rows if row.group == "rx"]
         self.assertIn(NB_SAMPLES_REPORT, expected)
         self.use_rx_ssb_fixtures()
-        data = {
-            report.source: self.rx_control_fixtures.get(
-                report.source, bytes(report.size)
+        rx_tables = dict(RX_SSB_TABLES)
+        for address, size in probe.TANGENT_CINIT_TABLES:
+            rx_tables[address] = bytes(size)
+        for source, (group, specs) in probe.PREFIX_REPORT_SPECS.items():
+            if group == "rx":
+                for kind, address, size in specs:
+                    if kind == "cinit":
+                        rx_tables[address] = bytes(size)
+        self.coefficient_tables.side_effect = None
+        self.coefficient_tables.return_value = rx_tables
+        self.read_decoded.return_value = bytes(0x20000)
+
+        dispatched = {}
+        for report in expected:
+            if report.source in self.rx_ssb_reports:
+                continue
+            prefix_spec = probe.PREFIX_REPORT_SPECS.get(report.source)
+            if prefix_spec is not None:
+                prefix_len = sum(size for _, _, size in prefix_spec[1])
+                raw = bytes(report.size - prefix_len)
+                dispatched[report.source] = bytes(prefix_len) + raw
+            else:
+                raw = self.rx_control_fixtures.get(report.source, bytes(report.size))
+                dispatched[report.source] = raw
+            self.extra[report.source] = lambda path, payload=raw: path.write_bytes(
+                payload
             )
-            for report in expected
-            if report.source not in self.rx_ssb_reports
-        }
-        self.assertLessEqual({"rx-fm-phase", "rx-high-cut"}, data.keys())
-        self.extra = {
-            name: lambda path, payload=payload: path.write_bytes(payload)
-            for name, payload in data.items()
-        }
+        self.assertLessEqual(
+            {"rx-fm-phase", "rx-high-cut", "nb-setup"}, dispatched.keys()
+        )
         with patch.object(probe, "load_report_catalog", return_value=rows):
             probe.check(Path(__file__), groups="rx")
-        self.ts.assert_called_once_with(expected, data | self.rx_ssb_reports)
-        probe.check_nb.assert_called_once_with(b"", self.read_decoded.return_value)
+        self.ts.assert_called_once_with(expected, dispatched | self.rx_ssb_reports)
+
+    def test_batch2_rom_prefix_and_tangent_tables_validate_before_dispatch(self):
+        # Verify ROM prefixing (fft, nb-setup) and 20-byte tangent prefix checking (rts-tangent, apf-linked).
+        fft_row = next(r for r in BATCH2_CATALOG_REPORTS if r.expected.source == "fft")
+        self.use_stock_catalog_rows(fft_row.expected)
+        fft_prefix = self.fft_fixture[:6144]
+        fft_raw = self.fft_fixture[6144:]
+        self.extra["fft"] = lambda path: path.write_bytes(fft_raw)
+        self.read_decoded.return_value = bytes(0x1D090)
+        with self.assertRaisesRegex(ValueError, "missing or malformed fft ROM table"):
+            probe.check(Path(__file__), groups="core")
+        self.ts.assert_not_called()
+
+        image = bytearray(0x20000)
+        image[0x1E090 : 0x1E090 + 2048] = fft_prefix[:2048]
+        image[0x1D090 : 0x1D090 + 4096] = fft_prefix[2048:6144]
+        self.read_decoded.return_value = bytes(image)
+        probe.check(Path(__file__), groups="core")
+        self.ts.assert_called_once_with([fft_row.expected], {"fft": self.fft_fixture})
+        self.ts.reset_mock()
+
+        # Verify tangent 20-byte prefix validation on rts-tangent and apf-linked.
+        for source, fixture in (
+            ("rts-tangent", self.rts_tangent_fixture),
+            ("apf-linked", self.apf_linked_fixture),
+        ):
+            with self.subTest(source=source):
+                self.use_rx_ssb_fixtures()
+                row = probe.CatalogReport(
+                    "rx",
+                    "check",
+                    dsp_transport.ExpectedReport(source, len(fixture), {}),
+                )
+                rx_rows = [
+                    *(
+                        probe.CatalogReport("rx", "check", r)
+                        for r in RX_SSB_STOCK_REPORTS
+                    ),
+                    row,
+                ]
+                self.extra = {source: lambda path, data=fixture: path.write_bytes(data)}
+                tables = dict(RX_SSB_TABLES)
+                cursor = 0
+                for address, size in probe.TANGENT_CINIT_TABLES:
+                    tables[address] = fixture[cursor : cursor + size]
+                    cursor += size
+                self.coefficient_tables.side_effect = None
+                self.coefficient_tables.return_value = tables | {
+                    0x11833400: bytes([fixture[0] ^ 1]) + fixture[1:4]
+                }
+                with (
+                    patch.object(probe, "load_report_catalog", return_value=rx_rows),
+                    self.assertRaisesRegex(
+                        ValueError, f"{source} inputs do not match decoded tables"
+                    ),
+                ):
+                    probe.check(Path(__file__), groups="rx")
+                self.ts.assert_not_called()
 
     def test_rx_frames_is_required_only_in_rx_and_checks_size_before_dispatch(self):
         self.catalog.write_bytes(self.stock_catalog.read_bytes())
@@ -3338,9 +3419,11 @@ class DspReportCatalogTests(unittest.TestCase):
         self.ts.assert_not_called()
 
     def test_future_report_is_discovered_in_its_group_and_checked_by_name(self):
-        self.write_catalog(SHADOW_ROW + FUTURE_ROW)
+        self.write_catalog(GAIN_MATH_ROW + FUTURE_ROW)
+        self.gain = self.gain_fixture
         probe.check(Path(__file__), groups="tx")
-        self.ts.assert_not_called()
+        self.ts.assert_called_once_with([GAIN_MATH_REPORT], {"gain-math": self.gain})
+        self.ts.reset_mock()
         self.extra[FUTURE] = lambda path: path.write_bytes(b"\x03")
         code = self.temp / "code"
         code.mkdir()
@@ -3357,13 +3440,13 @@ class DspReportCatalogTests(unittest.TestCase):
             encoding="utf-8",
         )
         with patch.object(dsp_transport, "_CODE", code):
-            probe.check(Path(__file__), groups="tx,io")
+            probe.check(Path(__file__), groups="io")
             self.ts.assert_called_once_with(
                 [dsp_transport.ExpectedReport(FUTURE, 1, {"trial": 4})],
                 {FUTURE: b"\x03"},
             )
             self.write_catalog(
-                SHADOW_ROW + FUTURE_ROW.replace("trial = 4", "trial = 5")
+                GAIN_MATH_ROW + FUTURE_ROW.replace("trial = 4", "trial = 5")
             )
             with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
                 probe.check(Path(__file__), groups="io")
@@ -3390,12 +3473,12 @@ class DspReportCatalogTests(unittest.TestCase):
             FUTURE_ROW.replace('"check"', '"shadow"'),
             FUTURE_ROW.replace('"check"', '"ignored"'),
             FUTURE_ROW.replace("bytes = 1", "bytes = true"),
-            FUTURE_ROW.replace("bytes = 1", "bytes = 1048577"),
+            FUTURE_ROW.replace("bytes = 1", "bytes = 4194305"),
             FUTURE_ROW.replace("trial = 4", "trial = -1"),
             FUTURE_ROW.replace("trial = 4", "trial = false"),
             FUTURE_ROW + FUTURE_ROW,
             FUTURE_ROW + 'path = "different"\n',
-            SHADOW_ROW.replace('"tx"', '"rx"'),
+            SHADOW_ROW,
         ):
             with self.subTest(bad=bad):
                 self.write_catalog(bad)
@@ -3417,11 +3500,11 @@ class DspReportCatalogTests(unittest.TestCase):
             for missing in sorted(sources):
                 with self.subTest(group=group, missing=missing):
                     self.omit = {missing}
-                    self.compression = self.nco = b""
+                    self.gain = self.compression = self.nco = b""
                     self.io_reports = dict.fromkeys(self.io_fixtures, b"")
                     self.extra = dict.fromkeys(
                         sources
-                        - {missing, "tx-compression", "nco-math"}
+                        - {missing, "gain-math", "tx-compression", "nco-math"}
                         - self.io_reports.keys(),
                         Path.touch,
                     )
@@ -3430,7 +3513,8 @@ class DspReportCatalogTests(unittest.TestCase):
         self.ts.assert_not_called()
 
     def test_report_inventory_and_size_fail_before_dispatch(self):
-        self.write_catalog(SHADOW_ROW + FUTURE_ROW)
+        self.write_catalog(GAIN_MATH_ROW + FUTURE_ROW)
+        self.gain = self.gain_fixture
         target = self.temp / "outside-report"
         target.write_bytes(b"\x03")
         for group, produce, message in (

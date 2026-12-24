@@ -207,6 +207,8 @@ export function* cwZeroBeatTrials({ numerators, denominators, twiddles }: Tables
   for (const input of spectra()) yield [input.label, trial(SEED, input, b, a, roots)];
 }
 
+export const CW_ZEROBEAT_PREFIX_BYTES = 72 + 48 + 2048;
+
 export function checkCwZeroBeat(report: Uint8Array, tables: Tables): void {
   let offset = 0;
   for (const [label, expected] of cwZeroBeatTrials(tables)) {
@@ -215,4 +217,14 @@ export function checkCwZeroBeat(report: Uint8Array, tables: Tables): void {
     offset = end;
   }
   if (offset !== report.length) throw new Error("extra CW zero-beat data");
+}
+
+export function checkCwZeroBeatReport(bytes: Uint8Array): { records: number } {
+  if (bytes.byteLength < CW_ZEROBEAT_PREFIX_BYTES) throw new Error("incomplete CW zero-beat tables");
+  checkCwZeroBeat(bytes.subarray(CW_ZEROBEAT_PREFIX_BYTES), {
+    numerators: bytes.subarray(0, 72),
+    denominators: bytes.subarray(72, 120),
+    twiddles: bytes.subarray(120, CW_ZEROBEAT_PREFIX_BYTES),
+  });
+  return { records: 17 };
 }

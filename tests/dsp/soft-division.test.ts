@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
-  checkSoftDivision, divisionAccesses, divisionPairs, divisionTrial, isNan, multiply, quotient, softDivisionTrials,
+  checkSoftDivision, checkSoftDivisionReport, divisionAccesses, divisionPairs, divisionTrial, isNan, multiply,
+  quotient, softDivisionTrials,
 } from "../../tools/dsp/soft-division.ts";
 import { divide } from "../../tools/dsp/tx-compression.ts";
 import { bits, value, words } from "../../tools/dsp/words.ts";
@@ -211,4 +212,5 @@ test("checkSoftDivision rejects reordered, truncated and trailing data", () => {
   assert.throws(() => checkSoftDivision(Buffer.concat(swapped), tables), /software division record 0$/);
   assert.throws(() => checkSoftDivision(report.subarray(0, -1), tables), /software division record 133$/);
   assert.throws(() => checkSoftDivision(Buffer.concat([report, Buffer.of(0)]), tables), /extra software division records/);
+  assert.deepEqual(checkSoftDivisionReport(Buffer.concat([SEEDS, report])), { records: 134 });
 });

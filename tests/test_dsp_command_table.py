@@ -51,83 +51,33 @@ class DspCommandTableTests(unittest.TestCase):
                     probe.parse_jobs(bad)
 
         self.assertEqual(tuple(probe.GROUP_OUTPUTS), probe.PROBE_GROUPS)
-        seen = []
         for group, names in probe.GROUP_OUTPUTS.items():
-            self.assertTrue(names, f"empty group {group}")
-            seen.extend(names)
-        self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 15)
-        self.assertFalse(any(name.startswith("rx-ssb-") for name in seen))
-        for source in (
-            "result",
-            "commands",
-            "interrupts",
-            "recordings",
-            "playback",
-            "tx-voice",
-            "ramps",
-            "tx-processor",
-            "tx-eq",
-            "erases",
-            "timers",
-            "filters",
-            "runs",
-            "voice",
-            "codec",
-            "mcasp",
-            "startup",
-            "epwm",
-            "epwm-output",
-            "epwm-timebase",
-            "meters",
-            "blocks",
-            "switches",
-            "mod-resets",
-            "mod-dispatch",
-            "dma",
-            "audio-out",
-            "tx-input",
-            "agc",
-            "rx-contour",
-            "rx-resets",
-            "rx-demod-setup",
-            "rts-cosine",
-            "spi",
-            "af-cut-init",
-            "rx-low-cut",
-            "apf-sample",
-            "notches",
-            "rx-am-envelope",
-            "apf",
-            "baseband",
+            self.assertEqual(names, (), f"unexpected legacy outputs in {group}")
+        catalog = probe.load_report_catalog()
+        by_group = {group: set() for group in probe.PROBE_GROUPS}
+        for row in catalog:
+            self.assertEqual(row.route, "check")
+            by_group[row.group].add(row.expected.source)
+        for group, names in by_group.items():
+            self.assertTrue(names, f"empty catalog group {group}")
+        for group, source in (
+            ("core", "fft"),
+            ("rx", "rx-fm-af"),
+            ("rx", "ctcss"),
+            ("rx", "cw-zerobeat"),
+            ("rx", "rx-if-width"),
+            ("rx", "rx-if-stages"),
+            ("rx", "rx-if-cw-data"),
+            ("rx", "nb-setup"),
+            ("rx", "apf-linked"),
+            ("rx", "soft-division"),
+            ("rx", "rts-tangent"),
+            ("io", "fir-steps"),
+            ("io", "cascades"),
+            ("io", "live"),
+            ("tx", "gain-math"),
         ):
-            self.assertNotIn(source, seen)
-        self.assertNotIn("uart-startup", seen)
-        self.assertNotIn("startup-interrupts", seen)
-        self.assertNotIn("istp-vectors", seen)
-        self.assertNotIn("memory-helpers", seen)
-        self.assertNotIn("rts-rounding", seen)
-        self.assertNotIn("nb-samples", seen)
-        self.assertNotIn("rx-fm-phase", seen)
-        self.assertNotIn("rx-frames", seen)
-        self.assertNotIn("tx-cw", seen)
-        self.assertNotIn("tx-am", seen)
-        self.assertNotIn("tx-fm", seen)
-        self.assertNotIn("tx-fm-subtone", seen)
-        self.assertNotIn("tx-ssb", seen)
-        self.assertNotIn("tx-compression", seen)
-        self.assertNotIn("nco-math", seen)
-        self.assertIn("rts-tangent", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("ctcss", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("cw-zerobeat", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("apf-linked", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("fft", probe.GROUP_OUTPUTS["core"])
-        self.assertIn("rx-if-width", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("rx-if-stages", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("rx-if-cw-data", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("rx-fm-af", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("nb-setup", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("fir-steps", probe.GROUP_OUTPUTS["io"])
+            self.assertIn(source, by_group[group])
 
     def test_missing_output_fails_its_group(self):
         catalog = probe.load_report_catalog()

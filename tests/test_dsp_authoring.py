@@ -12,18 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNNER = "tools/check_dsp_execution.py"
 MODEL_MODULE = "dsp_*_model"
 
-# These are ceilings, not required inventories: a legacy entry can be removed.
-LEGACY_MODELS = {
-    f"tools/dsp_{name}_model.py"
-    for name in """
-        apf audio cascade ctcss
-        cw_zerobeat dma fft filter fir gain_math
-        meter nb rts_rounding
-        rts_tangent rx_am rx_demod rx_fm_af rx_frame rx_if_cw_data
-        rx_if_stages rx_if_width rx_reset soft_division
-        tx_compression wave
-    """.split()
-}
+# All legacy Python DSP models have been retired; keep the ceiling at zero.
+LEGACY_MODELS: set[str] = set()
 LEGACY_REPORTS = set(
     """
     result commands interrupts
@@ -194,10 +184,11 @@ def check(image):
     check_reports(expected, {source: (work / source).read_bytes()})
 """,
         )
-        self.assertEqual(authoring_violations(self.root), [])
-        (self.root / "tools/dsp_gain_math_model.py").unlink()
-        self.write(RUNNER, "from tools.dsp_transport import check_reports\n")
-        self.assertEqual(authoring_violations(self.root), [])
+        with patch(f"{__name__}.LEGACY_MODELS", {"tools/dsp_gain_math_model.py"}):
+            self.assertEqual(authoring_violations(self.root), [])
+            (self.root / "tools/dsp_gain_math_model.py").unlink()
+            self.write(RUNNER, "from tools.dsp_transport import check_reports\n")
+            self.assertEqual(authoring_violations(self.root), [])
 
     def test_transition_exceptions_require_reasons_and_match_only_exact_entries(self):
         self.write("tools/dsp_fake_model.py")
