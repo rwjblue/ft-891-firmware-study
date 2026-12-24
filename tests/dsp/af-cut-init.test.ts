@@ -96,7 +96,7 @@ test("AF and RX cut trials repeat all writes on returned state and agree with th
 });
 
 test("checkAfCutInit rejects changed links, sentinel order, poison, report order and length", () => {
-  checkAfCutInit(Uint8Array.from(report));
+  assert.deepEqual(checkAfCutInit(Uint8Array.from(report)), { records: 12 });
   for (const [i, offset] of [
     [0, 516 + 5], // Resampler link.
     [1, -3736 + 2064 + 0x12fc - 0x1018], // TX delay line padding.

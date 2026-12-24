@@ -16,12 +16,12 @@ MODEL_MODULE = "dsp_*_model"
 LEGACY_MODELS = {
     f"tools/dsp_{name}_model.py"
     for name in """
-        af_cut_init agc apf apf_sample audio baseband cascade ctcss
+        apf audio cascade ctcss
         cw_zerobeat dma fft filter fir gain_math
-        meter nb notch output rts_cosine rts_rounding
-        rts_tangent rx_am rx_contour rx_demod rx_fm_af rx_frame rx_if_cw_data
-        rx_if_stages rx_if_width rx_low_cut rx_reset rx_ssb soft_division spi
-        tx_compression tx_input wave
+        meter nb rts_rounding
+        rts_tangent rx_am rx_demod rx_fm_af rx_frame rx_if_cw_data
+        rx_if_stages rx_if_width rx_reset soft_division
+        tx_compression wave
     """.split()
 }
 LEGACY_REPORTS = set(

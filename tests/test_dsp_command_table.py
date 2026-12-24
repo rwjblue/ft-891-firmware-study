@@ -56,7 +56,7 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 24)
+        self.assertEqual(len(seen), 15)
         self.assertFalse(any(name.startswith("rx-ssb-") for name in seen))
         for source in (
             "result",
@@ -91,6 +91,15 @@ class DspCommandTableTests(unittest.TestCase):
             "rx-contour",
             "rx-resets",
             "rx-demod-setup",
+            "rts-cosine",
+            "spi",
+            "af-cut-init",
+            "rx-low-cut",
+            "apf-sample",
+            "notches",
+            "rx-am-envelope",
+            "apf",
+            "baseband",
         ):
             self.assertNotIn(source, seen)
         self.assertNotIn("uart-startup", seen)
@@ -112,16 +121,12 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertIn("ctcss", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("cw-zerobeat", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("apf-linked", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("apf-sample", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("fft", probe.GROUP_OUTPUTS["core"])
-        self.assertIn("rts-cosine", probe.GROUP_OUTPUTS["core"])
         self.assertIn("rx-if-width", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("rx-if-stages", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("rx-if-cw-data", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("rx-fm-af", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("rx-low-cut", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("nb-setup", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("af-cut-init", probe.GROUP_OUTPUTS["io"])
         self.assertIn("fir-steps", probe.GROUP_OUTPUTS["io"])
 
     def test_missing_output_fails_its_group(self):

@@ -83,7 +83,7 @@ test("checkApfSample rejects changed order, link, argument, remainder, output, g
   // Synthetic Python apf_sample_trials() with the existing NCO model weights, not probe output.
   assert.equal(createHash("sha256").update(data).digest("hex"),
     "ed40d55ae7ba9370765a2842395452d9e969a0a48460a8d0496496c618f4e41c");
-  checkApfSample(data);
+  assert.deepEqual(checkApfSample(data), { records: 66 });
   const rem = data.indexOf(call(0x11816a00, 0x11814c32, 3, 3));
   assert.ok(rem > 0);
   const wrapped = data.indexOf(call(0x11814c32, 0x11814c32, 0), rem);

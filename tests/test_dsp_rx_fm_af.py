@@ -26,7 +26,6 @@ from tools.dsp_rx_fm_af_model import (
     collect,
     fm_af_window,
 )
-from tools.dsp_rx_ssb_model import section as ssb_section
 
 VECTORS = json.loads(
     (Path(__file__).parent / "dsp/fm-af.json").read_text(encoding="utf-8")
@@ -84,14 +83,6 @@ class RxFmAfTests(unittest.TestCase):
                     biquad(values, (1, 0, 0), (0, 0), (0, 0))
                 with self.assertRaisesRegex(ValueError, "48 FM AF"):
                     cascade(bytearray(), values, [0] * 8, {})
-            with self.assertRaisesRegex(ValueError, "384 SSB"):
-                ssb_section(
-                    bytearray(),
-                    0,
-                    values,
-                    (0, 0),
-                    {0x11833268: bytes(48), 0x11833298: bytes(32)},
-                )
 
     def test_tap_sees_original_impulse_before_shared_and_divergent_stages(self):
         off, on = self.blocks[:2]

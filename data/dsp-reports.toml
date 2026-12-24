@@ -563,3 +563,61 @@ route = "check"
 # Two scratch layouts × 14 direct calls × 286 bytes.
 bytes = 8008
 counts = { calls = 28, earlyCalls = 22, lateCalls = 6 }
+
+[rts-cosine]
+group = "core"
+route = "check"
+# 16-byte .cinit table followed by 128 direct and linked cosine calls.
+bytes = 58228
+counts = { syntheticCalls = 0, stockCalls = 128 }
+
+[spi]
+group = "core"
+route = "check"
+# Default seeded-counter SPI1 INT7 schedule (295 records per seed, two seeds).
+bytes = 70470
+counts = { records = 590 }
+
+[af-cut-init]
+group = "io"
+route = "check"
+bytes = 50268
+counts = { records = 12 }
+
+[rx-low-cut]
+group = "rx"
+route = "check"
+# Three tangent terms, then 11 boot-state and 11 seeded blocks with ordered accesses.
+bytes = 145805
+counts = { syntheticBlocks = 0, stockBlocks = 22 }
+
+[apf-sample]
+group = "rx"
+route = "check"
+bytes = 179402
+counts = { records = 66 }
+
+[notches]
+group = "rx"
+route = "check"
+bytes = 427056
+counts = { records = 1320 }
+
+[rx-am-envelope]
+group = "rx"
+route = "check"
+bytes = 898978
+counts = { restores = 2, blocks = 20 }
+
+[apf]
+group = "rx"
+route = "check"
+bytes = 381210
+counts = { records = 64 }
+
+[baseband]
+group = "tx"
+route = "check"
+# 48-byte numerator and 32-byte denominator .cinit tables, then 20 baseband records.
+bytes = 15304
+counts = { syntheticRecords = 0, stockRecords = 20 }

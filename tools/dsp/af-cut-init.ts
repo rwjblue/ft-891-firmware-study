@@ -116,7 +116,7 @@ export function* afCutInitTrials(): Generator<Buffer> {
   }
 }
 
-export function checkAfCutInit(bytes: Uint8Array): void {
+export function checkAfCutInit(bytes: Uint8Array): { records: number } {
   let offset = 0, index = 0;
   for (const record of afCutInitTrials()) {
     if (!record.equals(bytes.subarray(offset, offset + record.length))) {
@@ -126,4 +126,5 @@ export function checkAfCutInit(bytes: Uint8Array): void {
     index++;
   }
   if (offset !== bytes.length) throw new Error("extra AF/cut init data");
+  return { records: index };
 }

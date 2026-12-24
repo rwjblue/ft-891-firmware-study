@@ -103,8 +103,8 @@ export function* spiTrial(seed: number, full = false): Generator<Buffer> {
   yield interrupt(0x25, 0x80001249, "sample", true);
 }
 
-export function checkSpi(bytes: Uint8Array, full = false): void {
-  let offset = 0;
+export function checkSpi(bytes: Uint8Array, full = false): { records: number } {
+  let offset = 0, records = 0;
   for (const seed of [0, 0x5a5a5a5a]) {
     let step = 0;
     for (const expected of spiTrial(seed, full)) {
@@ -114,7 +114,9 @@ export function checkSpi(bytes: Uint8Array, full = false): void {
       }
       offset = end;
       step++;
+      records++;
     }
   }
   if (offset !== bytes.length) throw new Error("unexpected trailing INT7 data");
+  return { records };
 }

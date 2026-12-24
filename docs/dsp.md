@@ -784,7 +784,7 @@ post-loop instruction. After the branch's five idle cycles the probe checks
 that B0 is already 7, then starts a separate schedule that repeats that
 load unconditionally. The graph-closing return is never executed. The
 stock loop, arithmetic, stores and register restore run on the shared state.
-Only the disposable import changes. The [oracle](../tools/dsp_spi_model.py)
+Only the disposable import changes. The [TypeScript checker](../tools/dsp/spi.ts)
 checks ordered accesses, the entire ring, state and meter replies with two
 register seeds. The default run advances the counter to 9,984 in each
 phase and replaces all 16 slots before the transition. Add `--full-spi` to
@@ -1737,8 +1737,8 @@ The `rx` shard requires the [restricted TypeScript checker](../tools/dsp/rx-cont
 to validate the 52,138-byte `rx-contour` report from one bounded read. It
 checks 12 resets, 64 direct updates and 32 runner windows across two register
 seeds, comparing ordered accesses, links and guarded state, commands, stack
-and sample blocks. Offline tests check the TypeScript-generated fixtures
-against the [Python model](../tools/dsp_rx_contour_model.py).
+and sample blocks. Offline tests pin the [TypeScript checker](../tools/dsp/rx-contour.ts)
+in [`tests/dsp/rx-contour.test.ts`](../tests/dsp/rx-contour.test.ts).
 All 46 coefficient calls get a return with no side effects;
 no coefficients are supplied. Twelve runner windows return and 20 stop
 at `0x11811aa8` before the section executes.
@@ -1826,7 +1826,7 @@ and `0xffff` instead leave a zero cache and zero at `+2844` and return.
 The later call from the runner into the [sample step](#executing-one-cw-apf-sample)
 remains static evidence.
 
-The DSP `02-05` [probe](../tests/ghidra/C674xProbe.java) and [independent model](../tools/dsp_apf_model.py)
+The DSP `02-05` [probe](../tests/ghidra/C674xProbe.java) and [TypeScript checker](../tools/dsp/apf.ts)
 check 64 windows across two register seeds (`cpu`), including ordered
 accesses, call links, operands and guarded state. Only completed windows
 carry RAM forward. Separate schedules run update, process, the register
@@ -1944,10 +1944,9 @@ cannot nest `CALLP`, so the probe runs separate helper schedules on the
 same registers and RAM before issuing each continuation. No arithmetic
 result is supplied.
 
-The [Python stock check](../tools/dsp_apf_sample_model.py) uses the private
-`.cinit` weights. A [standalone TypeScript checker](../tools/dsp/apf-sample.ts)
-uses the existing NCO model weights. Both compare ordered accesses, links,
-arguments, results and guarded memory. These checks do not run the caller
+The [TypeScript checker](../tools/dsp/apf-sample.ts) uses the shared NCO sine
+weights to compare ordered accesses, links, arguments, results and guarded
+memory. These checks do not run the caller
 into this step, establish continuous timing or measure a radio's filter response.
 
 ### Executing software division
@@ -2180,7 +2179,7 @@ retain supplied tangent results.
 The three notch resets leave different starting values. The
 [stock probe](../tests/ghidra/C674xProbe.java) follows both calls to the
 real clear helper in each routine. It checks the order, width and value
-of accesses against an [independent model](../tools/dsp_notch_model.py),
+of accesses against an [independent TypeScript checker](../tools/dsp/notches.ts),
 then compares the banks and nearby fields, including guards. Each reset
 runs twice on the same state, so a second write of zero is observable.
 
@@ -2711,7 +2710,7 @@ temporary loop used to close the graph in the disposable import.
 The `rx` shard requires the [restricted TypeScript checker](../tools/dsp/agc.ts)
 to validate all 48 records from one bounded read of the 17,112-byte `agc` report.
 It checks ordered accesses, extended operands and guarded RAM for two seeds.
-Offline tests check the TypeScript-generated fixtures against the [Python model](../tools/dsp_agc_model.py).
+Offline tests pin the [TypeScript checker](../tools/dsp/agc.ts) in [`tests/dsp/agc.test.ts`](../tests/dsp/agc.test.ts).
 Each seed repeats initialization, reset on dirty and populated state, and
 nine command triples. Only the guarded RAM carries across prefix calls, not
 partial stack frames. This window does not execute the power function, later
@@ -3232,7 +3231,7 @@ The remaining 92 bytes stay zero. Neither call touches the other block.
 | High-Cut `0x11811588` | `0x11833108..0x11833167` | `+8`, `+0` |
 | Low-Cut `0x11810cf8` | `0x118330a8..0x11833107` | `+0`, `+8` |
 
-The [stock checker](../tools/dsp_af_cut_init_model.py) compares links,
+The [TypeScript checker](../tools/dsp/af-cut-init.ts) compares links,
 ordered accesses and guarded RAM for two register seeds. Each trial
 starts with address-dependent nonzero bytes and repeats the routine
 without reseeding (12 calls). It predicts the final bytes by extent;
@@ -3288,8 +3287,7 @@ return edges for the update and math calls. Both restores run separately
 after five idle cycles. Decoding reaches the neighboring initializer and
 TX EQ but executes neither.
 
-The [Python oracle](../tools/dsp_rx_low_cut_model.py) and [standalone Node model](../tools/dsp/rx-low-cut.ts)
-check helper operands and returns, ordered caller and section accesses,
+The [TypeScript checker](../tools/dsp/rx-low-cut.ts) checks helper operands and returns, ordered caller and section accesses,
 guards and saved state. The [offline tests](../tests/dsp/rx-low-cut.test.ts)
 use synthetic tangent terms. These calls don't run UART dispatch, the
 surrounding AF chain or continuous audio, or establish menu limits,
@@ -3431,7 +3429,7 @@ the physical sample rate or which input the interrupt handler supplies.
 
 The [probe](../tests/ghidra/C674xProbe.java) supplies an impulse with
 zero history and a varied block with nonzero history for each mode. The
-[model](../tools/dsp_baseband_model.py) checks the DC output, all four
+[TypeScript checker](../tools/dsp/baseband.ts) checks the DC output, all four
 section outputs, final histories and both copies bit for bit. The probe
 checks all six section arguments and the write footprint. It records
 target, A4 and return link for the processor and later calls, **returning
@@ -4016,9 +4014,8 @@ changing the report. TypeScript reuses the
 [CW ramp fingerprint](#executing-the-cw-envelope), and the
 [catalog](../data/dsp-reports.toml) requires all 108 blocks to be checked
 with that stock curve. The runner does not replay stock records in Python.
-An [offline comparison](../tests/test_dsp_tx_audio_parity.py) checks the
-public Python and TypeScript models against each other using a synthetic
-linear ramp that cannot satisfy the stock counts.
+[Offline tests](../tests/dsp/tx-input.test.ts) exercise the TypeScript checker
+using a synthetic linear ramp that cannot satisfy the stock counts.
 
 ### Executing INT5 output and the frame handoff
 
@@ -4190,7 +4187,7 @@ The input is **one stream of binary32 samples**, not adjacent I/Q pairs.
    0 and a negative tail starting at word 4.
 
 **This is not the [gain square root](#executing-the-shared-gain-square-root).**
-The [AM model](../tools/dsp_rx_am_model.py) compares exact words, not a
+The [AM TypeScript checker](../tools/dsp/rx-am-envelope.ts) compares exact words, not a
 permitted error band. For positive tested powers it starts with the
 binary32 reciprocal square root truncated to eight fraction bits, then
 refines `r` twice using `r × (1.5 − (x × r) × (r / 2))`, rounding each
@@ -4634,9 +4631,8 @@ sequence, checks every ordinal and compares all 112 coefficient bytes in
 each frame with four independently decoded `.cinit` records. The
 [restricted TypeScript checker](../tools/dsp/rx-ssb-frames.ts) replays each
 complete frame and pins the stock table fingerprints; synthetic windows
-cannot meet the stock counts. The [Python model](../tools/dsp_rx_ssb_model.py)
-still replays the joined public TypeScript fixtures in offline tests, but
-no longer replays the aggregate stock report. Only after all selected
+cannot meet the stock counts. [Offline tests](../tests/dsp/rx-ssb-frames.test.ts)
+pin the aggregate synthetic replay in TypeScript. Only after all selected
 checks pass does the runner print the `rx-ssb-quadrature` SHA-256
 fingerprints, not the bytes, for the verified DSP 02-05 tables at
 `0x118331a8` (16 bytes), `0x118331b8` (16), `0x11833268` (48) and
@@ -4668,9 +4664,8 @@ sequences for two register seeds: 102 blocks plus two counter controls each,
 **416 output blocks** total. It compares ordered memory accesses, notification
 state and UART port writes with transmitter readiness supplied. The `tx` shard
 reads the 622,636-byte `audio-out` report once and requires 432 records: the
-416 output blocks plus 16 task snapshots. The public Python model remains in
-[offline differential tests](../tests/test_dsp_tx_audio_parity.py); it does not
-replay stock records.
+416 output blocks plus 16 task snapshots. [Offline tests](../tests/dsp/audio-output.test.ts)
+pin the TypeScript model; Python no longer replays stock records.
 
 The probe supplies the staging cursor from the current base and index
 each block. It stops before register restore at `0x11804580`, allowing
@@ -5246,8 +5241,8 @@ register seeds. They include all four quadrants, the two neighbors of
 six quarter-turn multiples and a multi-turn input of 4096.5 radians.
 Every sign pair returns identical words. Every sample differs from host
 cosine by less than 2⁻²³, but only 68 match host cosine rounded to
-binary32 exactly. The [stock oracle](../tools/dsp_rts_cosine_model.py)
-requires an exact packet match before checking that independent bound.
+binary32 exactly. The [TypeScript checker](../tools/dsp/rts-cosine.ts)
+requires an exact packet match and authenticates the coefficient digest.
 
 **Two reductions.** Let `x` be the magnitude and `f` round to binary32.
 For nonzero trials the shifted half-turn count is
