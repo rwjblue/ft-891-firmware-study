@@ -111,8 +111,8 @@ address	size	kind	name	evidence	source	note
 0xff8c6b	1	ram	cal_tx_if_gain_fm	stock-binary	docs/main-rf-tx.md	TX IF gain calibration byte (FM) for rf_dac_ch4_if_agc_gain
 0xff8c6c	5	ram	cal_tx_bias_a_table	stock-binary	docs/main-rf-tx.md	5-band TX bias-A calibration table indexed by synth_tx_pwr_band_group for rf_dac_ch7
 0xff8c71	1	ram	cal_alc_gain_scale	stock-binary	docs/main-controls.md	ALC meter scaling factor read by meter_update_alc and meter_calc_alc_scaled
-0xff8c72	1	ram	cal_fm_dev_wide	cpu	sim/tests/fm_deviation.c	Wide FM deviation calibration. Always read by 0x2be8c after loading the TX VFO, even when narrow replaces it.
-0xff8c73	1	ram	cal_fm_dev_narrow	cpu	sim/tests/fm_deviation.c	Narrow FM deviation calibration. Read instead of retaining the wide value when TX VFO byte +5 bit 4 is set.
+0xff8c72	1	ram	cal_fm_dev_wide	cpu	sim/tests/fm_deviation.rs	Wide FM deviation calibration. Always read by 0x2be8c after loading the TX VFO, even when narrow replaces it.
+0xff8c73	1	ram	cal_fm_dev_narrow	cpu	sim/tests/fm_deviation.rs	Narrow FM deviation calibration. Read instead of retaining the wide value when TX VFO byte +5 bit 4 is set.
 0xff8c74	3	ram	cal_swr_thresholds_group0	stock-binary	docs/main-controls.md	SWR thresholds for band group 0 selected by meter_update_swr
 0xff8c77	1	ram	cal_rev_pwr_hf_scale	stock-binary	docs/main-controls.md	Reflected-power /128 scale factor for synth_tx_pwr_band_group == 0 read by meter_update_rev_power
 0xff8c78	3	ram	cal_swr_thresholds_groups1_3	stock-binary	docs/main-controls.md	SWR thresholds for band groups 1..3 selected by meter_update_swr
@@ -182,8 +182,8 @@ address	size	kind	name	evidence	source	note
 0xff8d99	1	ram	menu_quick_split_freq	stock-binary	docs/main-controls.md	Menu 05-13 GENERAL QUICK SPL FREQ (kHz offset)
 0xff8d9a	1	ram	menu_cw_mem_type_flags	stock-binary	docs/main-controls.md	Menus 04-07..04-11 CW MEMORY 1..5 text vs paddle select bits
 0xff8d9c	1	ram	menu_tx_tot_minutes	stock-binary	docs/main-controls.md	Menu 05-14 GENERAL TX TOT (minutes bits 4..0)
-0xff8d9e	1	ram	menu_am_fm_ptt_select	cpu	sim/tests/mode_gpio.c	PTT choice for PD1..0 at 0x28244: AM uses bits 1..0 (06-07), FM bits 3..2 (09-03), even if the effective ID changed.
-0xff8d9f	1	ram	menu_cw_data_rtty_ssb_ptt	cpu	sim/tests/mode_gpio.c	PD1..0 control at 0x28244: SSB uses bits 1..0 (11-08), CW 3..2 (07-12), RTTY 5..4 (10-05), DATA 7..6 (08-10). CW decodes the pair differently.
+0xff8d9e	1	ram	menu_am_fm_ptt_select	cpu	sim/tests/mode_gpio.rs	PTT choice for PD1..0 at 0x28244: AM uses bits 1..0 (06-07), FM bits 3..2 (09-03), even if the effective ID changed.
+0xff8d9f	1	ram	menu_cw_data_rtty_ssb_ptt	cpu	sim/tests/mode_gpio.rs	PD1..0 control at 0x28244: SSB uses bits 1..0 (11-08), CW 3..2 (07-12), RTTY 5..4 (10-05), DATA 7..6 (08-10). CW decodes the pair differently.
 0xff8da0	1	ram	menu_fm_rec_atas_flags	stock-binary	docs/main-controls.md	Menus 05-10 FM SETTING, 05-11 REC SETTING, 05-12 ATAS SETTING
 0xff8da2	1	ram	menu_scan_and_rtty_flags	stock-binary	docs/main-controls.md	Menus 05-15/16 MIC SCAN/RESUME and 10-06..10-10 RTTY polarity/shift/tone flags
 0xff8dab	1	ram	menu_dial_step_flags	stock-binary	docs/main-controls.md	Menus 14-02..14-05 SSB/AM/FM/general dial step flags

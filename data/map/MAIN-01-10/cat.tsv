@@ -172,7 +172,7 @@ address	size	kind	name	evidence	source	note
 0xff2037	1	ram	radio_led_status_flags	stock-binary	docs/cat.md	Bit 7=TX LED (RI A) and bit 6=RX LED (RI B) read by RI (CAT 1909-C p. 16).
 0xff2040	1	ram	dvs_status_flags	stock-binary	docs/cat.md	Bit 1=REC (RI 3) and bit 0=PLAY (RI 4) read by RI (CAT p. 16) and updated by LM/PB (CAT pp. 11, 14).
 0xff2072	1	ram	clarifier_flags	cpu	docs/studies/multi-knob.md	Bit 7=Clarifier on/off read and written by CF (CAT p. 5) and reported by IF/OI (CAT pp. 10, 14).
-0xff2073	1	ram	vfo_rx_option_flags	cpu	sim/tests/fm_deviation.c	In the TX working record, bit 6 selects 9/10 scaling for the FM deviation DAC. CAT: bit 1 NB (p. 13), bits 3..2 repeater shift (p. 14), bits 6..4 CTCSS/DCS mode (p. 6).
+0xff2073	1	ram	vfo_rx_option_flags	cpu	sim/tests/fm_deviation.rs	In the TX working record, bit 6 selects 9/10 scaling for the FM deviation DAC. CAT: bit 1 NB (p. 13), bits 3..2 repeater shift (p. 14), bits 6..4 CTCSS/DCS mode (p. 6).
 0xff2074	1	ram	rf_attenuator_flags	stock-binary	docs/cat.md	Bit 0=RF Attenuator on/off read and written by RA (CAT 1909-C p. 15).
 0xff2076	1	ram	preamp_and_tag_flags	stock-binary	docs/cat.md	Bit 1=Pre-amp IPO/AMP (PA, CAT p. 14); bit 7=memory alpha-tag active (MT, CAT p. 12).
 0xff2077	1	ram	noise_reduction_state	stock-binary	docs/cat.md	Bit 4=NR on/off (NR, CAT p. 13); bits 3..0=NR level 1..15 (RL, CAT p. 16).

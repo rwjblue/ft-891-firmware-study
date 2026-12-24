@@ -55,7 +55,7 @@ This requires a native C/C++ build toolchain and `make` (Xcode Command Line Tool
 
 ## Built-in MIT H8SX simulator and differential tests
 
-All H8SX CPU simulation tasks automatically compile and cache the repo's clean-room MIT C99 ELF runner ([`sim/tools/h8sx_elf_run.c`](../sim/tools/h8sx_elf_run.c), built on [`sim/core/h8sx.c`](../sim/core/h8sx.c) via [`ft891study/elfsim.py`](../ft891study/elfsim.py)) using your host C compiler — no separate GDB simulator install is needed:
+All H8SX CPU simulation tasks automatically build and cache the clean-room MIT Rust ELF runner (`h8sx-elf-run` from [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim), pinned in [`data/ft891-sim.toml`](../data/ft891-sim.toml) and built via [`ft891study/elfsim.py`](../ft891study/elfsim.py)) — no separate GDB simulator install is needed:
 
 ```sh
 mise run test-h8 --gcc-image ft891-h8-cc:16.2.1 \
@@ -87,14 +87,14 @@ To execute your own freestanding H8SX patch or routine in the MIT simulator:
    - [`tests/h8/semantics.s`](../tests/h8/semantics.s) — example assembly harness showing register/CCR seeding and exit-code assertions.
    - [`tests/h8/display.x`](../tests/h8/display.x) — example linker script placing sections at fixed H8SX ROM/RAM addresses for simulation.
 2. **Assemble and link** with `h8300-elf-as` / `h8300-elf-ld -m h8300sxelf --no-relax` (from `mise where http:h8300-elf@2.47`).
-3. **Run in `h8sx_elf_run`:**
+3. **Run in `h8sx-elf-run`:**
 
    ```sh
-   cc -std=c99 -O2 -Isim/core sim/core/h8sx.c sim/tools/h8sx_elf_run.c -o /tmp/h8sx_elf_run
-   /tmp/h8sx_elf_run --h8300sx /tmp/your-test.elf
+   sim="$(mise exec -- python -c 'from ft891study.elfsim import build_elf_sim; print(build_elf_sim())')"
+   "$sim" --h8300sx /tmp/your-test.elf
    ```
 
-   `h8sx_elf_run` also supports `--watch-cycles-int` and `--watch-pc-int` (used by [`ft891study/splashsim.py`](../ft891study/splashsim.py) to bound execution and verify execution reached exact target PCs). Keep any ELF containing slices of Yaesu firmware strictly outside this Git checkout (`.elf` and `.o` are blocked by `tools/check-public-files.ts`).
+   `h8sx-elf-run` (built from pinned [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim)) also supports `--watch-cycles-int` and `--watch-pc-int` (used by [`ft891study/splashsim.py`](../ft891study/splashsim.py) to bound execution and verify execution reached exact target PCs). Keep any ELF containing slices of Yaesu firmware strictly outside this Git checkout (`.elf` and `.o` are blocked by `tools/check-public-files.ts`).
 
 ## Next steps
 

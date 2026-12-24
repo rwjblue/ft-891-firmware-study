@@ -46,7 +46,6 @@ describe("classifySimScope", () => {
     for (const path of [
       "site/web/catalog.js",
       "site/web/patches/key-bus.patch.json",
-      "sim/wasm/wasm_api.c",
       "sim/wasm/build_wasm.sh",
       "data/mods/menu-favorites.toml",
       "tools/build-mod-guides.ts",
@@ -95,7 +94,7 @@ describe("classifySimScope", () => {
       ".npmrc",
       "package.json",
       "package-lock.json",
-      "sim/core/dsp_mock.c",
+      "data/ft891-sim.toml",
       "ft891study/dsp_models.py",
       "tests/test_dsp_models.py",
       "mise.toml",

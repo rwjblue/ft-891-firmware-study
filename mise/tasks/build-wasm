@@ -1,40 +1,12 @@
 #!/usr/bin/env bash
-#MISE description="Build site/web/ft891sim.wasm from sim/core/*.c and sim/wasm/wasm_api.c"
+#MISE description="Build site/web/ft891sim.wasm from the pinned Rust ft891-sim workspace"
 set -euo pipefail
 
-FORCE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --force) FORCE=1; shift ;;
+    --force) shift ;;
     *) echo "usage: mise run build-wasm [--force]" >&2; exit 2 ;;
   esac
 done
 
-OUT="site/web/ft891sim.wasm"
-BACKEND="$(printf '%s' "${FT891_SIM_BACKEND:-rust}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
-if [[ "$BACKEND" != "c" ]]; then
-  exec sim/wasm/build_wasm.sh "$OUT"
-fi
-
-OUT_ABS="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
-if command -v sha256sum >/dev/null 2>&1; then
-  OUT_HASH="$(printf '%s' "$OUT_ABS" | sha256sum | cut -c1-16)"
-else
-  OUT_HASH="$(printf '%s' "$OUT_ABS" | shasum -a 256 | cut -c1-16)"
-fi
-STAMP_FILE="${TMPDIR:-/tmp}/ft891-wasm-backend-${OUT_HASH}.stamp"
-
-if [[ "$FORCE" -eq 0 && -f "$OUT" && -f "$STAMP_FILE" && "$(cat "$STAMP_FILE")" == "c" ]]; then
-  NEEDS_BUILD=0
-  for src in sim/core/*.c sim/core/*.h sim/wasm/*.c sim/wasm/build_wasm.sh; do
-    if [[ "$src" -nt "$OUT" ]]; then
-      NEEDS_BUILD=1
-      break
-    fi
-  done
-  if [[ "$NEEDS_BUILD" -eq 0 ]]; then
-    exit 0
-  fi
-fi
-
-exec sim/wasm/build_wasm.sh "$OUT"
+exec sim/wasm/build_wasm.sh "site/web/ft891sim.wasm"

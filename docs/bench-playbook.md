@@ -32,7 +32,7 @@ No modification is needed. Only record `bench` for what you directly observe. Fo
    - Switch `CW → SSB → CW` on the same band/VFO without changing bands.
    - Record both the displayed `WDH`/`NAR` values **and** whether the audible receive passband actually widened or stayed narrow.
    - Separately test a band recall (`CW` → another band → back to original band).
-3. **Record stock hardware calibration points** (for cross-checking [`sim/core/ft891_board.c`](../sim/core/ft891_board.c)):
+3. **Record stock hardware calibration points** (for cross-checking [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim)):
    - Time from pressing `[PWR]` until the YAESU splash clears and front-panel keys respond (simulator currently expects ~5.5–6.0 s).
    - Stock `[F]` long-hold Menu entry duration (expected ~1.0 s).
    - CAT sanity check over USB (`ID;` → `ID0650;`, `FA;`, `MD0;`, `PC;`, `RM1;`).
@@ -156,7 +156,7 @@ Only after hardening and simulator abort tests, use `atas-tune` (with `menu-bus`
 After a bench session, record observations separately from [stock map promotions](https://github.com/rwjblue/ft-891-firmware-study/issues/220):
 
 1. **Promote `data/map/` rows to `bench`:** For symbols directly observed on physical hardware (e.g., CW WIDTH behavior, key timings, `VDD` ADC channel, `0x20` wire/LCD slots, FRAM persistence), change their evidence column from `stock-binary` or `cpu` to `bench` in `data/map/<BOARD>-<VERSION>/*.tsv` and record the concise bench observation in the row note and relevant `docs/studies/*.md` page.
-2. **Reconcile simulator deltas:** If real-radio splash time, `[F]` hold thresholds, ADC scaling, or LCD contrast/redraw behavior differs from `sim/core/ft891_board.c`, file or land a calibration fix with a unit test.
+2. **Reconcile simulator deltas:** If real-radio splash time, `[F]` hold thresholds, ADC scaling, or LCD contrast/redraw behavior differs from `rwjblue/ft891-sim` (`ft891-sim-core`), file or land a calibration fix with a unit test.
 3. **Update `docs/status.md` and `site/web/catalog.js`:**
    - Read `mise run study progress`, update the live evidence table in `docs/status.md` and run `mise run check`. The report does not edit Markdown.
    - Record partial checks and problems separately from a complete card. Pin the raw patch JSON SHA-256 in [the catalog](../site/web/catalog.js); [test records](../site/web/patch_evidence.js) match both ID and digest. A new artifact starts untested. Do not copy observations or upstream results to it. Without a matching receipt, report only the observed behavior and recipe, never a file-level pass.

@@ -1,7 +1,7 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadStockProfile } from "./firmware-map.ts";
@@ -13,12 +13,6 @@ export const L2_SIZE = 256 * 1024;
 export const DEFAULT_RET_SENTINEL = 0x1183ff80;
 export const DEFAULT_DP = 0x11835d28;
 export const DEFAULT_SP = 0x11835d20;
-
-const C674X_CALL_SOURCES = [
-  join(ROOT, "sim/core/c674x.h"),
-  join(ROOT, "sim/core/c674x.c"),
-  join(ROOT, "sim/tools/c674x_call.c"),
-] as const;
 
 export interface C674xRunResult {
   status: number;
@@ -120,15 +114,6 @@ function ulpDiff64(got: bigint, expected: bigint): bigint {
   return got >= expected ? got - expected : expected - got;
 }
 
-function findCompiler(): string {
-  const candidates = [process.env.CC, "cc", "clang", "gcc"].filter((v): v is string => Boolean(v));
-  for (const cc of candidates) {
-    const probe = spawnSync(cc, ["--version"], { stdio: "ignore" });
-    if (probe.status === 0) return cc;
-  }
-  throw new Error("no C compiler found for sim/tools/c674x_call.c (set CC)");
-}
-
 function resolveRustSimDir(): string {
   const explicit = (process.env.FT891_SIM_DIR ?? "").trim();
   if (explicit) {
@@ -208,46 +193,12 @@ function ensureRustC674xCallBinary(): string {
 
 export function ensureC674xCallBinary(): string {
   const backend = (process.env.FT891_SIM_BACKEND ?? "rust").trim().toLowerCase();
-  if (backend === "rust") {
-    return ensureRustC674xCallBinary();
+  if (backend !== "rust") {
+    throw new Error(
+      `unsupported FT891_SIM_BACKEND=${backend} (only 'rust' is supported; the simulator lives in rwjblue/ft891-sim)`,
+    );
   }
-  if (backend !== "c") {
-    throw new Error(`unsupported FT891_SIM_BACKEND=${backend} (expected 'rust' or 'c')`);
-  }
-  const cc = findCompiler();
-  const hasher = createHash("sha256");
-  hasher.update(cc);
-  for (const file of C674X_CALL_SOURCES) {
-    hasher.update(file);
-    hasher.update(readFileSync(file));
-  }
-  const tag = hasher.digest("hex").slice(0, 16);
-  const cacheDir = join(tmpdir(), "ft891-c674x-call");
-  mkdirSync(cacheDir, { recursive: true });
-  const suffix = process.platform === "win32" ? ".exe" : "";
-  const binPath = join(cacheDir, `c674x_call-${tag}${suffix}`);
-  if (existsSync(binPath)) return binPath;
-
-  const tmpPath = join(cacheDir, `c674x_call-${tag}-${process.pid}${suffix}`);
-  execFileSync(
-    cc,
-    [
-      "-std=c99",
-      "-Wall",
-      "-Wextra",
-      "-Werror",
-      "-pedantic",
-      "-O2",
-      `-I${join(ROOT, "sim/core")}`,
-      join(ROOT, "sim/core/c674x.c"),
-      join(ROOT, "sim/tools/c674x_call.c"),
-      "-o",
-      tmpPath,
-    ],
-    { stdio: "inherit" },
-  );
-  renameSync(tmpPath, binPath);
-  return binPath;
+  return ensureRustC674xCallBinary();
 }
 
 export function runC674xBatch(binPath: string, imagePath: string, commands: readonly string[]): unknown[] {

@@ -2,10 +2,10 @@ address	size	kind	name	evidence	source	note
 0x1ef38		code	dsp_link_task	stock-binary	docs/main-architecture.md	Main-loop task #3: services DSP SCI2 polls (0xa1/0xa2/0xa5), outbound queue dequeue, and timeouts.
 0x1ef5c		code	dsp_tx_dequeue_and_send	stock-binary	docs/main-architecture.md	Dequeues one 3-byte entry from dsp_tx_queue_buf and sends 1-byte poll or 3-byte command over SCI2.
 0x1f05c		code	dsp_link_timeout_tick	stock-binary	docs/main-architecture.md	Decrements DSP RX/TX timeouts; sets retry bit 6 on timeout and resets via vector_wovi on post-ready 0x15 NAK.
-0x1f0ec		code	dsp_queue_push	cpu	sim/tests/dsp_queue.c	With the 0x52 producer, appends at (head + count) mod 100. At capacity the new entry replaces the oldest and advances the head; checked all valid heads and counts.
-0x1f158		code	dsp_link_init	cpu	sim/tests/dvs_setup.c	Set up SCI2 and caches, enqueue 0xf0, then check link bit 0. Only if set, clear it and enqueue 0x47 with 0x3f00. A second setup without rearming only adds 0xf0.
-0x1f1fe		code	dsp_sci2_enable_rx	cpu	sim/tests/dvs_setup.c	Call SCI2 setup, then set SCR2 bits 4 and 6 in order. The observed control byte goes from 0x20 to 0x30 to 0x70.
-0x1f214		code	dsp_sci2_init	cpu	sim/tests/dvs_setup.c	Write SCR2=0, SMR2=0 and BRR2=17. Call the delay loop three times before SCR2=0x20, SSR2=0, SCMR2=0xf2. Supplied I/O backing only.
+0x1f0ec		code	dsp_queue_push	cpu	sim/tests/dsp_queue.rs	With the 0x52 producer, appends at (head + count) mod 100. At capacity the new entry replaces the oldest and advances the head; checked all valid heads and counts.
+0x1f158		code	dsp_link_init	cpu	sim/tests/dvs_setup.rs	Set up SCI2 and caches, enqueue 0xf0, then check link bit 0. Only if set, clear it and enqueue 0x47 with 0x3f00. A second setup without rearming only adds 0xf0.
+0x1f1fe		code	dsp_sci2_enable_rx	cpu	sim/tests/dvs_setup.rs	Call SCI2 setup, then set SCR2 bits 4 and 6 in order. The observed control byte goes from 0x20 to 0x30 to 0x70.
+0x1f214		code	dsp_sci2_init	cpu	sim/tests/dvs_setup.rs	Write SCR2=0, SMR2=0 and BRR2=17. Call the delay loop three times before SCR2=0x20, SSR2=0, SCMR2=0xf2. Supplied I/O backing only.
 0x1f2c6		code	dsp_poll_rx_level_a1	stock-binary	docs/main-architecture.md	Queues 0xa1 DSP RX level poll every 30 base ticks while receiving.
 0x1f308		code	dsp_poll_status_a2	stock-binary	docs/main-architecture.md	Queues 0xa2 DSP status poll every 50 base ticks while receiving.
 0x1f360		code	dsp_queue_filter_width	stock-binary	docs/main-architecture.md	Selects active mode's bandwidth code, compares against 0xff2d4a..0xff2d50 (contains cw_request_decision at 0x1f3f8), and queues DSP commands 0x32..0x38.
@@ -20,15 +20,15 @@ address	size	kind	name	evidence	source	note
 0x1fb3e		code	dsp_poll_tx_proc_a5	stock-binary	docs/main-architecture.md	Every 30 base ticks during TX, queues 0xa5 poll and updates DSP speech-processor command 0x56.
 0x1fe18		code	dsp_queue_tx_rx_state	stock-binary	docs/main-architecture.md	Queues DSP command 0x10 with current TX/RX state from wait_display_flags bit 6.
 0x20280		code	dsp_queue_scope_gain	stock-binary	docs/main-architecture.md	Queues DSP command 0x70 when scope gain parameter differs from dsp_last_queued_70.
-0x203de		code	dsp_rx_dispatch	cpu	sim/tests/dvs_receive.c	Expected modes 1/3/5/6 take priority over the DVS prefix. Other modes route first byte 0xc7 to 0x2046c.
+0x203de		code	dsp_rx_dispatch	cpu	sim/tests/dvs_receive.rs	Expected modes 1/3/5/6 take priority over the DVS prefix. Other modes route first byte 0xc7 to 0x2046c.
 0xff202c	1	ram	dsp_link_flags	cpu	docs/main-dsp-protocol.md	SCI2 link flags. Link init consumes bit 0 for the DVS request. With bit 7 supplied, bit 3 qualifies ACK. First byte sets bit 4. Completing a pair clears bits 4 and 5, not bit 3. Static: bit 6 retry.
 0xff2d38	1	ram	dsp_poll_a1_accum	stock-binary	docs/main-architecture.md	30-base-tick accumulator pacing 0xa1 DSP RX level polls.
 0xff2d39	1	ram	dsp_poll_a2_accum	stock-binary	docs/main-architecture.md	50-base-tick accumulator pacing 0xa2 DSP status polls.
 0xff2d3a	1	ram	dsp_poll_a5_accum	stock-binary	docs/main-architecture.md	30-base-tick accumulator pacing 0xa5/0x56 TX DSP polls.
-0xff2d43	1	ram	dsp_rx_expect_mode	cpu	sim/tests/dvs_receive.c	Expected reply mode. 1 (RX), 3 (status), 5 (TX meter) and 6 (version) bypass the DVS handler. RXI2 writes zero on completion.
+0xff2d43	1	ram	dsp_rx_expect_mode	cpu	sim/tests/dvs_receive.rs	Expected reply mode. 1 (RX), 3 (status), 5 (TX meter) and 6 (version) bypass the DVS handler. RXI2 writes zero on completion.
 0xff2d44	1	ram	dsp_rx_smeter_avg	stock-binary	docs/main-architecture.md	Averaged RX signal level from DSP 0xa1 replies (capped at 0xfe).
 0xff2d48	1	ram	dsp_last_queued_3d	stock-binary	docs/main-architecture.md	Last value queued for DSP command 0x3d.
-0xff2d49	1	ram	dsp_rx_tx_meter_raw	cpu	sim/tests/dvs_receive.c	In expected mode 5 MAIN stores the first byte as the TX meter value, even for a supplied 0xc7 prefix.
+0xff2d49	1	ram	dsp_rx_tx_meter_raw	cpu	sim/tests/dvs_receive.rs	In expected mode 5 MAIN stores the first byte as the TX meter value, even for a supplied 0xc7 prefix.
 0xff2d4a	1	ram	lsb_last_queued_width	stock-binary	docs/main-architecture.md	Last LSB bandwidth code queued for DSP command 0x32.
 0xff2d4b	1	ram	usb_last_queued_width	stock-binary	docs/main-architecture.md	Last USB bandwidth code queued for DSP command 0x33.
 0xff2d4d	1	ram	rtty_last_queued_width	stock-binary	docs/main-architecture.md	Last RTTY bandwidth code queued for DSP command 0x35.
@@ -40,9 +40,9 @@ address	size	kind	name	evidence	source	note
 0xff2d54	300	ram	dsp_tx_queue_buf	stock-binary	docs/main-architecture.md	100-slot x 3-byte circular outbound DSP command queue (0xff2d54..0xff2e7f).
 0xff2e80	1	ram	dsp_tx_retry_remaining	stock-binary	docs/main-architecture.md	Remaining transmit attempts (initialized to 3) for current DSP command.
 0xff2e81	1	ram	dsp_tx_ack_timeout	stock-binary	docs/main-architecture.md	15-base-tick ACK/reply timeout decremented by dsp_link_timeout_tick.
-0xff2e82	1	ram	dsp_rx_byte_timeout	cpu	sim/tests/dvs_receive.c	RXI2 sets 5 on the first byte of a pair. The second byte does not clear it.
-0xff2e83	1	ram	dsp_rx_byte0	cpu	sim/tests/dvs_receive.c	First reply byte stored before setting link bit 4. A 0xc7 here selects DVS only outside the four poll modes.
-0xff2e84	1	ram	dsp_rx_byte1	cpu	sim/tests/dvs_receive.c	Second reply byte stored before clearing link bit 4 and entering the dispatcher.
+0xff2e82	1	ram	dsp_rx_byte_timeout	cpu	sim/tests/dvs_receive.rs	RXI2 sets 5 on the first byte of a pair. The second byte does not clear it.
+0xff2e83	1	ram	dsp_rx_byte0	cpu	sim/tests/dvs_receive.rs	First reply byte stored before setting link bit 4. A 0xc7 here selects DVS only outside the four poll modes.
+0xff2e84	1	ram	dsp_rx_byte1	cpu	sim/tests/dvs_receive.rs	Second reply byte stored before clearing link bit 4 and entering the dispatcher.
 0xff2e85	1	ram	dsp_tx_byte_index	stock-binary	docs/main-architecture.md	Current byte index (0..3) into dsp_tx_frame_buf streamed by vector_txi2.
 0xff2e86	3	ram	dsp_tx_frame_buf	stock-binary	docs/main-architecture.md	Active 3-byte [cmd, arg_lo, arg_hi] DSP command buffer streamed by vector_txi2.
 0xff2e96	2	ram	dsp_last_queued_70	stock-binary	docs/main-architecture.md	Last 16-bit parameter queued for DSP command 0x70.

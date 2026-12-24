@@ -185,17 +185,17 @@ test("check a prepared offline site without touching the served HTML, index or w
     "og-presets.png", "og-recovery.png", "og-sdk.png", "og-simulator.png",
     "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "presets.css", "presets.js",
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "schemas/ft-891-preset-v2.json", "selection_links.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "sim_runtime_helpers.js", "sim_worker.js",
-    "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "tokens.css", "upgrade_rules.js", "version_report.js", "walkthrough.js", "wasm_api.c",
+    "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "tokens.css", "upgrade_rules.js", "version_report.js", "walkthrough.js",
   ].sort());
-  assert.equal(copied.length, 128);
-  const source = (name: string) => ["build_wasm.sh", "wasm_api.c"].includes(name)
+  assert.equal(copied.length, 127);
+  const source = (name: string) => ["build_wasm.sh"].includes(name)
     ? join(import.meta.dirname, "../sim/wasm", name) : join(web, name);
   const lines = copied.map(name => {
     const digest = createHash("sha256").update(readFileSync(source(name))).digest("hex");
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "14 routes, 128 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "14 routes, 127 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
@@ -269,7 +269,7 @@ test("check a prepared offline site without touching the served HTML, index or w
   });
 
   await t.test("check compatibility paths and asset bytes, not just filenames", () => {
-    for (const name of ["wasm_api.c", "build_wasm.sh", "test_wasm.mjs"]) {
+    for (const name of ["build_wasm.sh", "test_wasm.mjs"]) {
       const path = join(root, name);
       rmSync(path);
       assert.throws(() => checkSite(root), /missing/);

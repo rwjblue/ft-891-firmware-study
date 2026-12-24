@@ -12,7 +12,7 @@ address	size	kind	name	evidence	source	note
 0x1e58c		code	vector_tgi3a	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=156	Vector 101 (TGI3A).
 0x202b2		code	vector_txi2	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 154 (TXI2).
 0x202fc		code	vector_eri2	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 152 (ERI2).
-0x2031e	192	code	vector_rxi2	cpu	sim/tests/dvs_receive.c	Vector 153 (RXI2). Reads RDR2, clears SSR2 bit 6, assembles two-byte replies. With link bit 3 set a single 0x06 wins even after a pending first byte.
+0x2031e	192	code	vector_rxi2	cpu	sim/tests/dvs_receive.rs	Vector 153 (RXI2). Reads RDR2, clears SSR2 bit 6, assembles two-byte replies. With link bit 3 set a single 0x06 wins even after a pending first byte.
 0x26038		code	vector_eri5	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=159	Vector 222 (ERI5).
 0x2605a		code	vector_rxi5	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=159	Vector 220 (RXI5).
 0x2629c		code	vector_txi5	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=159	Vector 221 (TXI5).

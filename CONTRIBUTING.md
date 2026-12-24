@@ -23,11 +23,11 @@ mise run check
 
 `mise run setup` runs `npm ci` at the repository root with lifecycle scripts disabled. It needs network access on a cold cache. Repeat setup after a lockfile change. Tests never run setup.
 
-`mise run check` runs the offline CI job on macOS and Linux. It builds WASM and the offline Astro site once before the Python and Node.js tests read them. It also checks types, portable host C and `sim/core/` tests, Ruff lint/format, map validation and the [public file inventory](#public-vs-private-artifacts). No vendor files, radio access or credentials are needed.
+`mise run check` runs the offline CI job on macOS and Linux. It builds WASM and the offline Astro site once before the Python and Node.js tests read them. It also checks types, portable host C behavioral model tests, Ruff lint/format, map validation and the [public file inventory](#public-vs-private-artifacts). No vendor files, radio access or credentials are needed.
 
-For only the [Node suite](tools/README.md), install `node zig` with mise, then run `MISE_AUTO_INSTALL=false mise run setup` and `MISE_AUTO_INSTALL=false mise run test-node`. This includes the offline site build and does not need Python. The full `check` still includes the Python suite.
+For only the [Node suite](tools/README.md), install `node` with mise, then run `MISE_AUTO_INSTALL=false mise run setup` and `MISE_AUTO_INSTALL=false mise run test-node`. This includes the offline site build and does not need Python. The full `check` still includes the Python suite.
 
-Edit page markup in [site/src](site/src/), browser JavaScript, CSS and assets in [site/web](site/web/), and the simulator’s WebAssembly bridge in [sim/wasm](sim/wasm/). The [site build](site/build.ts) compiles the bridge into `site/web/ft891sim.wasm` and stages the approved files alongside the Astro pages.
+Edit page markup in [site/src](site/src/), browser JavaScript, CSS and assets in [site/web](site/web/), and the WebAssembly build script in [sim/wasm](sim/wasm/) (which compiles the pinned [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim) workspace). The [site build](site/build.ts) compiles `site/web/ft891sim.wasm` and stages the approved files alongside the Astro pages.
 
 `mise run sim-web` builds the same verified `site/dist` as Pages, then serves it on loopback with Node.js. The first preview needs network access for the pinned writer and a sparse checkout of public patch notes (Git with `clone --revision`). Further previews reuse verified inputs until their pins change.
 
@@ -54,7 +54,7 @@ Maintain existing Python models and tests or the generic runner and transport as
 
 ### Node tooling comparison
 
-To run the website comparison separately, install only `node zig` with mise, run `mise run setup` once, then:
+To run the website comparison separately, install only `node` with mise, run `mise run setup` once, then:
 
 ```sh
 export MISE_AUTO_INSTALL=false
@@ -76,9 +76,9 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | --- | --- | --- | --- |
 | `mise run setup` | default | No | Install the locked Node tools and Astro workspace. |
 | `mise run check` | default + setup | No | Full CI gate: `test-site`, `test`, `test-node`, `test-c`, `test-panel-splash`, Ruff lint/format, `check-public-files.ts`. |
-| `mise run test-node` | Node + Zig + setup | No | Run `test-site`, then type-check and test the Node tools without Python. |
+| `mise run test-node` | Node + setup | No | Run `test-site`, then type-check and test the Node tools without Python. |
 | `mise run test` | default + setup | No | Builds the offline site including WASM and runs the Python `unittest` suite (`tests/test_*.py`, incl. Node WASM tests). |
-| `mise run test-c` | default | No | Compiles and runs all 12 portable host C behavioral model tests plus `sim/core/` unit tests, `libft891sim`, and `h8sx_elf_run`. |
+| `mise run test-c` | default | No | Compiles and runs all 12 portable host C behavioral model tests (`c/*.c`). |
 | `mise run test-panel-splash` | default | No | Portable host C test (`panel_splash_test.c`, 768 synthetic frames; run by `check`). |
 | `mise run test-ghidra` | default | No | Synthetic headless Ghidra smoke tests (TI C674x, H8SX, export, non-returning, inline tables, interactive `apply`). |
 | `mise run study` | Node (or `-E h8` for `--assembly`) | Varies | Offline CLI: `map`, `progress` (study tables); `fram-verify` (private FRAM dumps); `inventory` (ZIP); `menus`, `functions`, `cat`, `cw-width` (decoded MAIN); `dsp` (DSP .dat). Root help and `fram-verify` need no npm setup; other commands need `mise run setup`. |
@@ -89,7 +89,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 
 | Task | Mise env | Firmware needed? | What it does |
 | --- | --- | --- | --- |
-| `mise run build-wasm` | default | No | Compiles `site/web/ft891sim.wasm` (gitignored) from `sim/core/*.c` + `sim/wasm/wasm_api.c` via pinned `zig` (`--force` rebuilds unconditionally). |
+| `mise run build-wasm` | default | No | Compiles `site/web/ft891sim.wasm` (gitignored) from the pinned Rust [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim) workspace via `cargo` (`--force` rebuilds unconditionally). |
 | `mise run sim-tui` | default | Decoded MAIN + PANEL | Launches the interactive terminal FT-891 simulator (`sim/tui/ft891_tui.py`) with optional `--patch` stack and persistent `--fram`. |
 | `mise run sim-script` | default | Decoded MAIN + PANEL | Runs declarative `.sim.toml` multi-tick test scripts (`ft891study/scriptsim.py`) against stock or patched images. |
 | `mise run sim-web` | default + setup | Browser-local `.ZIP`/`.bin` | Build and serve `site/dist` on loopback (`http://127.0.0.1:8892/`). `--port` changes the port; `--build` forces WASM and writer refresh. |

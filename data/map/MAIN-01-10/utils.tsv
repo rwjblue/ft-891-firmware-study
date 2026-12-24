@@ -1,7 +1,7 @@
 address	size	kind	name	evidence	source	note
 0x3988		code	vfo_mark_fram_dirty	stock-binary	docs/main-architecture.md	Marks active VFO-A (bit 7) or VFO-B (bit 5) dirty in dial_motion_flags for deferred FRAM persistence.
 0x3a1a		code	vfo_load_active	stock-binary	docs/main-architecture.md	Loads TX VFO when transmitting in split mode, otherwise RX VFO, into the 90-byte working buffer at operating_mode.
-0x3a24		code	vfo_load_tx	cpu	sim/tests/fm_deviation.c	TX loader selects VFO-B when active-B bit 7 and split bit 4 of 0xff8cd3 differ, else VFO-A. Copies 90 bytes into the working buffer and updates bit 3 at 0xff2012.
+0x3a24		code	vfo_load_tx	cpu	sim/tests/fm_deviation.rs	TX loader selects VFO-B when active-B bit 7 and split bit 4 of 0xff8cd3 differ, else VFO-A. Copies 90 bytes into the working buffer and updates bit 3 at 0xff2012.
 0x3a52		code	vfo_load_rx	cpu	docs/studies/vfo-band-copy.md	Loads VFO-A or VFO-B into the 90-byte working buffer based on proc_eq_and_split_flags bit 7.
 0x3a5e		code	vfo_load_opposite	cpu	docs/studies/vfo-band-copy.md	Loads the non-active VFO (VFO-B if VFO-A is active, or VFO-A if VFO-B is active) into the working buffer.
 0x3a74		code	vfo_load_a	cpu	docs/studies/vfo-band-copy.md	Copies 90 bytes from vfo_a_record (0xff20ca) to operating_mode (0xff2070) and clears vfo_synth_flags bit 3.
@@ -20,9 +20,9 @@ address	size	kind	name	evidence	source	note
 0xbc9e		code	toast_overlay_clear_if_active	stock-binary	docs/main-architecture.md	Calls toast_overlay_clear when toast countdown 0xff247a is nonzero.
 0xbcdc		code	toast_overlay_clear	stock-binary	docs/main-architecture.md	Clears toast active bit 1 of 0xff2024 and zeroes toast countdown 0xff247a.
 0x24024		code	copy_toast_text_entry	cpu	docs/studies/toast-menu.md	Copies one 14-byte toast string entry from the table at 0x2403a using memcpy_bytes.
-0x26952		code	get_operating_mode_id	cpu	sim/tests/mode_gpio.c	Return operating_mode & 0x0f. The GPIO update uses it before the effective-mode helper and reads it again for the final PTT switch.
-0x2695c		code	get_effective_tx_mode_id	cpu	sim/tests/dsp_queue.c	TX passband switch receives ID 2 for 0xff2055 bit 7, 0xff2054 bit 4 or 0xff2019 bit 1. The combination of 0xff2011 bit 6 and 0xff2027 bit 7 also selects 2 except for input 3.
-0x269d6		code	get_effective_rx_mode_id	cpu	sim/tests/dsp_queue.c	Runs on both mode queue paths. With BFO selection permitted, fixed settings resolve SSB, CW, RTTY and DATA sideband pairs. AM and FM pass through. Result is a MAIN ID before RTTY polarity and DSP translation.
+0x26952		code	get_operating_mode_id	cpu	sim/tests/mode_gpio.rs	Return operating_mode & 0x0f. The GPIO update uses it before the effective-mode helper and reads it again for the final PTT switch.
+0x2695c		code	get_effective_tx_mode_id	cpu	sim/tests/dsp_queue.rs	TX passband switch receives ID 2 for 0xff2055 bit 7, 0xff2054 bit 4 or 0xff2019 bit 1. The combination of 0xff2011 bit 6 and 0xff2027 bit 7 also selects 2 except for input 3.
+0x269d6		code	get_effective_rx_mode_id	cpu	sim/tests/dsp_queue.rs	Runs on both mode queue paths. With BFO selection permitted, fixed settings resolve SSB, CW, RTTY and DATA sideband pairs. AM and FM pass through. Result is a MAIN ID before RTTY polarity and DSP translation.
 0x27c5e		code	bcd2_to_bin	stock-binary	docs/main-architecture.md	2-digit packed BCD to binary entry into bcd_to_bin.
 0x27c62		code	bcd4_to_bin	stock-binary	docs/main-architecture.md	4-digit packed BCD to binary entry into bcd_to_bin.
 0x27c68		code	bcd_to_bin	stock-binary	docs/main-architecture.md	Converts packed BCD digits to unsigned binary integer.

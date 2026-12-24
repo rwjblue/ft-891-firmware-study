@@ -59,8 +59,8 @@ address	size	kind	name	evidence	source	note
 0x1ebb6		code	beep_sequence_step_next	stock-binary	docs/main-dsp-protocol.md	Advance beep sequence pointer (0xff2464 + 0xff246c), handling pause (0x00) and end (0xff) markers
 0x1f680		code	rx_width_selector_dispatch	stock-binary	docs/main-dsp-protocol.md	Dispatch effective RX mode to per-mode DSP width lookup (lsb/usb/cw/rtty/data)
 0x1f890		code	tx_eq_is_active_for_ssb	stock-binary	docs/main-dsp-protocol.md	Check whether SSB mode and MONI/EQ gate allow TX parametric EQ
-0x1feb2		code	dsp_apply_rtty_polarity_swap	cpu	sim/tests/dsp_queue.c	After BFO selection, bit 3 of 0xff8da2 (10-06 RX polarity) swaps RTTY IDs 6 and 7 on both the RX and TX queue paths. Bit 2 (10-07 TX polarity) does not change this lookup.
-0x2046c		code	dsp_rx_dvs_reply_handler	cpu	sim/tests/dvs_receive.c	Skip status 0x3f. Match selected channel and the first enabled DVS flag group (bit 4, then 6, then 5). No fallback on mismatch.
+0x1feb2		code	dsp_apply_rtty_polarity_swap	cpu	sim/tests/dsp_queue.rs	After BFO selection, bit 3 of 0xff8da2 (10-06 RX polarity) swaps RTTY IDs 6 and 7 on both the RX and TX queue paths. Bit 2 (10-07 TX polarity) does not change this lookup.
+0x2046c		code	dsp_rx_dvs_reply_handler	cpu	sim/tests/dvs_receive.rs	Skip status 0x3f. Match selected channel and the first enabled DVS flag group (bit 4, then 6, then 5). No fallback on mismatch.
 0x204ea		code	dsp_firmware_passthrough_bridge	stock-binary	docs/main-dsp-protocol.md	Boot-mode DSP firmware-update bridge: signal PANEL 0x5a, pulse DSP reset on io_pidr, and bridge SCI4<->SCI2
 0x2066e		code	dsp_update_panel_send_byte	stock-binary	docs/main-dsp-protocol.md	Wait for SCI5 TDRE while servicing watchdog and transmit one byte to PANEL during DSP update
 0x206a4		code	dsp_update_sci4_init	stock-binary	docs/main-dsp-protocol.md	Configure SCI4 (io_smr_4=8, io_brr_4=0x11) for PC-side DSP firmware update passthrough

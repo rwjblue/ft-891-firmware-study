@@ -1,3 +1,3 @@
-# Pinned standalone Rust FT-891 virtual radio simulator workspace.
-repo = "https://github.com/rwjblue/ft891-sim"
-rev = "873b297eb4021011c5eacb4aeb3f7a3468aa9b04"
+# Pinned standalone Rust simulator repository (rwjblue/ft891-sim).
+repo = "https://github.com/rwjblue/ft891-sim.git"
+rev = "af6b080ec64f5ca6ece9261028cae75bd554de17"

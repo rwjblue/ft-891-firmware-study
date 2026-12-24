@@ -23,7 +23,7 @@ import { moduleScripts } from "./sync-web-modules.ts";
 
 const repo = resolve(import.meta.dirname, "..");
 export const web = join(repo, "site/web");
-const wasmSources = new Set(["build_wasm.sh", "wasm_api.c"]);
+const wasmSources = new Set(["build_wasm.sh"]);
 
 // Keep the bridge sources at their original public URLs.
 export function assetRoot(name: string) {

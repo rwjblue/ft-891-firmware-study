@@ -4,7 +4,7 @@ From the repository root, with Git and [mise](https://mise.jdx.dev/) installed:
 
 ```sh
 mise trust
-mise install node zig
+mise install node
 MISE_AUTO_INSTALL=false mise run setup
 MISE_AUTO_INSTALL=false mise run test-node
 ```
@@ -47,7 +47,7 @@ verified MAIN width lookups and comparing binary32 gains in memory. Both report
 aggregates only. Public tests use fictional images; direct Python APIs and their
 tests are unchanged.
 
-For the [website build](../tests/site.md) and [its tests](../CONTRIBUTING.md#node-tooling-comparison) alone, install `node zig` with mise and run the same `mise run setup`. Node generates the changelog, module graphs and guide articles, verifies the pinned writer and checks the emitted site. The build, `mise run test-site` and the `mise run sim-web` loopback preview do not need Python.
+For the [website build](../tests/site.md) and [its tests](../CONTRIBUTING.md#node-tooling-comparison) alone, install `node` with mise and run the same `mise run setup`. Node generates the changelog, module graphs and guide articles, verifies the pinned writer and checks the emitted site. The build, `mise run test-site` and the `mise run sim-web` loopback preview do not need Python.
 
 With the pinned tools on `PATH` (or via `mise exec --`), run these from the root:
 

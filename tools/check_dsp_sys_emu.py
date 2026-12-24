@@ -1,4 +1,4 @@
-"""Run continuous C674x DSP system emulation via the freestanding C99 core.
+"""Run continuous C674x DSP system emulation via the Rust `ft891-sim` core.
 
 Optional private check:
   mise exec -- python -m tools.check_dsp_sys_emu /path/to/AH065_V0205.bin
@@ -7,10 +7,7 @@ Optional private check:
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import os
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -21,8 +18,6 @@ from ft891study import localfiles, stock
 from ft891study.simbuild import cargo_build_artifact, sim_backend
 
 ROOT = Path(__file__).resolve().parents[1]
-SIM_DIR = ROOT / "sim"
-SIM_CORE_DIR = SIM_DIR / "core"
 
 L2_BASE = 0x11800000
 L2_SIZE = 256 * 1024
@@ -33,18 +28,6 @@ DEFAULT_MAX_CYCLES = 12_000_000
 DEFAULT_TIMER2_PRESCALE = 100
 DEFAULT_TX_TOGGLE = "32:36"
 DEFAULT_BACKEND = "native"
-
-NATIVE_SOURCES = (
-    SIM_DIR / "c674x_run.c",
-    SIM_CORE_DIR / "c674x.c",
-    SIM_CORE_DIR / "c674x_aot.c",
-    SIM_CORE_DIR / "ft891_dsp_board.c",
-)
-NATIVE_HEADERS = (
-    SIM_CORE_DIR / "c674x.h",
-    SIM_CORE_DIR / "c674x_aot.h",
-    SIM_CORE_DIR / "ft891_dsp_board.h",
-)
 
 
 def _parse_json_int(value: Any) -> int:
@@ -247,61 +230,15 @@ def apply_patch_jsons(
     return bytes(l2), applied_ids
 
 
-def _ensure_rust_runner() -> Path:
+def ensure_native_runner() -> Path:
+    """Build (or reuse a cached build of) the Rust `c674x-run` CLI from `rwjblue/ft891-sim`."""
+    sim_backend()
     return cargo_build_artifact(
         ["--release", "-p", "ft891-sim-cli", "--bin", "c674x-run"],
         target_name="c674x-run",
         kind="bin",
         repo_root=ROOT,
     )
-
-
-def ensure_native_runner() -> Path:
-    """Build (or reuse a cached build of) the zero-Java c674x-run CLI (Rust default, or C99)."""
-    if sim_backend() == "rust":
-        return _ensure_rust_runner()
-    cc = (
-        os.environ.get("CC")
-        or shutil.which("cc")
-        or shutil.which("clang")
-        or shutil.which("gcc")
-    )
-    if not cc:
-        raise RuntimeError("no C compiler found for native C674x runner (set CC)")
-
-    hasher = hashlib.sha256()
-    hasher.update(cc.encode("utf-8"))
-    for path in (*NATIVE_HEADERS, *NATIVE_SOURCES):
-        hasher.update(path.name.encode("utf-8"))
-        hasher.update(path.read_bytes())
-    tag = hasher.hexdigest()[:16]
-
-    cache_root = Path(tempfile.gettempdir()) / "ft891-c674x-runner"
-    cache_root.mkdir(parents=True, exist_ok=True)
-    exe_suffix = ".exe" if os.name == "nt" else ""
-    binary = cache_root / f"c674x_run-{tag}{exe_suffix}"
-    if binary.is_file():
-        return binary
-
-    tmp_bin = cache_root / f"c674x_run-{tag}-{os.getpid()}{exe_suffix}"
-    cmd = [
-        cc,
-        "-std=c99",
-        "-Wall",
-        "-Wextra",
-        "-Werror",
-        "-pedantic",
-        "-O3",
-        f"-I{SIM_CORE_DIR}",
-        *(str(p) for p in NATIVE_SOURCES),
-        "-o",
-        str(tmp_bin),
-    ]
-    if os.name == "posix" and os.uname().sysname == "Linux":
-        cmd.append("-ldl")
-    subprocess.run(cmd, check=True)
-    os.replace(tmp_bin, binary)
-    return binary
 
 
 def validate_stock_metrics(metrics: dict[str, Any], *, tx_toggle: bool = True) -> None:

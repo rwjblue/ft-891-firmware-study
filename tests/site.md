@@ -4,7 +4,7 @@ Run from the repo root with the [study tools](../CONTRIBUTING.md#setup). Pages a
 
 ## Site build
 
-With Git and mise installed, `mise install node zig` provides the tools for the build, `test-site` and Pages. `sim-web` uses the same tools to serve the verified build on loopback. The [website comparison](../CONTRIBUTING.md#node-tooling-comparison) needs no Python. The full study checks still do.
+With Git and mise installed, `mise install node` provides the tools for the build, `test-site` and Pages (with `cargo`/`rustup` building the pinned Rust WASM core during `mise run setup`). `sim-web` uses the same tools to serve the verified build on loopback. The [website comparison](../CONTRIBUTING.md#node-tooling-comparison) needs no Python. The full study checks still do.
 
 ```sh
 # Provision once per lockfile (network required).
@@ -14,7 +14,7 @@ mise run build-site --force                # full, including public downloads
 mise run sim-web --port 8893              # rebuild and serve on loopback
 ```
 
-The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the [contract’s explicit asset list](../tools/site-contract.ts), not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro renders all nine pages into `.stage/output`. Browser assets come from `site/web/`. The build also publishes `wasm_api.c` and `build_wasm.sh` from `sim/wasm/` at their existing URLs. Only Astro provides HTML. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
+The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the [contract’s explicit asset list](../tools/site-contract.ts), not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro renders all nine pages into `.stage/output`. Browser assets come from `site/web/`. The build also publishes `build_wasm.sh` from `sim/wasm/` at its existing URL. Only Astro provides HTML. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
 
 `test-site` without arguments writes only the study index, ignores cached writer bytes and builds `site/.check`, **never** a publishable artifact. `build-site` and `sim-web` cache sparse public notes by revision under `site/.patch-notes/` (Git with `clone --revision`). Initial setup and new pins require network access. Each build verifies the checkout and writer. Pages passes `--published-patches patch-notes` to use its own clean checkout at the bundle pin, not a sibling or the preview cache. `--force` rebuilds WASM and refreshes the writer. `npm run build` at the root runs the same verified build. Only the `site` workspace’s build script runs the intermediate Astro step alone.
 
