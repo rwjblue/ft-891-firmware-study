@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Fixed"
+summary = "Speed up the browser virtual FT-891 simulator (`ft891sim.wasm`) by bumping `data/ft891-sim.toml` to `be9818405eb5` (H8SX fast-slice bus, C674x interpreter hot-loop inlining, and C99 `Board::reset`/snapshot/FRAM parity fixes) and fix the `O.STOP_BP` offset typo in `site/web/c674x_wasm_jit.js` so pure self-loop skips fire reliably in the browser DSP JIT."
+links = [
+  "https://github.com/rwjblue/ft891-sim",
+]
