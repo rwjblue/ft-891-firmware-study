@@ -40,7 +40,7 @@ class RestrictedCheckerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         fixture = ROOT / "tests/dsp/checker-reports.ts"
-        rows = json.loads(subprocess.check_output(["node", fixture], timeout=10))
+        rows = json.loads(subprocess.check_output(["node", fixture], timeout=60))
         cls.expected = {
             r["source"]: ExpectedReport(r["source"], r["bytes"], r["counts"])
             for r in rows
@@ -313,21 +313,30 @@ class TransportTests(unittest.TestCase):
                 982033,
                 419603,
                 1038418,
-                856473,
+                1002278,
+                606458,
+                898978,
+                381210,
             ],
         )
         self.assertEqual(
-            [name for name, _ in batches[-1].frames],
+            [[name for name, _ in batch.frames] for batch in batches[10:]],
             [
-                b"rx-scope-gain",
-                b"rx-auto-notch-adapt",
-                b"rx-auto-notch-update",
-                b"rx-auto-notch-filter",
-                b"rx-manual-notch",
-                b"agc",
-                b"rx-contour",
-                b"rx-resets",
-                b"rx-demod-setup",
+                [
+                    b"rx-scope-gain",
+                    b"rx-auto-notch-adapt",
+                    b"rx-auto-notch-update",
+                    b"rx-auto-notch-filter",
+                    b"rx-manual-notch",
+                    b"agc",
+                    b"rx-contour",
+                    b"rx-resets",
+                    b"rx-demod-setup",
+                    b"rx-low-cut",
+                ],
+                [b"apf-sample", b"notches"],
+                [b"rx-am-envelope"],
+                [b"apf"],
             ],
         )
 

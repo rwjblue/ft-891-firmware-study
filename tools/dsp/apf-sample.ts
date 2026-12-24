@@ -197,7 +197,7 @@ export function* apfSampleTrials(): Generator<Buffer> {
   }
 }
 
-export function checkApfSample(bytes: Uint8Array): void {
+export function checkApfSample(bytes: Uint8Array): { records: number } {
   let offset = 0, trial = 0;
   for (const expected of apfSampleTrials()) {
     const end = offset + expected.length;
@@ -206,4 +206,5 @@ export function checkApfSample(bytes: Uint8Array): void {
     trial++;
   }
   if (offset !== bytes.length) throw new Error("unexpected trailing APF sample data");
+  return { records: trial };
 }

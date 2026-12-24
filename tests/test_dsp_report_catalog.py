@@ -16,14 +16,10 @@ from unittest.mock import DEFAULT, patch
 from ft891study.cw_envelope import raised_cosine_table
 from tools import check_dsp_execution as probe
 from tools import dsp_transport
-from tools.dsp_agc_model import check_agc
 from tools.dsp_cascade_model import coefficient_tables
 from tools.dsp_gain_math_model import gain_trials
-from tools.dsp_meter_model import bits
-from tools.dsp_rx_contour_model import check_rx_contour
 from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_reset_model import check_rx_resets
-from tools.dsp_rx_ssb_model import check_rx_ssb
 
 ERASES_REPORT = dsp_transport.ExpectedReport("erases", 201048, {"records": 2688})
 STOCK_WRITE_COUNTS = {"syntheticEnabled": 0, "stockEnabled": 53}
@@ -81,8 +77,9 @@ INT5_IO_BATCH = [b"blocks", b"switches", b"mod-resets", b"mod-dispatch", b"dma"]
 FULL_IO_BATCHES = [
     [b"codec", b"mcasp", b"startup", b"audio-pipeline-init"],
     [b"filters", b"runs", *INT5_IO_BATCH[:3]],
-    INT5_IO_BATCH[3:],
+    [*INT5_IO_BATCH[3:], b"af-cut-init"],
 ]
+AF_CUT_INIT_REPORT = dsp_transport.ExpectedReport("af-cut-init", 50268, {"records": 12})
 TX_AUDIO_BATCH = [b"audio-out", b"tx-input"]
 AUDIO_OUT_REPORT = dsp_transport.ExpectedReport("audio-out", 622636, {"records": 432})
 TX_INPUT_REPORT = dsp_transport.ExpectedReport(
@@ -217,6 +214,65 @@ TX_SSB_UNIT_DELAYS = {
     0x11832A38: struct.pack("<3f", 0, 1, 0) * 9,
     0x11832AA8: bytes(72),
 }
+BASEBAND_REPORT = dsp_transport.ExpectedReport(
+    "baseband", 15304, {"syntheticRecords": 0, "stockRecords": 20}
+)
+BASEBAND_SYNTHETIC_REPORT = BASEBAND_REPORT._replace(
+    counts={"syntheticRecords": 20, "stockRecords": 0}
+)
+BASEBAND_TABLES = {
+    0x11833268: struct.pack("<3f", 1, 0, 0) * 4,
+    0x11833298: bytes(32),
+}
+BATCH1_CATALOG_REPORTS = (
+    probe.CatalogReport(
+        "core",
+        "check",
+        dsp_transport.ExpectedReport(
+            "rts-cosine", 58228, {"syntheticCalls": 0, "stockCalls": 128}
+        ),
+    ),
+    probe.CatalogReport(
+        "core",
+        "check",
+        dsp_transport.ExpectedReport("spi", 70470, {"records": 590}),
+    ),
+    probe.CatalogReport(
+        "io",
+        "check",
+        dsp_transport.ExpectedReport("af-cut-init", 50268, {"records": 12}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport(
+            "rx-low-cut", 145805, {"syntheticBlocks": 0, "stockBlocks": 22}
+        ),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("apf-sample", 179402, {"records": 66}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("notches", 427056, {"records": 1320}),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport(
+            "rx-am-envelope", 898978, {"restores": 2, "blocks": 20}
+        ),
+    ),
+    probe.CatalogReport(
+        "rx",
+        "check",
+        dsp_transport.ExpectedReport("apf", 381210, {"records": 64}),
+    ),
+    probe.CatalogReport("tx", "check", BASEBAND_REPORT),
+)
 SHADOW_ROW = """
 [gain-math]
 group = "tx"
@@ -379,7 +435,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     (11, 976743, 677),
                     (6, 866926, 448),
                     (1, 1009410, 87),
-                    (8, 899706, 603),
+                    (9, 915010, 689),
                 ],
                 TX_DVS_BATCH,
             ),
@@ -389,7 +445,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     (11, 923634, 636),
                     (7, 1003491, 538),
                     (1, 1009410, 87),
-                    (8, 899706, 603),
+                    (9, 915010, 689),
                 ],
                 [b"tx-fm-subtone", *TX_DVS_BATCH],
             ),
@@ -418,7 +474,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         [b"voice"],
                         [
                             *TX_AUDIO_BATCH,
-                            *(report.source.encode() for report in expected[-6:]),
+                            *(report.source.encode() for report in expected[-7:]),
                         ],
                     ],
                 )
@@ -457,7 +513,8 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         (2, 727404, 145),
                         (2, 1034092, 146),
                         (5, 700762, 333),
-                        (8, 899706, 603),
+                        (10, 1028404, 744),
+                        (2, 65572, 175),
                     ],
                 )
                 self.assertEqual(
@@ -469,10 +526,23 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         INT5_IO_BATCH,
                         [
                             *TX_AUDIO_BATCH,
-                            *(report.source.encode() for report in expected[-6:]),
+                            *(report.source.encode() for report in expected[-10:-2]),
                         ],
+                        [b"af-cut-init", b"baseband"],
                     ],
                 )
+
+    def test_stock_catalog_requires_batch1_migrated_reports(self):
+        catalog = {row.expected.source: row for row in probe.load_report_catalog()}
+        for row in BATCH1_CATALOG_REPORTS:
+            source = row.expected.source
+            with self.subTest(source=source):
+                actual = catalog[source]
+                self.assertEqual(actual, row)
+                self.assertEqual(
+                    list(actual.expected.counts), list(row.expected.counts)
+                )
+                self.assertNotIn(source, probe.GROUP_OUTPUTS[row.group])
 
     def test_stock_catalog_requires_tx_am_in_the_tx_shard(self):
         self.assertIn(
@@ -619,20 +689,20 @@ class DspReportCatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cls.public_write_mask = probe.model_mask(Path(tmp))
         fixture = probe.ROOT / "tests/dsp/checker-reports.ts"
-        rows = json.loads(subprocess.check_output(["node", fixture], timeout=10))
+        rows = json.loads(subprocess.check_output(["node", fixture], timeout=60))
         cls.c_mask_uart_fixtures = {
             row["source"]: base64.b64decode(row["data"], validate=True)
             for row in json.loads(
                 subprocess.check_output(
                     ["node", fixture, "--uart-c-mask", cls.public_write_mask.hex()],
-                    timeout=10,
+                    timeout=60,
                 )
             )
         }
         cls.full_tx_fixtures = {
             row["source"]: row
             for row in json.loads(
-                subprocess.check_output(["node", fixture, "--full-tx"], timeout=10)
+                subprocess.check_output(["node", fixture, "--full-tx"], timeout=60)
             )
         }
         sources = {
@@ -640,6 +710,7 @@ class DspReportCatalogTests(unittest.TestCase):
             for report in (
                 *POSITIONAL_IO_REPORTS,
                 AUDIO_PIPELINE_INIT_REPORT,
+                AF_CUT_INIT_REPORT,
                 *POSITIONAL_EPWM_REPORTS,
                 *UART_REPORTS,
                 METERS_REPORT,
@@ -658,6 +729,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 TX_FM_REPORT,
                 TX_FM_SUBTONE_REPORT,
                 TX_SSB_REPORT,
+                BASEBAND_REPORT,
                 *RX_SSB_STOCK_REPORTS,
                 RX_FM_PHASE_REPORT,
                 *STARTUP_REPORTS,
@@ -675,6 +747,7 @@ class DspReportCatalogTests(unittest.TestCase):
             report.source: fixtures[report.source] for report in POSITIONAL_IO_REPORTS
         }
         cls.audio_pipeline_init_fixture = fixtures[AUDIO_PIPELINE_INIT_REPORT.source]
+        cls.af_cut_init_fixture = fixtures[AF_CUT_INIT_REPORT.source]
         cls.epwm_fixtures = {
             report.source: fixtures[report.source] for report in POSITIONAL_EPWM_REPORTS
         }
@@ -705,6 +778,7 @@ class DspReportCatalogTests(unittest.TestCase):
         cls.tx_fm_fixture = fixtures[TX_FM_REPORT.source]
         cls.tx_fm_subtone_fixture = fixtures[TX_FM_SUBTONE_REPORT.source]
         cls.tx_ssb_fixture = fixtures[TX_SSB_REPORT.source]
+        cls.baseband_fixture = fixtures[BASEBAND_REPORT.source]
         cls.rx_ssb_fixtures = {
             report.source: fixtures[report.source] for report in RX_SSB_STOCK_REPORTS
         }
@@ -900,6 +974,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 *args[8:13],
                 *(args[index] for index in (14, 15, 16, 19, 20)),
                 args[11].with_name(AUDIO_PIPELINE_INIT_REPORT.source),
+                args[15].with_name(AF_CUT_INIT_REPORT.source),
             ):
                 if output.name in self.io_reports and output.name not in self.omit:
                     output.write_bytes(self.io_reports[output.name])
@@ -1201,8 +1276,6 @@ class DspReportCatalogTests(unittest.TestCase):
 
     def test_rx_control_typescript_fixtures_match_python_models(self):
         for source, validate in (
-            ("agc", check_agc),
-            ("rx-contour", check_rx_contour),
             ("rx-resets", check_rx_resets),
             ("rx-demod-setup", check_rx_demod_setup),
         ):
@@ -2093,7 +2166,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.ts.assert_not_called()
         self.fingerprints.assert_not_called()
 
-    def test_rx_ssb_typescript_frames_match_python_aggregate_replay(self):
+    def test_rx_ssb_typescript_frames_match_aggregate_digest(self):
         data = bytearray()
         coefficients = b"".join(RX_SSB_TABLES.values())
         for ordinal, (source, size, _) in enumerate(RX_SSB_STOCK_REPORTS):
@@ -2107,76 +2180,6 @@ class DspReportCatalogTests(unittest.TestCase):
             hashlib.sha256(data).hexdigest(),
             "73c9697f9e85117d9f562aee20bd298ef3e49e7564dd19bc653d090968eb3c50",
         )
-        check_rx_ssb(data, RX_SSB_TABLES)
-
-        first = struct.pack(
-            "<IB8I",
-            0x11811AA8,
-            0,
-            0x11815850,
-            0x11834A98,
-            0x118356A0,
-            0x11833268,
-            0x11833298,
-            0x11833168,
-            0x11834AA0,
-            384,
-        )
-        call = data.index(first)
-        resume = struct.pack("<IBI", 0x11815850, 0, 0x11834A98)
-        pending = data.index(resume + struct.pack("<IBf", 0x9183316C, 4, 0), call)
-        slot_size = sum(row.size - 116 for row in RX_SSB_STOCK_REPORTS[:2])
-        for offset in (
-            0,
-            data.index(struct.pack("<IBI", 0x11815784, 0, 0x118136B0)) + 21,
-            data.index(struct.pack("<IBH", 0x11835EDC, 2, 0)) + 4,
-            data.index(struct.pack("<IBI", 0x118331AC, 4, bits(-2))) + 5,
-            data.index(struct.pack("<IBH", 0x91835EDC, 2, 0)) + 5,
-            call + 5,
-            call + 13,
-            call + 25,
-            call + 33,
-            data.index(struct.pack("<IB", 0x91834AA0, 4), call) + 5,
-            pending + len(resume) + 5,
-            slot_size,
-            len(data) - 1,
-        ):
-            data[offset] ^= 1
-            diagnostic = (
-                "RX SSB mismatch:.*slot=0xab57 block=12"
-                if offset == len(data) - 1
-                else "RX SSB mismatch:"
-            )
-            with (
-                self.subTest(offset=offset),
-                self.assertRaisesRegex(ValueError, diagnostic),
-            ):
-                check_rx_ssb(data, RX_SSB_TABLES)
-            data[offset] ^= 1
-
-        # Compare nonidentical windows, not the byte-identical paired slots.
-        window_size = 88_347
-        first_window = data[:window_size]
-        second_window = data[window_size : 2 * window_size]
-        self.assertNotEqual(first_window, second_window)
-        for defect, start, end, replacement in (
-            (
-                "reordered history event",
-                pending,
-                pending + 18,
-                data[pending + 9 : pending + 18] + data[pending : pending + 9],
-            ),
-            ("inserted slot read", call, call, struct.pack("<IBB", 0x118320B1, 1, 0)),
-            ("missing slot", 0, slot_size, b""),
-            ("reordered windows", 0, 2 * window_size, second_window + first_window),
-            ("truncation", len(data) - 1, len(data), b""),
-            ("tail", len(data), len(data), b"\0"),
-        ):
-            original = data[start:end]
-            data[start:end] = replacement
-            with self.subTest(defect=defect), self.assertRaises(ValueError):
-                check_rx_ssb(data, RX_SSB_TABLES)
-            data[start : start + len(replacement)] = original
 
     def use_mixed_rx_fixtures(self):
         expected = [RX_FM_PHASE_REPORT, *RX_SSB_STOCK_REPORTS, *RX_CONTROL_REPORTS]
@@ -2419,6 +2422,7 @@ class DspReportCatalogTests(unittest.TestCase):
             **self.io_fixtures,
             audio_init.source: self.audio_pipeline_init_fixture,
             **self.passband_and_int5_fixtures,
+            AF_CUT_INIT_REPORT.source: self.af_cut_init_fixture,
         }
         return rows
 
@@ -2826,6 +2830,7 @@ class DspReportCatalogTests(unittest.TestCase):
             ),
             "tx-fm-subtone": TX_FM_SUBTONE_SYNTHETIC_REPORT,
             "tx-ssb": TX_SSB_SYNTHETIC_REPORT,
+            "baseband": BASEBAND_SYNTHETIC_REPORT,
         }
         # Keep stock-shaped rows and explicit overrides. Other public fixtures
         # can substitute their declared size and ordered counts only when the
@@ -2864,6 +2869,7 @@ class DspReportCatalogTests(unittest.TestCase):
         tables = {
             **TX_SSB_UNIT_DELAYS,
             **TX_FM_SUBTONE_TABLES,
+            **BASEBAND_TABLES,
             **self.use_cinit_fixtures("tx-processor", "tx-eq", "tx-input"),
         }
         cinit_image = synthetic_cinit_image(tables)
@@ -2890,6 +2896,9 @@ class DspReportCatalogTests(unittest.TestCase):
                     self.extra[source] = lambda path, data=data: write_fixture(
                         path, data
                     )
+            self.extra["baseband"] = lambda path: write_fixture(
+                path, self.baseband_fixture[probe.BASEBAND_PREFIX_BYTES :]
+            )
 
             reads = []
             path_open = Path.open
@@ -2908,7 +2917,7 @@ class DspReportCatalogTests(unittest.TestCase):
 
             final_batch = [
                 *TX_AUDIO_BATCH,
-                *(row.expected.source.encode() for row in rows[-6:]),
+                *(row.expected.source.encode() for row in rows[-7:]),
             ]
             for shadow, second_batch in (
                 (False, TX_DVS_BATCH),
@@ -3367,7 +3376,13 @@ class DspReportCatalogTests(unittest.TestCase):
             ramps.replace("40956", "396"),
             FUTURE_ROW.replace(FUTURE, '"../escaped"'),
             FUTURE_ROW.replace(FUTURE, '"/escaped"'),
-            FUTURE_ROW.replace(FUTURE, "af-cut-init"),
+            FUTURE_ROW.replace(FUTURE, "fir-steps"),
+            FUTURE_ROW.replace(FUTURE, "baseband")
+            .replace('"io"', '"core"')
+            .replace("bytes = 1", "bytes = 15304"),
+            FUTURE_ROW.replace(FUTURE, "baseband")
+            .replace('"io"', '"tx"')
+            .replace("bytes = 1", "bytes = 80"),
             FUTURE_ROW.replace(FUTURE, "commands")
             .replace('"io"', '"core"')
             .replace("bytes = 1", "bytes = 128"),

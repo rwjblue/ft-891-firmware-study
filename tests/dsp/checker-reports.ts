@@ -1,7 +1,11 @@
+import { afCutInitTrials } from "../../tools/dsp/af-cut-init.ts";
 import { agcTrials } from "../../tools/dsp/agc.ts";
+import { apfTrials } from "../../tools/dsp/apf.ts";
+import { apfSampleTrials } from "../../tools/dsp/apf-sample.ts";
 import { inputTrial } from "../../tools/dsp/audio-input.ts";
 import { outputs } from "../../tools/dsp/audio-output.ts";
 import { switchTrial } from "../../tools/dsp/audio-switch.ts";
+import { syntheticBasebandReport } from "../../tools/dsp/baseband.ts";
 import { codecTrial } from "../../tools/dsp/codec.ts";
 import { coreResultTrials } from "../../tools/dsp/core-result.ts";
 import { raisedCosineTable, waveBlocks } from "../../tools/dsp/cw-wave.ts";
@@ -19,9 +23,12 @@ import { dispatchTrials, modDispatch } from "../../tools/dsp/mod-dispatch.ts";
 import { modResetTrials } from "../../tools/dsp/mod-reset.ts";
 import { syntheticNbSamplesReport } from "../../tools/dsp/nb-samples.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
+import { notchTrials } from "../../tools/dsp/notches.ts";
 import { filterTrial, runTrial } from "../../tools/dsp/passband.ts";
+import { cosineTrials } from "../../tools/dsp/rts-cosine.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
 import { afNotchBlocks, afNotchRoutes } from "../../tools/dsp/rx-af-manual-notch.ts";
+import { rxAmEnvelopeTrials } from "../../tools/dsp/rx-am-envelope.ts";
 import { rxAutoNotchUpdateTrials } from "../../tools/dsp/rx-auto-notch-update.ts";
 import { rxAutoNotchAdaptTrials } from "../../tools/dsp/rx-auto-notch-adapt.ts";
 import { rxAutoNotchRunTrials } from "../../tools/dsp/rx-auto-notch-run.ts";
@@ -33,9 +40,11 @@ import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
 import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
 import { rxIfCascadeBlocks } from "../../tools/dsp/rx-if-cascade.ts";
 import { rxIfDispatchTrials } from "../../tools/dsp/rx-if-dispatch.ts";
+import { syntheticRxLowCutReport } from "../../tools/dsp/rx-low-cut.ts";
 import { rxManualNotchBlocks } from "../../tools/dsp/rx-manual-notch.ts";
 import { rxResetTrials } from "../../tools/dsp/rx-reset.ts";
 import { rxScopeGainRecords } from "../../tools/dsp/rx-scope-gain.ts";
+import { spiTrial } from "../../tools/dsp/spi.ts";
 import { startupInterruptTrials } from "../../tools/dsp/startup-interrupts.ts";
 import { streamTrials } from "../../tools/dsp/stream.ts";
 import { timerTrial } from "../../tools/dsp/timer.ts";
@@ -61,7 +70,7 @@ import { syntheticAbortHaltReport } from "./abort-halt-fixtures.ts";
 import { syntheticArgsMainReport } from "./args-main-fixtures.ts";
 import { syntheticAudioPipelineInitReport } from "./audio-pipeline-init-fixtures.ts";
 import { syntheticExpfReport, syntheticPow10fReport } from "./exponential-fixtures.ts";
-import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
+import { syntheticCosineFoldsReport, syntheticCosineTable } from "./rts-cosine-fixtures.ts";
 import { syntheticDivuReport } from "./rts-divu-fixtures.ts";
 import { syntheticRtsIsnanDReport } from "./rts-isnan-d-fixtures.ts";
 import { syntheticRtsLdexpDReport } from "./rts-ldexp-d-fixtures.ts";
@@ -236,6 +245,20 @@ export const reports: readonly CheckerReport[] = [
       const windows = Array.from(setupWindows(seed), ([, record]) => record);
       return [...windows, ...windows]; // Both slot 0x52 values produce the same setup windows.
     })) },
+  { source: "rts-cosine", bytes: 58228, counts: { syntheticCalls: 128, stockCalls: 0 },
+    data: Buffer.concat([syntheticCosineTable, ...cosineTrials(syntheticCosineTable)]) },
+  { source: "spi", bytes: 70470, counts: { records: 590 },
+    data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => [...spiTrial(seed)])) },
+  { source: "af-cut-init", bytes: 50268, counts: { records: 12 }, data: Buffer.concat([...afCutInitTrials()]) },
+  { source: "rx-low-cut", bytes: 145805, counts: { syntheticBlocks: 22, stockBlocks: 0 },
+    data: syntheticRxLowCutReport() },
+  { source: "apf-sample", bytes: 179402, counts: { records: 66 }, data: Buffer.concat([...apfSampleTrials()]) },
+  { source: "notches", bytes: 427056, counts: { records: 1320 }, data: Buffer.concat([...notchTrials()]) },
+  { source: "rx-am-envelope", bytes: 898978, counts: { restores: 2, blocks: 20 },
+    data: Buffer.concat([...rxAmEnvelopeTrials()]) },
+  { source: "apf", bytes: 381210, counts: { records: 64 }, data: Buffer.concat([...apfTrials()]) },
+  { source: "baseband", bytes: 15304, counts: { syntheticRecords: 20, stockRecords: 0 },
+    data: syntheticBasebandReport() },
 ];
 
 function syntheticContourCoeffReport(): Buffer {

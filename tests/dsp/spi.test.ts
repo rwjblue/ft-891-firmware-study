@@ -156,7 +156,7 @@ test("continuous SPI1 converges with each abbreviated segment after 16 replaceme
   assert.equal(stream.length, 7_977_798);
   assert.equal(createHash("sha256").update(stream).digest("hex"),
     "e7e7df5495d25b019762d74ea2dbc6aa5491f8b69e15ce1c9e325f403f301e71");
-  checkSpi(stream, true);
+  assert.deepEqual(checkSpi(stream, true), { records: 40526 });
   assert.throws(() => checkSpi(stream), /INT7 result at step 258/);
   // Corrupt the first continuous-only SPIBUF sample of the second seed, well past 1 MiB.
   const prefix = short[1].slice(0, 258).reduce((size, row) => size + row.length, 0);
@@ -170,7 +170,7 @@ test("checkSpi rejects changed traffic, ring, phase, mean, readiness, meters, or
   assert.equal(stream.length, 70_470);
   assert.equal(createHash("sha256").update(stream).digest("hex"),
     "3e42e4f34ae1404045458e5fcecb7bab9156c34dd610e14d749aa7d83dccb308");
-  checkSpi(Uint8Array.from(stream));
+  assert.deepEqual(checkSpi(Uint8Array.from(stream)), { records: 590 });
   assert.throws(() => checkSpi(stream, true), /INT7 result at step 258/);
   const offsets = [0];
   for (const row of rows) offsets.push(offsets.at(-1)! + row.length);

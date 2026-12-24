@@ -19,10 +19,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from ft891study import ghidraproject, localfiles, stock
-from tools.dsp_af_cut_init_model import check_af_cut_init
-from tools.dsp_apf_model import check_apf, check_apf_linked
-from tools.dsp_apf_sample_model import check_apf_sample
-from tools.dsp_baseband_model import check_baseband
+from tools.dsp_apf_model import check_apf_linked
 from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
 from tools.dsp_ctcss_model import check_ctcss
 from tools.dsp_cw_zerobeat_model import check_cw_zerobeat
@@ -30,17 +27,12 @@ from tools.dsp_fft_model import check_fft
 from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
 from tools.dsp_nb_model import check_nb
-from tools.dsp_notch_model import check_notches
-from tools.dsp_rts_cosine_model import check_rts_cosine
 from tools.dsp_rts_tangent_model import check_rts_tangent
-from tools.dsp_rx_am_model import check_rx_am
 from tools.dsp_rx_fm_af_model import check_rx_fm_af
 from tools.dsp_rx_if_cw_data_model import check_rx_if_cw_data
 from tools.dsp_rx_if_stages_model import check_rx_if_stages
 from tools.dsp_rx_if_width_model import check_rx_if_width
-from tools.dsp_rx_low_cut_model import check_rx_low_cut
 from tools.dsp_soft_division_model import check_soft_division
-from tools.dsp_spi_model import check_spi
 from tools.dsp_transport import ExpectedReport, check_reports
 from tools.dsp_wave_model import cosine_table_bytes
 
@@ -71,38 +63,25 @@ def compare_masks(actual, model):
 PROBE_GROUPS = ("core", "rx", "io", "tx")
 
 GROUP_OUTPUTS = {
-    "core": (
-        "rts-cosine",
-        "spi",
-        "fft",
-    ),
+    "core": ("fft",),
     "rx": (
-        "rx-am-envelope",
         "rx-fm-af",
-        "rx-low-cut",
         "ctcss",
         "cw-zerobeat",
         "rx-if-width",
         "rx-if-stages",
         "rx-if-cw-data",
-        "notches",
         "nb-setup",
-        "apf",
         "apf-linked",
-        "apf-sample",
         "soft-division",
         "rts-tangent",
     ),
     "io": (
-        "af-cut-init",
         "fir-steps",
         "cascades",
         "live",
     ),
-    "tx": (
-        "baseband",
-        "gain-math",
-    ),
+    "tx": ("gain-math",),
 }
 
 
@@ -119,6 +98,11 @@ CINIT_REPORT_TABLES = {
     "tx-eq": CinitReportTable("tx", 0x118327D0, 324),
     "tx-input": CinitReportTable("tx", 0x11831AA0, 396),
 }
+BASEBAND_CINIT_TABLES = (
+    (0x11833268, 48),
+    (0x11833298, 32),
+)
+BASEBAND_PREFIX_BYTES = sum(size for _, size in BASEBAND_CINIT_TABLES)
 
 
 class CatalogReport(NamedTuple):
@@ -189,12 +173,15 @@ def load_report_catalog():
             prefix_size = reference.size if reference else 0
             if source == "commands":
                 prefix_size = UART_WRITE_MASK_BYTES
+            elif source == "baseband":
+                prefix_size = BASEBAND_PREFIX_BYTES
             if (
                 group not in PROBE_GROUPS
                 or route not in ("check", "shadow")
                 or (route == "check" and source in legacy)
                 or (route == "shadow" and legacy.get(source) != group)
                 or (reference is not None and group != reference.group)
+                or (source == "baseband" and group != "tx")
                 or type(size) is not int
                 or not prefix_size < size <= 1024 * 1024
                 or not isinstance(counts, dict)
@@ -374,6 +361,24 @@ def parse_groups(raw):
     return tuple(group for group in PROBE_GROUPS if group in wanted)
 
 
+def check_full_spi_report(path):
+    """Validate the optional ~8 MiB continuous SPI1 report via tools/dsp/spi.ts."""
+    python = Path(sys.base_prefix).resolve().parent
+    if python.name != "python" or python.parent.name != "installs":
+        raise RuntimeError("DSP report check failed")
+    node = python.parent / "node/24.24.0/bin/node"
+    script = (
+        'import { readFileSync } from "node:fs";'
+        'import { checkSpi } from "./tools/dsp/spi.ts";'
+        "checkSpi(readFileSync(process.argv[1]), true);"
+    )
+    subprocess.run(
+        [node, "--experimental-strip-types", "--input-type=module", "-e", script, path],
+        cwd=ROOT,
+        check=True,
+    )
+
+
 def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False):
     jobs = parse_jobs(jobs)
     selected_groups = parse_groups(groups)
@@ -384,6 +389,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         for report in catalog
         if report.group in selected_groups
         and (report.route == "check" or check_ts_shadow)
+        and not (full_spi and report.expected.source == "spi")
     ]
     image = image.resolve(strict=True)
     # The script also verifies the BinaryLoader digest against these checked bytes.
@@ -403,13 +409,10 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         result = work / "result"
         commands = work / "commands"
         interrupts = work / "interrupts"
-        rts_cosine = work / "rts-cosine"
-        rx_am = work / "rx-am-envelope"
         rx_fm_af = work / "rx-fm-af"
-        rx_low_cut = work / "rx-low-cut"
         ctcss = work / "ctcss"
         cw_zerobeat = work / "cw-zerobeat"
-        # The catalog validates timers; Java still writes it via args[4].
+        # The catalog validates timers, meters and spi; Java still writes them via args[4..6].
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
@@ -426,7 +429,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         fft = work / "fft"
         switches = work / "switches"
         filters = work / "filters"
-        af_cut_init = work / "af-cut-init"
         fir_steps = work / "fir-steps"
         runs = work / "runs"
         cascades = work / "cascades"
@@ -461,7 +463,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         tx_compression = work / "tx-compression"
         apf = work / "apf"
         apf_linked = work / "apf-linked"
-        apf_sample = work / "apf-sample"
         soft_division = work / "soft-division"
         rts_tangent = work / "rts-tangent"
         settings = ghidraproject.settings_for("DSP", "02-05")
@@ -595,28 +596,19 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         all_outputs = {
             path.name: path
             for path in (
-                rts_cosine,
-                rx_am,
                 rx_fm_af,
-                rx_low_cut,
                 ctcss,
                 cw_zerobeat,
-                spi,
                 fft,
-                af_cut_init,
                 fir_steps,
                 cascades,
                 live,
-                baseband,
                 rx_if_width,
                 rx_if_stages,
                 rx_if_cw_data,
-                notches,
                 nb_setup,
                 gain_math,
-                apf,
                 apf_linked,
-                apf_sample,
                 soft_division,
                 rts_tangent,
             )
@@ -626,46 +618,40 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         }
         if set(all_outputs) != all_group_names:
             raise RuntimeError("GROUP_OUTPUTS does not match expected DSP outputs")
-        require_report_inventory(
-            work,
-            {name for group in selected_groups for name in GROUP_OUTPUTS[group]}
-            | {report.expected.source for report in catalog},
-        )
+        expected_inventory = {
+            name for group in selected_groups for name in GROUP_OUTPUTS[group]
+        } | {report.expected.source for report in catalog}
+        if full_spi and "core" in selected_groups:
+            expected_inventory.add("spi")
+        require_report_inventory(work, expected_inventory)
 
         selected = set(selected_groups)
         tables = coefficient_tables(decoded)
         reports = {}
 
         if "core" in selected:
-            check_rts_cosine(rts_cosine.read_bytes(), tables)
-            check_spi(spi.read_bytes(), full=full_spi)
+            if full_spi:
+                check_full_spi_report(spi)
             check_fft(fft.read_bytes(), decoded)
 
         if "rx" in selected:
-            check_rx_am(rx_am.read_bytes())
             check_rx_fm_af(rx_fm_af.read_bytes(), tables)
-            check_rx_low_cut(rx_low_cut.read_bytes(), tables)
             check_ctcss(ctcss.read_bytes(), decoded)
             check_cw_zerobeat(cw_zerobeat.read_bytes(), decoded, tables)
             check_rx_if_width(rx_if_width.read_bytes(), tables)
             check_rx_if_stages(rx_if_stages.read_bytes(), tables)
             check_rx_if_cw_data(rx_if_cw_data.read_bytes(), tables)
-            check_apf(apf.read_bytes())
             check_apf_linked(apf_linked.read_bytes(), tables)
-            check_apf_sample(apf_sample.read_bytes(), tables)
             check_soft_division(soft_division.read_bytes(), tables)
             check_rts_tangent(rts_tangent.read_bytes(), tables)
-            check_notches(notches.read_bytes())
             check_nb(nb_setup.read_bytes(), decoded)
 
         if "io" in selected:
-            check_af_cut_init(af_cut_init.read_bytes())
             check_fir_steps(fir_steps.read_bytes(), tables)
             check_cascades(cascades.read_bytes(), tables)
             check_live_band(live.read_bytes(), tables)
 
         if "tx" in selected:
-            check_baseband(baseband.read_bytes(), tables)
             gain_data = gain_math.read_bytes()
             check_gain_math(gain_data)
             if check_ts_shadow:
@@ -675,6 +661,16 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             if report.route != "check":
                 continue
             source, framed_size, _ = report.expected
+            if source == "baseband":
+                prefix = b"".join(
+                    require_cinit_table(tables, source, address, size)
+                    for address, size in BASEBAND_CINIT_TABLES
+                )
+                raw = read_catalog_report(
+                    work / source, framed_size - BASEBAND_PREFIX_BYTES
+                )
+                reports[source] = prefix + raw
+                continue
             reference = CINIT_REPORT_TABLES.get(source)
             if reference is None:
                 file_size = framed_size
