@@ -68,6 +68,7 @@ describe("classifySimScope", () => {
       "tests/ghidra/C674xSysEmu.java",
       "tools/check_dsp_execution.py",
       "tools/check_dsp_sys_emu.py",
+      "tools/check-dsp-routines.ts",
       "tools/dsp_rx_fm_af_model.py",
       "tests/test_dsp_rx_fm_af.py",
     ]) {

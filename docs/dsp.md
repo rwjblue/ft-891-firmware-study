@@ -134,6 +134,19 @@ recurrences (`cpu`). This is finite, direct-entry evidence in the pinned
 `cpkt.3` model. It does not verify unbounded execution, hardware halt,
 caller behavior or `dsp_exit`.
 
+### Executing `dsp_auto_init` and `dsp_exit` in C99 `c674x`
+
+The freestanding MIT C99 isolated-routine runner ([`sim/tools/c674x_call.c`](../sim/tools/c674x_call.c)) and TypeScript verifier ([`tools/check-dsp-routines.ts`](../tools/check-dsp-routines.ts)) execute `dsp_auto_init` (`0x118164e0`) and `dsp_exit` (`0x118165c0`) directly on [authenticated DSP `02-05` stock](../data/stock-2022-12.toml) (`cpu`):
+
+- **`dsp_auto_init` (`0x118164e0`):**
+  - Entering with TI's no-`.cinit` sentinel `A4 = 0xffffffff` or a zero-length terminator returns cleanly to `B3` with `B15` unchanged and zero `.cinit` copies.
+  - Entering with `A4 = 0x11817400` (`dsp_boot_sec5`) unpacks all **152 `.cinit` records (12,266 bytes)** into L2 RAM in 7,993 cycles, restores `B15`, and returns cleanly to `B3` with 0 byte mismatches against `dsp_boot_sec5` and 0 unexpected writes outside the stack frame.
+- **`dsp_exit` (`0x118165c0`):**
+  - On the `.cinit`-initialized L2 image (`c6xabi_cleanup_ptr = 0`, `c6xabi_dtors_ptr = 0`, `c6xabi_lock_fn = c6xabi_unlock_fn = 0x11817340`), `dsp_exit(0)` executes the default lock/unlock stubs, skips both null pointers, passes through `c6xabi_abort` (`0x118173e0`), and enters `c6xabi_halt` (`0x118173e4`) in 81 cycles.
+  - Seeding `c6xabi_lock_fn` (`0x11833430`), `c6xabi_dtors_ptr` (`0x11833420`), `c6xabi_cleanup_ptr` (`0x1183341c`), and `c6xabi_unlock_fn` (`0x11833434`) with synthetic caller-saved C674x stubs and calling `dsp_exit(0x13572468)` observes exact indirect call order (`lock` → `dtors(0x13572468)` → `cleanup()` → `unlock`), confirms `A4` status propagation to `dtors`, passes through `c6xabi_abort`, and enters `c6xabi_halt` in 136 cycles.
+
+Run offline unit tests via `mise run check` ([`tests/dsp/c674x-routines.test.ts`](../tests/dsp/c674x-routines.test.ts)) and stock verification via `node tools/check-dsp-routines.ts /path/to/AH065_V0205.bin` (also run in CI `Sim Acceptance DSP sys-emu`). This verifies C99 CPU execution on stock L2 memory, not physical radio hardware (`bench`).
+
 ### Executing the audio initializer clear prefix
 
 The `io` shard runs DSP `02-05` [stock](../data/stock-2022-12.toml)

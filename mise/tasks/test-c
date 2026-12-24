@@ -43,3 +43,4 @@ fi
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/c674x.c sim/core/c674x_aot.c sim/core/ft891_dsp_board.c sim/tests/c674x_aot_test.c ${dl_flags[@]+"${dl_flags[@]}"} -o "$out/c674x-aot"
 TMPDIR="$out" "$out/c674x-aot"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/c674x.c sim/core/c674x_aot.c sim/core/ft891_dsp_board.c sim/c674x_run.c ${dl_flags[@]+"${dl_flags[@]}"} -o "$out/c674x-run"
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/c674x.c sim/tools/c674x_call.c -o "$out/c674x-call"
