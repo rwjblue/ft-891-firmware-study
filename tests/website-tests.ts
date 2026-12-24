@@ -107,7 +107,7 @@ const rootOnly = [
   "main-sum.test.ts", "configuration.test.ts", "voltmeter.test.ts",
   "splash-baseline.test.ts", "splash-callsign.test.ts", "splash-delivery.test.ts",
   "splash-legend.test.ts", "splash-pair.test.ts", "splash-proof.test.ts",
-  "splash-request.test.ts", "splash-sim.test.ts",
+  "splash-request.test.ts", "splash-sim.test.ts", "dsp-sys-emu.test.ts",
 ];
 await init();
 const [imports] = parse(readFileSync(import.meta.filename, "utf8"));

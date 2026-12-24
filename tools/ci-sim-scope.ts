@@ -31,9 +31,9 @@ const DSP_EXEMPT_PATTERNS: readonly RegExp[] = [
   /^data\/public-changelog\//,
   /^data\/(?:891flash|patches)-web\.toml$/,
   /^tsconfig\.json$/,
-  // DSP shards run study dsp --decode and check-dsp-routines.ts. The dispatcher and boot decoder are shared with Native & WASM;
+  // DSP shards run study dsp --decode, check-dsp-sys-emu.ts, and check-dsp-routines.ts. The dispatcher and boot decoder are shared with Native & WASM;
   // other commands and the audit/model modules are loaded only when selected.
-  /^tools\/(?!(?:ci-sim-scope|check-dsp-routines|study(?:-dsp(?:-image)?)?|private-output|firmware-map|map-source|toml)\.ts$)[^/]+\.ts$/,
+  /^tools\/(?!(?:ci-sim-scope|check-dsp-(?:routines|sys-emu)|study(?:-dsp(?:-image)?)?|private-output|firmware-map|map-source|toml)\.ts$)[^/]+\.ts$/,
 ];
 
 const NATIVE_EXEMPT_PATTERNS: readonly RegExp[] = [
@@ -43,7 +43,7 @@ const NATIVE_EXEMPT_PATTERNS: readonly RegExp[] = [
   /^tests\/ghidra\//,
   /^tests\/test_dsp_(?!cinit|image)[^/]+\.py$/,
   /^tools\/check_dsp_(?:execution|sys_emu)\.py$/,
-  /^tools\/check-dsp-routines\.ts$/,
+  /^tools\/check-dsp-(?:routines|sys-emu)\.ts$/,
   /^tools\/dsp_[^/]+_model\.py$/,
   /^tools\/(?:check-public-files|changelog|build-changelog-index|public-changelog|build-web-guides|site-contract|site-html|fetch-web-flasher|study-map|study-progress|preview-site)\.ts$/,
 ];
