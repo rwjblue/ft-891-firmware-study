@@ -222,6 +222,7 @@ jobs:
           fi
           if [ "$DSP_GROUP" = sys-emu ]; then
             mise exec -- python -m tools.check_dsp_sys_emu "$RUNNER_TEMP/decoded/AH065_V0205.bin"
+            mise exec -- node tools/check-dsp-routines.ts "$RUNNER_TEMP/decoded/AH065_V0205.bin"
           else
             shadow=()
             if [ "$DSP_GROUP" = tx ]; then

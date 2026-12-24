@@ -115,10 +115,10 @@ address	size	kind	name	evidence	source	note
 0x118333f0	16	ram	dsp_apf_sine_poly_coeffs	cpu	tools/check_dsp_execution.py	Four binary32 weights read by dsp_apf_sine on direct and linked calls. The two middle words appear as eight byte loads.
 0x11833400	4	ram	c6xabi_tanf_num_coeff	cpu	tools/check_dsp_execution.py	Binary32 cubic correction coefficient for the tangent numerator. Read after the denominator pair, including on both zero controls.
 0x11833408	8	ram	c6xabi_tanf_den_coeffs	cpu	tools/check_dsp_execution.py	Tangent denominator weights in fourth-power then square order. One doubleword read before the numerator coefficient on the tested inputs.
-0x1183341c	4	ram	c6xabi_cleanup_ptr	stock-binary	docs/dsp.md	Optional cleanup function pointer. With the null .cinit default, dsp_exit tests it but skips the call.
-0x11833420	4	ram	c6xabi_dtors_ptr	stock-binary	docs/dsp.md	Optional destructor function pointer. With the null .cinit default, dsp_exit tests it but skips the call.
+0x1183341c	4	ram	c6xabi_cleanup_ptr	cpu	tools/check-dsp-routines.ts	Optional cleanup function pointer. Unpacked as null by dsp_auto_init (skipped by default dsp_exit); verified non-null dispatch after dtors and before unlock in C99 c674x.
+0x11833420	4	ram	c6xabi_dtors_ptr	cpu	tools/check-dsp-routines.ts	Optional destructor function pointer. Unpacked as null by dsp_auto_init (skipped by default dsp_exit); verified non-null dispatch with A4 status argument after lock and before cleanup in C99 c674x.
 0x11833424	4	ram	c6xabi_atexit_head	stock-binary	docs/dsp.md	Initialized atexit sentinel read by dsp_exit, not a callable target. Changing this word alone would not enable the guarded transfer.
-0x11833430	4	ram	c6xabi_lock_fn	stock-binary	docs/dsp.md	Lock function pointer used by dsp_exit. Initially points to the same return-only routine as the separate c6xabi_unlock_fn cell.
-0x11833434	4	ram	c6xabi_unlock_fn	stock-binary	docs/dsp.md	Unlock function pointer used by dsp_exit. Initially points to the same return-only routine as the separate c6xabi_lock_fn cell.
+0x11833430	4	ram	c6xabi_lock_fn	cpu	tools/check-dsp-routines.ts	Lock function pointer used by dsp_exit. Unpacked by dsp_auto_init to 0x11817340; verified first indirect dispatch on both default and seeded-hook runs in C99 c674x.
+0x11833434	4	ram	c6xabi_unlock_fn	cpu	tools/check-dsp-routines.ts	Unlock function pointer used by dsp_exit. Unpacked by dsp_auto_init to 0x11817340; verified final indirect dispatch before c6xabi_abort on both default and seeded-hook runs in C99 c674x.
 0x11833438	8	ram	c6xabi_rts_const_3438	stock-binary	docs/dsp.md	TI C6000 RTS .cinit 8-byte constant slot adjacent to c6xabi_divf_soft_seeds.
 0x11833440	8	ram	c6xabi_divf_soft_seeds	cpu	tools/check_dsp_execution.py	Reciprocal seed bytes indexed by the top three divisor fraction bits. Linked tangent calls reach all eight through c6xabi_divf_soft; neither zero input reads a seed.

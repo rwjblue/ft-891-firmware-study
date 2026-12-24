@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Add the freestanding C99 C674x isolated-routine runner (`sim/tools/c674x_call.c`) and TypeScript stock verifier (`tools/check-dsp-routines.ts`), and verify DSP 02-05 `dsp_auto_init` (all 152 `.cinit` records / 12,266 B plus sentinel and empty-table returns) and `dsp_exit` (both `.cinit` defaults and seeded lock/dtors/cleanup/unlock call order into `c6xabi_abort` -> `c6xabi_halt`), raising DSP 02-05 mapped code `cpu` evidence from 271/277 to 273/277."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/755"]
