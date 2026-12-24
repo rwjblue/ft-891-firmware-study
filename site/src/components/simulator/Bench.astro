@@ -55,6 +55,33 @@
       Virtual ATAS-120A
     </label>
   </div>
+  <div class="dsp-audio-row" aria-label="Live C6746 DSP audio and virtual HF band">
+    <label class="select-wrap small" title="Virtual 24 kHz 3rd-IF RF band injected into the C6746 DSP McASP0 receiver (tune 14.200 MHz USB for voice + 14.2012 QRM, or 14.030 MHz CW for beacons)">
+      <span>Virtual Band</span>
+      <select id="sel-dsp-scene">
+        <option value="1" selected>20m/40m HF Band (CW + SSB + QRM)</option>
+        <option value="2">CW Pileup Lab (WIDTH / APF)</option>
+        <option value="3">Two-Tone + 1.2 kHz QRM Bench</option>
+        <option value="0">Silent / Audio Clip Only</option>
+      </select>
+    </label>
+    <label class="toggle small" title="Inject broadband 10–15 Hz impulse spikes into the 24 kHz 3rd IF to audition the DSP Noise Blanker (NB)">
+      <input id="chk-dsp-qrn" type="checkbox" />
+      QRN Impulses (NB)
+    </label>
+    <label class="toggle small" title="Coherently demodulate the C6746 TX 24 kHz 3rd-IF output (McASP0 slot1) during PTT to audition Stock vs. CESSB transmit audio">
+      <input id="chk-dsp-txmon" type="checkbox" checked />
+      TX Monitor
+    </label>
+    <button type="button" id="btn-dsp-wav" class="btn btn-secondary btn-sm" disabled title="Load a local WAV/MP3/OGG clip: modulates onto RX 24 kHz SSB IF during receive, or feeds McASP0 TX mic during PTT">
+      Load Audio Clip
+    </button>
+    <button type="button" id="btn-dsp-wav-clear" class="btn btn-tiny hidden" title="Stop and clear the loaded audio clip">
+      Clear Clip
+    </button>
+    <input id="file-dsp-wav" type="file" accept="audio/*" class="hidden" />
+    <span id="dsp-audio-badge" class="fw-pill">Mock synth</span>
+  </div>
 </section>
 
 <!-- Collapsible Bench & Dev Tools (DSP Telemetry, CAT Console, CW/MIDI Keyer, FRAM Settings) -->

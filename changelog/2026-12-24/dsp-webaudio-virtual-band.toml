@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Added"
+summary = "Stream live 48 kHz WebAudio from the browser Tri-MCU TMS320C6746 DSP simulator (`ft891sim.wasm`) via an inline `AudioWorkletNode`, adding selectable virtual 24 kHz 3rd-IF HF band scenes (20m/40m CW + SSB + QRM, CW Pileup Lab, Two-Tone Bench), broadband QRN impulse testing for NB, live Mic -> McASP0 TX slot1 capture, local WAV/audio clip injection for RX/TX testing, and coherent TX IF monitor demodulation with live PAPR readout."
+links = [
+  "https://github.com/rwjblue/ft891-sim/pull/15",
+]

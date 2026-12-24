@@ -95,6 +95,48 @@ export function createSimWorkerRuntime(emit) {
   const lastSentSidetoneHz = [-1, -1];
   const lastSentDvsMode = [-1, -1];
 
+  let dspAudioCfg = {
+    enabled: false,
+    scene: 1,
+    noisePct: 22,
+    qrn: false,
+    txMonitor: true,
+  };
+
+  function syncDspAudioToWasm(active = running && !booting && !paused && dspSlot >= 0) {
+    if (!wasm || typeof wasm.wasm_audio_enable !== "function") return;
+    const enable = Boolean(active && dspAudioCfg.enabled);
+    if (enable && typeof wasm.wasm_audio_set_scene === "function") {
+      wasm.wasm_audio_set_scene(
+        dspAudioCfg.scene | 0,
+        Math.max(0, Math.min(100, Math.round(dspAudioCfg.noisePct))),
+        dspAudioCfg.qrn ? 1 : 0,
+        dspAudioCfg.txMonitor ? 1 : 0
+      );
+    }
+    wasm.wasm_audio_enable(enable ? 1 : 0);
+  }
+
+  function pushHostAudioRing(samples, pushFn) {
+    if (
+      !wasm ||
+      typeof wasm.wasm_audio_in_buf_ptr !== "function" ||
+      typeof pushFn !== "function" ||
+      !(samples instanceof Float32Array) ||
+      samples.length === 0
+    ) {
+      return;
+    }
+    const ptr = wasm.wasm_audio_in_buf_ptr();
+    const CHUNK = 4096;
+    for (let off = 0; off < samples.length; off += CHUNK) {
+      const len = Math.min(CHUNK, samples.length - off);
+      const dst = new Float32Array(memory.buffer, ptr, len);
+      dst.set(samples.subarray(off, off + len));
+      pushFn(len);
+    }
+  }
+
   function stopLoop() {
     if (loopTimer !== null) {
       clearTimeout(loopTimer);
@@ -414,6 +456,34 @@ export function createSimWorkerRuntime(emit) {
         dspJit.maybeTrigger(wasm, poll, now);
       }
 
+      if (
+        dspSlot >= 0 &&
+        slotActive[dspSlot] &&
+        dspAudioCfg.enabled &&
+        typeof wasm.wasm_audio_drain_tx === "function" &&
+        typeof wasm.wasm_audio_tx_buf_ptr === "function"
+      ) {
+        const n = wasm.wasm_audio_drain_tx(4096);
+        if (n > 0) {
+          const ptr = wasm.wasm_audio_tx_buf_ptr();
+          const pcm = new Float32Array(memory.buffer, ptr, n).slice();
+          const hasStat = typeof wasm.wasm_audio_get_stat === "function";
+          const stats = hasStat
+            ? {
+                micRingAvail: wasm.wasm_audio_get_stat(dspSlot, 1),
+                rxVoiceAvail: wasm.wasm_audio_get_stat(dspSlot, 2),
+                txIfPeak: wasm.wasm_audio_get_stat(dspSlot, 3),
+                txIfRms: wasm.wasm_audio_get_stat(dspSlot, 4),
+                rxIfRms: wasm.wasm_audio_get_stat(dspSlot, 5),
+                hwMuted: wasm.wasm_audio_get_stat(dspSlot, 6) !== 0,
+                afDac: wasm.wasm_audio_get_stat(dspSlot, 7),
+                scopeActive: wasm.wasm_audio_get_stat(dspSlot, 8) !== 0,
+              }
+            : null;
+          emit({ type: "dsp-audio", slot: dspSlot, pcm, stats }, [pcm.buffer]);
+        }
+      }
+
       updateLiveRxMeters(false);
 
       const postNow = performance.now();
@@ -517,6 +587,7 @@ export function createSimWorkerRuntime(emit) {
         if (msg.metersConfig) metersConfig = { ...metersConfig, ...msg.metersConfig };
 
         dspJit?.reset(wasm, -1);
+        syncDspAudioToWasm(false);
         if (typeof wasm.wasm_detach_dsp === "function") {
           wasm.wasm_detach_dsp(0);
           wasm.wasm_detach_dsp(1);
@@ -592,6 +663,7 @@ export function createSimWorkerRuntime(emit) {
         lastBenchPostTs = -Infinity;
         lastRxFlickerTs = -Infinity;
         lastJitPollTs = -Infinity;
+        syncDspAudioToWasm(true);
         updateLiveRxMeters(true);
 
         const { slots, transfer } = collectSnapshots({ forceLcd: true, forceBench: true });
@@ -614,6 +686,7 @@ export function createSimWorkerRuntime(emit) {
         const myBootGen = ++bootGen;
         stopLoop();
         booting = true;
+        syncDspAudioToWasm(false);
         const prevPaused = Boolean(msg.prevPaused);
         if (msg.metersConfig) metersConfig = { ...metersConfig, ...msg.metersConfig };
         const active = (msg.activeSlots || []).filter((s) => slotActive[s]);
@@ -653,6 +726,7 @@ export function createSimWorkerRuntime(emit) {
         paused = prevPaused;
         lastTickTs = performance.now();
         pendingSimMs = 0;
+        syncDspAudioToWasm();
         const { slots, transfer } = collectSnapshots({ forceLcd: true, forceBench: true });
         emit(
           {
@@ -673,6 +747,7 @@ export function createSimWorkerRuntime(emit) {
         const myBootGen = ++bootGen;
         stopLoop();
         booting = true;
+        syncDspAudioToWasm(false);
         const prevPaused = Boolean(msg.prevPaused);
         if (msg.metersConfig) metersConfig = { ...metersConfig, ...msg.metersConfig };
         const len = wasm.wasm_fram_size();
@@ -712,6 +787,7 @@ export function createSimWorkerRuntime(emit) {
         paused = prevPaused;
         lastTickTs = performance.now();
         pendingSimMs = 0;
+        syncDspAudioToWasm();
         const { slots, transfer } = collectSnapshots({ forceLcd: true, forceBench: true });
         emit(
           {
@@ -745,6 +821,7 @@ export function createSimWorkerRuntime(emit) {
         booting = false;
         paused = false;
         dspJit?.reset(wasm, -1);
+        syncDspAudioToWasm(false);
         if (typeof wasm?.wasm_detach_dsp === "function") {
           wasm.wasm_detach_dsp(0);
           wasm.wasm_detach_dsp(1);
@@ -757,6 +834,7 @@ export function createSimWorkerRuntime(emit) {
 
       case "set-paused": {
         paused = Boolean(msg.paused);
+        syncDspAudioToWasm();
         if (paused) {
           stopLoop();
         } else if (running && !booting) {
@@ -842,6 +920,37 @@ export function createSimWorkerRuntime(emit) {
       case "set-dvs-channel": {
         if (wasm && slotActive[msg.slot]) {
           wasm.wasm_set_dvs_channel(msg.slot, msg.ch, msg.durMs, msg.flags || 0);
+        }
+        return;
+      }
+
+      case "set-dsp-audio": {
+        if (typeof msg.enabled === "boolean") dspAudioCfg.enabled = msg.enabled;
+        if (typeof msg.scene === "number") dspAudioCfg.scene = msg.scene;
+        if (typeof msg.noisePct === "number") dspAudioCfg.noisePct = msg.noisePct;
+        if (typeof msg.qrn === "boolean") dspAudioCfg.qrn = msg.qrn;
+        if (typeof msg.txMonitor === "boolean") dspAudioCfg.txMonitor = msg.txMonitor;
+        syncDspAudioToWasm();
+        return;
+      }
+
+      case "push-dsp-mic": {
+        if (wasm && dspSlot >= 0 && slotActive[dspSlot]) {
+          pushHostAudioRing(msg.pcm, wasm.wasm_audio_push_mic);
+        }
+        return;
+      }
+
+      case "push-dsp-rx-voice": {
+        if (wasm && dspSlot >= 0 && slotActive[dspSlot]) {
+          pushHostAudioRing(msg.pcm, wasm.wasm_audio_push_rx_voice);
+        }
+        return;
+      }
+
+      case "clear-dsp-rx-voice": {
+        if (wasm && typeof wasm.wasm_audio_clear_rx_voice === "function") {
+          wasm.wasm_audio_clear_rx_voice();
         }
         return;
       }
