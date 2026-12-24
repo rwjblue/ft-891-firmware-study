@@ -299,7 +299,8 @@ class TransportTests(unittest.TestCase):
             [frame for batch in batches for frame in batch.frames],
             [(row.source.encode("ascii"), reports[row.source]) for row in expected],
         )
-        # Stock nb-samples and rx-dnr-spectral are larger than their synthetic inputs.
+        # Stock nb-samples and rx-dnr-spectral are larger than their synthetic inputs;
+        # reports above 1 MiB run alone in a single-report batch up to 4 MiB.
         self.assertEqual(
             [sum(len(data) for _, data in batch.frames) for batch in batches],
             [
@@ -316,7 +317,14 @@ class TransportTests(unittest.TestCase):
                 1002278,
                 606458,
                 898978,
-                381210,
+                776996,
+                2867215,
+                1709346,
+                1638170,
+                1162820,
+                3164612,
+                1374124,
+                293450,
             ],
         )
         self.assertEqual(
@@ -336,7 +344,14 @@ class TransportTests(unittest.TestCase):
                 ],
                 [b"apf-sample", b"notches"],
                 [b"rx-am-envelope"],
-                [b"apf"],
+                [b"apf", b"rx-fm-af"],
+                [b"ctcss"],
+                [b"cw-zerobeat"],
+                [b"rx-if-width"],
+                [b"rx-if-stages"],
+                [b"rx-if-cw-data"],
+                [b"nb-setup"],
+                [b"apf-linked", b"soft-division", b"rts-tangent"],
             ],
         )
 
@@ -358,6 +373,7 @@ class TransportTests(unittest.TestCase):
 
     def test_invalid_selections_never_launch_even_if_error_is_in_a_later_batch(self):
         large = ExpectedReport("large", 1024 * 1024, {})
+        solo_max = ExpectedReport("solo-max", 4 * 1024 * 1024, {})
         with patch.object(subprocess, "Popen") as launch:
             for expected, data in (
                 ([], {}),
@@ -372,8 +388,8 @@ class TransportTests(unittest.TestCase):
                 ([ONE._replace(size=0)], {"one": b""}),
                 ([ONE._replace(size=True)], {"one": b"x"}),
                 (
-                    [large._replace(size=large.size + 1)],
-                    {"large": bytes(large.size + 1)},
+                    [solo_max._replace(size=solo_max.size + 1)],
+                    {"solo-max": bytes(solo_max.size + 1)},
                 ),
                 ([ONE._replace(counts={"a": False})], {"one": b"x"}),
                 ([ONE._replace(counts={"a": -1})], {"one": b"x"}),

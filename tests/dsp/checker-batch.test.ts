@@ -199,11 +199,12 @@ test("the DSP checker requires complete frames and strict EOF without partial ou
 });
 
 test("the DSP checker rejects zero and oversized report lengths without reading their bodies", async () => {
-  const limit = 1024 * 1024;
+  const batchLimit = 1024 * 1024;
+  const singleLimit = 4 * 1024 * 1024;
   for (const input of [
     Buffer.concat([uint32(1), nameField(Buffer.from(gain.source)), uint32(0)]),
-    Buffer.concat([uint32(1), nameField(Buffer.from(gain.source)), uint32(limit + 1)]),
-    Buffer.concat([uint32(2), frame(gain), nameField(Buffer.from(rxFm.source)), uint32(limit - gain.bytes + 1)]),
+    Buffer.concat([uint32(1), nameField(Buffer.from(gain.source)), uint32(singleLimit + 1)]),
+    Buffer.concat([uint32(2), frame(gain), nameField(Buffer.from(rxFm.source)), uint32(batchLimit - gain.bytes + 1)]),
   ]) {
     assert.deepEqual(await runChecker(input, { keepOpen: true }), rejected);
   }

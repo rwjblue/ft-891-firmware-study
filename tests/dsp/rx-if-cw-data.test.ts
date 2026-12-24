@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { selectCwDataIf } from "../../tools/dsp/rx-if-cw-data.ts";
+import {
+  checkRxIfCwData, checkRxIfCwDataReport, cwDataImage, CwDataTrial, cwDataTrials,
+  RX_IF_CW_DATA_TABLE_LAYOUT, selectCwDataIf,
+} from "../../tools/dsp/rx-if-cw-data.ts";
+import { bits, words } from "../../tools/dsp/words.ts";
 
 const state = 0x1182db8c, l2 = 0x11800000;
 const arms = [["cw", 2, 7, 0x32074], ["rtty", 3, 8, 0x32076], ["data", 4, 9, 0x32078]] as const;
@@ -127,4 +132,55 @@ test("reject controls outside the supplied states, mode pairs and gate values", 
   assert.throws(() => selectCwDataIf(ram, state, "cw", 9, 0), RangeError);
   assert.throws(() => selectCwDataIf(ram, state, "cw", 2, 2), RangeError);
   assert.deepEqual(ram, before);
+});
+
+function floatRange(start: number, count: number): Buffer {
+  return words(...Array.from({ length: count }, (_, i) => bits(start + i)));
+}
+
+const traceTables = new Map<number, Buffer>([
+  [0x1182d140, floatRange(100, 17)], [0x1182d188, floatRange(400, 17)],
+  [0x1182d1d0, floatRange(200, 17)], [0x1182d2c8, floatRange(10, 21)],
+  [0x1182d320, floatRange(500, 26)], [0x1182d4e0, floatRange(600, 26)],
+  [0x1182d448, floatRange(700, 14)], [0x1182d608, floatRange(800, 14)],
+]);
+
+test("cwDataTrials matches Python SHA-256 and checkRxIfCwData rejects bad tables, swaps, and corruption", () => {
+  const img = cwDataImage(traceTables);
+  const rows = [...cwDataTrials(traceTables)];
+  const report = Buffer.concat(rows);
+  assert.equal(rows.length, 364);
+  assert.equal(report.length, 3_164_004);
+  assert.equal(createHash("sha256").update(report).digest("hex"),
+    "bfeeb2afe98846b0c4d96aba90e9aa3df794bda584995bff669e3a359abdbcf9");
+  assert.equal(checkRxIfCwData(report, traceTables), 364);
+  const prefix = Buffer.concat(RX_IF_CW_DATA_TABLE_LAYOUT.map(([addr]) => traceTables.get(addr)!));
+  assert.deepEqual(checkRxIfCwDataReport(Buffer.concat([prefix, report])), { records: 364 });
+
+  for (const [address, data] of traceTables) {
+    for (const badData of [undefined, data.subarray(0, -1), Buffer.concat([data, Buffer.from("x")])]) {
+      const bad = new Map(traceTables);
+      if (badData === undefined) bad.delete(address);
+      else bad.set(address, badData);
+      assert.throws(() => cwDataImage(bad), /RX IF CW/);
+    }
+  }
+  const builder = Buffer.concat([words(0x118028a0), Buffer.of(0), words(0x118038d4, 0x11835d20)]);
+  const stop = Buffer.concat([words(0x118032d8), Buffer.of(0), words(0x118039d8, 0x11835d20, 0x11830000)]);
+  assert.equal(rows.filter(r => r.subarray(0, stop.length).equals(stop)).length, 12);
+  assert.equal(rows.filter(r => r.subarray(14, 14 + stop.length).equals(stop)).length, 48);
+  const [first, second] = rows;
+  for (const pos of [0, 8, first.indexOf(builder) + 5, first.indexOf(stop), first.length - 28, first.length - 1, report.length - 1]) {
+    const bad = Buffer.from(report);
+    bad[pos] ^= 1;
+    assert.throws(() => checkRxIfCwData(bad, traceTables), /RX IF CW/);
+  }
+  const swapped = Buffer.concat([second, first, ...rows.slice(2)]);
+  const reordered = Buffer.concat([report.subarray(7, 14), report.subarray(0, 7), report.subarray(14)]);
+  for (const bad of [reordered, swapped, report.subarray(0, -1), Buffer.concat([report, Buffer.from("x")])]) {
+    assert.throws(() => checkRxIfCwData(bad, traceTables), /RX IF CW/);
+  }
+  const trial = new CwDataTrial(img, 0);
+  trial.select(2, 7, 17, 16, -7);
+  assert.equal(trial.snapshot().readFloatLE(28), 116);
 });

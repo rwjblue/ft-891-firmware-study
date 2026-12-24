@@ -141,6 +141,8 @@ export function* ctcssTrials({ bins, twiddles }: Tables): Generator<[label: stri
   for (const input of supplied) yield [input[0], trial(SEED, bins, roots, input)];
 }
 
+export const CTCSS_PREFIX_BYTES = 100 + 4096;
+
 export function checkCtcss(bytes: Uint8Array, tables: Tables): void {
   let offset = 0;
   for (const [label, expected] of ctcssTrials(tables)) {
@@ -149,4 +151,12 @@ export function checkCtcss(bytes: Uint8Array, tables: Tables): void {
     offset = end;
   }
   if (offset !== bytes.length) throw new Error("extra CTCSS data");
+}
+
+export function checkCtcssReport(bytes: Uint8Array): { records: number } {
+  if (bytes.byteLength < CTCSS_PREFIX_BYTES) throw new Error("incomplete CTCSS tables");
+  const view = new DataView(bytes.buffer, bytes.byteOffset, 100);
+  const bins = Array.from({ length: 50 }, (_, i) => view.getUint16(2 * i, true));
+  checkCtcss(bytes.subarray(CTCSS_PREFIX_BYTES), { bins, twiddles: bytes.subarray(100, CTCSS_PREFIX_BYTES) });
+  return { records: 4 + supplied.length };
 }

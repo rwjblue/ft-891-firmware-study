@@ -8,11 +8,11 @@
 # tx-processor, tx-eq and tx-input, the runner prefixes the independently
 # decoded table to the raw report file in memory. For commands, it prefixes
 # the write-enable mask from result. All other rows specify the file length.
-# The legacy gain-math output is only shadowed with --check-ts-shadow.
+# All DSP 02-05 reports run through the restricted TypeScript checker.
 
 [gain-math]
 group = "tx"
-route = "shadow"
+route = "check"
 bytes = 83456
 counts = {}
 
@@ -621,3 +621,101 @@ route = "check"
 # 48-byte numerator and 32-byte denominator .cinit tables, then 20 baseband records.
 bytes = 15304
 counts = { syntheticRecords = 0, stockRecords = 20 }
+
+[fft]
+group = "core"
+route = "check"
+# 2,048-byte 512-pt and 4,096-byte 1024-pt ROM twiddle tables, then 15 FFT records.
+bytes = 2007368
+counts = { records = 15 }
+
+[rx-fm-af]
+group = "rx"
+route = "check"
+# 200 bytes across 10 FM AF .cinit tables, then 11 FM AF blocks.
+bytes = 395786
+counts = { blocks = 11 }
+
+[ctcss]
+group = "rx"
+route = "check"
+# 100-byte ROM bin table and 4,096-byte 1024-pt twiddle table, then 15 CTCSS records.
+bytes = 2867215
+counts = { records = 15 }
+
+[cw-zerobeat]
+group = "rx"
+route = "check"
+# 72-byte numerator, 48-byte denominator .cinit tables and 2,048-byte 512-pt twiddles, then 17 records.
+bytes = 1709346
+counts = { records = 17 }
+
+[rx-if-width]
+group = "rx"
+route = "check"
+# 546 bytes across 12 RX IF width .cinit tables, then 320 selector records.
+bytes = 1638170
+counts = { records = 320 }
+
+[rx-if-stages]
+group = "rx"
+route = "check"
+# 520 bytes across 8 RX IF stage .cinit tables, then 148 stage-load and SSB-build records.
+bytes = 1162820
+counts = { records = 148 }
+
+[rx-if-cw-data]
+group = "rx"
+route = "check"
+# 608 bytes across 8 CW/RTTY/DATA .cinit tables, then 364 switch-arm records.
+bytes = 3164612
+counts = { records = 364 }
+
+[nb-setup]
+group = "rx"
+route = "check"
+# 92 bytes across 5 ROM NB control tables, then 114 setup/history/update records.
+bytes = 1374124
+counts = { records = 114 }
+
+[apf-linked]
+group = "rx"
+route = "check"
+# 20-byte tangent/division table prefix, then 48 linked APF update records.
+bytes = 66020
+counts = { syntheticUpdates = 0, stockUpdates = 48 }
+
+[soft-division]
+group = "rx"
+route = "check"
+# 8-byte reciprocal seed .cinit table, then 134 software division records.
+bytes = 55090
+counts = { records = 134 }
+
+[rts-tangent]
+group = "rx"
+route = "check"
+# 20-byte tangent/division table prefix, then 160 finite tangent call records.
+bytes = 172340
+counts = { syntheticCalls = 0, stockCalls = 160 }
+
+[fir-steps]
+group = "io"
+route = "check"
+# 144-byte AF and 364-byte MOD .cinit FIR tables, then 86 remainder and FIR records.
+bytes = 50452
+counts = { records = 86 }
+
+[cascades]
+group = "io"
+route = "check"
+# 1,060 bytes across 14 TX passband .cinit tables, then 64 four-sample cascade blocks.
+bytes = 5540
+counts = { blocks = 64 }
+
+[live]
+group = "io"
+route = "check"
+# 1,060 bytes across 14 TX passband .cinit tables, then 22 live passband blocks.
+bytes = 4404
+counts = { blocks = 22 }

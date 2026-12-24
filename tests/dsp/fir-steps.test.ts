@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { AF_TABLE, MOD_TABLE, checkFirSteps, firSteps, firTrials, signedRemainder } from "../../tools/dsp/fir-steps.ts";
+import {
+  AF_TABLE, checkFirSteps, checkFirStepsReport, FIR_VECTORS, firSteps, firTrials, MOD_TABLE, signedRemainder,
+} from "../../tools/dsp/fir-steps.ts";
 
 type Run = { coefficients: number[]; outputs: number[] };
 type Trial = {
@@ -249,4 +251,15 @@ test("checkFirSteps rejects changed calls, accesses, results, state, guards, ord
   assert.throws(() => checkFirSteps(stream.subarray(0, -1), tables(), vectors), /FIR trial 85 mismatch/);
   const extra = Buffer.concat([stream, Buffer.of(0)]);
   assert.throws(() => checkFirSteps(extra, tables(), vectors), /unexpected data after final/);
+  assert.deepEqual(FIR_VECTORS.remainders, vectors.remainders);
+  assert.deepEqual(
+    FIR_VECTORS.steps,
+    vectors.steps.map(({ index, delay, samples, step, mod }) => ({
+      index, delay, samples,
+      step: { coefficients: step.coefficients },
+      mod: { coefficients: mod.coefficients },
+    })),
+  );
+  const map = tables();
+  assert.deepEqual(checkFirStepsReport(Buffer.concat([map.get(AF_TABLE)!, map.get(MOD_TABLE)!, stream])), { records: 86 });
 });

@@ -72,6 +72,12 @@ export function biquadEvents(events: Buffer[], call: Call, x: number[], b: numbe
   return { output, next0, next1 };
 }
 
+// Four-sample TX passband cascades snapshot output and history without access traces.
+export function biquad4(x: readonly number[], b: readonly number[], a: readonly number[], state: readonly number[]) {
+  if (x.length !== 4) throw new Error("expected four biquad samples");
+  return section(x, [...b], [...a], [...state]);
+}
+
 // RX IF application snapshots linked arguments and samples instead of recording each access.
 export function biquad32(x: readonly number[], b: number[], a: number[], state: number[]) {
   if (x.length !== 32) throw new Error("expected 32 RX IF samples");

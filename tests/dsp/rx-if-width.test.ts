@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { selectRxIfWidth } from "../../tools/dsp/rx-if-width.ts";
+import {
+  checkRxIfWidth, checkRxIfWidthReport, RX_IF_WIDTH_TABLE_LAYOUT, selectRxIfWidth, WidthTrial, widthTables, widthTrials,
+} from "../../tools/dsp/rx-if-width.ts";
+import { bits, words } from "../../tools/dsp/words.ts";
 
 const L2 = 0x11800000, state = 0x2db8c;
 const b = [0x1182d6a0, 0x1182d7c8, 0x1182d888, 0x1182d948];
@@ -120,4 +124,78 @@ test("reject unsupported inputs rather than treating the reset sentinel as an ac
   ram.writeUInt16LE(0, 0x2da0a);
   assert.throws(() => selectRxIfWidth(ram, "am"), /count/);
   assert.throws(() => selectRxIfWidth(ram, "fm", 0), /address/);
+});
+
+function u16(...values: number[]): Buffer {
+  const out = Buffer.alloc(2 * values.length);
+  values.forEach((v, i) => out.writeUInt16LE(v, 2 * i));
+  return out;
+}
+
+function storeEvent(address: number, val: number, size: 1 | 2 | 4 | 8 = 4): Buffer {
+  const data = size === 8 ? Buffer.alloc(8) : words(val).subarray(0, size);
+  return Buffer.concat([words(0x80000000 | address), Buffer.of(size), data]);
+}
+
+const traceTables = new Map<number, Buffer>([
+  [0x1182cfe0, words(...Array.from({ length: 21 }, (_, i) => bits(17107 + i)))],
+  [0x1182d038, words(...Array.from({ length: 21 }, (_, i) => bits(15211 + i)))],
+  [0x1182da08, u16(24, 15, 15, 15)],
+  [0x1182da10, words(...b)],
+  [0x1182da20, words(...a)],
+  [0x1182db68, u16(7, 7, 9)],
+  [0x1182db70, words(41, 42, 43)],
+  [0x1182db80, words(51, 52, 53)],
+  ...b.map((addr, i): [number, Buffer] => [
+    addr, words(...Array.from({ length: i === 0 ? 26 : 17 }, (_, j) => bits(i * 100 + j + 2))),
+  ]),
+]);
+
+test("widthTrials matches Python SHA-256 and checkRxIfWidth rejects bad tables, swaps, and corruption", () => {
+  const image = widthTables(traceTables);
+  const rows = [...widthTrials(traceTables)];
+  const report = Buffer.concat(rows);
+  assert.equal(rows.length, 320);
+  assert.equal(report.length, 1_637_624);
+  assert.equal(createHash("sha256").update(report).digest("hex"),
+    "6bafbe0bb76e07fc0b4cf55cfa5660380cb9edc6559652385616547c8d65a2c3");
+  assert.equal(checkRxIfWidth(report, traceTables), 320);
+  const prefix = Buffer.concat(RX_IF_WIDTH_TABLE_LAYOUT.map(([addr]) => traceTables.get(addr)!));
+  assert.deepEqual(checkRxIfWidthReport(Buffer.concat([prefix, report])), { records: 320 });
+
+  for (const [address, data] of traceTables) {
+    const bad = new Map(traceTables);
+    bad.set(address, data.subarray(0, -1));
+    assert.throws(() => widthTables(bad), /malformed/);
+  }
+  for (const address of [0x1182da08, 0x1182da10, 0x1182db68]) {
+    const bad = new Map(traceTables);
+    bad.set(address, Buffer.alloc(traceTables.get(address)!.length));
+    assert.throws(() => widthTables(bad), /bank layout/);
+  }
+  for (const [index, marker] of [
+    [0, words(0x11832072)], [27, storeEvent(L2 + state + 2, 1, 2)], [94, words(0x11802790)],
+    [188, words(0x1182db70)], [244, storeEvent(L2 + state + 52, 0x40000000)],
+  ] as const) {
+    const bad = Buffer.from(rows[index]);
+    const at = bad.lastIndexOf(marker);
+    assert.ok(at >= 0);
+    bad[at] ^= 1;
+    assert.throws(() => checkRxIfWidth(Buffer.concat(rows.with(index, bad)), traceTables),
+      new RegExp(`width trial ${index}$`));
+  }
+  const swapped = Buffer.concat([rows[1], rows[0], ...rows.slice(2)]);
+  const flippedEnd = Buffer.from(report);
+  flippedEnd[flippedEnd.length - 1] ^= 1;
+  for (const bad of [swapped, flippedEnd, report.subarray(0, -1), Buffer.concat([report, Buffer.of(0)])]) {
+    assert.throws(() => checkRxIfWidth(bad, traceTables), /RX IF width/);
+  }
+  // Verify sideband trail stops at builder boundary before ready store.
+  const sideband = new WidthTrial(image, 0);
+  sideband.select(0x33, 7, 20);
+  const events = Buffer.concat(sideband.events);
+  const boundary = Buffer.concat([
+    words(0x118024d0, 0x11802710, 0x11835d20, L2 + state, 20), Buffer.of(0, 0), storeEvent(0x11835e06, 1, 2),
+  ]);
+  assert.ok(events.subarray(-boundary.length).equals(boundary));
 });

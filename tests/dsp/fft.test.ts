@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { bitrev, checkFft, fftTrials, radix2, tableRoots, transform } from "../../tools/dsp/fft.ts";
+import { bitrev, checkFft, checkFftReport, fftTrials, radix2, tableRoots, transform } from "../../tools/dsp/fft.ts";
 
 type Pair = [number, number];
 const vector: { samples: Pair[]; bins: Pair[]; rawOrder: number[] } = JSON.parse(
@@ -257,4 +257,5 @@ test("checkFft verifies the complete synthetic report including access order, wi
   assert.throws(() => checkFft(report, { ...tables, 512: changed }), /unexpected FFT 512-point/);
   changed.writeFloatLE(-1, 12);
   assert.throws(() => checkFft(report, { ...tables, 512: changed }), /twiddle at 1$/);
+  assert.deepEqual(checkFftReport(Buffer.concat([tables[512], tables[1024], report])), { records: 15 });
 });

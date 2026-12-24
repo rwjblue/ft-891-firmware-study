@@ -208,6 +208,12 @@ export function* fmAfWindows(tables: Tables): Generator<Buffer> {
   }
 }
 
+export const FM_AF_TABLE_LAYOUT: readonly (readonly [address: number, size: number])[] = [
+  [TAP_B, 48], [TAP_A, 32], [0x11832720, 12], [0x11832730, 8], [0x11832740, 12],
+  [0x11832750, 8], [0x11832760, 12], [0x11832770, 8], [SHARED, 36], [0x118327a8, 24],
+];
+export const FM_AF_PREFIX_BYTES = FM_AF_TABLE_LAYOUT.reduce((sum, [, size]) => sum + size, 0);
+
 export function checkRxFmAf(bytes: Uint8Array, tables: Tables): void {
   let block = 0, offset = 0;
   for (const expected of fmAfWindows(tables)) {
@@ -217,4 +223,16 @@ export function checkRxFmAf(bytes: Uint8Array, tables: Tables): void {
     block++;
   }
   if (offset !== bytes.length) throw new Error("extra FM AF data");
+}
+
+export function checkRxFmAfReport(bytes: Uint8Array): { blocks: number } {
+  if (bytes.byteLength < FM_AF_PREFIX_BYTES) throw new Error("missing or malformed FM AF coefficients");
+  const tables = new Map<number, Uint8Array>();
+  let offset = 0;
+  for (const [address, size] of FM_AF_TABLE_LAYOUT) {
+    tables.set(address, bytes.subarray(offset, offset + size));
+    offset += size;
+  }
+  checkRxFmAf(bytes.subarray(offset), tables);
+  return { blocks: CASES.length };
 }

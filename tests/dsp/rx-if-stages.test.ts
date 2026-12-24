@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { buildSsbIf, loadIfStages } from "../../tools/dsp/rx-if-stages.ts";
+import {
+  buildSsbIf, checkRxIfStages, checkRxIfStagesReport, loadIfStages, RX_IF_STAGES_TABLE_LAYOUT,
+  stageImage, StageTrial, stageTrials,
+} from "../../tools/dsp/rx-if-stages.ts";
+import { bits, words } from "../../tools/dsp/words.ts";
 
 const L2 = 0x11800000;
 
@@ -125,4 +130,60 @@ test("reject controls outside this model instead of indexing a neighboring table
   ram.writeUInt16LE(0, base + 36);
   ram.writeUInt32LE(0x1182d448, base + 40);
   assert.throws(() => loadIfStages(ram, L2 + base), /count/);
+});
+
+function floatRange(first: number, count: number): Buffer {
+  return words(...Array.from({ length: count }, (_, i) => bits(first + i)));
+}
+
+const traceTables = new Map<number, Buffer>([
+  [0x1182d090, floatRange(100, 21)], [0x1182d0e8, floatRange(200, 21)],
+  [0x1182d218, floatRange(-30, 21)], [0x1182d270, floatRange(40, 21)],
+  [0x1182d448, floatRange(300, 14)], [0x1182d608, floatRange(400, 14)],
+  [0x1182da30, floatRange(500, 9)], [0x1182da90, floatRange(600, 9)],
+]);
+
+test("stageTrials matches Python SHA-256 and checkRxIfStages rejects bad tables, swaps, and corruption", () => {
+  const image = stageImage(traceTables);
+  const rows = [...stageTrials(traceTables)];
+  const report = Buffer.concat(rows);
+  assert.equal(rows.length, 148);
+  assert.equal(report.length, 1_162_300);
+  assert.equal(createHash("sha256").update(report).digest("hex"),
+    "2e7273be2db0a0d2c47597240d49d1fc7273f84c874a9a2ff977fd90e4c8d80c");
+  assert.equal(checkRxIfStages(report, traceTables), 148);
+  const prefix = Buffer.concat(RX_IF_STAGES_TABLE_LAYOUT.map(([addr]) => traceTables.get(addr)!));
+  assert.deepEqual(checkRxIfStagesReport(Buffer.concat([prefix, report])), { records: 148 });
+
+  for (const [address, data] of traceTables) {
+    for (const badData of [undefined, data.subarray(0, -1), Buffer.concat([data, Buffer.from("x")])]) {
+      const bad = new Map(traceTables);
+      if (badData === undefined) bad.delete(address);
+      else bad.set(address, badData);
+      assert.throws(() => stageImage(bad), /RX IF stage table/);
+    }
+  }
+  const direct = new StageTrial(image, 0);
+  const hitRow = direct.direct(0, 3);
+  const reads = [44, 40, 1032, 1028].map(o => Buffer.concat([words(0x1182db8c + o), Buffer.of(4), words(0x1182da30)]));
+  assert.deepEqual(hitRow.subarray(25, hitRow.length - direct.snapshot().length), Buffer.concat([...reads, Buffer.of(0, 0)]));
+  const pair = Buffer.concat([reads[0], reads[1]]);
+  const at = report.indexOf(pair);
+  assert.ok(at >= 0);
+  const swappedReads = Buffer.from(report);
+  Buffer.concat([reads[1], reads[0]]).copy(swappedReads, at);
+  assert.throws(() => checkRxIfStages(swappedReads, traceTables), /RX IF stage trial/);
+
+  const storeMarker = Buffer.concat([words(0x80000000 | (0x1182db8c + 52)), Buffer.of(4), words(bits(500))]);
+  const storeAt = rows[0].indexOf(storeMarker);
+  const snapLen = direct.snapshot().length;
+  for (const pos of [0, storeAt + 4, storeAt + 5, rows[0].length - snapLen, report.length - 1]) {
+    const bad = Buffer.from(report);
+    bad[pos] ^= 1;
+    assert.throws(() => checkRxIfStages(bad, traceTables), /RX IF stage trial/);
+  }
+  const swapped = Buffer.concat([rows[1], rows[0], ...rows.slice(2)]);
+  for (const bad of [swapped, report.subarray(0, -1), Buffer.concat([report, Buffer.from("x")])]) {
+    assert.throws(() => checkRxIfStages(bad, traceTables), /RX IF stage/);
+  }
 });

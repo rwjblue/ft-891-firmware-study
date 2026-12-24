@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkNbSetup, NbSetup, nbSetupTrials } from "../../tools/dsp/nb-setup.ts";
+import { checkNbSetup, checkNbSetupReport, NB_SETUP_TABLE_LAYOUT, NbSetup, nbSetupTrials } from "../../tools/dsp/nb-setup.ts";
 
 const rows: [string, string, number, number, number][] = JSON.parse(
   readFileSync(new URL("./nb-controls.json", import.meta.url), "utf8"),
@@ -239,4 +239,6 @@ test("checkNbSetup rejects reordered accesses and trials, truncation and extra b
   assert.throws(() => checkNbSetup(Buffer.concat(swapped), tables), /NB setup record 2$/);
   assert.throws(() => checkNbSetup(report.subarray(0, -1), tables), /NB setup record 113$/);
   assert.throws(() => checkNbSetup(Buffer.concat([report, Buffer.of(0)]), tables), /extra NB setup records/);
+  const prefix = Buffer.concat(NB_SETUP_TABLE_LAYOUT.map(([addr, size]) => tables.subarray(addr - 0x11800000, addr - 0x11800000 + size)));
+  assert.deepEqual(checkNbSetupReport(Buffer.concat([prefix, report])), { records: 114 });
 });
