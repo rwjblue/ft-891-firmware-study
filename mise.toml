@@ -26,15 +26,15 @@ checksum = "sha256:2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7b
 os = ["linux", "macos"]
 strip_components = 1
 bin_path = "."
-depends = ["http:ft891-c6000", "http:ft891-h8", "python", "java"]
+depends = ["http:ft891-c6000", "http:ft891-h8", "node", "java"]
 postinstall = '''
 set -eu
 extensions="$MISE_TOOL_INSTALL_PATH/Ghidra/Extensions"
 cp -R "$(mise -C "$MISE_CONFIG_ROOT" where http:ft891-c6000)/C6000" "$(mise -C "$MISE_CONFIG_ROOT" where http:ft891-h8)/H8" "$extensions/"
-python="$(mise -C "$MISE_CONFIG_ROOT" where python)/bin/python"
+node="$(mise -C "$MISE_CONFIG_ROOT" where node)/bin/node"
 JAVA_HOME="$(mise -C "$MISE_CONFIG_ROOT" where java)"
 export JAVA_HOME PATH="$JAVA_HOME/bin:$PATH"
-"$python" "$MISE_CONFIG_ROOT/mise/install-ghidra-c6000.py"
-"$python" "$MISE_CONFIG_ROOT/mise/install-ghidra-h8-specs.py" "$extensions/H8/data/languages"
+"$node" "$MISE_CONFIG_ROOT/mise/install-ghidra-c6000.ts"
+"$node" "$MISE_CONFIG_ROOT/mise/install-ghidra-h8-specs.ts" "$extensions/H8/data/languages"
 bash "$MISE_CONFIG_ROOT/mise/build-ghidra-decompiler.sh" "$MISE_TOOL_INSTALL_PATH"
 '''

@@ -1,94 +1,385 @@
-"""Backport study fixes to geepot/ghidra-c6000 v1.3.0 (Apache-2.0)."""
+/** Backport study fixes to geepot/ghidra-c6000 v1.3.0 (Apache-2.0). */
+// Runs in mise.toml postinstall before npm ci: Node 24 built-in modules ONLY.
 
-import hashlib
-import os
-import subprocess
-import tempfile
-import tomllib
-from pathlib import Path
-from zipfile import ZipFile
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, delimiter, dirname, join, relative, resolve, sep } from "node:path";
+import { crc32, deflateRawSync, inflateRawSync } from "node:zlib";
 
-GHIDRA_BUILD = "12.2-c6000.1.3.0-h8.1.1.0-cpkt.10"
-MANUAL_SHA256 = "1c7b010e4b63dd599641d4a348f670a77257d116ed95938aba01e517ae15772c"
-COMPILER_SOURCE_SHA256 = (
-    "36f167792a21f7a96c90a2b998da844aec98269534cc668fe4b9496caae3726e"
-)
-SOURCE_ZIP_SHA256 = "4615e4d619ea9d06aa2ab7fff944f34a9bac7b547b9e85c591a1b98aea9f71da"
-MODULE_JAR_SHA256 = "4dee97b37bb60310502ea11a04558408fbb400fb2c0447e7550bfdaced027acd"
+export const GHIDRA_BUILD = "12.2-c6000.1.3.0-h8.1.1.0-cpkt.10";
+export const MANUAL_SHA256 = "1c7b010e4b63dd599641d4a348f670a77257d116ed95938aba01e517ae15772c";
+export const COMPILER_SOURCE_SHA256 =
+  "36f167792a21f7a96c90a2b998da844aec98269534cc668fe4b9496caae3726e";
+export const SOURCE_ZIP_SHA256 =
+  "4615e4d619ea9d06aa2ab7fff944f34a9bac7b547b9e85c591a1b98aea9f71da";
+export const MODULE_JAR_SHA256 =
+  "4dee97b37bb60310502ea11a04558408fbb400fb2c0447e7550bfdaced027acd";
 
+const EOCD_SIG = 0x06054b50;
+const CD_SIG = 0x02014b50;
+const LOCAL_SIG = 0x04034b50;
+const ZIP64_LIMIT_32 = 0xffffffff;
+const ZIP64_LIMIT_16 = 0xffff;
 
-def require_regular_files(*paths):
-    for path in paths:
-        if path.resolve(strict=True) != path or not path.is_file():
-            raise ValueError(f"expected a regular file in the Ghidra install: {path}")
+interface ZipEntry {
+  filename: string;
+  rawFilename: Buffer;
+  versionMadeBy: number;
+  versionNeeded: number;
+  flags: number;
+  method: number;
+  dosTime: number;
+  dosDate: number;
+  crc: number;
+  compressedSize: number;
+  uncompressedSize: number;
+  internalAttr: number;
+  externalAttr: number;
+  localHeaderOffset: number;
+  cdExtra: Buffer;
+  comment: Buffer;
+}
 
+interface ParsedZip {
+  entries: ZipEntry[];
+  archiveComment: Buffer;
+}
 
-def sha256(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+function parseZip(buf: Buffer): ParsedZip {
+  const minPos = Math.max(0, buf.length - 22 - 0xffff);
+  let eocdPos = -1;
+  for (let pos = buf.length - 22; pos >= minPos; pos--) {
+    if (buf.readUInt32LE(pos) === EOCD_SIG && pos + 22 + buf.readUInt16LE(pos + 20) === buf.length) {
+      eocdPos = pos;
+      break;
+    }
+  }
+  if (eocdPos === -1) throw new Error("File is not a ZIP archive");
 
+  const diskNum = buf.readUInt16LE(eocdPos + 4);
+  const cdDisk = buf.readUInt16LE(eocdPos + 6);
+  const diskEntries = buf.readUInt16LE(eocdPos + 8);
+  const totalEntries = buf.readUInt16LE(eocdPos + 10);
+  const cdSize = buf.readUInt32LE(eocdPos + 12);
+  const cdOffset = buf.readUInt32LE(eocdPos + 16);
+  const commentLen = buf.readUInt16LE(eocdPos + 20);
+  if (
+    totalEntries === ZIP64_LIMIT_16 ||
+    cdSize === ZIP64_LIMIT_32 ||
+    cdOffset === ZIP64_LIMIT_32
+  ) {
+    throw new Error("ZIP64 archives are not supported");
+  }
+  if (diskNum !== 0 || cdDisk !== 0 || diskEntries !== totalEntries) {
+    throw new Error("Multi-disk ZIP archives are not supported");
+  }
+  if (cdOffset + cdSize > eocdPos) {
+    throw new Error("Corrupt ZIP central directory offset");
+  }
 
-def replace_zip_members(archive, staged, replacements):
-    # Preserve pinned member order, metadata and all unrelated member contents.
-    with ZipFile(archive) as original, ZipFile(staged, "w") as output:
-        output.comment = original.comment
-        for entry in original.infolist():
-            name = entry.filename
-            output.writestr(
-                entry,
-                replacements[name] if name in replacements else original.read(entry),
-            )
-        for name in sorted(replacements.keys() - set(original.namelist())):
-            output.writestr(
-                name,
-                replacements[name],
-                compress_type=original.getinfo(
-                    "c6000/C6000PipelineCompiler.class"
-                ).compress_type,
-            )
-    staged.chmod(archive.stat().st_mode & 0o777)
+  const archiveComment = buf.subarray(eocdPos + 22, eocdPos + 22 + commentLen);
+  const entries: ZipEntry[] = [];
+  let cursor = cdOffset;
+  const cdEnd = cdOffset + cdSize;
+  for (let i = 0; i < totalEntries; i++) {
+    if (cursor + 46 > cdEnd || buf.readUInt32LE(cursor) !== CD_SIG) {
+      throw new Error("Corrupt ZIP central directory header");
+    }
+    const versionMadeBy = buf.readUInt16LE(cursor + 4);
+    const versionNeeded = buf.readUInt16LE(cursor + 6);
+    const flags = buf.readUInt16LE(cursor + 8);
+    const method = buf.readUInt16LE(cursor + 10);
+    const dosTime = buf.readUInt16LE(cursor + 12);
+    const dosDate = buf.readUInt16LE(cursor + 14);
+    const crc = buf.readUInt32LE(cursor + 16);
+    const compressedSize = buf.readUInt32LE(cursor + 20);
+    const uncompressedSize = buf.readUInt32LE(cursor + 24);
+    const nameLen = buf.readUInt16LE(cursor + 28);
+    const extraLen = buf.readUInt16LE(cursor + 30);
+    const entryCommentLen = buf.readUInt16LE(cursor + 32);
+    const entryDisk = buf.readUInt16LE(cursor + 34);
+    const internalAttr = buf.readUInt16LE(cursor + 36);
+    const externalAttr = buf.readUInt32LE(cursor + 38);
+    const localHeaderOffset = buf.readUInt32LE(cursor + 42);
 
+    if (
+      compressedSize === ZIP64_LIMIT_32 ||
+      uncompressedSize === ZIP64_LIMIT_32 ||
+      localHeaderOffset === ZIP64_LIMIT_32
+    ) {
+      throw new Error("ZIP64 entries are not supported");
+    }
+    if (entryDisk !== 0) throw new Error("Multi-disk ZIP entries are not supported");
+    if (flags & 0x01) throw new Error("Encrypted ZIP entries are not supported");
+    if (method !== 0 && method !== 8) {
+      throw new Error(`Unsupported ZIP compression method: ${method}`);
+    }
 
-def patch_once(source, anchor, replacement):
-    if source.count(anchor) != 1:
-        raise ValueError(f"expected one C6000 compiler anchor: {anchor!r}")
-    return source.replace(anchor, replacement)
+    const nameStart = cursor + 46;
+    const extraStart = nameStart + nameLen;
+    const commentStart = extraStart + extraLen;
+    cursor = commentStart + entryCommentLen;
+    if (cursor > cdEnd) throw new Error("Truncated ZIP central directory entry");
 
+    const rawFilename = buf.subarray(nameStart, extraStart);
+    const filename = rawFilename.toString("utf8");
+    const cdExtra = buf.subarray(extraStart, commentStart);
+    const comment = buf.subarray(commentStart, cursor);
+    entries.push({
+      filename,
+      rawFilename,
+      versionMadeBy,
+      versionNeeded,
+      flags,
+      method,
+      dosTime,
+      dosDate,
+      crc,
+      compressedSize,
+      uncompressedSize,
+      internalAttr,
+      externalAttr,
+      localHeaderOffset,
+      cdExtra,
+      comment,
+    });
+  }
+  return { entries, archiveComment };
+}
 
-def patch_mpy32u(source):
-    # SPRUFE8B p.372 and Tables 3-8, 4-3: use the pinned decoder's unsigned
-    # p-code, the E1 snapshot and ordinary E4 commit of its single 8-byte Dest.
-    anchor = b"    private final boolean crossPathStalls;"
-    source = patch_once(
-        source, anchor, anchor + b"\n    private final boolean mpy32uSupported;"
-    )
-    anchor = b"        program=p;"
-    source = patch_once(
-        source,
-        anchor,
-        anchor
-        + b"""
-        mpy32uSupported=p.getLanguageID().getIdAsString().equals("C6000:LE:32:default");""",
-    )
-    anchor = b"        // SPRUFE8B INTSPU p.278: four-cycle, dst in E4."
-    source = patch_once(
-        source,
-        anchor,
-        b"""        // FT-891 study FD-62: C674x MPY32U samples E1 and writes one pair in E4.
+function readLocalEntrySlice(buf: Buffer, entry: ZipEntry): { localExtra: Buffer; compressed: Buffer } {
+  const off = entry.localHeaderOffset;
+  if (off + 30 > buf.length || buf.readUInt32LE(off) !== LOCAL_SIG) {
+    throw new Error(`Bad local ZIP header for ${entry.filename}`);
+  }
+  const nameLen = buf.readUInt16LE(off + 26);
+  const extraLen = buf.readUInt16LE(off + 28);
+  const extraStart = off + 30 + nameLen;
+  const dataStart = extraStart + extraLen;
+  const dataEnd = dataStart + entry.compressedSize;
+  if (dataEnd > buf.length) {
+    throw new Error(`Truncated ZIP member data for ${entry.filename}`);
+  }
+  return {
+    localExtra: buf.subarray(extraStart, dataStart),
+    compressed: buf.subarray(dataStart, dataEnd),
+  };
+}
+
+export function listZipMembers(archivePath: string): string[] {
+  return parseZip(readFileSync(archivePath)).entries.map(entry => entry.filename);
+}
+
+export function readZipMember(archivePath: string, memberName: string): Buffer {
+  const buf = readFileSync(archivePath);
+  const { entries } = parseZip(buf);
+  const entry = entries.find(e => e.filename === memberName);
+  if (!entry) throw new Error(`ZIP member not found: ${memberName}`);
+  const { compressed } = readLocalEntrySlice(buf, entry);
+  const data = entry.method === 8 ? inflateRawSync(compressed) : Buffer.from(compressed);
+  if (data.length !== entry.uncompressedSize) {
+    throw new Error(`ZIP uncompressed size mismatch for ${memberName}`);
+  }
+  if (crc32(data) !== entry.crc) {
+    throw new Error(`ZIP CRC-32 mismatch for ${memberName}`);
+  }
+  return data;
+}
+
+export function replaceZipMembers(
+  archivePath: string,
+  stagedPath: string,
+  replacements: ReadonlyMap<string, Buffer>,
+  methodReferenceMember = "c6000/C6000PipelineCompiler.class",
+): void {
+  // Preserve pinned member order, metadata and all unrelated member contents.
+  const archiveBuf = readFileSync(archivePath);
+  const { entries, archiveComment } = parseZip(archiveBuf);
+  const existingNames = new Set(entries.map(entry => entry.filename));
+  const addedNames = [...replacements.keys()].filter(name => !existingNames.has(name)).sort();
+  let addedMethod = 8;
+  if (addedNames.length > 0) {
+    const ref = entries.find(entry => entry.filename === methodReferenceMember);
+    if (!ref) {
+      throw new Error(`missing reference ZIP member: ${methodReferenceMember}`);
+    }
+    addedMethod = ref.method;
+  }
+
+  const localChunks: Buffer[] = [];
+  const cdChunks: Buffer[] = [];
+  let offset = 0;
+
+  function emitEntry(
+    meta: {
+      versionMadeBy: number;
+      versionNeeded: number;
+      flags: number;
+      method: number;
+      dosTime: number;
+      dosDate: number;
+      internalAttr: number;
+      externalAttr: number;
+      rawFilename: Buffer;
+      localExtra: Buffer;
+      cdExtra: Buffer;
+      comment: Buffer;
+    },
+    compressed: Buffer,
+    uncompressedSize: number,
+    crc: number,
+  ): void {
+    const flags = meta.flags & ~0x08;
+    const localHeader = Buffer.alloc(30);
+    localHeader.writeUInt32LE(LOCAL_SIG, 0);
+    localHeader.writeUInt16LE(meta.versionNeeded, 4);
+    localHeader.writeUInt16LE(flags, 6);
+    localHeader.writeUInt16LE(meta.method, 8);
+    localHeader.writeUInt16LE(meta.dosTime, 10);
+    localHeader.writeUInt16LE(meta.dosDate, 12);
+    localHeader.writeUInt32LE(crc >>> 0, 14);
+    localHeader.writeUInt32LE(compressed.length, 18);
+    localHeader.writeUInt32LE(uncompressedSize, 22);
+    localHeader.writeUInt16LE(meta.rawFilename.length, 26);
+    localHeader.writeUInt16LE(meta.localExtra.length, 28);
+
+    const cdHeader = Buffer.alloc(46);
+    cdHeader.writeUInt32LE(CD_SIG, 0);
+    cdHeader.writeUInt16LE(meta.versionMadeBy, 4);
+    cdHeader.writeUInt16LE(meta.versionNeeded, 6);
+    cdHeader.writeUInt16LE(flags, 8);
+    cdHeader.writeUInt16LE(meta.method, 10);
+    cdHeader.writeUInt16LE(meta.dosTime, 12);
+    cdHeader.writeUInt16LE(meta.dosDate, 14);
+    cdHeader.writeUInt32LE(crc >>> 0, 16);
+    cdHeader.writeUInt32LE(compressed.length, 20);
+    cdHeader.writeUInt32LE(uncompressedSize, 24);
+    cdHeader.writeUInt16LE(meta.rawFilename.length, 28);
+    cdHeader.writeUInt16LE(meta.cdExtra.length, 30);
+    cdHeader.writeUInt16LE(meta.comment.length, 32);
+    cdHeader.writeUInt16LE(0, 34);
+    cdHeader.writeUInt16LE(meta.internalAttr, 36);
+    cdHeader.writeUInt32LE(meta.externalAttr >>> 0, 38);
+    cdHeader.writeUInt32LE(offset, 42);
+
+    localChunks.push(localHeader, meta.rawFilename, meta.localExtra, compressed);
+    cdChunks.push(cdHeader, meta.rawFilename, meta.cdExtra, meta.comment);
+    offset += localHeader.length + meta.rawFilename.length + meta.localExtra.length + compressed.length;
+  }
+
+  for (const entry of entries) {
+    const { localExtra, compressed: origCompressed } = readLocalEntrySlice(archiveBuf, entry);
+    const replacement = replacements.get(entry.filename);
+    if (replacement !== undefined) {
+      const compressed = entry.method === 8 ? deflateRawSync(replacement) : replacement;
+      emitEntry({ ...entry, localExtra }, compressed, replacement.length, crc32(replacement));
+    } else {
+      emitEntry({ ...entry, localExtra }, origCompressed, entry.uncompressedSize, entry.crc);
+    }
+  }
+
+  const empty = Buffer.alloc(0);
+  for (const name of addedNames) {
+    const raw = replacements.get(name)!;
+    const rawFilename = Buffer.from(name, "utf8");
+    const compressed = addedMethod === 8 ? deflateRawSync(raw) : raw;
+    emitEntry(
+      {
+        versionMadeBy: 20,
+        versionNeeded: 20,
+        flags: 0x0800,
+        method: addedMethod,
+        dosTime: 0,
+        dosDate: 0x0021,
+        internalAttr: 0,
+        externalAttr: (0o600 << 16) >>> 0,
+        rawFilename,
+        localExtra: empty,
+        cdExtra: empty,
+        comment: empty,
+      },
+      compressed,
+      raw.length,
+      crc32(raw),
+    );
+  }
+
+  const totalCount = entries.length + addedNames.length;
+  const cdBuffer = Buffer.concat(cdChunks);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(EOCD_SIG, 0);
+  eocd.writeUInt16LE(0, 4);
+  eocd.writeUInt16LE(0, 6);
+  eocd.writeUInt16LE(totalCount, 8);
+  eocd.writeUInt16LE(totalCount, 10);
+  eocd.writeUInt32LE(cdBuffer.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(archiveComment.length, 20);
+
+  writeFileSync(stagedPath, Buffer.concat([...localChunks, cdBuffer, eocd, archiveComment]));
+  chmodSync(stagedPath, statSync(archivePath).mode & 0o777);
+}
+
+export function requireRegularFiles(...paths: string[]): void {
+  for (const path of paths) {
+    const lst = lstatSync(path, { throwIfNoEntry: false });
+    if (!lst || !lst.isFile() || realpathSync.native(path) !== path) {
+      throw new Error(`expected a regular file in the Ghidra install: ${path}`);
+    }
+  }
+}
+
+export function sha256File(path: string): string {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+function patchOnce(source: string, anchor: string, replacement: string): string {
+  const first = source.indexOf(anchor);
+  if (first === -1 || source.indexOf(anchor, first + 1) !== -1) {
+    throw new Error(`expected one C6000 compiler anchor: ${JSON.stringify(anchor)}`);
+  }
+  return source.slice(0, first) + replacement + source.slice(first + anchor.length);
+}
+
+/** FD-62: C674x MPY32U support (SPRUFE8B p.372). */
+function patchMpy32u(source: string): string {
+  source = patchOnce(
+    source,
+    "    private final boolean crossPathStalls;",
+    `    private final boolean crossPathStalls;
+    private final boolean mpy32uSupported;`,
+  );
+  source = patchOnce(
+    source,
+    "        program=p;",
+    `        program=p;
+        mpy32uSupported=p.getLanguageID().getIdAsString().equals("C6000:LE:32:default");`,
+  );
+  source = patchOnce(
+    source,
+    "        // SPRUFE8B INTSPU p.278: four-cycle, dst in E4.",
+    `        // FT-891 study FD-62: C674x MPY32U samples E1 and writes one pair in E4.
         else if(name.equals("MPY32U")&&mpy32uSupported&&ins.getLength()==4)latency=4;
-"""
-        + anchor,
-    )
-
-    # Include even proved-disabled peers in this scheduling check. Leave the
-    # existing MPYLI-only behavior alone when MPY32U is not involved.
-    anchor = (
-        b"    private record MultiplyPortWrite(int owner,Insn instruction,int age) {}"
-    )
-    source = patch_once(
-        source,
-        anchor,
-        b"""    private void validateMpy32uWritePorts(State state,List<Insn> packet){
+        // SPRUFE8B INTSPU p.278: four-cycle, dst in E4.`,
+  );
+  source = patchOnce(
+    source,
+    "    private record MultiplyPortWrite(int owner,Insn instruction,int age) {}",
+    `    private void validateMpy32uWritePorts(State state,List<Insn> packet){
         int pairUnits=0,otherUnits=0;
         for(var flight:state.flights()){
             var instruction=decodeKnown(flight.pc());
@@ -104,39 +395,30 @@ def patch_mpy32u(source):
         if((pairUnits&otherUnits)!=0)throw fail("MPY32U result write-port conflict: coincident writes on one unit");
     }
 
-"""
-        + anchor,
-    )
-    anchor = b"            validateMpyliWritePorts(s,pack);"
-    source = patch_once(
-        source,
-        anchor,
-        b"            if(mpy32uInFlight)validateMpy32uWritePorts(s,pack);\n" + anchor,
-    )
-    anchor = b"            if(left.destination().sourceWrite()<0&&right.destination().sourceWrite()<0)continue;"
-    source = patch_once(
-        source,
-        anchor,
-        b"""            boolean mpy32u=left.instruction().name().equals("MPY32U")||right.instruction().name().equals("MPY32U");
-            if(!mpy32u&&left.destination().sourceWrite()<0&&right.destination().sourceWrite()<0)continue;""",
-    )
-    anchor = b'            throw fail("potential simultaneous memory/register writes between "'
-    source = patch_once(
-        source,
-        anchor,
-        b"""            if(mpy32u)throw fail("potential simultaneous MPY32U register writes between "+left.instruction().instruction()+" and "+right.instruction().instruction());
-"""
-        + anchor,
-    )
-
-    # Remember late writes for one advance only, separately from the pinned
-    # E1 stall machinery. A true value marks a write from MPY32U. Load data
-    # is explicitly exempt (SPRUFE8B 3.8.4); other late producers are unresolved.
-    anchor = b"    private boolean usesAmr(Insn instruction){"
-    source = patch_once(
-        source,
-        anchor,
-        b"""    // Join possible predecessors separately so the legacy state keys, stalls
+    private record MultiplyPortWrite(int owner,Insn instruction,int age) {}`,
+  );
+  source = patchOnce(
+    source,
+    "            validateMpyliWritePorts(s,pack);",
+    `            if(mpy32uInFlight)validateMpy32uWritePorts(s,pack);
+            validateMpyliWritePorts(s,pack);`,
+  );
+  source = patchOnce(
+    source,
+    "            if(left.destination().sourceWrite()<0&&right.destination().sourceWrite()<0)continue;",
+    `            boolean mpy32u=left.instruction().name().equals("MPY32U")||right.instruction().name().equals("MPY32U");
+            if(!mpy32u&&left.destination().sourceWrite()<0&&right.destination().sourceWrite()<0)continue;`,
+  );
+  source = patchOnce(
+    source,
+    "            throw fail(\"potential simultaneous memory/register writes between \"",
+    `            if(mpy32u)throw fail("potential simultaneous MPY32U register writes between "+left.instruction().instruction()+" and "+right.instruction().instruction());
+            throw fail("potential simultaneous memory/register writes between "`,
+  );
+  source = patchOnce(
+    source,
+    "    private boolean usesAmr(Insn instruction){",
+    `    // Join possible predecessors separately so the legacy state keys, stalls
     // and emitted timing do not change. Check once all edges are known.
     private final Map<State,Map<Long,Boolean>> delayedWritesAtEntry=new HashMap<>();
     // A true read tag marks the entire advance (issue or live MPY32U), not
@@ -213,35 +495,29 @@ def patch_mpy32u(source):
         }
     }
 
-"""
-        + anchor,
-    )
-    anchor = b"            if(!pack.isEmpty())packets++;"
-    source = patch_once(
-        source,
-        anchor,
-        b"""            boolean mpy32uIssue=mpy32uSupported&&pack.stream().anyMatch(i->i.name().equals("MPY32U"));
+    private boolean usesAmr(Insn instruction){`,
+  );
+  source = patchOnce(
+    source,
+    "            if(!pack.isEmpty())packets++;",
+    `            boolean mpy32uIssue=mpy32uSupported&&pack.stream().anyMatch(i->i.name().equals("MPY32U"));
             boolean mpy32uInFlight=mpy32uSupported&&s.flights().stream().anyMatch(f->decodeKnown(f.pc()).name().equals("MPY32U"));
             boolean mpy32uPhase=mpy32uIssue||mpy32uInFlight;
             if((loop!=null||loopStart!=null)&&mpy32uPhase)
                 throw fail("MPY32U software-loop schedule is not supported");
-"""
-        + anchor,
-    )
-    anchor = b"                for(var read:instruction.reads())if((read.phases()&(1<<flight.age()))!=0&&ports.contains(read.offset())){"
-    source = patch_once(
-        source,
-        anchor,
-        anchor
-        + b"""
+            if(!pack.isEmpty())packets++;`,
+  );
+  source = patchOnce(
+    source,
+    "                for(var read:instruction.reads())if((read.phases()&(1<<flight.age()))!=0&&ports.contains(read.offset())){",
+    `                for(var read:instruction.reads())if((read.phases()&(1<<flight.age()))!=0&&ports.contains(read.offset())){
                     if(mpy32uSupported)recordCrossRead(s,read.offset(),mpy32uPhase);
-                    if(mpy32uIssue&&!mpy32uInFlight)validateMpy32uIssueCrossRead(s,instruction,read.offset());""",
-    )
-    anchor = b"                if(fetchedPcs.contains(instruction.instruction().getAddress().getOffset())){if(amrRead)crosses.add(amr);continue;}"
-    source = patch_once(
-        source,
-        anchor,
-        b"""                // A drained start excludes pending flights, not writes that
+                    if(mpy32uIssue&&!mpy32uInFlight)validateMpy32uIssueCrossRead(s,instruction,read.offset());`,
+  );
+  source = patchOnce(
+    source,
+    "                if(fetchedPcs.contains(instruction.instruction().getAddress().getOffset())){if(amrRead)crosses.add(amr);continue;}",
+    `                // A drained start excludes pending flights, not writes that
                 // already completed one advance before the opaque entry.
                 if(mpy32uIssue&&s==start&&!ports.isEmpty())
                     throw fail("unknown previous late-write history for MPY32U issue at opaque entry: "+instruction.instruction());
@@ -251,62 +527,59 @@ def patch_mpy32u(source):
                     for(long word:ports)validateMpy32uIssueCrossRead(s,instruction,word);
                     if(amrRead)validateMpy32uIssueCrossRead(s,instruction,amr);
                 }
-"""
-        + anchor,
-    )
-    anchor = b'                String target="node"+state(new State(s.pc(),s.idle(),s.flights(),s.branches(),List.of(),s.loop(),s.facts(),s.returns()));'
-    source = patch_once(
-        source,
-        anchor,
-        b"""                if(mpy32uInFlight)throw fail("uncertain X-path stall with MPY32U in flight");
-"""
-        + anchor,
-    )
-    anchor = b"        State target=new State(pc,idle,List.copyOf(captured),List.copyOf(branches),List.copyOf(hazards),loop,facts.canonical(),returnFlow);"
-    source = patch_once(
-        source,
-        anchor,
-        anchor
-        + b"""
+                if(fetchedPcs.contains(instruction.instruction().getAddress().getOffset())){if(amrRead)crosses.add(amr);continue;}`,
+  );
+  source = patchOnce(
+    source,
+    "                String target=\"node\"+state(new State(s.pc(),s.idle(),s.flights(),s.branches(),List.of(),s.loop(),s.facts(),s.returns()));",
+    `                if(mpy32uInFlight)throw fail("uncertain X-path stall with MPY32U in flight");
+                String target="node"+state(new State(s.pc(),s.idle(),s.flights(),s.branches(),List.of(),s.loop(),s.facts(),s.returns()));`,
+  );
+  source = patchOnce(
+    source,
+    "        State target=new State(pc,idle,List.copyOf(captured),List.copyOf(branches),List.copyOf(hazards),loop,facts.canonical(),returnFlow);",
+    `        State target=new State(pc,idle,List.copyOf(captured),List.copyOf(branches),List.copyOf(hazards),loop,facts.canonical(),returnFlow);
         if(mpy32uSupported){
             var delayed=delayedWrites(source);
             if(!delayed.isEmpty()){
                 var previous=delayedWritesAtEntry.computeIfAbsent(target,k->new HashMap<>());
                 delayed.forEach((word,mpy32u)->previous.merge(word,mpy32u,Boolean::logicalOr));
             }
-        }""",
-    )
-    anchor = b'        b.label("exit");'
-    source = patch_once(
-        source, anchor, b"        validateMpy32uDelayedDependencies();\n" + anchor
-    )
-    # An opaque return or section endpoint cannot hand the next packet a
-    # known previous-E1 history if it actually just committed an E4 MPY32U.
-    anchor = b"                    else if(traceContract!=null)nextPc=continueReturn(landing,nextFlights,nextBranches,issueBranch,loop);"
-    source = patch_once(
-        source,
-        anchor,
-        b"""                    else if(mpy32uSupported&&traceContract==null&&delayedWrites(s).containsValue(true))throw fail("MPY32U E4 write at opaque return");
-"""
-        + anchor,
-    )
-    for endpoint in (b"closeTrace", b"closeClosedTrace"):
-        anchor = b"    private void " + endpoint + b"(State state)throws Exception {"
-        source = patch_once(
-            source,
-            anchor,
-            anchor + b"\n        if(mpy32uSupported)opaqueTraceEndpoints.add(state);",
-        )
-    return source
+        }`,
+  );
+  source = patchOnce(
+    source,
+    "        b.label(\"exit\");",
+    `        validateMpy32uDelayedDependencies();
+        b.label("exit");`,
+  );
+  source = patchOnce(
+    source,
+    "                    else if(traceContract!=null)nextPc=continueReturn(landing,nextFlights,nextBranches,issueBranch,loop);",
+    `                    else if(mpy32uSupported&&traceContract==null&&delayedWrites(s).containsValue(true))throw fail("MPY32U E4 write at opaque return");
+                    else if(traceContract!=null)nextPc=continueReturn(landing,nextFlights,nextBranches,issueBranch,loop);`,
+  );
+  source = patchOnce(
+    source,
+    "    private void closeTrace(State state)throws Exception {",
+    `    private void closeTrace(State state)throws Exception {
+        if(mpy32uSupported)opaqueTraceEndpoints.add(state);`,
+  );
+  source = patchOnce(
+    source,
+    "    private void closeClosedTrace(State state)throws Exception {",
+    `    private void closeClosedTrace(State state)throws Exception {
+        if(mpy32uSupported)opaqueTraceEndpoints.add(state);`,
+  );
+  return source;
+}
 
-
-def patch_terminal_bnop(source):
-    # FD-82: the terminal frame is not a callable/activatable schedule.
-    anchor = b"    public record ReturnContinuation("
-    source = patch_once(
-        source,
-        anchor,
-        b"""
+/** FD-82: terminal BNOP executor-only frame. */
+function patchTerminalBnop(source: string): string {
+  source = patchOnce(
+    source,
+    "    public record ReturnContinuation(",
+    `
     /** Fixture-owned, immutable source window. The digest is over [entry-4, roundUp32(end)). */
     public record TerminalBnopPlan(String languageId,long ownerEntry,long end,long branchSlot,
             String fetchBytesSha256,TraceEntry entry,String evidence) {
@@ -554,107 +827,126 @@ def patch_terminal_bnop(source):
             Optional.ofNullable(terminalLoadPredicate),terminalWrites);
     }
 
-"""
-        + anchor,
-    )
-    source = patch_once(
-        source,
-        b"    private record Branch(long pc,int age,long target,boolean returns){\n",
-        b"""    private record Branch(long pc,int age,Long target,boolean returns,boolean terminal){
+    public record ReturnContinuation(`,
+  );
+  source = patchOnce(
+    source,
+    `    private record Branch(long pc,int age,long target,boolean returns){
+`,
+    `    private record Branch(long pc,int age,Long target,boolean returns,boolean terminal){
         Branch(long pc,int age,long target,boolean returns){this(pc,age,target,returns,false);}
-""",
-    )
-    source = patch_once(
-        source,
-        b"new Branch(branch.pc(),branch.age()+1,branch.target(),branch.returns())",
-        b"new Branch(branch.pc(),branch.age()+1,branch.target(),branch.returns(),branch.terminal())",
-    )
-    normal_decode = (
-        b"        int physicalLength=!strictScope()?0:closedPhysicalLength(at);\n"
-    )
-    source = patch_once(
-        source,
-        normal_decode,
-        b"""        PseudoInstruction ins;
+`,
+  );
+  source = patchOnce(
+    source,
+    "new Branch(branch.pc(),branch.age()+1,branch.target(),branch.returns())",
+    "new Branch(branch.pc(),branch.age()+1,branch.target(),branch.returns(),branch.terminal())",
+  );
+  source = patchOnce(
+    source,
+    `        int physicalLength=!strictScope()?0:closedPhysicalLength(at);
+`,
+    `        PseudoInstruction ins;
         if(terminalPlan!=null)ins=terminalInstruction(at);
         else{
-"""
-        + normal_decode,
-    )
-    source = patch_once(
-        source,
-        b"        var ins=new PseudoInstruction(program,at,prototype,memory,context);\n        if(strictScope())",
-        b"        ins=new PseudoInstruction(program,at,prototype,memory,context);\n        if(strictScope())",
-    )
-    source = patch_once(
-        source,
-        b"validateClosedInstruction(ins);}\n        String name=base(ins);",
-        b"validateClosedInstruction(ins);}\n        }\n        String name=base(ins);",
-    )
-    source = patch_once(
-        source,
-        b"        instructions.put(pc,desc);",
-        b"        if(terminalPlan!=null)validateTerminalSlot(desc);\n        instructions.put(pc,desc);",
-    )
-    source = patch_once(
-        source,
-        b"        // SPRUFE8B BDEC/BPOS pp.159-160/170-171:",
-        b"""        if(terminalPlan!=null&&age==null&&i.load())
+        int physicalLength=!strictScope()?0:closedPhysicalLength(at);
+`,
+  );
+  source = patchOnce(
+    source,
+    `        var ins=new PseudoInstruction(program,at,prototype,memory,context);
+        if(strictScope())`,
+    `        ins=new PseudoInstruction(program,at,prototype,memory,context);
+        if(strictScope())`,
+  );
+  source = patchOnce(
+    source,
+    `validateClosedInstruction(ins);}
+        String name=base(ins);`,
+    `validateClosedInstruction(ins);}
+        }
+        String name=base(ins);`,
+  );
+  source = patchOnce(
+    source,
+    "        instructions.put(pc,desc);",
+    `        if(terminalPlan!=null)validateTerminalSlot(desc);
+        instructions.put(pc,desc);`,
+  );
+  source = patchOnce(
+    source,
+    "        // SPRUFE8B BDEC/BPOS pp.159-160/170-171:",
+    `        if(terminalPlan!=null&&age==null&&i.load())
             terminalLoadPredicate=new TerminalSample(b.code.size()-1,pc,predicate);
-        // SPRUFE8B BDEC/BPOS pp.159-160/170-171:""",
-    )
-    source = patch_once(
-        source,
-        b"            if(opcode==PcodeOp.BRANCHIND||opcode==PcodeOp.RETURN||opcode==PcodeOp.CALL||opcode==PcodeOp.CALLIND)continue;",
-        b"""            if(terminalPlan!=null&&pc==terminalPlan.branchSlot()&&opcode==PcodeOp.BRANCHIND){
+        // SPRUFE8B BDEC/BPOS pp.159-160/170-171:`,
+  );
+  source = patchOnce(
+    source,
+    "            if(opcode==PcodeOp.BRANCHIND||opcode==PcodeOp.RETURN||opcode==PcodeOp.CALL||opcode==PcodeOp.CALLIND)continue;",
+    `            if(terminalPlan!=null&&pc==terminalPlan.branchSlot()&&opcode==PcodeOp.BRANCHIND){
                 if(age!=null||n!=1||terminalTarget!=null)throw fail("terminal BNOP unexpected capture site");
                 // The proved original COPY was just emitted from this packet's old image.
                 terminalTarget=new TerminalSample(b.code.size()-1,pc,mapper.apply(op.getInput(0)));
             }
-            if(opcode==PcodeOp.BRANCHIND||opcode==PcodeOp.RETURN||opcode==PcodeOp.CALL||opcode==PcodeOp.CALLIND)continue;""",
-    )
-    start = b"    private Result compileInternal()throws Exception{\n"
-    tail = b"""        b.label("exit");
+            if(opcode==PcodeOp.BRANCHIND||opcode==PcodeOp.RETURN||opcode==PcodeOp.CALL||opcode==PcodeOp.CALLIND)continue;`,
+  );
+  source = patchOnce(
+    source,
+    `        b.label("exit");
         b.op(PcodeOp.RETURN,null,new Varnode(program.getRegister("C6000_PIPE_RET").getAddress(),4));
         var code=b.finish();
         Map<Integer,Integer> stalls=new LinkedHashMap<>();
         for(var e:stallLabels.entrySet())stalls.put(e.getKey(),b.labels.get(e.getValue()));
         return new Result(code,states.size(),packets,covered,Map.copyOf(cycleStarts),Map.copyOf(stalls));
-"""
-    source = patch_once(source, tail, b"")
-    source = patch_once(
-        source,
-        start,
-        start
-        + b"        emitSchedule();\n"
-        + tail
-        + b"    }\n\n    private void emitSchedule()throws Exception{\n",
-    )
-    source = patch_once(
-        source,
-        b"            List<Insn> fetched=!fetch||s.idle()>0?List.of():sourceFetch?loop.cells().get(s.loop().time()).source():packet(s.pc());",
-        b"""            List<Insn> fetched;
+`,
+    "",
+  );
+  source = patchOnce(
+    source,
+    `    private Result compileInternal()throws Exception{
+`,
+    `    private Result compileInternal()throws Exception{
+        emitSchedule();
+        b.label("exit");
+        b.op(PcodeOp.RETURN,null,new Varnode(program.getRegister("C6000_PIPE_RET").getAddress(),4));
+        var code=b.finish();
+        Map<Integer,Integer> stalls=new LinkedHashMap<>();
+        for(var e:stallLabels.entrySet())stalls.put(e.getKey(),b.labels.get(e.getValue()));
+        return new Result(code,states.size(),packets,covered,Map.copyOf(cycleStarts),Map.copyOf(stalls));
+    }
+
+    private void emitSchedule()throws Exception{
+`,
+  );
+  source = patchOnce(
+    source,
+    "            List<Insn> fetched=!fetch||s.idle()>0?List.of():sourceFetch?loop.cells().get(s.loop().time()).source():packet(s.pc());",
+    `            List<Insn> fetched;
             if(terminalPlan!=null){
                 fetched=terminalPackets.get(s.pc());
                 if(fetched==null||s.idle()!=0||s.loop()!=null)throw fail("terminal BNOP entered an unproved advance");
-            }else fetched=!fetch||s.idle()>0?List.of():sourceFetch?loop.cells().get(s.loop().time()).source():packet(s.pc());""",
-    )
-    source = patch_once(
-        source,
-        b"            if(stall!=null){\n                if(mpy32uInFlight)",
-        b'            if(stall!=null){\n                if(terminalPlan!=null)throw fail("terminal BNOP possible X-path/AMR stall");\n                if(mpy32uInFlight)',
-    )
-    source = patch_once(
-        source,
-        b"            cycleStarts.put(b.code.size(),s.pc());",
-        b"""            if(terminalPlan!=null)terminalIssues.add(new TerminalIssue(b.code.size(),pack.stream().map(i->
+            }else fetched=!fetch||s.idle()>0?List.of():sourceFetch?loop.cells().get(s.loop().time()).source():packet(s.pc());`,
+  );
+  source = patchOnce(
+    source,
+    `            if(stall!=null){
+                if(mpy32uInFlight)`,
+    `            if(stall!=null){
+                if(terminalPlan!=null)throw fail("terminal BNOP possible X-path/AMR stall");
+                if(mpy32uInFlight)`,
+  );
+  source = patchOnce(
+    source,
+    "            cycleStarts.put(b.code.size(),s.pc());",
+    `            if(terminalPlan!=null)terminalIssues.add(new TerminalIssue(b.code.size(),pack.stream().map(i->
                 new TerminalSlot(i.instruction().getAddress().getOffset(),i.instruction().getLength())).toList()));
-            cycleStarts.put(b.code.size(),s.pc());""",
-    )
-    source = patch_once(
-        source,
-        b"            if(landing!=null){\n                idle=0;",
-        b"""            if(landing!=null&&landing.terminal()){
+            cycleStarts.put(b.code.size(),s.pc());`,
+  );
+  source = patchOnce(
+    source,
+    `            if(landing!=null){
+                idle=0;`,
+    `            if(landing!=null&&landing.terminal()){
                 if(!nextFlights.isEmpty()||!nextBranches.isEmpty()||issueBranch!=null)
                     throw fail("terminal BNOP landing leaves pending effects");
                 if(terminalTarget==null||nextPc!=terminalPlan.end()||idle!=0||loop!=null||loopStart!=null||
@@ -671,32 +963,29 @@ def patch_terminal_bnop(source):
                 continue;
             }
             if(landing!=null){
-                idle=0;""",
-    )
-    issue = b"        var instruction=issueBranch.instruction();long at=instruction.getAddress().getOffset();"
-    source = patch_once(
-        source,
-        issue,
-        b"""        if(terminalPlan!=null){
+                idle=0;`,
+  );
+  source = patchOnce(
+    source,
+    "        var instruction=issueBranch.instruction();long at=instruction.getAddress().getOffset();",
+    `        if(terminalPlan!=null){
             if(terminalTarget==null||issueBranch.instruction().getAddress().getOffset()!=terminalPlan.branchSlot()||
                 !branches.isEmpty()||idle!=0||loop!=null)throw fail("terminal BNOP invalid branch issue");
             emitFactTransfer(source,returnFlow,pack,pc,idle,flights,
                 List.of(new Branch(terminalPlan.branchSlot(),1,null,false,true)),hazards,loop,source.facts());
             return;
         }
-"""
-        + issue,
-    )
-    return source
+        var instruction=issueBranch.instruction();long at=instruction.getAddress().getOffset();`,
+  );
+  return source;
+}
 
-
-def patch_first_transfer(source):
-    # FD-93: full-width first transfer only; never install a schedule or return a continuation.
-    anchor = b"    public record ReturnContinuation("
-    source = patch_once(
-        source,
-        anchor,
-        b"""
+/** FD-93: full-width first transfer executor-only frame. */
+function patchFirstTransfer(source: string): string {
+  source = patchOnce(
+    source,
+    "    public record ReturnContinuation(",
+    `
     /** Prepared direct entry. Evidence declares valid FP controls, linear AMR,
      * drained effects, empty previous E1, and no loop or interrupt intervention. */
     public record FirstTransferPlan(long ownerEntry,long end,String fetchBytesSha256,
@@ -1183,104 +1472,101 @@ def patch_first_transfer(source):
         if(!approved.equals(plan.fetchBytesSha256()))throw fail("first transfer unreviewed synthetic cover");
     }
 
-"""
-        + anchor,
-    )
-    source = patch_once(
-        source,
-        b"        if(terminalPlan!=null)ins=terminalInstruction(at);",
-        b"""        if(firstTransferEnd!=0)ins=firstTransferInstruction(at);
-        else if(terminalPlan!=null)ins=terminalInstruction(at);""",
-    )
-    source = patch_once(
-        source,
-        b"        if(terminalPlan!=null)validateTerminalSlot(desc);",
-        b"""        if(firstTransferEnd!=0)validateFirstTransferSlot(desc);
-        if(terminalPlan!=null)validateTerminalSlot(desc);""",
-    )
-    anchor = b"        for(int n=0;n<raw.length;n++){\n            b.label(prefix+n);"
-    source = patch_once(
-        source,
-        anchor,
-        b"        int firstCopy=-1;\n" + anchor,
-    )
-    anchor = b"            if(terminalPlan!=null&&pc==terminalPlan.branchSlot()&&opcode==PcodeOp.BRANCHIND){"
-    source = patch_once(
-        source,
-        anchor,
-        b"""            if(firstTransferEnd!=0&&op==firstTransferSource){
+    public record ReturnContinuation(`,
+  );
+  source = patchOnce(
+    source,
+    "        if(terminalPlan!=null)ins=terminalInstruction(at);",
+    `        if(firstTransferEnd!=0)ins=firstTransferInstruction(at);
+        else if(terminalPlan!=null)ins=terminalInstruction(at);`,
+  );
+  source = patchOnce(
+    source,
+    "        if(terminalPlan!=null)validateTerminalSlot(desc);",
+    `        if(firstTransferEnd!=0)validateFirstTransferSlot(desc);
+        if(terminalPlan!=null)validateTerminalSlot(desc);`,
+  );
+  source = patchOnce(
+    source,
+    `        for(int n=0;n<raw.length;n++){
+            b.label(prefix+n);`,
+    `        int firstCopy=-1;
+        for(int n=0;n<raw.length;n++){
+            b.label(prefix+n);`,
+  );
+  source = patchOnce(
+    source,
+    "            if(terminalPlan!=null&&pc==terminalPlan.branchSlot()&&opcode==PcodeOp.BRANCHIND){",
+    `            if(firstTransferEnd!=0&&op==firstTransferSource){
                 var value=mapper.apply(op.getInput(0));
                 if(age!=null||firstCopy<0||!firstUnique(value,4)||firstTransferCapture!=null||
                     !firstOp(b.code.get(firstCopy),PcodeOp.COPY,value,im(img,firstRegister("B4").getOffset(),4)))
                     throw fail("first transfer did not retain original E1 B4 capture");
                 firstTransferCapture=new TerminalSample(firstCopy,pc,value);
             }
-"""
-        + anchor,
-    )
-    anchor = b"            b.op(opcode,output,inputs);\n            captureWrite(i,n,img,writes,written);"
-    source = patch_once(
-        source,
-        anchor,
-        b"""            if(firstTransferEnd!=0&&i.name().equals("B")&&n==0)firstCopy=b.code.size();
-"""
-        + anchor,
-    )
-    anchor = b"            if(terminalPlan!=null){\n                fetched=terminalPackets.get(s.pc());"
-    source = patch_once(
-        source,
-        anchor,
-        b"""            if(firstTransferEnd!=0)fetched=firstTransferFetch(s);
+            if(terminalPlan!=null&&pc==terminalPlan.branchSlot()&&opcode==PcodeOp.BRANCHIND){`,
+  );
+  source = patchOnce(
+    source,
+    `            b.op(opcode,output,inputs);
+            captureWrite(i,n,img,writes,written);`,
+    `            if(firstTransferEnd!=0&&i.name().equals("B")&&n==0)firstCopy=b.code.size();
+            b.op(opcode,output,inputs);
+            captureWrite(i,n,img,writes,written);`,
+  );
+  source = patchOnce(
+    source,
+    `            if(terminalPlan!=null){
+                fetched=terminalPackets.get(s.pc());`,
+    `            if(firstTransferEnd!=0)fetched=firstTransferFetch(s);
             else if(terminalPlan!=null){
-                fetched=terminalPackets.get(s.pc());""",
-    )
-    anchor = b"            long fetchNext=fetched.isEmpty()?s.pc():"
-    source = patch_once(
-        source,
-        anchor,
-        b"            long fetchNext=firstTransferEnd!=0?s.pc()+4*fetched.size():fetched.isEmpty()?s.pc():",
-    )
-    anchor = b"            if(stall!=null){\n                if(terminalPlan!=null)"
-    source = patch_once(
-        source,
-        anchor,
-        b"""            if(stall!=null){
+                fetched=terminalPackets.get(s.pc());`,
+  );
+  source = patchOnce(
+    source,
+    "            long fetchNext=fetched.isEmpty()?s.pc():",
+    "            long fetchNext=firstTransferEnd!=0?s.pc()+4*fetched.size():fetched.isEmpty()?s.pc():",
+  );
+  source = patchOnce(
+    source,
+    `            if(stall!=null){
+                if(terminalPlan!=null)`,
+    `            if(stall!=null){
                 if(firstTransferEnd!=0)throw fail("first transfer possible X-path/AMR stall");
-                if(terminalPlan!=null)""",
-    )
-    anchor = b"            cycleStarts.put(b.code.size(),s.pc());"
-    source = patch_once(
-        source, anchor, b"            int firstMarker=b.code.size();\n" + anchor
-    )
-    anchor = b"            for(var i:pack)if(i.outputs().stream().anyMatch(d->d.phase()==1))commit(i,issued.get(i.instruction().getAddress().getOffset()),1);"
-    source = patch_once(
-        source,
-        anchor,
-        b"""            int firstCommit=-1;
+                if(terminalPlan!=null)`,
+  );
+  source = patchOnce(
+    source,
+    "            cycleStarts.put(b.code.size(),s.pc());",
+    `            int firstMarker=b.code.size();
+            cycleStarts.put(b.code.size(),s.pc());`,
+  );
+  source = patchOnce(
+    source,
+    "            for(var i:pack)if(i.outputs().stream().anyMatch(d->d.phase()==1))commit(i,issued.get(i.instruction().getAddress().getOffset()),1);",
+    `            int firstCommit=-1;
             for(var i:pack)if(i.outputs().stream().anyMatch(d->d.phase()==1)){
                 commit(i,issued.get(i.instruction().getAddress().getOffset()),1);
                 if(firstTransferEnd!=0){
                     if(firstCommit>=0)throw fail("first transfer has a second commit in one advance");
                     firstCommit=b.code.size()-1;
                 }
-            }""",
-    )
-    anchor = b"            if(landing!=null&&landing.terminal()){"
-    source = patch_once(
-        source,
-        anchor,
-        b"""            if(firstTransferEnd!=0){
+            }`,
+  );
+  source = patchOnce(
+    source,
+    "            if(landing!=null&&landing.terminal()){",
+    `            if(firstTransferEnd!=0){
                 recordFirstTransferAdvance(s,pack,hazards,b.labels.get("node"+id),firstMarker,firstCommit);
                 if(landing!=null){landFirstTransfer(landing,nextPc,idle,nextFlights,nextBranches,issueBranch,loop,loopStart,hazards);continue;}
             }
-"""
-        + anchor,
-    )
-    anchor = b"        if(terminalPlan!=null){\n            if(terminalTarget==null||issueBranch"
-    source = patch_once(
-        source,
-        anchor,
-        b"""        if(firstTransferEnd!=0){
+            if(landing!=null&&landing.terminal()){`,
+  );
+  source = patchOnce(
+    source,
+    `        if(terminalPlan!=null){
+            if(terminalTarget==null||issueBranch`,
+    `        if(firstTransferEnd!=0){
             if(firstTransferCapture==null||issueBranch.instruction().getAddress().getOffset()!=firstTransferCapture.slot()||
                 !branches.isEmpty()||!flights.isEmpty()||idle!=0||loop!=null)
                 throw fail("first transfer invalid E1 branch issue");
@@ -1288,184 +1574,309 @@ def patch_first_transfer(source):
                 List.of(new Branch(firstTransferCapture.slot(),1,null,false,true)),hazards,loop,source.facts());
             return;
         }
-"""
-        + anchor,
-    )
-    return source
+        if(terminalPlan!=null){
+            if(terminalTarget==null||issueBranch`,
+  );
+  return source;
+}
 
+/** Apply FD-61, FD-62 (MPY32U), FD-82 (terminal BNOP), and FD-93 (first transfer) patches to C6000PipelineCompiler.java. */
+export function patchCompilerSource(sourceBytes: Buffer): Buffer {
+  if (createHash("sha256").update(sourceBytes).digest("hex") !== COMPILER_SOURCE_SHA256) {
+    throw new Error("unexpected C6000 pipeline compiler source");
+  }
+  let source = sourceBytes.toString("utf8");
+  const guard = "                        if(!nextFlights.isEmpty()||!nextBranches.isEmpty()||issueBranch!=null)throw fail(\"return leaves architectural pipeline effects pending;";
+  const first = source.indexOf(guard);
+  if (first === -1 || source.indexOf(guard, first + 1) !== -1) {
+    throw new Error("expected one C6000 direct-return guard");
+  }
+  // Original study delta, following the principle in geepot/ghidra-c6000
+  // commit 7598072a59978f9bdb82bab737d87f5d14fce504. The upstream change
+  // handles more opcodes and boundaries; do not backport that wider behavior.
+  const replacement = `                        // FT-891 study modification (FD-61), after upstream 7598072a5997.
+                        boolean pendingFlight=!nextFlights.isEmpty();
+                        if(pendingFlight&&closedCall==null&&loop==null&&loopStart==null)
+                            pendingFlight=nextFlights.stream().anyMatch(f->{
+                                var instruction=decodeKnown(f.pc());
+                                if(instruction.name().equals("INTSP")&&f.predicateTruth()==0)return false;
+                                // Local FT-891 study addition: pinned SUBSP writes only GPR and sticky FADCR at E4.
+                                // Terminal return skips fact transfer; use packet-old E1 facts only for a fresh issue.
+                                return !instruction.name().equals("SUBSP")||f.age()!=1||!pack.contains(instruction)
+                                    ||predicateTruth(instruction,s.facts())!=0;
+                            });
+                        if(pendingFlight||!nextBranches.isEmpty()||issueBranch!=null)throw fail("return leaves architectural pipeline effects pending;`;
+  source = source.slice(0, first) + replacement + source.slice(first + guard.length);
+  source = patchFirstTransfer(patchTerminalBnop(patchMpy32u(source)));
+  return Buffer.from(source, "utf8");
+}
 
-def patch_packet_compiler(ghidra, extension):
-    lib = extension / "lib"
-    sources = lib / "C6000-src.zip"
-    module = lib / "C6000.jar"
-    require_regular_files(
-        sources, module, extension / "LICENSE", extension / "NOTICE.md"
-    )
-    for archive, digest in ((sources, SOURCE_ZIP_SHA256), (module, MODULE_JAR_SHA256)):
-        if sha256(archive) != digest:
-            raise ValueError(f"unexpected ghidra-c6000 archive: {archive.name}")
+/** Apply SLEIGH compact-header and predicated-BNOP patches to c6000_manual.sinc. */
+export function patchManualSinc(sourceBytes: Buffer): Buffer {
+  if (createHash("sha256").update(sourceBytes).digest("hex") !== MANUAL_SHA256) {
+    throw new Error("unexpected ghidra-c6000 source; review the loop fix");
+  }
+  let patched = sourceBytes.toString("utf8");
+  for (const name of ["SPLOOP", "SPLOOPD", "SPLOOPW"]) {
+    const pattern = `:^Cond^"${name}" LoopII is c_is16=0 & Cond`;
+    const first = patched.indexOf(pattern);
+    if (first === -1 || patched.indexOf(pattern, first + 1) !== -1) {
+      throw new Error(`expected exactly one ${name} constructor`);
+    }
+    const replacement =
+      "# FT-891 study modification: exclude compact fetch-packet headers.\n" +
+      pattern.replace("& Cond", "& c_isheader=0 & Cond");
+    patched = patched.slice(0, first) + replacement + patched.slice(first + pattern.length);
+  }
+  // The scheduler sets c_branch_terminal for register branches. The
+  // unconditional BNOP has its own terminal constructor, but a predicated
+  // one still needs the existing predicate test and fallthrough path.
+  const pattern = "& creg!=7 & c_branch_terminal=0 & Src2 & bnopc";
+  const first = patched.indexOf(pattern);
+  if (first === -1 || patched.indexOf(pattern, first + 1) !== -1) {
+    throw new Error("expected one predicated BNOP register constructor");
+  }
+  patched =
+    patched.slice(0, first) +
+    "& creg!=7 & (c_branch_terminal=0 | creg!=0) & Src2 & bnopc" +
+    patched.slice(first + pattern.length);
+  return Buffer.from(patched, "utf8");
+}
 
-    compiler = "C6000PipelineCompiler"
-    member = f"src/main/java/c6000/{compiler}.java"
-    with ZipFile(sources) as archive:
-        source = archive.read(member)
-    if hashlib.sha256(source).hexdigest() != COMPILER_SOURCE_SHA256:
-        raise ValueError("unexpected C6000 pipeline compiler source")
-    guard = (
-        b"                        if(!nextFlights.isEmpty()||!nextBranches.isEmpty()||issueBranch!=null)"
-        b'throw fail("return leaves architectural pipeline effects pending;'
-    )
-    if source.count(guard) != 1:
-        raise ValueError("expected one C6000 direct-return guard")
-    # Original study delta, following the principle in geepot/ghidra-c6000
-    # commit 7598072a59978f9bdb82bab737d87f5d14fce504. The upstream change
-    # handles more opcodes and boundaries; do not backport that wider behavior.
-    patched = source.replace(
-        guard,
-        b"                        // FT-891 study modification (FD-61), after upstream 7598072a5997.\n"
-        b"                        boolean pendingFlight=!nextFlights.isEmpty();\n"
-        b"                        if(pendingFlight&&closedCall==null&&loop==null&&loopStart==null)\n"
-        b"                            pendingFlight=nextFlights.stream().anyMatch(f->{\n"
-        b"                                var instruction=decodeKnown(f.pc());\n"
-        b'                                if(instruction.name().equals("INTSP")&&f.predicateTruth()==0)return false;\n'
-        b"                                // Local FT-891 study addition: pinned SUBSP writes only GPR and sticky FADCR at E4.\n"
-        b"                                // Terminal return skips fact transfer; use packet-old E1 facts only for a fresh issue.\n"
-        b'                                return !instruction.name().equals("SUBSP")||f.age()!=1||!pack.contains(instruction)\n'
-        b"                                    ||predicateTruth(instruction,s.facts())!=0;\n"
-        b"                            });\n"
-        + guard.replace(b"!nextFlights.isEmpty()", b"pendingFlight"),
-    )
+function collectJars(dir: string): string[] {
+  if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) return [];
+  const jars: string[] = [];
+  for (const modName of readdirSync(dir).sort()) {
+    const libDir = join(dir, modName, "lib");
+    if (!statSync(libDir, { throwIfNoEntry: false })?.isDirectory()) continue;
+    for (const file of readdirSync(libDir).sort()) {
+      if (file.endsWith(".jar")) jars.push(join(libDir, file));
+    }
+  }
+  return jars;
+}
 
-    patched = patch_first_transfer(patch_terminal_bnop(patch_mpy32u(patched)))
+function collectClassFiles(root: string, current = root): Map<string, Buffer> {
+  const found = new Map<string, Buffer>();
+  for (const entry of readdirSync(current, { withFileTypes: true })) {
+    const full = join(current, entry.name);
+    if (entry.isDirectory()) {
+      for (const [k, v] of collectClassFiles(root, full)) found.set(k, v);
+    } else if (entry.isFile() && entry.name.endsWith(".class")) {
+      found.set(relative(root, full).split(sep).join("/"), readFileSync(full));
+    }
+  }
+  return found;
+}
 
-    javac = Path(os.environ["JAVA_HOME"]) / "bin/javac"
-    classpath = [module]
-    for category in ("Framework", "Features", "Processors"):
-        classpath.extend(sorted((ghidra / "Ghidra" / category).glob("*/lib/*.jar")))
-    with tempfile.TemporaryDirectory(dir=lib) as tmp:
-        work = Path(tmp)
-        java = work / f"{compiler}.java"
-        java.write_bytes(patched)
-        classes = work / "classes"
-        javac_env = os.environ.copy()
-        javac_env.pop("JDK_JAVAC_OPTIONS", None)
-        subprocess.run(
-            [
-                javac,
-                "--release",
-                "25",
-                "-encoding",
-                "UTF-8",
-                "-proc:none",
-                "-classpath",
-                os.pathsep.join(map(str, classpath)),
-                "-d",
-                classes,
-                java,
-            ],
-            env=javac_env,
-            check=True,
-        )
-        with ZipFile(module) as archive:
-            expected = {
-                name
-                for name in archive.namelist()
-                if name == f"c6000/{compiler}.class"
-                or (name.startswith(f"c6000/{compiler}$") and name.endswith(".class"))
-            }
-        rebuilt = {
-            path.relative_to(classes).as_posix(): path.read_bytes()
-            for path in classes.rglob("*.class")
+export function patchPacketCompiler(ghidra: string, extension: string): void {
+  const lib = join(extension, "lib");
+  const sources = join(lib, "C6000-src.zip");
+  const moduleJar = join(lib, "C6000.jar");
+  requireRegularFiles(sources, moduleJar, join(extension, "LICENSE"), join(extension, "NOTICE.md"));
+  for (const [archive, digest] of [
+    [sources, SOURCE_ZIP_SHA256],
+    [moduleJar, MODULE_JAR_SHA256],
+  ] as const) {
+    if (sha256File(archive) !== digest) {
+      throw new Error(`unexpected ghidra-c6000 archive: ${basename(archive)}`);
+    }
+  }
+
+  const compiler = "C6000PipelineCompiler";
+  const member = `src/main/java/c6000/${compiler}.java`;
+  const sourceBytes = readZipMember(sources, member);
+  const patched = patchCompilerSource(sourceBytes);
+
+  const javaHome = process.env.JAVA_HOME;
+  if (!javaHome) throw new Error("JAVA_HOME must be set to compile C6000PipelineCompiler");
+  const javac = join(javaHome, "bin", "javac");
+  const classpath: string[] = [moduleJar];
+  for (const category of ["Framework", "Features", "Processors"]) {
+    classpath.push(...collectJars(join(ghidra, "Ghidra", category)));
+  }
+
+  const work = mkdtempSync(join(lib, ".c6000-patch-"));
+  try {
+    const javaFile = join(work, `${compiler}.java`);
+    writeFileSync(javaFile, patched);
+    const classesDir = join(work, "classes");
+    const javacEnv: NodeJS.ProcessEnv = { ...process.env };
+    delete javacEnv.JDK_JAVAC_OPTIONS;
+    const compileResult = spawnSync(
+      javac,
+      [
+        "--release",
+        "25",
+        "-encoding",
+        "UTF-8",
+        "-proc:none",
+        "-classpath",
+        classpath.join(delimiter),
+        "-d",
+        classesDir,
+        javaFile,
+      ],
+      { env: javacEnv, stdio: "inherit" },
+    );
+    if (compileResult.error) throw compileResult.error;
+    if (compileResult.status !== 0) {
+      throw new Error(`javac failed with status ${compileResult.status ?? compileResult.signal}`);
+    }
+
+    const expected = new Set(
+      listZipMembers(moduleJar).filter(
+        name =>
+          name === `c6000/${compiler}.class` ||
+          (name.startsWith(`c6000/${compiler}$`) && name.endsWith(".class")),
+      ),
+    );
+    const rebuilt = collectClassFiles(classesDir);
+    const additions = new Set(
+      [
+        "TerminalBnopPlan",
+        "TerminalSlot",
+        "TerminalIssue",
+        "TerminalSample",
+        "TerminalBranchProof",
+        "TerminalBnopTrace",
+        "FirstTransferPlan",
+        "FirstTransferAdvance",
+        "FirstTransferTrace",
+        "FirstTransferSlot",
+        "PreparedStartupEntry",
+        "StartupRedirectInstruction",
+      ].map(name => `c6000/${compiler}$${name}.class`),
+    );
+
+    const overlap = [...additions].some(name => expected.has(name));
+    const combined = new Set([...expected, ...additions]);
+    const exactMatch =
+      expected.has(`c6000/${compiler}.class`) &&
+      !overlap &&
+      rebuilt.size === combined.size &&
+      [...rebuilt.keys()].every(name => combined.has(name));
+    if (!exactMatch) {
+      throw new Error("rebuilt C6000 pipeline compiler class set does not match the module");
+    }
+
+    const stagedModule = join(work, basename(moduleJar));
+    const stagedSources = join(work, basename(sources));
+    replaceZipMembers(moduleJar, stagedModule, rebuilt);
+    replaceZipMembers(sources, stagedSources, new Map([[member, patched]]));
+    renameSync(stagedModule, moduleJar);
+    renameSync(stagedSources, sources);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+
+  for (const path of [moduleJar, sources]) {
+    console.log(`C6000 packet compiler patch ${basename(path)} sha256:${sha256File(path)}`);
+  }
+}
+
+export function readGhidraBuildFromMiseToml(miseTomlPath: string): string {
+  const text = readFileSync(miseTomlPath, "utf8");
+  const lines = text.split(/\r?\n/);
+  let section = "";
+  let inMultiline: "'''" | '"""' | null = null;
+  let version: string | undefined;
+
+  for (const rawLine of lines) {
+    if (inMultiline !== null) {
+      if (rawLine.includes(inMultiline)) inMultiline = null;
+      continue;
+    }
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const sectionMatch = /^\[([^\]]+)\]\s*(?:#.*)?$/.exec(line);
+    if (sectionMatch) {
+      section = sectionMatch[1].trim();
+      continue;
+    }
+    if (line.includes("'''")) {
+      const first = line.indexOf("'''");
+      if (line.indexOf("'''", first + 3) === -1) inMultiline = "'''";
+      continue;
+    }
+    if (line.includes('"""')) {
+      const first = line.indexOf('"""');
+      if (line.indexOf('"""', first + 3) === -1) inMultiline = '"""';
+      continue;
+    }
+    if (section === 'tools."http:ft891-ghidra"' || section === "tools.'http:ft891-ghidra'") {
+      const kvMatch = /^version\s*=\s*"([^"]+)"\s*(?:#.*)?$/.exec(line);
+      if (kvMatch) {
+        if (version !== undefined) {
+          throw new Error(`duplicate http:ft891-ghidra version in ${miseTomlPath}`);
         }
-        additions = {
-            f"c6000/{compiler}${name}.class"
-            for name in (
-                "TerminalBnopPlan",
-                "TerminalSlot",
-                "TerminalIssue",
-                "TerminalSample",
-                "TerminalBranchProof",
-                "TerminalBnopTrace",
-                "FirstTransferPlan",
-                "FirstTransferAdvance",
-                "FirstTransferTrace",
-                "FirstTransferSlot",
-                "PreparedStartupEntry",
-                "StartupRedirectInstruction",
-            )
-        }
-        if (
-            f"c6000/{compiler}.class" not in expected
-            or additions & expected
-            or rebuilt.keys() != expected | additions
-        ):
-            raise ValueError(
-                "rebuilt C6000 pipeline compiler class set does not match the module"
-            )
+        version = kvMatch[1];
+      }
+    }
+  }
+  if (version === undefined) {
+    throw new Error(`missing [tools."http:ft891-ghidra"] version in ${miseTomlPath}`);
+  }
+  return version;
+}
 
-        staged_module, staged_sources = work / module.name, work / sources.name
-        replace_zip_members(module, staged_module, rebuilt)
-        replace_zip_members(sources, staged_sources, {member: patched})
-        staged_module.replace(module)
-        staged_sources.replace(sources)
-    for path in (module, sources):
-        print(f"C6000 packet compiler patch {path.name} sha256:{sha256(path)}")
+export function install(
+  options: {
+    installPath?: string;
+    miseTomlPath?: string;
+  } = {},
+): void {
+  const rawInstallPath = options.installPath ?? process.env.MISE_TOOL_INSTALL_PATH;
+  if (!rawInstallPath) {
+    throw new Error("MISE_TOOL_INSTALL_PATH is not set");
+  }
+  const ghidra = realpathSync.native(rawInstallPath);
+  const miseToml = options.miseTomlPath ?? join(resolve(import.meta.dirname, ".."), "mise.toml");
+  const version = readGhidraBuildFromMiseToml(miseToml);
+  if (
+    version !== GHIDRA_BUILD ||
+    basename(dirname(ghidra)) !== "http-ft891-ghidra" ||
+    basename(ghidra) !== version
+  ) {
+    throw new Error("expected the dedicated mise Ghidra install for this patch");
+  }
 
+  const extension = join(ghidra, "Ghidra", "Extensions", "C6000");
+  const languages = join(extension, "data", "languages");
+  const source = join(languages, "c6000_manual.sinc");
+  const output = join(languages, "c6000_le.sla");
+  const spec = join(languages, "c6000_le.slaspec");
+  const compiler = join(ghidra, "support", "sleigh");
+  requireRegularFiles(source, spec, compiler, output);
 
-def install():
-    ghidra = Path(os.environ["MISE_TOOL_INSTALL_PATH"]).resolve(strict=True)
-    with (Path(__file__).resolve().parents[1] / "mise.toml").open("rb") as config:
-        version = tomllib.load(config)["tools"]["http:ft891-ghidra"]["version"]
-    if (
-        version != GHIDRA_BUILD
-        or ghidra.parent.name != "http-ft891-ghidra"
-        or ghidra.name != version
-    ):
-        raise ValueError("expected the dedicated mise Ghidra install for this patch")
-    extension = ghidra / "Ghidra/Extensions/C6000"
-    languages = extension / "data/languages"
-    source = languages / "c6000_manual.sinc"
-    output = languages / "c6000_le.sla"
-    spec = languages / "c6000_le.slaspec"
-    compiler = ghidra / "support/sleigh"
-    require_regular_files(source, spec, compiler, output)
+  // Each loop encoding can match a compact header. SLEIGH then fails
+  // resolving Cond instead of trying CPKT, even with primed packet context.
+  const patched = patchManualSinc(readFileSync(source));
+  writeFileSync(source, patched);
+  // A successful launch alone must not leave us using the packaged decoder.
+  unlinkSync(output);
 
-    # Each loop encoding can match a compact header. SLEIGH then fails
-    # resolving Cond instead of trying CPKT, even with primed packet context.
-    patched = source.read_bytes()
-    if hashlib.sha256(patched).hexdigest() != MANUAL_SHA256:
-        raise ValueError("unexpected ghidra-c6000 source; review the loop fix")
-    for name in ("SPLOOP", "SPLOOPD", "SPLOOPW"):
-        pattern = f':^Cond^"{name}" LoopII is c_is16=0 & Cond'.encode("ascii")
-        if patched.count(pattern) != 1:
-            raise ValueError(f"expected exactly one {name} constructor")
-        replacement = (
-            b"# FT-891 study modification: exclude compact fetch-packet headers.\n"
-            + pattern.replace(b"& Cond", b"& c_isheader=0 & Cond")
-        )
-        patched = patched.replace(pattern, replacement)
-    # The scheduler sets c_branch_terminal for register branches. The
-    # unconditional BNOP has its own terminal constructor, but a predicated
-    # one still needs the existing predicate test and fallthrough path.
-    pattern = b"& creg!=7 & c_branch_terminal=0 & Src2 & bnopc"
-    if patched.count(pattern) != 1:
-        raise ValueError("expected one predicated BNOP register constructor")
-    patched = patched.replace(
-        pattern, b"& creg!=7 & (c_branch_terminal=0 | creg!=0) & Src2 & bnopc"
-    )
-    source.write_bytes(patched)
-    # A successful launch alone must not leave us using the packaged decoder.
-    output.unlink()
-    with tempfile.TemporaryDirectory() as tmp:
-        subprocess.run(
-            [compiler, spec],
-            env={**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp},
-            check=True,
-        )
-    if not output.is_file() or not output.stat().st_size:
-        raise RuntimeError("SLEIGH did not build c6000_le.sla")
-    patch_packet_compiler(ghidra, extension)
+  const tmp = mkdtempSync(join(tmpdir(), "ft891-sleigh-"));
+  try {
+    const sleighResult = spawnSync(compiler, [spec], {
+      env: { ...process.env, XDG_CONFIG_HOME: tmp, XDG_CACHE_HOME: tmp },
+      stdio: "inherit",
+    });
+    if (sleighResult.error) throw sleighResult.error;
+    if (sleighResult.status !== 0) {
+      throw new Error(`SLEIGH failed with status ${sleighResult.status ?? sleighResult.signal}`);
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 
+  const outStat = statSync(output, { throwIfNoEntry: false });
+  if (!outStat?.isFile() || outStat.size === 0) {
+    throw new Error("SLEIGH did not build c6000_le.sla");
+  }
+  patchPacketCompiler(ghidra, extension);
+}
 
-if __name__ == "__main__":
-    install()
+if (import.meta.main) {
+  install();
+}

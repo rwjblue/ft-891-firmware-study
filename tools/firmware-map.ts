@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join, relative, sep } from "node:path";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { checkSource, quoted } from "./map-source.ts";
 import { parseToml } from "./toml.ts";
 
@@ -16,7 +16,7 @@ interface Image {
   writable: boolean;
 }
 
-interface Row {
+export interface Row {
   address: bigint;
   size: bigint; // 0 means a point, never an inferred range.
   kind: string;
@@ -169,14 +169,55 @@ export function loadStockProfile(root: string) {
   return parseToml(decodeUtf8(readFileSync(join(root, "data/stock-2022-12.toml"))));
 }
 
-export function loadMap(root: string, path: string, profile = loadStockProfile(root)) {
-  const directory = join(root, "data/map");
-  const { decodedSha256, ...image } = decodedImage(path, profile.component);
+function mapTablePaths(path: string): string[] {
   const paths = [path];
   const shards = path.slice(0, -4);
   if (statSync(shards, { throwIfNoEntry: false })?.isDirectory()) {
     paths.push(...tables(shards).filter(file => statSync(file, { throwIfNoEntry: false })?.isFile()));
   }
+  return paths;
+}
+
+/** Fingerprint table paths and raw bytes, independently of the checkout path. */
+export function mapTableDigest(path: string): string {
+  const directory = dirname(path);
+  const digest = createHash("sha256");
+  const length = Buffer.alloc(8);
+  for (const file of mapTablePaths(path)) {
+    const name = Buffer.from(relative(directory, file).split(sep).join("/"));
+    const data = readFileSync(file);
+    for (const field of [name, data]) {
+      length.writeBigUInt64BE(BigInt(field.length));
+      digest.update(length).update(field);
+    }
+  }
+  return digest.digest("hex");
+}
+
+/** Write a flat tab-separated map for Ghidra scripts, demoting patch caves. */
+export function stageMap(rows: readonly Pick<Row, "address" | "size" | "kind" | "name" | "note">[], path: string): void {
+  const free = rows.filter(row => row.kind === "free" && row.size > 0n)
+    .map(row => [row.address, row.address + row.size] as const);
+  const lines: string[] = [];
+  for (const row of rows) {
+    // Keep free spans as "free" for byte accounting and preserve ram
+    // globals inside writable free spans (such as DSP L2 BSS), while
+    // demoting patch allocations (code/data) inside free space to labels.
+    let kind = row.kind;
+    if (kind !== "free" && kind !== "ram" && free.some(([start, end]) => start <= row.address && row.address < end)) {
+      kind = "label";
+    }
+    const note = row.note.trim().split(/\s+/).filter(Boolean).join(" ");
+    const size = row.size > 0n ? row.size.toString() : "";
+    lines.push(`0x${row.address.toString(16)}\t${size}\t${kind}\t${row.name}\t${note}\n`);
+  }
+  writeFileSync(path, lines.join(""), "utf8");
+}
+
+export function loadMap(root: string, path: string, profile = loadStockProfile(root)) {
+  const directory = join(root, "data/map");
+  const { decodedSha256, ...image } = decodedImage(path, profile.component);
+  const paths = mapTablePaths(path);
   // The base '.tsv' sorts before the '/' of its UTF-8-sorted shards.
   // Hash the same bytes we validate, before decoding or normalizing lines.
   const digest = createHash("sha256");

@@ -2,4 +2,5 @@
 #MISE description="Import a verified decoded MAIN, PANEL, or DSP image into a private Ghidra project"
 #MISE raw_args=true
 set -euo pipefail
-exec python -m ft891study.ghidraproject "$@"
+source mise/require-node-tools.sh
+exec node tools/ghidra-project.ts "$@"

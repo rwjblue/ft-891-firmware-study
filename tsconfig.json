@@ -10,5 +10,5 @@
     "allowJs": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["tools/**/*.ts", "tests/**/*.ts"]
+  "include": ["tools/**/*.ts", "tests/**/*.ts", "mise/**/*.ts"]
 }
