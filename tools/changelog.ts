@@ -66,7 +66,7 @@ export function loadChangelogTagIds(catalogJs: string): Set<string> {
   const retired = text.match(/^export const RETIRED_BUILD_MODS = Object\.freeze\(\[([\s\S]*?)^\]\);/m)?.[1] ?? "";
   const providers = text.match(/^export const GRID_PROVIDERS = \[([\s\S]*?)^\];/m)?.[1] ?? "";
   const result = new Set([...catalogIds(catalog), ...catalogIds(retired), ...catalogIds(providers)]);
-  // sync_web_patches writes a single JSON array, never evaluate catalog JS.
+  // sync-web-patches.ts writes a single JSON array, never evaluate catalog JS.
   for (const [, raw] of catalog.matchAll(/^\s*aliases:\s*(.*),$/gm)) {
     const aliases: unknown = JSON.parse(raw!);
     if (!strings(aliases)) throw new Error(`Expected an array of mod aliases in ${catalogJs}`);

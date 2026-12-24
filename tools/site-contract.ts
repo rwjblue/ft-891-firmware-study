@@ -40,7 +40,7 @@ const staticRoutes = new Set(["sdk.html"]);
 export const redirectRoutes: ReadonlyMap<string, string> = new Map([["mods.html", "features.html"]]);
 export const routes = new Set([...entries.keys(), ...guideRoutes, ...staticRoutes, ...redirectRoutes.keys()]);
 export const feeds = new Set(["changelog.xml", "firmware.xml"]);
-// Match sync_web_patches.BUNDLED_PATCH_IDS, never a glob of the candidate.
+// Match sync-web-patches.ts BUNDLED_PATCH_IDS, never a glob of the candidate.
 const bundledPatchIds = [
   "atas-tune", "badge-bus", "band-badge", "band-filters", "band-key", "build-version", "cat-atas-tune", "cat-dvs-upload", "cessb", "clar-xit", "cw-decode", "data-wide-default", "display-bus", "dsp-idle", "dual-tx-meter", "dynamic-power", "eco-dim", "function-pages",
   "idle-sleep", "key-bus", "lifecycle-bus", "menu-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scope-auto-level", "scratch-bus", "shift-multi", "smart-quick-dial", "softkey-pages",

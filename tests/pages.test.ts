@@ -16,7 +16,7 @@ test("Pages can be dispatched and rebuilds when its inputs change", () => {
   assert.doesNotMatch(paths[1], /CHANGELOG/);
   for (const path of [
     "sim/wasm/**", "site/**", "changelog/**",
-    "data/firmware-distributions/**", "data/distribution-notes.json", "data/public-changelog/**", "data/patches-web.toml", "data/891flash-web.toml", "data/ft891-sim.toml", "data/mods/**", "data/configuration/v1/**", "data/configuration/menu-bus-items.json", "tools/sync_web_patches.py",
+    "data/firmware-distributions/**", "data/distribution-notes.json", "data/public-changelog/**", "data/patches-web.toml", "data/891flash-web.toml", "data/ft891-sim.toml", "data/mods/**", "data/configuration/v1/**", "data/configuration/menu-bus-items.json", "tools/sync-web-patches.ts",
     ".npmrc", "package.json", "package-lock.json", "tsconfig.json", "mise.toml", "mise.lock",
     "mise/require-node-tools.sh", "mise/prepare-rust-sim.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",
     "mise/tasks/build-mod-guides", "mise/tasks/build-menu-bus-items", "mise/tasks/build-changelog-index", "mise/tasks/fetch-web-flasher",

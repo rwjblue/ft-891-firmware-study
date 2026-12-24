@@ -4,4 +4,4 @@
 #USAGE flag "--dry-run" help="Validate and show the plan without changing branches or PRs"
 set -euo pipefail
 source mise/require-node-tools.sh
-exec python mise/publication-lock.py tools/publication-prepare.ts "$@"
+exec node tools/publication-lock.ts tools/publication-prepare.ts "$@"

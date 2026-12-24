@@ -19,7 +19,7 @@ on:
       - "tools/sync-web-modules.ts"
       - "tools/site-contract.ts"
       - "tools/site-html.ts"
-      - "tools/sync_web_patches.py"
+      - "tools/sync-web-patches.ts"
       - "docs/faq.md"
       - "docs/recovery.md"
       - "docs/how-the-radio-works.md"
