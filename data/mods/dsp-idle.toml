@@ -30,7 +30,7 @@ group = "Power & Battery"
 tips = [
   "Strictly for confirmed DSP 02-05 (CS4270 codec) units — NEVER flash on late-production V02-06 or rev-5 V02-08 (TLV320AIC3204) radios. Check Menu 18-02 DSP VERSION before flashing.",
   "Simulator tested only (C674x native system emulator: bit-exact TX audio checksum, 70.9% active-RX MEGPD sleep, 250 Hz SPI1, DNR/DNF toggle resets, and [-0.9f, +0.9f] audio limiter). Physical bench verification pending.",
-  "Uses 352 B in DSP L2 cave (0 B L2 RAM, zero MAIN/PANEL changes) and stacks cleanly with DSP-FFT Panadapter under the 128 KiB 2-sector NOR flash limit.",
+  "Uses 288 B in DSP L2 cave (0 B L2 RAM, zero MAIN/PANEL changes) and stacks simultaneously with DSP-FFT Panadapter, cat-dvs-upload, and cessb under the 128 KiB 2-sector NOR flash limit.",
 ]
 
 [guide.panel]

@@ -1,11 +1,12 @@
 {
   "id": "true-ipo",
   "name": "FT-891 True IPO (RFAMP1 Bypass Without 12 dB ATT)",
-  "version": "0.1.0",
-  "note": "Changes the stock MAIN 01-10 rf_frontend_gpio_update (0x0280dc) IPO-only branch (ATT=OFF, IPO=ON) from (PD6=1, PD7=1) to (PD6=0, PD7=0) via two 1-byte in-place opcode edits (0x028120 and 0x028128: bset -> bclr), giving true zero-attenuation RFAMP1 bypass without engaging the 12 dB RL1001 attenuator relay and giving all four (ATT, IPO) states distinct Port D outputs and PM2 blanking pulses. Standalone MAIN 01-10 mod (0 B flash cave, 0 B RAM, 0 B FRAM). Simulator tested only; physical bench RF verification of MDS/noise floor, S-meter, and strong-signal IMD is pending.",
+  "version": "1.0.0",
+  "note": "Changes the stock MAIN 01-10 rf_frontend_gpio_update (0x0280dc) IPO-only branch (ATT=OFF, IPO=ON) from (PD6=1, PD7=1) to (PD6=0, PD7=0) via two 1-byte in-place opcode edits (0x028120 and 0x028128: bset -> bclr), giving true zero-attenuation RFAMP1 bypass without engaging the 12 dB RL1001 attenuator relay and giving all four (ATT, IPO) states distinct Port D outputs and PM2 blanking pulses. Standalone MAIN 01-10 mod (0 B flash cave, 0 B RAM, 0 B FRAM). Qualitative 4-state S-meter/GPIO behavior verified on real hardware; quantitative MDS/IMD RF bench measurements remain optional follow-up.",
   "testing": {
-    "status": "cpu",
-    "note": "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests across all 4x4 (ATT, IPO) transitions via F-LIST, CAT, and VFO A/B swap plus Recommended stack coexistence; physical bench RF verification of MDS/noise floor, S-meter, and strong-signal IMD is pending."
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 16 07JGVFACYR, 2026-12-23, video-confirmed by Vilen): all 4 (ATT, IPO) states produced distinct S-meter steps on 20 m USB (AMP S7 -> True IPO S3 -> ATT S3 -> IPO+ATT S1). Qualitative 4-state S-meter/GPIO behavior verified on real hardware; quantitative MDS/IMD RF bench measurements remain optional follow-up."
   },
   "allocations": {
     "main_ram": [],

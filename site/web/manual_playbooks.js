@@ -791,8 +791,8 @@ export function buildOperatingChapters(
               {
                 title: "Open PROFL",
                 detail: hasSoftPages
-                  ? "Tap [F] through F-LIST to the MODS page, turn MULTI to PROFL, and push and release MULTI. (PROFL is grid-only—with Hybrid Soft Keys you can bind the MODS grid to a Page 2 soft key, not PROFL itself.)"
-                  : "Tap [F] through F-LIST to the MODS page, turn MULTI to PROFL, and push and release MULTI.",
+                  ? "Tap [F] through F-LIST to the MODS page, turn MULTI to PROFL, and push and release MULTI—or bind PROFL directly to a plain soft key (A/B/C), Favorite ([F]+A/B/C), or Shift MULTI ([F]+push MULTI)."
+                  : "Tap [F] through F-LIST to the MODS page, turn MULTI to PROFL, and push and release MULTI (or bind PROFL to [F]+A/B/C with Menu Favorites or [F]+push MULTI with Shift MULTI).",
                 modIds: activeMods(set, ["profiles", "softkey-pages"]),
               },
               {

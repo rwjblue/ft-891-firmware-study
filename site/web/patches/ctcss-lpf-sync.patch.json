@@ -1,0 +1,37 @@
+{
+  "id": "ctcss-lpf-sync",
+  "name": "FT-891 CTCSS/DCS RX LPF Select (PD2) Sync Fix",
+  "version": "0.1.0",
+  "note": "Fixes stock MAIN 01-10 leaving Port D bit 2 (PD2, io_pddr 0xffff5c bit 2 \u2014 the CTCSS/DCS RX analog LPF cutoff select) out of sync with ctcss_isr_flags (0xff2052) bit 4 on cold boot (vector_reset runs vfo_frequency_synth_task before ctcss_dcs_boot_init) and during MULTI-knob tone/code scroll (multi_knob_adjust_dispatch cases 0x25 and 0x26 call ctcss_dcs_sync_mode without refreshing PD2). Hooks the two RX tail calls inside ctcss_dcs_sync_mode (0x02c918 -> ctcss_rx_load_filter_coeffs and 0x02c92e -> dcs_rx_tpu4_start) to mirror ctcss_isr_flags bit 4 onto io_pddr bit 2 immediately on every RX CTCSS/DCS update, preserving all general-purpose registers and adding zero synth churn. Standalone MAIN 01-10 mod (40 B flash cave, 0 B RAM, 0 B FRAM). Simulator tested only.",
+  "testing": {
+    "status": "cpu",
+    "note": "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests for cold boot in FM TSQL (<= 127.3 Hz and >= 131.8 Hz) and DCS, MULTI-knob scrolling across 127.3 <-> 131.8 Hz and DCS codes, non-FM / non-PD2 Port D preservation, and Recommended stack coexistence; physical bench check pending."
+  },
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x2c918",
+          "hex": "5a054800"
+        },
+        {
+          "offset": "0x2c92e",
+          "hex": "5a054806"
+        },
+        {
+          "offset": "0x54800",
+          "hex": "5e02cd1240045e02d3546a3000ff20527340470a6a3800ffff5c702054706a3800ffff5c72205470"
+        }
+      ]
+    }
+  }
+}

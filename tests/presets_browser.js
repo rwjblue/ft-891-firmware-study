@@ -801,7 +801,7 @@
       for (const slot of ["SSBA", "CWA", "DATAA", "FMA"]) assign("MODEKEYS," + slot, "function:WIDTH");
       check(!cell("MULTI,NORMAL"), "no unshifted dial");
       panel("MULTI").click();
-      check($("layout-count").textContent === "172 matches" && !choice("menu:17-01") && !choice("function:MOX"), "dial choices");
+      check($("layout-count").textContent === "198 matches" && choice("menu:17-01") && choice("menu:18-03") && choice("function:TUNER") && !choice("function:MOX"), "dial choices");
       choice("menu:16-01").click();
       const config = (await exported()).configuration;
       check(config.multi.SHIFT.id === "16-01" && !config.multi.NORMAL && !config.pages &&

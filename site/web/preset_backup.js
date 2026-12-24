@@ -10,11 +10,13 @@ const menus = actions.filter(action => action.type === "menu");
 const functions = new Map(actions.filter(action => action.type === "function")
   .map(action => [registry.stock.functions[action.id], action]));
 const mods = new Map([
-  [0xa0, "page:MODS"], [0xa1, "tool:QTUNE"], [0xa2, "tool:SWEEP"], [0xa3, "tool:PROFL"], [0xa4, "tool:PLOT"], [0xa5, "tool:PWR"], [0xa6, "tool:ECO"],
+  [0xa0, "page:MODS"], [0xa1, "tool:QTUNE"], [0xa2, "tool:SWEEP"], [0xa3, "tool:PROFL"], [0xa4, "tool:PLOT"], [0xa5, "tool:PWR"], [0xa6, "tool:ECO"], [0xa7, "tool:CWDEC"], [0xa8, "tool:MODE"],
 ]);
 const modAction = code => actions.find(item => keyOf(item) === mods.get(code));
-const tagged = code => code >= 0xc0 ? functions.get(code - 0xc0) : code === 0xa5 ? modAction(code) : menus[code];
-const backupAllowed = (bank, action) => offered(bank, action) || ((bank === "favorites" || bank === "multi") && keyOf(action) === "tool:PWR");
+const tagged = code => code >= 0xc0 ? functions.get(code - 0xc0) : mods.has(code) ? modAction(code) : menus[code];
+const backupAllowed = (bank, slot, action) =>
+  offered(bank, action, false, slot) ||
+  ((bank === "favorites" || bank === "multi") && (action.type === "page" || action.type === "tool"));
 const blank = record => record.every(byte => byte === 0) || record.every(byte => byte === 0xff);
 const keys = bank => destinations.filter(key => key.bank === bank);
 
@@ -48,7 +50,7 @@ export async function inspectBackup(bytes) {
       if (legacyMulti && key.slot === "SHIFT" && code === 0x84) return modAction(0xa5);
       return tagged(code);
     });
-    if (values.every(action => action && backupAllowed(bank, action))) {
+    if (values.every((action, i) => action && backupAllowed(bank, group[i].slot, action))) {
       group.forEach((key, i) => add(key, values[i], label));
     } else notes.push(`${label} omitted: invalid or prohibited shortcut in the set.`);
   }

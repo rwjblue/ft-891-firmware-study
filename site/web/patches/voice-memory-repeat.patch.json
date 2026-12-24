@@ -1,17 +1,17 @@
 {
   "id": "voice-memory-repeat",
   "name": "FT-891 SSB Voice-Memory CQ Repeat",
-  "version": "0.1.2",
-  "note": "Operator-attended SSB (USB/LSB, simplex) voice-memory CQ repeat using stock DVS playback, F-LIST PB voice-TX enable, and Menu 04-04 BEACON INTERVAL. Assign CH1..CH5 to A/B/C: short press plays once (stock), long hold repeats up to 5 times with Badge Bus readout; F-LIST stays 100% stock. Cancels immediately on any key, MULTI turn, PTT, dial/frequency/mode/split/PB change, fault, or empty slot. Simulator tested only.",
+  "version": "1.0.0",
+  "note": "Operator-attended SSB (USB/LSB, simplex) voice-memory CQ repeat using stock DVS playback, F-LIST PB voice-TX enable, and Menu 04-04 BEACON INTERVAL. Assign CH1..CH5 to A/B/C: short press plays once (stock), long hold repeats up to 5 times with Badge Bus readout; F-LIST stays 100% stock. Cancels immediately on any key, MULTI turn, PTT, dial/frequency/mode/split/PB change, fault, or empty slot.",
   "requires": [
     "key-bus",
     "lifecycle-bus",
     "badge-bus"
   ],
   "testing": {
-    "status": "cpu",
-    "tested_version": "0.1",
-    "note": "Simulator-verified end-to-end (including multi-cycle DVS 0xC7 EOF/empty-slot RadioSim acceptance); requires physical dummy-load bench qualification before on-air use."
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 15 072NWC6KEF, 2026-12-23, Nallo_pro): DVS voice memory playback and repeat confirmed on real radio."
   },
   "allocations": {
     "main_ram": [

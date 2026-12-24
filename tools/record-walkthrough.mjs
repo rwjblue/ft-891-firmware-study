@@ -397,7 +397,7 @@ async function bootSimulator({ ab, abEval, url, zip, uploadZip }) {
   }
 
   // Wait for virtual radio(s) to finish booting past the Yaesu splash
-  for (let i = 0; i < 160; i++) {
+  for (let i = 0; i < 320; i++) {
     const raw = await abEval(`(() => {
       const wb = document.getElementById("live-workbench");
       const pause = document.getElementById("btn-pause");
@@ -414,7 +414,7 @@ async function bootSimulator({ ab, abEval, url, zip, uploadZip }) {
       console.log(`Virtual FT-891 booted (t=${info.t1})`);
       break;
     }
-    if (i === 159) {
+    if (i === 319) {
       throw new Error(`Timed out waiting for virtual FT-891 to finish booting (t=${info.t1}, status=${info.st})`);
     }
     await sleep(250);

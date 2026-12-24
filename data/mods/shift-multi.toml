@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Shift MULTI shortcut (shift-multi).
 
 [preview]
-caption = "Hold [F] + turn MULTI to adjust Dynamic TX Power (default, resolving active TX band/mode 16-01..16-06), CW SPEED, WIDTH, or any editable Menu row (01-01..16-23 or 19-xx MODS with menu-bus 0.2+) while leaving plain MULTI completely stock."
+caption = "Hold [F] + turn MULTI for rotary settings (default Dynamic TX Power, CW SPEED, WIDTH, editable Menu 01-01..16-23 or 19-xx), or [F] + push MULTI for non-rotary MODS tools, F-LIST toggles, or browse-only menus — leaving plain MULTI completely stock."
 
 [preview.stock]
 topLeft = "USB  VFO-A"
@@ -31,7 +31,7 @@ tips = [
   "Plain MULTI rotation, push, and long-hold remain 100% stock.",
   "Releasing [F] immediately dismisses Shift MULTI’s own value box, DSP bar, or Meter/AGC popup and hands MULTI back to the radio.",
   "Automatically defers to stock behavior while transmitting.",
-  "Supports editable Menu 19-xx mod items (such as 19-13 CESSB or 19-05 BAND KEY) when menu-bus 0.2+ is installed while rejecting read-only 19-xx rows; if a bound 19-xx mod is later uninstalled, [F]-hold previews MLT:19-XX N/A and shifted turns are a safe no-op.",
+  "Supports any Menu row (01-01..18-03 and 19-xx MODS with menu-bus 0.2+), any non-momentary F-LIST function, and any MODS page/tool (MODS, QTUNE, SWEEP, PROFL, PWR, CWDEC, MODE): rotary items step live on [F] + turn MULTI, while non-rotary items safely no-op on [F] + turn and invoke on [F] + push MULTI. If a bound 19-xx mod is later uninstalled, [F]-hold previews MLT:19-XX N/A and shifted actions are a safe no-op.",
 ]
 
 [guide.panel]
@@ -57,13 +57,13 @@ keys = "From F-LIST (e.g. CW SPEED)"
 text = "Tap [F] to the grid (such as CW SETTING → SPEED). Short-push MULTI to activate it if needed, then tap [F] once to dismiss the value bar so the cursor is back on the grid cell."
 
 [[guide.setup]]
-keys = "From Menu or MODS → PWR"
-text = "Hold [F] (~2 s) to open Menu and scroll to any editable row (01-01 through 16-23, or any editable 19-xx MODS row with menu-bus 0.2+) in browse mode, or tap [F] to MODS and highlight PWR for band/mode-aware TX power."
+keys = "From Menu or MODS"
+text = "Hold [F] (~2 s) to open Menu and scroll to any row (01-01..18-03 or installed 19-xx MODS) in browse mode, or tap [F] to MODS and highlight any tool (PWR, QTUNE, SWEEP, PROFL, CWDEC, MODE — or tap [CLAR] for PAGE:MODS)."
 
 [[guide.setup]]
 keys = "Hold [F] + push MULTI"
-text = "Saves the highlighted item to [F] + turn MULTI and returns to the operating screen with a beep. Verify the new MLT: label on RX before turning."
+text = "Saves the highlighted item to Shift MULTI and returns to the operating screen with a beep. Verify the new MLT: label on RX before turning or pushing."
 
 [[guide.setup]]
 keys = "CAT FK v1 · simulator only"
-text = "With Menu Favorites 1.13, MULTI offers SHIFT on any key layout (including TOOL:PWR and MENU:1901..MENU:1996 when menu-bus 0.2+ is installed). Changing the binding does not adjust the setting."
+text = "With Menu Favorites 1.15, MULTI offers SHIFT on any key layout (including MODS actions and MENU:1901..MENU:1996 when menu-bus 0.2+ is installed). Changing the binding does not adjust or run the setting."

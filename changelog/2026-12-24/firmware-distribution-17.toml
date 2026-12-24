@@ -1,0 +1,37 @@
+audience = "operator"
+section = "Changed"
+summary = "Distribution 17 adds Menu 19-14 secondary TX meter selection, per-profile display dimmers, universal hotkey binding across MODS/F-LIST/Menu 19-xx (including MODS -> MODE), Voltmeter DVS overlay hiding, and Radio-tested 1.0.0 badges for True IPO, S-Meter Hold, and Voice CQ Repeat. Customize adds optional Scope Band Switch and CTCSS/DCS LPF Sync fixes, enables 4-way DSP 02-05 stacking under 128 KiB, and upgrades SWR Sweep to relay-held RF-gate-blanked stepping. Recommended leaves DSP untouched."
+mods = [
+  "voltmeter",
+  "menu-favorites",
+  "shift-multi",
+  "dual-tx-meter",
+  "softkey-pages",
+  "profiles",
+  "mode-select",
+  "s-meter-hold",
+  "swr-sweep",
+  "voice-memory-repeat",
+  "dsp-idle",
+  "cat-dvs-upload",
+  "cw-decode",
+  "cessb",
+  "true-ipo",
+  "scope-band-switch",
+  "ctcss-lpf-sync",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/285",
+  "https://github.com/rwjblue/ft-891-patches/pull/286",
+  "https://github.com/rwjblue/ft-891-patches/pull/288",
+  "https://github.com/rwjblue/ft-891-patches/pull/289",
+  "https://github.com/rwjblue/ft-891-patches/pull/297",
+  "https://github.com/rwjblue/ft-891-patches/pull/301",
+  "https://github.com/rwjblue/ft-891-patches/pull/302",
+  "https://github.com/rwjblue/ft-891-patches/pull/304",
+  "https://github.com/rwjblue/ft-891-patches/pull/305",
+  "https://github.com/rwjblue/ft-891-patches/pull/306",
+  "https://github.com/rwjblue/ft-891-patches/pull/307",
+  "https://github.com/rwjblue/ft-891-patches/pull/308",
+]
+distributionRevision = 17

@@ -19,6 +19,7 @@ modeBadge = "Ready to use · No favorite needed"
 group = "Controls & Shortcuts"
 tips = [
   "If you use Menu Favorites, the default F+C shortcut edits the same setting. Reassigning it does not affect this picker.",
+  "When Function Pages 1.2+ is installed, Mode Select also appears as MODS → MODE (TOOL:MODE) so you can launch it from MODS or bind it directly to plain A/B/C, F+A/B/C, or F+push MULTI — while standalone hold [BAND] continues working without Function Pages.",
 ]
 
 [guide.panel]
@@ -30,8 +31,8 @@ controls = [
 ]
 
 [[guide.use]]
-keys = "Hold [BAND] → MODE SELECT"
-text = "Release BAND. Turn the VFO dial (4× faster than stock) or MULTI. Click MULTI or press BAND to choose; press F or PTT to cancel. Nothing times out. Only SSB opens a second screen."
+keys = "Hold [BAND] → MODE SELECT (or MODS → MODE)"
+text = "Release BAND (or open MODS → MODE / a bound MODE shortcut). Turn the VFO dial (4× faster than stock) or MULTI. Click MULTI or press BAND to choose; press F or PTT to cancel. Nothing times out. Only SSB opens a second screen."
 
 [[guide.use]]
 keys = "SSB → LSB / AUTO / USB"

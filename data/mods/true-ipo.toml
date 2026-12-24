@@ -28,7 +28,7 @@ mode = "controls"
 modeBadge = "MAIN 01-10 · 2-byte edit · Stock IPO / ATT controls"
 group = "Tuning & Filters"
 tips = [
-  "Simulator tested only (host C, H8SX CPU sim, and dual-MCU RadioSim across all 4×4 (ATT, IPO) transitions, VFO A/B swaps, power cycles, and TX/RX round-trips). Physical RF bench verification of MDS/noise floor, S-meter tracking, and strong out-of-band IMD is pending.",
+  "Radio tested (1.0.0, physical FT-891 video-confirmed across all 4 (ATT, IPO) states on 20 m USB: AMP S7 -> True IPO S3 -> ATT S3 -> IPO+ATT S1). Quantitative RF bench measurements of MDS/noise floor, S-meter tracking, and strong out-of-band IMD remain optional follow-up.",
   "Uses 0 B flash cave, 0 B RAM, and 0 B FRAM (stock VFO ATT/IPO flags only) — 100% rollback-safe with zero PANEL or DSP changes and zero new menus.",
   "Why this matters: stock MAIN 01-10 maps IPO-only (ATT OFF, IPO ON) to (PD6=1, PD7=1) — engaging the 12 dB RL1001 attenuator ahead of an active RFAMP1, the exact same hardware state as ATT-only. True IPO changes IPO-only to (PD6=0, PD7=0) so RFAMP1 is silently bypassed via PIN diodes with 0 dB resistive attenuation.",
   "Bench question: firmware alone cannot prove whether stock (1, 1) was a table mistake or a deliberate RF compromise ahead of the BPF PIN diodes. Compare (0, 0) vs. (1, 1) on strong signals before relying on it in harsh RF environments.",

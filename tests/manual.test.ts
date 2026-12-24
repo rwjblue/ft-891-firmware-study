@@ -140,7 +140,7 @@ test("buildMenuReference covers all 159 stock menus plus Group 19 MODS with buil
   assert.equal(group19.id, "19");
   assert.deepEqual(
     group19.items.map((i: { id: string }) => i.id),
-    ["19-02", "19-03", "19-05", "19-06", "19-07", "19-11", "19-12"]
+    ["19-02", "19-03", "19-05", "19-06", "19-07", "19-11", "19-12", "19-14"]
   );
   const bandKey = group19.items.find((item: { id: string }) => item.id === "19-05");
   assert.equal(bandKey.defaultLabel, "PICKER");
@@ -359,6 +359,9 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   assert.match(JSON.stringify(buildManualBook(["cessb"])), /19-13.*CESSB.*EX1913/);
   assert.match(JSON.stringify(buildManualBook(["cw-decode"])), /19-10.*CW DECODE.*EX1910/);
   assert.match(JSON.stringify(buildManualBook(["true-ipo"])), /True IPO.*RL1001/);
+  assert.match(JSON.stringify(buildManualBook(["dual-tx-meter"])), /19-14.*DUAL TX MTR.*EX1914/);
+  assert.match(JSON.stringify(buildManualBook(["scope-band-switch"])), /13\.9.*33\.0 MHz/);
+  assert.match(JSON.stringify(buildManualBook(["ctcss-lpf-sync"])), /127\.3.*131\.8 Hz.*PD2/);
 
   const recLcd = buildOperatingLcdScene(RECOMMENDED_PATCH_IDS);
   assert.equal(recLcd.rxScene.topRight, "13.8V");

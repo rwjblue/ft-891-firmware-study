@@ -350,16 +350,25 @@ function verifyMenuFavorites(w, layout) {
     check("FK01R,MULTI,SHIFT;", "FK01V,MULTI,SHIFT,TOOL:PWR;");
     check("FK01W,MULTI,SHIFT,FUNC:03;", "FK01V,MULTI,SHIFT,FUNC:03;");
     check("FK01W,MODEKEYS,CWB,MENU:1603;", "FK01V,MODEKEYS,CWB,MENU:1603;");
-    check("FK01A,PAGES,P2B,000;", "FK01A,PAGES,P2B,000,PAGE:MODS,Y,001;");
-    check("FK01A,PAGES,P2B,001;", "FK01A,PAGES,P2B,001,TOOL:QTUNE,Y,002;");
-    check("FK01A,PAGES,P2B,002;", "FK01A,PAGES,P2B,002,TOOL:SWEEP,Y,003;");
-    check("FK01A,PAGES,P2B,003;", "FK01A,PAGES,P2B,003,TOOL:PROFL,N,004;");
-    check("FK01A,PAGES,P2B,004;", "FK01A,PAGES,P2B,004,TOOL:PWR,Y,005;");
-    check("FK01A,PAGES,P2B,005;", "FK01A,PAGES,P2B,005,TOOL:CWDEC,N,006;");
-    check("FK01A,PAGES,P2B,006;", "FK01A,PAGES,P2B,006,END;");
-    check("FK01A,MULTI,SHIFT,000;", "FK01A,MULTI,SHIFT,000,TOOL:PWR,Y,001;");
-    check("FK01A,MULTI,SHIFT,001;", "FK01A,MULTI,SHIFT,001,END;");
-    check("FK01W,PAGES,P2B,TOOL:PROFL;", "FK01E,VALUE;");
+    const modsActions = [
+      "PAGE:MODS",
+      "TOOL:QTUNE",
+      "TOOL:SWEEP",
+      "TOOL:PROFL",
+      "TOOL:PWR",
+      "TOOL:CWDEC",
+      "TOOL:MODE",
+    ];
+    for (const [res, slot] of [["PAGES", "P2B"], ["MULTI", "SHIFT"], ["FAV", "B"]]) {
+      modsActions.forEach((action, idx) => {
+        const cur = String(idx).padStart(3, "0");
+        const next = String(idx + 1).padStart(3, "0");
+        check(`FK01A,${res},${slot},${cur};`, `FK01A,${res},${slot},${cur},${action},Y,${next};`);
+      });
+      const end = String(modsActions.length).padStart(3, "0");
+      check(`FK01A,${res},${slot},${end};`, `FK01A,${res},${slot},${end},END;`);
+    }
+    check("FK01W,PAGES,P2B,TOOL:PROFL;", "FK01V,PAGES,P2B,TOOL:PROFL;");
     check("FK01Q,PAGES,P2B,TOOL:QTUNE;", "FK01Q,PAGES,P2B,TOOL:QTUNE,Y;");
     check("FK01W,PAGES,P2B,TOOL:QTUNE;", "FK01V,PAGES,P2B,TOOL:QTUNE;");
     assert.equal(w.wasm_read_main_ram(1, 0xff9034), 0, "binding must not start Quick Tune");
@@ -371,9 +380,9 @@ function verifyMenuFavorites(w, layout) {
     check("FK01R,MULTI,SHIFT;", "FK01E,RESOURCE;");
     check("FK01Q,KEYS,B,MENU:1603;", "FK01Q,KEYS,B,MENU:1603,N;");
     check("FK01W,KEYS,B,FUNC:00;", "FK01V,KEYS,B,FUNC:00;");
+    check("FK01A,FAV,B,000;", "FK01A,FAV,B,000,TOOL:PWR,Y,001;");
+    check("FK01A,FAV,B,001;", "FK01A,FAV,B,001,END;");
   }
-  check("FK01A,FAV,B,000;", "FK01A,FAV,B,000,TOOL:PWR,Y,001;");
-  check("FK01A,FAV,B,001;", "FK01A,FAV,B,001,END;");
   check("FK01R,FAV,A;", "FK01V,FAV,A,FUNC:15;");
   check("FK01R,FAV,B;", "FK01V,FAV,B,FUNC:05;");
   check("FK01R,FAV,C;", "FK01V,FAV,C,FUNC:10;");
@@ -467,8 +476,7 @@ async function main() {
     extracted.panelBytes,
     bundledDocs
   );
-  // Also verify non-simulatable local mods (such as cat-dvs-upload, which
-  // conflicts with cessb for the 128 KiB DSP NOR ceiling) apply cleanly on their own.
+  // Also verify non-simulatable local mods (such as cat-dvs-upload) apply cleanly on their own.
   for (const nonSim of allLocalCatalog.filter((p) => !p.simulatable)) {
     const nonSimDocs = await loadSimulatorStack([nonSim.id], read);
     await applyPatchJsonStack(extracted.mainBytes, extracted.panelBytes, nonSimDocs);

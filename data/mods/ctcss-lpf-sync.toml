@@ -1,0 +1,44 @@
+# Operator manual & LCD preview specification for CTCSS / DCS RX LPF Select (PD2) Sync Fix (ctcss-lpf-sync).
+
+[preview]
+caption = "40-byte MAIN 01-10 bug fix (0 B RAM/FRAM): keeps the hardware CTCSS/DCS RX LPF select pin (PD2) synchronized immediately on cold boot and when scrolling MULTI across 127.3 ↔ 131.8 Hz or DCS codes."
+
+[preview.stock]
+topLeft = "FM  TSQL"
+topRight = "PD2 STALE"
+freq = "29.620.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "127.3 <-> 131.8 Hz leaves LPF pin stuck"
+softKeys = ["RPT", "T/D", "TNE"]
+
+[preview.patched]
+topLeft = "FM  TSQL"
+topRight = "PD2 SYNC"
+topRightAccent = "cyan"
+freq = "29.620.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "RX LPF pin synced on boot & MULTI scroll"
+subAccent = "cyan"
+softKeys = ["RPT", "T/D", "TNE"]
+
+[guide]
+mode = "always-on"
+modeBadge = "MAIN 01-10 · 40 B cave · Automatic in FM TSQL / DCS"
+group = "Tuning & Filters"
+tips = [
+  "Simulator tested only (host C, H8SX CPU sim, and dual-MCU RadioSim across cold boot in FM TSQL 127.3 Hz / 131.8 Hz / DCS and MULTI scrolling across 127.3 ↔ 131.8 Hz and DCS codes). Physical bench verification pending.",
+  "Uses 40 B in MAIN flash cave, 0 B RAM, and 0 B FRAM — 100% rollback-safe with zero PANEL or DSP changes and zero new menus.",
+  "Mirrors ctcss_isr_flags bit 4 directly onto Port D bit 2 (PD2) on every RX CTCSS/DCS configuration without touching any other Port D pin or triggering extra PLL/DDS/DSP synth passes.",
+]
+
+[guide.panel]
+lcdZone = "softkeys"
+lcdLabel = "FM TSQL / DCS"
+caption = "Runs automatically in FM TSQL and DCS — no setup or new menu required."
+controls = []
+
+[[guide.use]]
+keys = "Cold boot & MULTI tone/code scrolling"
+text = "Use stock F-LIST T/D, TNE, and DCS controls (or CAT) normally. Booting directly into FM TSQL (67.0–127.3 Hz) or DCS, or scrolling MULTI across the 127.3 ↔ 131.8 Hz filter cutoff boundary, updates the hardware RX LPF select pin (PD2) immediately without needing to retune, change mode, or key PTT."

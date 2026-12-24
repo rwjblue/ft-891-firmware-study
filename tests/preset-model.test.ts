@@ -96,7 +96,7 @@ test("the picker resolves all stock IDs, rejects four Favorites and never offers
       eligible++;
     }
   }
-  assert.equal(seen.size, 159 + 43 + 7);
+  assert.equal(seen.size, 159 + 43 + 9);
   assert.equal(eligible, 159 + 39);
   for (const id of ["QTUNE", "SWEEP"]) assert.match(describe({ type: "tool", id }).label, /can transmit/);
   const plot = { ...cw, configuration: { pages: { P1B: { type: "tool", id: "PLOT" } } } };
@@ -105,7 +105,7 @@ test("the picker resolves all stock IDs, rejects four Favorites and never offers
 
 test("the browser ships only the reviewed manifest projection, not the synthetic list", async () => {
   const snapshot = read("data/configuration/mods-actions.json");
-  assert.equal(hash("sha256", snapshot), "5d2426ad73f8a3b680448c72db477ce457a5927dc474976bc16007f25e834ce9");
+  assert.equal(hash("sha256", snapshot), "c2285456da99b14fa9ed87047bd7818c383508f422428eb183fdb85b30ec3217");
   const { revision, actions } = JSON.parse(snapshot.toString());
   const { registry } = await import(new URL("../site/.check/preset_data.js", import.meta.url).href);
   assert.deepEqual(registry.actions, actions);
@@ -157,9 +157,10 @@ test("panel choices are narrower than the files we preserve", () => {
     assert.equal(offered("modes", action), fn);
     assert.equal(offered("pages", action), fn || type === "menu");
     assert.equal(offered("multi", action), fn ? adjustable.includes(id) : type === "menu" && !/^(17|18)-/.test(id), id);
+    assert.equal(offered("multi", action, false, "SHIFT"), (fn || type === "menu") && !action.excluded, id);
   }
   for (const [target, type, id] of [["KEYS,A", "menu", "16-03"], ["MODEKEYS,CWC", "menu", "11-07"],
-    ["MULTI,NORMAL", "function", "TUNER"], ["MULTI,SHIFT", "menu", "17-01"], ["PAGES,P1A", "tool", "QTUNE"]]) {
+    ["MULTI,NORMAL", "function", "TUNER"], ["MULTI,NORMAL", "menu", "17-01"], ["MULTI,SHIFT", "function", "MOX"], ["PAGES,P1A", "tool", "QTUNE"]]) {
     const key = destination(target);
     const imported = { ...empty, configuration: { [key.bank]: { [key.slot]: { type, id } } } };
     assert.deepEqual(roundTrip(imported), { $schema: schemaV1, ...imported });
@@ -168,6 +169,12 @@ test("panel choices are narrower than the files we preserve", () => {
     assert.match(step, /Outside/);
     assert.ok(!step.includes(`${id} · ${id}`), `doubled prefix: ${step}`);
     assert.deepEqual(setBinding(imported, key, ""), empty);
+  }
+  for (const [type, id] of [["function", "TUNER"], ["function", "VOX"], ["menu", "18-03"]]) {
+    const key = destination("MULTI,SHIFT");
+    const updated = setBinding(empty, key, `${type}:${id}`);
+    assert.deepEqual(updated.configuration.multi, { SHIFT: { type, id } });
+    assert.match(panelStep(key, { type, id }), /With Shift MULTI:.*Hold F and promptly push MULTI/);
   }
   assert.match(panelStep(destination("PAGES,P2A"), { type: "page", id: "MODS" }, true), /tap CLAR to target the grid.*hold A alone/);
   assert.match(panelStep(destination("MODEKEYS,CWB"), { type: "tool", id: "QTUNE" }, true), /CW.*highlight QTUNE.*hold B alone/);

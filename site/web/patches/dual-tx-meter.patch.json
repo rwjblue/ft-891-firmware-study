@@ -1,15 +1,30 @@
 {
   "id": "dual-tx-meter",
   "name": "FT-891 Dual TX Meters (MAIN + PANEL)",
-  "version": "1.0.0",
-  "note": "Displays two live TX meters simultaneously on the operating screen (smart auto-pairing: PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO) by carrying 2 bytes in unused 0x20 payload offsets 168..169 (MAIN 0xff253c..0xff253d -> PANEL 0xff2a03..0xff2a04) and drawing a compact 7-px framed bar with stock 19x7 badges on Page 4 (x=21..138) on TX only. Restores stock sub-VFO/Clarifier on RX. Uses 0 B RAM and 0 B FRAM; stacks cleanly with voltmeter, key-bus, menu-favorites, shift-multi, and softkey-pages.",
+  "version": "1.1.0",
+  "note": "Displays two live TX meters simultaneously on the operating screen with Menu 19-14 DUAL TX MTR / CAT EX1914 (AUTO default smart auto-pairing: PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO; or explicit PO, ALC, SWR, COMP, ID independent of F-LIST MTR) by carrying 2 bytes in unused 0x20 payload offsets 168..169 (MAIN 0xff253c..0xff253d -> PANEL 0xff2a03..0xff2a04) and drawing a compact 7-px framed bar with stock 19x7 badges on Page 4 (x=21..138) on TX only. Restores stock sub-VFO/Clarifier on RX. Requires menu-bus (MAIN only; PANEL stays wire-compatible with 1.0.0); uses 4 B MAIN RAM (0xff9594..0xff9597) and 2 B FRAM (0x5b7e..0x5b7f); stacks cleanly with voltmeter, key-bus, menu-favorites, shift-multi, and softkey-pages.",
+  "requires": [
+    "menu-bus"
+  ],
   "testing": {
-    "status": "bench",
+    "status": "cpu",
     "tested_version": "1.0"
   },
   "allocations": {
-    "main_ram": [],
-    "fram": [],
+    "main_ram": [
+      {
+        "start": 16749972,
+        "end": 16749976,
+        "note": "4 B Dual TX Meter Menu 19-14 RAM cache (2 B cold-boot magic 0x4454 'DT' + 1 B setting 0..5 + 1 B pad)"
+      }
+    ],
+    "fram": [
+      {
+        "start": 23422,
+        "end": 23424,
+        "note": "2 B persisted Dual TX Meter Menu 19-14 setting (magic 0xAB + 0=AUTO, 1=PO, 2=ALC, 3=SWR, 4=COMP, 5=ID)"
+      }
+    ],
     "main_slots": [],
     "panel_slots": []
   },
@@ -18,14 +33,21 @@
       "base_name": "AH065_M_V0110.bin",
       "base_size": 393216,
       "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "requires": [
+        "menu-bus"
+      ],
       "regions": [
         {
           "offset": "0x22f94",
-          "hex": "5e041100"
+          "hex": "5e0549aa"
         },
         {
-          "offset": "0x41100",
-          "hex": "01006df35e02432801006d7301006df001006df119006a2900ff20237379586000606a2900ff20117379587000546a2900ff2c2ee907a90058700018a9035870001ea9055840003af0806a2100ff240258000014f0826a2100ff244858000008f0816a2100ff24476a2900ff202b73195860000e6a2900fffba47329587000020c186eb000066eb8000701006d7101006d705470"
+          "offset": "0x51034",
+          "hex": "00054a8c"
+        },
+        {
+          "offset": "0x54900",
+          "hex": "6b2000ff959479204454474001006df201006df31acf79015b7e0f220ff35e00379c6878a8ab46086e780001a806450218886aa800ff95960acf01006d7301006d72790044546ba000ff9594547001006df201006df31acff9ab68f96ef8000179015b7e0f220ff35e00387c0acf01006d7301006d7254706df05c00ff826d70a800471ea8014710a80246166a2800ff95965c00ffb8400aa00644066aa000ff95966a2800ff9596547001006df35e02432801006d7301006df001006df119006a2900ff20237379586000ae6a2900ff20117379587000a25c00ff2419006a2900ff9596a9004708a90644041a0940206a2900ff2c2ee907a900470ea903470ea9055840007418994006f9024002f9010c90c0806a2100ff202b73115860005a6a2100fffba473215870004ea9004714a9014718a902471ca90347206a2800ff244a40366a2800ff2402402e6a2800ff244740266a2800ff2448401e01006df201006df301206df45e02b79a01206d7601006d7301006d72f0836eb000066eb8000701006d7101006d705470010100000501000000054aac000549784455414c205458204d545220202020004155544f202020202020504f2020202020202020414c432020202020202053575220202020202020434f4d5020202020202049442020202020202020"
         }
       ]
     },
@@ -33,6 +55,7 @@
       "base_name": "AH065_P_V0101.bin",
       "base_size": 393216,
       "base_sha256": "c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef",
+      "requires": [],
       "regions": [
         {
           "offset": "0x24c6",
