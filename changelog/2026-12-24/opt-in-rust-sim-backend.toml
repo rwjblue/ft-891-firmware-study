@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Add opt-in `FT891_SIM_BACKEND=rust` (with `FT891_SIM_DIR` defaulting to `../ft891-sim`) to `ft891study.radiosim`, `ft891study.elfsim`, `tools/check_dsp_sys_emu.py`, and `sim/wasm/build_wasm.sh` while keeping the in-tree C99 simulator as the default backend."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/README.md"]
