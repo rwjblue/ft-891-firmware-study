@@ -11,7 +11,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 OUT="site/web/ft891sim.wasm"
-BACKEND="$(printf '%s' "${FT891_SIM_BACKEND:-c}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+BACKEND="$(printf '%s' "${FT891_SIM_BACKEND:-rust}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
 if [[ "$BACKEND" != "c" ]]; then
   exec sim/wasm/build_wasm.sh "$OUT"
 fi

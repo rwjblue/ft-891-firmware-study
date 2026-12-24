@@ -29,6 +29,7 @@ on:
       - "changelog/**"
       - "tools/changelog.ts"
       - "data/891flash-web.toml"
+      - "data/ft891-sim.toml"
       - "data/distribution-notes.json"
       - "data/public-changelog/**"
       - "data/patches-web.toml"
@@ -45,6 +46,7 @@ on:
       - "mise.toml"
       - "mise.lock"
       - "mise/tasks/build-wasm"
+      - "mise/prepare-rust-sim.sh"
       - "mise/tasks/build-mod-guides"
       - "mise/tasks/build-menu-bus-items"
       - "mise/tasks/fetch-web-flasher"
@@ -74,6 +76,15 @@ jobs:
         with:
           version: 2026.12.2
           install_args: node zig
+      - name: Cache Rust simulator target directory
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/ft891-sim-target
+          key: ft891-sim-target-${{ runner.os }}-${{ hashFiles('data/ft891-sim.toml') }}
+          restore-keys: |
+            ft891-sim-target-${{ runner.os }}-
+      - name: Prepare pinned Rust ft891-sim checkout and wasm32 target
+        run: bash mise/prepare-rust-sim.sh --wasm
       - run: mise run setup
       - name: Verify the web bundle and read its patches revision
         id: patches
