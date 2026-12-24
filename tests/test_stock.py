@@ -1,8 +1,6 @@
 """The reference can be exercised without redistributing any of its inputs."""
 
 import hashlib
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -92,16 +90,3 @@ class StockTests(unittest.TestCase):
         for c in [release["archive"], *release["component"]]:
             self.assertGreater(c["bytes"], 0)
             self.assertEqual(len(bytes.fromhex(c["sha256"])), 32)
-
-    def test_cli_rejects_bad_zip_and_wrong_main_cleanly(self):
-        self.path.write_bytes(b"this is not a zip")
-        for command in ("inventory", "menus", "functions", "cw-width"):
-            proc = subprocess.run(
-                [sys.executable, "-m", "ft891study", command, self.path],
-                check=False,
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(proc.returncode, 1)
-            self.assertIn("study:", proc.stderr)
-            self.assertNotIn("Traceback", proc.stderr)

@@ -5,6 +5,8 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } fr
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
+import { loadMaps } from "../tools/firmware-map.ts";
+import { catMainAddresses } from "../tools/study-cat.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const task = join(root, "mise/tasks/study");
@@ -188,4 +190,13 @@ options:
     [2, "", rootUsage + "python -m ft891study: error: unrecognized arguments: --bogus extra\n"]);
   assert.deepEqual(run(["--", imageName, "--code", "JA"]),
     [2, "", rootUsage + "python -m ft891study: error: unrecognized arguments: --code JA\n"]);
+});
+
+test("study cat MAIN reader addresses have map rows", () => {
+  const mainMap = loadMaps(root).find(table => table.board === "MAIN");
+  assert.ok(mainMap, "missing MAIN map");
+  const mapped = new Set(mainMap.rows.map(row => row.address));
+  for (const [symbol, address] of Object.entries(catMainAddresses)) {
+    assert.ok(mapped.has(BigInt(address)), `${symbol} at 0x${address.toString(16)} has no MAIN map row`);
+  }
 });

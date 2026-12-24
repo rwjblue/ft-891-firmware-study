@@ -4,11 +4,11 @@ address	size	kind	name	evidence	source	note
 0x19240		code	cat_rx_timeout_tick	stock-binary	docs/cat.md	Decrements CAT receive timeout counter and resets partial RX state on expiry.
 0x1926c		code	cat_command_poll	stock-binary	docs/cat.md	Dequeues one CAT command from cat_rx_queue, matches against cat_command_table, and calls cat_command_dispatch.
 0x19354		code	cat_send_ack	stock-binary	docs/cat.md	Queues two-byte A; acknowledgement reply on SCI4 (used by SP service writes).
-0x19358		label	cat_send_error	stock-binary	ft891study/cat.py	Secondary entry inside cat_send_ack queuing the two-byte ?; CAT error reply.
+0x19358		label	cat_send_error	stock-binary	tools/study-cat.ts	Secondary entry inside cat_send_ack queuing the two-byte ?; CAT error reply.
 0x193a0		code	cat_command_dispatch	stock-binary	docs/cat.md	121-way inline switch dispatcher for all CAT commands via cat_handler_table.
-0x193b2	2	label	cat_handler_table_max	stock-binary	ft891study/cat.py	Inline switch maximum index (120, giving 121 entries) preceding cat_handler_table; typed by InlineH8sx.
-0x193b4	484	label	cat_handler_table	stock-binary	ft891study/cat.py	121 big-endian 32-bit handler addresses paired with cat_command_table; typed by InlineH8sx.
-0x19598	242	data	cat_command_table	stock-binary	ft891study/cat.py	121 two-character ASCII CAT opcodes scanned by cat_command_poll.
+0x193b2	2	label	cat_handler_table_max	stock-binary	tools/study-cat.ts	Inline switch maximum index (120, giving 121 entries) preceding cat_handler_table; typed by InlineH8sx.
+0x193b4	484	label	cat_handler_table	stock-binary	tools/study-cat.ts	121 big-endian 32-bit handler addresses paired with cat_command_table; typed by InlineH8sx.
+0x19598	242	data	cat_command_table	stock-binary	tools/study-cat.ts	121 two-character ASCII CAT opcodes scanned by cat_command_poll.
 0x1968a		label	cat_cmd_zz	stock-binary	docs/cat.md	CAT command ZZ (index 118): Undocumented CAT command: ZZPE0891 service trigger.
 0x19716		code	cat_is_ascii_digit	stock-binary	docs/cat.md	Checks whether a CAT parameter byte is an ASCII decimal digit 0..9.
 0x19728		label	cat_cmd_jp	stock-binary	docs/cat.md	CAT command JP (index 117): Undocumented CAT command: JP0891 hardware jumper/configuration bytes.

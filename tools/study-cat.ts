@@ -9,6 +9,13 @@ const tableMaxIndex = 0x193b2;
 const handlerTable = 0x193b4;
 const commandTable = 0x19598;
 
+export const catMainAddresses = {
+  errorHandler,
+  tableMaxIndex,
+  handlerTable,
+  commandTable,
+} as const;
+
 function readCatCommands(image: Buffer): { index: number; code: string; handler: number; stub: boolean }[] {
   // The command table ends last; both tables and the error handler precede this boundary.
   if (image.length < commandTable + commandCount * 2) {

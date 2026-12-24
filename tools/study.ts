@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import { quoted } from "./map-source.ts";
 
-// Keep the plain argparse spelling while the independent Python CLI ships.
+// Retain the plain argparse spelling for usage-diagnostic compatibility.
 export const studyProgram = "python -m ft891study";
 
 interface StudyCommand {
