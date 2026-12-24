@@ -19,15 +19,9 @@ function configuredWorktree(): string | undefined {
   if (result.status === 0) return result.stdout.replace(/\n$/, "");
 }
 
-/** Resolve an unused destination under an existing physical parent outside Git/jj. */
-export function privateOutputPath(path: string): string {
-  // Remove standalone '.', but preserve '..' after a symlink for the OS to resolve.
-  path = `${path.startsWith("/") ? "/" : ""}${path.split("/").filter(part => part && part !== ".").join("/")}`;
-  const name = basename(path);
-  if (!name || name === ".." || exists(path)) {
-    throw new Error("choose a new private output directory; refusing an existing path");
-  }
-  const parent = realpathSync.native(dirname(path));
+/** Resolve an existing physical directory outside any Git or jj checkout. */
+export function privateParent(dir: string): string {
+  const parent = realpathSync.native(dir);
   const outsideGitJj = "private files must be outside Git/jj";
   if (!statSync(parent).isDirectory()) throw new Error(outsideGitJj);
 
@@ -53,5 +47,16 @@ export function privateOutputPath(path: string): string {
       "fatal: not a git repository (or any of the parent directories): .git") {
     throw new Error("could not confirm private directory is outside Git");
   }
-  return join(parent, name);
+  return parent;
+}
+
+/** Resolve an unused destination under an existing physical parent outside Git/jj. */
+export function privateOutputPath(path: string): string {
+  // Remove standalone '.', but preserve '..' after a symlink for the OS to resolve.
+  path = `${path.startsWith("/") ? "/" : ""}${path.split("/").filter(part => part && part !== ".").join("/")}`;
+  const name = basename(path);
+  if (!name || name === ".." || exists(path)) {
+    throw new Error("choose a new private output directory; refusing an existing path");
+  }
+  return join(privateParent(dirname(path)), name);
 }

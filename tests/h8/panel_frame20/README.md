@@ -12,7 +12,7 @@ Differentially tests [`c/panel_frame20.c`](../../../c/panel_frame20.c) against *
   - `0x007e3a`–`0x007e45` (**12 B**): `memcpy_bytes`
   - `0x008e30`–`0x0092b3` (**1,156 B**): `link_rx_dispatch` (ring-buffer pop, wrap-around, ACK/NAK trigger, `0x20` payload copy, startup/splash guards)
 
-In addition, [`panelframe20sim.py`](../../../ft891study/panelframe20sim.py) verifies all 11 entries of stock PANEL `rx_cmd_ids` (`0x008b7a`) and `rx_cmd_lengths` (`0x008b86`) directly against the decoded PANEL binary (`0x20 → 182 B`).
+In addition, [`panel-frame20.ts`](../../../tools/h8-sim/panel-frame20.ts) verifies all 11 entries of stock PANEL `rx_cmd_ids` (`0x008b7a`) and `rx_cmd_lengths` (`0x008b86`) directly against the decoded PANEL binary (`0x20 → 182 B`).
 
 ## What permutations are tested (96 MAIN + 48 PANEL = 144 differential vectors)
 

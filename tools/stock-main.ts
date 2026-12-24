@@ -3,18 +3,20 @@ import { closeSync, openSync, readSync } from "node:fs";
 import { resolve } from "node:path";
 import { loadStockProfile } from "./firmware-map.ts";
 
+export type StockBoard = "MAIN" | "PANEL" | "DSP";
+
 /** Read at most one byte past the pinned size; only return the verified image. */
-export function readStockMain(path: string): Buffer {
+export function readStockDecoded(path: string, board: StockBoard): Buffer {
   const { component } = loadStockProfile(resolve(import.meta.dirname, ".."));
-  const main = Array.isArray(component) ? (component as unknown[]).find(entry =>
-    entry && typeof entry === "object" && "board" in entry && entry.board === "MAIN") : undefined;
-  if (!main || typeof main !== "object" || !("decoded_bytes" in main) || !("decoded_sha256" in main)) {
-    throw new Error("missing decoded stock MAIN fingerprint");
+  const entry = Array.isArray(component) ? (component as unknown[]).find(item =>
+    item && typeof item === "object" && "board" in item && item.board === board) : undefined;
+  if (!entry || typeof entry !== "object" || !("decoded_bytes" in entry) || !("decoded_sha256" in entry)) {
+    throw new Error(`missing decoded stock ${board} fingerprint`);
   }
-  const { decoded_bytes: size, decoded_sha256: digest } = main;
+  const { decoded_bytes: size, decoded_sha256: digest } = entry;
   if (typeof size !== "number" || !Number.isSafeInteger(size) || size <= 0 ||
       typeof digest !== "string" || !/^[0-9a-f]{64}$/.test(digest)) {
-    throw new Error("invalid decoded stock MAIN fingerprint");
+    throw new Error(`invalid decoded stock ${board} fingerprint`);
   }
 
   const data = Buffer.alloc(size + 1);
@@ -31,7 +33,12 @@ export function readStockMain(path: string): Buffer {
   }
   const image = data.subarray(0, size);
   if (count !== size || createHash("sha256").update(image).digest("hex") !== digest) {
-    throw new Error("expected decoded stock MAIN (size and SHA-256 must match)");
+    throw new Error(`expected decoded stock ${board} (size and SHA-256 must match)`);
   }
   return image;
+}
+
+/** Read at most one byte past the pinned size; only return the verified MAIN image. */
+export function readStockMain(path: string): Buffer {
+  return readStockDecoded(path, "MAIN");
 }

@@ -11,7 +11,7 @@ Together with [MAIN 01-10 front-panel key dispatcher](key-dispatch.md), this est
 
 ## What is verified (`cpu` evidence)
 
-The original C99 behavioral model in [`c/multi_knob.c`](../../c/multi_knob.c) (header [`c/multi_knob.h`](../../c/multi_knob.h)) was differentially executed against the real stock H8SX bytes (1,348 bytes total) from `AH065_M_V0110.bin` in the built-in H8SX simulator via [`ft891study/multiknobsim.py`](../../ft891study/multiknobsim.py):
+The original C99 behavioral model in [`c/multi_knob.c`](../../c/multi_knob.c) (header [`c/multi_knob.h`](../../c/multi_knob.h)) was differentially executed against the real stock H8SX bytes (1,348 bytes total) from `AH065_M_V0110.bin` in the built-in H8SX simulator via [`tools/h8-sim/multi-knob.ts`](../../tools/h8-sim/multi-knob.ts):
 
 - **1,063 differential vectors** covering encoder wraparound (including `-128` / `0x80`), all 8 screen-mode priority branches, all popup/tuner/Quick-Dial/VFO-B/CLAR/F-LIST routing paths, every F-LIST page cursor wrap (`0..5`), and all 45 function IDs (`0..44` plus out-of-range `45..50`, `0xff`) matched **bit-for-bit** across all 33 RAM bytes, observed `cat_multi_knob_steps`, and the exact ordered callee/switch-arm trace.
 - Every external callee stub intentionally clobbers caller-saved registers `ER0`–`ER3` on return, and the harness verifies balanced `ER7` across every vector (including the tail-branch reuse of `0x00b990` from `0x00bd4c`/`0x00bd58`).

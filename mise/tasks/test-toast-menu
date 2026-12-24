@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Run MAIN toast_menu differential test against stock H8SX bytes (needs --main)"
+#MISE raw_args=true
 set -euo pipefail
-exec python3 -m ft891study.toastmenusim "$@"
+exec node tools/h8-sim/toast-menu.ts "$@"

@@ -2,4 +2,4 @@
 #MISE description="Execute the C reconstruction in MIT h8sx_elf_run, with an optional stock oracle"
 #MISE raw_args=true
 set -euo pipefail
-exec python -m ft891study.h8sim "$@"
+exec node tools/h8sim.ts "$@"

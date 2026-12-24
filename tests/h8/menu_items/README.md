@@ -16,7 +16,7 @@ Seven stock slices linked at their original MAIN flash addresses by [`stock.x`](
 
 ## What permutations are tested (1,224 differential vectors)
 
-Built by [`ft891study/menuitemssim.py`](../../../ft891study/menuitemssim.py) and driven by [`runner.s`](runner.s):
+Built by [`tools/h8-sim/menu-items.ts`](../../../tools/h8-sim/menu-items.ts) and driven by [`runner.s`](runner.s):
 
 1. **`menu_scroll_item` (32 vectors):** both step directions × boundary/interior menu indices (`0`, `1`, `79`, `158`) × all four cursor rows (`0..3`).
 2. **Menu `04-01 KEYER TYPE` (`0x0c`, 32 vectors):** all 8 raw 3-bit values × `{inc, dec, is_default, reset}`, verifying `cw_keyer_clear_iambic_memory` (`0xff2020 &= ~0x06`), bit-field preservation (`0x8f`), `0..5` clamp, and `0x30` default.

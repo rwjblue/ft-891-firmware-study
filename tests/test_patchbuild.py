@@ -11,7 +11,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ft891study import patchbuild as p
-from tests.h8.patch.verify import link_map_symbols
 
 SPEC = """
 name = "Fictional patch"
@@ -104,10 +103,6 @@ class PatchTests(unittest.TestCase):
         )
         self.assertIn("*(COMMON)", script)
         self.assertIn("SIZEOF(.unsupported) == 0", script)
-
-    def test_link_map_symbols_keep_h8_elf_spelling(self):
-        listing = "                0x00000040                _patch_test\n"
-        self.assertEqual(link_map_symbols(listing), {"_patch_test": 0x40})
 
     def test_rom_sections_need_read_only_loaded_bytes(self):
         def row(name, size, flags):
