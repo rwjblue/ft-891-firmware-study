@@ -6,7 +6,7 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import splashdelivery, stock
+from . import localfiles, stock
 
 L2_RAM_BASE = 0x11800000
 L2_RAM_SIZE = 0x40000  # 256 KiB internal L2 SRAM on TMS320C674x
@@ -140,7 +140,7 @@ def read_stock_dat(path):
 
 def write_decoded_l2(data, output_path):
     """Decode and write the flat 256 KiB L2 RAM image privately (0600) outside any checkout."""
-    target = splashdelivery.destination(Path(output_path))
+    target = localfiles.destination(Path(output_path))
     table, image = decode_l2_image(data)
     fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as stream:

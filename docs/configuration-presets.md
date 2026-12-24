@@ -385,16 +385,16 @@ in a preset.
 
 ## Shared test cases
 
-From the study root, run the offline [Python reference validator](../tools/configuration.py),
+From the study root, run the offline [TypeScript reference validator](../tools/configuration.ts),
 which supports only v1 preset files. The pinned legacy
 [conformance fixture](../data/configuration/v1/cw-power.json)
 deliberately omits the schema hint to exercise old-file compatibility:
 
 ~~~sh
-python -m tools.configuration preset data/configuration/v1/cw-power.json
-python -m tools.configuration request 'FK01W,FAV,B,MENU:1603;'
-python -m tools.configuration reply 'FK01V,FAV,B,MENU:1603;'
-python -m unittest discover -s tests -p test_configuration.py
+node tools/configuration.ts preset data/configuration/v1/cw-power.json
+node tools/configuration.ts request 'FK01W,FAV,B,MENU:1603;'
+node tools/configuration.ts reply 'FK01V,FAV,B,MENU:1603;'
+node --test tests/configuration.test.ts
 ~~~
 
 A CAT line check validates syntax and direction, not support on a particular

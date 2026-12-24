@@ -9,7 +9,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import firmware_map, splashdelivery, stock
+from . import firmware_map, localfiles, stock
 
 ROOT = Path(__file__).resolve().parents[1]
 TIMEOUT_SECONDS = 60
@@ -198,7 +198,7 @@ def read_inline_report(path, expected):
 
 def create_project(board, image, path, convention=None, *, apply_map=True):
     data = stock.read_decoded(image, board)
-    out = splashdelivery.destination(path)
+    out = localfiles.destination(path)
     settings = settings_for(board)
     table = (
         firmware_map.load(ROOT / "data" / "map" / f"{settings.key}.tsv", root=ROOT)
@@ -251,10 +251,10 @@ def create_project(board, image, path, convention=None, *, apply_map=True):
             raise RuntimeError("Ghidra map apply did not complete")
         if inline_report is not None:
             read_inline_report(inline_report, settings.inline_dispatcher.call_sites)
-        splashdelivery.destination(out)
+        localfiles.destination(out)
         fd = os.open(out.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
-            splashdelivery.rename_new(fd, stage.relative_to(out.parent), out.name)
+            localfiles.rename_directory(fd, stage.relative_to(out.parent), out.name)
         finally:
             os.close(fd)
     return out / f"{board}.gpr"

@@ -2,4 +2,4 @@
 #MISE description="Reproduce the single published voltmeter build; no serial I/O"
 #MISE raw_args=true
 set -euo pipefail
-exec python -m ft891study.voltmeter "$@"
+exec node tools/voltmeter.ts "$@"

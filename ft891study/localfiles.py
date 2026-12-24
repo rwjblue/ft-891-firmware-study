@@ -47,6 +47,14 @@ def private_parent(path):
     return parent
 
 
+def destination(path):
+    if os.path.lexists(path) or path.name in {"", ".", ".."}:
+        raise ValueError(
+            "choose a new private output directory; refusing an existing path"
+        )
+    return private_parent(path.parent) / path.name
+
+
 def rename_directory(fd, source, target, *, exchange=False):
     """Publish a whole directory without a partial or clobbered output."""
     lib = ctypes.CDLL(None, use_errno=True)
