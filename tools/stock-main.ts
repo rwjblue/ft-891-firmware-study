@@ -3,11 +3,21 @@ import { closeSync, openSync, readSync } from "node:fs";
 import { resolve } from "node:path";
 import { loadStockProfile } from "./firmware-map.ts";
 
-export type StockBoard = "MAIN" | "PANEL" | "DSP";
+export const DECODED_BOARDS = ["MAIN", "PANEL", "DSP"] as const;
+export type StockBoard = (typeof DECODED_BOARDS)[number];
+
+export interface ReadDecodedOptions {
+  root?: string;
+  profile?: Record<string, unknown>;
+}
 
 /** Read at most one byte past the pinned size; only return the verified image. */
-export function readStockDecoded(path: string, board: StockBoard): Buffer {
-  const { component } = loadStockProfile(resolve(import.meta.dirname, ".."));
+export function readStockDecoded(path: string, board: string, options: ReadDecodedOptions = {}): Buffer {
+  if (!(DECODED_BOARDS as readonly string[]).includes(board)) {
+    throw new Error(`no decoded stock image fingerprint for '${board}'`);
+  }
+  const profile = options.profile ?? loadStockProfile(options.root ?? resolve(import.meta.dirname, ".."));
+  const { component } = profile;
   const entry = Array.isArray(component) ? (component as unknown[]).find(item =>
     item && typeof item === "object" && "board" in item && item.board === board) : undefined;
   if (!entry || typeof entry !== "object" || !("decoded_bytes" in entry) || !("decoded_sha256" in entry)) {

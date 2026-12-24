@@ -7,9 +7,14 @@ mise run build-wasm --force
 node site/web/test_wasm.mjs
 
 # Run Darwin-sensitive Node tests: atomic publication writer lock, h8sx-elf-run,
+# Darwin renameatx_np atomic directory swaps, Ghidra project/decomp/installer tooling,
 # and Apple Clang host-oracle C harnesses.
 node --test \
   tests/publication-lock.test.ts \
+  tests/localfiles.test.ts \
+  tests/ghidra-project.test.ts \
+  tests/decomp-export.test.ts \
+  tests/install-ghidra.test.ts \
   tests/elfsim.test.ts \
   tests/fram-io-sim.test.ts \
   tests/key-dispatch-sim.test.ts \
@@ -29,9 +34,7 @@ exec python -m unittest -v \
   tests/test_radiosim.py \
   tests/test_scriptsim.py \
   tests/test_elfsim.py \
-  tests/test_decompexport.py \
   tests/test_splashdelivery.py \
-  tests/test_ghidraproject.py \
   tests/test_dsp_transport.py \
   tests/test_wasm_web.py \
   tests/test_patch_sim.py

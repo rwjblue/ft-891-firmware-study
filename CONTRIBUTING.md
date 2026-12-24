@@ -188,7 +188,7 @@ node tools/record-walkthrough.mjs --zip /path/to/FT-891_Firmware_Update_2022_12.
 - State the exact board, version, operator gesture (if applicable), and canonical [evidence level](docs/sources.md#evidence-levels) (`upstream`, `manual`, `stock-binary`, `cpu`, or `bench`).
 - If a model, simulated input, or upstream result is involved, state explicitly which parts did **not** run.
 - Add a small synthetic counterexample test when introducing a new parser, schema rule, or inference.
-- Run `mise run check` before opening a PR (and `mise run test-ghidra` if touching `tools/ghidra/` or `ghidraproject.py`/`decompexport.py`). The study ships directly from `main`; there is no separate package release process.
+- Run `mise run check` before opening a PR (and `mise run test-ghidra` if touching `tools/ghidra/` or `ghidra-project.ts`/`decomp-export.ts`). The study ships directly from `main`; there is no separate package release process.
 
 ## Changelog
 

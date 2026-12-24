@@ -14,7 +14,7 @@ The current study build, `cpkt.10`, retains the `cpkt.3` decoder corrections
 and recompiles the little-endian C6000 decoder in its own mise installation.
 A compact packet header could otherwise match an ordinary software-loop
 instruction and stop a delay window at
-`0x1180c2fa` on DSP 02-05. The [installer](../mise/install-ghidra-c6000.py)
+`0x1180c2fa` on DSP 02-05. The [installer](../mise/install-ghidra-c6000.ts)
 checks the upstream source digest before excluding headers from `SPLOOP`,
 `SPLOOPD` and `SPLOOPW`.
 

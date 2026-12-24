@@ -56,7 +56,7 @@ To add newly analyzed functions, RAM globals, or data tables from a private Ghid
 
 ### How map rows drive Ghidra (`ghidra-project` and `decomp-export`)
 
-Both [`ghidra-project`](ghidra-decomp.md#create-an-interactive-ghidra-project-ghidra-project) (default mapped mode) and [`decomp-export`](ghidra-decomp.md#export-decompiled-c-privately-decomp-export) stage the merged map via `firmware_map.stage_map()` and apply it in `SetupH8sx.java` (or `SetupC674x.java` for DSP) + `ExportDecomp.java`:
+Both [`ghidra-project`](ghidra-decomp.md#create-an-interactive-ghidra-project-ghidra-project) (default mapped mode) and [`decomp-export`](ghidra-decomp.md#export-decompiled-c-privately-decomp-export) stage the merged map via `stageMap()` in [`tools/firmware-map.ts`](../tools/firmware-map.ts) and apply it in `SetupH8sx.java` (or `SetupC674x.java` for DSP) + `ExportDecomp.java`:
 
 | Map `kind` | Behavior in Ghidra / `decomp-export` |
 | --- | --- |

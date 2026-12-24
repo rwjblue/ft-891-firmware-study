@@ -101,6 +101,7 @@ const rootOnly = [
   "fram-io-sim.test.ts", "key-dispatch-sim.test.ts", "key-softkey-sim.test.ts",
   "menu-items-sim.test.ts", "multi-knob-sim.test.ts", "panel-frame20-sim.test.ts",
   "toast-menu-sim.test.ts", "tx-meters-sim.test.ts", "vfo-band-copy-sim.test.ts", "vfo-swap-sim.test.ts",
+  "localfiles.test.ts", "ghidra-project.test.ts", "decomp-export.test.ts", "install-ghidra.test.ts",
 ];
 await init();
 const [imports] = parse(readFileSync(import.meta.filename, "utf8"));
