@@ -920,44 +920,13 @@ static uint64_t fp_addsub_dp(uint64_t a, uint64_t b, uint32_t rmode, int sub, in
     return res_bits;
 }
 
-static uint64_t fp_mpydp(uint64_t a, uint64_t b, uint32_t rmode, uint32_t *flags_out)
+static uint64_t fp_mpydp_finish(uint32_t a_exp, uint32_t b_exp, uint64_t sign,
+                                uint64_t phi, uint64_t plo,
+                                uint32_t rmode, uint32_t flags, uint32_t *flags_out)
 {
-    uint32_t a_exp = (uint32_t)((a >> 52) & 0x7ffu);
-    uint32_t b_exp = (uint32_t)((b >> 52) & 0x7ffu);
-    uint64_t a_frac = a & 0x000fffffffffffffULL;
-    uint64_t b_frac = b & 0x000fffffffffffffULL;
-    uint64_t sign = (a ^ b) & 0x8000000000000000ULL;
-    int a_nan = (a_exp == 2047u && a_frac != 0u);
-    int b_nan = (b_exp == 2047u && b_frac != 0u);
-    int a_den = (a_exp == 0u && a_frac != 0u);
-    int b_den = (b_exp == 0u && b_frac != 0u);
-    uint32_t flags = 0u;
-    uint64_t ac = a_den ? (a & 0x8000000000000000ULL) : a;
-    uint64_t bc = b_den ? (b & 0x8000000000000000ULL) : b;
-    uint64_t ma, mb, phi, plo, sig, rem, half, res_bits;
+    uint64_t sig, rem, half, res_bits;
     int norm_exp;
 
-    if (a_nan) { flags |= 1u; if ((a_frac & 0x0008000000000000ULL) == 0u) flags |= 0x10u; }
-    if (b_nan) { flags |= 2u; if ((b_frac & 0x0008000000000000ULL) == 0u) flags |= 0x10u; }
-    if (a_den) { flags |= 4u; if (b_exp != 2047u && (b & 0x7fffffffffffffffULL) != 0u) flags |= 0x80u; }
-    if (b_den) { flags |= 8u; if (a_exp != 2047u && (a & 0x7fffffffffffffffULL) != 0u) flags |= 0x80u; }
-    if (a_nan || b_nan) { *flags_out = flags; return sign | 0x7fffffffffffffffULL; }
-    if (a_exp == 2047u || b_exp == 2047u) {
-        if ((ac & 0x7fffffffffffffffULL) == 0u || (bc & 0x7fffffffffffffffULL) == 0u) {
-            *flags_out = flags | 0x10u;
-            return sign | 0x7fffffffffffffffULL;
-        }
-        *flags_out = flags | 0x20u;
-        return sign | 0x7ff0000000000000ULL;
-    }
-    if ((ac & 0x7fffffffffffffffULL) == 0u || (bc & 0x7fffffffffffffffULL) == 0u) {
-        *flags_out = flags;
-        return sign;
-    }
-
-    ma = (1ULL << 52) | a_frac;
-    mb = (1ULL << 52) | b_frac;
-    mul64_u128(ma, mb, &phi, &plo);
     if ((phi & (1ULL << 41)) != 0ULL) {
         norm_exp = (int)a_exp + (int)b_exp - 1022;
         sig = (phi << 11) | (plo >> 53);
@@ -1009,6 +978,94 @@ static uint64_t fp_mpydp(uint64_t a, uint64_t b, uint32_t rmode, uint32_t *flags
     }
     *flags_out = flags;
     return res_bits;
+}
+
+static uint64_t fp_mpydp(uint64_t a, uint64_t b, uint32_t rmode, uint32_t *flags_out)
+{
+    uint32_t a_exp = (uint32_t)((a >> 52) & 0x7ffu);
+    uint32_t b_exp = (uint32_t)((b >> 52) & 0x7ffu);
+    uint64_t a_frac = a & 0x000fffffffffffffULL;
+    uint64_t b_frac = b & 0x000fffffffffffffULL;
+    uint64_t sign = (a ^ b) & 0x8000000000000000ULL;
+    int a_nan = (a_exp == 2047u && a_frac != 0u);
+    int b_nan = (b_exp == 2047u && b_frac != 0u);
+    int a_den = (a_exp == 0u && a_frac != 0u);
+    int b_den = (b_exp == 0u && b_frac != 0u);
+    uint32_t flags = 0u;
+    uint64_t ac = a_den ? (a & 0x8000000000000000ULL) : a;
+    uint64_t bc = b_den ? (b & 0x8000000000000000ULL) : b;
+    uint64_t ma, mb, phi, plo;
+
+    if (a_nan) { flags |= 1u; if ((a_frac & 0x0008000000000000ULL) == 0u) flags |= 0x10u; }
+    if (b_nan) { flags |= 2u; if ((b_frac & 0x0008000000000000ULL) == 0u) flags |= 0x10u; }
+    if (a_den) { flags |= 4u; if (b_exp != 2047u && (b & 0x7fffffffffffffffULL) != 0u) flags |= 0x80u; }
+    if (b_den) { flags |= 8u; if (a_exp != 2047u && (a & 0x7fffffffffffffffULL) != 0u) flags |= 0x80u; }
+    if (a_nan || b_nan) { *flags_out = flags; return sign | 0x7fffffffffffffffULL; }
+    if (a_exp == 2047u || b_exp == 2047u) {
+        if ((ac & 0x7fffffffffffffffULL) == 0u || (bc & 0x7fffffffffffffffULL) == 0u) {
+            *flags_out = flags | 0x10u;
+            return sign | 0x7fffffffffffffffULL;
+        }
+        *flags_out = flags | 0x20u;
+        return sign | 0x7ff0000000000000ULL;
+    }
+    if ((ac & 0x7fffffffffffffffULL) == 0u || (bc & 0x7fffffffffffffffULL) == 0u) {
+        *flags_out = flags;
+        return sign;
+    }
+
+    ma = (1ULL << 52) | a_frac;
+    mb = (1ULL << 52) | b_frac;
+    mul64_u128(ma, mb, &phi, &plo);
+    return fp_mpydp_finish(a_exp, b_exp, sign, phi, plo, rmode, flags, flags_out);
+}
+
+/* SPRUFE8B §4.2.14 4-cycle phased MPYDP operand sampling:
+ *   E1: (s1_lo, s2_lo) -> p_ll
+ *   E2: (s1_lo, s2_hi) -> p_lh
+ *   E3: (s1_hi, s2_lo) -> p_hl
+ *   E4: (s1_hi, s2_hi) -> p_hh
+ */
+static uint64_t fp_mpydp_phased(uint32_t a_lo_e1, uint32_t a_lo_e2,
+                                uint32_t a_hi_e3, uint32_t a_hi_e4,
+                                uint32_t b_lo_e1, uint32_t b_hi_e2,
+                                uint32_t b_lo_e3, uint32_t b_hi_e4,
+                                uint32_t rmode, uint32_t *flags_out)
+{
+    uint64_t a = ((uint64_t)a_hi_e4 << 32) | (uint64_t)a_lo_e2;
+    uint64_t b = ((uint64_t)b_hi_e4 << 32) | (uint64_t)b_lo_e3;
+    uint32_t a_exp, b_exp;
+    uint64_t sign;
+    uint64_t a_hi_e3_m, a_hi_e4_m, b_hi_e2_m, b_hi_e4_m;
+    uint64_t p_ll, p_lh, p_hl, p_hh, mid, mid_carry, plo, lo_carry, phi;
+
+    if (a_lo_e1 == a_lo_e2 && a_hi_e3 == a_hi_e4 && b_lo_e1 == b_lo_e3 && b_hi_e2 == b_hi_e4) {
+        return fp_mpydp(a, b, rmode, flags_out);
+    }
+
+    a_exp = (uint32_t)((a >> 52) & 0x7ffu);
+    b_exp = (uint32_t)((b >> 52) & 0x7ffu);
+    if (a_exp == 0u || a_exp == 2047u || b_exp == 0u || b_exp == 2047u) {
+        return fp_mpydp(a, b, rmode, flags_out);
+    }
+    sign = (a ^ b) & 0x8000000000000000ULL;
+
+    a_hi_e3_m = (1ULL << 20) | (uint64_t)(a_hi_e3 & 0xfffffu);
+    a_hi_e4_m = (1ULL << 20) | (uint64_t)(a_hi_e4 & 0xfffffu);
+    b_hi_e2_m = (1ULL << 20) | (uint64_t)(b_hi_e2 & 0xfffffu);
+    b_hi_e4_m = (1ULL << 20) | (uint64_t)(b_hi_e4 & 0xfffffu);
+
+    p_ll = (uint64_t)a_lo_e1 * (uint64_t)b_lo_e1;
+    p_lh = (uint64_t)a_lo_e2 * b_hi_e2_m;
+    p_hl = a_hi_e3_m * (uint64_t)b_lo_e3;
+    p_hh = a_hi_e4_m * b_hi_e4_m;
+
+    mid = p_lh + p_hl;
+    mid_carry = (mid < p_lh) ? 1ULL : 0ULL;
+    plo = p_ll + (mid << 32);
+    lo_carry = (plo < p_ll) ? 1ULL : 0ULL;
+    phi = p_hh + (mid >> 32) + (mid_carry << 32) + lo_carry;
+    return fp_mpydp_finish(a_exp, b_exp, sign, phi, plo, rmode, 0u, flags_out);
 }
 
 static uint64_t fp_mpyspdp(uint32_t a, uint64_t b, uint32_t rmode, uint32_t *flags_out)
@@ -2600,8 +2657,9 @@ static void exec_ldst32_short(struct c674x_cpu *cpu, uint32_t w, uint32_t low3)
 }
 
 static void exec_insn32(struct c674x_cpu *cpu, const struct c674x_insn *ci,
-                        const uint32_t *reg_override, unsigned delay_adj)
+                        const struct c674x_deferred_eval *deferred, unsigned delay_adj)
 {
+    const uint32_t *reg_override = (deferred != NULL) ? deferred->snap_gpr : NULL;
     uint32_t w = ci->raw;
     uint32_t creg = (w >> 29) & 7u;
     uint32_t z = (w >> 28) & 1u;
@@ -3715,7 +3773,21 @@ static void exec_insn32(struct c674x_cpu *cpu, const struct c674x_insn *ci,
             case 0x0700u: { /* MPYDP (split 9/10) */
                 uint32_t rm = (cpu->ctrl[C674X_CTRL_FMCR] >> (9u + fp_side)) & 3u;
                 uint32_t fl = 0u;
-                uint64_t r = fp_mpydp(read_gpr64(cpu, p1_loc, reg_override), read_gpr64(cpu, p2_x, reg_override), rm, &fl);
+                uint64_t r;
+                if (deferred != NULL) {
+                    r = fp_mpydp_phased(
+                        deferred->snap_gpr[p1_loc],
+                        deferred->mpydp_e2_s1_lo,
+                        deferred->mpydp_e3_s1_hi,
+                        cpu->gpr[p1_loc + 1u],
+                        deferred->snap_gpr[p2_x],
+                        deferred->mpydp_e2_s2_hi,
+                        deferred->mpydp_e3_s2_lo,
+                        cpu->gpr[p2_x + 1u],
+                        rm, &fl);
+                } else {
+                    r = fp_mpydp(read_gpr64(cpu, p1_loc, NULL), read_gpr64(cpu, p2_x, NULL), rm, &fl);
+                }
                 unsigned d = (9u > delay_adj) ? (9u - delay_adj) : 1u;
                 schedule_write_pair(cpu, d, d + 1u, pdst, r);
                 schedule_or_ctrl(cpu, d, C674X_CTRL_FMCR, fl << fp_side);
@@ -4037,12 +4109,12 @@ static void exec_insn32(struct c674x_cpu *cpu, const struct c674x_insn *ci,
 
 /* ---- Instruction Execution with Deferred DP Hazard Handling ---- */
 
-static void execute_insn(struct c674x_cpu *cpu, const struct c674x_insn *ci,
-                         const uint32_t *reg_override, uint64_t issue_cycle)
+static void execute_insn_deferred(struct c674x_cpu *cpu, const struct c674x_insn *ci,
+                                  const struct c674x_deferred_eval *deferred, uint64_t issue_cycle)
 {
     if (cpu->status != C674X_OK) return;
 
-    if (reg_override == NULL && ci->ready_cycles > 1u && ci->late_count > 0u) {
+    if (deferred == NULL && ci->ready_cycles > 1u && ci->late_count > 0u) {
         unsigned i;
         int hazard = 0;
         for (i = 0u; i < ci->late_count; ++i) {
@@ -4061,6 +4133,10 @@ static void execute_insn(struct c674x_cpu *cpu, const struct c674x_insn *ci,
                     de->issue_cycle = cpu->cycle;
                     de->eval_cycle = cpu->cycle + (uint64_t)ci->ready_cycles - 1u;
                     for (r = 0u; r < 64u; ++r) de->snap_gpr[r] = cpu->gpr[r];
+                    de->mpydp_e2_s1_lo = (ci->late_count >= 1u) ? cpu->gpr[ci->late_regs[0]] : 0u;
+                    de->mpydp_e2_s2_hi = (ci->late_count >= 4u) ? cpu->gpr[ci->late_regs[3]] : 0u;
+                    de->mpydp_e3_s1_hi = (ci->late_count >= 2u) ? cpu->gpr[ci->late_regs[1]] : 0u;
+                    de->mpydp_e3_s2_lo = (ci->late_count >= 3u) ? cpu->gpr[ci->late_regs[2]] : 0u;
                     de->active = 1u;
                     cpu->deferred_count++;
                     return;
@@ -4074,9 +4150,16 @@ static void execute_insn(struct c674x_cpu *cpu, const struct c674x_insn *ci,
     if (ci->is16) {
         exec_insn16(cpu, ci);
     } else {
-        unsigned delay_adj = (reg_override != NULL) ? (unsigned)(cpu->cycle - issue_cycle) : 0u;
-        exec_insn32(cpu, ci, reg_override, delay_adj);
+        unsigned delay_adj = (deferred != NULL) ? (unsigned)(cpu->cycle - issue_cycle) : 0u;
+        exec_insn32(cpu, ci, deferred, delay_adj);
     }
+}
+
+static void execute_insn(struct c674x_cpu *cpu, const struct c674x_insn *ci,
+                         const uint32_t *reg_override, uint64_t issue_cycle)
+{
+    (void)reg_override;
+    execute_insn_deferred(cpu, ci, NULL, issue_cycle);
 }
 
 static void run_deferred_evals(struct c674x_cpu *cpu)
@@ -4084,11 +4167,21 @@ static void run_deferred_evals(struct c674x_cpu *cpu)
     unsigned i;
     if (cpu->deferred_count == 0u) return;
     for (i = 0u; i < C674X_DEFERRED_CAP; ++i) {
-        if (cpu->deferred[i].active && cpu->deferred[i].eval_cycle == cpu->cycle) {
+        if (!cpu->deferred[i].active) continue;
+        if (cpu->deferred[i].insn.ready_cycles == 4u && cpu->deferred[i].insn.late_count == 4u) {
+            if (cpu->cycle == cpu->deferred[i].issue_cycle + 1u) {
+                cpu->deferred[i].mpydp_e2_s1_lo = cpu->gpr[cpu->deferred[i].insn.late_regs[0]];
+                cpu->deferred[i].mpydp_e2_s2_hi = cpu->gpr[cpu->deferred[i].insn.late_regs[3]];
+            } else if (cpu->cycle == cpu->deferred[i].issue_cycle + 2u) {
+                cpu->deferred[i].mpydp_e3_s1_hi = cpu->gpr[cpu->deferred[i].insn.late_regs[1]];
+                cpu->deferred[i].mpydp_e3_s2_lo = cpu->gpr[cpu->deferred[i].insn.late_regs[2]];
+            }
+        }
+        if (cpu->deferred[i].eval_cycle == cpu->cycle) {
             struct c674x_deferred_eval copy = cpu->deferred[i];
             cpu->deferred[i].active = 0u;
             cpu->deferred_count--;
-            execute_insn(cpu, &copy.insn, copy.snap_gpr, copy.issue_cycle);
+            execute_insn_deferred(cpu, &copy.insn, &copy, copy.issue_cycle);
         }
     }
 }

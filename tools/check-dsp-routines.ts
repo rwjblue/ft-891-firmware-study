@@ -62,6 +62,63 @@ export interface RuntimeCheckSummary {
   hookedExitCycles: number;
 }
 
+export interface MathRtsCheckSummary {
+  divdCases: number;
+  expCases: number;
+  pow10Cases: number;
+  log10fCases: number;
+}
+
+export function f64ToWords(val: number): [number, number] {
+  const buf = new ArrayBuffer(8);
+  const view = new DataView(buf);
+  view.setFloat64(0, val, true);
+  return [view.getUint32(0, true), view.getUint32(4, true)];
+}
+
+export function wordsToF64(lo: number, hi: number): number {
+  const buf = new ArrayBuffer(8);
+  const view = new DataView(buf);
+  view.setUint32(0, lo >>> 0, true);
+  view.setUint32(4, hi >>> 0, true);
+  return view.getFloat64(0, true);
+}
+
+export function wordsToU64(lo: number, hi: number): bigint {
+  return (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0);
+}
+
+export function f64ToU64(val: number): bigint {
+  const [lo, hi] = f64ToWords(val);
+  return wordsToU64(lo, hi);
+}
+
+export function f32ToU32(val: number): number {
+  const buf = new ArrayBuffer(4);
+  const view = new DataView(buf);
+  view.setFloat32(0, val, true);
+  return view.getUint32(0, true);
+}
+
+export function u32ToF32(bits: number): number {
+  const buf = new ArrayBuffer(4);
+  const view = new DataView(buf);
+  view.setUint32(0, bits >>> 0, true);
+  return view.getFloat32(0, true);
+}
+
+function ulpDiff64(got: bigint, expected: bigint): bigint {
+  // Ordered integer distance between two finite same-sign IEEE-754 binary64 bit patterns.
+  const gotSign = got >> 63n;
+  const expSign = expected >> 63n;
+  if (gotSign !== expSign) {
+    const gotMag = got & 0x7fffffffffffffffn;
+    const expMag = expected & 0x7fffffffffffffffn;
+    return gotMag + expMag;
+  }
+  return got >= expected ? got - expected : expected - got;
+}
+
 function findCompiler(): string {
   const candidates = [process.env.CC, "cc", "clang", "gcc"].filter((v): v is string => Boolean(v));
   for (const cc of candidates) {
@@ -400,16 +457,258 @@ export function checkStockDspRuntime(imagePath: string, binPath = ensureC674xCal
   };
 }
 
+/** Verify the four remaining TI C6000 math RTS routines (c6xabi_divd, c6xabi_math_log_d [exp],
+ *  c6xabi_log10_d [10^x], and c6xabi_log10f) on stock DSP 02-05 in the C99 C674x core. */
+export function checkStockDspMathRts(imagePath: string, binPath = ensureC674xCallBinary()): MathRtsCheckSummary {
+  verifyStockDspBin(imagePath);
+
+  const AUTO_INIT = 0x118164e0;
+  const CINIT_TABLE = 0x11817400;
+  const DIVD = 0x1180cfe0;
+  const EXP_D = 0x11813ba0; // map label: c6xabi_math_log_d (actual exp(x))
+  const POW10_D = 0x118171c0; // map label: c6xabi_log10_d (actual 10^x)
+  const LOG10F = 0x118154a0;
+
+  const divdCases: readonly [number, number][] = [
+    [1.0, 2.0],
+    [355.0, 113.0],
+    [-1234.5, 67.89],
+    [1e-200, 1e100],
+    [1e200, 1e-100],
+    [0.0, 5.0],
+    [-0.0, 5.0],
+    [1.0, 0.0],
+    [-1.0, 0.0],
+    [0.0, 0.0],
+    [Number.POSITIVE_INFINITY, 2.0],
+    [2.0, Number.POSITIVE_INFINITY],
+    [Number.NaN, 1.0],
+  ];
+  // Stock TI RTS c6xabi_divd quirk: when A is ordered and B is NaN, the early-exit path
+  // returns A unchanged instead of propagating B's NaN.
+  const divdDivisorNanCases: readonly [number, number][] = [
+    [1.0, Number.NaN],
+    [2.5, Number.NaN],
+  ];
+
+  const expNormalCases: readonly number[] = [0.0, 1.0, -1.0, 0.5, -0.5, -2.5, 10.0, -10.0, 100.0, -100.0, 709.0];
+  const expBoundCases: readonly [number, bigint][] = [
+    [1000.0, 0x7fefffffffffffffn], // TI RTS saturates positive overflow to DBL_MAX
+    [-709.0, 0x0000000000000000n], // TI RTS flushes deep underflow to +0.0
+    [-1000.0, 0x0000000000000000n],
+  ];
+
+  const pow10Cases: readonly number[] = [0.0, 1.0, -1.0, 0.5, 2.0, -2.0, -3.0, 0.05 * 20.0, -0.05 * 40.0, 3.5, -10.0];
+
+  const log10fCases: readonly number[] = [
+    1.0, 10.0, 100.0, 0.1, 0.001, 2.0, 0.5, Math.PI, 1e-10, 1e10, 32768.0, 0.000125,
+  ];
+  const log10fPoisons: readonly number[] = [0x00000000, 0xdeadbeef, 0xffffffff];
+
+  const cmds: string[] = [
+    // Unpack .cinit constants once into base_l2 so math tables are live.
+    "reset",
+    `reg A4 ${hex32(CINIT_TABLE)}`,
+    `run ${hex32(AUTO_INIT)} ${hex32(DEFAULT_RET_SENTINEL)} 200000`,
+    "base_from_work",
+  ];
+
+  for (const [a, b] of divdCases) {
+    const [aLo, aHi] = f64ToWords(a);
+    const [bLo, bHi] = f64ToWords(b);
+    cmds.push(
+      "reset",
+      `reg A4 ${hex32(aLo)}`,
+      `reg A5 ${hex32(aHi)}`,
+      `reg B4 ${hex32(bLo)}`,
+      `reg B5 ${hex32(bHi)}`,
+      `run ${hex32(DIVD)} ${hex32(DEFAULT_RET_SENTINEL)} 10000`,
+    );
+  }
+  for (const [a, b] of divdDivisorNanCases) {
+    const [aLo, aHi] = f64ToWords(a);
+    const [bLo, bHi] = f64ToWords(b);
+    cmds.push(
+      "reset",
+      `reg A4 ${hex32(aLo)}`,
+      `reg A5 ${hex32(aHi)}`,
+      `reg B4 ${hex32(bLo)}`,
+      `reg B5 ${hex32(bHi)}`,
+      `run ${hex32(DIVD)} ${hex32(DEFAULT_RET_SENTINEL)} 10000`,
+    );
+  }
+
+  for (const x of expNormalCases) {
+    const [xLo, xHi] = f64ToWords(x);
+    cmds.push(
+      "reset",
+      `reg A4 ${hex32(xLo)}`,
+      `reg A5 ${hex32(xHi)}`,
+      `run ${hex32(EXP_D)} ${hex32(DEFAULT_RET_SENTINEL)} 20000`,
+    );
+  }
+  for (const [x] of expBoundCases) {
+    const [xLo, xHi] = f64ToWords(x);
+    cmds.push(
+      "reset",
+      `reg A4 ${hex32(xLo)}`,
+      `reg A5 ${hex32(xHi)}`,
+      `run ${hex32(EXP_D)} ${hex32(DEFAULT_RET_SENTINEL)} 20000`,
+    );
+  }
+
+  for (const x of pow10Cases) {
+    const [xLo, xHi] = f64ToWords(x);
+    cmds.push(
+      "reset",
+      `reg A4 ${hex32(xLo)}`,
+      `reg A5 ${hex32(xHi)}`,
+      `run ${hex32(POW10_D)} ${hex32(DEFAULT_RET_SENTINEL)} 20000`,
+    );
+  }
+
+  for (const x of log10fCases) {
+    const xBits = f32ToU32(x);
+    for (const poison of log10fPoisons) {
+      cmds.push(
+        "reset",
+        `reg A4 ${hex32(xBits)}`,
+        `reg A8 ${hex32(poison)}`,
+        `reg A9 ${hex32(poison)}`,
+        `run ${hex32(LOG10F)} ${hex32(DEFAULT_RET_SENTINEL)} 5000`,
+      );
+    }
+  }
+
+  const out = runC674xBatch(binPath, imagePath, cmds);
+  let idx = 0;
+
+  expectRun(out[idx++], "dsp_auto_init(math setup)");
+
+  // 1. c6xabi_divd: 0-ULP IEEE-754 double division
+  for (const [a, b] of divdCases) {
+    const r = expectRun(out[idx++], `c6xabi_divd(${a}, ${b})`);
+    if (r.b15 !== hex32(DEFAULT_SP)) {
+      throw new Error(`c6xabi_divd(${a}, ${b}): SP drift ${r.b15}`);
+    }
+    const gotBits = wordsToU64(Number(r.a4), Number(r.a5));
+    const gotVal = wordsToF64(Number(r.a4), Number(r.a5));
+    const expected = a / b;
+    if (Number.isNaN(expected)) {
+      if (!Number.isNaN(gotVal)) {
+        throw new Error(`c6xabi_divd(${a}, ${b}): expected NaN, got ${gotVal}`);
+      }
+    } else {
+      const expBits = f64ToU64(expected);
+      if (gotBits !== expBits) {
+        throw new Error(
+          `c6xabi_divd(${a}, ${b}): got 0x${gotBits.toString(16)} (${gotVal}), expected 0x${expBits.toString(16)} (${expected})`,
+        );
+      }
+    }
+  }
+
+  for (const [a, b] of divdDivisorNanCases) {
+    const r = expectRun(out[idx++], `c6xabi_divd(${a}, ${b})`);
+    if (r.b15 !== hex32(DEFAULT_SP)) {
+      throw new Error(`c6xabi_divd(${a}, ${b}): SP drift ${r.b15}`);
+    }
+    const gotBits = wordsToU64(Number(r.a4), Number(r.a5));
+    const wantBits = f64ToU64(a);
+    if (gotBits !== wantBits) {
+      throw new Error(
+        `c6xabi_divd(${a}, ${b}): expected stock A pass-through 0x${wantBits.toString(16)}, got 0x${gotBits.toString(16)}`,
+      );
+    }
+  }
+
+  // 2. c6xabi_math_log_d (actual exp(x))
+  for (const x of expNormalCases) {
+    const r = expectRun(out[idx++], `c6xabi_math_log_d(${x})`);
+    if (r.b15 !== hex32(DEFAULT_SP)) {
+      throw new Error(`c6xabi_math_log_d(${x}): SP drift ${r.b15}`);
+    }
+    const gotBits = wordsToU64(Number(r.a4), Number(r.a5));
+    const expBits = f64ToU64(Math.exp(x));
+    const ulp = ulpDiff64(gotBits, expBits);
+    if (ulp > 1n) {
+      throw new Error(
+        `c6xabi_math_log_d(${x}): ULP=${ulp} (got 0x${gotBits.toString(16)}, exp 0x${expBits.toString(16)})`,
+      );
+    }
+  }
+  for (const [x, wantBits] of expBoundCases) {
+    const r = expectRun(out[idx++], `c6xabi_math_log_d(${x})`);
+    const gotBits = wordsToU64(Number(r.a4), Number(r.a5));
+    if (gotBits !== wantBits) {
+      throw new Error(
+        `c6xabi_math_log_d(${x}): got 0x${gotBits.toString(16)}, expected 0x${wantBits.toString(16)}`,
+      );
+    }
+  }
+
+  // 3. c6xabi_log10_d (actual exp(x * ln(10)) = 10^x)
+  for (const x of pow10Cases) {
+    const r = expectRun(out[idx++], `c6xabi_log10_d(${x})`);
+    if (r.b15 !== hex32(DEFAULT_SP)) {
+      throw new Error(`c6xabi_log10_d(${x}): SP drift ${r.b15}`);
+    }
+    const gotBits = wordsToU64(Number(r.a4), Number(r.a5));
+    const expBits = f64ToU64(Math.exp(x * Math.LN10));
+    const ulp = ulpDiff64(gotBits, expBits);
+    if (ulp > 1n) {
+      throw new Error(
+        `c6xabi_log10_d(${x}): ULP=${ulp} vs exp(x*ln(10)) (got 0x${gotBits.toString(16)}, exp 0x${expBits.toString(16)})`,
+      );
+    }
+  }
+
+  // 4. c6xabi_log10f: 0-ULP float32 + A8/A9 scratch invariance + FMCR invariance
+  for (const x of log10fCases) {
+    const expectedBits = f32ToU32(Math.fround(Math.log10(Math.fround(x))));
+    const results: C674xRunResult[] = [];
+    for (const poison of log10fPoisons) {
+      const r = expectRun(out[idx++], `c6xabi_log10f(${x}, A8=${hex32(poison)})`);
+      if (r.b15 !== hex32(DEFAULT_SP)) {
+        throw new Error(`c6xabi_log10f(${x}): SP drift ${r.b15}`);
+      }
+      results.push(r);
+    }
+    for (const r of results) {
+      const gotBits = Number(r.a4) >>> 0;
+      if (gotBits !== expectedBits) {
+        throw new Error(
+          `c6xabi_log10f(${x}): got ${hex32(gotBits)} (${u32ToF32(gotBits)}), expected ${hex32(expectedBits)}`,
+        );
+      }
+      if (r.fmcr !== results[0].fmcr) {
+        throw new Error(`c6xabi_log10f(${x}): FMCR drifted across A8 poisons (${r.fmcr} vs ${results[0].fmcr})`);
+      }
+    }
+  }
+
+  return {
+    divdCases: divdCases.length + divdDivisorNanCases.length,
+    expCases: expNormalCases.length + expBoundCases.length,
+    pow10Cases: pow10Cases.length,
+    log10fCases: log10fCases.length * log10fPoisons.length,
+  };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const imagePath = process.argv[2];
   if (!imagePath || process.argv.length !== 3) {
     console.error("Usage: node tools/check-dsp-routines.ts <decoded_AH065_V0205.bin>");
     process.exit(2);
   }
-  const summary = checkStockDspRuntime(imagePath);
+  const binPath = ensureC674xCallBinary();
+  const runtime = checkStockDspRuntime(imagePath, binPath);
+  const math = checkStockDspMathRts(imagePath, binPath);
   console.log(
-    `DSP 02-05 runtime routines OK (C99 c674x): ` +
-      `dsp_auto_init unpacked ${summary.cinitRecords} records (${summary.cinitBytes} B, ${summary.autoInitCycles} cycles); ` +
-      `dsp_exit default (${summary.defaultExitCycles} cycles) and 4-hook sequence (${summary.hookedExitCycles} cycles) reached c6xabi_abort -> c6xabi_halt`,
+    `DSP 02-05 runtime & math RTS routines OK (C99 c674x): ` +
+      `dsp_auto_init (${runtime.cinitRecords} records, ${runtime.cinitBytes} B, ${runtime.autoInitCycles} cycles), ` +
+      `dsp_exit (default ${runtime.defaultExitCycles} / 4-hook ${runtime.hookedExitCycles} cycles), ` +
+      `divd (${math.divdCases} cases), exp/math_log_d (${math.expCases} cases), ` +
+      `10^x/log10_d (${math.pow10Cases} cases), log10f (${math.log10fCases} poisoned trials)`,
   );
 }

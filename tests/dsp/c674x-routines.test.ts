@@ -13,10 +13,16 @@ import {
   encBRegS2,
   encNop,
   ensureC674xCallBinary,
+  f32ToU32,
+  f64ToU64,
+  f64ToWords,
   L2_BASE,
   L2_SIZE,
   runC674xBatch,
+  u32ToF32,
   verifyStockDspBin,
+  wordsToF64,
+  wordsToU64,
 } from "../../tools/check-dsp-routines.ts";
 
 function writeU32(buf: Buffer, addr: number, val: number): void {
@@ -143,5 +149,13 @@ describe("c674x_call isolated routine runner", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("round-trips IEEE-754 float32 and binary64 register words accurately", () => {
+    const [lo, hi] = f64ToWords(-1234.5);
+    assert.equal(wordsToF64(lo, hi), -1234.5);
+    assert.equal(wordsToU64(lo, hi), f64ToU64(-1234.5));
+    assert.equal(u32ToF32(f32ToU32(10.0)), 10.0);
+    assert.equal(f32ToU32(1.0), 0x3f800000);
   });
 });

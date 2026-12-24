@@ -1396,6 +1396,81 @@ static void test_dvs_cfi_nor_flash(void)
     free(nor);
 }
 
+/* ---- Test 15: SPRUFE8B §4.2.14 4-Phase MPYDP Operand Reads (INTDP -> 3 cycles -> MPYDP) ---- */
+static void test_mpydp_phased_reads(void)
+{
+    /* INTDP.L1 A6, A9:A8 (op=0x0738, side=0): writes A8 at E4 (+4), A9 at E5 (+5).
+     * MPYDP.M1X A9:A8, B5:B4, A11:A10 (op=0x0700, side=0, x=1):
+     *   issued 3 cycles after INTDP (E1=+3, E2=+4, E3=+5, E4=+6).
+     * At E1, A8 still holds stale incoming scratch; at E2, INTDP has committed A8;
+     * at E3/E4, INTDP has committed A9. */
+    uint32_t insn_intdp = (8u << 23) | (6u << 18) | 0x0738u;
+    uint32_t insn_mpydp = (10u << 23) | (4u << 18) | (8u << 13) | (1u << 12) | 0x0700u;
+    /* log10(2) = 0x3fd34413_509f79ff */
+    uint32_t b4_lo = 0x509f79ffu;
+    uint32_t b5_hi = 0x3fd34413u;
+    uint32_t poisons[3] = { 0x00000000u, 0xdeadbeefu, 0xffffffffu };
+    uint64_t results[3];
+    unsigned p;
+
+    for (p = 0u; p < 3u; ++p) {
+        struct ft891_dsp_board *b = alloc_board();
+        uint32_t pc = FT891_DSP_L2_BASE + 0x400u;
+        put_u32(b->l2_ram, 0x400u, insn_intdp);      /* cycle 0 */
+        put_u32(b->l2_ram, 0x404u, enc_nop(2u, 0));  /* cycles 1, 2 */
+        put_u32(b->l2_ram, 0x408u, insn_mpydp);      /* cycle 3 (3 cycles after INTDP) */
+        put_u32(b->l2_ram, 0x40cu, enc_nop(9u, 0));
+        put_u32(b->l2_ram, 0x410u, enc_nop(4u, 0));
+
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = pc;
+        b->cpu.gpr[C674X_REG_A(6u)] = 3u;
+        b->cpu.gpr[C674X_REG_A(8u)] = poisons[p];
+        b->cpu.gpr[C674X_REG_A(9u)] = poisons[p];
+        b->cpu.gpr[C674X_REG_B(4u)] = b4_lo;
+        b->cpu.gpr[C674X_REG_B(5u)] = b5_hi;
+        b->cpu.ctrl[C674X_CTRL_FMCR] = 0u;
+
+        CHECK(c674x_run_cycles(&b->cpu, 20u) == C674X_OK);
+        c674x_drain_pipeline(&b->cpu);
+        results[p] = ((uint64_t)b->cpu.gpr[C674X_REG_A(11u)] << 32)
+                   | (uint64_t)b->cpu.gpr[C674X_REG_A(10u)];
+        free(b);
+    }
+
+    /* Clean A8=0 must match exact 3.0 * log10(2) = 0x3fece61c_f8ef36fe */
+    CHECK(results[0] == 0x3fece61cf8ef36feULL);
+    /* Under 4-phase partial products, stale E1 A8 affects only p_ll (<= 2^-40, top 40 bits identical) */
+    CHECK((results[1] >> 12) == (results[0] >> 12));
+    CHECK((results[2] >> 12) == (results[0] >> 12));
+
+    /* INTDP(0) -> 3 cycles -> MPYDP with poisoned A8 must return exact +0.0 and zero FMCR */
+    {
+        struct ft891_dsp_board *b = alloc_board();
+        put_u32(b->l2_ram, 0x400u, insn_intdp);
+        put_u32(b->l2_ram, 0x404u, enc_nop(2u, 0));
+        put_u32(b->l2_ram, 0x408u, insn_mpydp);
+        put_u32(b->l2_ram, 0x40cu, enc_nop(9u, 0));
+        put_u32(b->l2_ram, 0x410u, enc_nop(4u, 0));
+
+        c674x_cache_invalidate(&b->cpu);
+        b->cpu.pc = FT891_DSP_L2_BASE + 0x400u;
+        b->cpu.gpr[C674X_REG_A(6u)] = 0u;
+        b->cpu.gpr[C674X_REG_A(8u)] = 0xffffffffu;
+        b->cpu.gpr[C674X_REG_A(9u)] = 0xffffffffu;
+        b->cpu.gpr[C674X_REG_B(4u)] = b4_lo;
+        b->cpu.gpr[C674X_REG_B(5u)] = b5_hi;
+        b->cpu.ctrl[C674X_CTRL_FMCR] = 0u;
+
+        CHECK(c674x_run_cycles(&b->cpu, 20u) == C674X_OK);
+        c674x_drain_pipeline(&b->cpu);
+        CHECK(b->cpu.gpr[C674X_REG_A(10u)] == 0u);
+        CHECK(b->cpu.gpr[C674X_REG_A(11u)] == 0u);
+        CHECK(b->cpu.ctrl[C674X_CTRL_FMCR] == 0u);
+        free(b);
+    }
+}
+
 int main(void)
 {
     test_vliw_and_latencies();
@@ -1412,6 +1487,7 @@ int main(void)
     test_cpu_budget_profiler();
     test_dvs_writer_and_state_guards();
     test_dvs_cfi_nor_flash();
-    printf("C674x CPU + DSP board: 14 test suites passed\n");
+    test_mpydp_phased_reads();
+    printf("C674x CPU + DSP board: 15 test suites passed\n");
     return 0;
 }
