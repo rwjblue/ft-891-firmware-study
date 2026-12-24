@@ -197,6 +197,19 @@ const state = {
   dvsGain: null,
   dvsPlaySource: null,
   dvsActivePlayKey: null,
+  dspAudioNode: null,
+  dspAudioGain: null,
+  dspAudioLoading: null,
+  dspAudioLive: false,
+  dspAudioStats: null,
+  dspAudioScene: 1,
+  dspAudioNoisePct: 21,
+  dspAudioQrn: false,
+  dspAudioTxMon: true,
+  dspClipPcm: null,
+  dspClipName: "",
+  dspClipCursor: 0,
+  dspClipLastFeedMs: 0,
   dvsPresetBuffers: [null, null, null, null, null],
   dvsPresetLoads: [null, null, null, null, null],
   micEnabled: false,
@@ -671,6 +684,8 @@ function applyMetersToActiveSlots() {
   }
 
   if (!state.workerReady) return;
+  state.dspAudioNoisePct = Math.round((m.baseSmeter / 255) * 100);
+  syncDspAudioWorkerConfig();
   postWorker({
     type: "set-meters-config",
     config: {
@@ -2029,6 +2044,7 @@ function setViewMode(mode) {
       bootRadios();
       return;
     }
+    syncDspAudioWorkerConfig();
     renderVisibleNow();
   }
 }
@@ -2123,6 +2139,8 @@ function syncControlButtons() {
   $("btn-power-cycle").disabled = !interactive;
   if ($("btn-audio")) $("btn-audio").disabled = !interactive;
   if ($("btn-mic")) $("btn-mic").disabled = !interactive || state.micBusy;
+  if ($("btn-dsp-wav")) $("btn-dsp-wav").disabled = !interactive || state.dspSlot < 0;
+  updateDspAudioBadge();
   $("btn-cat-send").disabled = !interactive;
   $("btn-fram-save").disabled = !interactive;
   $("btn-fram-copy").disabled = !interactive;
@@ -2372,6 +2390,7 @@ async function bootRecipe(recipe) {
   state.paused = false;
   $("btn-pause").textContent = "Pause";
   syncControlButtons();
+  syncDspAudioWorkerConfig();
   updateSetupSummary();
   setSetupOpen(false);
   renderVisibleNow();
@@ -2475,6 +2494,11 @@ function ensureAudioEngine() {
   dvsFilter.connect(dvsGain);
   dvsGain.connect(ctx.destination);
 
+  // Live 48 kHz C6746 DSP audio output gain (fed by inline AudioWorkletNode)
+  const dspAudioGain = ctx.createGain();
+  dspAudioGain.gain.value = 0;
+  dspAudioGain.connect(ctx.destination);
+
   state.audioCtx = ctx;
   state.audioOsc = osc;
   state.audioGain = gain;
@@ -2485,8 +2509,338 @@ function ensureAudioEngine() {
   state.rxToneGain = rxToneGain;
   state.dvsFilter = dvsFilter;
   state.dvsGain = dvsGain;
+  state.dspAudioGain = dspAudioGain;
+  ensureDspAudioPlayer();
   preloadDvsPresetAudio();
   return true;
+}
+
+function ensureDspAudioPlayer() {
+  const ctx = state.audioCtx;
+  if (!ctx || !state.dspAudioGain) return Promise.resolve(false);
+  if (state.dspAudioNode) return Promise.resolve(true);
+  if (state.dspAudioLoading) return state.dspAudioLoading;
+  if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") {
+    return Promise.resolve(false);
+  }
+  const workletCode =
+    "class DspAudioPlayer extends AudioWorkletProcessor {" +
+    "  constructor() {" +
+    "    super();" +
+    "    this.cap = 16384;" +
+    "    this.mask = 16383;" +
+    "    this.ring = new Float32Array(this.cap);" +
+    "    this.head = 0;" +
+    "    this.tail = 0;" +
+    "    this.count = 0;" +
+    "    this.frac = 0;" +
+    "    this.lastSample = 0;" +
+    "    this.started = false;" +
+    "    this.prebuf = 1600;" +
+    "    this.maxLag = 8192;" +
+    "    this.targetLag = 2400;" +
+    "    this.step = 48000 / sampleRate;" +
+    "    this.port.onmessage = (ev) => {" +
+    "      const d = ev.data;" +
+    "      if (d && d.type === 'clear') {" +
+    "        this.head = 0; this.tail = 0; this.count = 0; this.frac = 0;" +
+    "        this.lastSample = 0; this.started = false;" +
+    "        return;" +
+    "      }" +
+    "      if (d instanceof Float32Array) {" +
+    "        const n = d.length;" +
+    "        for (let i = 0; i < n; i++) {" +
+    "          if (this.count === this.cap) {" +
+    "            this.tail = (this.tail + 1) & this.mask;" +
+    "            this.count--;" +
+    "          }" +
+    "          this.ring[this.head] = d[i];" +
+    "          this.head = (this.head + 1) & this.mask;" +
+    "          this.count++;" +
+    "        }" +
+    "        if (this.count > this.maxLag) {" +
+    "          const drop = this.count - this.targetLag;" +
+    "          this.tail = (this.tail + drop) & this.mask;" +
+    "          this.count -= drop;" +
+    "        }" +
+    "      }" +
+    "    };" +
+    "  }" +
+    "  process(_inputs, outputs) {" +
+    "    const out = outputs[0] && outputs[0][0];" +
+    "    if (!out) return true;" +
+    "    if (!this.started) {" +
+    "      if (this.count >= this.prebuf) {" +
+    "        this.started = true;" +
+    "      } else {" +
+    "        out.fill(0);" +
+    "        return true;" +
+    "      }" +
+    "    }" +
+    "    for (let i = 0; i < out.length; i++) {" +
+    "      if (this.count < 2) {" +
+    "        this.lastSample *= 0.94;" +
+    "        out[i] = this.lastSample;" +
+    "        this.started = false;" +
+    "        continue;" +
+    "      }" +
+    "      const s0 = this.ring[this.tail];" +
+    "      const s1 = this.ring[(this.tail + 1) & this.mask];" +
+    "      const v = s0 + (s1 - s0) * this.frac;" +
+    "      out[i] = v;" +
+    "      this.lastSample = v;" +
+    "      this.frac += this.step;" +
+    "      const adv = this.frac | 0;" +
+    "      if (adv > 0) {" +
+    "        const take = adv < this.count ? adv : this.count;" +
+    "        this.tail = (this.tail + take) & this.mask;" +
+    "        this.count -= take;" +
+    "        this.frac -= adv;" +
+    "      }" +
+    "    }" +
+    "    return true;" +
+    "  }" +
+    "}" +
+    "registerProcessor('dsp-audio-player', DspAudioPlayer);";
+  const blob = new Blob([workletCode], { type: "application/javascript" });
+  const url = URL.createObjectURL(blob);
+  state.dspAudioLoading = ctx.audioWorklet
+    .addModule(url)
+    .then(() => {
+      if (state.audioCtx !== ctx || !state.dspAudioGain) return false;
+      const node = new AudioWorkletNode(ctx, "dsp-audio-player", {
+        numberOfInputs: 0,
+        numberOfOutputs: 1,
+        outputChannelCount: [1],
+      });
+      node.connect(state.dspAudioGain);
+      state.dspAudioNode = node;
+      syncDspAudioWorkerConfig();
+      return true;
+    })
+    .catch(() => false)
+    .finally(() => {
+      URL.revokeObjectURL(url);
+      state.dspAudioLoading = null;
+    });
+  return state.dspAudioLoading;
+}
+
+function resampleTo48k(samples, srcRate) {
+  if (!samples || samples.length === 0) return new Float32Array(0);
+  if (!srcRate || Math.abs(srcRate - 48000) < 1) {
+    return new Float32Array(samples);
+  }
+  const ratio = srcRate / 48000;
+  const outLen = Math.max(1, Math.floor(samples.length / ratio));
+  const out = new Float32Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = pos | 0;
+    const frac = pos - idx;
+    const a = samples[idx] || 0;
+    const b = samples[Math.min(idx + 1, samples.length - 1)] || a;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
+function isLiveDspAudioActive() {
+  const audioSlot = activeAudioSlot();
+  return Boolean(
+    state.audioEnabled &&
+      state.running &&
+      !state.paused &&
+      !state.booting &&
+      !document.hidden &&
+      state.dspSlot >= 0 &&
+      state.dspSlot === audioSlot &&
+      state.dspAudioNode &&
+      state.dspAudioLive
+  );
+}
+
+function updateDspAudioBadge() {
+  const badge = $("dsp-audio-badge");
+  if (!badge) return;
+  const clearBtn = $("btn-dsp-wav-clear");
+  if (clearBtn) {
+    clearBtn.classList.toggle("hidden", !state.dspClipPcm);
+  }
+  if (state.dspSlot < 0) {
+    badge.textContent = "Mock synth (load DSP .dat for live 48 kHz)";
+    badge.className = "fw-pill";
+    return;
+  }
+  const clipTag = state.dspClipName ? ` · Clip: ${state.dspClipName}` : "";
+  if (!state.audioEnabled || !state.running || state.paused || state.booting) {
+    badge.textContent = `C6746 DSP ready · Audio Off${clipTag}`;
+    badge.className = "fw-pill";
+    return;
+  }
+  const snap = state.slotSnaps[state.dspSlot];
+  const st = state.dspAudioStats;
+  if (snap?.txActive) {
+    if (st && st.txIfRms > 120 && st.txIfPeak > st.txIfRms) {
+      const paprDb = (20 * Math.log10(st.txIfPeak / st.txIfRms)).toFixed(1);
+      badge.textContent = `LIVE C6746 TX MON · PAPR ${paprDb} dB${clipTag}`;
+    } else {
+      badge.textContent = `LIVE C6746 TX MON${clipTag}`;
+    }
+    badge.className = "fw-pill ok";
+    return;
+  }
+  if (st?.scopeActive) {
+    badge.textContent = `LIVE C6746 · Scope mute${clipTag}`;
+    badge.className = "fw-pill";
+    return;
+  }
+  badge.textContent = `LIVE C6746 48 kHz · RX${clipTag}`;
+  badge.className = "fw-pill ok";
+}
+
+function syncDspAudioWorkerConfig() {
+  if (!state.workerReady) {
+    updateDspAudioBadge();
+    return;
+  }
+  const audioSlot = activeAudioSlot();
+  const shouldEnable = Boolean(
+    state.audioEnabled &&
+      state.running &&
+      !state.paused &&
+      !state.booting &&
+      !document.hidden &&
+      state.dspSlot >= 0 &&
+      state.dspSlot === audioSlot &&
+      state.dspAudioNode
+  );
+  if (!shouldEnable) {
+    state.dspAudioLive = false;
+    state.dspAudioNode?.port.postMessage({ type: "clear" });
+  }
+  postWorker({
+    type: "set-dsp-audio",
+    enabled: shouldEnable,
+    scene: state.dspAudioScene,
+    noisePct: state.dspAudioNoisePct,
+    qrn: state.dspAudioQrn,
+    txMonitor: state.dspAudioTxMon,
+  });
+  updateDspAudioBadge();
+}
+
+function feedDspClipIfNeeded(snap, stats) {
+  const clip = state.dspClipPcm;
+  if (!clip || clip.length === 0 || !state.workerReady || state.dspSlot < 0 || !stats) return;
+  const now = performance.now();
+  const isTx = Boolean(snap?.txActive);
+  if (isTx) {
+    // Replenish TX mic ring strictly from consumed samples (cap 8192) to avoid drops or drift
+    if (stats.micRingAvail < 3072 && now - state.dspClipLastFeedMs >= 20) {
+      state.dspClipLastFeedMs = now;
+      const chunkLen = Math.min(2048, 6144 - stats.micRingAvail);
+      if (chunkLen <= 0) return;
+      const out = new Float32Array(chunkLen);
+      for (let i = 0; i < chunkLen; i++) {
+        out[i] = clip[state.dspClipCursor];
+        state.dspClipCursor = (state.dspClipCursor + 1) % clip.length;
+      }
+      postWorker({ type: "push-dsp-mic", pcm: out }, [out.buffer]);
+    }
+  } else if (stats.rxVoiceAvail < 3072 && now - state.dspClipLastFeedMs >= 20) {
+    // Keep RX voice ring topped up (~42 ms chunks) paced by actual DSP consumption
+    state.dspClipLastFeedMs = now;
+    const chunkLen = Math.min(2048, 6144 - stats.rxVoiceAvail);
+    if (chunkLen <= 0) return;
+    const out = new Float32Array(chunkLen);
+    for (let i = 0; i < chunkLen; i++) {
+      out[i] = clip[state.dspClipCursor];
+      state.dspClipCursor = (state.dspClipCursor + 1) % clip.length;
+    }
+    postWorker({ type: "push-dsp-rx-voice", pcm: out }, [out.buffer]);
+  }
+}
+
+function handleDspAudioMessage(msg) {
+  if (!msg || !(msg.pcm instanceof Float32Array)) return;
+  if (msg.stats) state.dspAudioStats = msg.stats;
+  const audioSlot = activeAudioSlot();
+  if (
+    !state.audioEnabled ||
+    !state.running ||
+    state.paused ||
+    state.booting ||
+    document.hidden ||
+    msg.slot !== audioSlot ||
+    !state.dspAudioNode
+  ) {
+    return;
+  }
+  state.dspAudioLive = true;
+  state.dspAudioNode.port.postMessage(msg.pcm, [msg.pcm.buffer]);
+  const snap = state.slotSnaps[msg.slot];
+  feedDspClipIfNeeded(snap, msg.stats);
+  updateDspAudioBadge();
+}
+
+async function loadDspAudioClipFile(file) {
+  if (!file) return;
+  if (!ensureAudioEngine() || !state.audioCtx) {
+    setGlobalStatus("WebAudio is not supported in this browser.", "err");
+    return;
+  }
+  try {
+    const ab = await file.arrayBuffer();
+    const audioBuf = await state.audioCtx.decodeAudioData(ab);
+    const ch0 = audioBuf.getChannelData(0);
+    let mono = ch0;
+    if (audioBuf.numberOfChannels > 1) {
+      const ch1 = audioBuf.getChannelData(1);
+      mono = new Float32Array(ch0.length);
+      for (let i = 0; i < ch0.length; i++) mono[i] = 0.5 * (ch0[i] + ch1[i]);
+    }
+    // Cap at 60 seconds and normalize peak to ~0.75 for comfortable RX/TX headroom
+    const maxIn = Math.min(mono.length, Math.floor(audioBuf.sampleRate * 60));
+    const pcm48 = resampleTo48k(mono.subarray(0, maxIn), audioBuf.sampleRate);
+    let peak = 0;
+    for (let i = 0; i < pcm48.length; i++) {
+      const a = Math.abs(pcm48[i]);
+      if (a > peak) peak = a;
+    }
+    if (peak > 1e-4) {
+      const scale = 0.75 / peak;
+      for (let i = 0; i < pcm48.length; i++) pcm48[i] *= scale;
+    }
+    state.dspClipPcm = pcm48;
+    state.dspClipName = file.name.slice(0, 24);
+    state.dspClipCursor = 0;
+    state.dspClipLastFeedMs = 0;
+    if (state.workerReady) {
+      postWorker({ type: "clear-dsp-rx-voice" });
+    }
+    if (!state.audioEnabled) {
+      setAudioEnabled(true);
+    } else {
+      syncDspAudioWorkerConfig();
+    }
+    setGlobalStatus(
+      `Loaded "${file.name}" (${(pcm48.length / 48000).toFixed(1)}s @ 48 kHz) — plays on RX 24 kHz SSB IF during receive, or feeds TX mic during PTT.`,
+      "ok"
+    );
+  } catch (err) {
+    setGlobalStatus(`Could not decode audio clip: ${err?.message || "unsupported format"}`, "err");
+  }
+}
+
+function clearDspAudioClip() {
+  state.dspClipPcm = null;
+  state.dspClipName = "";
+  state.dspClipCursor = 0;
+  if (state.workerReady) {
+    postWorker({ type: "clear-dsp-rx-voice" });
+  }
+  updateDspAudioBadge();
 }
 
 function activeAudioSlot() {
@@ -2662,13 +3016,29 @@ function handleMicPcmChunk(samples) {
     return;
   }
   const maxSamples = Math.ceil(state.audioCtx.sampleRate * (DVS_MAX_RECORD_MS / 1000));
+  let recordedDvs = false;
   for (let s = 0; s < 2; s++) {
     const rec = state.dvsRec[s];
     if (!rec.active || rec.samples >= maxSamples) continue;
+    recordedDvs = true;
     const copy = new Float32Array(samples.length);
     copy.set(samples);
     rec.chunks.push(copy);
     rec.samples += copy.length;
+  }
+  // Route live microphone PCM into real C6746 DSP McASP0 slot1 during TX (when not recording DVS or feeding a loaded audio clip)
+  if (
+    !recordedDvs &&
+    !state.dspClipPcm &&
+    state.workerReady &&
+    state.dspSlot >= 0 &&
+    state.dspSlot === activeAudioSlot() &&
+    state.slotSnaps[state.dspSlot]?.txActive
+  ) {
+    const pcm48 = resampleTo48k(samples, state.audioCtx.sampleRate);
+    if (pcm48.length > 0) {
+      postWorker({ type: "push-dsp-mic", pcm: pcm48 }, [pcm48.buffer]);
+    }
   }
 }
 
@@ -2943,8 +3313,15 @@ function silenceSidetoneAudio() {
     state.rxToneGain.gain.cancelScheduledValues(now);
     state.rxToneGain.gain.setTargetAtTime(0, now, 0.006);
   }
+  if (state.dspAudioGain) {
+    state.dspAudioGain.gain.cancelScheduledValues(now);
+    state.dspAudioGain.gain.setTargetAtTime(0, now, 0.006);
+  }
+  state.dspAudioNode?.port.postMessage({ type: "clear" });
+  state.dspAudioLive = false;
   state.audioLastHz = 0;
   state.rxToneLastHz = 0;
+  updateDspAudioBadge();
 }
 
 function updateSidetoneAudio() {
@@ -2973,6 +3350,28 @@ function updateSidetoneAudio() {
   } else {
     state.audioGain.gain.setTargetAtTime(0, now, 0.004);
     state.audioLastHz = 0;
+  }
+
+  // Route real C6746 McASP0 48 kHz audio when active, else fall back to procedural RX synth
+  if (isLiveDspAudioActive() && state.dspAudioGain) {
+    if (state.rxNoiseGain) state.rxNoiseGain.gain.setTargetAtTime(0, now, 0.01);
+    if (state.rxToneGain) state.rxToneGain.gain.setTargetAtTime(0, now, 0.008);
+    state.rxToneLastHz = 0;
+    const st = state.dspAudioStats;
+    let targetGain = 0;
+    if (afRaw > 0) {
+      if (snap.txActive) {
+        targetGain = state.dspAudioTxMon ? Math.max(0.12, (afRaw / 255) * 0.85) : 0;
+      } else if (!st?.hwMuted && !st?.scopeActive) {
+        targetGain = Math.max(0.04, (afRaw / 255) * 0.95);
+      }
+    }
+    state.dspAudioGain.gain.setTargetAtTime(targetGain, now, 0.01);
+    return;
+  }
+
+  if (state.dspAudioGain) {
+    state.dspAudioGain.gain.setTargetAtTime(0, now, 0.01);
   }
 
   // Synthesize live RX band noise + tunable beacon audio shaped by DSP Width/Shift/DNR
@@ -3015,10 +3414,12 @@ function setAudioEnabled(enabled) {
       state.audioCtx.resume().catch(() => {});
     }
     state.audioEnabled = true;
+    ensureDspAudioPlayer().then(() => syncDspAudioWorkerConfig());
     applyMetersToActiveSlots();
   } else {
     state.audioEnabled = false;
     silenceSidetoneAudio();
+    syncDspAudioWorkerConfig();
   }
   if (btn) {
     btn.textContent = state.audioEnabled ? "Audio: On" : "Audio: Off";
@@ -3059,6 +3460,11 @@ function handleWorkerMessage(msg) {
     $("btn-pause").textContent = "Resume";
     setGlobalStatus(msg.message || "CPU fault", "err");
     scheduleRender();
+    return;
+  }
+
+  if (msg.type === "dsp-audio") {
+    handleDspAudioMessage(msg);
     return;
   }
 
@@ -3179,6 +3585,7 @@ async function powerCycleRadios(
   state.booting = false;
   state.paused = prevPaused;
   syncControlButtons();
+  syncDspAudioWorkerConfig();
   refreshButtonHighlights();
   renderVisibleNow();
   if (ok && reconcilePendingBootOrDspView()) {
@@ -4630,6 +5037,7 @@ async function init() {
       silenceSidetoneAudio();
     }
     postWorker({ type: "set-paused", paused: state.paused });
+    syncDspAudioWorkerConfig();
     $("btn-pause").textContent = state.paused ? "Resume" : "Pause";
   });
 
@@ -4639,12 +5047,38 @@ async function init() {
   $("btn-mic")?.addEventListener("click", () => {
     setMicEnabled(!state.micEnabled);
   });
+  $("sel-dsp-scene")?.addEventListener("change", (ev) => {
+    state.dspAudioScene = Number(ev.target.value) || 0;
+    syncDspAudioWorkerConfig();
+  });
+  $("chk-dsp-qrn")?.addEventListener("change", (ev) => {
+    state.dspAudioQrn = Boolean(ev.target.checked);
+    syncDspAudioWorkerConfig();
+  });
+  $("chk-dsp-txmon")?.addEventListener("change", (ev) => {
+    state.dspAudioTxMon = Boolean(ev.target.checked);
+    syncDspAudioWorkerConfig();
+  });
+  $("btn-dsp-wav")?.addEventListener("click", () => {
+    $("file-dsp-wav")?.click();
+  });
+  $("file-dsp-wav")?.addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (file) await loadDspAudioClipFile(file);
+  });
+  $("btn-dsp-wav-clear")?.addEventListener("click", () => {
+    clearDspAudioClip();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       silenceSidetoneAudio();
+      syncDspAudioWorkerConfig();
       state.keyboardPaddleRoles.clear();
       state.cwInput.clearAll();
       syncCwKeyToActiveSlots();
+    } else {
+      syncDspAudioWorkerConfig();
     }
   });
 

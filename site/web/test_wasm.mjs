@@ -6359,6 +6359,43 @@ async function testWebSimTriMcuHelpers() {
   await runtime.handleMessage({ type: "read-fram", reqId: 2, slot: 1 });
   const framMsg = emitted.find((m) => m.type === "fram-data" && m.reqId === 2);
   assert.ok(framMsg && framMsg.bytes instanceof Uint8Array && framMsg.bytes.length === 32768);
+
+  // Live DSP WebAudio worker control messages & WASM audio ring exports
+  await runtime.handleMessage({
+    type: "set-dsp-audio",
+    enabled: true,
+    scene: 1,
+    noisePct: 25,
+    qrn: true,
+    txMonitor: true,
+  });
+  await runtime.handleMessage({ type: "push-dsp-mic", pcm: new Float32Array(64) });
+  await runtime.handleMessage({ type: "push-dsp-rx-voice", pcm: new Float32Array(64) });
+  await runtime.handleMessage({ type: "clear-dsp-rx-voice" });
+  await runtime.handleMessage({ type: "set-dsp-audio", enabled: false });
+
+  const { instance: audioInst } = await WebAssembly.instantiate(wasmBytes, {});
+  const aw = audioInst.exports;
+  assert.equal(typeof aw.wasm_audio_enable, "function", "ft891sim.wasm exports wasm_audio_enable");
+  assert.equal(typeof aw.wasm_audio_set_scene, "function", "ft891sim.wasm exports wasm_audio_set_scene");
+  assert.equal(typeof aw.wasm_audio_drain_tx, "function", "ft891sim.wasm exports wasm_audio_drain_tx");
+  aw.wasm_init(0);
+  aw.wasm_audio_enable(1);
+  assert.equal(aw.wasm_audio_get_stat(0, 9), 1, "wasm_audio_enable(1) activates DSP audio engine");
+  aw.wasm_audio_set_scene(3, 15, 1, 1);
+  const inPtr = aw.wasm_audio_in_buf_ptr();
+  assert.ok(inPtr > 0 && aw.wasm_audio_tx_buf_ptr() > 0, "audio staging pointers are valid");
+  new Float32Array(aw.memory.buffer, inPtr, 32).fill(0.25);
+  assert.equal(aw.wasm_audio_push_mic(32), 32);
+  assert.equal(aw.wasm_audio_get_stat(0, 1), 32);
+  assert.equal(aw.wasm_audio_push_rx_voice(32), 32);
+  assert.equal(aw.wasm_audio_get_stat(0, 2), 32);
+  aw.wasm_audio_clear_rx_voice();
+  assert.equal(aw.wasm_audio_get_stat(0, 2), 0);
+  assert.equal(aw.wasm_audio_drain_tx(64), 0);
+  aw.wasm_audio_enable(0);
+  assert.equal(aw.wasm_audio_get_stat(0, 9), 0);
+
   await runtime.handleMessage({ type: "forget" });
   runtime.stopLoop();
 }
