@@ -102,6 +102,7 @@ import {
   verifyFramRangeOverSpr,
 } from "./fram_restore.js";
 import {
+  BuildCodeV2Error,
   buildArtifactManifest,
   boardManifestEntry,
   buildFirmwareBundleFiles,
@@ -1900,6 +1901,87 @@ function todayIsoLocal() {
   return `${y}-${m}-${day}`;
 }
 
+const BUILD_CODE_PRESET_LABELS = Object.freeze({
+  stock: "Stock",
+  recommended: "Recommended",
+  "recommended-modekeys": "Recommended (Mode Keys)",
+});
+
+function formatModCount(count) {
+  return `${count} ${count === 1 ? "mod" : "mods"}`;
+}
+
+/**
+ * Format a v2 build-code capacity overflow into plain, operator-friendly
+ * guidance so operators know this is a Menu 18-01 code limit rather than a
+ * radio flash or RAM memory limit.
+ */
+export function describeBuildCodeOverflow(details) {
+  if (!details) return "";
+  const {
+    closestPreset,
+    distance,
+    added = 0,
+    removed = 0,
+    maxGuaranteedDistance,
+    overBy,
+    bases = [],
+  } = details;
+  const presetLabel = BUILD_CODE_PRESET_LABELS[closestPreset] || closestPreset;
+  const diffWord = distance === 1 ? "difference" : "differences";
+  let breakdown = "";
+  if (closestPreset === "stock") {
+    breakdown = ` (${formatModCount(added)} selected)`;
+  } else if (removed > 0 && added > 0) {
+    breakdown = ` (${removed} unchecked, ${added} added)`;
+  } else if (removed > 0) {
+    breakdown = ` (${removed} unchecked)`;
+  } else if (added > 0) {
+    breakdown = ` (${added} added)`;
+  }
+
+  let guidance;
+  if (closestPreset === "stock") {
+    const hasRecommended = Array.isArray(bases) && bases.some((b) => b.preset === "recommended");
+    guidance = hasRecommended
+      ? `To get back within the limit, uncheck ${formatModCount(overBy)} — or start from the Recommended preset.`
+      : `To get back within the limit, uncheck ${formatModCount(overBy)}.`;
+  } else if (removed > 0 && added > 0) {
+    if (removed >= overBy && added >= overBy) {
+      guidance =
+        `To get back within the limit, keep ${overBy} more ${presetLabel} ${overBy === 1 ? "mod" : "mods"} checked ` +
+        `or uncheck ${overBy} extra opt-in ${overBy === 1 ? "mod" : "mods"}.`;
+    } else if (removed >= overBy) {
+      guidance =
+        `To get back within the limit, keep ${overBy} more ${presetLabel} ${overBy === 1 ? "mod" : "mods"} checked ` +
+        `(or reduce differences by ${overBy} across checked and unchecked mods).`;
+    } else if (added >= overBy) {
+      guidance =
+        `To get back within the limit, uncheck ${overBy} extra opt-in ${overBy === 1 ? "mod" : "mods"} ` +
+        `(or reduce differences by ${overBy} across checked and unchecked mods).`;
+    } else {
+      guidance =
+        `To get back within the limit, reduce differences from ${presetLabel} by ${overBy} ` +
+        `(keep more ${presetLabel} mods checked and uncheck extra opt-in mods).`;
+    }
+  } else if (removed > 0) {
+    guidance = `To get back within the limit, keep ${overBy} more ${presetLabel} ${overBy === 1 ? "mod" : "mods"} checked.`;
+  } else {
+    guidance = `To get back within the limit, uncheck ${overBy} extra opt-in ${overBy === 1 ? "mod" : "mods"}.`;
+  }
+
+  return (
+    "Your radio is not out of flash or RAM memory — this combination just can’t fit in the " +
+    `10-character Menu 18-01 firmware build code. Your selection has ${distance} ${diffWord} ` +
+    `from ${presetLabel}${breakdown}, which is ${overBy} over the guaranteed limit of ` +
+    `${maxGuaranteedDistance}. ${guidance}`
+  );
+}
+
+function isBuildCodeOverflowError(err) {
+  return err instanceof BuildCodeV2Error && err.code === "selection-overflow" && Boolean(err.details);
+}
+
 // An unencodable selection is neither a stock build nor a custom build code.
 export function flashBuildPreview({ modIds, custom, patchesMain, prepared, queryError, date = todayIsoLocal(),
   lookupDistribution = lookupFirmwareDistribution }) {
@@ -1930,12 +2012,15 @@ export function flashBuildPreview({ modIds, custom, patchesMain, prepared, query
       error: "",
     };
   } catch (err) {
+    const isOverflow = isBuildCodeOverflowError(err);
     return {
       buildInfo: null,
       display: "Can’t prepare firmware",
       code: "",
-      label: "Your selection is unchanged. Review the options below.",
-      error: err.message || String(err),
+      label: isOverflow
+        ? "Your selection is unchanged — too many differences for the 10-character Menu 18-01 build code."
+        : "Your selection is unchanged. Review the options below.",
+      error: isOverflow ? describeBuildCodeOverflow(err.details) : (err.message || String(err)),
     };
   }
 }
@@ -3619,7 +3704,9 @@ function initFlashUi() {
       };
     } catch (err) {
       if (seq !== prepareSeq) return;
-      state.preparedError = err.message || String(err);
+      state.preparedError = isBuildCodeOverflowError(err)
+        ? describeBuildCodeOverflow(err.details)
+        : (err.message || String(err));
     }
     renderPreparedArtifact();
   }

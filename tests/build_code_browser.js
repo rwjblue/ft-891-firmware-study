@@ -245,7 +245,56 @@
     check($("build-code-display").dataset.buildCode === customCode && $("stack-error-banner").textContent.includes("custom local patch(es)") &&
       $("btn-download-manifest").disabled && $("btn-download-manual-pdf").disabled && !customVisible(),
       "a shared source link pretended to include the uploaded patch");
-    return "v1 compatibility, v2 stale and invalid guards, stock, links, and synthetic MAIN/manifest/ZIP passed";
+
+    // Trigger v2 build-code overflow in the live Flash UI and verify operator-friendly guidance + recovery.
+    await open("?preset=recommended");
+    $("quick-edit").open = true;
+    const recPreset = current.firmware.presets.recommended;
+    const recSet = new Set(recPreset);
+    const byId = new Map(current.firmware.catalog.map(m => [m.id, m]));
+    const uncheckedRec = [];
+    for (const id of recPreset) {
+      if (uncheckedRec.length >= 7) break;
+      const box = frame.contentDocument.querySelector(`input[data-mod-id="${id}"]`);
+      if (box?.checked) {
+        box.click();
+        uncheckedRec.push(id);
+      }
+    }
+    const optInOrder = [
+      ...(current.firmware.choices.includes("swr-sweep") && !recSet.has("swr-sweep") ? ["swr-sweep"] : []),
+      ...[...current.firmware.choices].reverse().filter(id => !recSet.has(id) && id !== "swr-sweep"),
+    ];
+    let addedForOverflow = 0;
+    for (const id of optInOrder) {
+      if (!$("build-code-display").dataset.buildCode) break;
+      const box = frame.contentDocument.querySelector(`input[data-mod-id="${id}"]`);
+      if (!box || box.checked || box.disabled) continue;
+      const conflicts = byId.get(id)?.conflicts || [];
+      const currentChecked = selection();
+      if (currentChecked.some(existing => conflicts.includes(existing) || (byId.get(existing)?.conflicts || []).includes(id))) {
+        continue;
+      }
+      box.click();
+      addedForOverflow++;
+    }
+    check(uncheckedRec.length === 7 && addedForOverflow > 0 && !$("build-code-display").dataset.buildCode,
+      "failed to trigger v2 build-code overflow in Flash UI");
+    blocked();
+    const overflowBanner = $("stack-error-banner").innerText;
+    check(overflowBanner.includes("not out of flash or RAM memory") &&
+      overflowBanner.includes("10-character Menu 18-01 firmware build code") &&
+      overflowBanner.includes("Recommended") &&
+      overflowBanner.includes("over the guaranteed limit of") &&
+      !overflowBanner.includes("from any available base") &&
+      $("build-code-label").innerText.includes("Menu 18-01"),
+      `unexpected overflow banner: ${overflowBanner}`);
+    // Re-checking one Recommended mod reduces the difference count back within the guaranteed limit.
+    toggle(uncheckedRec[0]);
+    const recoveredCode = $("build-code-display").dataset.buildCode;
+    check(recoveredCode && !$("stack-error-banner").textContent && !$("btn-copy-link").disabled,
+      "re-checking one Recommended mod did not recover from build-code overflow");
+    return "v1 compatibility, v2 stale/invalid/overflow guards, stock, links, and synthetic MAIN/manifest/ZIP passed";
   } finally {
     frame.remove();
   }

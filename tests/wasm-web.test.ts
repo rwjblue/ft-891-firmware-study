@@ -139,9 +139,12 @@ test("served Flash prepares v2 receipt metadata from the current published distr
   assert.match(snapshotSha256, /^[a-f0-9]{64}$/);
   assert.match(readFileSync(join(root, "flash.html"), "utf8"), /\.\/firmware_distribution\.js\?v=[a-f0-9]{16}/);
 
-  const { boardManifestEntry, buildArtifactManifest, buildFirmwareBundleFiles, buildShareUrl, encodeBuildCode } =
+  const { BuildCodeV2Error, boardManifestEntry, buildArtifactManifest, buildFirmwareBundleFiles, buildShareUrl, encodeBuildCode, encodeFirmwareBuildCode } =
     await import(new URL("../site/.check/build_id.js", import.meta.url).href);
-  const { flashBuildPreview, parseFlashPageQuery } = await import(new URL("../site/.check/flash_ui.js", import.meta.url).href);
+  const { describeBuildCodeOverflow, flashBuildPreview, parseFlashPageQuery } =
+    await import(new URL("../site/.check/flash_ui.js", import.meta.url).href);
+  const { recoverDistributionRecipe } =
+    await import(new URL("../site/.check/distribution_recipe.js", import.meta.url).href);
   const { manifestReport, parseVersionInput, recipeLinks } = await import(new URL("../site/.check/version_report.js", import.meta.url).href);
   const date = "2090-02-28";
   const modIds = ["voltmeter"];
@@ -205,6 +208,124 @@ test("served Flash prepares v2 receipt metadata from the current published distr
   assert.deepEqual(custom.mods, []);
   assert.equal(manifestReport(custom).custom, true);
   assert.equal(parseFlashPageQuery(`?code=${local.code}`).missingCustomPatch, true);
+
+  // Build-code v2 overflow: encodeFirmwareBuildCode throws structured BuildCodeV2Error
+  // and flashBuildPreview formats clear, operator-friendly guidance.
+  const currentSnapshot = lookupFirmwareDistribution(revision)!;
+  const recChoices: readonly string[] = currentSnapshot.firmware.presets.recommended;
+  const recSet = new Set(recChoices);
+  const byId = new Map<string, { id: string; conflicts: readonly string[] }>(
+    currentSnapshot.firmware.catalog.map((m: { id: string; conflicts: readonly string[] }) => [m.id, m]),
+  );
+  const keptRec = recChoices.slice(7);
+  const candidateOptIns = [
+    ...(currentSnapshot.firmware.choices.includes("swr-sweep") && !recSet.has("swr-sweep") ? ["swr-sweep"] : []),
+    ...[...currentSnapshot.firmware.choices].reverse().filter((id: string) => !recSet.has(id) && id !== "swr-sweep"),
+  ];
+  const overflowChoices = [...keptRec];
+  let overflowErr: { code?: string; details?: { closestPreset: string; overBy: number } } | null = null;
+  for (const id of candidateOptIns) {
+    const conflicts = byId.get(id)?.conflicts ?? [];
+    if (overflowChoices.some(existing => conflicts.includes(existing) || (byId.get(existing)?.conflicts ?? []).includes(id))) {
+      continue;
+    }
+    overflowChoices.push(id);
+    const { catalogIds } = recoverDistributionRecipe(currentSnapshot.firmware, overflowChoices);
+    try {
+      encodeFirmwareBuildCode({ date, modIds: catalogIds, distributionSnapshot: currentSnapshot });
+    } catch (err) {
+      if (err instanceof BuildCodeV2Error && (err as { code?: string }).code === "selection-overflow") {
+        overflowErr = err as { code?: string; details?: { closestPreset: string; overBy: number } };
+        break;
+      }
+      throw err;
+    }
+  }
+  assert.ok(overflowErr?.details, "expected current distribution overflow case");
+  assert.equal(overflowErr.details.closestPreset, "recommended");
+  assert.equal(overflowErr.details.overBy, 1);
+  const overflowModIds = recoverDistributionRecipe(currentSnapshot.firmware, overflowChoices).catalogIds;
+  const overflowPreview = flashBuildPreview({ date, modIds: overflowModIds, patchesMain: true });
+  assert.equal(overflowPreview.buildInfo, null);
+  assert.equal(overflowPreview.code, "");
+  assert.equal(overflowPreview.display, "Can’t prepare firmware");
+  assert.match(overflowPreview.label, /10-character Menu 18-01 build code/);
+  assert.equal(overflowPreview.error, describeBuildCodeOverflow(overflowErr.details));
+  assert.match(overflowPreview.error, /not out of flash or RAM memory/i);
+  assert.match(overflowPreview.error, /10-character Menu 18-01 firmware build code/);
+  assert.match(overflowPreview.error, /Recommended/);
+  assert.match(overflowPreview.error, /over the guaranteed limit of \d+/);
+  assert.doesNotMatch(overflowPreview.error, /from any available base/);
+
+  // Unit coverage for all describeBuildCodeOverflow branches and presets.
+  const recBoth = describeBuildCodeOverflow({
+    closestBase: 1, closestPreset: "recommended", distance: 11, added: 4, removed: 7,
+    maxGuaranteedDistance: 10, overBy: 1, choiceCount: 37, inPartialBoundaryClass: true,
+    bases: [{ base: 0, preset: "stock", distance: 16, added: 16, removed: 0 }, { base: 1, preset: "recommended", distance: 11, added: 4, removed: 7 }],
+  });
+  assert.match(recBoth, /not out of flash or RAM memory/);
+  assert.match(recBoth, /11 differences from Recommended \(7 unchecked, 4 added\), which is 1 over the guaranteed limit of 10/);
+  assert.match(recBoth, /keep 1 more Recommended mod checked or uncheck 1 extra opt-in mod\./);
+
+  const recPlural = describeBuildCodeOverflow({
+    closestBase: 1, closestPreset: "recommended", distance: 12, added: 5, removed: 7,
+    maxGuaranteedDistance: 10, overBy: 2, choiceCount: 37, inPartialBoundaryClass: false,
+    bases: [{ base: 1, preset: "recommended", distance: 12, added: 5, removed: 7 }],
+  });
+  assert.match(recPlural, /keep 2 more Recommended mods checked or uncheck 2 extra opt-in mods\./);
+
+  const recRemovedOnly = describeBuildCodeOverflow({
+    closestBase: 1, closestPreset: "recommended", distance: 11, added: 0, removed: 11,
+    maxGuaranteedDistance: 10, overBy: 1, choiceCount: 37, inPartialBoundaryClass: true,
+    bases: [{ base: 1, preset: "recommended", distance: 11, added: 0, removed: 11 }],
+  });
+  assert.match(recRemovedOnly, /11 differences from Recommended \(11 unchecked\), which is 1 over the guaranteed limit of 10/);
+  assert.match(recRemovedOnly, /keep 1 more Recommended mod checked\./);
+
+  const recAddedOnly = describeBuildCodeOverflow({
+    closestBase: 1, closestPreset: "recommended", distance: 12, added: 12, removed: 0,
+    maxGuaranteedDistance: 10, overBy: 2, choiceCount: 37, inPartialBoundaryClass: false,
+    bases: [{ base: 1, preset: "recommended", distance: 12, added: 12, removed: 0 }],
+  });
+  assert.match(recAddedOnly, /12 differences from Recommended \(12 added\), which is 2 over the guaranteed limit of 10/);
+  assert.match(recAddedOnly, /uncheck 2 extra opt-in mods\./);
+
+  const recSplit = describeBuildCodeOverflow({
+    closestBase: 1, closestPreset: "recommended", distance: 14, added: 2, removed: 12,
+    maxGuaranteedDistance: 10, overBy: 4, choiceCount: 37, inPartialBoundaryClass: false,
+    bases: [{ base: 1, preset: "recommended", distance: 14, added: 2, removed: 12 }],
+  });
+  assert.match(recSplit, /keep 4 more Recommended mods checked \(or reduce differences by 4/);
+
+  const recCombined = describeBuildCodeOverflow({
+    closestBase: 1, closestPreset: "recommended", distance: 15, added: 7, removed: 8,
+    maxGuaranteedDistance: 5, overBy: 10, choiceCount: 100, inPartialBoundaryClass: false,
+    bases: [{ base: 1, preset: "recommended", distance: 15, added: 7, removed: 8 }],
+  });
+  assert.match(recCombined, /reduce differences from Recommended by 10/);
+
+  const stockWithRec = describeBuildCodeOverflow({
+    closestBase: 0, closestPreset: "stock", distance: 11, added: 11, removed: 0,
+    maxGuaranteedDistance: 10, overBy: 1, choiceCount: 37, inPartialBoundaryClass: true,
+    bases: [{ base: 0, preset: "stock", distance: 11, added: 11, removed: 0 }, { base: 1, preset: "recommended", distance: 14, added: 3, removed: 11 }],
+  });
+  assert.match(stockWithRec, /11 differences from Stock \(11 mods selected\), which is 1 over the guaranteed limit of 10/);
+  assert.match(stockWithRec, /uncheck 1 mod — or start from the Recommended preset\./);
+
+  const stockOnly = describeBuildCodeOverflow({
+    closestBase: 0, closestPreset: "stock", distance: 15, added: 15, removed: 0,
+    maxGuaranteedDistance: 14, overBy: 1, choiceCount: 30, inPartialBoundaryClass: true,
+    bases: [{ base: 0, preset: "stock", distance: 15, added: 15, removed: 0 }],
+  });
+  assert.match(stockOnly, /To get back within the limit, uncheck 1 mod\.$/);
+
+  const modekeysMsg = describeBuildCodeOverflow({
+    closestBase: 2, closestPreset: "recommended-modekeys", distance: 12, added: 6, removed: 6,
+    maxGuaranteedDistance: 10, overBy: 2, choiceCount: 37, inPartialBoundaryClass: false,
+    bases: [{ base: 2, preset: "recommended-modekeys", distance: 12, added: 6, removed: 6 }],
+  });
+  assert.match(modekeysMsg, /12 differences from Recommended \(Mode Keys\) \(6 unchecked, 6 added\)/);
+  assert.match(modekeysMsg, /keep 2 more Recommended \(Mode Keys\) mods checked or uncheck 2 extra opt-in mods\./);
 });
 
 test("site/web/test_wasm.mjs completes the dual-slot and patcher tests without arguments", () => {

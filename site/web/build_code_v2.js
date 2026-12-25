@@ -17,23 +17,49 @@ const DATA_WIDTHS = [5, 5, 5, 4, 4, 5, 5, 5, 5];
 const DATA_RADICES = DATA_WIDTHS.map(w => 2 ** w);
 const RANK_LIMIT = 2 ** 29;
 const MAX_REVISION = 2 ** 11;
-const BASE_PRESETS = ["stock", "recommended", "recommended-modekeys"];
+const BASE_PRESETS = /** @type {const} */ (["stock", "recommended", "recommended-modekeys"]);
 
 /** @typedef {Parameters<typeof recoverDistributionRecipe>[0]} FirmwareInputs */
 /** @typedef {{readonly revision: number, readonly firmware: FirmwareInputs}} Distribution */
 /** @typedef {0 | 1 | 2} Base */
-/** @typedef {"invalid-word" | "unsupported-format" | "missing-history"} DecodeErrorCode */
+/** @typedef {typeof BASE_PRESETS[Base]} BasePreset */
+/** @typedef {"invalid-word" | "unsupported-format" | "missing-history" | "selection-overflow"} BuildCodeV2ErrorCode */
+/**
+ * @typedef {{
+ *   readonly base: Base,
+ *   readonly preset: BasePreset,
+ *   readonly distance: number,
+ *   readonly added: number,
+ *   readonly removed: number,
+ * }} BaseDistance
+ */
+/**
+ * @typedef {{
+ *   readonly closestBase: Base,
+ *   readonly closestPreset: BasePreset,
+ *   readonly distance: number,
+ *   readonly added: number,
+ *   readonly removed: number,
+ *   readonly maxGuaranteedDistance: number,
+ *   readonly overBy: number,
+ *   readonly choiceCount: number,
+ *   readonly inPartialBoundaryClass: boolean,
+ *   readonly bases: readonly BaseDistance[],
+ * }} SelectionOverflowDetails
+ */
 
 export class BuildCodeV2Error extends Error {
   /**
-   * @param {DecodeErrorCode} code
+   * @param {BuildCodeV2ErrorCode} code
    * @param {string} message
-   * @param {ErrorOptions} [options]
+   * @param {ErrorOptions & { details?: SelectionOverflowDetails }} [options]
    */
   constructor(code, message, options) {
     super(message, options);
     this.name = "BuildCodeV2Error";
     this.code = code;
+    /** @type {SelectionOverflowDetails | undefined} */
+    this.details = options?.details;
   }
 }
 
@@ -89,6 +115,60 @@ function baseChoiceSets(firmware) {
   return sets;
 }
 
+/**
+ * @param {readonly string[]} choices
+ * @param {readonly RankClass[]} classes
+ * @param {ReadonlySet<string>} selection
+ * @param {readonly (ReadonlySet<string> | undefined)[]} baseSets
+ * @returns {SelectionOverflowDetails}
+ */
+function buildOverflowDetails(choices, classes, selection, baseSets) {
+  /** @type {BaseDistance[]} */
+  const bases = [];
+  /** @type {BaseDistance | undefined} */
+  let closest;
+  for (const base of /** @type {const} */ ([0, 1, 2])) {
+    const members = baseSets[base];
+    if (members === undefined) continue;
+    let added = 0;
+    let removed = 0;
+    for (let p = 0; p < choices.length; p++) {
+      const id = choices[p];
+      const inSel = selection.has(id);
+      const inBase = members.has(id);
+      if (inSel && !inBase) added++;
+      else if (!inSel && inBase) removed++;
+    }
+    const entry = {
+      base,
+      preset: BASE_PRESETS[base],
+      distance: added + removed,
+      added,
+      removed,
+    };
+    bases.push(entry);
+    if (!closest || entry.distance < closest.distance) closest = entry;
+  }
+  const winner = /** @type {BaseDistance} */ (closest);
+  const lastIndex = classes.length - 1;
+  const lastClass = classes[lastIndex];
+  const lastClassIsFull = lastClass.start + lastClass.coefficients[choices.length] <= RANK_LIMIT;
+  const maxGuaranteedDistance = lastClassIsFull ? lastIndex : lastIndex - 1;
+  const inPartialBoundaryClass = !lastClassIsFull && winner.distance === lastIndex;
+  return {
+    closestBase: winner.base,
+    closestPreset: winner.preset,
+    distance: winner.distance,
+    added: winner.added,
+    removed: winner.removed,
+    maxGuaranteedDistance,
+    overBy: winner.distance - maxGuaranteedDistance,
+    choiceCount: choices.length,
+    inPartialBoundaryClass,
+    bases,
+  };
+}
+
 /** @param {FirmwareInputs} firmware @param {readonly string[]} choiceIds */
 function canonicalRank(firmware, choiceIds) {
   const classes = rankClasses(firmware.choices);
@@ -113,7 +193,15 @@ function canonicalRank(firmware, choiceIds) {
     }
     if (rank < RANK_LIMIT) best = { base, rank, distance: delta.length };
   }
-  if (!best) throw new Error("Selection cannot fit in a v2 build code from any available base");
+  if (!best) {
+    const details = buildOverflowDetails(choices, classes, selection, baseSets);
+    const diffWord = details.distance === 1 ? "difference" : "differences";
+    throw new BuildCodeV2Error(
+      "selection-overflow",
+      `Selection cannot fit in a v2 build code (${details.distance} ${diffWord} from ${details.closestPreset}; up to ${details.maxGuaranteedDistance} guaranteed for ${details.choiceCount} choices)`,
+      { details }
+    );
+  }
   return best;
 }
 

@@ -1,0 +1,8 @@
+audience = "operator"
+section = "Fixed"
+summary = "Replaced the cryptic Web Flasher v2 build-code overflow error with plain guidance clarifying that the radio is not out of flash or RAM memory, naming the closest preset and difference count against the 10-character Menu 18-01 build-code limit, and showing how many mods to adjust to fit."
+mods = []
+links = [
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/765",
+  "https://ft891.n1rwj.com/flash.html",
+]
