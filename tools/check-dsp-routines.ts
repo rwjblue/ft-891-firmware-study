@@ -85,6 +85,13 @@ export interface TablesAndUartCheckSummary {
   uartRegChecks: number;
 }
 
+export interface NearStateAndDnrSummary {
+  txBasebandSlots: number;
+  agcChecks: number;
+  notchQChecks: number;
+  dnrAlphaEntries: number;
+}
+
 export function f64ToWords(val: number): [number, number] {
   const buf = new ArrayBuffer(8);
   const view = new DataView(buf);
@@ -1074,6 +1081,308 @@ export function checkStockDspTablesAndUart(
   return { rtsPerturbChecks, dnrScratchActiveWords, uartRegChecks };
 }
 
+/** Verify stock DSP 02-05 near-data runtime state (TX baseband, RX AGC, RX IF mode latch,
+ *  IF manual notch Q parameters) and all 16 entries of dsp_dnr_alpha_table in ft891-sim. */
+export function checkStockDspNearStateAndDnr(
+  imagePath: string,
+  binPath = ensureC674xCallBinary(),
+): NearStateAndDnrSummary {
+  verifyStockDspBin(imagePath);
+
+  const AUTO_INIT = 0x118164e0;
+  const CINIT_TABLE = 0x11817400;
+  const AF_CHAIN_INIT = 0x118119a0;
+  const TX_BASEBAND_INIT = 0x1180b840;
+  const TX_PROC_INIT = 0x1180a044;
+  const TX_EQ_INIT = 0x118111c4;
+  const TX_PASSBAND_UPDATE = 0x11813164;
+  const DVS_INIT = 0x1180af44;
+  const TX_BASEBAND_RUN = 0x1180b8b0;
+  const AGC_INIT = 0x11808194;
+  const AGC_UPDATE = 0x11807a48;
+  const AGC_PWM_OUTPUT = 0x118077a0;
+  const EPWM1_SET_DUTY = 0x11814e60;
+  const RX_IF_FILTER_INIT = 0x11803a0c;
+  const RX_IF_FILTER_RUN = 0x118037ec;
+  const MANUAL_NOTCH_INIT = 0x1180b694;
+  const MANUAL_NOTCH_UPDATE = 0x1180afc0;
+  const DNR_INIT = 0x1180d800;
+  const DNR_UPDATE = 0x1180da0c;
+
+  const TX_SCRATCH_BUF = 0x11825ea0;
+  const RX_STAGE_BUF = 0x118264a0;
+  const REG_RX_MODE = 0x1183206e;
+  const REG_MANUAL_NOTCH = 0x11832082;
+  const REG_AGC_ENABLE = 0x11832084;
+  const REG_AGC_ATTEN = 0x11832086;
+  const REG_BAND_GAIN = 0x11832088;
+  const REG_AGC_DELAY = 0x1183208c;
+  const REG_DNR_LEVEL = 0x11832096;
+  const REG_TX_MODE = 0x118320ae;
+  const REG_TX_PASSBAND = 0x118320b6;
+  const REG_TX_TONE = 0x118320c2;
+  const MANUAL_NOTCH_BANK1_COEFF = 0x1183253c;
+  const DNR_ALPHA_TABLE = 0x1181e9c8;
+
+  const TX_BB_LEVEL_PREV = 0x11835d34;
+  const TX_BB_GAIN_CUR = 0x11835d38;
+  const TX_BB_GAIN_RATIO = 0x11835d3c;
+  const TX_BB_RMS_FAST = 0x11835d44;
+  const TX_BB_RMS_SLOW = 0x11835d4c;
+  const AGC_GAIN_SCALE = 0x11835d80;
+  const AGC_PWM_SCALE = 0x11835d84;
+  const AGC_THRESH_LEVEL = 0x11835d88;
+  const AGC_PWM_FILTERED = 0x11835d94;
+  const AGC_ATTACK_COEFF = 0x11835d98;
+  const AGC_DECAY_COEFF = 0x11835d9c;
+  const RX_IF_LAST_CMD_MODE = 0x11835e08;
+  const MANUAL_NOTCH_Q_WIDE = 0x11835e40;
+  const MANUAL_NOTCH_Q_NARROW = 0x11835e44;
+  const SPI1_AGC_LEVEL_FLOAT = 0x11835e68;
+  const DNR_ALPHA_COEFF = 0x11835eb8;
+
+  const call = (pc: number, maxCycles = 200000): string[] => [
+    `reg B3 ${hex32(DEFAULT_RET_SENTINEL)}`,
+    `run ${hex32(pc)} ${hex32(DEFAULT_RET_SENTINEL)} ${maxCycles}`,
+  ];
+
+  const cmds: string[] = [
+    "reset",
+    `reg A4 ${hex32(CINIT_TABLE)}`,
+    ...call(AUTO_INIT, 200000),
+    "base_from_work",
+  ];
+
+  // 1. TX baseband near-data slots: AM (mode 5) populates rms_fast; FM (mode 6) populates rms_slow;
+  //    both populate level_prev, gain_cur, and gain_ratio across 20 blocks (>64-sample ring).
+  for (const mode of [5, 6] as const) {
+    cmds.push(
+      "reset",
+      `write16 ${hex32(REG_TX_MODE)} ${hex32(mode)}`,
+      `write16 ${hex32(REG_TX_PASSBAND)} 0x0000`,
+      `write16 ${hex32(REG_TX_TONE)} 0x0000`,
+      ...call(AF_CHAIN_INIT, 100000),
+      ...call(TX_BASEBAND_INIT, 100000),
+      ...call(TX_PROC_INIT, 100000),
+      ...call(TX_EQ_INIT, 100000),
+      ...call(TX_PASSBAND_UPDATE, 100000),
+      ...call(DVS_INIT, 100000),
+    );
+    for (let k = 0; k < 32; k++) {
+      cmds.push(`write32 ${hex32(TX_SCRATCH_BUF + 4 * k)} ${hex32(f32ToU32(4.0 * Math.sin(k * 0.45) + 0.5))}`);
+    }
+    for (let blk = 0; blk < 20; blk++) {
+      cmds.push(
+        `reg A4 ${hex32(TX_SCRATCH_BUF)}`,
+        `reg B4 ${hex32(TX_SCRATCH_BUF + 0x80)}`,
+        `reg A6 ${hex32(TX_SCRATCH_BUF + 0x100)}`,
+        ...call(TX_BASEBAND_RUN, 200000),
+      );
+    }
+    cmds.push(
+      `read32 ${hex32(TX_BB_LEVEL_PREV)}`,
+      `read32 ${hex32(TX_BB_GAIN_CUR)}`,
+      `read32 ${hex32(TX_BB_GAIN_RATIO)}`,
+      `read32 ${hex32(TX_BB_RMS_FAST)}`,
+      `read32 ${hex32(TX_BB_RMS_SLOW)}`,
+    );
+  }
+
+  // 2. RX AGC near-data slots: baseline + perturbations of gain_scale, thresh_level, pwm_scale,
+  //    plus non-zero SPI1 ADC float driving decay_coeff.
+  const agcCases: readonly { label: string; perturbAddr: number; perturbVal: number; spi1Level: number }[] = [
+    { label: "base", perturbAddr: 0, perturbVal: 0, spi1Level: 0.0 },
+    { label: "gain_scale", perturbAddr: AGC_GAIN_SCALE, perturbVal: f32ToU32(2.5), spi1Level: 0.0 },
+    { label: "thresh_level", perturbAddr: AGC_THRESH_LEVEL, perturbVal: f32ToU32(0.2), spi1Level: 0.0 },
+    { label: "pwm_scale", perturbAddr: AGC_PWM_SCALE, perturbVal: f32ToU32(200.0), spi1Level: 0.0 },
+    { label: "spi1_decay", perturbAddr: 0, perturbVal: 0, spi1Level: 512.0 },
+  ];
+  for (const c of agcCases) {
+    cmds.push("reset", ...call(AGC_INIT, 50000));
+    if (c.perturbAddr !== 0) {
+      cmds.push(`write32 ${hex32(c.perturbAddr)} ${hex32(c.perturbVal)}`);
+    }
+    if (c.spi1Level !== 0.0) {
+      cmds.push(`write32 ${hex32(SPI1_AGC_LEVEL_FLOAT)} ${hex32(f32ToU32(c.spi1Level))}`);
+    }
+    cmds.push(
+      `write16 ${hex32(REG_AGC_ENABLE)} 0x0001`,
+      `write16 ${hex32(REG_AGC_ATTEN)} 0x00c8`,
+      `write16 ${hex32(REG_BAND_GAIN)} 0x00c8`,
+      `write16 ${hex32(REG_AGC_DELAY)} 0x0032`,
+    );
+    for (let k = 0; k < 48; k++) {
+      cmds.push(`write32 ${hex32(RX_STAGE_BUF + 4 * k)} ${hex32(f32ToU32(0.8 * Math.sin(k * 0.3)))}`);
+    }
+    cmds.push(
+      `reg A4 ${hex32(RX_STAGE_BUF)}`,
+      ...call(AGC_UPDATE, 100000),
+      `reg A4 ${hex32(RX_STAGE_BUF)}`,
+      ...call(AGC_UPDATE, 100000),
+      `reg A4 ${hex32(RX_STAGE_BUF)}`,
+      `reg B3 ${hex32(DEFAULT_RET_SENTINEL)}`,
+      `run ${hex32(AGC_PWM_OUTPUT)} ${hex32(EPWM1_SET_DUTY)} 100000`,
+      `read32 ${hex32(AGC_PWM_FILTERED)}`,
+      `read32 ${hex32(AGC_ATTACK_COEFF)}`,
+      `read32 ${hex32(AGC_DECAY_COEFF)}`,
+    );
+  }
+
+  // 3. dsp_rx_if_filter_last_cmd_mode (0x11835e08): latched to 2 by dsp_rx_if_filter_run on FM mode 6.
+  cmds.push(
+    "reset",
+    ...call(RX_IF_FILTER_INIT, 100000),
+    `write16 ${hex32(REG_RX_MODE)} 0x0006`,
+    `write16 ${hex32(RX_IF_LAST_CMD_MODE)} 0x0099`,
+    `reg A4 ${hex32(RX_STAGE_BUF)}`,
+    ...call(RX_IF_FILTER_RUN, 200000),
+    `read16 ${hex32(RX_IF_LAST_CMD_MODE)}`,
+  );
+
+  // 4. dsp_manual_notch_q_wide & dsp_manual_notch_q_narrow orthogonal sensitivity checks.
+  for (const cmdWord of [0x0064, 0x1064] as const) {
+    for (const pAddr of [0, MANUAL_NOTCH_Q_WIDE, MANUAL_NOTCH_Q_NARROW] as const) {
+      cmds.push("reset");
+      if (pAddr !== 0) {
+        cmds.push(`write32 ${hex32(pAddr)} ${hex32(f32ToU32(0.9))}`);
+      }
+      cmds.push(
+        ...call(MANUAL_NOTCH_INIT, 50000),
+        `write16 ${hex32(REG_MANUAL_NOTCH)} ${hex32(cmdWord)}`,
+        ...call(MANUAL_NOTCH_UPDATE, 100000),
+        `read32 ${hex32(MANUAL_NOTCH_BANK1_COEFF)}`,
+      );
+    }
+  }
+
+  // 5. dsp_dnr_alpha_table (16 float entries): verify every level 0..15 loads exact table word into dsp_dnr_alpha_coeff.
+  for (let lvl = 0; lvl < 16; lvl++) {
+    cmds.push(
+      "reset",
+      ...call(DNR_INIT, 50000),
+      `write16 ${hex32(REG_DNR_LEVEL)} ${hex32(lvl)}`,
+      `reg A4 ${hex32(RX_STAGE_BUF)}`,
+      ...call(DNR_UPDATE, 250000),
+      `read32 ${hex32(DNR_ALPHA_COEFF)}`,
+      `read32 ${hex32(DNR_ALPHA_TABLE + 4 * lvl)}`,
+    );
+  }
+
+  const out = runC674xBatch(binPath, imagePath, cmds);
+  let idx = 0;
+
+  expectRun(out[idx++], "dsp_auto_init(near state setup)");
+
+  // 1. Verify TX baseband 5 near-data slots
+  const expectPosFinite = (raw: unknown, label: string): number => {
+    const val = Number((raw as C674xRead32Result).val);
+    const f = u32ToF32(val);
+    if (!Number.isFinite(f) || f <= 0) {
+      throw new Error(`${label}: expected positive finite float, got ${hex32(val)} (${f})`);
+    }
+    return f;
+  };
+  for (const mode of [5, 6] as const) {
+    for (let k = 0; k < 6; k++) expectRun(out[idx++], `tx_bb mode ${mode} init ${k}`);
+    for (let blk = 0; blk < 20; blk++) expectRun(out[idx++], `tx_bb mode ${mode} block ${blk}`);
+    expectPosFinite(out[idx++], `mode ${mode} dsp_tx_baseband_level_prev`);
+    expectPosFinite(out[idx++], `mode ${mode} dsp_tx_baseband_gain_cur`);
+    expectPosFinite(out[idx++], `mode ${mode} dsp_tx_baseband_gain_ratio`);
+    const rmsFast = Number((out[idx++] as C674xRead32Result).val);
+    const rmsSlow = Number((out[idx++] as C674xRead32Result).val);
+    if (mode === 5) {
+      if (!Number.isFinite(u32ToF32(rmsFast)) || u32ToF32(rmsFast) <= 0) {
+        throw new Error(`mode 5 dsp_tx_baseband_rms_fast expected > 0, got ${hex32(rmsFast)}`);
+      }
+      if (rmsSlow !== 0) {
+        throw new Error(`mode 5 dsp_tx_baseband_rms_slow expected 0, got ${hex32(rmsSlow)}`);
+      }
+    } else {
+      if (rmsFast !== 0) {
+        throw new Error(`mode 6 dsp_tx_baseband_rms_fast expected 0, got ${hex32(rmsFast)}`);
+      }
+      if (!Number.isFinite(u32ToF32(rmsSlow)) || u32ToF32(rmsSlow) <= 0) {
+        throw new Error(`mode 6 dsp_tx_baseband_rms_slow expected > 0, got ${hex32(rmsSlow)}`);
+      }
+    }
+  }
+
+  // 2. Verify RX AGC 6 near-data slots
+  const agcRes: Record<string, { duty: number; pwmFilt: string; attack: string; decay: string }> = {};
+  for (const c of agcCases) {
+    expectRun(out[idx++], `agc(${c.label}) init`);
+    expectRun(out[idx++], `agc(${c.label}) update 1`);
+    expectRun(out[idx++], `agc(${c.label}) update 2`);
+    const pwmRun = expectRun(out[idx++], `agc(${c.label}) pwm_output -> epwm1_set_duty`);
+    const pwmFilt = (out[idx++] as C674xRead32Result).val;
+    const attack = (out[idx++] as C674xRead32Result).val;
+    const decay = (out[idx++] as C674xRead32Result).val;
+    agcRes[c.label] = { duty: Number(pwmRun.a4), pwmFilt, attack, decay };
+  }
+  const agcBase = agcRes.base;
+  if (u32ToF32(Number(agcBase.pwmFilt)) <= 0 || u32ToF32(Number(agcBase.attack)) <= 0) {
+    throw new Error(`AGC base outputs unexpected: ${JSON.stringify(agcBase)}`);
+  }
+  if (agcRes.gain_scale.pwmFilt === agcBase.pwmFilt || agcRes.gain_scale.attack === agcBase.attack) {
+    throw new Error("dsp_agc_gain_scale perturb did not alter AGC outputs");
+  }
+  if (agcRes.thresh_level.pwmFilt === agcBase.pwmFilt || agcRes.thresh_level.attack === agcBase.attack) {
+    throw new Error("dsp_agc_thresh_level perturb did not alter AGC outputs");
+  }
+  if (agcRes.pwm_scale.duty === agcBase.duty) {
+    throw new Error(`dsp_agc_pwm_scale perturb did not alter epwm1_set_duty A4 (${agcBase.duty})`);
+  }
+  if (agcRes.spi1_decay.decay === agcBase.decay || u32ToF32(Number(agcRes.spi1_decay.decay)) <= 1.0) {
+    throw new Error(`dsp_agc_decay_coeff did not respond to SPI1 ADC level (${agcRes.spi1_decay.decay})`);
+  }
+
+  // 3. Verify dsp_rx_if_filter_last_cmd_mode
+  expectRun(out[idx++], "dsp_rx_if_filter_init");
+  expectRun(out[idx++], "dsp_rx_if_filter_run(mode=6)");
+  const lastMode = Number((out[idx++] as C674xRead16Result).val);
+  if (lastMode !== 2) {
+    throw new Error(`dsp_rx_if_filter_last_cmd_mode expected 2 on FM mode 6, got ${lastMode}`);
+  }
+
+  // 4. Verify manual notch Q wide vs narrow orthogonal selection
+  for (const cmdWord of [0x0064, 0x1064] as const) {
+    const vals: string[] = [];
+    for (let k = 0; k < 3; k++) {
+      expectRun(out[idx++], `manual_notch_init(${hex32(cmdWord)})`);
+      expectRun(out[idx++], `manual_notch_update(${hex32(cmdWord)})`);
+      vals.push((out[idx++] as C674xRead32Result).val);
+    }
+    const [baseCoeff, widePert, narrowPert] = vals;
+    if (cmdWord === 0x0064) {
+      if (widePert !== baseCoeff || narrowPert === baseCoeff) {
+        throw new Error(`manual notch 0x0064 expected narrow Q sensitivity only: ${vals.join(", ")}`);
+      }
+    } else if (widePert === baseCoeff || narrowPert !== baseCoeff) {
+      throw new Error(`manual notch 0x1064 expected wide Q sensitivity only: ${vals.join(", ")}`);
+    }
+  }
+
+  // 5. Verify all 16 dsp_dnr_alpha_table entries
+  let dnrAlphaEntries = 0;
+  for (let lvl = 0; lvl < 16; lvl++) {
+    expectRun(out[idx++], `dnr_init(lvl=${lvl})`);
+    expectRun(out[idx++], `dnr_update(lvl=${lvl})`);
+    const loaded = (out[idx++] as C674xRead32Result).val;
+    const tableVal = (out[idx++] as C674xRead32Result).val;
+    if (loaded !== tableVal) {
+      throw new Error(`dsp_dnr_alpha_table[${lvl}] mismatch: loaded=${loaded} table=${tableVal}`);
+    }
+    dnrAlphaEntries++;
+  }
+
+  return {
+    txBasebandSlots: 5,
+    agcChecks: agcCases.length,
+    notchQChecks: 2,
+    dnrAlphaEntries,
+  };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const imagePath = process.argv[2];
   if (!imagePath || process.argv.length !== 3) {
@@ -1084,6 +1393,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const runtime = checkStockDspRuntime(imagePath, binPath);
   const math = checkStockDspMathRts(imagePath, binPath);
   const tablesAndUart = checkStockDspTablesAndUart(imagePath, binPath);
+  const nearAndDnr = checkStockDspNearStateAndDnr(imagePath, binPath);
   console.log(
     `DSP 02-05 runtime, math RTS & tables OK (ft891-sim c674x): ` +
       `dsp_auto_init (${runtime.cinitRecords} records, ${runtime.cinitBytes} B, ${runtime.autoInitCycles} cycles), ` +
@@ -1092,6 +1402,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       `10^x/log10_d (${math.pow10Cases} cases), log10f (${math.log10fCases} poisoned trials), ` +
       `RTS table perturbations (${tablesAndUart.rtsPerturbChecks}), ` +
       `DNR scratch (${tablesAndUart.dnrScratchActiveWords} active words), ` +
-      `UART regs (${tablesAndUart.uartRegChecks} checks)`,
+      `UART regs (${tablesAndUart.uartRegChecks} checks), ` +
+      `TX baseband (${nearAndDnr.txBasebandSlots} slots), AGC (${nearAndDnr.agcChecks} checks), ` +
+      `notch Q (${nearAndDnr.notchQChecks} modes), DNR alpha (${nearAndDnr.dnrAlphaEntries}/16)`,
   );
 }

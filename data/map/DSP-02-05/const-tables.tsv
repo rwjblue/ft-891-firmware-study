@@ -4,7 +4,7 @@ address	size	kind	name	evidence	source	note
 0x1181e894	200	data	dsp_fm_tx_ctcss_values	cpu	tools/check-dsp-execution.ts	TX CTCSS step inputs. Changes to selectors 1..50 read one float each in order through 0x1181e958. A change to zero reads none.
 0x1181e95c	4	data	dsp_ctcss_bin_table_prefix	stock-binary	docs/dsp.md	Four bytes between the last tested TX CTCSS lookup and the RX bin table. Neither set of trials accesses this word.
 0x1181e960	104	data	dsp_ctcss_tone_bin_table	cpu	tools/check-dsp-execution.ts	Detector reads the first 50 halfwords in order, selecting complex pairs from bin 29 through 108. No reads of the trailing four bytes.
-0x1181e9c8	64	data	dsp_dnr_alpha_table	stock-binary	docs/dsp.md	16-entry float DNR spectral smoothing table indexed by dsp_dnr_update.
+0x1181e9c8	64	data	dsp_dnr_alpha_table	cpu	tools/check-dsp-routines.ts	16-entry float DNR spectral smoothing table indexed by dsp_dnr_update. Verified all 16 levels (0..15) load the matching table word into dsp_dnr_alpha_coeff (0x11835eb8).
 0x1181ea58	32	data	dsp_dvs_channel_flash_addrs	cpu	tools/check-dsp-execution.ts	DVS flash pointers. Init reads the first word. Parser uses entries 0..4 and, for special channel 15, the separate word at 0x1181ea94.
 0x1181ea78	32	data	dsp_dvs_init_defaults	cpu	tools/check-dsp-execution.ts	Ordinary erase limit 7 at +0, recording limit 15,000 full groups at +4. Special channel 15 uses erase limit 39 at +24 and channel 0 base at +28.
 0x1181ea98	32	data	dsp_edma_rx_param	cpu	tools/check-dsp-execution.ts	Template for McASP0 to RAM. Setup copies it to set 0 then changes the interrupt, link and destination fields for 40/41.
