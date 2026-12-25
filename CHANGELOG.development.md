@@ -2,6 +2,34 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-25
+
+### Added
+
+- Cache post-boot simulator board snapshots (`F891SNAP`, gzipped with 4-entry LRU eviction) in browser-local IndexedDB so repeat boots of the same firmware + mod stack restore in sub-second time and immediately warm and attach the C6746 WebAssembly JIT, with Shift+click on Start/Restart to force a full cold boot from reset and automatic cleanup on Forget.
+
+## 2026-12-24
+
+### Added
+
+- Model SPRUFE8B §4.2.14 4-phase MPYDP operand reads in `sim/core/c674x.c` (fixing stale-low-word corruption on 3-cycle `INTDP` -> `MPYDP` schedules) and verify DSP 02-05 `c6xabi_divd`, `c6xabi_math_log_d` (`exp(x)`), `c6xabi_log10_d` (`10^x`), and `c6xabi_log10f` in `tools/check-dsp-routines.ts`, bringing DSP 02-05 mapped code `cpu` evidence to 277/277 (100.0%). <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/status.md>
+- Add the freestanding C99 C674x isolated-routine runner (`sim/tools/c674x_call.c`) and TypeScript stock verifier (`tools/check-dsp-routines.ts`), and verify DSP 02-05 `dsp_auto_init` (all 152 `.cinit` records / 12,266 B plus sentinel and empty-table returns) and `dsp_exit` (both `.cinit` defaults and seeded lock/dtors/cleanup/unlock call order into `c6xabi_abort` -> `c6xabi_halt`), raising DSP 02-05 mapped code `cpu` evidence from 271/277 to 273/277. [#755](https://github.com/rwjblue/ft-891-firmware-study/pull/755)
+- Bump `data/ft891-sim.toml` to `rwjblue/ft891-sim` (`590293b04839`) for the unified 80m–6m HF band and built-in LCD Band Scope (`MAIN AN3`), stereo SDR I/Q complex upconverter + 64-bin FFT scope, and native `ft891-rig` station bridge CLI; add native stereo SDR I/Q `.wav` playback (4–192 kHz, RIFF `auxi` and filename center-frequency detection, live center-kHz and Swap I/Q controls) and live `rxIfRms`-driven S-meter sync to the browser simulator. [ft891-sim#17](https://github.com/rwjblue/ft891-sim/pull/17) [ft891-sim#18](https://github.com/rwjblue/ft891-sim/pull/18) [ft891-sim#19](https://github.com/rwjblue/ft891-sim/pull/19)
+- Stream live 48 kHz WebAudio from the browser Tri-MCU TMS320C6746 DSP simulator (`ft891sim.wasm`) via an inline `AudioWorkletNode`, adding selectable virtual 24 kHz 3rd-IF HF band scenes (20m/40m CW + SSB + QRM, CW Pileup Lab, Two-Tone Bench), broadband QRN impulse testing for NB, live Mic -> McASP0 TX slot1 capture, local WAV/audio clip injection for RX/TX testing, and coherent TX IF monitor demodulation with live PAPR readout. [ft891-sim#15](https://github.com/rwjblue/ft891-sim/pull/15)
+
+### Changed
+
+- Extend `tools/check-dsp-routines.ts` to verify DSP 02-05 C6x ABI RTS tables (`c6xabi_pow10f_poly_coeffs`, `c6xabi_expf_poly_coeffs`, `c6xabi_log_d_poly_num`, `c6xabi_log_d_poly_den`, `c6xabi_atexit_head`, `c6xabi_rts_const_3438`), `dsp_dnr_scratch_buf`, and UART register/consumer links (`dsp_reg_tx_rx_state`, `dsp_reg_agc_delay`, `dsp_reg_tx_tone`), and promote 20 verified DSP UART, buffer, and RTS table entries in `data/map/DSP-02-05/` to `cpu` evidence. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/status.md>
+- Complete the migration from the frozen in-tree C99 FT-891 simulator (`sim/core/`, `sim/c674x_run.c`, `sim/tools/`, `sim/wasm/wasm_*.c`) to the standalone pure-Rust `rwjblue/ft891-sim` workspace (pinned in `data/ft891-sim.toml` with Cranelift native C674x JIT), port the six stock-verification probes in `sim/tests/` to standalone Rust against `ft891-sim-core`, and remove the retired C99 simulator sources and `zig` tool pin. <https://github.com/rwjblue/ft891-sim> <https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/README.md>
+- Remove the superseded Stage 1 Ghidra/Java DSP system emulator (`tests/ghidra/C674xSysEmu.java`), the `--backend ghidra` path in `tools/check_dsp_sys_emu.py`, and its headless selftest in `mise/tasks/test-ghidra`, keeping DSP system simulation strictly on the freestanding MIT C99 C674x core while preserving Ghidra for decompilation exports and packet-probe checks. <https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/README.md>
+- Retire the remaining Python modules (`ft891study/`, `sim/tui/ft891_tui.py`, `tools/check_dsp_sys_emu.py`, `tests/test_*.py`), `ruff.toml`, and `python`/`ruff` tool pins from `mise.toml` and GitHub Actions; bump `data/ft891-sim.toml` to `f9c32f888e23` and replace `mise run sim-tui` with `tools/sim-tui.ts` launching Rust `ft891-tui`. [ft891-sim#20](https://github.com/rwjblue/ft891-sim/pull/20) [ft-891-patches#324](https://github.com/rwjblue/ft-891-patches/pull/324) [#779](https://github.com/rwjblue/ft-891-firmware-study/pull/779)
+- Further optimize the browser C674x WASM JIT (`site/web/c674x_wasm_jit.js`): hoist `FADCR`/`FMCR` `INEX` checks out of register-cached scalar `SPLOOP` inner loops, add a `1x` phased remainder/final-iteration tail inside unrolled (`unroll > 1`) scalar `SPLOOP`s, inline non-side-effecting slow writeback slots (`FADCR`/`FAUCR`/`FMCR`/`ILC`/`RILC`/`SSR`/`PIPE_ILC`/`PIPE_RILC` + GPRs) in `FN.commit_wb` (eliminating ~96% of `rt_commit_wb_slow` calls), and lift `SPINT`, `.D` scaled address arithmetic (`ADDAH`/`SUBAH`/`ADDAW`/`SUBAW`/`ADDAD`), `OR.S` immediate, and `MVD` (eliminating ~62% of `rt_exec_cold32` calls).
+
+### Fixed
+
+- Speed up Tri-MCU browser simulator boot and DSP execution ~5.8x (stock 6.2 s boot ~60 s -> ~10.5 s) by fixing `FN.commit_wb` in `site/web/c674x_wasm_jit.js` to check per-slot `has_slow` instead of `wb_slow_mask` (eliminating a 28M/s dual-side `FADCR`/`FMCR` `INEX` ping-pong storm), lifting compact/32-bit `LDNDW`/`STNDW`, adding native `f32` fast-path and unrolled `ii <= 4` scalar `SPLOOP` compilation, and bumping `data/ft891-sim.toml` to `b546b90cbfb4` (96-entry `wasm-slim` `SPLOOP` cache, compact fast-op pre-decoding, and `SPLOOP` AOT dispatch fixes). <https://github.com/rwjblue/ft891-sim>
+- Speed up the browser virtual FT-891 simulator (`ft891sim.wasm`) by bumping `data/ft891-sim.toml` to `be9818405eb5` (H8SX fast-slice bus, C674x interpreter hot-loop inlining, and C99 `Board::reset`/snapshot/FRAM parity fixes) and fix the `O.STOP_BP` offset typo in `site/web/c674x_wasm_jit.js` so pure self-loop skips fire reliably in the browser DSP JIT. <https://github.com/rwjblue/ft891-sim>
+
 ## 2026-12-23
 
 ### Added
