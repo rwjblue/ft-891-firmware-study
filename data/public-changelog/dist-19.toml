@@ -1,0 +1,29 @@
+date = "2026-12-25"
+title = "Distribution 19: Critical Fix for CESSB TX Freeze & DVS Upload DSP Pipeline"
+surface = "firmware"
+distributionRevision = 19
+summary = "Fixes a critical DSP 02-05 pipeline collision introduced in Distribution 17 that caused Controlled-Envelope SSB (CESSB) to drop TX audio and freeze transmit on physical radios, and applies the matching DSP loop fix to DVS over USB CAT. Recommended builds (MAIN + PANEL only) are unaffected."
+covers = [
+  "ft-891-firmware-study:2026-12-25/firmware-distribution-19.toml",
+  "ft-891-patches:2026-12-25/cessb-write-port-fix.toml",
+  "ft-891-patches:2026-12-25/cat-dvs-upload-write-port-fix.toml",
+]
+links = ["./features.html?mod=cessb", "./features.html?mod=cat-dvs-upload", "./flash.html"]
+
+[[items]]
+section = "Fixed"
+severity = "critical"
+affectsDistributions = [17, 18]
+text = "Controlled-Envelope SSB (optional, DSP 02-05 / CS4270 only — never flash onto factory V02-06 or V02-08 radios; simulator tested, physical radio re-verification pending): fixes the Distribution 17/18 regression where transmitting with PROC and Menu 19-13 (CESSB) enabled produced no TX audio and froze the radio in TX. Operators on Distribution 17 or 18 with CESSB installed should re-flash DSP 02-05 with Distribution 19 (or verify into a 50 ohm dummy load before going on air)."
+mods = ["cessb"]
+technical = "cessb 0.2.2 -> 0.2.3: swaps ADD.L2 -1, B0, B0 (i+2) and ADD.L1 -1, A3, A3 (i+3) inside cessb_poly_tap_loop to eliminate the TI SPRUFE8B .L2 write-port collision with INTSP.L2 (0 extra bytes, 0 extra cycles; 4-way DSP stack stays 131,020 B)."
+links = ["./features.html?mod=cessb", "https://github.com/rwjblue/ft-891-patches/issues/328", "https://github.com/rwjblue/ft-891-patches/pull/329"]
+
+[[items]]
+section = "Fixed"
+severity = "critical"
+affectsDistributions = [17, 18]
+text = "DVS over USB CAT (optional, DSP 02-05 / CS4270 only — never flash onto factory V02-06 or V02-08 radios; simulator tested, hardware verification pending): fixes the matching Distribution 17/18 DSP recording-loop pipeline collision that could prevent the 4-sample DVS recording loop from exiting on physical hardware."
+mods = ["cat-dvs-upload"]
+technical = "cat-dvs-upload 0.1.2 -> 0.1.3: reschedules ADD.L2 1, B7, B7 to i+3 after INTSP.L1 and folds CMPEQ.L1 4, A6, A0 into the MPYSP delay slot inside int5_pop_loop (0 extra bytes, 1 cycle faster per sample, preserving all load and FP4 delays), enforced by new static C674x write-port hazard auditing."
+links = ["./features.html?mod=cat-dvs-upload", "https://github.com/rwjblue/ft-891-patches/issues/328", "https://github.com/rwjblue/ft-891-patches/pull/329"]

@@ -1,0 +1,14 @@
+audience = "operator"
+section = "Fixed"
+summary = "Distribution 19 ships a critical DSP 02-05 hotfix for Controlled-Envelope SSB (cessb 0.2.3) fixing the Distribution 17/18 TX audio dropout and transmit freeze when PROC and Menu 19-13 are enabled on physical radios, plus the matching DSP pipeline fix for DVS over USB CAT (cat-dvs-upload 0.1.3). Both mods are optional (DSP 02-05 / CS4270 only, simulator tested; hardware re-verification pending) and Recommended remains unchanged."
+mods = [
+  "cessb",
+  "cat-dvs-upload",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/issues/328",
+  "https://github.com/rwjblue/ft-891-patches/pull/329",
+]
+distributionRevision = 19
+severity = "critical"
+affectsDistributions = [17, 18]

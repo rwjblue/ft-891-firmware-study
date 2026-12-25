@@ -18,7 +18,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "46e21b6ca06e83b1aa4d4e8ce61d06b3344e7c89";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/6510a788c087ea733f11e587cffd78b9b0964321";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/ccb1aed2bdea946e2148ce85b711d0058faf5e78";
 
 export const STOCK_DSP_DAT_SIZE = 124260;
 export const FT891_SCOPE_DAT_SIZE = 127988;
@@ -1018,7 +1018,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "cat-dvs-upload",
     bitIndex: 36,
-    version: "0.1.2",
+    version: "0.1.3",
     dspDatOverhead: 1096,
     addedDate: "2026-12-21",
     name: "USB CAT voice memory upload & backup",
@@ -1042,7 +1042,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/cat-dvs-upload.patch.json",
-      sha256: "3a5b888d9a423aa7a420b68628f9470b0b5c61a1024d8d5011614ba168cd08b6",
+      sha256: "0d14d1a71b0151204298c8afcdeeba66a3be79aff40c17e263eb38384a0ef249",
     },
   },
   {
@@ -1076,7 +1076,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "cessb",
     bitIndex: 38,
-    version: "0.2.2",
+    version: "0.2.3",
     dspDatOverhead: 1640,
     addedDate: "2026-12-23",
     name: "Controlled-Envelope SSB (CESSB, DSP 02-05)",
@@ -1100,7 +1100,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/cessb.patch.json",
-      sha256: "e778fd56631a663c46e67cea9e9cebcfa8511ee41e3b4f22e62882d42755ed17",
+      sha256: "53097e4fc402add888e877f9b1e2f9800733c589e6e91d5e1df7446a69adaffd",
     },
   },
   {
