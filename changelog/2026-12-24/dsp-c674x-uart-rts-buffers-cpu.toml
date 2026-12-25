@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Changed"
+summary = "Extend `tools/check-dsp-routines.ts` to verify DSP 02-05 C6x ABI RTS tables (`c6xabi_pow10f_poly_coeffs`, `c6xabi_expf_poly_coeffs`, `c6xabi_log_d_poly_num`, `c6xabi_log_d_poly_den`, `c6xabi_atexit_head`, `c6xabi_rts_const_3438`), `dsp_dnr_scratch_buf`, and UART register/consumer links (`dsp_reg_tx_rx_state`, `dsp_reg_agc_delay`, `dsp_reg_tx_tone`), and promote 20 verified DSP UART, buffer, and RTS table entries in `data/map/DSP-02-05/` to `cpu` evidence."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/status.md"]

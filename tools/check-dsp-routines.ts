@@ -40,6 +40,21 @@ export interface C674xRead32Result {
   val: string;
 }
 
+export interface C674xRead16Result {
+  addr: string;
+  val: string;
+}
+
+export interface C674xBoardRunResult {
+  status: number;
+  total_cycles: number;
+  int5_frames: number;
+  audio_frame_overruns: number;
+  tx_audio_blocks: number;
+  emifa_writes: number;
+  emifa_sbl_faults: number;
+}
+
 export interface C674xCinitResult {
   ok: boolean;
   records?: number;
@@ -62,6 +77,12 @@ export interface MathRtsCheckSummary {
   expCases: number;
   pow10Cases: number;
   log10fCases: number;
+}
+
+export interface TablesAndUartCheckSummary {
+  rtsPerturbChecks: number;
+  dnrScratchActiveWords: number;
+  uartRegChecks: number;
 }
 
 export function f64ToWords(val: number): [number, number] {
@@ -731,6 +752,328 @@ export function checkStockDspMathRts(imagePath: string, binPath = ensureC674xCal
   };
 }
 
+/** Verify stock DSP 02-05 C6x ABI RTS tables, DNR scratch buffer, and UART opcode
+ *  register/consumer links in the Rust ft891-sim C674x core. */
+export function checkStockDspTablesAndUart(
+  imagePath: string,
+  binPath = ensureC674xCallBinary(),
+): TablesAndUartCheckSummary {
+  verifyStockDspBin(imagePath);
+
+  const AUTO_INIT = 0x118164e0;
+  const CINIT_TABLE = 0x11817400;
+  const DSP_EXIT = 0x118165c0;
+  const C6XABI_ABORT = 0x118173e0;
+  const C6XABI_HALT = 0x118173e4;
+  const DIVD = 0x1180cfe0;
+  const EXP_D = 0x11813ba0;
+  const POW10F = 0x118151ac;
+  const EXPF = 0x11815360;
+  const DNR_INIT = 0x1180d800;
+  const DNR_UPDATE = 0x1180da0c;
+  const AGC_UPDATE = 0x11807a48;
+  const AF_CHAIN_INIT = 0x118119a0;
+  const TX_BASEBAND_INIT = 0x1180b840;
+  const TX_PROC_INIT = 0x1180a044;
+  const TX_EQ_INIT = 0x118111c4;
+  const TX_PASSBAND_UPDATE = 0x11813164;
+  const DVS_INIT = 0x1180af44;
+  const TX_BASEBAND_RUN = 0x1180b8b0;
+
+  const POW10F_COEFF_ADDRS = [0x1181ebb0, 0x1181ebb4, 0x1181ebb8] as const;
+  const EXPF_COEFF_ADDRS = [0x1181ebc0, 0x1181ebc4, 0x1181ebc8] as const;
+  const LOG_D_POLY_NUM_ADDRS = [0x1183338c, 0x11833394, 0x1183339c] as const;
+  const LOG_D_POLY_DEN_ADDRS = [0x118333a4, 0x118333ac, 0x118333b4] as const;
+  const ATEXIT_HEAD = 0x11833424;
+  const DIVD_SEEDS_LO = 0x11833438;
+  const DIVD_SEEDS_HI = 0x1183343c;
+
+  const REG_TX_RX_STATE = 0x1183202c;
+  const REG_AGC_DELAY = 0x1183208c;
+  const REG_DNR_LEVEL = 0x11832096;
+  const REG_TX_MODE = 0x118320ae;
+  const REG_TX_PASSBAND = 0x118320b6;
+  const REG_TX_TONE = 0x118320c2;
+  const REG_VALID_MASK_10 = 0x1183212c;
+  const AGC_ENABLE = 0x11832084;
+  const AGC_DELAY_CACHE = 0x11833006;
+  const AF_DELAY_RING_MODE = 0x11835e98;
+  const DNR_SCRATCH_BASE = 0x118301d8;
+  const RX_STAGE_BUF = 0x118264a0;
+  const TX_SCRATCH_BUF = 0x11825ea0;
+
+  const cmds: string[] = [
+    "reset",
+    `reg A4 ${hex32(CINIT_TABLE)}`,
+    `run ${hex32(AUTO_INIT)} ${hex32(DEFAULT_RET_SENTINEL)} 200000`,
+    "base_from_work",
+  ];
+
+  // 1. c6xabi_pow10f_poly_coeffs (+24/+28/+32) perturbation check
+  const pow10In = f32ToU32(1.234);
+  cmds.push("reset", `reg A4 ${hex32(pow10In)}`, `run ${hex32(POW10F)} ${hex32(DEFAULT_RET_SENTINEL)} 5000`);
+  for (const addr of POW10F_COEFF_ADDRS) {
+    cmds.push(
+      "reset",
+      `write32 ${hex32(addr)} ${hex32(f32ToU32(10.0))}`,
+      `reg A4 ${hex32(pow10In)}`,
+      `run ${hex32(POW10F)} ${hex32(DEFAULT_RET_SENTINEL)} 5000`,
+    );
+  }
+
+  // 2. c6xabi_expf_poly_coeffs (+4/+8/+12) perturbation check
+  const expfIn = f32ToU32(2.75);
+  cmds.push("reset", `reg A4 ${hex32(expfIn)}`, `run ${hex32(EXPF)} ${hex32(DEFAULT_RET_SENTINEL)} 5000`);
+  for (const addr of EXPF_COEFF_ADDRS) {
+    cmds.push(
+      "reset",
+      `write32 ${hex32(addr)} ${hex32(f32ToU32(10.0))}`,
+      `reg A4 ${hex32(expfIn)}`,
+      `run ${hex32(EXPF)} ${hex32(DEFAULT_RET_SENTINEL)} 5000`,
+    );
+  }
+
+  // 3. c6xabi_log_d_poly_num (3 doubles) & c6xabi_log_d_poly_den (3 doubles) perturbation checks
+  const [oneLo, oneHi] = f64ToWords(1.0);
+  cmds.push(
+    "reset",
+    `reg A4 ${hex32(oneLo)}`,
+    `reg A5 ${hex32(oneHi)}`,
+    `run ${hex32(EXP_D)} ${hex32(DEFAULT_RET_SENTINEL)} 20000`,
+  );
+  for (const addr of [...LOG_D_POLY_NUM_ADDRS, ...LOG_D_POLY_DEN_ADDRS]) {
+    cmds.push(
+      "reset",
+      `write32 ${hex32(addr)} 0x00000000`,
+      `reg A4 ${hex32(oneLo)}`,
+      `reg A5 ${hex32(oneHi)}`,
+      `run ${hex32(EXP_D)} ${hex32(DEFAULT_RET_SENTINEL)} 20000`,
+    );
+  }
+
+  // 4. c6xabi_atexit_head: unpacked non-zero sentinel + zeroed sentinel both reach abort -> halt
+  cmds.push(
+    "reset",
+    `read32 ${hex32(ATEXIT_HEAD)}`,
+    `write32 ${hex32(ATEXIT_HEAD)} 0x00000000`,
+    `reg A4 0x00000000`,
+    `watch ${hex32(C6XABI_ABORT)}`,
+    `run ${hex32(DSP_EXIT)} ${hex32(C6XABI_HALT)} 1000`,
+  );
+
+  // 5. c6xabi_rts_const_3438 (8-byte c6xabi_divd reciprocal seed table): verify all 8 byte indices
+  //    (top 3 divisor fraction bits 0..7) by perturbing the owning 32-bit half to 0x01010101.
+  const [nLo, nHi] = f64ToWords(355.0);
+  for (let seedIdx = 0; seedIdx < 8; seedIdx++) {
+    const divisor = 1.0 + (seedIdx + 0.5) / 8.0;
+    const [dLo, dHi] = f64ToWords(divisor);
+    const seedAddr = seedIdx < 4 ? DIVD_SEEDS_LO : DIVD_SEEDS_HI;
+    cmds.push(
+      "reset",
+      `reg A4 ${hex32(nLo)}`,
+      `reg A5 ${hex32(nHi)}`,
+      `reg B4 ${hex32(dLo)}`,
+      `reg B5 ${hex32(dHi)}`,
+      `run ${hex32(DIVD)} ${hex32(DEFAULT_RET_SENTINEL)} 10000`,
+      "reset",
+      `write32 ${hex32(seedAddr)} 0x01010101`,
+      `reg A4 ${hex32(nLo)}`,
+      `reg A5 ${hex32(nHi)}`,
+      `reg B4 ${hex32(dLo)}`,
+      `reg B5 ${hex32(dHi)}`,
+      `run ${hex32(DIVD)} ${hex32(DEFAULT_RET_SENTINEL)} 10000`,
+    );
+  }
+
+  // 6. dsp_dnr_scratch_buf: populated with finite non-zero floats after dsp_dnr_init + 3 active dsp_dnr_update calls
+  cmds.push("reset", `run ${hex32(DNR_INIT)} ${hex32(DEFAULT_RET_SENTINEL)} 50000`, `write16 ${hex32(REG_DNR_LEVEL)} 0x0005`);
+  for (let k = 0; k < 48; k++) {
+    cmds.push(`write32 ${hex32(RX_STAGE_BUF + 4 * k)} ${hex32(f32ToU32(Math.sin(k * 0.35) * 0.4 + 0.1))}`);
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    cmds.push(`reg A4 ${hex32(RX_STAGE_BUF)}`, `run ${hex32(DNR_UPDATE)} ${hex32(DEFAULT_RET_SENTINEL)} 250000`);
+  }
+  const dnrScratchProbeAddrs = [DNR_SCRATCH_BASE, DNR_SCRATCH_BASE + 4, DNR_SCRATCH_BASE + 40] as const;
+  for (const addr of dnrScratchProbeAddrs) {
+    cmds.push(`read32 ${hex32(addr)}`);
+  }
+
+  // 7. dsp_reg_agc_delay (0x40): read and cached into 0x11833006 by dsp_agc_update
+  for (const delayVal of [10, 200]) {
+    cmds.push(
+      "reset",
+      `write16 ${hex32(AGC_ENABLE)} 0x0001`,
+      `write16 ${hex32(REG_AGC_DELAY)} ${hex32(delayVal)}`,
+      `reg A4 ${hex32(RX_STAGE_BUF)}`,
+      `run ${hex32(AGC_UPDATE)} ${hex32(DEFAULT_RET_SENTINEL)} 50000`,
+      `read16 ${hex32(AGC_DELAY_CACHE)}`,
+    );
+  }
+
+  // 8. dsp_reg_tx_tone (0x5b): read and latched into dsp_af_delay_ring_mode (0x11835e98) by dsp_tx_baseband_run
+  for (const toneVal of [7, 19]) {
+    cmds.push(
+      "reset",
+      `write16 ${hex32(REG_TX_MODE)} 0x0001`,
+      `write16 ${hex32(REG_TX_PASSBAND)} 0x0000`,
+      `write16 ${hex32(REG_TX_TONE)} ${hex32(toneVal)}`,
+      `run ${hex32(AF_CHAIN_INIT)} ${hex32(DEFAULT_RET_SENTINEL)} 100000`,
+      `run ${hex32(TX_BASEBAND_INIT)} ${hex32(DEFAULT_RET_SENTINEL)} 100000`,
+      `run ${hex32(TX_PROC_INIT)} ${hex32(DEFAULT_RET_SENTINEL)} 100000`,
+      `run ${hex32(TX_EQ_INIT)} ${hex32(DEFAULT_RET_SENTINEL)} 100000`,
+      `run ${hex32(TX_PASSBAND_UPDATE)} ${hex32(DEFAULT_RET_SENTINEL)} 100000`,
+      `run ${hex32(DVS_INIT)} ${hex32(DEFAULT_RET_SENTINEL)} 100000`,
+      `reg A4 ${hex32(TX_SCRATCH_BUF)}`,
+      `reg B4 ${hex32(TX_SCRATCH_BUF + 0x80)}`,
+      `reg A6 ${hex32(TX_SCRATCH_BUF + 0x100)}`,
+      `run ${hex32(TX_BASEBAND_RUN)} ${hex32(DEFAULT_RET_SENTINEL)} 200000`,
+      `read16 ${hex32(AF_DELAY_RING_MODE)}`,
+    );
+  }
+
+  // 9. Full DspBoard UART0 write check for opcode 0x10 (dsp_reg_tx_rx_state), 0x40 (agc_delay), 0x5b (tx_tone)
+  cmds.push(
+    "board_reset",
+    "board_rx_unmuted 1",
+    "board_default_uart",
+    "board_uart_cmd txrx1 100100 1",
+    "board_uart_cmd agcdel 400a00 1",
+    "board_uart_cmd txtone 5b0700 1",
+    "board_run 12 4000000 100",
+    `board_read16 ${hex32(REG_VALID_MASK_10)}`,
+    `board_read16 ${hex32(REG_TX_RX_STATE)}`,
+    `board_read16 ${hex32(REG_AGC_DELAY)}`,
+    `board_read16 ${hex32(REG_TX_TONE)}`,
+  );
+
+  const out = runC674xBatch(binPath, imagePath, cmds);
+  let idx = 0;
+
+  expectRun(out[idx++], "dsp_auto_init(tables setup)");
+
+  let rtsPerturbChecks = 0;
+
+  // 1. pow10f_poly_coeffs
+  const powBase = expectRun(out[idx++], "c6xabi_pow10f(1.234)");
+  const powBaseVal = u32ToF32(Number(powBase.a4));
+  if (Math.abs(powBaseVal - 10 ** 1.234) > 1e-4) {
+    throw new Error(`c6xabi_pow10f(1.234) out of tolerance: got ${powBaseVal}`);
+  }
+  for (const addr of POW10F_COEFF_ADDRS) {
+    const r = expectRun(out[idx++], `c6xabi_pow10f perturb ${hex32(addr)}`);
+    if (r.a4 === powBase.a4) {
+      throw new Error(`c6xabi_pow10f_poly_coeffs perturb at ${hex32(addr)} did not affect output`);
+    }
+    rtsPerturbChecks++;
+  }
+
+  // 2. expf_poly_coeffs
+  const expfBase = expectRun(out[idx++], "c6xabi_expf(2.75)");
+  const expfBaseVal = u32ToF32(Number(expfBase.a4));
+  if (Math.abs(expfBaseVal - Math.exp(2.75)) > 1e-4) {
+    throw new Error(`c6xabi_expf(2.75) out of tolerance: got ${expfBaseVal}`);
+  }
+  for (const addr of EXPF_COEFF_ADDRS) {
+    const r = expectRun(out[idx++], `c6xabi_expf perturb ${hex32(addr)}`);
+    if (r.a4 === expfBase.a4) {
+      throw new Error(`c6xabi_expf_poly_coeffs perturb at ${hex32(addr)} did not affect output`);
+    }
+    rtsPerturbChecks++;
+  }
+
+  // 3. c6xabi_log_d_poly_num & den
+  const expDBase = expectRun(out[idx++], "c6xabi_math_log_d(1.0)");
+  const expDBaseBits = wordsToU64(Number(expDBase.a4), Number(expDBase.a5));
+  for (const addr of [...LOG_D_POLY_NUM_ADDRS, ...LOG_D_POLY_DEN_ADDRS]) {
+    const r = expectRun(out[idx++], `c6xabi_math_log_d perturb ${hex32(addr)}`);
+    const bits = wordsToU64(Number(r.a4), Number(r.a5));
+    if (bits === expDBaseBits) {
+      throw new Error(`c6xabi_log_d_poly perturb at ${hex32(addr)} did not affect output`);
+    }
+    rtsPerturbChecks++;
+  }
+
+  // 4. c6xabi_atexit_head
+  const atexitDefault = (out[idx++] as C674xRead32Result).val;
+  if (atexitDefault !== "0x00000001") {
+    throw new Error(`c6xabi_atexit_head .cinit default mismatch: got ${atexitDefault}`);
+  }
+  const rExitZeroAtexit = expectRun(out[idx++], "dsp_exit(atexit_head=0)");
+  if (!rExitZeroAtexit.watch_hit) {
+    throw new Error("dsp_exit(atexit_head=0): did not pass through c6xabi_abort before c6xabi_halt");
+  }
+  rtsPerturbChecks++;
+
+  // 5. c6xabi_rts_const_3438 (divd reciprocal seed table)
+  for (let seedIdx = 0; seedIdx < 8; seedIdx++) {
+    const base = expectRun(out[idx++], `c6xabi_divd(seed ${seedIdx} base)`);
+    const pert = expectRun(out[idx++], `c6xabi_divd(seed ${seedIdx} perturb)`);
+    const baseBits = wordsToU64(Number(base.a4), Number(base.a5));
+    const pertBits = wordsToU64(Number(pert.a4), Number(pert.a5));
+    if (baseBits === pertBits) {
+      throw new Error(`c6xabi_rts_const_3438 seed index ${seedIdx} perturb did not affect c6xabi_divd output`);
+    }
+    rtsPerturbChecks++;
+  }
+
+  // 6. dsp_dnr_scratch_buf
+  expectRun(out[idx++], "dsp_dnr_init");
+  for (let pass = 0; pass < 3; pass++) {
+    expectRun(out[idx++], `dsp_dnr_update pass ${pass + 1}`);
+  }
+  let dnrScratchActiveWords = 0;
+  for (const addr of dnrScratchProbeAddrs) {
+    const val = Number((out[idx++] as C674xRead32Result).val);
+    const f = u32ToF32(val);
+    if (!Number.isFinite(f) || val === 0) {
+      throw new Error(`dsp_dnr_scratch_buf at ${hex32(addr)} was not populated with a finite non-zero float (${hex32(val)})`);
+    }
+    dnrScratchActiveWords++;
+  }
+
+  // 7. dsp_reg_agc_delay
+  let uartRegChecks = 0;
+  for (const expectedDelay of [10, 200]) {
+    expectRun(out[idx++], `dsp_agc_update(delay=${expectedDelay})`);
+    const cached = Number((out[idx++] as C674xRead16Result).val);
+    if (cached !== expectedDelay) {
+      throw new Error(`dsp_reg_agc_delay cache mismatch: got ${cached}, expected ${expectedDelay}`);
+    }
+    uartRegChecks++;
+  }
+
+  // 8. dsp_reg_tx_tone
+  for (const expectedTone of [7, 19]) {
+    for (const initName of ["af_chain", "tx_baseband", "tx_proc", "tx_eq", "tx_passband", "dvs"]) {
+      expectRun(out[idx++], `tx init ${initName} (tone=${expectedTone})`);
+    }
+    expectRun(out[idx++], `dsp_tx_baseband_run(tone=${expectedTone})`);
+    const latched = Number((out[idx++] as C674xRead16Result).val);
+    if (latched !== expectedTone) {
+      throw new Error(`dsp_reg_tx_tone latch mismatch: got ${latched}, expected ${expectedTone}`);
+    }
+    uartRegChecks++;
+  }
+
+  // 9. DspBoard UART0 writes
+  const boardRun = out[idx++] as C674xBoardRunResult;
+  if (boardRun.status !== 0 || boardRun.int5_frames < 12) {
+    throw new Error(`board_run UART register check failed: ${JSON.stringify(boardRun)}`);
+  }
+  const mask10 = Number((out[idx++] as C674xRead16Result).val);
+  const regTxRx = Number((out[idx++] as C674xRead16Result).val);
+  const regAgcDelay = Number((out[idx++] as C674xRead16Result).val);
+  const regTxTone = Number((out[idx++] as C674xRead16Result).val);
+  if (mask10 !== 1 || regTxRx !== 1 || regAgcDelay !== 10 || regTxTone !== 7) {
+    throw new Error(
+      `DspBoard UART register check mismatch: mask10=${mask10} txRx=${regTxRx} agcDelay=${regAgcDelay} txTone=${regTxTone}`,
+    );
+  }
+  uartRegChecks += 3;
+
+  return { rtsPerturbChecks, dnrScratchActiveWords, uartRegChecks };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const imagePath = process.argv[2];
   if (!imagePath || process.argv.length !== 3) {
@@ -740,11 +1083,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const binPath = ensureC674xCallBinary();
   const runtime = checkStockDspRuntime(imagePath, binPath);
   const math = checkStockDspMathRts(imagePath, binPath);
+  const tablesAndUart = checkStockDspTablesAndUart(imagePath, binPath);
   console.log(
-    `DSP 02-05 runtime & math RTS routines OK (C99 c674x): ` +
+    `DSP 02-05 runtime, math RTS & tables OK (ft891-sim c674x): ` +
       `dsp_auto_init (${runtime.cinitRecords} records, ${runtime.cinitBytes} B, ${runtime.autoInitCycles} cycles), ` +
       `dsp_exit (default ${runtime.defaultExitCycles} / 4-hook ${runtime.hookedExitCycles} cycles), ` +
       `divd (${math.divdCases} cases), exp/math_log_d (${math.expCases} cases), ` +
-      `10^x/log10_d (${math.pow10Cases} cases), log10f (${math.log10fCases} poisoned trials)`,
+      `10^x/log10_d (${math.pow10Cases} cases), log10f (${math.log10fCases} poisoned trials), ` +
+      `RTS table perturbations (${tablesAndUart.rtsPerturbChecks}), ` +
+      `DNR scratch (${tablesAndUart.dnrScratchActiveWords} active words), ` +
+      `UART regs (${tablesAndUart.uartRegChecks} checks)`,
   );
 }

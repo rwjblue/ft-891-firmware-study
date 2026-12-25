@@ -71,7 +71,7 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **MAIN 01-10** | 373 | 2,223 | 191 | 0 | 35 | 2,822 |
 | **PANEL 01-01** | 373 | 416 | 49 | 0 | 1 | 839 |
-| **DSP 02-05** | 103 | 95 | 639 | 0 | 0 | 837 |
+| **DSP 02-05** | 103 | 75 | 659 | 0 | 0 | 837 |
 
 DSP `02-05` has **277 / 277 mapped code entries (100.0%)** with `cpu` evidence.
 This counts bounded execution evidence, not complete caller or hardware coverage.
