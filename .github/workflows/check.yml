@@ -259,7 +259,7 @@ jobs:
             if [ "$DSP_GROUP" = tx ]; then
               shadow+=(--check-ts-shadow)
             fi
-            mise exec -- python -m tools.check_dsp_execution --groups "$DSP_GROUP" \
+            mise exec -- node tools/check-dsp-execution.ts --groups "$DSP_GROUP" \
               "${shadow[@]}" "$RUNNER_TEMP/decoded/AH065_V0205.bin"
           fi
 

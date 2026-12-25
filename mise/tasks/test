@@ -49,9 +49,7 @@ for cls_id, tids in sorted(by_class.items()):
     else:
         work_items.append((len(tids), cls_id, [cls_id]))
 
-# Schedule the largest/slowest modules first to minimize tail latency.
-priority = {"test_dsp_report_catalog": 0, "test_dsp_transport": 1}
-work_items.sort(key=lambda item: (priority.get(item[1].split(".", 1)[0], 10), -item[0], item[1]))
+work_items.sort(key=lambda item: (-item[0], item[1]))
 
 child_env = os.environ.copy()
 extra_path = f".{os.pathsep}tests"

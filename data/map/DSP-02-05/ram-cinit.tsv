@@ -5,120 +5,120 @@ address	size	kind	name	evidence	source	note
 0x1182bd28	756	ram	dsp_apf_table_3	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 3 (756 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
 0x1182c020	404	ram	dsp_apf_table_4	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 4 (404 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
 0x1182c1b8	404	ram	dsp_apf_table_5	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 5 (404 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
-0x1182c350	364	ram	dsp_apf_table_6	cpu	tools/check_dsp_execution.py	APF setup passes this pointer to dsp_fir_init without reading the table. Given a 91-word delay line, isolated dsp_fir_step_mod reads all 91 coefficients in order.
-0x1182cfdc	4	ram	c6xabi_errno	cpu	tools/check_dsp_execution.py	Math error word. Single-precision square root stores 1 for tested negative normals; scaling overflow stores 2.
-0x1182cfe0	84	ram	dsp_rx_if_lsb_center_hz_table	cpu	tools/check_dsp_execution.py	LSB selector reads the selected binary32 center twice, for the copy and the scaled step. All 21 entries checked.
-0x1182d038	84	ram	dsp_rx_if_usb_center_hz_table	cpu	tools/check_dsp_execution.py	USB selector reads the selected binary32 center twice, for the copy and the scaled step. All 21 entries checked.
-0x1182d090	84	ram	dsp_rx_if_ssb_hi_edge_hz_table	cpu	tools/check_dsp_execution.py	The SSB builder reads the B4-selected word twice for the first value and step, even when the cached width differs. Checked rows 0..20.
-0x1182d0e8	84	ram	dsp_rx_if_ssb_lo_edge_hz_table	cpu	tools/check_dsp_execution.py	The SSB builder saves this address, copies the active cached row to state offsets 2000 and 2004 and adjusts the second step by offset and shift. Checked rows 0..20.
-0x1182d140	68	ram	dsp_rx_if_cw_center_hz_table	cpu	tools/check_dsp_execution.py	CW/RTTY/DATA RX IF center table. Builder reads the selected row twice, storing the value and its step at state +24 and +28. Checked rows 0..16.
-0x1182d188	68	ram	dsp_rx_if_cw_hi_edge_hz_table	cpu	tools/check_dsp_execution.py	CW/RTTY/DATA RX IF high table. Builder reads the selected row twice, storing the value and its step at state +1012 and +1016. Checked rows 0..16.
-0x1182d1d0	68	ram	dsp_rx_if_cw_lo_edge_hz_table	cpu	tools/check_dsp_execution.py	CW/RTTY/DATA RX IF reference table. Builder copies the indexed value to state +2000 and +2004 and combines it with offset and shift for the step at +2008.
-0x1182d218	84	ram	dsp_rx_if_lsb_center_offset_table	cpu	tools/check_dsp_execution.py	LSB offsets. SSB builds read rows 0..20 via the supplied pointer at 0x11835df8, including crossed controls with mode 0.
-0x1182d270	84	ram	dsp_rx_if_usb_center_offset_table	cpu	tools/check_dsp_execution.py	USB offsets. SSB builds read rows 0..20 via the supplied pointer at 0x11835df8, including crossed controls with mode 1.
-0x1182d2c8	84	ram	dsp_rx_if_cw_bw_table	cpu	tools/check_dsp_execution.py	21 zero-initialized floats, not nominal widths. CW/RTTY/DATA builder reads rows 0..16. Supplied nonzero offsets at rows 9 and 10 subtract from the reference for the final step.
-0x1182d320	104	ram	dsp_rx_if_cw_proto0_b	cpu	tools/check_dsp_execution.py	First CW/RTTY/DATA numerator for rows 0..9. The builder expands 26 words to 24 triples unless the bank already holds this pointer at +8.
+0x1182c350	364	ram	dsp_apf_table_6	cpu	tools/check-dsp-execution.ts	APF setup passes this pointer to dsp_fir_init without reading the table. Given a 91-word delay line, isolated dsp_fir_step_mod reads all 91 coefficients in order.
+0x1182cfdc	4	ram	c6xabi_errno	cpu	tools/check-dsp-execution.ts	Math error word. Single-precision square root stores 1 for tested negative normals; scaling overflow stores 2.
+0x1182cfe0	84	ram	dsp_rx_if_lsb_center_hz_table	cpu	tools/check-dsp-execution.ts	LSB selector reads the selected binary32 center twice, for the copy and the scaled step. All 21 entries checked.
+0x1182d038	84	ram	dsp_rx_if_usb_center_hz_table	cpu	tools/check-dsp-execution.ts	USB selector reads the selected binary32 center twice, for the copy and the scaled step. All 21 entries checked.
+0x1182d090	84	ram	dsp_rx_if_ssb_hi_edge_hz_table	cpu	tools/check-dsp-execution.ts	The SSB builder reads the B4-selected word twice for the first value and step, even when the cached width differs. Checked rows 0..20.
+0x1182d0e8	84	ram	dsp_rx_if_ssb_lo_edge_hz_table	cpu	tools/check-dsp-execution.ts	The SSB builder saves this address, copies the active cached row to state offsets 2000 and 2004 and adjusts the second step by offset and shift. Checked rows 0..20.
+0x1182d140	68	ram	dsp_rx_if_cw_center_hz_table	cpu	tools/check-dsp-execution.ts	CW/RTTY/DATA RX IF center table. Builder reads the selected row twice, storing the value and its step at state +24 and +28. Checked rows 0..16.
+0x1182d188	68	ram	dsp_rx_if_cw_hi_edge_hz_table	cpu	tools/check-dsp-execution.ts	CW/RTTY/DATA RX IF high table. Builder reads the selected row twice, storing the value and its step at state +1012 and +1016. Checked rows 0..16.
+0x1182d1d0	68	ram	dsp_rx_if_cw_lo_edge_hz_table	cpu	tools/check-dsp-execution.ts	CW/RTTY/DATA RX IF reference table. Builder copies the indexed value to state +2000 and +2004 and combines it with offset and shift for the step at +2008.
+0x1182d218	84	ram	dsp_rx_if_lsb_center_offset_table	cpu	tools/check-dsp-execution.ts	LSB offsets. SSB builds read rows 0..20 via the supplied pointer at 0x11835df8, including crossed controls with mode 0.
+0x1182d270	84	ram	dsp_rx_if_usb_center_offset_table	cpu	tools/check-dsp-execution.ts	USB offsets. SSB builds read rows 0..20 via the supplied pointer at 0x11835df8, including crossed controls with mode 1.
+0x1182d2c8	84	ram	dsp_rx_if_cw_bw_table	cpu	tools/check-dsp-execution.ts	21 zero-initialized floats, not nominal widths. CW/RTTY/DATA builder reads rows 0..16. Supplied nonzero offsets at rows 9 and 10 subtract from the reference for the final step.
+0x1182d320	104	ram	dsp_rx_if_cw_proto0_b	cpu	tools/check-dsp-execution.ts	First CW/RTTY/DATA numerator for rows 0..9. The builder expands 26 words to 24 triples unless the bank already holds this pointer at +8.
 0x1182d388	192	ram	dsp_rx_if_cw_proto0_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 0 biquad denominator coefficients (.cinit 192 B).
-0x1182d448	56	ram	dsp_rx_if_ssb_proto0_b	cpu	tools/check_dsp_execution.py	First bank numerator for SSB and for rows 10..16 of CW/RTTY/DATA. On a pointer miss the linked SSB stage loader or the CW/RTTY/DATA builder expands 14 words to 12 triples.
+0x1182d448	56	ram	dsp_rx_if_ssb_proto0_b	cpu	tools/check-dsp-execution.ts	First bank numerator for SSB and for rows 10..16 of CW/RTTY/DATA. On a pointer miss the linked SSB stage loader or the CW/RTTY/DATA builder expands 14 words to 12 triples.
 0x1182d480	96	ram	dsp_rx_if_ssb_proto0_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 0 biquad denominator coefficients (.cinit 96 B).
-0x1182d4e0	104	ram	dsp_rx_if_cw_proto1_b	cpu	tools/check_dsp_execution.py	Second CW/RTTY/DATA numerator for rows 0..9. The builder expands 26 words to 24 triples unless the bank already holds this pointer at +8.
+0x1182d4e0	104	ram	dsp_rx_if_cw_proto1_b	cpu	tools/check-dsp-execution.ts	Second CW/RTTY/DATA numerator for rows 0..9. The builder expands 26 words to 24 triples unless the bank already holds this pointer at +8.
 0x1182d548	192	ram	dsp_rx_if_cw_proto1_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 1 biquad denominator coefficients (.cinit 192 B).
-0x1182d608	56	ram	dsp_rx_if_ssb_proto1_b	cpu	tools/check_dsp_execution.py	Second bank numerator for SSB and for rows 10..16 of CW/RTTY/DATA. On a pointer miss the linked SSB stage loader or the CW/RTTY/DATA builder expands 14 words to 12 triples.
+0x1182d608	56	ram	dsp_rx_if_ssb_proto1_b	cpu	tools/check-dsp-execution.ts	Second bank numerator for SSB and for rows 10..16 of CW/RTTY/DATA. On a pointer miss the linked SSB stage loader or the CW/RTTY/DATA builder expands 14 words to 12 triples.
 0x1182d640	96	ram	dsp_rx_if_ssb_proto1_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 1 biquad denominator coefficients (.cinit 96 B).
-0x1182d6a0	104	ram	dsp_rx_if_am_filt0_b	cpu	tools/check_dsp_execution.py	AM row 0: each bank with a changed numerator pointer reads all 26 words and expands them into 24 triples.
+0x1182d6a0	104	ram	dsp_rx_if_am_filt0_b	cpu	tools/check-dsp-execution.ts	AM row 0: each bank with a changed numerator pointer reads all 26 words and expands them into 24 triples.
 0x1182d708	192	ram	dsp_rx_if_am_filt0_a	stock-binary	docs/dsp.md	AM RX IF filter 0 (24-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[0].
-0x1182d7c8	68	ram	dsp_rx_if_am_filt1_b	cpu	tools/check_dsp_execution.py	AM row 1: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
+0x1182d7c8	68	ram	dsp_rx_if_am_filt1_b	cpu	tools/check-dsp-execution.ts	AM row 1: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
 0x1182d810	120	ram	dsp_rx_if_am_filt1_a	stock-binary	docs/dsp.md	AM RX IF filter 1 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[1].
-0x1182d888	68	ram	dsp_rx_if_am_filt2_b	cpu	tools/check_dsp_execution.py	AM row 2: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
+0x1182d888	68	ram	dsp_rx_if_am_filt2_b	cpu	tools/check-dsp-execution.ts	AM row 2: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
 0x1182d8d0	120	ram	dsp_rx_if_am_filt2_a	stock-binary	docs/dsp.md	AM RX IF filter 2 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[2].
-0x1182d948	68	ram	dsp_rx_if_am_filt3_b	cpu	tools/check_dsp_execution.py	AM row 3: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
+0x1182d948	68	ram	dsp_rx_if_am_filt3_b	cpu	tools/check-dsp-execution.ts	AM row 3: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
 0x1182d990	120	ram	dsp_rx_if_am_filt3_a	stock-binary	docs/dsp.md	AM RX IF filter 3 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[3].
-0x1182da08	8	ram	dsp_rx_if_am_stage_counts	cpu	tools/check_dsp_execution.py	AM selector copies one of four halfword counts (24, 15, 15, 15) into both banks even when the cached numerator pointers match.
-0x1182da10	16	ram	dsp_rx_if_am_b_ptrs	cpu	tools/check_dsp_execution.py	AM selector copies one of four numerator pointers to both banks. A separate saved pointer in each bank gates expansion.
-0x1182da20	16	ram	dsp_rx_if_am_a_ptrs	cpu	tools/check_dsp_execution.py	AM selector copies one of four denominator pointers to both banks. It does not read the pointed-to coefficients.
-0x1182da30	36	ram	dsp_rx_if_fm_filt0_b	cpu	tools/check_dsp_execution.py	FM row 0 numerator. With this address supplied in both descriptors the direct stage loader expands nine words to seven triples per pointer miss.
+0x1182da08	8	ram	dsp_rx_if_am_stage_counts	cpu	tools/check-dsp-execution.ts	AM selector copies one of four halfword counts (24, 15, 15, 15) into both banks even when the cached numerator pointers match.
+0x1182da10	16	ram	dsp_rx_if_am_b_ptrs	cpu	tools/check-dsp-execution.ts	AM selector copies one of four numerator pointers to both banks. A separate saved pointer in each bank gates expansion.
+0x1182da20	16	ram	dsp_rx_if_am_a_ptrs	cpu	tools/check-dsp-execution.ts	AM selector copies one of four denominator pointers to both banks. It does not read the pointed-to coefficients.
+0x1182da30	36	ram	dsp_rx_if_fm_filt0_b	cpu	tools/check-dsp-execution.ts	FM row 0 numerator. With this address supplied in both descriptors the direct stage loader expands nine words to seven triples per pointer miss.
 0x1182da58	56	ram	dsp_rx_if_fm_filt0_a	stock-binary	docs/dsp.md	FM RX IF filter 0 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[0].
-0x1182da90	36	ram	dsp_rx_if_fm_filt1_b	cpu	tools/check_dsp_execution.py	FM row 1 numerator. With this address supplied in both descriptors the direct stage loader expands nine words to seven triples per pointer miss.
+0x1182da90	36	ram	dsp_rx_if_fm_filt1_b	cpu	tools/check-dsp-execution.ts	FM row 1 numerator. With this address supplied in both descriptors the direct stage loader expands nine words to seven triples per pointer miss.
 0x1182dab8	56	ram	dsp_rx_if_fm_filt1_a	stock-binary	docs/dsp.md	FM RX IF filter 1 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[1].
 0x1182daf0	44	ram	dsp_rx_if_fm_filt2_b	stock-binary	docs/dsp.md	FM RX IF filter 2 (9-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[2].
 0x1182db20	72	ram	dsp_rx_if_fm_filt2_a	stock-binary	docs/dsp.md	FM RX IF filter 2 (9-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[2].
-0x1182db68	6	ram	dsp_rx_if_fm_stage_counts	cpu	tools/check_dsp_execution.py	FM selector reads entry 0 or 1 (both 7) and writes both bank counts. Entry 2 (9) is static only.
-0x1182db70	12	ram	dsp_rx_if_fm_b_ptrs	cpu	tools/check_dsp_execution.py	FM selector copies numerator pointer 0 or 1 into both banks before stage loader entry. Third pointer not selected in the trials.
-0x1182db80	12	ram	dsp_rx_if_fm_a_ptrs	cpu	tools/check_dsp_execution.py	FM selector copies denominator pointer 0 or 1 into both banks before stage loader entry. Third pointer not selected in the trials.
-0x1182e4f0	48	ram	dsp_ctcss_biquad_b	cpu	tools/check_dsp_execution.py	Four numerator triples for the 48-word CTCSS tap, in ascending order even with tone zero.
-0x1182e520	32	ram	dsp_ctcss_biquad_a	cpu	tools/check_dsp_execution.py	Four denominator pairs for the CTCSS tap. Each section advances this pointer by eight bytes.
-0x11830f08	12	ram	dsp_nb_biquad_b	cpu	tools/check_dsp_execution.py	Numerator triple for the IF noise blanker's 32-sample section. Bypass does not read it.
-0x11830f18	8	ram	dsp_nb_biquad_a	cpu	tools/check_dsp_execution.py	Denominator pair for the IF noise blanker's 32-sample section. The filtered block goes to stack scratch.
+0x1182db68	6	ram	dsp_rx_if_fm_stage_counts	cpu	tools/check-dsp-execution.ts	FM selector reads entry 0 or 1 (both 7) and writes both bank counts. Entry 2 (9) is static only.
+0x1182db70	12	ram	dsp_rx_if_fm_b_ptrs	cpu	tools/check-dsp-execution.ts	FM selector copies numerator pointer 0 or 1 into both banks before stage loader entry. Third pointer not selected in the trials.
+0x1182db80	12	ram	dsp_rx_if_fm_a_ptrs	cpu	tools/check-dsp-execution.ts	FM selector copies denominator pointer 0 or 1 into both banks before stage loader entry. Third pointer not selected in the trials.
+0x1182e4f0	48	ram	dsp_ctcss_biquad_b	cpu	tools/check-dsp-execution.ts	Four numerator triples for the 48-word CTCSS tap, in ascending order even with tone zero.
+0x1182e520	32	ram	dsp_ctcss_biquad_a	cpu	tools/check-dsp-execution.ts	Four denominator pairs for the CTCSS tap. Each section advances this pointer by eight bytes.
+0x11830f08	12	ram	dsp_nb_biquad_b	cpu	tools/check-dsp-execution.ts	Numerator triple for the IF noise blanker's 32-sample section. Bypass does not read it.
+0x11830f18	8	ram	dsp_nb_biquad_a	cpu	tools/check-dsp-execution.ts	Denominator pair for the IF noise blanker's 32-sample section. The filtered block goes to stack scratch.
 0x11830f68	108	ram	dsp_rx_if_post_biquad_b	stock-binary	docs/dsp.md	RX IF 9-section biquad numerator coefficients (27 floats) used by dsp_rx_if_filter_apply.
 0x11830fd8	72	ram	dsp_rx_if_post_biquad_a	stock-binary	docs/dsp.md	RX IF 9-section biquad denominator coefficients (18 floats) used by dsp_rx_if_filter_apply.
-0x11831150	144	ram	dsp_af_fir_71tap_coeffs	cpu	tools/check_dsp_execution.py	Shared AF resampler table. Given a 71-word delay line, isolated dsp_fir_step reads all 36 binary32 coefficients in ascending order, including across wrap.
-0x11831600	96	ram	dsp_tx_passband_filt0_b	cpu	tools/check_dsp_execution.py	TX passband filter 0: three numerator floats per section for 8 sections. Checked with four consecutive blocks.
-0x11831660	64	ram	dsp_tx_passband_filt0_a	cpu	tools/check_dsp_execution.py	TX passband filter 0: two denominator floats per section for 8 sections. Checked with four consecutive blocks.
-0x118316a0	96	ram	dsp_tx_passband_filt1_b	cpu	tools/check_dsp_execution.py	TX passband filter 1: three numerator floats per section for 8 sections. Checked with four consecutive blocks.
-0x11831700	64	ram	dsp_tx_passband_filt1_a	cpu	tools/check_dsp_execution.py	TX passband filter 1: two denominator floats per section for 8 sections. Checked with four consecutive blocks.
-0x11831740	108	ram	dsp_tx_passband_filt2_b	cpu	tools/check_dsp_execution.py	TX passband filter 2: three numerator floats per section for 9 sections. Checked with four consecutive blocks.
-0x118317b0	72	ram	dsp_tx_passband_filt2_a	cpu	tools/check_dsp_execution.py	TX passband filter 2: two denominator floats per section for 9 sections. Checked with four consecutive blocks.
-0x118317f8	108	ram	dsp_tx_passband_filt3_b	cpu	tools/check_dsp_execution.py	TX passband filter 3: three numerator floats per section for 9 sections. Checked with four consecutive blocks.
-0x11831868	72	ram	dsp_tx_passband_filt3_a	cpu	tools/check_dsp_execution.py	TX passband filter 3: two denominator floats per section for 9 sections. Checked with four consecutive blocks.
-0x118318b0	132	ram	dsp_tx_passband_filt4_b	cpu	tools/check_dsp_execution.py	TX passband filter 4: three numerator floats per section for 11 sections. Checked with four consecutive blocks.
-0x11831938	88	ram	dsp_tx_passband_filt4_a	cpu	tools/check_dsp_execution.py	TX passband filter 4: two denominator floats per section for 11 sections. Checked with four consecutive blocks.
-0x11831990	48	ram	dsp_tx_passband_filt5_b	cpu	tools/check_dsp_execution.py	TX passband filter 5: three numerator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 6 at a distinct address.
-0x118319c0	32	ram	dsp_tx_passband_filt5_a	cpu	tools/check_dsp_execution.py	TX passband filter 5: two denominator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 6 at a distinct address.
-0x118319e0	48	ram	dsp_tx_passband_filt6_b	cpu	tools/check_dsp_execution.py	TX passband filter 6: three numerator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 5 at a distinct address.
-0x11831a10	32	ram	dsp_tx_passband_filt6_a	cpu	tools/check_dsp_execution.py	TX passband filter 6: two denominator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 5 at a distinct address.
-0x11831a30	28	ram	dsp_tx_passband_b_ptrs	cpu	tools/check_dsp_execution.py	Seven TX passband numerator pointers. Update copies the selected word to 0x11831578.
-0x11831a50	28	ram	dsp_tx_passband_a_ptrs	cpu	tools/check_dsp_execution.py	Seven TX passband denominator pointers. Update copies the selected word to 0x1183157c.
-0x11831a70	14	ram	dsp_tx_passband_stage_counts	cpu	tools/check_dsp_execution.py	TX passband section counts (8, 8, 9, 9, 11, 4, 4). Update copies one halfword to 0x11831576.
-0x11831aa0	396	ram	dsp_cw_tx_env_raised_cosine_table	cpu	tools/check_dsp_execution.py	99-float rising half-cosine: 96 intervals then two extra ones. CW table shapes interpolate adjacent entries. The separate INT5 TX input fade takes one entry per sample through index 96.
+0x11831150	144	ram	dsp_af_fir_71tap_coeffs	cpu	tools/check-dsp-execution.ts	Shared AF resampler table. Given a 71-word delay line, isolated dsp_fir_step reads all 36 binary32 coefficients in ascending order, including across wrap.
+0x11831600	96	ram	dsp_tx_passband_filt0_b	cpu	tools/check-dsp-execution.ts	TX passband filter 0: three numerator floats per section for 8 sections. Checked with four consecutive blocks.
+0x11831660	64	ram	dsp_tx_passband_filt0_a	cpu	tools/check-dsp-execution.ts	TX passband filter 0: two denominator floats per section for 8 sections. Checked with four consecutive blocks.
+0x118316a0	96	ram	dsp_tx_passband_filt1_b	cpu	tools/check-dsp-execution.ts	TX passband filter 1: three numerator floats per section for 8 sections. Checked with four consecutive blocks.
+0x11831700	64	ram	dsp_tx_passband_filt1_a	cpu	tools/check-dsp-execution.ts	TX passband filter 1: two denominator floats per section for 8 sections. Checked with four consecutive blocks.
+0x11831740	108	ram	dsp_tx_passband_filt2_b	cpu	tools/check-dsp-execution.ts	TX passband filter 2: three numerator floats per section for 9 sections. Checked with four consecutive blocks.
+0x118317b0	72	ram	dsp_tx_passband_filt2_a	cpu	tools/check-dsp-execution.ts	TX passband filter 2: two denominator floats per section for 9 sections. Checked with four consecutive blocks.
+0x118317f8	108	ram	dsp_tx_passband_filt3_b	cpu	tools/check-dsp-execution.ts	TX passband filter 3: three numerator floats per section for 9 sections. Checked with four consecutive blocks.
+0x11831868	72	ram	dsp_tx_passband_filt3_a	cpu	tools/check-dsp-execution.ts	TX passband filter 3: two denominator floats per section for 9 sections. Checked with four consecutive blocks.
+0x118318b0	132	ram	dsp_tx_passband_filt4_b	cpu	tools/check-dsp-execution.ts	TX passband filter 4: three numerator floats per section for 11 sections. Checked with four consecutive blocks.
+0x11831938	88	ram	dsp_tx_passband_filt4_a	cpu	tools/check-dsp-execution.ts	TX passband filter 4: two denominator floats per section for 11 sections. Checked with four consecutive blocks.
+0x11831990	48	ram	dsp_tx_passband_filt5_b	cpu	tools/check-dsp-execution.ts	TX passband filter 5: three numerator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 6 at a distinct address.
+0x118319c0	32	ram	dsp_tx_passband_filt5_a	cpu	tools/check-dsp-execution.ts	TX passband filter 5: two denominator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 6 at a distinct address.
+0x118319e0	48	ram	dsp_tx_passband_filt6_b	cpu	tools/check-dsp-execution.ts	TX passband filter 6: three numerator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 5 at a distinct address.
+0x11831a10	32	ram	dsp_tx_passband_filt6_a	cpu	tools/check-dsp-execution.ts	TX passband filter 6: two denominator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 5 at a distinct address.
+0x11831a30	28	ram	dsp_tx_passband_b_ptrs	cpu	tools/check-dsp-execution.ts	Seven TX passband numerator pointers. Update copies the selected word to 0x11831578.
+0x11831a50	28	ram	dsp_tx_passband_a_ptrs	cpu	tools/check-dsp-execution.ts	Seven TX passband denominator pointers. Update copies the selected word to 0x1183157c.
+0x11831a70	14	ram	dsp_tx_passband_stage_counts	cpu	tools/check-dsp-execution.ts	TX passband section counts (8, 8, 9, 9, 11, 4, 4). Update copies one halfword to 0x11831576.
+0x11831aa0	396	ram	dsp_cw_tx_env_raised_cosine_table	cpu	tools/check-dsp-execution.ts	99-float rising half-cosine: 96 intervals then two extra ones. CW table shapes interpolate adjacent entries. The separate INT5 TX input fade takes one entry per sample through index 96.
 0x11831c30	396	ram	dsp_cw_tx_env_linear_table	stock-binary	docs/dsp.md	99-float rising linear ramp (.cinit): 96 intervals from 0 to 1, then two extra ones. No selection of this table found in CW init, INT5 or the opcode 0x5a paths.
 0x11831dc0	24	ram	dsp_af_chain_biquad_b	stock-binary	docs/dsp.md	AF chain 2-section biquad numerator coefficients (6 floats) used by dsp_af_filter_chain_run.
 0x11831dd8	16	ram	dsp_af_chain_biquad_a	stock-binary	docs/dsp.md	AF chain 2-section biquad denominator coefficients (4 floats) used by dsp_af_filter_chain_run.
 0x118326d0	36	ram	dsp_rx_demod_fm_biquad_b	stock-binary	docs/dsp.md	FM RX discriminator 3-section biquad numerator coefficients (9 floats) used by dsp_rx_demod_fm_run.
 0x118326f8	24	ram	dsp_rx_demod_fm_biquad_a	stock-binary	docs/dsp.md	FM RX discriminator 3-section biquad denominator coefficients (6 floats) used by dsp_rx_demod_fm_run.
-0x11832720	12	ram	dsp_fm_af_stage0_b	cpu	tools/check_dsp_execution.py	First common FM AF numerator triple. Reads the original block after the tap returns.
-0x11832730	8	ram	dsp_fm_af_stage0_a	cpu	tools/check_dsp_execution.py	First common FM AF denominator pair, with history at 0x11832690.
-0x11832740	12	ram	dsp_fm_af_stage1_b	cpu	tools/check_dsp_execution.py	Second common FM AF numerator triple. Its result feeds either tested tail.
-0x11832750	8	ram	dsp_fm_af_stage1_a	cpu	tools/check_dsp_execution.py	Second common FM AF denominator pair, with history at 0x11832698.
-0x11832760	12	ram	dsp_fm_af_stage2_b	cpu	tools/check_dsp_execution.py	The tone-zero FM AF path uses this same numerator triple twice, with separate histories.
-0x11832770	8	ram	dsp_fm_af_stage2_a	cpu	tools/check_dsp_execution.py	The tone-zero FM AF path uses this same denominator pair twice, with histories at 0x118326a0 and 0x118326a8.
-0x11832780	36	ram	dsp_fm_af_stage3_b	cpu	tools/check_dsp_execution.py	Tone 3 FM AF tail reads numerator triples at +0/+12/+24 and denominator pairs at +0/+8/+16 in this same nine-word record.
+0x11832720	12	ram	dsp_fm_af_stage0_b	cpu	tools/check-dsp-execution.ts	First common FM AF numerator triple. Reads the original block after the tap returns.
+0x11832730	8	ram	dsp_fm_af_stage0_a	cpu	tools/check-dsp-execution.ts	First common FM AF denominator pair, with history at 0x11832690.
+0x11832740	12	ram	dsp_fm_af_stage1_b	cpu	tools/check-dsp-execution.ts	Second common FM AF numerator triple. Its result feeds either tested tail.
+0x11832750	8	ram	dsp_fm_af_stage1_a	cpu	tools/check-dsp-execution.ts	Second common FM AF denominator pair, with history at 0x11832698.
+0x11832760	12	ram	dsp_fm_af_stage2_b	cpu	tools/check-dsp-execution.ts	The tone-zero FM AF path uses this same numerator triple twice, with separate histories.
+0x11832770	8	ram	dsp_fm_af_stage2_a	cpu	tools/check-dsp-execution.ts	The tone-zero FM AF path uses this same denominator pair twice, with histories at 0x118326a0 and 0x118326a8.
+0x11832780	36	ram	dsp_fm_af_stage3_b	cpu	tools/check-dsp-execution.ts	Tone 3 FM AF tail reads numerator triples at +0/+12/+24 and denominator pairs at +0/+8/+16 in this same nine-word record.
 0x118327a8	24	ram	dsp_fm_af_stage3_a	stock-binary	docs/dsp.md	Six-float .cinit record. Despite the provisional name, neither tested FM AF path reads this record. No denominator role established.
-0x118327d0	324	ram	dsp_eq_contour_db_table	cpu	tools/check_dsp_execution.py	81 binary32 gains. TX EQ reads entry 40 + signed level. Contour clamps the signed-halfword sum to 0..80 before indexing; direct coefficient controls check both ends and wrap.
+0x118327d0	324	ram	dsp_eq_contour_db_table	cpu	tools/check-dsp-execution.ts	81 binary32 gains. TX EQ reads entry 40 + signed level. Contour clamps the signed-halfword sum to 0..80 before indexing; direct coefficient controls check both ends and wrap.
 0x11832918	48	ram	dsp_scope_biquad0_b	stock-binary	docs/dsp.md	Scope 4-section biquad 0 numerator coefficients (12 floats) used by dsp_scope_gain_update.
 0x11832948	32	ram	dsp_scope_biquad0_a	stock-binary	docs/dsp.md	Scope 4-section biquad 0 denominator coefficients (8 floats) used by dsp_scope_gain_update.
 0x11832968	60	ram	dsp_scope_biquad1_b	stock-binary	docs/dsp.md	Scope 5-section biquad 1 numerator coefficients (15 floats) used by dsp_scope_gain_update.
 0x118329a8	40	ram	dsp_scope_biquad1_a	stock-binary	docs/dsp.md	Scope 5-section biquad 1 denominator coefficients (10 floats) used by dsp_scope_gain_update.
-0x11832a38	108	ram	dsp_tx_mod_ssb_biquad_b	cpu	tools/check_dsp_execution.py	TX SSB reads nine numerator triples in order for a single 32-sample cascade after quadrature mixing.
-0x11832aa8	72	ram	dsp_tx_mod_ssb_biquad_a	cpu	tools/check_dsp_execution.py	TX SSB reads nine denominator pairs in order, with separate history pairs starting at 0x11831068.
-0x11832af0	60	ram	dsp_tx_mod_am_biquad_b	cpu	tools/check_dsp_execution.py	TX AM reads five numerator triples in order, one per 32-sample section.
-0x11832b30	40	ram	dsp_tx_mod_am_biquad_a	cpu	tools/check_dsp_execution.py	TX AM reads five denominator pairs in order, with separate history pairs starting at 0x11831068.
-0x11832ba8	202	ram	dsp_tx_proc_gain_table	cpu	tools/check_dsp_execution.py	101 halfwords from .cinit. For tested nonzero levels the processor reads the clipped index and doubles the entry for the second division operand. Division results supplied.
-0x11832e38	72	ram	dsp_cw_zerobeat_biquad_b	cpu	tools/check_dsp_execution.py	Six numerator triples from the checked .cinit record, read at 12-byte strides in four isolated CW zero-beat blocks.
-0x11832e80	48	ram	dsp_cw_zerobeat_biquad_a	cpu	tools/check_dsp_execution.py	Six denominator pairs from the checked .cinit record, read at eight-byte strides in four isolated CW zero-beat blocks.
+0x11832a38	108	ram	dsp_tx_mod_ssb_biquad_b	cpu	tools/check-dsp-execution.ts	TX SSB reads nine numerator triples in order for a single 32-sample cascade after quadrature mixing.
+0x11832aa8	72	ram	dsp_tx_mod_ssb_biquad_a	cpu	tools/check-dsp-execution.ts	TX SSB reads nine denominator pairs in order, with separate history pairs starting at 0x11831068.
+0x11832af0	60	ram	dsp_tx_mod_am_biquad_b	cpu	tools/check-dsp-execution.ts	TX AM reads five numerator triples in order, one per 32-sample section.
+0x11832b30	40	ram	dsp_tx_mod_am_biquad_a	cpu	tools/check-dsp-execution.ts	TX AM reads five denominator pairs in order, with separate history pairs starting at 0x11831068.
+0x11832ba8	202	ram	dsp_tx_proc_gain_table	cpu	tools/check-dsp-execution.ts	101 halfwords from .cinit. For tested nonzero levels the processor reads the clipped index and doubles the entry for the second division operand. Division results supplied.
+0x11832e38	72	ram	dsp_cw_zerobeat_biquad_b	cpu	tools/check-dsp-execution.ts	Six numerator triples from the checked .cinit record, read at 12-byte strides in four isolated CW zero-beat blocks.
+0x11832e80	48	ram	dsp_cw_zerobeat_biquad_a	cpu	tools/check-dsp-execution.ts	Six denominator pairs from the checked .cinit record, read at eight-byte strides in four isolated CW zero-beat blocks.
 0x11832f08	48	ram	dsp_agc_aux_biquad0_b	stock-binary	docs/dsp.md	4-section biquad numerator table (.cinit 48 B) adjacent to dsp_cw_zerobeat and dsp_agc_state.
 0x11832f38	32	ram	dsp_agc_aux_biquad0_a	stock-binary	docs/dsp.md	4-section biquad denominator table (.cinit 32 B) paired with dsp_agc_aux_biquad0_b.
 0x11832f58	48	ram	dsp_agc_aux_biquad1_b	stock-binary	docs/dsp.md	4-section biquad numerator table (.cinit 48 B) adjacent to dsp_agc_state.
 0x11832f88	32	ram	dsp_agc_aux_biquad1_a	stock-binary	docs/dsp.md	4-section biquad denominator table (.cinit 32 B) paired with dsp_agc_aux_biquad1_b.
 0x11833030	72	ram	dsp_dnr_biquad_b	stock-binary	docs/dsp.md	DNR 6-section biquad numerator coefficients (18 floats) used by dsp_dnr_update.
 0x11833078	48	ram	dsp_dnr_biquad_a	stock-binary	docs/dsp.md	DNR 6-section biquad denominator coefficients (12 floats) used by dsp_dnr_update.
-0x118331a8	16	ram	dsp_rx_demod_ssb_quad_cos	cpu	tools/check_dsp_execution.py	Four .cinit factors. Uses the advanced phase for the direct product at B4 in dsp_rx_demod_ssb_run.
-0x118331b8	16	ram	dsp_rx_demod_ssb_quad_sin	cpu	tools/check_dsp_execution.py	Four .cinit factors. The same advanced phase selects the product at 0x118356a0 that feeds the four sections.
-0x118331c8	12	ram	dsp_fm_tx_preemph0_b	cpu	tools/check_dsp_execution.py	First TX FM numerator triple. Filters the four supplied samples in place before the CTCSS call.
-0x118331d8	8	ram	dsp_fm_tx_preemph0_a	cpu	tools/check_dsp_execution.py	First TX FM feedback pair. The section uses the history at 0x11833208.
-0x118331e8	12	ram	dsp_fm_tx_preemph1_b	cpu	tools/check_dsp_execution.py	Second TX FM numerator triple. Filters the same four words in place after the CTCSS call returns.
-0x118331f8	8	ram	dsp_fm_tx_preemph1_a	cpu	tools/check_dsp_execution.py	Second TX FM feedback pair. The section uses the history at 0x11833210.
-0x11833268	48	ram	dsp_shared_af_biquad_b	cpu	tools/check_dsp_execution.py	Four numerator triples for 32-word TX baseband and 384-word SSB receive sections. Also referenced by the AF chain.
-0x11833298	32	ram	dsp_shared_af_biquad_a	cpu	tools/check_dsp_execution.py	Four denominator pairs matched with the numerator triples in 32-word TX baseband and 384-word SSB receive sections.
+0x118331a8	16	ram	dsp_rx_demod_ssb_quad_cos	cpu	tools/check-dsp-execution.ts	Four .cinit factors. Uses the advanced phase for the direct product at B4 in dsp_rx_demod_ssb_run.
+0x118331b8	16	ram	dsp_rx_demod_ssb_quad_sin	cpu	tools/check-dsp-execution.ts	Four .cinit factors. The same advanced phase selects the product at 0x118356a0 that feeds the four sections.
+0x118331c8	12	ram	dsp_fm_tx_preemph0_b	cpu	tools/check-dsp-execution.ts	First TX FM numerator triple. Filters the four supplied samples in place before the CTCSS call.
+0x118331d8	8	ram	dsp_fm_tx_preemph0_a	cpu	tools/check-dsp-execution.ts	First TX FM feedback pair. The section uses the history at 0x11833208.
+0x118331e8	12	ram	dsp_fm_tx_preemph1_b	cpu	tools/check-dsp-execution.ts	Second TX FM numerator triple. Filters the same four words in place after the CTCSS call returns.
+0x118331f8	8	ram	dsp_fm_tx_preemph1_a	cpu	tools/check-dsp-execution.ts	Second TX FM feedback pair. The section uses the history at 0x11833210.
+0x11833268	48	ram	dsp_shared_af_biquad_b	cpu	tools/check-dsp-execution.ts	Four numerator triples for 32-word TX baseband and 384-word SSB receive sections. Also referenced by the AF chain.
+0x11833298	32	ram	dsp_shared_af_biquad_a	cpu	tools/check-dsp-execution.ts	Four denominator pairs matched with the numerator triples in 32-word TX baseband and 384-word SSB receive sections.
 0x11833388	24	ram	c6xabi_log_d_poly_num	stock-binary	docs/dsp.md	Numerator coefficients for the rational approximation in c6xabi_math_log_d (.cinit 24 B).
 0x118333a0	24	ram	c6xabi_log_d_poly_den	stock-binary	docs/dsp.md	Denominator coefficients for the rational approximation in c6xabi_math_log_d (.cinit 24 B).
-0x118333e0	16	ram	c6xabi_cosf_poly_coeffs	cpu	tools/check_dsp_execution.py	Four binary32 terms for the odd polynomial on the reduced argument at 0x11813960. All 16 bytes read on the nonzero controls; neither zero reads the table.
-0x118333f0	16	ram	dsp_apf_sine_poly_coeffs	cpu	tools/check_dsp_execution.py	Four binary32 weights read by dsp_apf_sine on direct and linked calls. The two middle words appear as eight byte loads.
-0x11833400	4	ram	c6xabi_tanf_num_coeff	cpu	tools/check_dsp_execution.py	Binary32 cubic correction coefficient for the tangent numerator. Read after the denominator pair, including on both zero controls.
-0x11833408	8	ram	c6xabi_tanf_den_coeffs	cpu	tools/check_dsp_execution.py	Tangent denominator weights in fourth-power then square order. One doubleword read before the numerator coefficient on the tested inputs.
+0x118333e0	16	ram	c6xabi_cosf_poly_coeffs	cpu	tools/check-dsp-execution.ts	Four binary32 terms for the odd polynomial on the reduced argument at 0x11813960. All 16 bytes read on the nonzero controls; neither zero reads the table.
+0x118333f0	16	ram	dsp_apf_sine_poly_coeffs	cpu	tools/check-dsp-execution.ts	Four binary32 weights read by dsp_apf_sine on direct and linked calls. The two middle words appear as eight byte loads.
+0x11833400	4	ram	c6xabi_tanf_num_coeff	cpu	tools/check-dsp-execution.ts	Binary32 cubic correction coefficient for the tangent numerator. Read after the denominator pair, including on both zero controls.
+0x11833408	8	ram	c6xabi_tanf_den_coeffs	cpu	tools/check-dsp-execution.ts	Tangent denominator weights in fourth-power then square order. One doubleword read before the numerator coefficient on the tested inputs.
 0x1183341c	4	ram	c6xabi_cleanup_ptr	cpu	tools/check-dsp-routines.ts	Optional cleanup function pointer. Unpacked as null by dsp_auto_init (skipped by default dsp_exit); verified non-null dispatch after dtors and before unlock in C99 c674x.
 0x11833420	4	ram	c6xabi_dtors_ptr	cpu	tools/check-dsp-routines.ts	Optional destructor function pointer. Unpacked as null by dsp_auto_init (skipped by default dsp_exit); verified non-null dispatch with A4 status argument after lock and before cleanup in C99 c674x.
 0x11833424	4	ram	c6xabi_atexit_head	stock-binary	docs/dsp.md	Initialized atexit sentinel read by dsp_exit, not a callable target. Changing this word alone would not enable the guarded transfer.
 0x11833430	4	ram	c6xabi_lock_fn	cpu	tools/check-dsp-routines.ts	Lock function pointer used by dsp_exit. Unpacked by dsp_auto_init to 0x11817340; verified first indirect dispatch on both default and seeded-hook runs in C99 c674x.
 0x11833434	4	ram	c6xabi_unlock_fn	cpu	tools/check-dsp-routines.ts	Unlock function pointer used by dsp_exit. Unpacked by dsp_auto_init to 0x11817340; verified final indirect dispatch before c6xabi_abort on both default and seeded-hook runs in C99 c674x.
 0x11833438	8	ram	c6xabi_rts_const_3438	stock-binary	docs/dsp.md	TI C6000 RTS .cinit 8-byte constant slot adjacent to c6xabi_divf_soft_seeds.
-0x11833440	8	ram	c6xabi_divf_soft_seeds	cpu	tools/check_dsp_execution.py	Reciprocal seed bytes indexed by the top three divisor fraction bits. Linked tangent calls reach all eight through c6xabi_divf_soft; neither zero input reads a seed.
+0x11833440	8	ram	c6xabi_divf_soft_seeds	cpu	tools/check-dsp-execution.ts	Reciprocal seed bytes indexed by the top three divisor fraction bits. Linked tangent calls reach all eight through c6xabi_divf_soft; neither zero input reads a seed.

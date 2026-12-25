@@ -7,8 +7,10 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
-import { loadMaps } from "../tools/firmware-map.ts";
+import { loadMaps, loadStockProfile } from "../tools/firmware-map.ts";
 import { checkSource } from "../tools/map-source.ts";
+import { PANEL_UI_READER_ADDRESSES } from "../tools/panel-ui.ts";
+import { CW_WIDTH_READER_ADDRESSES } from "../tools/study-cw-width.ts";
 import { coveragePercent, evidenceSummary, mapHeader as header, publicMaps } from "./study-map-reference.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -335,5 +337,40 @@ test("sources stay inside the repo or use HTTPS with immutable GitHub paths and 
   }
   for (const path of ["../main", "%2E%2E/main", "folder%5C..%5Cmain", "folder%2f.%2fx"]) {
     assert.throws(() => checkSource(cwd, `${github}${sha}/${path}`), /dot segments/, path);
+  }
+});
+
+test("checked-in maps pass lint and cover all MAIN reader addresses", () => {
+  const tables = loadMaps(root);
+  assert.deepEqual(
+    tables.map(t => [t.board, t.version]),
+    [["DSP", "02-05"], ["MAIN", "01-10"], ["PANEL", "01-01"]],
+  );
+  const profile = loadStockProfile(root);
+  const byBoard = new Map(
+    (profile.component as { board: string; decoded_sha256: string }[]).map(c => [c.board, c]),
+  );
+  for (const table of tables) {
+    assert.ok(table.rows.length > 0, `empty rows for ${table.board}`);
+    assert.ok(byBoard.has(table.board), `missing stock profile for ${table.board}`);
+  }
+  const mainTable = tables.find(t => t.board === "MAIN")!;
+  const mainAddresses = new Set(mainTable.rows.map(row => Number(row.address)));
+  const flatten = (value: number | readonly (readonly [number, number])[]): number[] =>
+    typeof value === "number" ? [value] : value.flat();
+  for (const [label, reader] of [
+    ["study-cw-width", CW_WIDTH_READER_ADDRESSES],
+    ["panel-ui", PANEL_UI_READER_ADDRESSES],
+  ] as const) {
+    const entries = Object.entries(reader);
+    assert.ok(entries.length > 0, `no reader addresses in ${label}`);
+    for (const [symbol, value] of entries) {
+      for (const addr of flatten(value)) {
+        assert.ok(
+          mainAddresses.has(addr),
+          `${label}.${symbol} address 0x${addr.toString(16)} missing from MAIN map`,
+        );
+      }
+    }
   }
 });
