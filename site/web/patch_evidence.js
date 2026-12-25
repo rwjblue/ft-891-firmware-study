@@ -134,13 +134,13 @@ const LOCAL_TESTED = [
     id: "cat-dvs-upload",
     version: "0.1",
     status: "cpu",
-    note: "Verified offline (H8SX + C674x assembly, static hazard & NOR-write audit, IMA-ADPCM codec parity, ft891_scope + dsp-idle stacking under 128 KiB 2-sector NOR ceiling) and in Tri-MCU RadioSim acceptance (CH1-CH5 erase, Raw bit-exact upload/readback/playback, Processed PROC+EQ+Passband upload/readback/playback, zero SBL faults). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
+    note: "Verified offline (H8SX + C674x assembly, static load/FP4/write-port hazard & NOR-write audit, IMA-ADPCM codec parity, ft891_scope + dsp-idle stacking under 128 KiB 2-sector NOR ceiling) and in Tri-MCU RadioSim acceptance (CH1-CH5 erase, Raw bit-exact upload/readback/playback, Processed PROC+EQ+Passband upload/readback/playback, zero SBL faults). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
   },
   {
     id: "cessb",
     version: "0.2",
     status: "cpu",
-    note: "Verified offline (H8SX + C674x assembly, host C behavioral tests, H8SX simulator unit tests, static C674x load/FP4-latency/CFG/DVS/EMIFA audit, AH065_V0205.dat solo + dsp-idle + ft891_scope stacking), in dual-MCU RadioSim acceptance (Menu 19-13 UI toggle, CAT EX1913, FRAM persistence, 0x56 bit-14 gating on PROC OFF vs PROC ON, and live toggle invalidation), and on the native C99 TMS320C6746 system emulator across a 9-voice 96 kHz speech corpus (4 Kokoro TTS + 5 real human recordings, plus 3-tone odd-harmonic probe and bit-exact stock PROC parity with bit 14 set). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
+    note: "Verified offline (H8SX + C674x assembly, host C behavioral tests, H8SX simulator unit tests, static C674x load/FP4-latency/write-port/CFG/DVS/EMIFA audit, AH065_V0205.dat solo + dsp-idle + ft891_scope stacking), in dual-MCU RadioSim acceptance (Menu 19-13 UI toggle, CAT EX1913, FRAM persistence, 0x56 bit-14 gating on PROC OFF vs PROC ON, and live toggle invalidation), and on the native C99 TMS320C6746 system emulator across a 9-voice 96 kHz speech corpus (4 Kokoro TTS + 5 real human recordings, plus 3-tone odd-harmonic probe and bit-exact stock PROC parity with bit 14 set). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
   },
   {
     id: "clar-xit",

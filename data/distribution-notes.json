@@ -85,6 +85,8 @@
     "2026-12-24/dsp-eq-l2-alignment.toml": 18,
     "2026-12-24/swr-sweep-relay-held-blanked-step.toml": 17,
     "2026-12-24/voltmeter-dvs-overlay.toml": 17,
+    "2026-12-25/cat-dvs-upload-write-port-fix.toml": 19,
+    "2026-12-25/cessb-write-port-fix.toml": 19,
     "2026-12-25/upstream-891flash-keyhook-eq.toml": 18
   }
 }
