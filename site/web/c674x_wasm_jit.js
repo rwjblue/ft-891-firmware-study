@@ -63,7 +63,9 @@ const K = {
   ADDSP: 59, SUBSP: 60, MPYSP: 61, MPYSP2DP: 62, SPDP: 63, DPSP: 64, INTSP: 65, INTDP: 66,
   B_IMM: 67, B_REG: 68, CALLP: 69,
   CMPEQSP: 70, CMPGTSP: 71, CMPLTSP: 72,
+  ADDA_S: 73, MVD: 74, SPINT: 75,
 };
+function isAluOp(k) { return (k >= K.MV && k <= K.LMBD_R) || k === K.ADDA_S; }
 
 const T = { i32: 0x7f, i64: 0x7e, f32: 0x7d, f64: 0x7c, void: 0x40 };
 const W = {
@@ -90,9 +92,9 @@ const W = {
   i32_shl: 0x74, i32_shr_s: 0x75, i32_shr_u: 0x76,
   i64_add: 0x7c, i64_sub: 0x7d, i64_mul: 0x7e, i64_div_u: 0x80,
   i64_and: 0x83, i64_or: 0x84, i64_shl: 0x86, i64_shr_u: 0x88,
-  f32_add: 0x92, f32_sub: 0x93, f32_mul: 0x94,
+  f32_nearest: 0x90, f32_add: 0x92, f32_sub: 0x93, f32_mul: 0x94,
   f64_neg: 0x9a, f64_add: 0xa0, f64_sub: 0xa1, f64_mul: 0xa2,
-  i32_wrap_i64: 0xa7, i64_extend_i32_u: 0xad,
+  i32_wrap_i64: 0xa7, i32_trunc_f32_s: 0xa8, i64_extend_i32_u: 0xad,
   f32_convert_i32_s: 0xb2, f32_demote_f64: 0xb6,
   f64_convert_i32_s: 0xb7, f64_promote_f32: 0xbb,
   i32_reinterpret_f32: 0xbc, i64_reinterpret_f64: 0xbd,
@@ -392,6 +394,28 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       }
       return op;
     }
+    if (low3 === 4) {
+      const op12 = w & 0x0ffc;
+      const r1 = (w >>> 13) & 31, r2 = (w >>> 18) & 31, rd = (w >>> 23) & 31;
+      const dst = (s ? 32 : 0) + rd;
+      const s2_x = ((s ^ x) ? 32 : 0) + r2;
+      // OR.S immediate (0x08f0): dst = scst5 | v2
+      if (op12 === 0x08f0) return { ...op, op: K.OR_RI, dst, src2: s2_x, imm: ((r1 << 27) >> 27) >>> 0 };
+      // MVD (.M unary 0x00f0, r1=0x1a): 4-cycle delayed move dst = v2
+      if (op12 === 0x00f0 && r1 === 0x1a) return { ...op, op: K.MVD, dst, src2: s2_x };
+      return op;
+    }
+    if (low3 === 6) {
+      const op12 = w & 0x0ffc;
+      // SPINT (.L 0x0158): single-precision float to signed 32-bit int (4-cycle latency, RMODE=0 in AOT)
+      if (op12 === 0x0158) {
+        const r2 = (w >>> 18) & 31, rd = (w >>> 23) & 31;
+        const dst = (s ? 32 : 0) + rd;
+        const s2_x = ((s ^ x) ? 32 : 0) + r2;
+        return { ...op, op: K.SPINT, dst, src2: s2_x, aux: s ? 16 : 0 }; // op.imm preserves cold_idx for slow fallback
+      }
+      return op;
+    }
     if (low3 !== 0) return op;
     const op12 = w & 0x0ffc;
     const r1 = (w >>> 13) & 31, r2 = (w >>> 18) & 31, rd = (w >>> 23) & 31;
@@ -405,10 +429,15 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     if (op12 === 0x0940) return { ...op, op: K.ADD_RI, dst, src2: s2_loc, imm: r1 >>> 0 };
     if (op12 === 0x09c0) return { ...op, op: K.ADD_RI, dst, src2: s2_loc, imm: (-r1) >>> 0 };
     if (x === 1) {
+      if (op12 === 0x0a40) return { ...op, op: K.ADDA_S, dst, src1: s1_loc, src2: s2_loc, aux: 1 };
+      if (op12 === 0x0ac0) return { ...op, op: K.ADDA_S, dst, src1: s1_loc, src2: s2_loc, aux: 9 };
       if (op12 === 0x0b40) return { ...op, op: K.ADD_RI, dst, src2: s2_loc, imm: (r1 << 1) >>> 0 };
       if (op12 === 0x0bc0) return { ...op, op: K.ADD_RI, dst, src2: s2_loc, imm: (-(r1 << 1)) >>> 0 };
+      if (op12 === 0x0c40) return { ...op, op: K.ADDA_S, dst, src1: s1_loc, src2: s2_loc, aux: 2 };
+      if (op12 === 0x0cc0) return { ...op, op: K.ADDA_S, dst, src1: s1_loc, src2: s2_loc, aux: 10 };
       if (op12 === 0x0d40) return { ...op, op: K.ADD_RI, dst, src2: s2_loc, imm: (r1 << 2) >>> 0 };
       if (op12 === 0x0dc0) return { ...op, op: K.ADD_RI, dst, src2: s2_loc, imm: (-(r1 << 2)) >>> 0 };
+      if (op12 === 0x0e40) return { ...op, op: K.ADDA_S, dst, src1: s1_loc, src2: s2_loc, aux: 3 };
       if (op12 === 0x0ec0) return { ...op, op: K.ADD_RI, dst, src2: s2_loc, imm: (r1 << 3) >>> 0 };
     }
     // CMPEQSP (0xe20), CMPGTSP (0xe60), CMPLTSP (0xea0) (.S unit)
@@ -525,8 +554,8 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
           }
           if (op.op >= K.STW_IMM && op.op <= K.STDW_IMM) pktHasStore = true;
           const isPred = op.pred_reg !== 0xff;
-          if (op.op >= K.MV && op.op <= K.LMBD_R) { pktVals++; if (isPred) pktFlags++; }
-          else if (op.op === K.ADDSP || op.op === K.SUBSP || op.op === K.MPYSP || op.op === K.INTSP || op.op === K.CMPEQSP || op.op === K.CMPGTSP || op.op === K.CMPLTSP) { pktVals++; pktFlags++; hasFp = true; }
+          if (isAluOp(op.op) || op.op === K.MVD) { pktVals++; if (isPred) pktFlags++; }
+          else if (op.op === K.ADDSP || op.op === K.SUBSP || op.op === K.MPYSP || op.op === K.INTSP || op.op === K.SPINT || op.op === K.CMPEQSP || op.op === K.CMPGTSP || op.op === K.CMPLTSP) { pktVals++; pktFlags++; hasFp = true; }
           else if (op.op === K.CALLP) pktVals++;
           else if (op.op >= K.LDW_IMM && op.op <= K.LDDW_IMM) {
             if ((op.aux & 3) !== 0) { pktVals++; if (isPred) pktFlags++; }
@@ -683,14 +712,77 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
   const bodies = [];
 
   // ---- Internal Helpers (0..18) ----
+  const canInlineSlowWb = (O.CTRL === O.GPR + 256) && (O.PIPE_ILC === O.GPR + 384) && (O.PC === O.PIPE_ILC + 8);
   {
-    const c = new ByteBuf(256);
+    const c = new ByteBuf(512);
     c.get(0); c.ld16u(O.WB_MASK); c.tee(2);
     c.i32c(1); c.get(1); c.b(W.i32_wrap_i64); c.i32c(15); c.b(W.i32_and); c.tee(3); c.b(W.i32_shl); c.tee(4);
     c.b(W.i32_and); c.b(W.i32_eqz); c.b2(W.if_, T.void); c.b(W.return_); c.b(W.end);
     c.get(0); c.i32c(O.WB); c.b(W.i32_add); c.get(3); c.i32c(O.WB_SLOT_SZ); c.b(W.i32_mul); c.b(W.i32_add); c.set(5);
     c.get(5); c.ld8u(O.WB_SLOW);
-    c.b2(W.if_, T.void); c.get(0); c.get(1); c.st64(O.CYCLE); c.get(0); c.call(IMP.rt_commit_wb_slow); c.b(W.return_); c.b(W.end);
+    c.b2(W.if_, T.void);
+      if (canInlineSlowWb) {
+        c.get(0); c.ld16u(O.WB_SLOW_MASK); c.get(4); c.b(W.i32_and);
+        c.b2(W.if_, T.void);
+          c.get(0); c.get(1); c.st64(O.CYCLE); c.get(0); c.call(IMP.rt_commit_wb_slow); c.b(W.return_);
+        c.b(W.end);
+        c.get(5); c.ld8u(O.WB_CNT); c.set(6);
+        c.get(6);
+        c.b2(W.if_, T.void);
+          // Pre-scan: inline only if every entry targets a GPR, PIPE_ILC/PIPE_RILC, or non-side-effecting ctrl reg
+          // (reject CSR=65, ICR=67, ISR=71, ECR=77, TSR=90, and any slot > 97).
+          c.i32c(0); c.set(7);
+          c.b2(W.loop, T.void);
+            c.get(5); c.get(7); c.b(W.i32_add); c.ld8u(O.WB_REG); c.tee(8);
+            c.i32c(64); c.b(W.i32_ge_u);
+            c.b2(W.if_, T.void);
+              c.get(8); c.i32c(96); c.b(W.i32_lt_u);
+              c.b2(W.if_, T.void);
+                c.i32c(1); c.get(8); c.i32c(64); c.b(W.i32_sub); c.b(W.i32_shl);
+                c.i32c(0x0400208a); c.b(W.i32_and);
+                c.b2(W.if_, T.void);
+                  c.get(0); c.get(1); c.st64(O.CYCLE); c.get(0); c.call(IMP.rt_commit_wb_slow); c.b(W.return_);
+                c.b(W.end);
+              c.b(W.else_);
+                c.get(8); c.i32c(97); c.b(W.i32_gt_u);
+                c.b2(W.if_, T.void);
+                  c.get(0); c.get(1); c.st64(O.CYCLE); c.get(0); c.call(IMP.rt_commit_wb_slow); c.b(W.return_);
+                c.b(W.end);
+              c.b(W.end);
+            c.b(W.end);
+            c.get(7); c.i32c(1); c.b(W.i32_add); c.tee(7); c.get(6); c.b(W.i32_lt_u); c.b2(W.br_if, 0);
+          c.b(W.end);
+          c.i32c(0); c.set(7);
+          c.b2(W.loop, T.void);
+            c.get(5); c.get(7); c.b(W.i32_add); c.ld8u(O.WB_REG); c.tee(8);
+            c.i32c(2); c.b(W.i32_shl); c.get(0); c.b(W.i32_add); c.set(9);
+            c.get(8); c.i32c(96); c.b(W.i32_ge_u);
+            c.b2(W.if_, T.void);
+              c.get(9); c.get(5); c.get(7); c.i32c(2); c.b(W.i32_shl); c.b(W.i32_add); c.ld32(O.WB_VAL); c.st32(O.GPR);
+            c.b(W.else_);
+              c.get(5); c.get(7); c.i32c(2); c.b(W.i32_shl); c.b(W.i32_add); c.ld32(O.WB_MASK_F); c.tee(10);
+              c.i32c(-1); c.b(W.i32_eq);
+              c.b2(W.if_, T.void);
+                c.get(9); c.get(5); c.get(7); c.i32c(2); c.b(W.i32_shl); c.b(W.i32_add); c.ld32(O.WB_VAL); c.st32(O.GPR);
+              c.b(W.else_);
+                c.get(9);
+                c.get(9); c.ld32(O.GPR); c.get(10); c.i32c(-1); c.b(W.i32_xor); c.b(W.i32_and);
+                c.get(5); c.get(7); c.i32c(2); c.b(W.i32_shl); c.b(W.i32_add); c.ld32(O.WB_VAL); c.get(10); c.b(W.i32_and);
+                c.b(W.i32_or); c.st32(O.GPR);
+              c.b(W.end);
+            c.b(W.end);
+            c.get(7); c.i32c(1); c.b(W.i32_add); c.tee(7); c.get(6); c.b(W.i32_lt_u); c.b2(W.br_if, 0);
+          c.b(W.end);
+          c.get(5); c.i32c(0); c.st8(O.WB_CNT);
+          c.get(0); c.get(0); c.ld32(O.PENDING_WB); c.get(6); c.b(W.i32_sub); c.st32(O.PENDING_WB);
+        c.b(W.end);
+        c.get(5); c.i32c(0); c.st8(O.WB_SLOW);
+        c.get(0); c.get(2); c.get(4); c.i32c(-1); c.b(W.i32_xor); c.b(W.i32_and); c.st16(O.WB_MASK);
+        c.b(W.return_);
+      } else {
+        c.get(0); c.get(1); c.st64(O.CYCLE); c.get(0); c.call(IMP.rt_commit_wb_slow); c.b(W.return_);
+      }
+    c.b(W.end);
     c.get(5); c.ld8u(O.WB_CNT); c.set(6);
     c.i32c(0); c.set(7);
     c.get(6);
@@ -704,7 +796,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       c.get(0); c.get(0); c.ld32(O.PENDING_WB); c.get(6); c.b(W.i32_sub); c.st32(O.PENDING_WB);
     c.b(W.end);
     c.get(0); c.get(2); c.get(4); c.i32c(-1); c.b(W.i32_xor); c.b(W.i32_and); c.st16(O.WB_MASK);
-    bodies.push(encodeFuncBody([[6, T.i32]], c));
+    bodies.push(encodeFuncBody([[9, T.i32]], c));
   }
   {
     const c = new ByteBuf(256);
@@ -840,10 +932,11 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
   }
   // Exact IEEE-754 + C674x FADCR/FMCR inexact/underflow fast-path check matching c674x_aot.c.
   // Leaves i32 (1 = exact fast result written to resLoc; 0 = must call rt_fp_slow_sp).
-  function emitSpArithFastOk(c, kind, aLoc, bLoc, resLoc, tmpLoc, daLoc, dbLoc, fdLoc, auxEmit) {
+  function emitSpArithFastOk(c, kind, aLoc, bLoc, resLoc, tmpLoc, daLoc, dbLoc, fdLoc, auxEmit, needsFlagEmit = null) {
     emitIsNormalOrZeroSp(c, aLoc, tmpLoc); emitIsNormalOrZeroSp(c, bLoc, tmpLoc); c.b(W.i32_and);
     c.b2(W.if_, T.i32);
-      emitFpNeedsFlag(c, kind === K.MPYSP ? 29 : 27, auxEmit);
+      if (needsFlagEmit) needsFlagEmit(c);
+      else emitFpNeedsFlag(c, kind === K.MPYSP ? 29 : 27, auxEmit);
       c.b2(W.if_, T.i32);
         c.get(aLoc); c.b(W.f32_reinterpret_i32); c.b(W.f64_promote_f32); c.tee(daLoc);
         c.get(bLoc); c.b(W.f32_reinterpret_i32); c.b(W.f64_promote_f32); c.tee(dbLoc);
@@ -879,7 +972,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       c.i32c(0);
     c.b(W.end);
   }
-  function emitDpspFastOk(c, raw64Loc, resLoc, tmpLoc, fdLoc, auxEmit) {
+  function emitDpspFastOk(c, raw64Loc, resLoc, tmpLoc, fdLoc, auxEmit, needsFlagEmit = null) {
     emitIsNormalOrZeroDp(c, raw64Loc);
     c.b2(W.if_, T.i32);
       c.get(raw64Loc); c.b(W.f64_reinterpret_i64); c.tee(fdLoc);
@@ -888,16 +981,43 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       c.get(resLoc); c.i32c(0x7fffffff); c.b(W.i32_and); c.i32c(0); c.b(W.i32_ne);
       c.get(fdLoc); c.f64z(); c.b(W.f64_eq); c.b(W.i32_or); c.b(W.i32_and);
       c.get(resLoc); c.b(W.f32_reinterpret_i32); c.b(W.f64_promote_f32); c.get(fdLoc); c.b(W.f64_ne);
-      emitFpNeedsFlag(c, 27, auxEmit); c.b(W.i32_and); c.b(W.i32_eqz); c.b(W.i32_and);
+      if (needsFlagEmit) needsFlagEmit(c);
+      else emitFpNeedsFlag(c, 27, auxEmit);
+      c.b(W.i32_and); c.b(W.i32_eqz); c.b(W.i32_and);
     c.b(W.else_);
       c.i32c(0);
     c.b(W.end);
   }
-  function emitIntspFastOk(c, srcLoc, resLoc, fdLoc, auxEmit) {
+  function emitIntspFastOk(c, srcLoc, resLoc, fdLoc, auxEmit, needsFlagEmit = null) {
     c.get(srcLoc); c.b(W.f64_convert_i32_s); c.tee(fdLoc);
     c.b(W.f32_demote_f64); c.b(W.i32_reinterpret_f32); c.tee(resLoc);
     c.b(W.f32_reinterpret_i32); c.b(W.f64_promote_f32); c.get(fdLoc); c.b(W.f64_ne);
-    emitFpNeedsFlag(c, 27, auxEmit); c.b(W.i32_and); c.b(W.i32_eqz);
+    if (needsFlagEmit) needsFlagEmit(c);
+    else emitFpNeedsFlag(c, 27, auxEmit);
+    c.b(W.i32_and); c.b(W.i32_eqz);
+  }
+  // Exact SPINT (RMODE=0 guaranteed in AOT) fast-path check matching fp_sp_to_int().
+  // Fast path covers ±0.0 and normals with exp in 1..=157 (|fv| <= 2^31 - 128), so
+  // i32.trunc_f32_s(f32.nearest(fv)) never traps and matches ties-to-even bit-for-bit.
+  function emitSpintFastOk(c, srcLoc, resLoc, tmpLoc, auxEmit, needsFlagEmit = null) {
+    c.get(srcLoc); c.i32c(0x7fffffff); c.b(W.i32_and); c.tee(tmpLoc);
+    c.b(W.i32_eqz);
+    c.get(tmpLoc); c.i32c(0x00800000); c.b(W.i32_sub); c.i32c(0x4e800000); c.b(W.i32_lt_u);
+    c.b(W.i32_or);
+    c.b2(W.if_, T.i32);
+      c.get(srcLoc); c.b(W.f32_reinterpret_i32); c.b(W.f32_nearest); c.b(W.i32_trunc_f32_s); c.set(resLoc);
+      if (needsFlagEmit) needsFlagEmit(c);
+      else emitFpNeedsFlag(c, 27, auxEmit);
+      c.b2(W.if_, T.i32);
+        c.get(resLoc); c.b(W.f32_convert_i32_s);
+        c.get(srcLoc); c.b(W.f32_reinterpret_i32);
+        c.b(W.f32_eq);
+      c.b(W.else_);
+        c.i32c(1);
+      c.b(W.end);
+    c.b(W.else_);
+      c.i32c(0);
+    c.b(W.end);
   }
   {
     const c = new ByteBuf(384);
@@ -1158,6 +1278,9 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
         getReg(c, op.src1); c.i32c(1); c.b(W.i32_and);
         c.b2(W.if_, T.i32); getReg(c, op.src2); c.b(W.i32_clz);
         c.b(W.else_); getReg(c, op.src2); c.i32c(-1); c.b(W.i32_xor); c.b(W.i32_clz); c.b(W.end); return;
+      case K.ADDA_S:
+        getReg(c, op.src2); getReg(c, op.src1); c.i32c(op.aux & 7); c.b(W.i32_shl);
+        c.b((op.aux & 8) ? W.i32_sub : W.i32_add); return;
       default: throw new Error(`unexpected ALU op ${op.op}`);
     }
   }
@@ -1316,11 +1439,12 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
         if (op.op >= K.STW_IMM && op.op <= K.STDW_IMM) return null;
         if (op.op >= K.ADDSP && op.op <= K.INTDP) return null;
         if (op.op >= K.CMPEQSP && op.op <= K.CMPLTSP) return null;
+        if (op.op === K.SPINT) return null;
 
         const isPred = op.pred_reg !== 0xff;
         if (isPred) noteRead(op.pred_reg, curT);
 
-        if (op.op >= K.MV && op.op <= K.LMBD_R) {
+        if (isAluOp(op.op)) {
           const usesS1 = !(op.op === K.MV || op.op === K.MVK || op.op === K.MVKH
             || op.op === K.ADD_RI || op.op === K.SUB_IR || op.op === K.AND_RI || op.op === K.OR_RI || op.op === K.XOR_RI
             || op.op === K.SHL_RI || op.op === K.SHR_RI || op.op === K.SHRU_RI
@@ -1332,6 +1456,9 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
           if (usesS2) noteRead(op.src2, curT);
           if (op.op === K.MVKH) noteRead(op.dst, curT);
           if (!noteWrite(op.dst, curT + 1, !isPred)) return null;
+        } else if (op.op === K.MVD) {
+          noteRead(op.src2, curT);
+          if (!noteWrite(op.dst, curT + 4, !isPred)) return null;
         } else if (op.op >= K.LDW_IMM && op.op <= K.LDDW_IMM) {
           if ((op.aux & 3) !== 0) return null;
           noteRead(op.src2, curT);
@@ -1443,7 +1570,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
           const vs = nextVal++;
           c.i32c(op.addr | 0); c.set(S_VALS + vs);
           addCommit(curT + 1, op.dst, vs, -1);
-        } else if (op.op >= K.MV && op.op <= K.LMBD_R) {
+        } else if (isAluOp(op.op)) {
           const vs = nextVal++, fs = isPred ? nextFlg++ : -1;
           if (isPred) { c.i32c(0); c.set(S_FLGS + fs); }
           const pred = emitPredOpen(c, op, getMemReg);
@@ -1451,6 +1578,29 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
           if (isPred) { c.i32c(1); c.set(S_FLGS + fs); }
           if (pred) c.b(W.end);
           addCommit(curT + 1, op.dst, vs, fs);
+        } else if (op.op === K.MVD) {
+          const vs = nextVal++, fs = isPred ? nextFlg++ : -1;
+          if (isPred) { c.i32c(0); c.set(S_FLGS + fs); }
+          const pred = emitPredOpen(c, op, getMemReg);
+          getMemReg(c, op.src2); c.set(S_VALS + vs);
+          if (isPred) { c.i32c(1); c.set(S_FLGS + fs); }
+          if (pred) c.b(W.end);
+          addCommit(curT + 4, op.dst, vs, fs);
+        } else if (op.op === K.SPINT) {
+          const vs = nextVal++, fs = nextFlg++;
+          c.i32c(0); c.set(S_FLGS + fs);
+          const pred = emitPredOpen(c, op, getMemReg);
+          getMemReg(c, op.src2); c.set(S_TB);
+          emitSpintFastOk(c, S_TB, S_RES, S_ADDR, () => c.i32c(op.aux));
+          c.b2(W.if_, T.void);
+            c.get(S_RES); c.set(S_VALS + vs); c.i32c(1); c.set(S_FLGS + fs);
+          c.b(W.else_);
+            c.get(0); cycEmit(); c.st64(O.CYCLE);
+            c.get(0); c.i32c(op.imm | 0); c.call(IMP.rt_exec_cold32);
+            c.get(0); c.ld16u(O.WB_MASK); c.set(P_FLAGS);
+          c.b(W.end);
+          if (pred) c.b(W.end);
+          addCommit(curT + 4, op.dst, vs, fs);
         } else if (op.op === K.INTSP) {
           const vs = nextVal++, fs = nextFlg++;
           c.i32c(0); c.set(S_FLGS + fs);
@@ -1799,7 +1949,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
             c.b(W.end);
             if (pred) c.b(W.end);
             e1.push({ dst: op.dst, slot, isPred: true });
-          } else if (op.op >= K.MV && op.op <= K.LMBD_R) {
+          } else if (isAluOp(op.op)) {
             const slot = e1.length, isPred = op.pred_reg !== 0xff;
             if (isPred) { c.i32c(0); c.set(L_FLGS + slot); }
             const pred = emitPredOpen(c, op, getMemReg);
@@ -1807,6 +1957,23 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
             if (isPred) { c.i32c(1); c.set(L_FLGS + slot); }
             if (pred) c.b(W.end);
             e1.push({ dst: op.dst, slot, isPred });
+          } else if (op.op === K.MVD) {
+            const pred = emitPredOpen(c, op, getMemReg);
+            c.get(0); c.get(L_CYC); c.i32c(4); c.i32c(op.dst); getMemReg(c, op.src2); c.call(FN.sched_wb);
+            c.get(0); c.ld16u(O.WB_MASK); c.set(L_WBM);
+            if (pred) c.b(W.end);
+          } else if (op.op === K.SPINT) {
+            const pred = emitPredOpen(c, op, getMemReg);
+            getMemReg(c, op.src2); c.set(L_TB);
+            emitSpintFastOk(c, L_TB, L_TA, L_ADDR, () => c.i32c(op.aux));
+            c.b2(W.if_, T.void);
+              c.get(0); c.get(L_CYC); c.i32c(4); c.i32c(op.dst); c.get(L_TA); c.call(FN.sched_wb);
+            c.b(W.else_);
+              c.get(0); c.get(L_CYC); c.st64(O.CYCLE);
+              c.get(0); c.i32c(op.imm | 0); c.call(IMP.rt_exec_cold32);
+            c.b(W.end);
+            c.get(0); c.ld16u(O.WB_MASK); c.set(L_WBM);
+            if (pred) c.b(W.end);
           } else if (op.op >= K.LDW_IMM && op.op <= K.STDW_IMM) {
             const amode = op.aux & 3, isPred = op.pred_reg !== 0xff;
             let bslot = -1;
@@ -2050,7 +2217,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
               c.b(W.end);
               if (pred) c.b(W.end);
               e1.push({ dst: op.dst, slot, isPred: true });
-            } else if (op.op >= K.MV && op.op <= K.LMBD_R) {
+            } else if (isAluOp(op.op)) {
               const slot = e1.length, isPred = op.pred_reg !== 0xff;
               if (isPred) { c.i32c(0); c.set(P_E1F + slot); }
               const pred = emitPredOpen(c, op, getMemReg);
@@ -2058,6 +2225,21 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
               if (isPred) { c.i32c(1); c.set(P_E1F + slot); }
               if (pred) c.b(W.end);
               e1.push({ dst: op.dst, slot, isPred });
+            } else if (op.op === K.MVD) {
+              const pred = emitPredOpen(c, op, getMemReg);
+              c.get(0); c.get(S_CYC); c.i32c(4); c.i32c(op.dst); getMemReg(c, op.src2); c.call(FN.sched_wb);
+              if (pred) c.b(W.end);
+            } else if (op.op === K.SPINT) {
+              const pred = emitPredOpen(c, op, getMemReg);
+              getMemReg(c, op.src2); c.set(S_TB);
+              emitSpintFastOk(c, S_TB, S_TA, S_ADDR, () => c.i32c(op.aux));
+              c.b2(W.if_, T.void);
+                c.get(0); c.get(S_CYC); c.i32c(4); c.i32c(op.dst); c.get(S_TA); c.call(FN.sched_wb);
+              c.b(W.else_);
+                c.get(0); c.get(S_CYC); c.st64(O.CYCLE);
+                c.get(0); c.i32c(op.imm | 0); c.call(IMP.rt_exec_cold32);
+              c.b(W.end);
+              if (pred) c.b(W.end);
             } else if (op.op >= K.LDW_IMM && op.op <= K.STDW_IMM) {
               const amode = op.aux & 3, isPred = op.pred_reg !== 0xff;
               let bslot = -1;
@@ -2169,6 +2351,156 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     c.b(W.end);
   }
 
+  function emitPhasedSploopBody(c, tpl, isSloopW, L) {
+    const ii = tpl.ii, dynlen = tpl.dynlen;
+    for (let p = 0; p < ii; p++) {
+      c.get(L.WBM); c.b2(W.if_, T.void); c.get(0); c.get(L.SCYC); c.call(FN.commit_wb); c.get(0); c.ld16u(O.WB_MASK); c.set(L.WBM); c.b(W.end);
+      const e1 = [];
+      const flushPE1 = () => {
+        for (const e of e1) {
+          if (e.isPred) { c.get(L.E1F + e.slot); c.b2(W.if_, T.void); }
+          c.get(0); c.get(L.SCYC); c.i32c(1); c.i32c(e.dst); c.get(L.E1V + e.slot); c.call(FN.sched_wb);
+          if (e.isPred) c.b(W.end);
+        }
+        if (e1.length > 0) { c.get(0); c.ld16u(O.WB_MASK); c.set(L.WBM); }
+        e1.length = 0;
+      };
+      for (const op of tpl.phases[p]) {
+        if (op.op === K.NOP || op.op === K.END) continue;
+        if (op.op === K.COLD32 || op.op === K.COLD16) {
+          flushPE1();
+          const pred = emitPredOpen(c, op, getMemReg);
+          c.get(0); c.get(L.SCYC); c.st64(O.CYCLE);
+          c.get(0); c.i32c(op.imm | 0); c.call(op.op === K.COLD32 ? IMP.rt_exec_cold32 : IMP.rt_exec_cold16);
+          c.get(0); c.ld16u(O.WB_MASK); c.set(L.WBM);
+          c.get(0); c.ld64(O.RUN_LIMIT); c.set(1);
+          c.get(0); c.ld8u(O.STATUS); c.get(0); c.ld8u(O.DEFERRED); c.b(W.i32_or);
+          c.b2(W.if_, T.void); c.i32c(1); c.set(L.BAIL); c.b(W.end);
+          if (pred) c.b(W.end);
+        } else if (op.op === K.CMPEQSP || op.op === K.CMPGTSP || op.op === K.CMPLTSP) {
+          const slot = e1.length;
+          c.i32c(0); c.set(L.E1F + slot);
+          const pred = emitPredOpen(c, op, getMemReg);
+          getMemReg(c, op.src1); c.set(L.TA); getMemReg(c, op.src2); c.set(L.TB);
+          emitIsNormalOrZeroSp(c, L.TA, L.ADDR); emitIsNormalOrZeroSp(c, L.TB, L.ADDR); c.b(W.i32_and);
+          c.b2(W.if_, T.void);
+            c.get(L.TA); c.b(W.f32_reinterpret_i32); c.get(L.TB); c.b(W.f32_reinterpret_i32);
+            c.b(op.op === K.CMPEQSP ? W.f32_eq : (op.op === K.CMPGTSP ? W.f32_gt : W.f32_lt));
+            c.set(L.E1V + slot); c.i32c(1); c.set(L.E1F + slot);
+          c.b(W.else_);
+            c.get(0); c.get(L.SCYC); c.st64(O.CYCLE);
+            c.get(0); c.i32c(op.imm | 0); c.call(IMP.rt_exec_cold32);
+            c.get(0); c.ld16u(O.WB_MASK); c.set(L.WBM);
+          c.b(W.end);
+          if (pred) c.b(W.end);
+          e1.push({ dst: op.dst, slot, isPred: true });
+        } else if (isAluOp(op.op)) {
+          const slot = e1.length, isPred = op.pred_reg !== 0xff;
+          if (isPred) { c.i32c(0); c.set(L.E1F + slot); }
+          const pred = emitPredOpen(c, op, getMemReg);
+          emitAluExpr(c, op, getMemReg, L.TA, L.TB); c.set(L.E1V + slot);
+          if (isPred) { c.i32c(1); c.set(L.E1F + slot); }
+          if (pred) c.b(W.end);
+          e1.push({ dst: op.dst, slot, isPred });
+        } else if (op.op === K.MVD) {
+          const pred = emitPredOpen(c, op, getMemReg);
+          c.get(0); c.get(L.SCYC); c.i32c(4); c.i32c(op.dst); getMemReg(c, op.src2); c.call(FN.sched_wb);
+          c.get(0); c.ld16u(O.WB_MASK); c.set(L.WBM);
+          if (pred) c.b(W.end);
+        } else if (op.op === K.SPINT) {
+          const pred = emitPredOpen(c, op, getMemReg);
+          getMemReg(c, op.src2); c.set(L.TB);
+          emitSpintFastOk(c, L.TB, L.TA, L.ADDR, () => c.i32c(op.aux));
+          c.b2(W.if_, T.void);
+            c.get(0); c.get(L.SCYC); c.i32c(4); c.i32c(op.dst); c.get(L.TA); c.call(FN.sched_wb);
+          c.b(W.else_);
+            c.get(0); c.get(L.SCYC); c.st64(O.CYCLE);
+            c.get(0); c.i32c(op.imm | 0); c.call(IMP.rt_exec_cold32);
+          c.b(W.end);
+          c.get(0); c.ld16u(O.WB_MASK); c.set(L.WBM);
+          if (pred) c.b(W.end);
+        } else if (op.op >= K.LDW_IMM && op.op <= K.STDW_IMM) {
+          const amode = op.aux & 3, isPred = op.pred_reg !== 0xff;
+          let bslot = -1;
+          if (amode !== 0) { bslot = e1.length; if (isPred) { c.i32c(0); c.set(L.E1F + bslot); } }
+          const pred = emitPredOpen(c, op, getMemReg);
+          getMemReg(c, op.src2); c.set(L.TA); c.get(L.TA); c.i32c(op.imm | 0); c.b(W.i32_add); c.set(L.TB);
+          if (amode !== 0) { c.get(L.TB); c.set(L.E1V + bslot); if (isPred) { c.i32c(1); c.set(L.E1F + bslot); } }
+          c.get(amode === 2 ? L.TA : L.TB); c.set(L.ADDR);
+          if (op.op <= K.LDDW_IMM) {
+            if (op.op === K.LDDW_IMM) {
+              emitFastL2Read(c, op, L.ADDR, L.TA, () => c.get(L.SCYC)); c.set(L.T64);
+              c.get(0); c.get(L.SCYC); c.i32c(5); c.i32c(op.dst); c.get(L.T64); c.b(W.i32_wrap_i64); c.call(FN.sched_wb);
+              c.get(0); c.get(L.SCYC); c.i32c(5); c.i32c(op.dst + 1); c.get(L.T64); c.i64c(32n); c.b(W.i64_shr_u); c.b(W.i32_wrap_i64); c.call(FN.sched_wb);
+            } else {
+              c.get(0); c.get(L.SCYC); c.i32c(5); c.i32c(op.dst);
+              emitFastL2Read(c, op, L.ADDR, L.TA, () => c.get(L.SCYC));
+              c.call(FN.sched_wb);
+            }
+            c.get(0); c.ld16u(O.WB_MASK); c.set(L.WBM);
+          } else {
+            emitFastL2Write(c, op, L.ADDR, L.TA, () => c.get(L.SCYC), () => { c.get(0); c.get(L.SCYC); c.st64(O.CYCLE); });
+          }
+          if (pred) c.b(W.end);
+          if (amode !== 0) e1.push({ dst: op.src2, slot: bslot, isPred });
+        } else if (op.op >= K.MPY32 && op.op <= K.MPYLH) {
+          const pred = emitPredOpen(c, op, getMemReg);
+          c.get(0); c.get(L.SCYC); c.i32c(op.op === K.MPY32 ? 4 : 2); c.i32c(op.dst); emitMpyExpr(c, op, getMemReg); c.call(FN.sched_wb);
+          c.get(0); c.ld16u(O.WB_MASK); c.set(L.WBM);
+          if (pred) c.b(W.end);
+        } else if (op.op >= K.ADDSP && op.op <= K.INTDP) {
+          const pred = emitPredOpen(c, op, getMemReg);
+          if (op.op === K.ADDSP || op.op === K.SUBSP || op.op === K.MPYSP) { c.get(0); c.get(L.SCYC); c.i32c(op.op); getMemReg(c, op.src1); getMemReg(c, op.src2); c.i32c(op.dst); c.i32c(op.aux); c.call(FN.fp_sp); }
+          else if (op.op === K.MPYSP2DP) { c.get(0); c.get(L.SCYC); getMemReg(c, op.src1); getMemReg(c, op.src2); c.i32c(op.dst); c.i32c(op.aux); c.call(FN.fp_mpysp2dp); }
+          else if (op.op === K.SPDP) { c.get(0); c.get(L.SCYC); getMemReg(c, op.src2); c.i32c(op.dst); c.i32c(op.aux); c.call(FN.fp_spdp); }
+          else if (op.op === K.DPSP) { c.get(0); c.get(L.SCYC); getMemReg(c, op.src2 + 1); c.b(W.i64_extend_i32_u); c.i64c(32n); c.b(W.i64_shl); getMemReg(c, op.src2); c.b(W.i64_extend_i32_u); c.b(W.i64_or); c.i32c(op.dst); c.i32c(op.aux); c.call(FN.fp_dpsp); }
+          else if (op.op === K.INTSP) { c.get(0); c.get(L.SCYC); getMemReg(c, op.src2); c.i32c(op.dst); c.i32c(op.aux); c.call(FN.fp_intsp); }
+          else { c.get(0); c.get(L.SCYC); getMemReg(c, op.src2); c.i32c(op.dst); c.call(FN.fp_intdp); }
+          c.get(0); c.ld16u(O.WB_MASK); c.set(L.WBM);
+          if (pred) c.b(W.end);
+        }
+      }
+      // SPLOOPW: evaluate loop predicate BEFORE E1 commit on final phase!
+      if (isSloopW && p === ii - 1) {
+        c.get(0); c.b2(W.i32_load8_s, 0); c.uleb(O.LP_ACTIVE + 3); c.tee(L.TA);
+        c.i32c(0); c.b(W.i32_ge_s);
+        c.b2(W.if_, T.void);
+          c.get(0); c.get(L.TA); c.i32c(2); c.b(W.i32_shl); c.b(W.i32_add); c.ld32(O.GPR);
+          c.i32c(0); c.b(W.i32_ne);
+          c.get(0); c.ld8u(O.LP_ACTIVE + 4); // pred_inv (0 or 1)
+          c.b(W.i32_eq); // true iff predicate is FALSE (i.e. (val!=0) == pred_inv)!
+          c.b2(W.if_, T.void);
+            c.get(L.T); c.i32c(ii - 1); c.b(W.i32_sub); c.set(L.TB);
+            c.get(0); c.get(L.TB); c.i32c(ii); c.b(W.i32_div_s); c.st32(O.LP_FIN);
+            c.get(0); c.get(L.TB); c.i32c(dynlen - 1); c.b(W.i32_add); c.st32(O.LP_DRAIN_END);
+            c.get(0); c.get(L.T); c.i32c(1 + tpl.fetchDelay); c.b(W.i32_add); c.st32(O.LP_FIRST_POST);
+            c.i32c(1); c.set(L.BAIL);
+          c.b(W.end);
+        c.b(W.end);
+      }
+      if (e1.length > 0) {
+        c.get(L.WBM); c.i32c(1); c.get(L.SCYC); c.b(W.i32_wrap_i64); c.i32c(1); c.b(W.i32_add); c.i32c(15); c.b(W.i32_and); c.b(W.i32_shl);
+        c.b(W.i32_and); c.b(W.i32_eqz);
+        c.b2(W.if_, T.void);
+          for (const e of e1) {
+            if (e.isPred) { c.get(L.E1F + e.slot); c.b2(W.if_, T.void); }
+            c.get(0); c.get(L.E1V + e.slot); c.st32(O.GPR + e.dst * 4);
+            if (e.isPred) c.b(W.end);
+          }
+        c.b(W.else_);
+          for (const e of e1) {
+            if (e.isPred) { c.get(L.E1F + e.slot); c.b2(W.if_, T.void); }
+            c.get(0); c.get(L.SCYC); c.i32c(1); c.i32c(e.dst); c.get(L.E1V + e.slot); c.call(FN.sched_wb);
+            if (e.isPred) c.b(W.end);
+          }
+          c.get(0); c.ld16u(O.WB_MASK); c.set(L.WBM);
+        c.b(W.end);
+      }
+      c.get(L.SCYC); c.i64c(1n); c.b(W.i64_add); c.set(L.SCYC);
+      c.get(L.T); c.i32c(1); c.b(W.i32_add); c.set(L.T);
+    }
+  }
+
   for (let s = 0; s < sploopCount; s++) {
     const tpl = sploops[s];
     const ii = tpl.ii;
@@ -2176,18 +2508,23 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
 
     let canScalar = (ii >= 1);
     let maxLat = 1;
+    let needFadcrInexMask = 0, needFmcrInexMask = 0;
     for (let p = 0; p < ii && canScalar; p++) {
       for (let i = 0; i < tpl.phases[p].length && canScalar; i++) {
         const op = tpl.phases[p][i];
         if (op.op === K.NOP || op.op === K.END) continue;
         if (op.op === K.COLD32 || op.op === K.COLD16 || op.op === K.B_IMM || op.op === K.B_REG || op.op === K.CALLP) { canScalar = false; break; }
-        if (op.op >= K.MV && op.op <= K.LMBD_R) { maxLat = Math.max(maxLat, 1); }
+        if (isAluOp(op.op)) { maxLat = Math.max(maxLat, 1); }
+        else if (op.op === K.MVD) { maxLat = Math.max(maxLat, 4); }
+        else if (op.op === K.SPINT) { maxLat = Math.max(maxLat, 4); needFadcrInexMask |= (0x80 << op.aux); }
         else if (op.op >= K.LDW_IMM && op.op <= K.STDW_IMM) { if (op.op <= K.LDDW_IMM) maxLat = Math.max(maxLat, 5); }
         else if (op.op >= K.MPY32 && op.op <= K.MPYLH) { maxLat = Math.max(maxLat, op.op === K.MPY32 ? 4 : 2); }
         else if (op.op >= K.ADDSP && op.op <= K.INTDP) {
           const isDpDst = (op.op === K.MPYSP2DP || op.op === K.SPDP || op.op === K.INTDP);
           const latHi = (op.op === K.SPDP) ? 2 : (isDpDst ? 5 : 4);
           maxLat = Math.max(maxLat, latHi);
+          if (op.op === K.ADDSP || op.op === K.SUBSP || op.op === K.INTSP || op.op === K.DPSP) needFadcrInexMask |= (0x80 << op.aux);
+          else if (op.op === K.MPYSP) needFmcrInexMask |= (0x80 << op.aux);
         } else canScalar = false;
       }
     }
@@ -2207,10 +2544,14 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
           const isPred = op.pred_reg !== 0xff;
           if (isPred) touchedRegs.add(op.pred_reg);
           if (op.op === K.NOP || op.op === K.END) continue;
-          if (op.op >= K.MV && op.op <= K.LMBD_R) {
+          if (isAluOp(op.op)) {
             touchedRegs.add(op.dst); if (op.src1 < 64) touchedRegs.add(op.src1); if (op.src2 < 64) touchedRegs.add(op.src2);
             opDelIdx[p][i] = del.length;
             del.push({ prodPh: p, lat: 1, landPh: (p + 1) % effIi, wraps: p + 1 >= effIi, dst: op.dst, isPred });
+          } else if (op.op === K.MVD || op.op === K.SPINT) {
+            touchedRegs.add(op.src2); touchedRegs.add(op.dst);
+            opDelIdx[p][i] = del.length;
+            del.push({ prodPh: p, lat: 4, landPh: (p + 4) % effIi, wraps: p + 4 >= effIi, dst: op.dst, isPred });
           } else if (op.op >= K.LDW_IMM && op.op <= K.STDW_IMM) {
             const amode = op.aux & 3, isStore = op.op >= K.STW_IMM, isDw = op.op === K.LDDW_IMM || op.op === K.STDW_IMM;
             touchedRegs.add(op.src2); touchedRegs.add(op.dst); if (isDw) touchedRegs.add(op.dst + 1);
@@ -2249,8 +2590,8 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       const ndel = del.length;
 
       const S_CYC = 2, S_START = 3, S_T64 = 4;
-      const S_T = 5, S_ILC = 6, S_PH = 7, S_KIND = 8, S_TA = 9, S_TB = 10, S_ADDR = 11, S_RES = 12, S_BAIL = 13;
-      const R_BASE = 14;
+      const S_T = 5, S_ILC = 6, S_PH = 7, S_KIND = 8, S_TA = 9, S_TB = 10, S_ADDR = 11, S_RES = 12, S_BAIL = 13, S_INEX_OK = 14;
+      const R_BASE = 15;
       regList.forEach((r, i) => regLocalMap.set(r, R_BASE + i));
       const D_BASE = R_BASE + regList.length;
       const DV_BASE = D_BASE + ndel;
@@ -2284,6 +2625,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
           const setR = useRegs
             ? (cc, r, valEmit) => { valEmit(); cc.set(regLocalMap.get(r)); }
             : (cc, r, valEmit) => { cc.get(0); valEmit(); cc.st32(O.GPR + r * 4); };
+          const hoistedNeedsFlag = useRegs ? ((cc) => { cc.get(S_INEX_OK); cc.b(W.i32_eqz); }) : null;
 
           for (let p = 0; p < effIi; p++) {
             if (!useRegs) {
@@ -2312,8 +2654,23 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
               if (op.op === K.NOP || op.op === K.END) continue;
               const didx = opDelIdx[p][i], bidx = opBaseDelIdx[p][i];
               const pred = emitPredOpen(c, op, getR);
-              if (op.op >= K.MV && op.op <= K.LMBD_R) {
+              if (isAluOp(op.op)) {
                 emitAluExpr(c, op, getR, S_TA, S_TB); c.set(D_BASE + didx); c.i32c(1); c.set(DV_BASE + didx);
+              } else if (op.op === K.MVD) {
+                getR(c, op.src2); c.set(D_BASE + didx); c.i32c(1); c.set(DV_BASE + didx);
+              } else if (op.op === K.SPINT) {
+                getR(c, op.src2); c.set(S_TB);
+                emitSpintFastOk(c, S_TB, S_RES, S_ADDR, () => c.i32c(op.aux), hoistedNeedsFlag);
+                c.b2(W.if_, T.void); c.get(S_RES); c.set(D_BASE + didx); c.i32c(1); c.set(DV_BASE + didx);
+                c.b(W.else_);
+                  if (useRegs) {
+                    c.get(0); c.get(S_TB); c.st32(O.GPR + op.src2 * 4);
+                    if (op.pred_reg !== 0xff) { c.get(0); getR(c, op.pred_reg); c.st32(O.GPR + op.pred_reg * 4); }
+                  }
+                  c.get(0); c.get(S_CYC); c.st64(O.CYCLE);
+                  c.get(0); c.i32c(op.imm | 0); c.call(IMP.rt_exec_cold32);
+                  c.i32c(1); c.set(S_BAIL);
+                c.b(W.end);
               } else if (op.op >= K.LDW_IMM && op.op <= K.STDW_IMM) {
                 const amode = op.aux & 3;
                 getR(c, op.src2); c.set(S_TA); c.get(S_TA); c.i32c(op.imm | 0); c.b(W.i32_add); c.set(S_TB);
@@ -2350,7 +2707,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
                 emitMpyExpr(c, op, getR); c.set(D_BASE + didx); c.i32c(1); c.set(DV_BASE + didx);
               } else if (op.op === K.ADDSP || op.op === K.SUBSP || op.op === K.MPYSP) {
                 getR(c, op.src1); c.set(S_TA); getR(c, op.src2); c.set(S_TB);
-                emitSpArithFastOk(c, op.op, S_TA, S_TB, S_RES, S_ADDR, S_FDA, S_FDB, S_FD, () => c.i32c(op.aux));
+                emitSpArithFastOk(c, op.op, S_TA, S_TB, S_RES, S_ADDR, S_FDA, S_FDB, S_FD, () => c.i32c(op.aux), hoistedNeedsFlag);
                 c.b2(W.if_, T.void); c.get(S_RES); c.set(D_BASE + didx); c.i32c(1); c.set(DV_BASE + didx);
                 c.b(W.else_); c.get(0); c.get(S_CYC); c.st64(O.CYCLE); c.get(0); c.i32c(op.op); c.get(S_TA); c.get(S_TB); c.i32c(op.dst); c.i32c(op.aux); c.call(IMP.rt_fp_slow_sp); c.i32c(1); c.set(S_BAIL); c.b(W.end);
               } else if (op.op === K.MPYSP2DP) {
@@ -2372,12 +2729,12 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
               } else if (op.op === K.DPSP) {
                 getR(c, op.src2 + 1); c.b(W.i64_extend_i32_u); c.i64c(32n); c.b(W.i64_shl);
                 getR(c, op.src2); c.b(W.i64_extend_i32_u); c.b(W.i64_or); c.set(S_T64);
-                emitDpspFastOk(c, S_T64, S_RES, S_ADDR, S_FD, () => c.i32c(op.aux));
+                emitDpspFastOk(c, S_T64, S_RES, S_ADDR, S_FD, () => c.i32c(op.aux), hoistedNeedsFlag);
                 c.b2(W.if_, T.void); c.get(S_RES); c.set(D_BASE + didx); c.i32c(1); c.set(DV_BASE + didx);
                 c.b(W.else_); c.get(0); c.get(S_CYC); c.st64(O.CYCLE); c.get(0); c.get(S_T64); c.i32c(op.dst); c.i32c(op.aux); c.call(IMP.rt_fp_slow_dpsp); c.i32c(1); c.set(S_BAIL); c.b(W.end);
               } else if (op.op === K.INTSP) {
                 getR(c, op.src2); c.set(S_TB);
-                emitIntspFastOk(c, S_TB, S_RES, S_FD, () => c.i32c(op.aux));
+                emitIntspFastOk(c, S_TB, S_RES, S_FD, () => c.i32c(op.aux), hoistedNeedsFlag);
                 c.b2(W.if_, T.void); c.get(S_RES); c.set(D_BASE + didx); c.i32c(1); c.set(DV_BASE + didx);
                 c.b(W.else_); c.get(0); c.get(S_CYC); c.st64(O.CYCLE); c.get(0); c.i32c(K.INTSP); c.i32c(0); c.get(S_TB); c.i32c(op.dst); c.i32c(op.aux); c.call(IMP.rt_fp_slow_sp); c.i32c(1); c.set(S_BAIL); c.b(W.end);
               } else if (op.op === K.INTDP) {
@@ -2402,6 +2759,18 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
         c.get(S_CYC); c.i64c(BigInt(effIi)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
         c.get(S_ILC); c.i32c(unroll); c.b(W.i32_ge_u); c.b(W.i32_and);
         c.b2(W.if_, T.void);
+          if (needFadcrInexMask || needFmcrInexMask) {
+            if (needFadcrInexMask) {
+              c.get(0); c.ld32(O.CTRL + 27 * 4); c.i32c(needFadcrInexMask | 0); c.b(W.i32_and);
+              c.i32c(needFadcrInexMask | 0); c.b(W.i32_eq);
+            }
+            if (needFmcrInexMask) {
+              c.get(0); c.ld32(O.CTRL + 29 * 4); c.i32c(needFmcrInexMask | 0); c.b(W.i32_and);
+              c.i32c(needFmcrInexMask | 0); c.b(W.i32_eq);
+              if (needFadcrInexMask) c.b(W.i32_and);
+            }
+            c.set(S_INEX_OK);
+          }
           for (const r of regList) { c.get(0); c.ld32(O.GPR + r * 4); c.set(regLocalMap.get(r)); }
           c.b2(W.loop, T.void);
             incCnt(c, 7);
@@ -2435,6 +2804,45 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
         }
       c.b(W.end);
 
+      // 1x phased tail for unrolled scalar SPLOOPs: handles short ILC < unroll,
+      // unroll remainders, and the final ILC == 0 iteration without bouncing to Rust.
+      if (unroll > 1) {
+        const tailL = {
+          SCYC: S_CYC, T: S_T, T64: S_T64, TA: S_TA, TB: S_TB, ADDR: S_ADDR,
+          WBM: S_RES, BAIL: S_BAIL, E1V: P_E1V, E1F: P_E1F,
+        };
+        c.get(0); c.ld16u(O.WB_MASK); c.set(S_RES);
+        c.get(S_T); c.i32c(dynlen); c.b(W.i32_ge_s);
+        c.get(S_PH); c.b(W.i32_eqz); c.b(W.i32_and);
+        c.get(S_BAIL); c.b(W.i32_eqz); c.b(W.i32_and);
+        c.get(S_KIND); c.i32c(3); c.b(W.i32_ne); c.b(W.i32_and);
+        c.get(S_KIND); c.i32c(1); c.b(W.i32_eq); c.get(S_T); c.i32c(3 + ii); c.b(W.i32_ge_s); c.b(W.i32_or); c.b(W.i32_and);
+        c.get(S_CYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
+        c.b2(W.if_, T.void);
+          c.get(S_ILC); c.i32c(0); c.b(W.i32_gt_u);
+          c.b2(W.if_, T.void);
+            c.b2(W.loop, T.void);
+              emitPhasedSploopBody(c, tpl, false, tailL);
+              c.get(S_ILC); c.i32c(1); c.b(W.i32_sub); c.tee(S_ILC); c.i32c(0); c.b(W.i32_gt_u);
+              c.get(S_BAIL); c.b(W.i32_eqz); c.b(W.i32_and);
+              c.get(S_CYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
+              c.b2(W.br_if, 0);
+            c.b(W.end);
+          c.b(W.end);
+
+          c.get(S_ILC); c.b(W.i32_eqz);
+          c.get(S_BAIL); c.b(W.i32_eqz); c.b(W.i32_and);
+          c.get(S_CYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
+          c.b2(W.if_, T.void);
+            emitPhasedSploopBody(c, tpl, false, tailL);
+            c.get(0); c.get(S_T); c.i32c(ii); c.b(W.i32_sub); c.set(S_TA);
+            c.get(S_TA); c.i32c(ii); c.b(W.i32_div_s); c.st32(O.LP_FIN);
+            c.get(0); c.get(S_TA); c.i32c(dynlen - 1); c.b(W.i32_add); c.st32(O.LP_DRAIN_END);
+            c.get(0); c.get(S_T); c.i32c(tpl.fetchDelay); c.b(W.i32_add); c.st32(O.LP_FIRST_POST);
+          c.b(W.end);
+        c.b(W.end);
+      }
+
       c.get(S_CYC); c.get(S_START); c.b(W.i64_ne);
       c.b2(W.if_, T.void);
         c.get(0); c.get(0); c.ld64(O.ACTIVE); c.get(S_CYC); c.get(S_START); c.b(W.i64_sub); c.b(W.i64_add); c.st64(O.ACTIVE);
@@ -2456,6 +2864,10 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       const P_SCYC = 2, P_START = 3, P_T64 = 4;
       const P_T = 5, P_ILC = 6, P_PH = 7, P_KIND = 8, P_TA = 9, P_TB = 10, P_ADDR = 11, P_WBM = 12, P_BAIL = 13;
       const P_E1V = 14, P_E1F = 30;
+      const phasedL = {
+        SCYC: P_SCYC, T: P_T, T64: P_T64, TA: P_TA, TB: P_TB, ADDR: P_ADDR,
+        WBM: P_WBM, BAIL: P_BAIL, E1V: P_E1V, E1F: P_E1F,
+      };
       const c = new ByteBuf(2048);
       c.get(0); c.ld64(O.CYCLE); c.tee(P_SCYC); c.set(P_START);
       c.get(0); c.ld32(O.LP_T); c.set(P_T); c.get(0); c.ld32(O.LP_ILC); c.set(P_ILC);
@@ -2471,143 +2883,10 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       c.get(P_KIND); c.i32c(1); c.b(W.i32_eq); c.get(P_T); c.i32c(3 + ii); c.b(W.i32_ge_s); c.b(W.i32_or); c.b(W.i32_and);
       c.get(P_SCYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
       c.b2(W.if_, T.void);
-        function emitPhasedBody(isSloopW) {
-          for (let p = 0; p < ii; p++) {
-            c.get(P_WBM); c.b2(W.if_, T.void); c.get(0); c.get(P_SCYC); c.call(FN.commit_wb); c.get(0); c.ld16u(O.WB_MASK); c.set(P_WBM); c.b(W.end);
-            const e1 = [];
-            const flushPE1 = () => {
-              for (const e of e1) {
-                if (e.isPred) { c.get(P_E1F + e.slot); c.b2(W.if_, T.void); }
-                c.get(0); c.get(P_SCYC); c.i32c(1); c.i32c(e.dst); c.get(P_E1V + e.slot); c.call(FN.sched_wb);
-                if (e.isPred) c.b(W.end);
-              }
-              if (e1.length > 0) { c.get(0); c.ld16u(O.WB_MASK); c.set(P_WBM); }
-              e1.length = 0;
-            };
-            for (const op of tpl.phases[p]) {
-              if (op.op === K.NOP || op.op === K.END) continue;
-              if (op.op === K.COLD32 || op.op === K.COLD16) {
-                flushPE1();
-                const pred = emitPredOpen(c, op, getMemReg);
-                c.get(0); c.get(P_SCYC); c.st64(O.CYCLE);
-                c.get(0); c.i32c(op.imm | 0); c.call(op.op === K.COLD32 ? IMP.rt_exec_cold32 : IMP.rt_exec_cold16);
-                c.get(0); c.ld16u(O.WB_MASK); c.set(P_WBM);
-                c.get(0); c.ld64(O.RUN_LIMIT); c.set(1);
-                c.get(0); c.ld8u(O.STATUS); c.get(0); c.ld8u(O.DEFERRED); c.b(W.i32_or);
-                c.b2(W.if_, T.void); c.i32c(1); c.set(P_BAIL); c.b(W.end);
-                if (pred) c.b(W.end);
-              } else if (op.op === K.CMPEQSP || op.op === K.CMPGTSP || op.op === K.CMPLTSP) {
-                const slot = e1.length;
-                c.i32c(0); c.set(P_E1F + slot);
-                const pred = emitPredOpen(c, op, getMemReg);
-                getMemReg(c, op.src1); c.set(P_TA); getMemReg(c, op.src2); c.set(P_TB);
-                emitIsNormalOrZeroSp(c, P_TA, P_ADDR); emitIsNormalOrZeroSp(c, P_TB, P_ADDR); c.b(W.i32_and);
-                c.b2(W.if_, T.void);
-                  c.get(P_TA); c.b(W.f32_reinterpret_i32); c.get(P_TB); c.b(W.f32_reinterpret_i32);
-                  c.b(op.op === K.CMPEQSP ? W.f32_eq : (op.op === K.CMPGTSP ? W.f32_gt : W.f32_lt));
-                  c.set(P_E1V + slot); c.i32c(1); c.set(P_E1F + slot);
-                c.b(W.else_);
-                  c.get(0); c.get(P_SCYC); c.st64(O.CYCLE);
-                  c.get(0); c.i32c(op.imm | 0); c.call(IMP.rt_exec_cold32);
-                  c.get(0); c.ld16u(O.WB_MASK); c.set(P_WBM);
-                c.b(W.end);
-                if (pred) c.b(W.end);
-                e1.push({ dst: op.dst, slot, isPred: true });
-              } else if (op.op >= K.MV && op.op <= K.LMBD_R) {
-                const slot = e1.length, isPred = op.pred_reg !== 0xff;
-                if (isPred) { c.i32c(0); c.set(P_E1F + slot); }
-                const pred = emitPredOpen(c, op, getMemReg);
-                emitAluExpr(c, op, getMemReg, P_TA, P_TB); c.set(P_E1V + slot);
-                if (isPred) { c.i32c(1); c.set(P_E1F + slot); }
-                if (pred) c.b(W.end);
-                e1.push({ dst: op.dst, slot, isPred });
-              } else if (op.op >= K.LDW_IMM && op.op <= K.STDW_IMM) {
-                const amode = op.aux & 3, isPred = op.pred_reg !== 0xff;
-                let bslot = -1;
-                if (amode !== 0) { bslot = e1.length; if (isPred) { c.i32c(0); c.set(P_E1F + bslot); } }
-                const pred = emitPredOpen(c, op, getMemReg);
-                getMemReg(c, op.src2); c.set(P_TA); c.get(P_TA); c.i32c(op.imm | 0); c.b(W.i32_add); c.set(P_TB);
-                if (amode !== 0) { c.get(P_TB); c.set(P_E1V + bslot); if (isPred) { c.i32c(1); c.set(P_E1F + bslot); } }
-                c.get(amode === 2 ? P_TA : P_TB); c.set(P_ADDR);
-                if (op.op <= K.LDDW_IMM) {
-                  if (op.op === K.LDDW_IMM) {
-                    emitFastL2Read(c, op, P_ADDR, P_TA, () => c.get(P_SCYC)); c.set(P_T64);
-                    c.get(0); c.get(P_SCYC); c.i32c(5); c.i32c(op.dst); c.get(P_T64); c.b(W.i32_wrap_i64); c.call(FN.sched_wb);
-                    c.get(0); c.get(P_SCYC); c.i32c(5); c.i32c(op.dst + 1); c.get(P_T64); c.i64c(32n); c.b(W.i64_shr_u); c.b(W.i32_wrap_i64); c.call(FN.sched_wb);
-                  } else {
-                    c.get(0); c.get(P_SCYC); c.i32c(5); c.i32c(op.dst);
-                    emitFastL2Read(c, op, P_ADDR, P_TA, () => c.get(P_SCYC));
-                    c.call(FN.sched_wb);
-                  }
-                  c.get(0); c.ld16u(O.WB_MASK); c.set(P_WBM);
-                } else {
-                  emitFastL2Write(c, op, P_ADDR, P_TA, () => c.get(P_SCYC), () => { c.get(0); c.get(P_SCYC); c.st64(O.CYCLE); });
-                }
-                if (pred) c.b(W.end);
-                if (amode !== 0) e1.push({ dst: op.src2, slot: bslot, isPred });
-              } else if (op.op >= K.MPY32 && op.op <= K.MPYLH) {
-                const pred = emitPredOpen(c, op, getMemReg);
-                c.get(0); c.get(P_SCYC); c.i32c(op.op === K.MPY32 ? 4 : 2); c.i32c(op.dst); emitMpyExpr(c, op, getMemReg); c.call(FN.sched_wb);
-                c.get(0); c.ld16u(O.WB_MASK); c.set(P_WBM);
-                if (pred) c.b(W.end);
-              } else if (op.op >= K.ADDSP && op.op <= K.INTDP) {
-                const pred = emitPredOpen(c, op, getMemReg);
-                if (op.op === K.ADDSP || op.op === K.SUBSP || op.op === K.MPYSP) { c.get(0); c.get(P_SCYC); c.i32c(op.op); getMemReg(c, op.src1); getMemReg(c, op.src2); c.i32c(op.dst); c.i32c(op.aux); c.call(FN.fp_sp); }
-                else if (op.op === K.MPYSP2DP) { c.get(0); c.get(P_SCYC); getMemReg(c, op.src1); getMemReg(c, op.src2); c.i32c(op.dst); c.i32c(op.aux); c.call(FN.fp_mpysp2dp); }
-                else if (op.op === K.SPDP) { c.get(0); c.get(P_SCYC); getMemReg(c, op.src2); c.i32c(op.dst); c.i32c(op.aux); c.call(FN.fp_spdp); }
-                else if (op.op === K.DPSP) { c.get(0); c.get(P_SCYC); getMemReg(c, op.src2 + 1); c.b(W.i64_extend_i32_u); c.i64c(32n); c.b(W.i64_shl); getMemReg(c, op.src2); c.b(W.i64_extend_i32_u); c.b(W.i64_or); c.i32c(op.dst); c.i32c(op.aux); c.call(FN.fp_dpsp); }
-                else if (op.op === K.INTSP) { c.get(0); c.get(P_SCYC); getMemReg(c, op.src2); c.i32c(op.dst); c.i32c(op.aux); c.call(FN.fp_intsp); }
-                else { c.get(0); c.get(P_SCYC); getMemReg(c, op.src2); c.i32c(op.dst); c.call(FN.fp_intdp); }
-                c.get(0); c.ld16u(O.WB_MASK); c.set(P_WBM);
-                if (pred) c.b(W.end);
-              }
-            }
-            // SPLOOPW: evaluate loop predicate BEFORE E1 commit on final phase!
-            if (isSloopW && p === ii - 1) {
-              c.get(0); c.b2(W.i32_load8_s, 0); c.uleb(O.LP_ACTIVE + 3); c.tee(P_TA);
-              c.i32c(0); c.b(W.i32_ge_s);
-              c.b2(W.if_, T.void);
-                c.get(0); c.get(P_TA); c.i32c(2); c.b(W.i32_shl); c.b(W.i32_add); c.ld32(O.GPR);
-                c.i32c(0); c.b(W.i32_ne);
-                c.get(0); c.ld8u(O.LP_ACTIVE + 4); // pred_inv (0 or 1)
-                c.b(W.i32_eq); // true iff predicate is FALSE (i.e. (val!=0) == pred_inv)!
-                c.b2(W.if_, T.void);
-                  // Terminate SPLOOPW: fi = (P_T - (ii-1)) / ii; drain_end = fi*ii + dynlen - 1; first_post = P_T + 1 + fetchDelay
-                  c.get(P_T); c.i32c(ii - 1); c.b(W.i32_sub); c.set(P_TB);
-                  c.get(0); c.get(P_TB); c.i32c(ii); c.b(W.i32_div_s); c.st32(O.LP_FIN);
-                  c.get(0); c.get(P_TB); c.i32c(dynlen - 1); c.b(W.i32_add); c.st32(O.LP_DRAIN_END);
-                  c.get(0); c.get(P_T); c.i32c(1 + tpl.fetchDelay); c.b(W.i32_add); c.st32(O.LP_FIRST_POST);
-                  c.i32c(1); c.set(P_BAIL);
-                c.b(W.end);
-              c.b(W.end);
-            }
-            if (e1.length > 0) {
-              c.get(P_WBM); c.i32c(1); c.get(P_SCYC); c.b(W.i32_wrap_i64); c.i32c(1); c.b(W.i32_add); c.i32c(15); c.b(W.i32_and); c.b(W.i32_shl);
-              c.b(W.i32_and); c.b(W.i32_eqz);
-              c.b2(W.if_, T.void);
-                for (const e of e1) {
-                  if (e.isPred) { c.get(P_E1F + e.slot); c.b2(W.if_, T.void); }
-                  c.get(0); c.get(P_E1V + e.slot); c.st32(O.GPR + e.dst * 4);
-                  if (e.isPred) c.b(W.end);
-                }
-              c.b(W.else_);
-                for (const e of e1) {
-                  if (e.isPred) { c.get(P_E1F + e.slot); c.b2(W.if_, T.void); }
-                  c.get(0); c.get(P_SCYC); c.i32c(1); c.i32c(e.dst); c.get(P_E1V + e.slot); c.call(FN.sched_wb);
-                  if (e.isPred) c.b(W.end);
-                }
-                c.get(0); c.ld16u(O.WB_MASK); c.set(P_WBM);
-              c.b(W.end);
-            }
-            c.get(P_SCYC); c.i64c(1n); c.b(W.i64_add); c.set(P_SCYC);
-            c.get(P_T); c.i32c(1); c.b(W.i32_add); c.set(P_T);
-          }
-        }
-
         c.get(P_ILC); c.i32c(0); c.b(W.i32_gt_u);
         c.b2(W.if_, T.void);
           c.b2(W.loop, T.void);
-            emitPhasedBody(false);
+            emitPhasedSploopBody(c, tpl, false, phasedL);
             c.get(P_ILC); c.i32c(1); c.b(W.i32_sub); c.tee(P_ILC); c.i32c(0); c.b(W.i32_gt_u);
             c.get(P_BAIL); c.b(W.i32_eqz); c.b(W.i32_and);
             c.get(P_SCYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
@@ -2619,7 +2898,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
         c.get(P_BAIL); c.b(W.i32_eqz); c.b(W.i32_and);
         c.get(P_SCYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
         c.b2(W.if_, T.void);
-          emitPhasedBody(false);
+          emitPhasedSploopBody(c, tpl, false, phasedL);
           c.get(0); c.get(P_T); c.i32c(ii); c.b(W.i32_sub); c.set(P_TA);
           c.get(P_TA); c.i32c(ii); c.b(W.i32_div_s); c.st32(O.LP_FIN);
           c.get(0); c.get(P_TA); c.i32c(dynlen - 1); c.b(W.i32_add); c.st32(O.LP_DRAIN_END);
@@ -2635,7 +2914,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       c.get(P_SCYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
       c.b2(W.if_, T.void);
         c.b2(W.loop, T.void);
-          emitPhasedBody(true);
+          emitPhasedSploopBody(c, tpl, true, phasedL);
           c.get(P_BAIL); c.b(W.i32_eqz);
           c.get(P_SCYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
           c.b2(W.br_if, 0);

@@ -5869,6 +5869,140 @@ async function testWasmTriMcuAndJit() {
     assert.deepEqual(ndwJit, ndwInt, "32-bit LDNDW/STNDW lift parity");
     assert.equal(ndwJit.a6, 0x44332211);
     assert.equal(ndwJit.a7, 0x88776655);
+
+    // SPINT parity: exact, negative ties-to-even inexact -> FADCR |= 0x80, fast-path after INEX set, and overflow fallback
+    await verifyFpCase("SPINT exact 42.0f", [
+      encMvk(0x0000, 3, 0), encMvkh(0x4228, 3, 0), // 42.0f
+      encFp(0x0158, 0, 3, 6, 0), encNop(5), 0x00000010, encNop(5),
+    ], 6, 42, 27, 0);
+    await verifyFpCase("SPINT ties-to-even inexact + fast-path follow-up", [
+      encMvk(0x0000, 3, 0), encMvkh(0xc020, 3, 0), // -2.5f -> -2 (ties-to-even), FADCR |= 0x80
+      encFp(0x0158, 0, 3, 6, 0), encNop(5),
+      encMvk(0x0000, 4, 0), encMvkh(0xbfc0, 4, 0), // -1.5f -> -2 (ties-to-even via fast path!)
+      encFp(0x0158, 0, 4, 7, 0), encNop(5),
+      0x00000010, encNop(5),
+    ], 7, 0xfffffffe, 27, 0x80);
+    await verifyFpCase("SPINT overflow 2^31 fallback", [
+      encMvk(0x0000, 3, 0), encMvkh(0x4f00, 3, 0), // 2^31 -> 0x7fffffff + FADCR |= 0xc0
+      encFp(0x0158, 0, 3, 6, 0), encNop(5), 0x00000010, encNop(5),
+    ], 6, 0x7fffffff, 27, 0xc0);
+
+    // Lifted .D scaled address ops (ADDAW/SUBAW/ADDAD), OR.S imm (0x08f0), and 4-cycle MVD parity
+    const encAddaS = (op12, r1, r2, rd, side = 0) =>
+      (((rd & 31) << 23) | ((r2 & 31) << 18) | ((r1 & 31) << 13) | (1 << 12) | op12 | ((side & 1) << 1)) >>> 0;
+    const encOrSImm = (scst5, r2, rd, side = 0, x = 0) =>
+      (((rd & 31) << 23) | ((r2 & 31) << 18) | ((scst5 & 31) << 13) | ((x & 1) << 12) | 0x08f0 | ((side & 1) << 1)) >>> 0;
+    const encMvd = (r2, rd, side = 0, x = 0) =>
+      (((rd & 31) << 23) | ((r2 & 31) << 18) | (0x1a << 13) | ((x & 1) << 12) | 0x00f0 | ((side & 1) << 1)) >>> 0;
+    const liftWords = [
+      encMvk(0x1000, 1, 0),                  // A1 = 0x1000
+      encMvk(5, 2, 0),                       // A2 = 5
+      encAddaS(0x0c40, 2, 1, 3, 0),          // ADDAW A1, A2, A3 -> 0x1000 + 20 = 0x1014
+      encAddaS(0x0cc0, 2, 3, 4, 0),          // SUBAW A3, A2, A4 -> 0x1014 - 20 = 0x1000
+      encAddaS(0x0e40, 2, 1, 5, 0),          // ADDAD A1, A2, A5 -> 0x1000 + 40 = 0x1028
+      encOrSImm(-4 & 31, 2, 6, 0),           // OR.S -4, A2, A6  -> 0xfffffffc | 5 = 0xfffffffd
+      encMvk(0x1111, 7, 0),                  // A7 = 0x1111 (initial)
+      encMvk(0x2222, 8, 0),                  // A8 = 0x2222 (MVD source)
+      encMvd(8, 7, 0),                       // MVD A8, A7 (lands 4 cycles later)
+      encOrSImm(0, 7, 9, 0),                 // A9 reads A7 1 cycle later -> MUST still see 0x1111!
+      encNop(4),                             // wait for MVD to land
+      encOrSImm(0, 7, 10, 0),                // A10 reads A7 after delay -> MUST see 0x2222!
+      0x00000210, encNop(5),                 // B.S1 0x11800430 (self-spin at idx 12)
+    ];
+    const liftDat = buildDat(liftWords);
+    const runLift = async (useJit) => {
+      mem.set(liftDat, w.wasm_dsp_dat_ptr());
+      assert.equal(w.wasm_load_dsp_dat(0, liftDat.length), 1);
+      w.wasm_reset(0);
+      let cold32Calls = 0;
+      if (useJit) {
+        const wrapped = Object.create(null);
+        for (const k of Object.keys(w)) {
+          wrapped[k] = k === "rt_exec_cold32" ? (...a) => { cold32Calls++; return w[k](...a); } : w[k];
+        }
+        const jr = await compileAndAttachWasmJit(wrapped, { entryPc: 0x11800400, fromCache: false });
+        assert.equal(jr.attached, true);
+      }
+      assert.equal(w.wasm_step_ms(0, 1), 0);
+      const out = {
+        a3: readDspGpr(3), a4: readDspGpr(4), a5: readDspGpr(5),
+        a6: readDspGpr(6), a7: readDspGpr(7), a9: readDspGpr(9), a10: readDspGpr(10),
+        cold32Calls,
+      };
+      if (useJit) detachWasmJit(w);
+      return out;
+    };
+    const liftInt = await runLift(false);
+    const liftJit = await runLift(true);
+    assert.deepEqual(
+      { a3: liftJit.a3, a4: liftJit.a4, a5: liftJit.a5, a6: liftJit.a6, a7: liftJit.a7, a9: liftJit.a9, a10: liftJit.a10 },
+      { a3: liftInt.a3, a4: liftInt.a4, a5: liftInt.a5, a6: liftInt.a6, a7: liftInt.a7, a9: liftInt.a9, a10: liftInt.a10 },
+      "lifted ADDAW/SUBAW/ADDAD/OR.S/MVD parity"
+    );
+    assert.equal(liftJit.a3, 0x1014);
+    assert.equal(liftJit.a4, 0x1000);
+    assert.equal(liftJit.a5, 0x1028);
+    assert.equal(liftJit.a6, 0xfffffffd);
+    assert.equal(liftJit.a9, 0x1111, "MVD must not land before 4-cycle delay");
+    assert.equal(liftJit.a10, 0x2222, "MVD must land after 4-cycle delay");
+    assert.equal(liftJit.cold32Calls, 0, "lifted ADDAW/SUBAW/ADDAD/OR.S/MVD must not call rt_exec_cold32");
+
+    // Unrolled scalar SPLOOP (ii=2, ADDSP lat=4 -> unroll=2) with odd ILC=5 exercising
+    // hoisted S_INEX_OK, 1x phased remainder/final tail, and inline slow WB commit (FADCR + ILC/PIPE_ILC)
+    const encMvcToCtrl = (src2B, crfDst, crhi = 0) =>
+      (((crfDst & 31) << 23) | ((src2B & 31) << 18) | ((crhi & 31) << 13) | 0x03a2) >>> 0;
+    const encSploop = (ii) => ((((ii - 1) & 31) << 23) | 0x00038000) >>> 0;
+    const encSpkernel = (kfstg = 0) => (((kfstg & 63) << 22) | 0x00034000) >>> 0;
+    const sploopTailWords = [
+      encMvk(0x0000, 3, 0), encMvkh(0x3f80, 3, 0), // A3 = 1.0f
+      encMvk(0x0000, 4, 0), encMvkh(0x3380, 4, 0), // A4 = 2^-24 (inexact when added to 1.0f -> sets FADCR.INEX)
+      encMvk(0x0000, 5, 0), encMvkh(0x4000, 5, 0), // A5 = 2.0f (accumulator)
+      encFp(0x0218, 3, 4, 6, 0), encNop(5),        // prime FADCR.INEX = 0x80 via inline slow WB commit!
+      encMvk(5, 0, 1),                             // B0 = 5 (odd ILC for unroll=2 -> 2x scalar + 1x phased tail + final iter)
+      encMvcToCtrl(0, 13, 0),                      // MVC B0, ILC (schedules ILC + PIPE_ILC slow WB!)
+      encNop(4),
+      encSploop(2),                                // SPLOOP 2 (ii=2)
+      encFp(0x0218, 5, 3, 5, 0),                   // ph0: ADDSP A5, A3, A5 (lat=4 -> unroll=2, effIi=4)
+      encNop(1),                                   // ph1: NOP
+      encSpkernel(0),                              // SPKERNEL
+      encNop(5),
+      0x00000010, encNop(5),
+    ];
+    const sploopTailDat = buildDat(sploopTailWords);
+    const runSploopTail = async (useJit) => {
+      mem.set(sploopTailDat, w.wasm_dsp_dat_ptr());
+      assert.equal(w.wasm_load_dsp_dat(0, sploopTailDat.length), 1);
+      w.wasm_reset(0);
+      let slowWbCalls = 0;
+      if (useJit) {
+        const wrapped = Object.create(null);
+        for (const k of Object.keys(w)) {
+          wrapped[k] = k === "rt_commit_wb_slow" ? (...a) => { slowWbCalls++; return w[k](...a); } : w[k];
+        }
+        const jr = await compileAndAttachWasmJit(wrapped, { entryPc: 0x11800400, fromCache: false });
+        assert.equal(jr.attached, true);
+        assert.ok(jr.scalar_sploops >= 1, "ii=2 ADDSP SPLOOP must compile as scalar SPLOOP");
+      }
+      assert.equal(w.wasm_step_ms(0, 1), 0);
+      const out = {
+        a5: readDspGpr(5),
+        a6: readDspGpr(6),
+        fadcr: readDspCtrl(27),
+        ilc: readDspCtrl(18),
+        slowWbCalls,
+      };
+      if (useJit) detachWasmJit(w);
+      return out;
+    };
+    const spTailInt = await runSploopTail(false);
+    const spTailJit = await runSploopTail(true);
+    assert.deepEqual(
+      { a5: spTailJit.a5, a6: spTailJit.a6, fadcr: spTailJit.fadcr, ilc: spTailJit.ilc },
+      { a5: spTailInt.a5, a6: spTailInt.a6, fadcr: spTailInt.fadcr, ilc: spTailInt.ilc },
+      "unrolled ii=2 SPLOOP with odd ILC=5 phased tail & hoisted INEX must match interpreter bit-for-bit"
+    );
+    assert.equal(spTailJit.fadcr, 0x80, "inline slow WB commit must preserve FADCR.INEX");
+    assert.equal(spTailJit.slowWbCalls, 0, "FADCR/ILC/PIPE_ILC slow WB slots must commit inline without rt_commit_wb_slow");
   }
 
   // 5b. Self-modifying L2 write under WASM JIT invalidates BOTH JIT and interpreter packet cache

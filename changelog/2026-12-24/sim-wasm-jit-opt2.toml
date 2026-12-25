@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Changed"
+summary = "Further optimize the browser C674x WASM JIT (`site/web/c674x_wasm_jit.js`): hoist `FADCR`/`FMCR` `INEX` checks out of register-cached scalar `SPLOOP` inner loops, add a `1x` phased remainder/final-iteration tail inside unrolled (`unroll > 1`) scalar `SPLOOP`s, inline non-side-effecting slow writeback slots (`FADCR`/`FAUCR`/`FMCR`/`ILC`/`RILC`/`SSR`/`PIPE_ILC`/`PIPE_RILC` + GPRs) in `FN.commit_wb` (eliminating ~96% of `rt_commit_wb_slow` calls), and lift `SPINT`, `.D` scaled address arithmetic (`ADDAH`/`SUBAH`/`ADDAW`/`SUBAW`/`ADDAD`), `OR.S` immediate, and `MVD` (eliminating ~62% of `rt_exec_cold32` calls)."
+links = []
