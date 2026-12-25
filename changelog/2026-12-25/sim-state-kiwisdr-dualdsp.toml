@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Add browser radio-state snapshot export/import (`.f891snap`), live KiwiSDR WebSocket `mod=iq` streaming with automatic VFO tracking (`site/web/kiwisdr_client.js`), and opt-in Dual-DSP Compare mode running Stock (`slot 0`) in a second independent Web Worker with its own `TMS320C6746` DSP + WASM JIT and live Stock/Patched audio A/B switching."
+links = []

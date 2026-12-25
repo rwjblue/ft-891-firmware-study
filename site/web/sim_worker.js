@@ -670,17 +670,30 @@ export function createSimWorkerRuntime(emit) {
         }
         dspSlot = typeof msg.dspSlot === "number" ? msg.dspSlot : -1;
 
-        const stockMainBytes = new Uint8Array(msg.stockMain);
-        const stockPanelBytes = new Uint8Array(msg.stockPanel);
-        const stockDspBytes = dspSlot === 0 && msg.stockDsp ? new Uint8Array(msg.stockDsp) : null;
-        const patchedMainBytes = new Uint8Array(msg.patchedMain);
-        const patchedPanelBytes = new Uint8Array(msg.patchedPanel);
-        const patchedDspBytes = dspSlot === 1 && msg.patchedDsp ? new Uint8Array(msg.patchedDsp) : null;
+        const bootSlots =
+          Array.isArray(msg.activeSlots) && msg.activeSlots.length > 0
+            ? msg.activeSlots.filter((s) => s === 0 || s === 1)
+            : [0, 1];
+        const hasSlot0 = bootSlots.includes(0);
+        const hasSlot1 = bootSlots.includes(1);
+        slotActive[0] = false;
+        slotActive[1] = false;
+
+        const stockMainBytes = hasSlot0 && msg.stockMain ? new Uint8Array(msg.stockMain) : null;
+        const stockPanelBytes = hasSlot0 && msg.stockPanel ? new Uint8Array(msg.stockPanel) : null;
+        const stockDspBytes = hasSlot0 && dspSlot === 0 && msg.stockDsp ? new Uint8Array(msg.stockDsp) : null;
+        const patchedMainBytes = hasSlot1 && msg.patchedMain ? new Uint8Array(msg.patchedMain) : null;
+        const patchedPanelBytes = hasSlot1 && msg.patchedPanel ? new Uint8Array(msg.patchedPanel) : null;
+        const patchedDspBytes = hasSlot1 && dspSlot === 1 && msg.patchedDsp ? new Uint8Array(msg.patchedDsp) : null;
 
         const loadBothSlots = () => {
-          loadSlotFlash(0, stockMainBytes, stockPanelBytes, installedPatchIds, stockDspBytes);
-          loadSlotFlash(1, patchedMainBytes, patchedPanelBytes, installedPatchIds, patchedDspBytes);
-          if (dspSlot >= 0) {
+          if (hasSlot0) {
+            loadSlotFlash(0, stockMainBytes, stockPanelBytes, installedPatchIds, stockDspBytes);
+          }
+          if (hasSlot1) {
+            loadSlotFlash(1, patchedMainBytes, patchedPanelBytes, installedPatchIds, patchedDspBytes);
+          }
+          if (dspSlot >= 0 && slotActive[dspSlot]) {
             dspJit?.reset(wasm, dspSlot);
           }
           applyMetersConfig(false);
@@ -710,16 +723,20 @@ export function createSimWorkerRuntime(emit) {
         let restoredFromSnapshot = false;
         let capturedSnapshot = null;
         try {
-          if (msg.snapshot?.slot0Bytes && msg.snapshot?.slot1Bytes) {
+          const hasSnapForBootSlots =
+            msg.snapshot &&
+            (!hasSlot0 || Boolean(msg.snapshot.slot0Bytes)) &&
+            (!hasSlot1 || Boolean(msg.snapshot.slot1Bytes));
+          if (hasSnapForBootSlots) {
             emit({
               type: "boot-progress",
               pct: 50,
               statusText: "Restoring cached post-boot snapshot…",
               slots: null,
             });
-            const s0 = new Uint8Array(msg.snapshot.slot0Bytes);
-            const s1 = new Uint8Array(msg.snapshot.slot1Bytes);
-            if (importSlotSnapshot(0, s0) && importSlotSnapshot(1, s1)) {
+            const ok0 = !hasSlot0 || importSlotSnapshot(0, new Uint8Array(msg.snapshot.slot0Bytes));
+            const ok1 = !hasSlot1 || importSlotSnapshot(1, new Uint8Array(msg.snapshot.slot1Bytes));
+            if (ok0 && ok1) {
               applyMetersConfig(false);
               if (msg.cwKeyState) {
                 for (const entry of msg.cwKeyState) {
@@ -728,10 +745,10 @@ export function createSimWorkerRuntime(emit) {
                   }
                 }
               }
-              if (dspSlot >= 0) {
+              if (dspSlot >= 0 && slotActive[dspSlot]) {
                 // Warm the freshly-invalidated C674x packet cache for 15 ms so the WASM JIT
                 // compiles and attaches immediately before returning to the live UI.
-                for (const s of [0, 1]) {
+                for (const s of bootSlots) {
                   const rc = wasm.wasm_step_ms(s, 15);
                   if (rc !== 0) {
                     throw new Error(deps.formatSimFaultMessage(wasm, s));
@@ -764,18 +781,18 @@ export function createSimWorkerRuntime(emit) {
           }
 
           if (!restoredFromSnapshot) {
-            const ok1 = await stepBootAnimated([0, 1], 6200, myBootGen);
+            const ok1 = await stepBootAnimated(bootSlots, 6200, myBootGen);
             if (!ok1) return;
-            for (const s of [0, 1]) deps.seedCwKeyerMemory1(wasm, s, deps.DEFAULT_CW_MEMORY_1);
+            for (const s of bootSlots) deps.seedCwKeyerMemory1(wasm, s, deps.DEFAULT_CW_MEMORY_1);
             if (msg.sweepBench) {
-              for (const s of [0, 1]) deps.tuneSweepBench(wasm, s);
-              const ok2 = await stepBootAnimated([0, 1], 350, myBootGen);
+              for (const s of bootSlots) deps.tuneSweepBench(wasm, s);
+              const ok2 = await stepBootAnimated(bootSlots, 350, myBootGen);
               if (!ok2) return;
             }
             if (msg.captureSnapshot) {
-              const slot0Bytes = exportSlotSnapshot(0);
-              const slot1Bytes = exportSlotSnapshot(1);
-              if (slot0Bytes && slot1Bytes) {
+              const slot0Bytes = hasSlot0 ? exportSlotSnapshot(0) : null;
+              const slot1Bytes = hasSlot1 ? exportSlotSnapshot(1) : null;
+              if ((!hasSlot0 || slot0Bytes) && (!hasSlot1 || slot1Bytes)) {
                 capturedSnapshot = { slot0Bytes, slot1Bytes };
               }
             }
@@ -807,7 +824,8 @@ export function createSimWorkerRuntime(emit) {
 
         const { slots, transfer } = collectSnapshots({ forceLcd: true, forceBench: true });
         if (capturedSnapshot) {
-          transfer.push(capturedSnapshot.slot0Bytes.buffer, capturedSnapshot.slot1Bytes.buffer);
+          if (capturedSnapshot.slot0Bytes) transfer.push(capturedSnapshot.slot0Bytes.buffer);
+          if (capturedSnapshot.slot1Bytes) transfer.push(capturedSnapshot.slot1Bytes.buffer);
         }
         emit(
           {
@@ -895,9 +913,21 @@ export function createSimWorkerRuntime(emit) {
         const prevPaused = Boolean(msg.prevPaused);
         if (msg.metersConfig) metersConfig = { ...metersConfig, ...msg.metersConfig };
         const len = wasm.wasm_fram_size();
-        const src = new Uint8Array(memory.buffer, wasm.wasm_fram_ptr(0), len);
         const dst = new Uint8Array(memory.buffer, wasm.wasm_fram_ptr(1), len);
-        dst.set(src);
+        if (msg.srcFramBytes) {
+          const provided = new Uint8Array(msg.srcFramBytes);
+          if (provided.length !== len) {
+            booting = false;
+            paused = prevPaused;
+            emit({ type: "req-error", reqId: msg.reqId, message: `Expected ${len}-byte FRAM image, got ${provided.length}` });
+            if (running && !paused) scheduleLoop(0);
+            return;
+          }
+          dst.set(provided);
+        } else {
+          const src = new Uint8Array(memory.buffer, wasm.wasm_fram_ptr(0), len);
+          dst.set(src);
+        }
         if (dspSlot === 1) dspJit?.reset(wasm, 1);
         wasm.wasm_power_cycle(1);
         lastSentLcdWrites[1] = -1;
@@ -955,6 +985,117 @@ export function createSimWorkerRuntime(emit) {
         const len = wasm.wasm_fram_size();
         const copy = new Uint8Array(memory.buffer, ptr, len).slice();
         emit({ type: "fram-data", reqId: msg.reqId, slot, bytes: copy }, [copy.buffer]);
+        return;
+      }
+
+      case "export-snapshot": {
+        if (!wasm) {
+          emit({ type: "req-error", reqId: msg.reqId, message: "WebAssembly simulator is not initialized" });
+          return;
+        }
+        const slot = msg.slot === 0 ? 0 : 1;
+        if (!slotActive[slot]) {
+          emit({ type: "req-error", reqId: msg.reqId, message: `Radio slot ${slot} is not active` });
+          return;
+        }
+        const bytes = exportSlotSnapshot(slot);
+        if (!bytes) {
+          emit({ type: "req-error", reqId: msg.reqId, message: "Snapshot export is not supported or failed" });
+          return;
+        }
+        emit(
+          { type: "snapshot-data", reqId: msg.reqId, slot, bytes, dspAttached: slot === dspSlot },
+          [bytes.buffer]
+        );
+        return;
+      }
+
+      case "import-snapshot": {
+        if (!wasm) {
+          emit({ type: "req-error", reqId: msg.reqId, message: "WebAssembly simulator is not initialized" });
+          return;
+        }
+        const slot = msg.slot === 0 ? 0 : 1;
+        if (!slotActive[slot]) {
+          emit({ type: "req-error", reqId: msg.reqId, message: `Radio slot ${slot} is not active` });
+          return;
+        }
+        const myBootGen = ++bootGen;
+        stopLoop();
+        booting = true;
+        syncDspAudioToWasm(false);
+        const prevPaused = Boolean(msg.prevPaused);
+        if (msg.metersConfig) metersConfig = { ...metersConfig, ...msg.metersConfig };
+        try {
+          const raw = new Uint8Array(msg.bytes);
+          if (!importSlotSnapshot(slot, raw)) {
+            throw new Error(
+              "Snapshot rejected (invalid F891SNAP header/CRC/schema, or DSP attachment mismatch — make sure DSP firmware matches the snapshot)."
+            );
+          }
+          lastSentLcdWrites[slot] = -1;
+          lastSentSidetoneHz[slot] = -1;
+          lastSentDvsMode[slot] = -1;
+          applyMetersConfig(false);
+          if (msg.cwKeyState) {
+            for (const entry of msg.cwKeyState) {
+              if (slotActive[entry.slot]) {
+                wasm.wasm_set_cw_key(entry.slot, entry.dot ? 1 : 0, entry.dash ? 1 : 0, entry.txReq ? 1 : 0);
+              }
+            }
+          }
+          if (slot === dspSlot) {
+            dspJit?.reset(wasm, dspSlot);
+            const rc = wasm.wasm_step_ms(slot, 15);
+            if (rc !== 0) {
+              throw new Error(deps.formatSimFaultMessage(wasm, slot));
+            }
+            if (myBootGen !== bootGen) return;
+            if (dspJit && dspJit.isSupported()) {
+              const poll = deps.readDspJitPollState(wasm, dspSlot);
+              if (poll.attached && !poll.inReset && poll.pktCacheCount > 0) {
+                await dspJit.maybeTrigger(wasm, poll, performance.now());
+                if (myBootGen !== bootGen) return;
+              }
+            }
+          }
+        } catch (err) {
+          if (myBootGen !== bootGen) return;
+          booting = false;
+          paused = prevPaused;
+          emit({
+            type: "req-error",
+            reqId: msg.reqId,
+            message: err instanceof Error ? err.message : String(err),
+          });
+          if (running && !paused) {
+            lastTickTs = performance.now();
+            pendingSimMs = 0;
+            scheduleLoop(0);
+          }
+          return;
+        }
+        if (myBootGen !== bootGen) return;
+        booting = false;
+        paused = prevPaused;
+        lastTickTs = performance.now();
+        pendingSimMs = 0;
+        syncDspAudioToWasm(true);
+        updateLiveRxMeters(true);
+        const { slots, transfer } = collectSnapshots({ forceLcd: true, forceBench: true });
+        emit(
+          {
+            type: "import-snapshot-done",
+            reqId: msg.reqId,
+            slot,
+            dspSlot,
+            jitAttached: Boolean(dspJit?.isAttached()),
+            jitStatus: dspJit ? dspJit.status() : null,
+            slots,
+          },
+          transfer
+        );
+        if (running && !paused) scheduleLoop(0);
         return;
       }
 
