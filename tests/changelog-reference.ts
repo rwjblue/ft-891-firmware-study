@@ -24,7 +24,8 @@ export function history(studyRoot = repo, notes?: string) {
       if (audience === "developer") continue;
       assert.equal(audience, "operator");
       assert(Array.isArray(links) && Array.isArray(note.mods) && typeof note.section === "string");
-      const markdown = [`- ${note.summary}`, ...links.map(link => {
+      const severityLabel = note.severity === "critical" ? "**Critical fix:** " : "";
+      const markdown = [`- ${severityLabel}${note.summary}`, ...links.map(link => {
         const match = String(link).match(/^https:\/\/github\.com\/[^/]+\/([^/]+)\/(issues|pull)\/(\d+)$/);
         if (!match) return `<${link}>`;
         return `[${match[1] === source ? "" : match[1]}#${match[3]}](${link})`;

@@ -44,6 +44,8 @@ function reset({ editing = false, restore = false } = {}) {
   $("decode-status").textContent = "";
   $("decode-error").textContent = "";
   $("decode-error").classList.add("hidden");
+  $("decode-critical-advisory").replaceChildren();
+  $("decode-critical-advisory").classList.add("hidden");
   $("decode-downgrade-warning").replaceChildren();
   $("decode-downgrade-warning").classList.add("hidden");
   $("decode-result").classList.add("hidden");
@@ -67,12 +69,99 @@ function noteList(entries, sameDay, byRevision) {
   const list = element("ul", "", "decoder-notes");
   for (const entry of entries) {
     const { summary, source } = noteText(entry);
-    const item = element("li", summary);
+    const item = element("li", "", entry.severity === "critical" ? "decoder-note-critical" : "");
+    if (entry.severity === "critical") {
+      item.append(element("span", "Critical fix", "decoder-critical-pill"), " ");
+    }
+    item.append(summary);
     const when = byRevision ? `Distribution ${entry.distributionRevision}` : entry.date;
     item.append(" ", element("span", sameDay ? source : `${when} · ${source}`, "small muted"));
     list.append(item);
   }
   return list;
+}
+
+function renderCriticalAdvisory(advisories, recipe, flashHref) {
+  const banner = $("decode-critical-advisory");
+  banner.replaceChildren();
+  if (!advisories?.length) {
+    banner.classList.add("hidden");
+    return;
+  }
+  const head = element("div", "", "decoder-critical-head");
+  head.append(
+    element("span", "Critical fix", "decoder-critical-pill"),
+    element(
+      "strong",
+      advisories.length === 1
+        ? "Critical firmware update recommended"
+        : `${advisories.length} critical firmware updates recommended`,
+      "decoder-critical-title",
+    ),
+  );
+  banner.append(head);
+
+  const affectedNames = [];
+  const seenNames = new Set();
+  for (const advisory of advisories) {
+    for (const mod of advisory.matchedMods || []) {
+      const name = mod.shortName || mod.id;
+      if (!seenNames.has(name)) {
+        seenNames.add(name);
+        affectedNames.push(name);
+      }
+    }
+  }
+  const buildLabel = recipe.version === 2
+    ? `Distribution ${recipe.revision} build`
+    : recipe.date
+      ? `build (${recipe.date})`
+      : "build";
+  const fixRevs = [...new Set(advisories.map(a => a.distributionRevision).filter(Boolean))].sort((a, b) => b - a);
+  const latestFixRev = fixRevs[0] ?? null;
+  const whereFixed = latestFixRev ? ` in Distribution ${latestFixRev}` : "";
+  const leadText = affectedNames.length
+    ? `Your ${buildLabel} includes ${affectedNames.join(", ")}, which ${advisories.length === 1 ? "has a critical fix available" : "have critical fixes available"}${whereFixed}.`
+    : `A critical firmware fix is available for your ${buildLabel}${whereFixed}.`;
+  banner.append(element("p", leadText, "decoder-critical-lead"));
+
+  const list = element("ul", "", "decoder-critical-list");
+  for (const advisory of advisories) {
+    const { summary } = noteText(advisory.entry);
+    const li = element("li");
+    if (advisory.matchedMods?.length) {
+      li.append(element("strong", `${advisory.matchedMods.map(m => m.shortName || m.id).join(", ")}: `));
+    }
+    li.append(summary);
+    const fixedLabel = advisory.distributionRevision
+      ? `Fixed in Distribution ${advisory.distributionRevision}`
+      : advisory.entry.date
+        ? `Fixed ${advisory.entry.date}`
+        : "";
+    if (fixedLabel) li.append(" ", element("span", fixedLabel, "small muted decoder-critical-meta"));
+    list.append(li);
+  }
+  banner.append(list);
+
+  const actions = element("div", "", "decoder-critical-actions");
+  const flashLink = element(
+    "a",
+    flashHref ? "Re-flash in Web Flasher →" : "Open Web Flasher to update →",
+    "btn btn-sm decoder-critical-cta",
+  );
+  flashLink.href = flashHref || "./flash.html";
+  actions.append(flashLink);
+
+  const changelogLink = element(
+    "a",
+    latestFixRev ? `View Distribution ${latestFixRev} notes →` : "View Changelog →",
+    "btn btn-ghost btn-sm",
+  );
+  changelogLink.href = latestFixRev ? `./changelog.html#dist-${latestFixRev}` : "./changelog.html";
+  actions.append(changelogLink);
+
+  banner.append(actions);
+  banner.classList.remove("hidden");
 }
 
 function period(title, sameDay) {
@@ -137,15 +226,17 @@ function renderSharedUpdates(sharedUpdates) {
   return details;
 }
 
-function showUpdates(root, status, recipe, index) {
+function showUpdates(root, status, recipe, index, { reportRevision, flashHref } = {}) {
+  if (reportRevision !== undefined && revision !== reportRevision) return;
   if (!index) {
     status.textContent = "Changelog unavailable. Reload to try again.";
     return;
   }
   const {
     installedMods, providerConsumers, latestRevision, modVersionChanges, providerVersionChanges,
-    updatesAfterDate, sameDayUpdates, updatesAfterRevision,
+    updatesAfterDate, sameDayUpdates, updatesAfterRevision, criticalAdvisories,
   } = compareRecipeChangelog({ decoded: recipe, changelogIndex: index });
+  renderCriticalAdvisory(criticalAdvisories, recipe, flashHref);
   const byRevision = recipe.version === 2;
   const laterUpdates = byRevision ? updatesAfterRevision : updatesAfterDate;
   const later = laterUpdates.length;
@@ -235,6 +326,9 @@ function showUpdates(root, status, recipe, index) {
 
   if (byRevision) {
     const parts = [];
+    if (criticalAdvisories.length) {
+      parts.push(`${criticalAdvisories.length} critical fix${criticalAdvisories.length === 1 ? "" : "es"}`);
+    }
     if (latestRevision && recipe.revision < latestRevision) {
       parts.push(`Distribution ${recipe.revision} → ${latestRevision}`);
     }
@@ -243,9 +337,12 @@ function showUpdates(root, status, recipe, index) {
     if (generalCount) parts.push(`${generalCount} general update${generalCount === 1 ? "" : "s"}`);
     status.textContent = parts.join(" · ") || `${later} later update${later === 1 ? "" : "s"}`;
   } else {
-    status.textContent = later
+    const criticalPrefix = criticalAdvisories.length
+      ? `${criticalAdvisories.length} critical fix${criticalAdvisories.length === 1 ? "" : "es"} · `
+      : "";
+    status.textContent = criticalPrefix + (later
       ? `${later} later update${later === 1 ? "" : "s"}` + (same ? ` · ${same} on the build date` : "")
-      : `${same} update${same === 1 ? "" : "s"} on the build date. None later.`;
+      : `${same} update${same === 1 ? "" : "s"} on the build date. None later.`);
   }
 }
 
@@ -270,7 +367,7 @@ function showRecommended(summary, decoded) {
   summary.append(box);
 }
 
-function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
+function showChanges(recipe, { installedMods, newMods }, manifestMods = [], { reportRevision, flashHref } = {}) {
   const root = $("decode-whats-new");
   const observations = [];
   for (const { id, version } of manifestMods) {
@@ -292,9 +389,9 @@ function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
   heading.append(element("h2", "What’s new for me?"), status);
   const updates = element("div", "", "decoder-updates");
   root.append(heading, updates);
-  // Each result owns its status and list. A late fetch can only update the
-  // detached nodes, never the next report or its local manifest evidence.
-  changelog.then(index => showUpdates(updates, status, recipe, index));
+  // Each result owns its status and list. A late fetch checks reportRevision
+  // before updating the shared top-level critical banner.
+  changelog.then(index => showUpdates(updates, status, recipe, index, { reportRevision, flashHref }));
 
   // Catalog discovery works even while the index is loading or unavailable.
   if (newMods.length) {
@@ -333,6 +430,7 @@ function restoreUrl(href) {
 }
 
 function showReport(report, source, restoring = false, { liveCat = false } = {}) {
+  const reportRevision = revision;
   const { decoded, versions = {}, selection, manifestMods } = report;
   const code = versionCode(decoded);
   const href = decoderHref(report);
@@ -435,7 +533,7 @@ function showReport(report, source, restoring = false, { liveCat = false } = {})
         : "";
     actions.append(element("span", transferError || "Can’t rebuild this recipe from the current catalog. Review the original files.", "small muted"));
   }
-  showChanges(recipe, comparison, manifestMods);
+  showChanges(recipe, comparison, manifestMods, { reportRevision, flashHref: links.flash });
 }
 
 function restore() {

@@ -222,3 +222,23 @@ test("reconcileDistributionPatchNotes carries revisions across renames, redates 
     "2026-12-17/brand-new.toml": 5,
   });
 });
+
+test("publication note delta and reconciliation handle upstream critical fixes with affectsDistributions", t => {
+  const { repository, commit, delta } = fixture(t);
+  const before = commit("Base");
+  const fixPath = join(repository, datePath("cessb-hotfix", "2026-12-25"));
+  mkdirSync(dirname(fixPath), { recursive: true });
+  writeFileSync(
+    fixPath,
+    'audience = "operator"\nsection = "Fixed"\nseverity = "critical"\naffectsDistributions = [17, 18]\nsummary = "Fixed CESSB TX freeze."\nmods = ["cessb"]\n',
+  );
+  const after = commit("Dist 19 critical fix");
+
+  const notes = delta(after, before).notes;
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0]!.severity, "critical");
+  assert.deepEqual(notes[0]!.affectsDistributions, [17, 18]);
+
+  const reconciled = reconcileDistributionPatchNotes(repository, { predecessor: before, selected: after }, {}, 19);
+  assert.deepEqual(reconciled, { "2026-12-25/cessb-hotfix.toml": 19 });
+});

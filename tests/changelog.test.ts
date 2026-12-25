@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { loadCatalogModIds, loadChangelogTagIds, readFragments, render } from "../tools/changelog.ts";
+import { loadCatalogModIds, loadChangelogTagIds, parseFragment, readFragments, render } from "../tools/changelog.ts";
 
 const modIds = new Set(["softkey-pages", "menu-favorites"]);
 const example = `audience = "operator"
@@ -82,6 +82,20 @@ test("readFragments reports the offending file on syntax, shape and audience err
     [example + "distributionRevision = 9007199254740992\n", /Unsafe TOML integer/],
     [example.replace("operator", "developer") + "distributionRevision = 1\n", /only for operator notes/],
     [example.replace('["softkey-pages"]', "[]") + "distributionRevision = 1\n", /with affected mods/],
+    [example + 'severity = "high"\n', /severity must be one of/],
+    [example + "severity = 1\n", /severity must be one of/],
+    [example.replace("operator", "developer") + 'severity = "critical"\n', /severity is only for operator notes/],
+    [example.replace('["softkey-pages"]', "[]") + 'severity = "critical"\n', /severity is only for operator notes/],
+    [example + "affectsDistributions = [1]\n", /only allowed when severity = "critical" or section = "Fixed"/],
+    [example.replace("Changed", "Fixed").replace("operator", "developer") + "affectsDistributions = [1]\n", /affectsDistributions is only for operator notes/],
+    [example.replace("Changed", "Fixed").replace('["softkey-pages"]', "[]") + "affectsDistributions = [1]\n", /affectsDistributions is only for operator notes/],
+    [example.replace("Changed", "Fixed") + "affectsDistributions = []\n", /non-empty array of distinct positive integers/],
+    [example.replace("Changed", "Fixed") + "affectsDistributions = [0]\n", /non-empty array of distinct positive integers/],
+    [example.replace("Changed", "Fixed") + "affectsDistributions = [-1]\n", /non-empty array of distinct positive integers/],
+    [example.replace("Changed", "Fixed") + 'affectsDistributions = ["1"]\n', /non-empty array of distinct positive integers/],
+    [example.replace("Changed", "Fixed") + "affectsDistributions = [1, 1]\n", /non-empty array of distinct positive integers/],
+    [example.replace("Changed", "Fixed") + "distributionRevision = 2\naffectsDistributions = [2]\n", /earlier than distributionRevision 2/],
+    [example.replace("Changed", "Fixed") + "distributionRevision = 2\naffectsDistributions = [1, 3]\n", /earlier than distributionRevision 2/],
   ];
   for (const value of ['"*"', '[1]', '["*", "softkey-pages"]', '["softkey-pages", "softkey-pages"]']) {
     invalid.push([example.replace('["softkey-pages"]', value), /mods must/]);
@@ -165,4 +179,48 @@ export const GRID_PROVIDERS = [
     writeFileSync(catalog, source.replace("older-name", invalid));
     assert.throws(history, /duplicate mod alias/);
   }
+});
+
+test("readFragments accepts critical severity and affectsDistributions and renders critical prefix", t => {
+  const { root, path } = fixture(t);
+  writeFileSync(
+    path,
+    'audience = "operator"\nsection = "Fixed"\nseverity = "critical"\ndistributionRevision = 3\naffectsDistributions = [1, 2]\nsummary = "Fixed TX freeze."\nmods = ["softkey-pages"]\n',
+  );
+  const notes = readFragments(root, modIds, { hasDistribution: rev => rev >= 1 && rev <= 3 });
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0]!.severity, "critical");
+  assert.deepEqual(notes[0]!.affectsDistributions, [1, 2]);
+  assert.match(render(notes), /### Fixed\n\n- \*\*Critical fix:\*\* Fixed TX freeze\./);
+
+  // Unknown affected distribution fails closed against hasDistribution.
+  assert.throws(
+    () => readFragments(root, modIds, { hasDistribution: rev => rev === 3 }),
+    /unknown affected firmware distribution revision 1/,
+  );
+
+  // section = "Fixed" may specify affectsDistributions without severity = "critical".
+  writeFileSync(
+    path,
+    'audience = "operator"\nsection = "Fixed"\ndistributionRevision = 3\naffectsDistributions = [2]\nsummary = "Minor Dist 2 fix."\nmods = ["softkey-pages"]\n',
+  );
+  const scoped = readFragments(root, modIds, { hasDistribution: rev => rev >= 1 && rev <= 3 });
+  assert.equal(scoped[0]!.severity, undefined);
+  assert.deepEqual(scoped[0]!.affectsDistributions, [2]);
+
+  // Direct parseFragment without hasDistribution (used by upstream-tree readers)
+  // performs structural validation without requiring study distribution history.
+  const upstreamParsed = parseFragment(
+    "changelog/2026-12-25/cessb-fix.toml",
+    'audience = "operator"\nsection = "Fixed"\nseverity = "critical"\naffectsDistributions = [17, 18]\nsummary = "Fixed CESSB TX freeze."\nmods = ["cessb"]\n',
+  );
+  assert.equal(upstreamParsed.severity, "critical");
+  assert.deepEqual(upstreamParsed.affectsDistributions, [17, 18]);
+  assert.throws(
+    () => parseFragment(
+      "changelog/2026-12-25/cessb-fix.toml",
+      'audience = "operator"\nsection = "Added"\naffectsDistributions = [17, 18]\nsummary = "Bad scope."\nmods = ["cessb"]\n',
+    ),
+    /only allowed when severity = "critical" or section = "Fixed"/,
+  );
 });

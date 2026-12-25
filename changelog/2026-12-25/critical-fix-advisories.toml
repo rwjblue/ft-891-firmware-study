@@ -1,0 +1,7 @@
+audience = "operator"
+section = "Added"
+summary = "My Firmware and Changelog now highlight critical firmware fixes with a top-of-page upgrade advisory banner on affected builds and Critical fix badges across the timeline and Atom feeds."
+mods = []
+links = [
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/789",
+]

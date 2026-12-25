@@ -318,3 +318,44 @@ test("distribution-notes.json stamps distributionRevision onto ft-891-patches op
     /unknown firmware distribution revision 99/,
   );
 });
+
+test("critical severity and affectsDistributions propagate into changelog_index.json and validate against mapped revision", t => {
+  const root = fixture(t);
+  const study = join(root, "study");
+  const patches = join(root, "patches");
+  mkdirSync(join(study, "changelog/2026-12-19"), { recursive: true });
+  mkdirSync(join(study, "data/firmware-distributions"), { recursive: true });
+  mkdirSync(join(patches, "changelog/2026-12-19"), { recursive: true });
+  copyFileSync(join(repo, "data/firmware-distributions/1.json"), join(study, "data/firmware-distributions/1.json"));
+  copyFileSync(join(repo, "data/firmware-distributions/2.json"), join(study, "data/firmware-distributions/2.json"));
+  writeFileSync(
+    join(patches, "changelog/2026-12-19/cessb-fix.toml"),
+    'audience = "operator"\nsection = "Fixed"\nseverity = "critical"\naffectsDistributions = [1]\nsummary = "Fixed critical TX freeze."\nmods = ["cessb"]\n',
+  );
+  writeFileSync(
+    join(study, "data/distribution-notes.json"),
+    JSON.stringify({ schemaVersion: 1, patchNotes: { "2026-12-19/cessb-fix.toml": 2 } }, null, 2) + "\n",
+  );
+  const sources = [["ft-891-firmware-study", study], ["ft-891-patches", patches]] as const;
+  const indexed = buildChangelogIndex(sources, join(web, "catalog.js"), { requirePublishedPatchNotes: true });
+  assert.deepEqual(indexed.entries, [{
+    source: "ft-891-patches",
+    date: "2026-12-19",
+    section: "Fixed",
+    severity: "critical",
+    affectsDistributions: [1],
+    summary: "Fixed critical TX freeze.",
+    mods: ["cessb"],
+    distributionRevision: 2,
+  }]);
+
+  // Mapping to revision 1 fails closed because affectsDistributions includes 1 (>= mapped).
+  writeFileSync(
+    join(study, "data/distribution-notes.json"),
+    JSON.stringify({ schemaVersion: 1, patchNotes: { "2026-12-19/cessb-fix.toml": 1 } }, null, 2) + "\n",
+  );
+  assert.throws(
+    () => buildChangelogIndex(sources, join(web, "catalog.js"), { requirePublishedPatchNotes: true }),
+    /affectsDistributions must only list revisions earlier than distributionRevision 1/,
+  );
+});

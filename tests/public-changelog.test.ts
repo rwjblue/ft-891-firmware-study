@@ -48,9 +48,15 @@ technical = "eco-dim 0.1.0"
     ["wrong dist filename", "2026-12-20-dist-1.toml", 'date="2026-12-20"\ntitle="A"\nsurface="firmware"\ndistributionRevision=1\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"', /must be named dist-1\.toml/],
     ["non-firmware dist surface", "dist-1.toml", 'date="2026-12-20"\ntitle="A"\nsurface="site"\ndistributionRevision=1\nsummary="B"\n[[items]]\nsection="Added"\ntext="C"', /must set surface = "firmware"/],
     ["empty items", "sample.toml", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\nitems=[]', /non-empty array/],
+    ["bad item severity", "sample.toml", 'date="2026-12-20"\ntitle="A"\nsurface="site"\nsummary="B"\n[[items]]\nsection="Fixed"\nseverity="high"\ntext="C"', /severity must be one of/],
+    ["affectsDistributions on Added without critical", "dist-2.toml", 'date="2026-12-20"\ntitle="A"\nsurface="firmware"\ndistributionRevision=2\nsummary="B"\n[[items]]\nsection="Added"\naffectsDistributions=[1]\ntext="C"', /only allowed when severity = "critical" or section = "Fixed"/],
+    ["empty affectsDistributions", "dist-2.toml", 'date="2026-12-20"\ntitle="A"\nsurface="firmware"\ndistributionRevision=2\nsummary="B"\n[[items]]\nsection="Fixed"\nseverity="critical"\naffectsDistributions=[]\ntext="C"', /non-empty array of distinct positive integers/],
+    ["duplicate affectsDistributions", "dist-2.toml", 'date="2026-12-20"\ntitle="A"\nsurface="firmware"\ndistributionRevision=2\nsummary="B"\n[[items]]\nsection="Fixed"\nseverity="critical"\naffectsDistributions=[1, 1]\ntext="C"', /non-empty array of distinct positive integers/],
+    ["affectsDistributions >= distributionRevision", "dist-2.toml", 'date="2026-12-20"\ntitle="A"\nsurface="firmware"\ndistributionRevision=2\nsummary="B"\n[[items]]\nsection="Fixed"\nseverity="critical"\naffectsDistributions=[2]\ntext="C"', /earlier than distributionRevision 2/],
+    ["unknown affected distribution", "dist-2.toml", 'date="2026-12-20"\ntitle="A"\nsurface="firmware"\ndistributionRevision=2\nsummary="B"\n[[items]]\nsection="Fixed"\nseverity="critical"\naffectsDistributions=[99]\ntext="C"', /unknown firmware distribution revision 99/],
   ] as const) {
     assert.throws(
-      () => parseCuratedEntry(filename, toml, { tagIds: new Set(["eco-dim"]), hasDistribution: rev => rev === 1 }),
+      () => parseCuratedEntry(filename, toml, { tagIds: new Set(["eco-dim"]), hasDistribution: rev => rev === 1 || rev === 2 }),
       pattern,
       label,
     );
@@ -335,4 +341,98 @@ test("repository curated public changelog covers all published operator fragment
   });
   assert.ok(audit.curatedCount > 0);
   assert.equal(audit.uncoveredCount, 0, `Uncovered notes: ${audit.uncovered.map(n => n.key).join(", ")}`);
+});
+
+test("critical severity renders Critical fix badge, inherits from covered fragments, and tags Atom feeds", t => {
+  const root = temporaryRoot(t);
+  const study = join(root, "study");
+  const patches = join(root, "patches");
+  mkdirSync(join(study, "changelog/2026-12-25"), { recursive: true });
+  mkdirSync(join(study, "data/firmware-distributions"), { recursive: true });
+  mkdirSync(join(study, "data/public-changelog"), { recursive: true });
+  mkdirSync(join(study, "site/web"), { recursive: true });
+  mkdirSync(join(patches, "changelog/2026-12-25"), { recursive: true });
+
+  for (const rev of [1, 2, 3]) {
+    copyFileSync(join(repo, `data/firmware-distributions/${rev}.json`), join(study, `data/firmware-distributions/${rev}.json`));
+  }
+  writeFileSync(join(study, "site/web/catalog.js"), `
+export const PATCH_CATALOG = [
+  {
+    id: "cessb",
+  },
+  {
+    id: "quick-tune",
+  },
+];
+export const PATCH_BY_ID = {};
+`);
+  writeFileSync(join(study, "data/distribution-notes.json"), JSON.stringify({
+    schemaVersion: 1,
+    patchNotes: {
+      "2026-12-25/cessb-critical.toml": 3,
+      "2026-12-25/qt-fallback.toml": 2,
+    },
+  }));
+  writeFileSync(
+    join(patches, "changelog/2026-12-25/cessb-critical.toml"),
+    'audience = "operator"\nsection = "Fixed"\nseverity = "critical"\naffectsDistributions = [1, 2]\nmods = ["cessb"]\nsummary = "Fixed critical CESSB TX freeze."\n',
+  );
+  writeFileSync(
+    join(patches, "changelog/2026-12-25/qt-fallback.toml"),
+    'audience = "operator"\nsection = "Fixed"\nseverity = "critical"\naffectsDistributions = [1]\nmods = ["quick-tune"]\nsummary = "Fixed critical Quick Tune abort."\n',
+  );
+  // Curated dist-3 omits severity on the Fixed item to verify automatic inheritance from covered critical fragment.
+  writeFileSync(join(study, "data/public-changelog/dist-3.toml"), `
+date = "2026-12-25"
+title = "Distribution 3: CESSB Hotfix"
+surface = "firmware"
+distributionRevision = 3
+summary = "Fixes a critical CESSB TX freeze affecting Distributions 1 and 2."
+covers = ["ft-891-patches:2026-12-25/cessb-critical.toml"]
+
+[[items]]
+section = "Fixed"
+text = "Fixed CESSB TX freeze on PTT release."
+mods = ["cessb"]
+
+[[items]]
+section = "Changed"
+text = "Routine note that should not inherit critical severity."
+mods = ["cessb"]
+`);
+
+  const dataset = buildPublicChangelogDataset([["ft-891-firmware-study", study], ["ft-891-patches", patches]], {
+    studyRoot: study,
+    requirePublishedPatchNotes: true,
+  });
+
+  const dist3 = dataset.entries.find(e => e.id === "dist-3")!;
+  assert.equal(dist3.hasCriticalFix, true);
+  const fixedItem = dist3.items.find(i => i.section === "Fixed")!;
+  assert.equal(fixedItem.severity, "critical");
+  assert.deepEqual(fixedItem.affectsDistributions, [1, 2]);
+  assert.equal(fixedItem.badges[0]?.kind, "critical");
+  assert.equal(fixedItem.badges[0]?.label, "Critical fix");
+  assert.match(fixedItem.badges[0]?.title ?? "", /Distributions 1–2/);
+
+  const changedItem = dist3.items.find(i => i.section === "Changed")!;
+  assert.equal(changedItem.severity, undefined);
+  assert.ok(!changedItem.badges.some(b => b.kind === "critical"));
+
+  // Uncurated fallback entry also carries critical severity and affectsDistributions.
+  const dist2 = dataset.entries.find(e => e.id === "dist-2")!;
+  assert.equal(dist2.uncurated, true);
+  assert.equal(dist2.hasCriticalFix, true);
+  assert.equal(dist2.items[0]!.severity, "critical");
+  assert.deepEqual(dist2.items[0]!.affectsDistributions, [1]);
+  assert.equal(dist2.items[0]!.badges[0]?.kind, "critical");
+
+  const fwFeed = renderAtomFeed(dataset, "firmware");
+  const allFeed = renderAtomFeed(dataset, "all");
+  for (const feed of [fwFeed, allFeed]) {
+    assert.match(feed, /<title>\[Critical fix\] Distribution 3: CESSB Hotfix<\/title>/);
+    assert.match(feed, /<category term="critical"\/>/);
+    assert.match(feed, /\[Critical fix/);
+  }
 });

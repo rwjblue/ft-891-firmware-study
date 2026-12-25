@@ -16,7 +16,9 @@ import {
   readDistributionNotes,
   readText,
   sections,
+  severities,
   type Fragment,
+  type Severity,
 } from "./changelog.ts";
 import { readDistributionHistory } from "./firmware-distribution.ts";
 import { parseToml } from "./toml.ts";
@@ -63,6 +65,8 @@ export interface CuratedChangelogItem {
   mods: string[];
   technical?: string;
   links: string[];
+  severity?: Severity;
+  affectsDistributions?: number[];
 }
 
 export interface CuratedChangelogEntry {
@@ -92,7 +96,7 @@ export interface EnrichedModRef {
 }
 
 export interface PublicChangelogBadge {
-  kind: "simulator" | "transmits" | "optional" | "issue";
+  kind: "critical" | "simulator" | "transmits" | "optional" | "issue";
   label: string;
   title?: string;
   href?: string;
@@ -106,6 +110,8 @@ export interface PublicChangelogItem {
   technical?: string;
   links: { label: string; href: string; external: boolean }[];
   badges: PublicChangelogBadge[];
+  severity?: Severity;
+  affectsDistributions?: number[];
 }
 
 export interface PublicChangelogEntry {
@@ -118,6 +124,7 @@ export interface PublicChangelogEntry {
   maintenance: boolean;
   historical: boolean;
   uncurated: boolean;
+  hasCriticalFix: boolean;
   covers: string[];
   links: { label: string; href: string; external: boolean }[];
   items: PublicChangelogItem[];
@@ -188,6 +195,20 @@ function lines(text: string): string[] {
 
 function strings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === "string");
+}
+
+function positiveIntegers(value: unknown): value is number[] {
+  return Array.isArray(value) && value.length > 0 &&
+    value.every(item => typeof item === "number" && Number.isSafeInteger(item) && item >= 1);
+}
+
+function formatAffectedDistributions(revisions: readonly number[]): string {
+  const sorted = [...revisions].sort((a, b) => a - b);
+  if (sorted.length === 1) return `Distribution ${sorted[0]}`;
+  if (sorted.at(-1)! - sorted[0]! + 1 === sorted.length) {
+    return `Distributions ${sorted[0]}–${sorted.at(-1)}`;
+  }
+  return `Distributions ${sorted.join(", ")}`;
 }
 
 function validateCalendarDate(date: string, context: string): string {
@@ -290,6 +311,9 @@ export function readOperatorFragmentsWithPaths(
           if (mapped !== undefined) {
             if (hasDistribution && !hasDistribution(mapped)) {
               throw new Error(`${path}: unknown firmware distribution revision ${mapped}`);
+            }
+            if (fragment.affectsDistributions?.some(rev => rev >= mapped)) {
+              throw new Error(`${path}: affectsDistributions must only list revisions earlier than distributionRevision ${mapped}`);
             }
             fragment.distributionRevision = mapped;
           } else if (options.requirePublishedPatchNotes) {
@@ -396,7 +420,8 @@ export function parseCuratedEntry(
       throw new Error(`${path}: items[${idx}] must be a table`);
     }
     const item = raw as Record<string, unknown>;
-    const itemExtra = Object.keys(item).filter(k => !["section", "text", "mods", "technical", "links"].includes(k));
+    const itemExtra = Object.keys(item).filter(k =>
+      !["section", "text", "mods", "technical", "links", "severity", "affectsDistributions"].includes(k));
     if (itemExtra.length) {
       throw new Error(`${path}: items[${idx}] unknown fields: ['${itemExtra.sort().join("', '")}']`);
     }
@@ -422,6 +447,31 @@ export function parseCuratedEntry(
       }
       technical = item.technical;
     }
+    let severity: Severity | undefined;
+    if (item.severity !== undefined) {
+      if (typeof item.severity !== "string" || !(severities as readonly string[]).includes(item.severity)) {
+        throw new Error(`${path}: items[${idx}].severity must be one of ('${severities.join("', '")}')`);
+      }
+      severity = item.severity as Severity;
+    }
+    let affectsDistributions: number[] | undefined;
+    if (item.affectsDistributions !== undefined) {
+      if (severity !== "critical" && item.section !== "Fixed") {
+        throw new Error(`${path}: items[${idx}].affectsDistributions is only allowed when severity = "critical" or section = "Fixed"`);
+      }
+      if (!positiveIntegers(item.affectsDistributions) || new Set(item.affectsDistributions).size !== item.affectsDistributions.length) {
+        throw new Error(`${path}: items[${idx}].affectsDistributions must be a non-empty array of distinct positive integers`);
+      }
+      for (const rev of item.affectsDistributions) {
+        if (options.hasDistribution && !options.hasDistribution(rev)) {
+          throw new Error(`${path}: items[${idx}].affectsDistributions references unknown firmware distribution revision ${rev}`);
+        }
+        if (distributionRevision !== undefined && rev >= distributionRevision) {
+          throw new Error(`${path}: items[${idx}].affectsDistributions must only list revisions earlier than distributionRevision ${distributionRevision}`);
+        }
+      }
+      affectsDistributions = [...item.affectsDistributions];
+    }
     const itemLinks = item.links ?? [];
     if (!strings(itemLinks) || !itemLinks.every(isSafeLink)) {
       throw new Error(`${path}: items[${idx}].links must be an array of HTTPS or relative site links`);
@@ -432,6 +482,8 @@ export function parseCuratedEntry(
       mods,
       ...(technical !== undefined ? { technical } : {}),
       links: itemLinks,
+      ...(severity !== undefined ? { severity } : {}),
+      ...(affectsDistributions !== undefined ? { affectsDistributions } : {}),
     };
   });
 
@@ -537,8 +589,18 @@ function enrichItem(
   const retiredById = new Map((catalog.RETIRED_BUILD_MODS ?? []).map(r => [r.id, r]));
 
   const enrichedMods: EnrichedModRef[] = [];
-  const badgeMap = new Map<"simulator" | "transmits" | "optional" | "issue", PublicChangelogBadge>();
+  const badgeMap = new Map<"critical" | "simulator" | "transmits" | "optional" | "issue", PublicChangelogBadge>();
   let worstStatusRank = 0;
+
+  if (item.severity === "critical") {
+    badgeMap.set("critical", {
+      kind: "critical",
+      label: "Critical fix",
+      title: item.affectsDistributions?.length
+        ? `Critical fix for ${formatAffectedDistributions(item.affectsDistributions)} — upgrading is strongly recommended.`
+        : "Critical fix — upgrading is strongly recommended if you use this mod.",
+    });
+  }
 
   for (const rawId of item.mods) {
     if (rawId === "*") continue;
@@ -617,7 +679,7 @@ function enrichItem(
   }
 
   const badges: PublicChangelogBadge[] = [];
-  for (const kind of ["transmits", "issue", "simulator", "optional"] as const) {
+  for (const kind of ["critical", "transmits", "issue", "simulator", "optional"] as const) {
     const badge = badgeMap.get(kind);
     if (badge) badges.push(badge);
   }
@@ -630,6 +692,8 @@ function enrichItem(
     ...(item.technical ? { technical: item.technical } : {}),
     links: item.links.map(formatLink),
     badges,
+    ...(item.severity ? { severity: item.severity } : {}),
+    ...(item.affectsDistributions ? { affectsDistributions: item.affectsDistributions } : {}),
   };
 }
 
@@ -711,6 +775,8 @@ function synthesizeFallbackEntries(
           text: f.summary,
           mods: f.mods,
           links: f.links,
+          ...(f.severity ? { severity: f.severity } : {}),
+          ...(f.affectsDistributions ? { affectsDistributions: [...f.affectsDistributions] } : {}),
         })),
       ];
     }
@@ -742,6 +808,8 @@ function synthesizeFallbackEntries(
         text: f.summary,
         mods: f.mods,
         links: f.links,
+        ...(f.severity ? { severity: f.severity } : {}),
+        ...(f.affectsDistributions ? { affectsDistributions: [...f.affectsDistributions] } : {}),
       })),
     });
   }
@@ -764,6 +832,8 @@ function synthesizeFallbackEntries(
         text: f.summary,
         mods: f.mods,
         links: f.links,
+        ...(f.severity ? { severity: f.severity } : {}),
+        ...(f.affectsDistributions ? { affectsDistributions: [...f.affectsDistributions] } : {}),
       })),
     });
   }
@@ -861,24 +931,63 @@ export function buildPublicChangelogDataset(
   const { fallback: fallbackRaw, mutatedIds } = synthesizeFallbackEntries(uncovered, curatedCopy);
 
   const catalog = options.catalog ?? defaultCatalogModule;
+  const aliasToCanonicalId = new Map<string, string>();
+  for (const mod of catalog.PATCH_CATALOG) {
+    for (const alias of mod.aliases ?? []) aliasToCanonicalId.set(alias, mod.id);
+  }
+  const canonicalId = (id: string) => aliasToCanonicalId.get(id) ?? id;
   const sectionOrder = new Map(sections.map((s, i) => [s, i]));
 
-  const toPublic = (entry: CuratedChangelogEntry, uncurated: boolean): PublicChangelogEntry => ({
-    id: entry.id,
-    date: entry.date,
-    title: entry.title,
-    surface: entry.surface,
-    summary: entry.summary,
-    ...(entry.distributionRevision !== undefined ? { distributionRevision: entry.distributionRevision } : {}),
-    maintenance: entry.maintenance,
-    historical: entry.historical,
-    uncurated,
-    covers: entry.covers,
-    links: entry.links.map(formatLink),
-    items: [...entry.items]
+  const inheritCriticalSeverity = (entry: CuratedChangelogEntry): { items: CuratedChangelogItem[]; hasCoveredCritical: boolean } => {
+    const criticalFragments = entry.covers
+      .map(key => byKey.get(key))
+      .filter((f): f is PublishedOperatorFragment => Boolean(f && f.severity === "critical"));
+    if (!criticalFragments.length) return { items: entry.items, hasCoveredCritical: false };
+    const items = entry.items.map(item => {
+      if (item.section !== "Fixed" && item.severity !== "critical") return item;
+      const itemMods = new Set(item.mods.map(canonicalId));
+      const matched = criticalFragments.filter(f =>
+        f.mods.includes("*") ||
+        item.mods.includes("*") ||
+        f.mods.some(m => itemMods.has(canonicalId(m))),
+      );
+      if (!matched.length) return item;
+      const severity: Severity = item.severity ?? "critical";
+      let affectsDistributions = item.affectsDistributions;
+      if (affectsDistributions === undefined && matched.every(f => f.affectsDistributions?.length)) {
+        affectsDistributions = [...new Set(matched.flatMap(f => f.affectsDistributions!))].sort((a, b) => a - b);
+      }
+      return {
+        ...item,
+        severity,
+        ...(affectsDistributions ? { affectsDistributions } : {}),
+      };
+    });
+    return { items, hasCoveredCritical: true };
+  };
+
+  const toPublic = (entry: CuratedChangelogEntry, uncurated: boolean): PublicChangelogEntry => {
+    const { items: resolvedItems, hasCoveredCritical } = inheritCriticalSeverity(entry);
+    const enrichedItems = [...resolvedItems]
       .sort((a, b) => (sectionOrder.get(a.section) ?? 99) - (sectionOrder.get(b.section) ?? 99))
-      .map(item => enrichItem(item, catalog, { historical: entry.historical })),
-  });
+      .map(item => enrichItem(item, catalog, { historical: entry.historical }));
+    const hasCriticalFix = hasCoveredCritical || enrichedItems.some(i => i.severity === "critical");
+    return {
+      id: entry.id,
+      date: entry.date,
+      title: entry.title,
+      surface: entry.surface,
+      summary: entry.summary,
+      ...(entry.distributionRevision !== undefined ? { distributionRevision: entry.distributionRevision } : {}),
+      maintenance: entry.maintenance,
+      historical: entry.historical,
+      uncurated,
+      hasCriticalFix,
+      covers: entry.covers,
+      links: entry.links.map(formatLink),
+      items: enrichedItems,
+    };
+  };
 
   const entries = [
     ...curatedCopy.map(e => toPublic(e, mutatedIds.has(e.id))),
@@ -1039,14 +1148,18 @@ export function renderAtomFeed(dataset: PublicChangelogDataset, kind: "all" | "f
     const entryUrl = `${siteOrigin}/changelog.html#${entry.id}`;
     const entryUpdated = timestamps.get(entry.id) ?? `${entry.date}T12:00:00Z`;
     const html = renderEntryContentHtml(entry, dataset.latestDistribution?.revision);
+    const entryTitle = entry.hasCriticalFix && !entry.title.startsWith("[Critical fix]")
+      ? `[Critical fix] ${entry.title}`
+      : entry.title;
     linesOut.push(
       "  <entry>",
       `    <id>${escapeXml(entryUrl)}</id>`,
-      `    <title>${escapeXml(entry.title)}</title>`,
+      `    <title>${escapeXml(entryTitle)}</title>`,
       `    <link href="${escapeXml(entryUrl)}" rel="alternate" type="text/html"/>`,
       `    <updated>${entryUpdated}</updated>`,
       `    <published>${entryUpdated}</published>`,
       `    <category term="${escapeXml(entry.surface)}"/>`,
+      ...(entry.hasCriticalFix ? ['    <category term="critical"/>'] : []),
       `    <summary>${escapeXml(entry.summary)}</summary>`,
       `    <content type="html">${escapeXml(html)}</content>`,
       "  </entry>",

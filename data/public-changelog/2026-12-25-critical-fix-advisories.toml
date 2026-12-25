@@ -1,0 +1,21 @@
+date = "2026-12-25"
+title = "My Firmware & Changelog: Critical-Fix Upgrade Advisories"
+surface = "site"
+summary = "My Firmware now displays a prominent top-of-page upgrade advisory banner when an operator's decoded build is affected by a critical bug that has since been fixed, and the public Changelog and Atom feeds badge critical fixes clearly."
+covers = [
+  "ft-891-firmware-study:2026-12-25/critical-fix-advisories.toml",
+]
+links = ["./decoder.html", "./changelog.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/789"]
+
+[[items]]
+section = "Added"
+text = "Decoding a build code in My Firmware now checks for later critical fixes that match your installed mods and distribution revision, displaying a red top-of-page upgrade banner with direct links to Web Flasher and the release notes while avoiding false alarms on unaffected earlier distributions."
+mods = []
+technical = "Adds optional severity = \"critical\" and affectsDistributions = [N, ...] to operator changelog fragments (tools/changelog.ts), changelog_index.json (tools/build-changelog-index.ts), and curated public changelog items (tools/public-changelog.ts); computes scoped criticalAdvisories in computeWhatsNew() (site/web/build_id.js) and renders #decode-critical-advisory plus Critical fix pills in site/web/decoder.js."
+links = ["./decoder.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/789"]
+
+[[items]]
+section = "Added"
+text = "The public Changelog and Atom feeds (changelog.xml and firmware.xml) now highlight critical firmware fixes with red Critical fix badges on milestone cards and items and [Critical fix] feed prefixes."
+mods = []
+links = ["./changelog.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/789"]

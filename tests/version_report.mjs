@@ -492,3 +492,136 @@ assert.deepEqual(multiProviderGrouped.groups[0].versionChanges, [
   { id: "tx-bus", shortName: "TX Bus", before: "0.4.2", after: "0.4.3" },
 ]);
 assert.deepEqual(multiProviderGrouped.sharedUpdates, []);
+
+// Critical-fix advisory matching (severity = "critical" + optional affectsDistributions)
+{
+  const dist16 = lookupFirmwareDistribution(16);
+  const dist17 = lookupFirmwareDistribution(17);
+  const dist18 = lookupFirmwareDistribution(18);
+  const dist19Synthetic = { ...dist18, revision: 19 };
+  const lookup19 = rev => (rev === 19 ? dist19Synthetic : lookupFirmwareDistribution(rev));
+
+  const codeDist16Cessb = encodeBuildCodeV2(dist16, ["cessb"]);
+  const codeDist17Cessb = encodeBuildCodeV2(dist17, ["cessb"]);
+  const codeDist18Cessb = "08JMKFY2M1"; // Dist 18 build including cessb
+  const codeDist18NoCessb = encodeBuildCodeV2(dist18, dist18.firmware.presets.recommended);
+  const codeDist19Cessb = encodeBuildCodeV2(dist19Synthetic, ["cessb"]);
+
+  const decoded16 = decodeBuildCode(codeDist16Cessb, { lookupDistribution: lookup19 });
+  const decoded17 = decodeBuildCode(codeDist17Cessb, { lookupDistribution: lookup19 });
+  const decoded18 = decodeBuildCode(codeDist18Cessb, { lookupDistribution: lookup19 });
+  const decoded18NoCessb = decodeBuildCode(codeDist18NoCessb, { lookupDistribution: lookup19 });
+  const decoded19 = decodeBuildCode(codeDist19Cessb, { lookupDistribution: lookup19 });
+  assert.equal(decoded18.revision, 18);
+  assert.ok(decoded18.modIds.includes("cessb"));
+  assert.ok(!decoded18NoCessb.modIds.includes("cessb"));
+
+  const scopedCritical = {
+    date: "2026-12-25",
+    section: "Fixed",
+    source: "ft-891-patches",
+    summary: "Fixed CESSB TX freeze introduced in Distributions 17–18.",
+    mods: ["cessb"],
+    distributionRevision: 19,
+    severity: "critical",
+    affectsDistributions: [17, 18],
+  };
+  const unscopedCritical = {
+    date: "2026-12-25",
+    section: "Fixed",
+    source: "ft-891-patches",
+    summary: "Fixed critical regression affecting all earlier CESSB builds.",
+    mods: ["cessb"],
+    distributionRevision: 19,
+    severity: "critical",
+  };
+
+  // Scoped critical advisory matches Dist 17 and Dist 18 (with cessb),
+  // skips Dist 16 (unaffected), Dist 19 (already fixed), and Dist 18 without cessb.
+  const scopedIndex = { entries: [scopedCritical] };
+  const adv18 = computeWhatsNew({ decoded: decoded18, changelogIndex: scopedIndex, latestDistribution: dist19Synthetic });
+  assert.equal(adv18.criticalAdvisories.length, 1);
+  assert.equal(adv18.criticalAdvisories[0].entry, scopedCritical);
+  assert.equal(adv18.criticalAdvisories[0].distributionRevision, 19);
+  assert.deepEqual(adv18.criticalAdvisories[0].affectsDistributions, [17, 18]);
+  assert.deepEqual(adv18.criticalAdvisories[0].matchedMods.map(m => m.id), ["cessb"]);
+
+  const adv17 = computeWhatsNew({ decoded: decoded17, changelogIndex: scopedIndex, latestDistribution: dist19Synthetic });
+  assert.equal(adv17.criticalAdvisories.length, 1);
+  assert.deepEqual(adv17.criticalAdvisories[0].matchedMods.map(m => m.id), ["cessb"]);
+
+  const adv16 = computeWhatsNew({ decoded: decoded16, changelogIndex: scopedIndex, latestDistribution: dist19Synthetic });
+  assert.deepEqual(adv16.criticalAdvisories, []);
+  assert.deepEqual(adv16.updatesAfterRevision, [scopedCritical]);
+
+  const adv19 = computeWhatsNew({ decoded: decoded19, changelogIndex: scopedIndex, latestDistribution: dist19Synthetic });
+  assert.deepEqual(adv19.criticalAdvisories, []);
+
+  const adv18Other = computeWhatsNew({ decoded: decoded18NoCessb, changelogIndex: scopedIndex, latestDistribution: dist19Synthetic });
+  assert.deepEqual(adv18Other.criticalAdvisories, []);
+
+  // Unscoped critical advisory (no affectsDistributions) matches Dist 16 as well.
+  const adv16Unscoped = computeWhatsNew({
+    decoded: decoded16,
+    changelogIndex: { entries: [unscopedCritical] },
+    latestDistribution: dist19Synthetic,
+  });
+  assert.equal(adv16Unscoped.criticalAdvisories.length, 1);
+  assert.equal(adv16Unscoped.criticalAdvisories[0].affectsDistributions, null);
+
+  // v1 build matches unscoped later critical fixes (including via alias/provider),
+  // ignores affectsDistributions-scoped fixes and same-day notes.
+  const v1Build = decodeBuildCode("0CC-000QW3"); // 2026-12-12, includes menu-favorites, softkey-pages
+  const v1Unscoped = {
+    date: "2026-12-15",
+    section: "Fixed",
+    source: "ft-891-patches",
+    summary: "Critical fix for Menu Favorites.",
+    mods: ["menu-favorites"],
+    severity: "critical",
+  };
+  const v1Scoped = {
+    ...v1Unscoped,
+    summary: "Scoped to Dist 17-18 only.",
+    affectsDistributions: [17, 18],
+  };
+  const v1SameDay = {
+    ...v1Unscoped,
+    date: "2026-12-12",
+    summary: "Same-day critical note.",
+  };
+  const v1Adv = computeWhatsNew({
+    decoded: v1Build,
+    changelogIndex: { entries: [v1Unscoped, v1Scoped, v1SameDay] },
+  });
+  assert.equal(v1Adv.criticalAdvisories.length, 1);
+  assert.equal(v1Adv.criticalAdvisories[0].entry, v1Unscoped);
+  assert.deepEqual(v1Adv.criticalAdvisories[0].matchedMods.map(m => m.id), ["menu-favorites"]);
+
+  // Shared provider critical fix resolves to affected installed consumers.
+  const providerCritical = {
+    date: "2026-12-16",
+    section: "Fixed",
+    source: "ft-891-patches",
+    summary: "Critical Function Pages fix.",
+    mods: ["function-pages"],
+    distributionRevision: 2,
+    severity: "critical",
+  };
+  const profAdv = providerUpdates(profiles, { entries: [providerCritical] });
+  assert.equal(profAdv.criticalAdvisories.length, 1);
+  assert.deepEqual(profAdv.criticalAdvisories[0].matchedMods.map(m => m.id), ["profiles"]);
+
+  // Wildcard "*" critical fix matches patched builds with mods, not empty 0-mod stock builds.
+  const wildcardCritical = {
+    date: "2026-12-16",
+    section: "Fixed",
+    source: "ft-891-patches",
+    summary: "Critical fix for all patched builds.",
+    mods: ["*"],
+    distributionRevision: 2,
+    severity: "critical",
+  };
+  assert.equal(providerUpdates(profiles, { entries: [wildcardCritical] }).criticalAdvisories.length, 1);
+  assert.equal(providerUpdates(stockV2, { entries: [wildcardCritical] }).criticalAdvisories.length, 0);
+}

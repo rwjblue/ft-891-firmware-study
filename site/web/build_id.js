@@ -502,6 +502,49 @@ export function computeWhatsNew({
     }
   }
 
+  updatesAfterRevision.sort((a, b) => b.distributionRevision - a.distributionRevision);
+
+  const criticalAdvisories = [];
+  const criticalCandidates = historicalChoices ? updatesAfterRevision : updatesAfterDate;
+  for (const entry of criticalCandidates) {
+    if (entry.severity !== "critical") continue;
+    const affected = Array.isArray(entry.affectsDistributions) && entry.affectsDistributions.length > 0
+      ? entry.affectsDistributions
+      : null;
+    if (historicalChoices) {
+      if (affected && !affected.includes(decoded.revision)) continue;
+    } else if (affected) {
+      // v1 codes carry no distribution revision; only match critical advisories without a revision scope.
+      continue;
+    }
+    const entryMods = Array.isArray(entry.mods) ? entry.mods : [];
+    const isGeneral = entryMods.includes("*");
+    if (isGeneral) {
+      if (!installedMods.length) continue;
+      criticalAdvisories.push({
+        entry,
+        matchedMods: [],
+        isGeneral: true,
+        distributionRevision: Number.isSafeInteger(entry.distributionRevision) ? entry.distributionRevision : null,
+        affectsDistributions: affected ? [...affected] : null,
+      });
+      continue;
+    }
+    const audience = entryMods.map(canonicalModId);
+    const matchedMods = installedMods.filter((mod) =>
+      audience.includes(canonicalModId(mod.id)) ||
+      entryMods.some((tag) => providerConsumers?.get(tag)?.has(mod.id))
+    );
+    if (!matchedMods.length) continue;
+    criticalAdvisories.push({
+      entry,
+      matchedMods,
+      isGeneral: false,
+      distributionRevision: Number.isSafeInteger(entry.distributionRevision) ? entry.distributionRevision : null,
+      affectsDistributions: affected ? [...affected] : null,
+    });
+  }
+
   const newMods = [];
   for (const item of catalog) {
     if (!isDiscoverable(item) || installedSet.has(item.id)) continue;
@@ -529,7 +572,8 @@ export function computeWhatsNew({
     providerVersionChanges,
     updatesAfterDate,
     sameDayUpdates,
-    updatesAfterRevision: updatesAfterRevision.sort((a, b) => b.distributionRevision - a.distributionRevision),
+    updatesAfterRevision,
+    criticalAdvisories,
     newMods,
   };
 }

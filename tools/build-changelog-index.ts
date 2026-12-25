@@ -10,6 +10,7 @@ import {
   readText,
   render,
   sections,
+  type Severity,
 } from "./changelog.ts";
 import { readDistributionHistory } from "./firmware-distribution.ts";
 import { parseToml } from "./toml.ts";
@@ -35,6 +36,8 @@ interface Entry {
   mods: string[];
   summary: string;
   distributionRevision?: number;
+  severity?: Severity;
+  affectsDistributions?: number[];
 }
 
 function gitHeadCommit(root: string): string | undefined {
