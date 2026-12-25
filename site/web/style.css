@@ -2077,6 +2077,30 @@ select {
   min-width: 0;
 }
 
+.dsp-iq-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.dsp-iq-freq-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dsp-iq-freq-wrap input {
+  width: 84px;
+  padding: 2px 6px;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
 #dsp-audio-badge {
   margin-left: auto;
 }

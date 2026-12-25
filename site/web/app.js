@@ -210,6 +210,13 @@ const state = {
   dspClipName: "",
   dspClipCursor: 0,
   dspClipLastFeedMs: 0,
+  dspIqInterleaved: null,
+  dspIqSampleRateHz: 48000,
+  dspIqCenterHz: 14030000,
+  dspIqSwap: false,
+  dspIqMode: false,
+  dspIqCursorFrames: 0,
+  dspIqLastFeedMs: 0,
   dvsPresetBuffers: [null, null, null, null, null],
   dvsPresetLoads: [null, null, null, null, null],
   micEnabled: false,
@@ -2663,16 +2670,25 @@ function isLiveDspAudioActive() {
 function updateDspAudioBadge() {
   const badge = $("dsp-audio-badge");
   if (!badge) return;
+  const hasClip = Boolean(state.dspClipPcm || state.dspIqInterleaved);
   const clearBtn = $("btn-dsp-wav-clear");
   if (clearBtn) {
-    clearBtn.classList.toggle("hidden", !state.dspClipPcm);
+    clearBtn.classList.toggle("hidden", !hasClip);
+  }
+  const iqControls = $("dsp-iq-controls");
+  if (iqControls) {
+    iqControls.classList.toggle("hidden", !state.dspIqInterleaved);
   }
   if (state.dspSlot < 0) {
     badge.textContent = "Mock synth (load DSP .dat for live 48 kHz)";
     badge.className = "fw-pill";
     return;
   }
-  const clipTag = state.dspClipName ? ` · Clip: ${state.dspClipName}` : "";
+  const iqTag =
+    state.dspIqMode && state.dspIqInterleaved
+      ? ` · I/Q ${(state.dspIqSampleRateHz / 1000).toFixed(state.dspIqSampleRateHz % 1000 ? 2 : 0)} kHz @ ${(state.dspIqCenterHz / 1000).toFixed(1)} kHz`
+      : "";
+  const clipTag = iqTag || (state.dspClipName ? ` · Clip: ${state.dspClipName}` : "");
   if (!state.audioEnabled || !state.running || state.paused || state.booting) {
     badge.textContent = `C6746 DSP ready · Audio Off${clipTag}`;
     badge.className = "fw-pill";
@@ -2727,14 +2743,59 @@ function syncDspAudioWorkerConfig() {
     qrn: state.dspAudioQrn,
     txMonitor: state.dspAudioTxMon,
   });
+  if (shouldEnable && state.dspIqMode && state.dspIqInterleaved) {
+    syncDspIqWorkerConfig();
+  }
   updateDspAudioBadge();
 }
 
+function syncDspIqWorkerConfig() {
+  if (!state.workerReady) return;
+  if (state.dspIqMode && state.dspIqInterleaved) {
+    postWorker({
+      type: "set-dsp-rx-iq",
+      centerHz: state.dspIqCenterHz,
+      sampleRateHz: state.dspIqSampleRateHz,
+      swapIq: state.dspIqSwap,
+    });
+  } else {
+    postWorker({ type: "clear-dsp-rx-iq" });
+  }
+}
+
 function feedDspClipIfNeeded(snap, stats) {
-  const clip = state.dspClipPcm;
-  if (!clip || clip.length === 0 || !state.workerReady || state.dspSlot < 0 || !stats) return;
+  if (!state.workerReady || state.dspSlot < 0 || !stats) return;
   const now = performance.now();
   const isTx = Boolean(snap?.txActive);
+
+  // Stereo SDR I/Q streaming (paced by actual WASM 16,384-frame complex ring occupancy,
+  // sized for the active capture sample rate up to 192 kHz so high-rate streams never underrun)
+  if (state.dspIqMode && state.dspIqInterleaved && state.dspIqInterleaved.length >= 2) {
+    const iqAvail = typeof stats.iqRingAvail === "number" ? stats.iqRingAvail : 0;
+    const totalFrames = state.dspIqInterleaved.length >>> 1;
+    const targetFill = Math.min(14336, Math.max(6144, Math.ceil(state.dspIqSampleRateHz * 0.08)));
+    const lowWater = Math.min(targetFill - 1024, Math.max(3072, Math.floor(targetFill * 0.65)));
+    if (iqAvail < lowWater) {
+      const wantFrames = Math.min(8192, targetFill - iqAvail);
+      if (wantFrames > 0) {
+        state.dspIqLastFeedMs = now;
+        const out = new Float32Array(wantFrames * 2);
+        let cur = state.dspIqCursorFrames % totalFrames;
+        for (let i = 0; i < wantFrames; i++) {
+          const src = cur * 2;
+          out[i * 2] = state.dspIqInterleaved[src];
+          out[i * 2 + 1] = state.dspIqInterleaved[src + 1];
+          cur = cur + 1 < totalFrames ? cur + 1 : 0;
+        }
+        state.dspIqCursorFrames = cur;
+        postWorker({ type: "push-dsp-rx-iq", iq: out }, [out.buffer]);
+      }
+    }
+    return;
+  }
+
+  const clip = state.dspClipPcm;
+  if (!clip || clip.length === 0) return;
   if (isTx) {
     // Replenish TX mic ring strictly from consumed samples (cap 8192) to avoid drops or drift
     if (stats.micRingAvail < 3072 && now - state.dspClipLastFeedMs >= 20) {
@@ -2784,6 +2845,141 @@ function handleDspAudioMessage(msg) {
   updateDspAudioBadge();
 }
 
+function parseCenterHzFromFilename(name) {
+  const stem = String(name || "")
+    .replace(/\.(wav|wave|flac|mp3|ogg|m4a|aiff?)$/i, "")
+    .toLowerCase();
+  const tokens = stem.split(/[^a-z0-9.]+/).filter(Boolean);
+  for (const rawTok of tokens) {
+    const tok = rawTok.replace(/^\.+|\.+$/g, "");
+    if (!tok) continue;
+    if (tok.endsWith("mhz")) {
+      const val = Number.parseFloat(tok.slice(0, -3));
+      const hz = Math.round(val * 1_000_000);
+      if (Number.isFinite(hz) && hz >= 30_000 && hz <= 56_000_000) return hz;
+    }
+    if (tok.endsWith("khz")) {
+      const val = Number.parseFloat(tok.slice(0, -3));
+      const hz = Math.round(val * 1_000);
+      if (Number.isFinite(hz) && hz >= 30_000 && hz <= 56_000_000) return hz;
+    }
+    if (tok.endsWith("hz")) {
+      const hz = Number.parseInt(tok.slice(0, -2), 10);
+      if (Number.isFinite(hz) && hz >= 30_000 && hz <= 56_000_000) return hz;
+    }
+    if (/^\d{6,8}$/.test(tok)) {
+      const hz = Number.parseInt(tok, 10);
+      const year = Math.floor(hz / 10_000);
+      const month = Math.floor((hz % 10_000) / 100);
+      const day = hz % 100;
+      const isDateStamp =
+        tok.length === 8 &&
+        year >= 1900 &&
+        year <= 2199 &&
+        month >= 1 &&
+        month <= 12 &&
+        day >= 1 &&
+        day <= 31;
+      if (hz >= 300_000 && hz <= 56_000_000 && !isDateStamp) {
+        return hz;
+      }
+    }
+  }
+  return null;
+}
+
+function parseStereoIqWav(arrayBuffer, filename) {
+  const bytes = new Uint8Array(arrayBuffer);
+  if (bytes.length < 44) return null;
+  if (
+    bytes[0] !== 0x52 || bytes[1] !== 0x49 || bytes[2] !== 0x46 || bytes[3] !== 0x46 || // "RIFF"
+    bytes[8] !== 0x57 || bytes[9] !== 0x41 || bytes[10] !== 0x56 || bytes[11] !== 0x45 // "WAVE"
+  ) {
+    return null;
+  }
+  const view = new DataView(arrayBuffer);
+  let fmtTag = 0;
+  let channels = 0;
+  let sampleRateHz = 0;
+  let bitsPerSample = 0;
+  let auxiCenterHz = null;
+  let dataStart = -1;
+  let dataLen = 0;
+
+  let pos = 12;
+  while (pos + 8 <= bytes.length) {
+    const tag = String.fromCharCode(bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]);
+    const chunkLen = view.getUint32(pos + 4, true);
+    const bodyStart = pos + 8;
+    const bodyEnd = Math.min(bytes.length, bodyStart + chunkLen);
+    const bodyLen = Math.max(0, bodyEnd - bodyStart);
+
+    if (tag === "fmt " && bodyLen >= 16) {
+      fmtTag = view.getUint16(bodyStart, true);
+      channels = view.getUint16(bodyStart + 2, true);
+      sampleRateHz = view.getUint32(bodyStart + 4, true);
+      bitsPerSample = view.getUint16(bodyStart + 14, true);
+      if (fmtTag === 0xfffe && bodyLen >= 26) {
+        fmtTag = view.getUint16(bodyStart + 24, true);
+      }
+    } else if (tag === "auxi" && bodyLen >= 36) {
+      const hz = view.getUint32(bodyStart + 32, true);
+      if (hz >= 30_000 && hz <= 56_000_000) auxiCenterHz = hz;
+    } else if (tag === "data") {
+      dataStart = bodyStart;
+      dataLen = bodyLen;
+    }
+    pos = bodyStart + chunkLen + (chunkLen & 1);
+  }
+
+  if (channels !== 2 || dataStart < 0 || sampleRateHz < 4_000 || sampleRateHz > 192_000) {
+    return null;
+  }
+  const bytesPerSample = bitsPerSample >> 3;
+  const supported =
+    (fmtTag === 1 && (bitsPerSample === 16 || bitsPerSample === 24 || bitsPerSample === 32)) ||
+    (fmtTag === 3 && bitsPerSample === 32);
+  if (!supported || bytesPerSample === 0) return null;
+
+  const frameBytes = bytesPerSample * 2;
+  const maxFrames = Math.min(Math.floor(dataLen / frameBytes), Math.floor(sampleRateHz * 60));
+  if (maxFrames <= 0) return null;
+
+  const interleaved = new Float32Array(maxFrames * 2);
+  const decodeAt = (off) => {
+    if (fmtTag === 3 && bytesPerSample === 4) {
+      const f = view.getFloat32(off, true);
+      return Number.isFinite(f) ? Math.max(-1, Math.min(1, f)) : 0;
+    }
+    if (bytesPerSample === 2) return view.getInt16(off, true) / 32768;
+    if (bytesPerSample === 3) {
+      let u = bytes[off] | (bytes[off + 1] << 8) | (bytes[off + 2] << 16);
+      if (u & 0x800000) u |= 0xff000000;
+      return u / 8388608;
+    }
+    if (bytesPerSample === 4) return view.getInt32(off, true) / 2147483648;
+    return 0;
+  };
+  for (let f = 0; f < maxFrames; f++) {
+    const base = dataStart + f * frameBytes;
+    interleaved[f * 2] = decodeAt(base);
+    interleaved[f * 2 + 1] = decodeAt(base + bytesPerSample);
+  }
+
+  const fileCenterHz = parseCenterHzFromFilename(filename);
+  const looksLikeSdr =
+    auxiCenterHz !== null ||
+    fileCenterHz !== null ||
+    /(iq|sdr|hdsdr|kiwi|rf|baseband)/i.test(String(filename || ""));
+
+  return {
+    interleaved,
+    sampleRateHz,
+    detectedCenterHz: auxiCenterHz ?? fileCenterHz,
+    looksLikeSdr,
+  };
+}
+
 async function loadDspAudioClipFile(file) {
   if (!file) return;
   if (!ensureAudioEngine() || !state.audioCtx) {
@@ -2792,42 +2988,90 @@ async function loadDspAudioClipFile(file) {
   }
   try {
     const ab = await file.arrayBuffer();
-    const audioBuf = await state.audioCtx.decodeAudioData(ab);
-    const ch0 = audioBuf.getChannelData(0);
-    let mono = ch0;
-    if (audioBuf.numberOfChannels > 1) {
-      const ch1 = audioBuf.getChannelData(1);
-      mono = new Float32Array(ch0.length);
-      for (let i = 0; i < ch0.length; i++) mono[i] = 0.5 * (ch0[i] + ch1[i]);
+    const stereoWav = parseStereoIqWav(ab, file.name);
+
+    // Prepare mono 48 kHz clip as well so users can freely toggle Stereo I/Q vs Mono Voice
+    let mono48 = null;
+    if (stereoWav) {
+      const frames = stereoWav.interleaved.length >>> 1;
+      const monoRaw = new Float32Array(frames);
+      for (let i = 0; i < frames; i++) {
+        monoRaw[i] = 0.5 * (stereoWav.interleaved[i * 2] + stereoWav.interleaved[i * 2 + 1]);
+      }
+      mono48 = resampleTo48k(monoRaw, stereoWav.sampleRateHz);
+    } else {
+      const audioBuf = await state.audioCtx.decodeAudioData(ab.slice(0));
+      const ch0 = audioBuf.getChannelData(0);
+      let mono = ch0;
+      if (audioBuf.numberOfChannels > 1) {
+        const ch1 = audioBuf.getChannelData(1);
+        mono = new Float32Array(ch0.length);
+        for (let i = 0; i < ch0.length; i++) mono[i] = 0.5 * (ch0[i] + ch1[i]);
+      }
+      const maxIn = Math.min(mono.length, Math.floor(audioBuf.sampleRate * 60));
+      mono48 = resampleTo48k(mono.subarray(0, maxIn), audioBuf.sampleRate);
     }
-    // Cap at 60 seconds and normalize peak to ~0.75 for comfortable RX/TX headroom
-    const maxIn = Math.min(mono.length, Math.floor(audioBuf.sampleRate * 60));
-    const pcm48 = resampleTo48k(mono.subarray(0, maxIn), audioBuf.sampleRate);
+
     let peak = 0;
-    for (let i = 0; i < pcm48.length; i++) {
-      const a = Math.abs(pcm48[i]);
+    for (let i = 0; i < mono48.length; i++) {
+      const a = Math.abs(mono48[i]);
       if (a > peak) peak = a;
     }
     if (peak > 1e-4) {
       const scale = 0.75 / peak;
-      for (let i = 0; i < pcm48.length; i++) pcm48[i] *= scale;
+      for (let i = 0; i < mono48.length; i++) mono48[i] *= scale;
     }
-    state.dspClipPcm = pcm48;
+
+    state.dspClipPcm = mono48;
     state.dspClipName = file.name.slice(0, 24);
     state.dspClipCursor = 0;
     state.dspClipLastFeedMs = 0;
+
+    if (stereoWav) {
+      const slotSnap = state.dspSlot >= 0 ? state.slotSnaps[state.dspSlot] : state.slotSnaps[0];
+      const fallbackCenter = slotSnap?.vfoHz || 14_030_000;
+      state.dspIqInterleaved = stereoWav.interleaved;
+      state.dspIqSampleRateHz = stereoWav.sampleRateHz;
+      state.dspIqCenterHz = stereoWav.detectedCenterHz ?? fallbackCenter;
+      state.dspIqSwap = false;
+      state.dspIqMode = stereoWav.looksLikeSdr;
+      state.dspIqCursorFrames = 0;
+      state.dspIqLastFeedMs = 0;
+      if ($("chk-dsp-iq-mode")) $("chk-dsp-iq-mode").checked = state.dspIqMode;
+      if ($("inp-dsp-iq-khz")) $("inp-dsp-iq-khz").value = (state.dspIqCenterHz / 1000).toFixed(1);
+      if ($("chk-dsp-iq-swap")) $("chk-dsp-iq-swap").checked = false;
+      if (state.dspIqMode) {
+        state.dspAudioScene = 0;
+        if ($("sel-dsp-scene")) $("sel-dsp-scene").value = "0";
+      }
+    } else {
+      state.dspIqInterleaved = null;
+      state.dspIqMode = false;
+      state.dspIqCursorFrames = 0;
+    }
+
     if (state.workerReady) {
       postWorker({ type: "clear-dsp-rx-voice" });
+      syncDspIqWorkerConfig();
     }
     if (!state.audioEnabled) {
       setAudioEnabled(true);
     } else {
       syncDspAudioWorkerConfig();
     }
-    setGlobalStatus(
-      `Loaded "${file.name}" (${(pcm48.length / 48000).toFixed(1)}s @ 48 kHz) — plays on RX 24 kHz SSB IF during receive, or feeds TX mic during PTT.`,
-      "ok"
-    );
+
+    if (stereoWav && state.dspIqMode) {
+      const dur = (stereoWav.interleaved.length / 2 / stereoWav.sampleRateHz).toFixed(1);
+      setGlobalStatus(
+        `Loaded stereo SDR I/Q "${file.name}" (${dur}s @ ${(stereoWav.sampleRateHz / 1000).toFixed(1)} kHz, center ${(state.dspIqCenterHz / 1000).toFixed(1)} kHz) — tune across the passband or open LCD Band Scope (F → SCOPE).`,
+        "ok"
+      );
+    } else {
+      setGlobalStatus(
+        `Loaded "${file.name}" (${(mono48.length / 48000).toFixed(1)}s @ 48 kHz) — plays on RX 24 kHz SSB IF during receive, or feeds TX mic during PTT.`,
+        "ok"
+      );
+    }
   } catch (err) {
     setGlobalStatus(`Could not decode audio clip: ${err?.message || "unsupported format"}`, "err");
   }
@@ -2837,8 +3081,12 @@ function clearDspAudioClip() {
   state.dspClipPcm = null;
   state.dspClipName = "";
   state.dspClipCursor = 0;
+  state.dspIqInterleaved = null;
+  state.dspIqMode = false;
+  state.dspIqCursorFrames = 0;
   if (state.workerReady) {
     postWorker({ type: "clear-dsp-rx-voice" });
+    postWorker({ type: "clear-dsp-rx-iq" });
   }
   updateDspAudioBadge();
 }
@@ -3029,7 +3277,7 @@ function handleMicPcmChunk(samples) {
   // Route live microphone PCM into real C6746 DSP McASP0 slot1 during TX (when not recording DVS or feeding a loaded audio clip)
   if (
     !recordedDvs &&
-    !state.dspClipPcm &&
+    (!state.dspClipPcm || state.dspIqMode) &&
     state.workerReady &&
     state.dspSlot >= 0 &&
     state.dspSlot === activeAudioSlot() &&
@@ -5069,6 +5317,29 @@ async function init() {
   });
   $("btn-dsp-wav-clear")?.addEventListener("click", () => {
     clearDspAudioClip();
+  });
+  $("chk-dsp-iq-mode")?.addEventListener("change", (ev) => {
+    state.dspIqMode = Boolean(ev.target.checked && state.dspIqInterleaved);
+    state.dspIqCursorFrames = 0;
+    state.dspIqLastFeedMs = 0;
+    if (state.workerReady) {
+      postWorker({ type: "clear-dsp-rx-voice" });
+      syncDspIqWorkerConfig();
+    }
+    updateDspAudioBadge();
+  });
+  $("inp-dsp-iq-khz")?.addEventListener("change", (ev) => {
+    const khz = Number.parseFloat(ev.target.value);
+    if (Number.isFinite(khz) && khz >= 30 && khz <= 56000) {
+      state.dspIqCenterHz = Math.round(khz * 1000);
+      syncDspIqWorkerConfig();
+      updateDspAudioBadge();
+    }
+  });
+  $("chk-dsp-iq-swap")?.addEventListener("change", (ev) => {
+    state.dspIqSwap = Boolean(ev.target.checked);
+    syncDspIqWorkerConfig();
+    updateDspAudioBadge();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
