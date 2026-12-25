@@ -299,12 +299,12 @@ PANEL's actual transmit cadence or inter-character gaps.
 `cpu` — Run after [decoding stock](sources.md#decoding-local-main-panel-and-dsp-images):
 
 ```sh
-mise exec -- python -m sim.tests.verify_panel_bridge "$DECODED"
+mise exec -- node sim/tests/verify-panel-bridge.ts "$DECODED"
 # Optional second pass on the exact private MAIN follow-up rebuild:
-mise exec -- python -m sim.tests.verify_panel_bridge "$DECODED" --candidate "$REBUILD"
+mise exec -- node sim/tests/verify-panel-bridge.ts "$DECODED" --candidate "$REBUILD"
 ```
 
-[The test](../sim/tests/verify_panel_bridge.py) boots MAIN with a silent
+[The test](../sim/tests/verify-panel-bridge.ts) boots MAIN with a silent
 synthetic peer, checks both UART configurations and restores that state per
 burst. [The fixture](../sim/tests/panel_bridge_timing.rs) runs real H8SX
 instructions but replaces the normal slice-level SCI service (queued RX,

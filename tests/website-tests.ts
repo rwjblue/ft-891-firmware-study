@@ -97,7 +97,7 @@ const rootOnly = [
   "publication-routine.test.ts", "publication-routine-workflow.test.ts",
   "publication-merge.test.ts", "publication-collapse.test.ts", "publication-writer.test.ts",
   "publication-lock.test.ts", "sync-web-patches.test.ts",
-  "elfsim.test.ts", "patchbuild.test.ts",
+  "elfsim.test.ts", "elf-observer.test.ts", "patchbuild.test.ts",
   "fram-io-sim.test.ts", "key-dispatch-sim.test.ts", "key-softkey-sim.test.ts",
   "menu-items-sim.test.ts", "multi-knob-sim.test.ts", "panel-frame20-sim.test.ts",
   "toast-menu-sim.test.ts", "tx-meters-sim.test.ts", "vfo-band-copy-sim.test.ts", "vfo-swap-sim.test.ts",

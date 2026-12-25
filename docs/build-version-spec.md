@@ -254,7 +254,7 @@ and decoder after Pages deploys.
 
 See [v2 conformance vectors](build-code-v2.md#conformance-vectors) for the
 replacement format. The following v1 examples are verified by
-`site/web/test_wasm.mjs` and `tests/test_wasm_web.py`:
+`site/web/test_wasm.mjs` and `tests/wasm-web.test.ts`:
 
 | Case | Input | Expected output |
 | --- | --- | --- |

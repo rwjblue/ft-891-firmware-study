@@ -55,7 +55,7 @@ This requires a native C/C++ build toolchain and `make` (Xcode Command Line Tool
 
 ## Built-in MIT H8SX simulator and differential tests
 
-All H8SX CPU simulation tasks automatically build and cache the clean-room MIT Rust ELF runner (`h8sx-elf-run` from [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim), pinned in [`data/ft891-sim.toml`](../data/ft891-sim.toml) and built via [`tools/elfsim.ts`](../tools/elfsim.ts) / [`ft891study/elfsim.py`](../ft891study/elfsim.py)) — no separate GDB simulator install is needed:
+All H8SX CPU simulation tasks automatically build and cache the clean-room MIT Rust ELF runner (`h8sx-elf-run` from [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim), pinned in [`data/ft891-sim.toml`](../data/ft891-sim.toml) and built via [`tools/elfsim.ts`](../tools/elfsim.ts)) — no separate GDB simulator install is needed:
 
 ```sh
 mise run test-h8 --gcc-image ft891-h8-cc:16.2.1 \
@@ -90,7 +90,7 @@ To execute your own freestanding H8SX patch or routine in the MIT simulator:
 3. **Run in `h8sx-elf-run`:**
 
    ```sh
-   sim="$(mise exec -- python -c 'from ft891study.elfsim import build_elf_sim; print(build_elf_sim())')"
+   sim="$(mise exec -- node --input-type=module -e 'import { buildElfSim } from "./tools/elfsim.ts"; console.log(buildElfSim());')"
    "$sim" --h8300sx /tmp/your-test.elf
    ```
 
