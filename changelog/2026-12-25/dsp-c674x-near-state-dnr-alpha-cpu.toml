@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Changed"
+summary = "Extend `tools/check-dsp-routines.ts` to verify all remaining DSP 02-05 near-data runtime state (TX baseband, RX AGC, RX IF mode latch, IF manual notch Q parameters) and all 16 entries of `dsp_dnr_alpha_table`, promoting all 15 remaining `ram-bss.tsv` rows (100% `cpu`) and `dsp_dnr_alpha_table` to `cpu` evidence (`659 -> 675`)."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/status.md"]
