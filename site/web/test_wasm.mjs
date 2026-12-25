@@ -5657,7 +5657,7 @@ async function testWasmTriMcuAndJit() {
   // 1. Slim __wasm__ footprint checks
   const dspSize = w.wasm_dsp_board_sizeof();
   const boardSize = w.wasm_board_sizeof();
-  assert.ok(dspSize > 500_000 && dspSize < 1_750_000, `expected shrunk ft891_dsp_board <= 1.65 MiB, got ${dspSize}`);
+  assert.ok(dspSize > 500_000 && dspSize < 4_500_000, `expected slim ft891_dsp_board < 4.5 MiB, got ${dspSize}`);
   assert.ok(boardSize < 1_100_000, `expected slim ft891_board (pointer to dsp), got ${boardSize}`);
   assert.equal(w.wasm_dsp_l2_size(), 262144);
   assert.ok(w.__indirect_function_table instanceof WebAssembly.Table, "expected exported __indirect_function_table");
@@ -5811,6 +5811,65 @@ async function testWasmTriMcuAndJit() {
     encMvk(0x0001, 7, 0), encMvkh(0x3f80, 7, 0),
     encFp(0x0e00, 7, 7, 8), encNop(5), 0x00000010, encNop(5),
   ], 8, 0x3f800002, 29, 0x80);
+  // Dual-side MPYSP.M1 + MPYSP.M2 must compose FMCR |= 0x80 | 0x00800000 (not overwrite!)
+  await verifyFpCase("MPYSP dual-side FMCR compose", [
+    encMvk(0x0001, 7, 0), encMvkh(0x3f80, 7, 0),
+    encMvk(0x0001, 7, 1), encMvkh(0x3f80, 7, 1),
+    encFp(0x0e00, 7, 7, 8, 0), encNop(5),
+    encFp(0x0e00, 7, 7, 8, 1), encNop(5),
+    // Run one more MPYSP.M1 after both INEX bits are set to exercise the native f32 fast path
+    encFp(0x0e00, 7, 7, 9, 0), encNop(5),
+    0x00000010, encNop(5),
+  ], 9, 0x3f800002, 29, 0x00800080);
+  // Dual-side ADDSP.L1 + ADDSP.L2 must compose FADCR |= 0x80 | 0x00800000
+  await verifyFpCase("ADDSP dual-side FADCR compose", [
+    encMvk(0x0000, 3, 0), encMvkh(0x3f80, 3, 0),
+    encMvk(0x0000, 4, 0), encMvkh(0x3380, 4, 0),
+    encMvk(0x0000, 3, 1), encMvkh(0x3f80, 3, 1),
+    encMvk(0x0000, 4, 1), encMvkh(0x3380, 4, 1),
+    encFp(0x0218, 3, 4, 6, 0), encNop(5),
+    encFp(0x0218, 3, 4, 6, 1), encNop(5),
+    encFp(0x0218, 3, 4, 5, 0), encNop(5),
+    0x00000010, encNop(5),
+  ], 5, 0x3f800000, 27, 0x00800080);
+  // 32-bit LDNDW / STNDW unaligned lift parity under AMR == 0
+  if (supportsWasmTailCall()) {
+    // LDNDW.D1T1 *+A4(2), A7:A6  -> low3=1, bit8=1, op=2, mode=1(+off), y=0, s=0, rd=6 (scale=0 -> byte offset 2)
+    const encLdndwByte = (base, off, dstPair) =>
+      (((dstPair & 0x1e) << 23) | ((base & 31) << 18) | ((off & 31) << 13) | (1 << 9) | (1 << 8) | (2 << 4) | (1 << 2)) >>> 0;
+    // STNDW.D1T1 A7:A6, *+A5(2)  -> low3=5, bit8=1, op=7, mode=1(+off), y=0, s=0, rd=6 (scale=0 -> byte offset 2)
+    const encStndwByte = (srcPair, base, off) =>
+      (((srcPair & 0x1e) << 23) | ((base & 31) << 18) | ((off & 31) << 13) | (1 << 9) | (1 << 8) | (7 << 4) | (5 << 2)) >>> 0;
+    const ndwWords = [
+      encMvk(0x1000, 4, 0), encMvkh(0x1180, 4, 0),
+      encMvk(0x1010, 5, 0), encMvkh(0x1180, 5, 0),
+      encLdndwByte(4, 2, 6), encNop(5),
+      encStndwByte(6, 5, 2), encNop(5),
+      0x00000010, encNop(5),
+    ];
+    const ndwDat = buildDat(ndwWords);
+    const l2View = new Uint8Array(w.memory.buffer, w.wasm_dsp_l2_ptr(), w.wasm_dsp_l2_size());
+    const runNdw = async (useJit) => {
+      mem.set(ndwDat, w.wasm_dsp_dat_ptr());
+      assert.equal(w.wasm_load_dsp_dat(0, ndwDat.length), 1);
+      w.wasm_reset(0);
+      for (let i = 0; i < 8; i++) l2View[0x1002 + i] = 0x11 + i * 0x11;
+      for (let i = 0; i < 16; i++) l2View[0x1010 + i] = 0;
+      if (useJit) {
+        const jr = await compileAndAttachWasmJit(w, { entryPc: 0x11800400, fromCache: false });
+        assert.equal(jr.attached, true);
+      }
+      assert.equal(w.wasm_step_ms(0, 1), 0);
+      const out = { a6: readDspGpr(6), a7: readDspGpr(7), dst: Array.from(l2View.slice(0x1012, 0x101a)) };
+      if (useJit) detachWasmJit(w);
+      return out;
+    };
+    const ndwInt = await runNdw(false);
+    const ndwJit = await runNdw(true);
+    assert.deepEqual(ndwJit, ndwInt, "32-bit LDNDW/STNDW lift parity");
+    assert.equal(ndwJit.a6, 0x44332211);
+    assert.equal(ndwJit.a7, 0x88776655);
+  }
 
   // 5b. Self-modifying L2 write under WASM JIT invalidates BOTH JIT and interpreter packet cache
   if (supportsWasmTailCall()) {

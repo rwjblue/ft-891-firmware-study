@@ -1,0 +1,6 @@
+audience = "developer"
+section = "Fixed"
+summary = "Speed up Tri-MCU browser simulator boot and DSP execution ~5.8x (stock 6.2 s boot ~60 s -> ~10.5 s) by fixing `FN.commit_wb` in `site/web/c674x_wasm_jit.js` to check per-slot `has_slow` instead of `wb_slow_mask` (eliminating a 28M/s dual-side `FADCR`/`FMCR` `INEX` ping-pong storm), lifting compact/32-bit `LDNDW`/`STNDW`, adding native `f32` fast-path and unrolled `ii <= 4` scalar `SPLOOP` compilation, and bumping `data/ft891-sim.toml` to `b546b90cbfb4` (96-entry `wasm-slim` `SPLOOP` cache, compact fast-op pre-decoding, and `SPLOOP` AOT dispatch fixes)."
+links = [
+  "https://github.com/rwjblue/ft891-sim",
+]
