@@ -233,6 +233,12 @@ import {
 } from "./sim_helpers.js";
 import { createSimWorkerRuntime } from "./sim_worker.js";
 import {
+  createKiwiSdrClient,
+  parseKiwiEndpoint,
+  parseKiwiMsgText,
+  parseKiwiSndIqPacket,
+} from "./kiwisdr_client.js";
+import {
   MOD_CHEAT_SHEET_ENTRIES,
   MOD_GUIDES,
   MOD_PREVIEW_SPECS,
@@ -6831,13 +6837,185 @@ async function testWebSimTriMcuHelpers() {
   assert.equal(fallbackDone.restoredFromSnapshot, false);
   assert.ok(fallbackDone.snapshot?.slot0Bytes instanceof Uint8Array, "fallback cold boot re-captures a valid snapshot");
 
+  // Explicit Save/Load Radio State (export-snapshot -> import-snapshot + corrupt rejection)
+  await runtime.handleMessage({ type: "export-snapshot", reqId: 13, slot: 1 });
+  const expMsg = emitted.find((m) => m.type === "snapshot-data" && m.reqId === 13);
+  assert.ok(expMsg && expMsg.bytes instanceof Uint8Array && expMsg.bytes.length > 24);
+  assert.equal(new TextDecoder().decode(expMsg.bytes.subarray(0, 8)), "F891SNAP");
+
+  await runtime.handleMessage({
+    type: "import-snapshot",
+    reqId: 14,
+    slot: 1,
+    bytes: expMsg.bytes.slice(),
+    prevPaused: true,
+  });
+  const impDone = emitted.find((m) => m.type === "import-snapshot-done" && m.reqId === 14);
+  assert.ok(impDone && impDone.slot === 1 && impDone.slots[1]);
+
+  const corruptManual = expMsg.bytes.slice();
+  corruptManual[32] ^= 0xff;
+  await runtime.handleMessage({
+    type: "import-snapshot",
+    reqId: 15,
+    slot: 1,
+    bytes: corruptManual,
+    prevPaused: true,
+  });
+  const impErr = emitted.find((m) => m.type === "req-error" && m.reqId === 15);
+  assert.ok(impErr && /rejected/i.test(impErr.message));
+
+  // Dual-DSP 2nd-worker single-slot isolation (activeSlots: [0] / [1]) + srcFramBytes copy-fram
+  await runtime.handleMessage(
+    makeBootMsg(16, {
+      activeSlots: [0],
+      patchedMain: null,
+      patchedPanel: null,
+      captureSnapshot: true,
+    })
+  );
+  const slot0Only = emitted.find((m) => m.type === "boot-done" && m.reqId === 16);
+  assert.ok(slot0Only && slot0Only.slots[0] && slot0Only.slots[1] === null);
+  assert.ok(slot0Only.snapshot?.slot0Bytes instanceof Uint8Array);
+  assert.equal(slot0Only.snapshot.slot1Bytes, null);
+
+  await runtime.handleMessage(
+    makeBootMsg(17, {
+      activeSlots: [1],
+      stockMain: null,
+      stockPanel: null,
+      captureSnapshot: true,
+    })
+  );
+  const slot1Only = emitted.find((m) => m.type === "boot-done" && m.reqId === 17);
+  assert.ok(slot1Only && slot1Only.slots[0] === null && slot1Only.slots[1]);
+  assert.equal(slot1Only.snapshot.slot0Bytes, null);
+  assert.ok(slot1Only.snapshot?.slot1Bytes instanceof Uint8Array);
+
+  await runtime.handleMessage({
+    type: "copy-fram",
+    reqId: 18,
+    prevPaused: true,
+    srcFramBytes: new Uint8Array(32768).fill(0xff),
+  });
+  const copyDone = emitted.find((m) => m.type === "copy-fram-done" && m.reqId === 18);
+  assert.ok(copyDone && copyDone.slots[1]);
+
   await runtime.handleMessage({ type: "forget" });
   runtime.stopLoop();
+}
+
+function testKiwiSdrClient() {
+  // Endpoint parsing + HTTPS mixed-content guidance
+  assert.equal(parseKiwiEndpoint("wss://kiwi.example.org:8073", "https:").ok, true);
+  assert.equal(parseKiwiEndpoint("ws://127.0.0.1:8074", "https:").ok, true);
+  assert.equal(parseKiwiEndpoint("localhost:8074", "https:").wsUrl, "ws://localhost:8074");
+  assert.equal(parseKiwiEndpoint("kiwi.example.org", "https:").wsUrl, "wss://kiwi.example.org:8073");
+  const blocked = parseKiwiEndpoint("ws://public.kiwi.org:8073", "https:");
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.mixedContentBlocked, true);
+  assert.match(blocked.error, /--kiwi-relay/);
+  assert.equal(parseKiwiEndpoint("ws://public.kiwi.org:8073", "http:").ok, true);
+
+  // SND IQ binary packet decoding (big-endian and little-endian + reject non-IQ / compressed)
+  const makeSnd = (flags, iVal, qVal, littleEndian) => {
+    const buf = new ArrayBuffer(24);
+    const u8 = new Uint8Array(buf);
+    const dv = new DataView(buf);
+    u8.set([0x53, 0x4e, 0x44, flags], 0);
+    dv.setUint32(4, 99, true);
+    dv.setUint16(8, 470, false); // -80.0 dBm
+    dv.setInt16(20, iVal, littleEndian);
+    dv.setInt16(22, qVal, littleEndian);
+    return buf;
+  };
+  const be = parseKiwiSndIqPacket(makeSnd(0x08, 16384, -8192, false));
+  assert.ok(be && be.seq === 99 && be.frames === 1);
+  assert.ok(Math.abs(be.smeterDbm - -80.0) < 0.05);
+  assert.ok(Math.abs(be.iq[0] - 0.5) < 1e-4 && Math.abs(be.iq[1] + 0.25) < 1e-4);
+
+  const le = parseKiwiSndIqPacket(makeSnd(0x88, -16384, 8192, true));
+  assert.ok(le && Math.abs(le.iq[0] + 0.5) < 1e-4 && Math.abs(le.iq[1] - 0.25) < 1e-4);
+
+  assert.equal(parseKiwiSndIqPacket(makeSnd(0x00, 1, 2, false)), null, "reject non-IQ audio packet");
+  assert.equal(parseKiwiSndIqPacket(makeSnd(0x18, 1, 2, false)), null, "reject compressed IQ packet");
+
+  // MSG text parsing
+  assert.equal(parseKiwiMsgText("MSG audio_rate=20250").sampleRateHz, 20250);
+  assert.match(parseKiwiMsgText("MSG badp=1").error, /password/i);
+  assert.match(parseKiwiMsgText("MSG too_busy=4").error, /busy/i);
+
+  // Live mock WebSocket handshake, IQ delivery, and automatic VFO-follow retune
+  const sent = [];
+  const listeners = new Map();
+  let mockWs = null;
+  class MockWebSocket {
+    constructor(url) {
+      this.url = url;
+      this.readyState = 1;
+      this.binaryType = "";
+      mockWs = this;
+    }
+    addEventListener(ev, fn) {
+      if (!listeners.has(ev)) listeners.set(ev, []);
+      listeners.get(ev).push(fn);
+    }
+    send(data) {
+      sent.push(data);
+    }
+    close() {
+      this.readyState = 3;
+      for (const fn of listeners.get("close") || []) fn();
+    }
+  }
+  const fire = (ev, payload) => {
+    for (const fn of listeners.get(ev) || []) fn(payload);
+  };
+
+  let clock = 10_000;
+  const configs = [];
+  const rxChunks = [];
+  const statuses = [];
+  const client = createKiwiSdrClient({
+    endpoint: "ws://127.0.0.1:8074",
+    initialVfoHz: 14_030_000,
+    pageProtocol: "https:",
+    WebSocketImpl: MockWebSocket,
+    nowFn: () => clock,
+    onConfig: (c) => configs.push(c),
+    onIqFrames: (iq) => rxChunks.push(iq),
+    onStatus: (s) => {
+      // Must never throw TDZ accessing `client` during construction
+      assert.ok(client);
+      statuses.push(s.state);
+    },
+  });
+  assert.match(mockWs.url, /^ws:\/\/127\.0\.0\.1:8074\/kiwi\/\d+\/SND$/);
+  fire("open");
+  assert.ok(sent.includes("SET auth t=kiwi p=#"));
+  assert.ok(sent.includes("SET compression=0"));
+  assert.ok(sent.some((s) => s.includes("SET mod=iq") && s.includes("freq=14030.000")));
+
+  fire("message", { data: "MSG audio_rate=20250" });
+  assert.equal(configs[configs.length - 1].sampleRateHz, 20250);
+
+  fire("message", { data: makeSnd(0x08, 8192, -4096, false) });
+  assert.equal(rxChunks.length, 1);
+  assert.equal(rxChunks[0].length, 2);
+
+  // Small VFO move (<= 3 kHz) does not retune; >3 kHz retunes KiwiSDR
+  assert.equal(client.setVfoHz(14_031_500), false);
+  clock += 500;
+  assert.equal(client.setVfoHz(7_030_000), true);
+  assert.ok(sent.some((s) => s.includes("freq=7030.000")));
+
+  client.close();
 }
 
 await testWasmDualSlot();
 await testWasmTriMcuAndJit();
 await testWebSimTriMcuHelpers();
+testKiwiSdrClient();
 await testPatcher();
 testSweepSelection();
 await testSflAndZip();

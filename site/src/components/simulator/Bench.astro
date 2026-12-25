@@ -102,9 +102,22 @@
 <!-- Collapsible Bench & Dev Tools (DSP Telemetry, CAT Console, CW/MIDI Keyer, FRAM Settings) -->
 <details id="bench-tools-drawer" class="panel bench-drawer">
   <summary class="bench-summary">
-    <span><strong>Bench &amp; Developer Tools</strong> <span class="muted small">· CAT Console (38400 8N1) · Live DSP Telemetry · CW / MIDI Keyer · FRAM Settings Export</span></span>
+    <span><strong>Bench &amp; Developer Tools</strong> <span class="muted small">· CAT Console (38400 8N1) · Live DSP Telemetry &amp; Dual-DSP · KiwiSDR I/Q · CW / MIDI Keyer · State &amp; FRAM Export</span></span>
   </summary>
   <div class="bench-body">
+    <div class="periph-row" aria-label="Dual-DSP Compare controls">
+      <label class="toggle small" title="Run Stock (slot 0) in a second independent Web Worker with its own real C6746 DSP + WASM JIT during Compare vs. Stock mode">
+        <input id="chk-dual-dsp" type="checkbox" />
+        Dual-DSP Compare (2nd Web Worker: Stock + Patched C6746 DSP)
+      </label>
+      <label id="dual-dsp-audio-wrap" class="select-wrap small hidden" title="Choose which live C6746 DSP radio feeds browser WebAudio during Dual-DSP Compare">
+        <span>Compare Audio</span>
+        <select id="sel-dual-dsp-audio">
+          <option value="1" selected>Patched DSP</option>
+          <option value="0">Stock DSP</option>
+        </select>
+      </label>
+    </div>
     <div class="bench-dsp-grid">
       <div class="bench-dsp-block">
         <div class="bench-dsp-title"><span class="badge badge-stock">STOCK</span> DSP State</div>
@@ -135,17 +148,40 @@
       </div>
 
       <div class="tool-block">
-        <h3>Saved Settings (32 KiB FRAM)</h3>
+        <h3>Saved Settings &amp; Radio State Snapshots</h3>
         <div class="fram-buttons">
           <button id="btn-fram-save" class="btn btn-secondary btn-sm" disabled>Export Settings (.bin)</button>
           <button id="btn-fram-copy" class="btn btn-secondary btn-sm" disabled>Copy Stock Settings → Patched</button>
+          <button id="btn-state-save" type="button" class="btn btn-secondary btn-sm" disabled title="Download the active radio's complete F891SNAP binary state (RAM, FRAM, peripherals, and C6746 DSP L2) to share or resume later">
+            Save State (.f891snap)
+          </button>
+          <button id="btn-state-load" type="button" class="btn btn-secondary btn-sm" disabled title="Restore an F891SNAP binary snapshot directly into the active radio slot">
+            Load State (.f891snap)
+          </button>
+          <input id="file-state-load" type="file" accept=".f891snap,.bin" class="hidden" />
         </div>
         <ul class="hint-list">
-          <li><strong>Power Cycle</strong> restarts the virtual radio with its settings intact. Booting a new setup starts with fresh virtual settings.</li>
+          <li><strong>Power Cycle</strong> restarts the virtual radio with its settings intact. <strong>Save/Load State</strong> captures or restores exact RAM + FRAM + DSP execution state.</li>
           <li>Pink pixels in <strong>Compare vs. Stock</strong> highlight everything drawn differently on the Patched LCD.</li>
           <li>Hold <code>Shift</code> while clicking any button to persistently latch it, or use the one-shot <code>Hold [F]</code> / <code>Hold [FAST]</code> buttons.</li>
         </ul>
       </div>
+    </div>
+
+    <div class="tool-block kiwisdr-panel">
+      <div class="dvs-memories-head">
+        <h3>Live HF Airwaves (KiwiSDR WebSocket I/Q)</h3>
+        <span id="kiwi-status" class="fw-pill">Disconnected</span>
+      </div>
+      <div class="cat-row">
+        <input id="inp-kiwi-url" type="text" placeholder="wss://kiwisdr.example:8073 or ws://127.0.0.1:8074" aria-label="KiwiSDR WebSocket URL" />
+        <input id="inp-kiwi-pass" type="password" placeholder="Password (optional)" aria-label="KiwiSDR password" style="max-width: 11rem;" />
+        <button id="btn-kiwi-connect" type="button" class="btn btn-secondary btn-sm" disabled>Connect KiwiSDR</button>
+      </div>
+      <p class="muted small">
+        Streams live <code>mod=iq</code> baseband straight into the C6746 24 kHz 3rd-IF receiver and LCD Band Scope, auto-retuning as you spin the FT-891 VFO.
+        On HTTPS, connect to any <code>wss://</code> KiwiSDR directly or run <code>ft891-rig --kiwi-relay 127.0.0.1:8074 --kiwisdr host:8073</code> locally and connect to <code>ws://127.0.0.1:8074</code>.
+      </p>
     </div>
 
     <div class="tool-block dvs-memories-panel">

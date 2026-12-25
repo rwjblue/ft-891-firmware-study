@@ -28,6 +28,7 @@ import {
 } from "./fw_cache.js";
 import { JIT_MODULE_URL } from "./c674x_wasm_jit.js";
 import { SIM_WORKER_URL } from "./sim_worker.js";
+import { createKiwiSdrClient } from "./kiwisdr_client.js";
 import {
   ACTIVE_PRESETS,
   catalogChoices,
@@ -121,6 +122,16 @@ const DSP_MODE_NAMES = {
 const state = {
   worker: null,
   workerReady: false,
+  stockWorker: null,
+  stockWorkerReady: false,
+  stockWorkerLoading: null,
+  stockWorkerReqs: new Map(),
+  wasmBytes: null,
+  workerVersions: null,
+  dualDspCompare: false,
+  dualDspActive: false,
+  dualDspAudioSlot: 1,
+  stockDspJitStatus: null,
   snapshotSchemaVersion: 0,
   workerNextReqId: 1,
   workerReqs: new Map(),
@@ -226,6 +237,9 @@ const state = {
   dspIqMode: false,
   dspIqCursorFrames: 0,
   dspIqLastFeedMs: 0,
+  kiwiClient: null,
+  kiwiStatus: null,
+  kiwiActive: false,
   dvsPresetBuffers: [null, null, null, null, null],
   dvsPresetLoads: [null, null, null, null, null],
   micEnabled: false,
@@ -421,20 +435,98 @@ function isKeyPressedOnSlot(slot, keyId) {
   );
 }
 
+function hasDspOnSlot(slot) {
+  if (state.dualDspActive) return slot === 0 || slot === 1;
+  return state.dspSlot === slot;
+}
+
+function anyDspAttached() {
+  return state.dualDspActive || state.dspSlot >= 0;
+}
+
 function postWorker(msg, transfer = []) {
   if (!state.worker) return;
+  if (state.dualDspActive && state.stockWorker && state.stockWorkerReady) {
+    if (typeof msg.slot === "number") {
+      if (msg.slot === 0) {
+        state.stockWorker.postMessage(msg, transfer);
+      } else {
+        state.worker.postMessage(msg, transfer);
+      }
+      return;
+    }
+    if (msg.type === "push-dsp-rx-iq" && msg.iq instanceof Float32Array) {
+      const copy = msg.iq.slice();
+      state.stockWorker.postMessage({ ...msg, iq: copy }, [copy.buffer]);
+      state.worker.postMessage(msg, transfer);
+      return;
+    }
+    if ((msg.type === "push-dsp-rx-voice" || msg.type === "push-dsp-mic") && msg.pcm instanceof Float32Array) {
+      const copy = msg.pcm.slice();
+      state.stockWorker.postMessage({ ...msg, pcm: copy }, [copy.buffer]);
+      state.worker.postMessage(msg, transfer);
+      return;
+    }
+    state.stockWorker.postMessage(msg);
+  }
   state.worker.postMessage(msg, transfer);
 }
 
-function callWorker(type, payload = {}, transfer = []) {
-  if (!state.worker) {
+function callWorkerOn(worker, reqsMap, type, payload = {}, transfer = []) {
+  if (!worker) {
     return Promise.reject(new Error("WebAssembly simulator worker is not running"));
   }
   const reqId = state.workerNextReqId++;
   return new Promise((resolve, reject) => {
-    state.workerReqs.set(reqId, { resolve, reject });
-    state.worker.postMessage({ ...payload, type, reqId }, transfer);
+    reqsMap.set(reqId, { resolve, reject });
+    worker.postMessage({ ...payload, type, reqId }, transfer);
   });
+}
+
+function callWorker(type, payload = {}, transfer = []) {
+  return callWorkerOn(state.worker, state.workerReqs, type, payload, transfer);
+}
+
+function callSlotWorker(slot, type, payload = {}, transfer = []) {
+  if (slot === 0 && state.dualDspActive && state.stockWorker && state.stockWorkerReady) {
+    return callWorkerOn(state.stockWorker, state.stockWorkerReqs, type, payload, transfer);
+  }
+  return callWorker(type, payload, transfer);
+}
+
+async function ensureStockWorker() {
+  if (state.stockWorker && state.stockWorkerReady) return true;
+  if (state.stockWorkerLoading) return state.stockWorkerLoading;
+  if (!state.wasmBytes) return false;
+  state.stockWorkerLoading = (async () => {
+    const worker = new Worker(SIM_WORKER_URL, { type: "module" });
+    state.stockWorker = worker;
+    worker.addEventListener("message", (ev) => handleWorkerMessage(ev.data, "stock"));
+    worker.addEventListener("error", (ev) => {
+      const msg = ev.message || "Stock simulator worker error";
+      for (const [, pending] of state.stockWorkerReqs) {
+        pending.reject(new Error(msg));
+      }
+      state.stockWorkerReqs.clear();
+      setGlobalStatus(`Stock DSP worker error: ${msg}`, "err");
+    });
+    const copy = state.wasmBytes.slice();
+    await callWorkerOn(
+      worker,
+      state.stockWorkerReqs,
+      "init",
+      {
+        wasmBytes: copy.buffer,
+        versions: state.workerVersions || {},
+      },
+      [copy.buffer]
+    );
+    state.stockWorkerReady = true;
+    return true;
+  })().finally(() => {
+    state.stockWorkerLoading = null;
+  });
+  return state.stockWorkerLoading;
 }
 
 function currentMetersConfig() {
@@ -1991,7 +2083,13 @@ function renderSlotTelemetry(slot) {
   const dvsLabel = formatDvsTelemetry(snap.dvs);
   const dspRtTiles = formatDspRtTelemetry(
     bench.dspRt,
-    state.dspSlot === slot ? state.dspJitStatus : null
+    state.dualDspActive
+      ? slot === 0
+        ? state.stockDspJitStatus
+        : state.dspJitStatus
+      : state.dspSlot === slot
+        ? state.dspJitStatus
+        : null
   );
   const esc = (t) =>
     String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2025,10 +2123,26 @@ function hasDspForViewMode(mode = state.viewMode) {
   return Boolean(mode === "stock" ? state.stockDsp : state.prebuiltDsp || state.stockDsp);
 }
 
+function wantsDualDspCompare(mode = state.viewMode) {
+  return Boolean(
+    state.dualDspCompare &&
+      mode === "both" &&
+      state.stockDsp &&
+      (state.prebuiltDsp || state.stockDsp)
+  );
+}
+
+function shouldRebootForCurrentDspView(mode = state.viewMode) {
+  const wantDual = wantsDualDspCompare(mode);
+  if (wantDual !== state.dualDspActive) return true;
+  if (wantDual) return false;
+  return shouldRebootForDspViewChange(mode, state.dspSlot, hasDspForViewMode(mode));
+}
+
 function reconcilePendingBootOrDspView() {
   if (
     state.pendingAutoReboot ||
-    shouldRebootForDspViewChange(state.viewMode, state.dspSlot, hasDspForViewMode())
+    shouldRebootForCurrentDspView(state.viewMode)
   ) {
     state.pendingAutoReboot = false;
     bootRadios();
@@ -2056,7 +2170,7 @@ function setViewMode(mode) {
     benchOpen: Boolean($("bench-tools-drawer")?.open),
   });
   if (state.running && !state.booting) {
-    if (shouldRebootForDspViewChange(mode, state.dspSlot, hasDspForViewMode(mode))) {
+    if (shouldRebootForCurrentDspView(mode)) {
       bootRadios();
       return;
     }
@@ -2158,11 +2272,20 @@ function syncControlButtons() {
   $("btn-power-cycle").disabled = !interactive;
   if ($("btn-audio")) $("btn-audio").disabled = !interactive;
   if ($("btn-mic")) $("btn-mic").disabled = !interactive || state.micBusy;
-  if ($("btn-dsp-wav")) $("btn-dsp-wav").disabled = !interactive || state.dspSlot < 0;
+  if ($("btn-dsp-wav")) $("btn-dsp-wav").disabled = !interactive || !anyDspAttached();
+  if ($("btn-kiwi-connect")) {
+    $("btn-kiwi-connect").disabled = !state.kiwiActive && (!interactive || !anyDspAttached());
+    $("btn-kiwi-connect").textContent = state.kiwiActive ? "Disconnect KiwiSDR" : "Connect KiwiSDR";
+  }
+  if ($("dual-dsp-audio-wrap")) {
+    $("dual-dsp-audio-wrap").classList.toggle("hidden", !(state.dualDspActive && state.viewMode === "both"));
+  }
   updateDspAudioBadge();
   $("btn-cat-send").disabled = !interactive;
   $("btn-fram-save").disabled = !interactive;
   $("btn-fram-copy").disabled = !interactive;
+  if ($("btn-state-save")) $("btn-state-save").disabled = !interactive || state.snapshotSchemaVersion <= 0;
+  if ($("btn-state-load")) $("btn-state-load").disabled = !interactive || state.snapshotSchemaVersion <= 0;
   $("btn-fw-forget").disabled = Boolean(state.booting);
   $("select-quick-pack").disabled = Boolean(state.booting);
   for (const id of ["btn-cw-dot", "btn-cw-dash", "btn-rfsql-down", "btn-rfsql-up", "btn-cw-kyr-off"]) {
@@ -2197,11 +2320,17 @@ function refreshSetupControls() {
   updateSetupSummary();
 }
 
-function applyWorkerSlots(slots, dspSlot, jitStatus) {
-  if (typeof dspSlot === "number") state.dspSlot = dspSlot;
-  if (jitStatus !== undefined) state.dspJitStatus = jitStatus;
+function applyWorkerSlots(slots, dspSlot, jitStatus, source = "primary") {
+  if (source === "stock") {
+    if (jitStatus !== undefined) state.stockDspJitStatus = jitStatus;
+  } else {
+    if (typeof dspSlot === "number") state.dspSlot = dspSlot;
+    if (jitStatus !== undefined) state.dspJitStatus = jitStatus;
+  }
   if (!slots) return;
   for (let s = 0; s < 2; s++) {
+    if (source === "stock" && s !== 0) continue;
+    if (source === "primary" && state.dualDspActive && s !== 1) continue;
     const snap = slots[s];
     if (!snap) continue;
     state.slotSnaps[s] = snap;
@@ -2220,6 +2349,12 @@ function applyWorkerSlots(slots, dspSlot, jitStatus) {
   const audioSlot = activeAudioSlot();
   if (slots[audioSlot]?.rxSignal) {
     state.lastLiveRxSignal = slots[audioSlot].rxSignal;
+  }
+  if (state.kiwiActive && state.kiwiClient) {
+    const vfoHz = state.slotSnaps[audioSlot]?.vfoHz;
+    if (typeof vfoHz === "number" && vfoHz >= 30_000) {
+      state.kiwiClient.setVfoHz(vfoHz);
+    }
   }
 }
 
@@ -2340,12 +2475,17 @@ async function bootRecipe(recipe, { coldBoot = false } = {}) {
   const installed = bootedMainPatchIds(prebuiltMain, appliedPatches);
   const sweepBench = installed?.has("swr-sweep");
 
-  // Single lazy g_wasm_dsp instance: attach to slot 0 in Stock Only mode, else slot 1 (Patched / Compare).
+  // Dual-DSP Compare uses a 2nd independent Web Worker for Stock (slot 0) + Stock DSP in parallel with Patched (slot 1) + Patched DSP.
   const effectiveViewMode = state.viewMode || snapshotViewMode;
+  const useDualDsp = Boolean(
+    state.dualDspCompare && effectiveViewMode === "both" && stockDsp && patchedDsp
+  );
   const candidateDsp = effectiveViewMode === "stock" ? stockDsp : patchedDsp;
-  const dspSlot = selectDspTargetSlot(effectiveViewMode, Boolean(candidateDsp));
+  const dspSlot = useDualDsp ? 1 : selectDspTargetSlot(effectiveViewMode, Boolean(candidateDsp));
   state.dspSlot = dspSlot;
+  state.dualDspActive = useDualDsp;
   state.dspJitStatus = null;
+  state.stockDspJitStatus = null;
   state.slots[0].active = true;
   state.slots[1].active = true;
   state.slotSnaps = [null, null];
@@ -2371,6 +2511,7 @@ async function bootRecipe(recipe, { coldBoot = false } = {}) {
     : installed.has("swr-hold") || installed.has("quick-tune")
       ? "hold"
       : "default";
+  const snapDspSlotKey = useDualDsp ? 2 : dspSlot;
   let bootSnapshotKey = null;
   let cachedSnapshot = null;
   if (state.snapshotSchemaVersion > 0 && !cwKeyHeld) {
@@ -2379,11 +2520,11 @@ async function bootRecipe(recipe, { coldBoot = false } = {}) {
         schemaVersion: state.snapshotSchemaVersion,
         stockMain,
         stockPanel,
-        stockDsp: dspSlot === 0 ? stockDsp : null,
+        stockDsp: useDualDsp || dspSlot === 0 ? stockDsp : null,
         patchedMain,
         patchedPanel,
-        patchedDsp: dspSlot === 1 ? patchedDsp : null,
-        dspSlot,
+        patchedDsp: useDualDsp || dspSlot === 1 ? patchedDsp : null,
+        dspSlot: snapDspSlotKey,
         benchSeedKind,
         sweepBench: Boolean(sweepBench),
         fc50Attached: Boolean(meters.fc50Attached),
@@ -2398,40 +2539,106 @@ async function bootRecipe(recipe, { coldBoot = false } = {}) {
     }
   }
 
-  const transfer = [stockMain.buffer, stockPanel.buffer, patchedMain.buffer, patchedPanel.buffer];
-  if (dspSlot === 0 && stockDsp) transfer.push(stockDsp.buffer);
-  if (dspSlot === 1 && patchedDsp) transfer.push(patchedDsp.buffer);
-  if (cachedSnapshot) {
-    transfer.push(cachedSnapshot.slot0Bytes.buffer, cachedSnapshot.slot1Bytes.buffer);
-  }
-
   let bootRes;
   try {
-    bootRes = await callWorker(
-      "boot",
-      {
-        stockMain,
-        stockPanel,
-        stockDsp: dspSlot === 0 ? stockDsp : null,
-        patchedMain,
-        patchedPanel,
-        patchedDsp: dspSlot === 1 ? patchedDsp : null,
-        dspSlot,
+    if (useDualDsp) {
+      await ensureStockWorker();
+      const stockTransfer = [stockMain.buffer, stockPanel.buffer, stockDsp.buffer];
+      if (cachedSnapshot?.slot0Bytes) stockTransfer.push(cachedSnapshot.slot0Bytes.buffer);
+      const patchedTransfer = [patchedMain.buffer, patchedPanel.buffer, patchedDsp.buffer];
+      if (cachedSnapshot?.slot1Bytes) patchedTransfer.push(cachedSnapshot.slot1Bytes.buffer);
+
+      const commonBoot = {
         viewMode: effectiveViewMode,
         benchOpen: Boolean($("bench-tools-drawer")?.open),
         installedPatchIds: [...installed],
         sweepBench: Boolean(sweepBench),
         metersConfig: meters,
         cwKeyState,
-        snapshot: cachedSnapshot
-          ? { slot0Bytes: cachedSnapshot.slot0Bytes, slot1Bytes: cachedSnapshot.slot1Bytes }
-          : null,
         captureSnapshot: Boolean(bootSnapshotKey),
-      },
-      transfer
-    );
+      };
+
+      const [stockRes, patchedRes] = await Promise.all([
+        callWorkerOn(
+          state.stockWorker,
+          state.stockWorkerReqs,
+          "boot",
+          {
+            ...commonBoot,
+            activeSlots: [0],
+            stockMain,
+            stockPanel,
+            stockDsp,
+            dspSlot: 0,
+            snapshot: cachedSnapshot ? { slot0Bytes: cachedSnapshot.slot0Bytes } : null,
+          },
+          stockTransfer
+        ),
+        callWorker(
+          "boot",
+          {
+            ...commonBoot,
+            activeSlots: [1],
+            patchedMain,
+            patchedPanel,
+            patchedDsp,
+            dspSlot: 1,
+            snapshot: cachedSnapshot ? { slot1Bytes: cachedSnapshot.slot1Bytes } : null,
+          },
+          patchedTransfer
+        ),
+      ]);
+
+      const mergedSnap =
+        stockRes.snapshot?.slot0Bytes && patchedRes.snapshot?.slot1Bytes
+          ? { slot0Bytes: stockRes.snapshot.slot0Bytes, slot1Bytes: patchedRes.snapshot.slot1Bytes }
+          : null;
+      bootRes = {
+        dspSlot: 1,
+        jitAttached: Boolean(stockRes.jitAttached && patchedRes.jitAttached),
+        jitStatus: patchedRes.jitStatus,
+        stockJitStatus: stockRes.jitStatus,
+        restoredFromSnapshot: Boolean(stockRes.restoredFromSnapshot && patchedRes.restoredFromSnapshot),
+        snapshot: mergedSnap,
+        slots: [stockRes.slots?.[0] || null, patchedRes.slots?.[1] || null],
+      };
+    } else {
+      if (state.stockWorker && state.stockWorkerReady) {
+        state.stockWorker.postMessage({ type: "forget" });
+      }
+      const transfer = [stockMain.buffer, stockPanel.buffer, patchedMain.buffer, patchedPanel.buffer];
+      if (dspSlot === 0 && stockDsp) transfer.push(stockDsp.buffer);
+      if (dspSlot === 1 && patchedDsp) transfer.push(patchedDsp.buffer);
+      if (cachedSnapshot) {
+        transfer.push(cachedSnapshot.slot0Bytes.buffer, cachedSnapshot.slot1Bytes.buffer);
+      }
+      bootRes = await callWorker(
+        "boot",
+        {
+          stockMain,
+          stockPanel,
+          stockDsp: dspSlot === 0 ? stockDsp : null,
+          patchedMain,
+          patchedPanel,
+          patchedDsp: dspSlot === 1 ? patchedDsp : null,
+          dspSlot,
+          viewMode: effectiveViewMode,
+          benchOpen: Boolean($("bench-tools-drawer")?.open),
+          installedPatchIds: [...installed],
+          sweepBench: Boolean(sweepBench),
+          metersConfig: meters,
+          cwKeyState,
+          snapshot: cachedSnapshot
+            ? { slot0Bytes: cachedSnapshot.slot0Bytes, slot1Bytes: cachedSnapshot.slot1Bytes }
+            : null,
+          captureSnapshot: Boolean(bootSnapshotKey),
+        },
+        transfer
+      );
+    }
   } catch (err) {
     state.dspSlot = -1;
+    state.dualDspActive = false;
     state.booting = false;
     syncControlButtons();
     setGlobalStatus(err.message, "err");
@@ -2442,13 +2649,18 @@ async function bootRecipe(recipe, { coldBoot = false } = {}) {
     saveBootSnapshot({
       id: bootSnapshotKey,
       schemaVersion: state.snapshotSchemaVersion,
-      dspSlot: bootRes.dspSlot,
+      dspSlot: snapDspSlotKey,
       slot0Bytes: bootRes.snapshot.slot0Bytes,
       slot1Bytes: bootRes.snapshot.slot1Bytes,
     }).catch(() => {});
   }
 
-  applyWorkerSlots(bootRes.slots, bootRes.dspSlot, bootRes.jitStatus);
+  if (state.dualDspActive) {
+    applyWorkerSlots(bootRes.slots, 0, bootRes.stockJitStatus, "stock");
+    applyWorkerSlots(bootRes.slots, 1, bootRes.jitStatus, "primary");
+  } else {
+    applyWorkerSlots(bootRes.slots, bootRes.dspSlot, bootRes.jitStatus, "primary");
+  }
   state.booting = false;
   state.bootedPatchIds = installed;
   state.lastAtasTargetIdx =
@@ -2466,8 +2678,11 @@ async function bootRecipe(recipe, { coldBoot = false } = {}) {
   renderVisibleNow();
 
   const snapTag = bootRes.restoredFromSnapshot ? " · instant snapshot" : "";
-  const dspReadyTag =
-    state.dspSlot >= 0
+  const dspReadyTag = state.dualDspActive
+    ? bootRes.jitAttached
+      ? ` (Dual-DSP 2× C6746 JIT${snapTag})`
+      : ` (Dual-DSP 2× C6746${snapTag})`
+    : state.dspSlot >= 0
       ? bootRes.jitAttached
         ? ` (Tri-MCU + C6746 JIT${snapTag})`
         : ` (Tri-MCU + C6746 C99${snapTag})`
@@ -2726,8 +2941,7 @@ function isLiveDspAudioActive() {
       !state.paused &&
       !state.booting &&
       !document.hidden &&
-      state.dspSlot >= 0 &&
-      state.dspSlot === audioSlot &&
+      hasDspOnSlot(audioSlot) &&
       state.dspAudioNode &&
       state.dspAudioLive
   );
@@ -2745,39 +2959,46 @@ function updateDspAudioBadge() {
   if (iqControls) {
     iqControls.classList.toggle("hidden", !state.dspIqInterleaved);
   }
-  if (state.dspSlot < 0) {
+  if (!anyDspAttached()) {
     badge.textContent = "Mock synth (load DSP .dat for live 48 kHz)";
     badge.className = "fw-pill";
     return;
   }
-  const iqTag =
-    state.dspIqMode && state.dspIqInterleaved
-      ? ` · I/Q ${(state.dspIqSampleRateHz / 1000).toFixed(state.dspIqSampleRateHz % 1000 ? 2 : 0)} kHz @ ${(state.dspIqCenterHz / 1000).toFixed(1)} kHz`
+  const audioSlot = activeAudioSlot();
+  const dualTag = state.dualDspActive ? (audioSlot === 0 ? " [STOCK]" : " [PATCHED]") : "";
+  const kiwiTag =
+    state.kiwiActive && state.kiwiStatus
+      ? ` · KiwiSDR ${(state.kiwiStatus.sampleRateHz / 1000).toFixed(1)} kHz @ ${(state.kiwiStatus.centerHz / 1000).toFixed(1)} kHz`
       : "";
+  const iqTag =
+    kiwiTag ||
+    (state.dspIqMode && state.dspIqInterleaved
+      ? ` · I/Q ${(state.dspIqSampleRateHz / 1000).toFixed(state.dspIqSampleRateHz % 1000 ? 2 : 0)} kHz @ ${(state.dspIqCenterHz / 1000).toFixed(1)} kHz`
+      : "");
   const clipTag = iqTag || (state.dspClipName ? ` · Clip: ${state.dspClipName}` : "");
   if (!state.audioEnabled || !state.running || state.paused || state.booting) {
-    badge.textContent = `C6746 DSP ready · Audio Off${clipTag}`;
+    badge.textContent = `C6746 DSP${dualTag} ready · Audio Off${clipTag}`;
     badge.className = "fw-pill";
     return;
   }
-  const snap = state.slotSnaps[state.dspSlot];
+  const snap = state.slotSnaps[audioSlot];
   const st = state.dspAudioStats;
   if (snap?.txActive) {
     if (st && st.txIfRms > 120 && st.txIfPeak > st.txIfRms) {
       const paprDb = (20 * Math.log10(st.txIfPeak / st.txIfRms)).toFixed(1);
-      badge.textContent = `LIVE C6746 TX MON · PAPR ${paprDb} dB${clipTag}`;
+      badge.textContent = `LIVE C6746${dualTag} TX MON · PAPR ${paprDb} dB${clipTag}`;
     } else {
-      badge.textContent = `LIVE C6746 TX MON${clipTag}`;
+      badge.textContent = `LIVE C6746${dualTag} TX MON${clipTag}`;
     }
     badge.className = "fw-pill ok";
     return;
   }
   if (st?.scopeActive) {
-    badge.textContent = `LIVE C6746 · Scope mute${clipTag}`;
+    badge.textContent = `LIVE C6746${dualTag} · Scope mute${clipTag}`;
     badge.className = "fw-pill";
     return;
   }
-  badge.textContent = `LIVE C6746 48 kHz · RX${clipTag}`;
+  badge.textContent = `LIVE C6746${dualTag} 48 kHz · RX${clipTag}`;
   badge.className = "fw-pill ok";
 }
 
@@ -2787,29 +3008,32 @@ function syncDspAudioWorkerConfig() {
     return;
   }
   const audioSlot = activeAudioSlot();
-  const shouldEnable = Boolean(
+  const baseLive = Boolean(
     state.audioEnabled &&
       state.running &&
       !state.paused &&
       !state.booting &&
       !document.hidden &&
-      state.dspSlot >= 0 &&
-      state.dspSlot === audioSlot &&
       state.dspAudioNode
   );
-  if (!shouldEnable) {
+  const shouldEnablePrimary = Boolean(baseLive && hasDspOnSlot(audioSlot) && (!state.dualDspActive || audioSlot === 1));
+  const shouldEnableStock = Boolean(baseLive && state.dualDspActive && audioSlot === 0);
+  if (!shouldEnablePrimary && !shouldEnableStock) {
     state.dspAudioLive = false;
     state.dspAudioNode?.port.postMessage({ type: "clear" });
   }
-  postWorker({
+  const commonCfg = {
     type: "set-dsp-audio",
-    enabled: shouldEnable,
     scene: state.dspAudioScene,
     noisePct: state.dspAudioNoisePct,
     qrn: state.dspAudioQrn,
     txMonitor: state.dspAudioTxMon,
-  });
-  if (shouldEnable && state.dspIqMode && state.dspIqInterleaved) {
+  };
+  state.worker?.postMessage({ ...commonCfg, enabled: shouldEnablePrimary });
+  if (state.dualDspActive && state.stockWorker && state.stockWorkerReady) {
+    state.stockWorker.postMessage({ ...commonCfg, enabled: shouldEnableStock });
+  }
+  if ((shouldEnablePrimary || shouldEnableStock) && ((state.dspIqMode && state.dspIqInterleaved) || state.kiwiActive)) {
     syncDspIqWorkerConfig();
   }
   updateDspAudioBadge();
@@ -2817,7 +3041,14 @@ function syncDspAudioWorkerConfig() {
 
 function syncDspIqWorkerConfig() {
   if (!state.workerReady) return;
-  if (state.dspIqMode && state.dspIqInterleaved) {
+  if (state.kiwiActive && state.kiwiStatus) {
+    postWorker({
+      type: "set-dsp-rx-iq",
+      centerHz: state.kiwiStatus.centerHz,
+      sampleRateHz: state.kiwiStatus.sampleRateHz,
+      swapIq: false,
+    });
+  } else if (state.dspIqMode && state.dspIqInterleaved) {
     postWorker({
       type: "set-dsp-rx-iq",
       centerHz: state.dspIqCenterHz,
@@ -2829,14 +3060,126 @@ function syncDspIqWorkerConfig() {
   }
 }
 
+function updateKiwiStatusUi(status) {
+  state.kiwiStatus = status || null;
+  const pill = $("kiwi-status");
+  if (pill) {
+    if (!status || status.state === "closed") {
+      pill.textContent = "Disconnected";
+      pill.className = "fw-pill";
+    } else if (status.state === "error") {
+      pill.textContent = status.detail ? `Error: ${status.detail}` : "Connection error";
+      pill.className = "fw-pill err";
+    } else if (status.state === "streaming") {
+      const dbm = Number.isFinite(status.smeterDbm) ? ` · ${status.smeterDbm.toFixed(0)} dBm` : "";
+      pill.textContent = `Streaming ${status.endpoint} · ${(status.sampleRateHz / 1000).toFixed(1)} kHz @ ${(status.centerHz / 1000).toFixed(1)} kHz${dbm}`;
+      pill.className = "fw-pill ok";
+    } else {
+      pill.textContent = `${status.state} ${status.endpoint || ""}…`;
+      pill.className = "fw-pill";
+    }
+  }
+  syncControlButtons();
+}
+
+function disconnectKiwiSdr(silent = false) {
+  const client = state.kiwiClient;
+  state.kiwiClient = null;
+  state.kiwiActive = false;
+  if (client) {
+    try {
+      client.close();
+    } catch {
+      // ignore
+    }
+  }
+  updateKiwiStatusUi(null);
+  if (state.workerReady) {
+    syncDspIqWorkerConfig();
+  }
+  if (!silent) {
+    setGlobalStatus("Disconnected KiwiSDR live I/Q stream.", "ok");
+  }
+}
+
+function connectKiwiSdr() {
+  if (!state.running || state.booting || !anyDspAttached()) return;
+  const rawUrl = $("inp-kiwi-url")?.value?.trim() || "";
+  const password = $("inp-kiwi-pass")?.value || "";
+  disconnectKiwiSdr(true);
+  if (state.dspClipPcm || state.dspIqInterleaved) {
+    clearDspAudioClip();
+  }
+  const audioSlot = activeAudioSlot();
+  const initialVfoHz = state.slotSnaps[audioSlot]?.vfoHz || 14_030_000;
+  let client = null;
+  try {
+    client = createKiwiSdrClient({
+      endpoint: rawUrl,
+      password,
+      initialVfoHz,
+      onConfig: ({ centerHz, sampleRateHz }) => {
+        if (state.kiwiStatus) {
+          state.kiwiStatus = { ...state.kiwiStatus, centerHz, sampleRateHz };
+        }
+        if (state.workerReady) {
+          postWorker({ type: "set-dsp-rx-iq", centerHz, sampleRateHz, swapIq: false });
+        }
+        updateDspAudioBadge();
+      },
+      onIqFrames: (iq) => {
+        if (!state.kiwiActive || !state.workerReady || !state.running || state.paused) return;
+        postWorker({ type: "push-dsp-rx-iq", iq }, [iq.buffer]);
+      },
+      onStatus: (status) => {
+        if (client && state.kiwiClient !== client) return;
+        if (status.state === "error") {
+          state.kiwiActive = false;
+          state.kiwiClient = null;
+          updateKiwiStatusUi(status);
+          setGlobalStatus(status.detail || "KiwiSDR connection error.", "err");
+          syncDspIqWorkerConfig();
+          return;
+        }
+        if (status.state === "closed") {
+          state.kiwiActive = false;
+          state.kiwiClient = null;
+          updateKiwiStatusUi(null);
+          syncDspIqWorkerConfig();
+          return;
+        }
+        updateKiwiStatusUi(status);
+      },
+    });
+    state.kiwiClient = client;
+    state.kiwiActive = true;
+    state.dspAudioScene = 0;
+    if ($("sel-dsp-scene")) $("sel-dsp-scene").value = "0";
+    if (!state.audioEnabled) {
+      setAudioEnabled(true);
+    } else {
+      syncDspAudioWorkerConfig();
+    }
+    setGlobalStatus(
+      `Connecting to KiwiSDR ${client.endpoint} (auto-following FT-891 VFO)…`,
+      "ok"
+    );
+  } catch (err) {
+    state.kiwiActive = false;
+    state.kiwiClient = null;
+    updateKiwiStatusUi({ state: "error", detail: err?.message || "Invalid KiwiSDR URL" });
+    setGlobalStatus(err?.message || "Invalid KiwiSDR URL", "err");
+  }
+}
+
 function feedDspClipIfNeeded(snap, stats) {
-  if (!state.workerReady || state.dspSlot < 0 || !stats) return;
+  if (!state.workerReady || !anyDspAttached() || !stats) return;
   const now = performance.now();
   const isTx = Boolean(snap?.txActive);
 
   // Stereo SDR I/Q streaming (paced by actual WASM 16,384-frame complex ring occupancy,
   // sized for the active capture sample rate up to 192 kHz so high-rate streams never underrun)
-  if (state.dspIqMode && state.dspIqInterleaved && state.dspIqInterleaved.length >= 2) {
+  if (!state.kiwiActive && state.dspIqMode && state.dspIqInterleaved && state.dspIqInterleaved.length >= 2) {
     const iqAvail = typeof stats.iqRingAvail === "number" ? stats.iqRingAvail : 0;
     const totalFrames = state.dspIqInterleaved.length >>> 1;
     const targetFill = Math.min(14336, Math.max(6144, Math.ceil(state.dspIqSampleRateHz * 0.08)));
@@ -2875,7 +3218,7 @@ function feedDspClipIfNeeded(snap, stats) {
       }
       postWorker({ type: "push-dsp-mic", pcm: out }, [out.buffer]);
     }
-  } else if (stats.rxVoiceAvail < 3072 && now - state.dspClipLastFeedMs >= 20) {
+  } else if (!state.kiwiActive && stats.rxVoiceAvail < 3072 && now - state.dspClipLastFeedMs >= 20) {
     // Keep RX voice ring topped up (~42 ms chunks) paced by actual DSP consumption
     state.dspClipLastFeedMs = now;
     const chunkLen = Math.min(2048, 6144 - stats.rxVoiceAvail);
@@ -2891,7 +3234,6 @@ function feedDspClipIfNeeded(snap, stats) {
 
 function handleDspAudioMessage(msg) {
   if (!msg || !(msg.pcm instanceof Float32Array)) return;
-  if (msg.stats) state.dspAudioStats = msg.stats;
   const audioSlot = activeAudioSlot();
   if (
     !state.audioEnabled ||
@@ -2904,6 +3246,7 @@ function handleDspAudioMessage(msg) {
   ) {
     return;
   }
+  if (msg.stats) state.dspAudioStats = msg.stats;
   state.dspAudioLive = true;
   state.dspAudioNode.port.postMessage(msg.pcm, [msg.pcm.buffer]);
   const snap = state.slotSnaps[msg.slot];
@@ -3094,7 +3437,8 @@ async function loadDspAudioClipFile(file) {
     state.dspClipLastFeedMs = 0;
 
     if (stereoWav) {
-      const slotSnap = state.dspSlot >= 0 ? state.slotSnaps[state.dspSlot] : state.slotSnaps[0];
+      const audioSlot = activeAudioSlot();
+      const slotSnap = hasDspOnSlot(audioSlot) ? state.slotSnaps[audioSlot] : state.slotSnaps[0];
       const fallbackCenter = slotSnap?.vfoHz || 14_030_000;
       state.dspIqInterleaved = stereoWav.interleaved;
       state.dspIqSampleRateHz = stereoWav.sampleRateHz;
@@ -3116,6 +3460,10 @@ async function loadDspAudioClipFile(file) {
       state.dspIqCursorFrames = 0;
     }
 
+    if (state.dspIqMode && state.kiwiActive) {
+      disconnectKiwiSdr(true);
+    }
+
     if (state.workerReady) {
       postWorker({ type: "clear-dsp-rx-voice" });
       syncDspIqWorkerConfig();
@@ -3130,6 +3478,11 @@ async function loadDspAudioClipFile(file) {
       const dur = (stereoWav.interleaved.length / 2 / stereoWav.sampleRateHz).toFixed(1);
       setGlobalStatus(
         `Loaded stereo SDR I/Q "${file.name}" (${dur}s @ ${(stereoWav.sampleRateHz / 1000).toFixed(1)} kHz, center ${(state.dspIqCenterHz / 1000).toFixed(1)} kHz) — tune across the passband or open LCD Band Scope (F → SCOPE).`,
+        "ok"
+      );
+    } else if (state.kiwiActive) {
+      setGlobalStatus(
+        `Loaded "${file.name}" (${(mono48.length / 48000).toFixed(1)}s @ 48 kHz) — feeds TX mic during PTT while KiwiSDR remains active on RX.`,
         "ok"
       );
     } else {
@@ -3158,7 +3511,11 @@ function clearDspAudioClip() {
 }
 
 function activeAudioSlot() {
-  return state.viewMode === "stock" ? 0 : state.slots[1].active ? 1 : 0;
+  if (state.viewMode === "stock") return 0;
+  if (state.viewMode === "both" && state.dualDspActive) {
+    return state.dualDspAudioSlot === 0 ? 0 : 1;
+  }
+  return state.slots[1].active ? 1 : 0;
 }
 
 function preloadDvsPresetAudio() {
@@ -3341,13 +3698,13 @@ function handleMicPcmChunk(samples) {
     rec.samples += copy.length;
   }
   // Route live microphone PCM into real C6746 DSP McASP0 slot1 during TX (when not recording DVS or feeding a loaded audio clip)
+  const audioSlot = activeAudioSlot();
   if (
     !recordedDvs &&
     (!state.dspClipPcm || state.dspIqMode) &&
     state.workerReady &&
-    state.dspSlot >= 0 &&
-    state.dspSlot === activeAudioSlot() &&
-    state.slotSnaps[state.dspSlot]?.txActive
+    hasDspOnSlot(audioSlot) &&
+    state.slotSnaps[audioSlot]?.txActive
   ) {
     const pcm48 = resampleTo48k(samples, state.audioCtx.sampleRate);
     if (pcm48.length > 0) {
@@ -3644,8 +4001,7 @@ function updateSidetoneAudio() {
     silenceSidetoneAudio();
     return;
   }
-  const audioSlot =
-    state.viewMode === "stock" ? 0 : state.slots[1].active ? 1 : 0;
+  const audioSlot = activeAudioSlot();
   const snap = state.slotSnaps[audioSlot];
   if (!state.slots[audioSlot].active || !snap) {
     silenceSidetoneAudio();
@@ -3742,12 +4098,13 @@ function setAudioEnabled(enabled) {
   }
 }
 
-function handleWorkerMessage(msg) {
+function handleWorkerMessage(msg, source = "primary") {
   if (!msg || typeof msg !== "object") return;
+  const reqMap = source === "stock" ? state.stockWorkerReqs : state.workerReqs;
 
-  if (msg.reqId !== undefined && state.workerReqs.has(msg.reqId)) {
-    const pending = state.workerReqs.get(msg.reqId);
-    state.workerReqs.delete(msg.reqId);
+  if (msg.reqId !== undefined && reqMap.has(msg.reqId)) {
+    const pending = reqMap.get(msg.reqId);
+    reqMap.delete(msg.reqId);
     if (msg.type === "init-error" || msg.type === "boot-error" || msg.type === "req-error") {
       pending.reject(new Error(msg.message || "Simulator worker error"));
     } else {
@@ -3758,19 +4115,20 @@ function handleWorkerMessage(msg) {
 
   if (msg.type === "boot-progress") {
     if (msg.slots) {
-      applyWorkerSlots(msg.slots, msg.dspSlot, msg.jitStatus);
+      applyWorkerSlots(msg.slots, msg.dspSlot, msg.jitStatus, source);
       scheduleRender();
     }
-    if (msg.statusText) {
+    if (msg.statusText && source === "primary") {
       setGlobalStatus(msg.statusText);
     }
     return;
   }
 
   if (msg.type === "fault") {
-    applyWorkerSlots(msg.slots, msg.dspSlot, msg.jitStatus);
+    applyWorkerSlots(msg.slots, msg.dspSlot, msg.jitStatus, source);
     state.paused = true;
     silenceSidetoneAudio();
+    postWorker({ type: "set-paused", paused: true });
     $("btn-pause").textContent = "Resume";
     setGlobalStatus(msg.message || "CPU fault", "err");
     scheduleRender();
@@ -3783,7 +4141,7 @@ function handleWorkerMessage(msg) {
   }
 
   if (msg.type === "frame") {
-    applyWorkerSlots(msg.slots, msg.dspSlot, msg.jitStatus);
+    applyWorkerSlots(msg.slots, msg.dspSlot, msg.jitStatus, source);
     if (!state.running || state.booting) return;
 
     if (!state.paused) {
@@ -3884,13 +4242,34 @@ async function powerCycleRadios(
   state.fc50Booted = Boolean($("chk-fc50")?.checked);
   let ok = true;
   try {
-    const res = await callWorker("power-cycle", {
-      activeSlots: active,
-      prevPaused,
-      metersConfig: currentMetersConfig(),
-      cwKeyState: currentCwKeyState(),
-    });
-    applyWorkerSlots(res.slots, res.dspSlot, res.jitStatus);
+    if (state.dualDspActive && state.stockWorker && state.stockWorkerReady) {
+      const meters = currentMetersConfig();
+      const cw = currentCwKeyState();
+      const [stockRes, patchedRes] = await Promise.all([
+        callWorkerOn(state.stockWorker, state.stockWorkerReqs, "power-cycle", {
+          activeSlots: [0],
+          prevPaused,
+          metersConfig: meters,
+          cwKeyState: cw,
+        }),
+        callWorker("power-cycle", {
+          activeSlots: [1],
+          prevPaused,
+          metersConfig: meters,
+          cwKeyState: cw,
+        }),
+      ]);
+      applyWorkerSlots(stockRes.slots, 0, stockRes.jitStatus, "stock");
+      applyWorkerSlots(patchedRes.slots, 1, patchedRes.jitStatus, "primary");
+    } else {
+      const res = await callWorker("power-cycle", {
+        activeSlots: active,
+        prevPaused,
+        metersConfig: currentMetersConfig(),
+        cwKeyState: currentCwKeyState(),
+      });
+      applyWorkerSlots(res.slots, res.dspSlot, res.jitStatus);
+    }
     setGlobalStatus(doneMessage, "ok");
   } catch (err) {
     ok = false;
@@ -5247,9 +5626,12 @@ async function init() {
       state.rafId = null;
       state.renderPending = false;
     }
+    disconnectKiwiSdr(true);
     postWorker({ type: "forget" });
+    state.dualDspActive = false;
     state.dspSlot = -1;
     state.dspJitStatus = null;
+    state.stockDspJitStatus = null;
     state.slotSnaps = [null, null];
     state.benchSnaps = [null, null];
     state.benchDirty = [true, true];
@@ -5388,6 +5770,9 @@ async function init() {
     state.dspIqMode = Boolean(ev.target.checked && state.dspIqInterleaved);
     state.dspIqCursorFrames = 0;
     state.dspIqLastFeedMs = 0;
+    if (state.dspIqMode && state.kiwiActive) {
+      disconnectKiwiSdr(true);
+    }
     if (state.workerReady) {
       postWorker({ type: "clear-dsp-rx-voice" });
       syncDspIqWorkerConfig();
@@ -5536,7 +5921,7 @@ async function init() {
     if (!state.running || state.booting) return;
     const slot = state.viewMode === "stock" ? 0 : 1;
     try {
-      const { bytes } = await callWorker("read-fram", { slot });
+      const { bytes } = await callSlotWorker(slot, "read-fram", { slot });
       const blob = new Blob([bytes], { type: "application/octet-stream" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -5547,6 +5932,121 @@ async function init() {
     } catch (err) {
       setGlobalStatus(`FRAM export failed: ${err.message}`, "err");
     }
+  });
+
+  $("btn-state-save")?.addEventListener("click", async () => {
+    if (!state.running || state.booting) return;
+    const slot = state.viewMode === "stock" ? 0 : 1;
+    try {
+      const { bytes, dspAttached } = await callSlotWorker(slot, "export-snapshot", { slot });
+      const blob = new Blob([bytes], { type: "application/octet-stream" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ft891-sim-${slot === 0 ? "stock" : "patched"}-${dspAttached ? "trimcu" : "dualmcu"}.f891snap`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setGlobalStatus(
+        `Saved ${slot === 0 ? "Stock" : "Patched"} radio state (${(bytes.length / 1024).toFixed(1)} KiB F891SNAP).`,
+        "ok"
+      );
+    } catch (err) {
+      setGlobalStatus(`State snapshot export failed: ${err.message}`, "err");
+    }
+  });
+
+  $("btn-state-load")?.addEventListener("click", () => {
+    if (!state.running || state.booting) return;
+    $("file-state-load")?.click();
+  });
+
+  $("file-state-load")?.addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (!file || !state.running || state.booting) return;
+    const slot = state.viewMode === "stock" ? 0 : 1;
+    const prevPaused = state.paused;
+    let enteredImport = false;
+    try {
+      const raw = new Uint8Array(await file.arrayBuffer());
+      const magic = new TextDecoder("ascii").decode(raw.subarray(0, 8));
+      if (magic !== "F891SNAP") {
+        setGlobalStatus(`"${file.name}" is not an F891SNAP radio state file.`, "err");
+        return;
+      }
+      enteredImport = true;
+      state.booting = true;
+      state.paused = true;
+      silenceSidetoneAudio();
+      syncControlButtons();
+      clearSlotInputs(slot);
+      state.lcdRenderKey[slot] = "";
+      state.benchDirty[slot] = true;
+      const res = await callSlotWorker(
+        slot,
+        "import-snapshot",
+        {
+          slot,
+          bytes: raw,
+          prevPaused,
+          metersConfig: currentMetersConfig(),
+          cwKeyState: currentCwKeyState(),
+        },
+        [raw.buffer]
+      );
+      applyWorkerSlots(res.slots, res.dspSlot, res.jitStatus, slot === 0 && state.dualDspActive ? "stock" : "primary");
+      state.booting = false;
+      state.paused = prevPaused;
+      syncControlButtons();
+      syncDspAudioWorkerConfig();
+      refreshButtonHighlights();
+      renderVisibleNow();
+      setGlobalStatus(
+        `Restored ${slot === 0 ? "Stock" : "Patched"} radio state from "${file.name}"${res.jitAttached ? " (C6746 JIT attached)" : ""}.`,
+        "ok"
+      );
+      reconcilePendingBootOrDspView();
+    } catch (err) {
+      state.booting = false;
+      if (enteredImport) {
+        state.paused = prevPaused;
+        syncDspAudioWorkerConfig();
+      }
+      syncControlButtons();
+      setGlobalStatus(`State snapshot load failed: ${err.message}`, "err");
+      if (enteredImport) {
+        reconcilePendingBootOrDspView();
+      }
+    }
+  });
+
+  $("btn-kiwi-connect")?.addEventListener("click", () => {
+    if (state.kiwiActive) {
+      disconnectKiwiSdr(false);
+    } else {
+      connectKiwiSdr();
+    }
+  });
+
+  $("chk-dual-dsp")?.addEventListener("change", (ev) => {
+    state.dualDspCompare = Boolean(ev.target.checked);
+    if (state.running && !state.booting && shouldRebootForCurrentDspView(state.viewMode)) {
+      bootRadios();
+    } else {
+      syncControlButtons();
+    }
+  });
+
+  $("sel-dual-dsp-audio")?.addEventListener("change", (ev) => {
+    const prevAudioSlot = activeAudioSlot();
+    state.dualDspAudioSlot = Number(ev.target.value) === 0 ? 0 : 1;
+    if (activeAudioSlot() !== prevAudioSlot) {
+      stopDvsAudioPlayback();
+      state.dspAudioStats = null;
+      state.dspAudioNode?.port.postMessage({ type: "clear" });
+    }
+    syncDspAudioWorkerConfig();
+    updateSidetoneAudio();
   });
 
   $("btn-fram-copy").addEventListener("click", async () => {
@@ -5565,11 +6065,18 @@ async function init() {
     state.benchDirty[1] = true;
     let ok = true;
     try {
-      const res = await callWorker("copy-fram", {
+      let copyPayload = {
         prevPaused,
         metersConfig: currentMetersConfig(),
         cwKeyState: currentCwKeyState(),
-      });
+      };
+      let transfer = [];
+      if (state.dualDspActive && state.stockWorker && state.stockWorkerReady) {
+        const { bytes } = await callSlotWorker(0, "read-fram", { slot: 0 });
+        copyPayload = { ...copyPayload, srcFramBytes: bytes };
+        transfer = [bytes.buffer];
+      }
+      const res = await callWorker("copy-fram", copyPayload, transfer);
       applyWorkerSlots(res.slots, res.dspSlot, res.jitStatus);
       setGlobalStatus("Copied Stock settings → Patched and rebooted Patched radio.", "ok");
     } catch (err) {
@@ -5596,6 +6103,13 @@ async function init() {
       return;
     }
     state.bfcachePaused = false;
+    disconnectKiwiSdr(true);
+    if (state.stockWorker) {
+      state.stockWorker.terminate();
+      state.stockWorker = null;
+      state.stockWorkerReady = false;
+      state.dualDspActive = false;
+    }
     if (state.worker) {
       state.worker.terminate();
       state.worker = null;
@@ -5625,9 +6139,15 @@ async function init() {
     const resp = await fetch("./ft891sim.wasm");
     if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ft891sim.wasm`);
     const bytes = await resp.arrayBuffer();
+    state.wasmBytes = new Uint8Array(bytes).slice();
+    state.workerVersions = {
+      jit: moduleVersionParam(JIT_MODULE_URL),
+      helpers: moduleVersionParam(RUNTIME_HELPERS_URL),
+      dvs: moduleVersionParam(DVS_MODULE_URL),
+    };
     const worker = new Worker(SIM_WORKER_URL, { type: "module" });
     state.worker = worker;
-    worker.addEventListener("message", (ev) => handleWorkerMessage(ev.data));
+    worker.addEventListener("message", (ev) => handleWorkerMessage(ev.data, "primary"));
     worker.addEventListener("error", (ev) => {
       const msg = ev.message || "Simulator worker error";
       for (const [, pending] of state.workerReqs) {
@@ -5640,11 +6160,7 @@ async function init() {
       "init",
       {
         wasmBytes: bytes,
-        versions: {
-          jit: moduleVersionParam(JIT_MODULE_URL),
-          helpers: moduleVersionParam(RUNTIME_HELPERS_URL),
-          dvs: moduleVersionParam(DVS_MODULE_URL),
-        },
+        versions: state.workerVersions,
       },
       [bytes]
     );
