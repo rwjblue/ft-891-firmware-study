@@ -1,0 +1,9 @@
+audience = "operator"
+section = "Changed"
+summary = "Distribution 20 promotes SWR Sweep (swr-sweep 0.7.0, MAIN + PANEL only) into both Recommended and Recommended (Per-Mode Soft Keys) presets so operators get the MODS -> SWEEP antenna SWR graphing tool by default without hunting under Customize. SWR Sweep remains an experimental, simulator-tested bench tool that transmits automatically across 41 frequencies per pass (use a rated shielded dummy load, never on air)."
+mods = ["swr-sweep"]
+links = [
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/791",
+  "https://github.com/rwjblue/ft-891-patches/issues/327",
+]
+distributionRevision = 20

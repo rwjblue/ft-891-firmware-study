@@ -2473,7 +2473,10 @@ async function bootRecipe(recipe, { coldBoot = false } = {}) {
 
   setStageMode(true);
   const installed = bootedMainPatchIds(prebuiltMain, appliedPatches);
-  const sweepBench = installed?.has("swr-sweep");
+  // Keep dedicated 14.200 MHz USB bench auto-tune + status banner scoped to
+  // single-mod SWR Sweep sessions (?mods=swr-sweep) so Recommended boots
+  // cleanly on stock 7.000 MHz LSB while still seeding all 10 SWR curves.
+  const sweepBench = Boolean(installed?.has("swr-sweep") && catalogChoiceIds(installed).length === 1);
 
   // Dual-DSP Compare uses a 2nd independent Web Worker for Stock (slot 0) + Stock DSP in parallel with Patched (slot 1) + Patched DSP.
   const effectiveViewMode = state.viewMode || snapshotViewMode;
