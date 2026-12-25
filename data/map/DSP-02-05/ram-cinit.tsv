@@ -1,10 +1,10 @@
 address	size	kind	name	evidence	source	note
-0x1182b110	1164	ram	dsp_apf_table_0	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 0 (1164 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
-0x1182b5a0	1164	ram	dsp_apf_table_1	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 1 (1164 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
-0x1182ba30	756	ram	dsp_apf_table_2	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 2 (756 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
-0x1182bd28	756	ram	dsp_apf_table_3	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 3 (756 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
-0x1182c020	404	ram	dsp_apf_table_4	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 4 (404 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
-0x1182c1b8	404	ram	dsp_apf_table_5	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 5 (404 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
+0x1182b110	1164	ram	dsp_apf_table_0	cpu	tools/check-dsp-routines.ts	APF .cinit 291-tap FIR table 0 bound by dsp_apf_init and read by dsp_apf_step under selector 1. Perturbing the final tap alters step output.
+0x1182b5a0	1164	ram	dsp_apf_table_1	cpu	tools/check-dsp-routines.ts	APF .cinit 291-tap FIR table 1 bound by dsp_apf_init and read by dsp_apf_step under selector 1. Perturbing the final tap alters step output.
+0x1182ba30	756	ram	dsp_apf_table_2	cpu	tools/check-dsp-routines.ts	APF .cinit 189-tap FIR table 2 bound by dsp_apf_init and read by dsp_apf_step under selector 2. Perturbing the final tap alters step output.
+0x1182bd28	756	ram	dsp_apf_table_3	cpu	tools/check-dsp-routines.ts	APF .cinit 189-tap FIR table 3 bound by dsp_apf_init and read by dsp_apf_step under selector 2. Perturbing the final tap alters step output.
+0x1182c020	404	ram	dsp_apf_table_4	cpu	tools/check-dsp-routines.ts	APF .cinit 101-tap FIR table 4 bound by dsp_apf_init and read by dsp_apf_step under selector 3. Perturbing the final tap alters step output.
+0x1182c1b8	404	ram	dsp_apf_table_5	cpu	tools/check-dsp-routines.ts	APF .cinit 101-tap FIR table 5 bound by dsp_apf_init and read by dsp_apf_step under selector 3. Perturbing the final tap alters step output.
 0x1182c350	364	ram	dsp_apf_table_6	cpu	tools/check-dsp-execution.ts	APF setup passes this pointer to dsp_fir_init without reading the table. Given a 91-word delay line, isolated dsp_fir_step_mod reads all 91 coefficients in order.
 0x1182cfdc	4	ram	c6xabi_errno	cpu	tools/check-dsp-execution.ts	Math error word. Single-precision square root stores 1 for tested negative normals; scaling overflow stores 2.
 0x1182cfe0	84	ram	dsp_rx_if_lsb_center_hz_table	cpu	tools/check-dsp-execution.ts	LSB selector reads the selected binary32 center twice, for the copy and the scaled step. All 21 entries checked.
@@ -18,28 +18,28 @@ address	size	kind	name	evidence	source	note
 0x1182d270	84	ram	dsp_rx_if_usb_center_offset_table	cpu	tools/check-dsp-execution.ts	USB offsets. SSB builds read rows 0..20 via the supplied pointer at 0x11835df8, including crossed controls with mode 1.
 0x1182d2c8	84	ram	dsp_rx_if_cw_bw_table	cpu	tools/check-dsp-execution.ts	21 zero-initialized floats, not nominal widths. CW/RTTY/DATA builder reads rows 0..16. Supplied nonzero offsets at rows 9 and 10 subtract from the reference for the final step.
 0x1182d320	104	ram	dsp_rx_if_cw_proto0_b	cpu	tools/check-dsp-execution.ts	First CW/RTTY/DATA numerator for rows 0..9. The builder expands 26 words to 24 triples unless the bank already holds this pointer at +8.
-0x1182d388	192	ram	dsp_rx_if_cw_proto0_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 0 biquad denominator coefficients (.cinit 192 B).
+0x1182d388	192	ram	dsp_rx_if_cw_proto0_a	cpu	tools/check-dsp-routines.ts	CW/RTTY/DATA RX IF prototype 0 biquad denominator coefficients (.cinit 192 B). Perturbing coefficients alters dsp_rx_if_filter_apply output in CW width 0.
 0x1182d448	56	ram	dsp_rx_if_ssb_proto0_b	cpu	tools/check-dsp-execution.ts	First bank numerator for SSB and for rows 10..16 of CW/RTTY/DATA. On a pointer miss the linked SSB stage loader or the CW/RTTY/DATA builder expands 14 words to 12 triples.
-0x1182d480	96	ram	dsp_rx_if_ssb_proto0_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 0 biquad denominator coefficients (.cinit 96 B).
+0x1182d480	96	ram	dsp_rx_if_ssb_proto0_a	cpu	tools/check-dsp-routines.ts	SSB/CW RX IF prototype 0 biquad denominator coefficients (.cinit 96 B). Perturbing coefficients alters dsp_rx_if_filter_apply output in USB width 0.
 0x1182d4e0	104	ram	dsp_rx_if_cw_proto1_b	cpu	tools/check-dsp-execution.ts	Second CW/RTTY/DATA numerator for rows 0..9. The builder expands 26 words to 24 triples unless the bank already holds this pointer at +8.
-0x1182d548	192	ram	dsp_rx_if_cw_proto1_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 1 biquad denominator coefficients (.cinit 192 B).
+0x1182d548	192	ram	dsp_rx_if_cw_proto1_a	cpu	tools/check-dsp-routines.ts	CW/RTTY/DATA RX IF prototype 1 biquad denominator coefficients (.cinit 192 B). Perturbing coefficients alters dsp_rx_if_filter_apply output in CW width 8.
 0x1182d608	56	ram	dsp_rx_if_ssb_proto1_b	cpu	tools/check-dsp-execution.ts	Second bank numerator for SSB and for rows 10..16 of CW/RTTY/DATA. On a pointer miss the linked SSB stage loader or the CW/RTTY/DATA builder expands 14 words to 12 triples.
-0x1182d640	96	ram	dsp_rx_if_ssb_proto1_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 1 biquad denominator coefficients (.cinit 96 B).
+0x1182d640	96	ram	dsp_rx_if_ssb_proto1_a	cpu	tools/check-dsp-routines.ts	SSB/CW RX IF prototype 1 biquad denominator coefficients (.cinit 96 B). Perturbing coefficients alters dsp_rx_if_filter_apply output in USB width 10.
 0x1182d6a0	104	ram	dsp_rx_if_am_filt0_b	cpu	tools/check-dsp-execution.ts	AM row 0: each bank with a changed numerator pointer reads all 26 words and expands them into 24 triples.
-0x1182d708	192	ram	dsp_rx_if_am_filt0_a	stock-binary	docs/dsp.md	AM RX IF filter 0 (24-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[0].
+0x1182d708	192	ram	dsp_rx_if_am_filt0_a	cpu	tools/check-dsp-routines.ts	AM RX IF filter 0 (24-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[0]. Perturbing alters dsp_rx_if_filter_apply output in AM width 0.
 0x1182d7c8	68	ram	dsp_rx_if_am_filt1_b	cpu	tools/check-dsp-execution.ts	AM row 1: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
-0x1182d810	120	ram	dsp_rx_if_am_filt1_a	stock-binary	docs/dsp.md	AM RX IF filter 1 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[1].
+0x1182d810	120	ram	dsp_rx_if_am_filt1_a	cpu	tools/check-dsp-routines.ts	AM RX IF filter 1 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[1]. Perturbing alters dsp_rx_if_filter_apply output in AM width 1.
 0x1182d888	68	ram	dsp_rx_if_am_filt2_b	cpu	tools/check-dsp-execution.ts	AM row 2: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
-0x1182d8d0	120	ram	dsp_rx_if_am_filt2_a	stock-binary	docs/dsp.md	AM RX IF filter 2 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[2].
+0x1182d8d0	120	ram	dsp_rx_if_am_filt2_a	cpu	tools/check-dsp-routines.ts	AM RX IF filter 2 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[2]. Perturbing alters dsp_rx_if_filter_apply output in AM width 2.
 0x1182d948	68	ram	dsp_rx_if_am_filt3_b	cpu	tools/check-dsp-execution.ts	AM row 3: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
-0x1182d990	120	ram	dsp_rx_if_am_filt3_a	stock-binary	docs/dsp.md	AM RX IF filter 3 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[3].
+0x1182d990	120	ram	dsp_rx_if_am_filt3_a	cpu	tools/check-dsp-routines.ts	AM RX IF filter 3 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[3]. Perturbing alters dsp_rx_if_filter_apply output in AM width 3.
 0x1182da08	8	ram	dsp_rx_if_am_stage_counts	cpu	tools/check-dsp-execution.ts	AM selector copies one of four halfword counts (24, 15, 15, 15) into both banks even when the cached numerator pointers match.
 0x1182da10	16	ram	dsp_rx_if_am_b_ptrs	cpu	tools/check-dsp-execution.ts	AM selector copies one of four numerator pointers to both banks. A separate saved pointer in each bank gates expansion.
 0x1182da20	16	ram	dsp_rx_if_am_a_ptrs	cpu	tools/check-dsp-execution.ts	AM selector copies one of four denominator pointers to both banks. It does not read the pointed-to coefficients.
 0x1182da30	36	ram	dsp_rx_if_fm_filt0_b	cpu	tools/check-dsp-execution.ts	FM row 0 numerator. With this address supplied in both descriptors the direct stage loader expands nine words to seven triples per pointer miss.
-0x1182da58	56	ram	dsp_rx_if_fm_filt0_a	stock-binary	docs/dsp.md	FM RX IF filter 0 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[0].
+0x1182da58	56	ram	dsp_rx_if_fm_filt0_a	cpu	tools/check-dsp-routines.ts	FM RX IF filter 0 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[0]. Perturbing alters dsp_rx_if_filter_apply output after dsp_rx_if_filter_fm_width(0).
 0x1182da90	36	ram	dsp_rx_if_fm_filt1_b	cpu	tools/check-dsp-execution.ts	FM row 1 numerator. With this address supplied in both descriptors the direct stage loader expands nine words to seven triples per pointer miss.
-0x1182dab8	56	ram	dsp_rx_if_fm_filt1_a	stock-binary	docs/dsp.md	FM RX IF filter 1 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[1].
+0x1182dab8	56	ram	dsp_rx_if_fm_filt1_a	cpu	tools/check-dsp-routines.ts	FM RX IF filter 1 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[1]. Perturbing alters dsp_rx_if_filter_apply output in FM width 1.
 0x1182daf0	44	ram	dsp_rx_if_fm_filt2_b	stock-binary	docs/dsp.md	FM RX IF filter 2 (9-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[2].
 0x1182db20	72	ram	dsp_rx_if_fm_filt2_a	stock-binary	docs/dsp.md	FM RX IF filter 2 (9-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[2].
 0x1182db68	6	ram	dsp_rx_if_fm_stage_counts	cpu	tools/check-dsp-execution.ts	FM selector reads entry 0 or 1 (both 7) and writes both bank counts. Entry 2 (9) is static only.
@@ -49,8 +49,8 @@ address	size	kind	name	evidence	source	note
 0x1182e520	32	ram	dsp_ctcss_biquad_a	cpu	tools/check-dsp-execution.ts	Four denominator pairs for the CTCSS tap. Each section advances this pointer by eight bytes.
 0x11830f08	12	ram	dsp_nb_biquad_b	cpu	tools/check-dsp-execution.ts	Numerator triple for the IF noise blanker's 32-sample section. Bypass does not read it.
 0x11830f18	8	ram	dsp_nb_biquad_a	cpu	tools/check-dsp-execution.ts	Denominator pair for the IF noise blanker's 32-sample section. The filtered block goes to stack scratch.
-0x11830f68	108	ram	dsp_rx_if_post_biquad_b	stock-binary	docs/dsp.md	RX IF 9-section biquad numerator coefficients (27 floats) used by dsp_rx_if_filter_apply.
-0x11830fd8	72	ram	dsp_rx_if_post_biquad_a	stock-binary	docs/dsp.md	RX IF 9-section biquad denominator coefficients (18 floats) used by dsp_rx_if_filter_apply.
+0x11830f68	108	ram	dsp_rx_if_post_biquad_b	cpu	tools/check-dsp-routines.ts	RX IF 9-section biquad numerator coefficients (27 floats) read by dsp_rx_if_filter_apply. Perturbing alters filtered USB output.
+0x11830fd8	72	ram	dsp_rx_if_post_biquad_a	cpu	tools/check-dsp-routines.ts	RX IF 9-section biquad denominator coefficients (18 floats) read by dsp_rx_if_filter_apply. Perturbing alters filtered USB output.
 0x11831150	144	ram	dsp_af_fir_71tap_coeffs	cpu	tools/check-dsp-execution.ts	Shared AF resampler table. Given a 71-word delay line, isolated dsp_fir_step reads all 36 binary32 coefficients in ascending order, including across wrap.
 0x11831600	96	ram	dsp_tx_passband_filt0_b	cpu	tools/check-dsp-execution.ts	TX passband filter 0: three numerator floats per section for 8 sections. Checked with four consecutive blocks.
 0x11831660	64	ram	dsp_tx_passband_filt0_a	cpu	tools/check-dsp-execution.ts	TX passband filter 0: two denominator floats per section for 8 sections. Checked with four consecutive blocks.
@@ -71,10 +71,10 @@ address	size	kind	name	evidence	source	note
 0x11831a70	14	ram	dsp_tx_passband_stage_counts	cpu	tools/check-dsp-execution.ts	TX passband section counts (8, 8, 9, 9, 11, 4, 4). Update copies one halfword to 0x11831576.
 0x11831aa0	396	ram	dsp_cw_tx_env_raised_cosine_table	cpu	tools/check-dsp-execution.ts	99-float rising half-cosine: 96 intervals then two extra ones. CW table shapes interpolate adjacent entries. The separate INT5 TX input fade takes one entry per sample through index 96.
 0x11831c30	396	ram	dsp_cw_tx_env_linear_table	stock-binary	docs/dsp.md	99-float rising linear ramp (.cinit): 96 intervals from 0 to 1, then two extra ones. No selection of this table found in CW init, INT5 or the opcode 0x5a paths.
-0x11831dc0	24	ram	dsp_af_chain_biquad_b	stock-binary	docs/dsp.md	AF chain 2-section biquad numerator coefficients (6 floats) used by dsp_af_filter_chain_run.
-0x11831dd8	16	ram	dsp_af_chain_biquad_a	stock-binary	docs/dsp.md	AF chain 2-section biquad denominator coefficients (4 floats) used by dsp_af_filter_chain_run.
-0x118326d0	36	ram	dsp_rx_demod_fm_biquad_b	stock-binary	docs/dsp.md	FM RX discriminator 3-section biquad numerator coefficients (9 floats) used by dsp_rx_demod_fm_run.
-0x118326f8	24	ram	dsp_rx_demod_fm_biquad_a	stock-binary	docs/dsp.md	FM RX discriminator 3-section biquad denominator coefficients (6 floats) used by dsp_rx_demod_fm_run.
+0x11831dc0	24	ram	dsp_af_chain_biquad_b	cpu	tools/check-dsp-routines.ts	AF chain 2-section biquad numerator coefficients (6 floats) read by dsp_af_filter_chain_run. Perturbing alters TX-staging output samples.
+0x11831dd8	16	ram	dsp_af_chain_biquad_a	cpu	tools/check-dsp-routines.ts	AF chain 2-section biquad denominator coefficients (4 floats) read by dsp_af_filter_chain_run. Perturbing alters TX-staging output samples.
+0x118326d0	36	ram	dsp_rx_demod_fm_biquad_b	cpu	tools/check-dsp-routines.ts	FM RX discriminator 3-section biquad numerator coefficients (9 floats) read by dsp_rx_demod_fm_run. Perturbing alters demodulated output samples.
+0x118326f8	24	ram	dsp_rx_demod_fm_biquad_a	cpu	tools/check-dsp-routines.ts	FM RX discriminator 3-section biquad denominator coefficients (6 floats) read by dsp_rx_demod_fm_run. Perturbing alters demodulated output samples.
 0x11832720	12	ram	dsp_fm_af_stage0_b	cpu	tools/check-dsp-execution.ts	First common FM AF numerator triple. Reads the original block after the tap returns.
 0x11832730	8	ram	dsp_fm_af_stage0_a	cpu	tools/check-dsp-execution.ts	First common FM AF denominator pair, with history at 0x11832690.
 0x11832740	12	ram	dsp_fm_af_stage1_b	cpu	tools/check-dsp-execution.ts	Second common FM AF numerator triple. Its result feeds either tested tail.
@@ -84,10 +84,10 @@ address	size	kind	name	evidence	source	note
 0x11832780	36	ram	dsp_fm_af_stage3_b	cpu	tools/check-dsp-execution.ts	Tone 3 FM AF tail reads numerator triples at +0/+12/+24 and denominator pairs at +0/+8/+16 in this same nine-word record.
 0x118327a8	24	ram	dsp_fm_af_stage3_a	stock-binary	docs/dsp.md	Six-float .cinit record. Despite the provisional name, neither tested FM AF path reads this record. No denominator role established.
 0x118327d0	324	ram	dsp_eq_contour_db_table	cpu	tools/check-dsp-execution.ts	81 binary32 gains. TX EQ reads entry 40 + signed level. Contour clamps the signed-halfword sum to 0..80 before indexing; direct coefficient controls check both ends and wrap.
-0x11832918	48	ram	dsp_scope_biquad0_b	stock-binary	docs/dsp.md	Scope 4-section biquad 0 numerator coefficients (12 floats) used by dsp_scope_gain_update.
-0x11832948	32	ram	dsp_scope_biquad0_a	stock-binary	docs/dsp.md	Scope 4-section biquad 0 denominator coefficients (8 floats) used by dsp_scope_gain_update.
-0x11832968	60	ram	dsp_scope_biquad1_b	stock-binary	docs/dsp.md	Scope 5-section biquad 1 numerator coefficients (15 floats) used by dsp_scope_gain_update.
-0x118329a8	40	ram	dsp_scope_biquad1_a	stock-binary	docs/dsp.md	Scope 5-section biquad 1 denominator coefficients (10 floats) used by dsp_scope_gain_update.
+0x11832918	48	ram	dsp_scope_biquad0_b	cpu	tools/check-dsp-routines.ts	Scope 4-section biquad 0 numerator coefficients (12 floats) read by dsp_scope_gain_update under bank 0 (0x1000). Perturbing alters computed scope RMS.
+0x11832948	32	ram	dsp_scope_biquad0_a	cpu	tools/check-dsp-routines.ts	Scope 4-section biquad 0 denominator coefficients (8 floats) read by dsp_scope_gain_update under bank 0 (0x1000). Perturbing alters computed scope RMS.
+0x11832968	60	ram	dsp_scope_biquad1_b	cpu	tools/check-dsp-routines.ts	Scope 5-section biquad 1 numerator coefficients (15 floats) read by dsp_scope_gain_update under bank 1 (0x1100). Perturbing alters computed scope RMS.
+0x118329a8	40	ram	dsp_scope_biquad1_a	cpu	tools/check-dsp-routines.ts	Scope 5-section biquad 1 denominator coefficients (10 floats) read by dsp_scope_gain_update under bank 1 (0x1100). Perturbing alters computed scope RMS.
 0x11832a38	108	ram	dsp_tx_mod_ssb_biquad_b	cpu	tools/check-dsp-execution.ts	TX SSB reads nine numerator triples in order for a single 32-sample cascade after quadrature mixing.
 0x11832aa8	72	ram	dsp_tx_mod_ssb_biquad_a	cpu	tools/check-dsp-execution.ts	TX SSB reads nine denominator pairs in order, with separate history pairs starting at 0x11831068.
 0x11832af0	60	ram	dsp_tx_mod_am_biquad_b	cpu	tools/check-dsp-execution.ts	TX AM reads five numerator triples in order, one per 32-sample section.
@@ -99,8 +99,8 @@ address	size	kind	name	evidence	source	note
 0x11832f38	32	ram	dsp_agc_aux_biquad0_a	stock-binary	docs/dsp.md	4-section biquad denominator table (.cinit 32 B) paired with dsp_agc_aux_biquad0_b.
 0x11832f58	48	ram	dsp_agc_aux_biquad1_b	stock-binary	docs/dsp.md	4-section biquad numerator table (.cinit 48 B) adjacent to dsp_agc_state.
 0x11832f88	32	ram	dsp_agc_aux_biquad1_a	stock-binary	docs/dsp.md	4-section biquad denominator table (.cinit 32 B) paired with dsp_agc_aux_biquad1_b.
-0x11833030	72	ram	dsp_dnr_biquad_b	stock-binary	docs/dsp.md	DNR 6-section biquad numerator coefficients (18 floats) used by dsp_dnr_update.
-0x11833078	48	ram	dsp_dnr_biquad_a	stock-binary	docs/dsp.md	DNR 6-section biquad denominator coefficients (12 floats) used by dsp_dnr_update.
+0x11833030	72	ram	dsp_dnr_biquad_b	cpu	tools/check-dsp-routines.ts	DNR 6-section biquad numerator coefficients (18 floats) read by dsp_dnr_update. Perturbing alters filtered DNR frame output.
+0x11833078	48	ram	dsp_dnr_biquad_a	cpu	tools/check-dsp-routines.ts	DNR 6-section biquad denominator coefficients (12 floats) read by dsp_dnr_update. Perturbing alters filtered DNR frame output.
 0x118331a8	16	ram	dsp_rx_demod_ssb_quad_cos	cpu	tools/check-dsp-execution.ts	Four .cinit factors. Uses the advanced phase for the direct product at B4 in dsp_rx_demod_ssb_run.
 0x118331b8	16	ram	dsp_rx_demod_ssb_quad_sin	cpu	tools/check-dsp-execution.ts	Four .cinit factors. The same advanced phase selects the product at 0x118356a0 that feeds the four sections.
 0x118331c8	12	ram	dsp_fm_tx_preemph0_b	cpu	tools/check-dsp-execution.ts	First TX FM numerator triple. Filters the four supplied samples in place before the CTCSS call.
