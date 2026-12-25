@@ -17,7 +17,15 @@ import {
   sha256Hex,
 } from "./patcher.js";
 import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
-import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
+import {
+  saveCachedFirmware,
+  loadCachedFirmware,
+  clearCachedFirmware,
+  computeBootSnapshotKey,
+  saveBootSnapshot,
+  loadBootSnapshot,
+  clearBootSnapshots,
+} from "./fw_cache.js";
 import { JIT_MODULE_URL } from "./c674x_wasm_jit.js";
 import { SIM_WORKER_URL } from "./sim_worker.js";
 import {
@@ -113,6 +121,7 @@ const DSP_MODE_NAMES = {
 const state = {
   worker: null,
   workerReady: false,
+  snapshotSchemaVersion: 0,
   workerNextReqId: 1,
   workerReqs: new Map(),
   stockMain: null,
@@ -2132,6 +2141,9 @@ function syncControlButtons() {
   const bootBtn = $("btn-boot");
   bootBtn.disabled = !readyToBoot;
   bootBtn.textContent = state.running ? "Restart simulator (reset settings)" : "Start simulator";
+  bootBtn.title = state.running
+    ? "Restart with fresh settings (uses instant post-boot snapshot when cached; Shift+click for full cold boot from reset)"
+    : "Start the simulator (uses instant post-boot snapshot on repeat boots; Shift+click for full cold boot from reset)";
   const onbBoot = $("btn-onboarding-boot");
   if (onbBoot) {
     onbBoot.disabled = !readyToBoot;
@@ -2211,16 +2223,17 @@ function applyWorkerSlots(slots, dspSlot, jitStatus) {
   }
 }
 
-function bootRadios() {
+function bootRadios(opts = {}) {
+  const coldBoot = Boolean(opts && typeof opts === "object" && ("coldBoot" in opts ? opts.coldBoot : opts.shiftKey));
   if (state.selectionError) {
     setGlobalStatus(state.selectionError, "err");
     return;
   }
   if (state.booting || !state.workerReady || !state.stockMain || !state.stockPanel) return;
-  return bootRecipe(captureBootRecipe(state));
+  return bootRecipe(captureBootRecipe(state), { coldBoot });
 }
 
-async function bootRecipe(recipe) {
+async function bootRecipe(recipe, { coldBoot = false } = {}) {
   if (state.booting) return;
 
   cancelPendingAutoDemo();
@@ -2352,9 +2365,45 @@ async function bootRecipe(recipe) {
 
   const meters = currentMetersConfig();
   const cwKeyState = currentCwKeyState();
+  const cwKeyHeld = cwKeyState.some((e) => e.dot || e.dash || e.txReq);
+  const benchSeedKind = installed.has("swr-sweep")
+    ? "sweep"
+    : installed.has("swr-hold") || installed.has("quick-tune")
+      ? "hold"
+      : "default";
+  let bootSnapshotKey = null;
+  let cachedSnapshot = null;
+  if (state.snapshotSchemaVersion > 0 && !cwKeyHeld) {
+    try {
+      bootSnapshotKey = await computeBootSnapshotKey({
+        schemaVersion: state.snapshotSchemaVersion,
+        stockMain,
+        stockPanel,
+        stockDsp: dspSlot === 0 ? stockDsp : null,
+        patchedMain,
+        patchedPanel,
+        patchedDsp: dspSlot === 1 ? patchedDsp : null,
+        dspSlot,
+        benchSeedKind,
+        sweepBench: Boolean(sweepBench),
+        fc50Attached: Boolean(meters.fc50Attached),
+        atasAttached: Boolean(meters.atasAttached),
+      });
+      if (!coldBoot) {
+        cachedSnapshot = await loadBootSnapshot(bootSnapshotKey, state.snapshotSchemaVersion);
+      }
+    } catch {
+      bootSnapshotKey = null;
+      cachedSnapshot = null;
+    }
+  }
+
   const transfer = [stockMain.buffer, stockPanel.buffer, patchedMain.buffer, patchedPanel.buffer];
   if (dspSlot === 0 && stockDsp) transfer.push(stockDsp.buffer);
   if (dspSlot === 1 && patchedDsp) transfer.push(patchedDsp.buffer);
+  if (cachedSnapshot) {
+    transfer.push(cachedSnapshot.slot0Bytes.buffer, cachedSnapshot.slot1Bytes.buffer);
+  }
 
   let bootRes;
   try {
@@ -2374,6 +2423,10 @@ async function bootRecipe(recipe) {
         sweepBench: Boolean(sweepBench),
         metersConfig: meters,
         cwKeyState,
+        snapshot: cachedSnapshot
+          ? { slot0Bytes: cachedSnapshot.slot0Bytes, slot1Bytes: cachedSnapshot.slot1Bytes }
+          : null,
+        captureSnapshot: Boolean(bootSnapshotKey),
       },
       transfer
     );
@@ -2383,6 +2436,16 @@ async function bootRecipe(recipe) {
     syncControlButtons();
     setGlobalStatus(err.message, "err");
     return;
+  }
+
+  if (bootRes.snapshot && bootSnapshotKey && state.snapshotSchemaVersion > 0) {
+    saveBootSnapshot({
+      id: bootSnapshotKey,
+      schemaVersion: state.snapshotSchemaVersion,
+      dspSlot: bootRes.dspSlot,
+      slot0Bytes: bootRes.snapshot.slot0Bytes,
+      slot1Bytes: bootRes.snapshot.slot1Bytes,
+    }).catch(() => {});
   }
 
   applyWorkerSlots(bootRes.slots, bootRes.dspSlot, bootRes.jitStatus);
@@ -2402,12 +2465,15 @@ async function bootRecipe(recipe) {
   setSetupOpen(false);
   renderVisibleNow();
 
+  const snapTag = bootRes.restoredFromSnapshot ? " · instant snapshot" : "";
   const dspReadyTag =
     state.dspSlot >= 0
       ? bootRes.jitAttached
-        ? " (Tri-MCU + C6746 JIT)"
-        : " (Tri-MCU + C6746 C99)"
-      : "";
+        ? ` (Tri-MCU + C6746 JIT${snapTag})`
+        : ` (Tri-MCU + C6746 C99${snapTag})`
+      : snapTag
+        ? " (instant snapshot)"
+        : "";
   setGlobalStatus(
     sweepBench ? "Virtual load at 14.200 MHz USB. Tap F to MODS, select SWEEP and press MULTI." : state.hasPatched
       ? `Running in WebAssembly${dspReadyTag}. Try the controls or compare with Stock.`
@@ -5153,7 +5219,7 @@ async function init() {
     const panelSeq = ++state.firmwareSeq.panel;
     const dspSeq = ++state.firmwareSeq.dsp;
     const cacheSeq = ++state.cacheSeq;
-    const cleared = await clearCachedFirmware();
+    const [cleared] = await Promise.all([clearCachedFirmware(), clearBootSnapshots()]);
     if (
       state.firmwareSeq.main !== mainSeq ||
       state.firmwareSeq.panel !== panelSeq ||
@@ -5274,9 +5340,9 @@ async function init() {
   });
 
   // Runtime toolbar & onboarding/setup boot recovery buttons
-  $("btn-boot").addEventListener("click", bootRadios);
-  $("btn-onboarding-boot")?.addEventListener("click", bootRadios);
-  $("btn-setup-boot")?.addEventListener("click", bootRadios);
+  $("btn-boot").addEventListener("click", (ev) => bootRadios({ coldBoot: Boolean(ev?.shiftKey) }));
+  $("btn-onboarding-boot")?.addEventListener("click", (ev) => bootRadios({ coldBoot: Boolean(ev?.shiftKey) }));
+  $("btn-setup-boot")?.addEventListener("click", (ev) => bootRadios({ coldBoot: Boolean(ev?.shiftKey) }));
   $("btn-pause").addEventListener("click", () => {
     if (!state.running || state.booting) return;
     cancelPendingAutoDemo();
@@ -5570,7 +5636,7 @@ async function init() {
       state.workerReqs.clear();
       setGlobalStatus(`Simulator worker error: ${msg}`, "err");
     });
-    await callWorker(
+    const initRes = await callWorker(
       "init",
       {
         wasmBytes: bytes,
@@ -5582,6 +5648,7 @@ async function init() {
       },
       [bytes]
     );
+    state.snapshotSchemaVersion = Number(initRes?.snapshotSchemaVersion) || 0;
     state.workerReady = true;
     if (!state.userTouchedFirmware) {
       setGlobalStatus(

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Cache post-boot simulator board snapshots (`F891SNAP`, gzipped with 4-entry LRU eviction) in browser-local IndexedDB so repeat boots of the same firmware + mod stack restore in sub-second time and immediately warm and attach the C6746 WebAssembly JIT, with Shift+click on Start/Restart to force a full cold boot from reset and automatic cleanup on Forget."
+links = []
