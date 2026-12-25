@@ -10,7 +10,7 @@ address	size	kind	name	evidence	source	note
 0x1181ea98	32	data	dsp_edma_rx_param	cpu	tools/check-dsp-execution.ts	Template for McASP0 to RAM. Setup copies it to set 0 then changes the interrupt, link and destination fields for 40/41.
 0x1181eab8	32	data	dsp_edma_tx_param	cpu	tools/check-dsp-execution.ts	Template for RAM to McASP0. Setup copies it to set 1 then changes link and source fields for 42/43.
 0x1181eb04	32	data	dsp_codec_spi_init_table	cpu	tools/check-dsp-execution.ts	Leading word skipped. Codec setup reads the following seven words in order and clocks out their low 24 bits most significant bit first.
-0x1181eb98	36	data	c6xabi_pow10f_poly_coeffs	stock-binary	docs/dsp.md	9-float polynomial and range-reduction constant table in dsp_boot_sec3 used by c6xabi_pow10f.
-0x1181ebbc	20	data	c6xabi_expf_poly_coeffs	stock-binary	docs/dsp.md	Polynomial constant table in dsp_boot_sec3 used by c6xabi_expf.
+0x1181eb98	36	data	c6xabi_pow10f_poly_coeffs	cpu	tools/check-dsp-execution.ts	Three binary32 polynomial coefficients at +24..+35 (0x1181ebb0..0x1181ebbb) read on every reduced c6xabi_pow10f call and confirmed live by perturbation in tools/check-dsp-routines.ts; leading 24 bytes unread.
+0x1181ebbc	20	data	c6xabi_expf_poly_coeffs	cpu	tools/check-dsp-execution.ts	Three binary32 polynomial coefficients at +4..+15 (0x1181ebc0..0x1181ebcb) read on every reduced c6xabi_expf call and confirmed live by perturbation in tools/check-dsp-routines.ts; bounding 4-byte words unread.
 0x1181ec0c	20	data	dsp_dvs_tx_switch_table	cpu	tools/check-dsp-execution.ts	TX stage table. Checked all five loads and computed destinations: idle, erase, append, flush and idle. Distinct from the adjacent RX table.
 0x1181ec20	20	data	dsp_dvs_rx_switch_table	cpu	tools/check-dsp-execution.ts	RX stage table, not the adjacent TX table. Checked loads at indices 0 and 2 for no audio and 4 for playback. Entries 1 and 3 not executed.
