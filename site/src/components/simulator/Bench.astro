@@ -56,13 +56,13 @@
     </label>
   </div>
   <div class="dsp-audio-row" aria-label="Live C6746 DSP audio and virtual HF band">
-    <label class="select-wrap small" title="Virtual 24 kHz 3rd-IF RF band injected into the C6746 DSP McASP0 receiver (tune 14.200 MHz USB for voice + 14.2012 QRM, or 14.030 MHz CW for beacons)">
+    <label class="select-wrap small" title="Unified 80m–6m HF RF band feeding both the C6746 24 kHz 3rd-IF receiver and MAIN's built-in LCD Band Scope (CW, SSB, FT8, and 14.2012 MHz QRM)">
       <span>Virtual Band</span>
       <select id="sel-dsp-scene">
-        <option value="1" selected>20m/40m HF Band (CW + SSB + QRM)</option>
+        <option value="1" selected>HF Band (80m–6m CW / SSB / FT8 / QRM)</option>
         <option value="2">CW Pileup Lab (WIDTH / APF)</option>
         <option value="3">Two-Tone + 1.2 kHz QRM Bench</option>
-        <option value="0">Silent / Audio Clip Only</option>
+        <option value="0">Silent / Audio or I/Q Clip Only</option>
       </select>
     </label>
     <label class="toggle small" title="Inject broadband 10–15 Hz impulse spikes into the 24 kHz 3rd IF to audition the DSP Noise Blanker (NB)">
@@ -73,13 +73,28 @@
       <input id="chk-dsp-txmon" type="checkbox" checked />
       TX Monitor
     </label>
-    <button type="button" id="btn-dsp-wav" class="btn btn-secondary btn-sm" disabled title="Load a local WAV/MP3/OGG clip: modulates onto RX 24 kHz SSB IF during receive, or feeds McASP0 TX mic during PTT">
-      Load Audio Clip
+    <button type="button" id="btn-dsp-wav" class="btn btn-secondary btn-sm" disabled title="Load a stereo SDR I/Q .wav (4–192 kHz, SDR#/HDSDR/KiwiSDR) to tune real airwaves + LCD Band Scope, or load any mono/stereo voice clip for RX SSB IF / TX mic">
+      Load Audio / I/Q WAV
     </button>
-    <button type="button" id="btn-dsp-wav-clear" class="btn btn-tiny hidden" title="Stop and clear the loaded audio clip">
+    <button type="button" id="btn-dsp-wav-clear" class="btn btn-tiny hidden" title="Stop and clear the loaded audio or I/Q clip">
       Clear Clip
     </button>
-    <input id="file-dsp-wav" type="file" accept="audio/*" class="hidden" />
+    <input id="file-dsp-wav" type="file" accept="audio/*,.wav" class="hidden" />
+    <span id="dsp-iq-controls" class="dsp-iq-controls hidden">
+      <label class="toggle small" title="Treat loaded stereo WAV as complex I/Q baseband feeding the 24 kHz 3rd-IF mixer and 64-bin LCD RF Scope">
+        <input id="chk-dsp-iq-mode" type="checkbox" />
+        Stereo I/Q
+      </label>
+      <label class="dsp-iq-freq-wrap small" title="RF center frequency (kHz) of the loaded SDR I/Q capture">
+        <span>Center</span>
+        <input id="inp-dsp-iq-khz" type="number" min="30" max="56000" step="0.1" value="14030.0" />
+        <span>kHz</span>
+      </label>
+      <label class="toggle small" title="Swap I and Q channels (inverts spectrum if sidebands are reversed)">
+        <input id="chk-dsp-iq-swap" type="checkbox" />
+        Swap I/Q
+      </label>
+    </span>
     <span id="dsp-audio-badge" class="fw-pill">Mock synth</span>
   </div>
 </section>

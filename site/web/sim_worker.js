@@ -137,6 +137,29 @@ export function createSimWorkerRuntime(emit) {
     }
   }
 
+  function pushHostIqRing(interleaved) {
+    if (
+      !wasm ||
+      typeof wasm.wasm_audio_in_buf_ptr !== "function" ||
+      typeof wasm.wasm_audio_push_rx_iq !== "function" ||
+      !(interleaved instanceof Float32Array) ||
+      interleaved.length < 2
+    ) {
+      return;
+    }
+    const ptr = wasm.wasm_audio_in_buf_ptr();
+    const evenLen = interleaved.length & ~1;
+    const CHUNK_FLOATS = 4096; // 2048 complex (I, Q) frames per push
+    for (let off = 0; off < evenLen; off += CHUNK_FLOATS) {
+      const floatLen = Math.min(CHUNK_FLOATS, evenLen - off);
+      const frames = floatLen >>> 1;
+      if (frames === 0) break;
+      const dst = new Float32Array(memory.buffer, ptr, floatLen);
+      dst.set(interleaved.subarray(off, off + floatLen));
+      wasm.wasm_audio_push_rx_iq(frames);
+    }
+  }
+
   function stopLoop() {
     if (loopTimer !== null) {
       clearTimeout(loopTimer);
@@ -175,6 +198,21 @@ export function createSimWorkerRuntime(emit) {
       const cwPitchHz = wasm.wasm_get_dsp_field(s, 9) * 10 || 700;
       const simMs = wasm.wasm_get_sim_ms(s);
       const freqHz = readSlotVfoFreqHz(wasm, s);
+      const reflected = hasSweep ? deps.sweepReflectedAdc(deps.sweepTxHz(wasm, s), m.rev) : m.rev;
+      if (
+        s === dspSlot &&
+        dspAudioCfg.enabled &&
+        typeof wasm.wasm_audio_get_stat === "function"
+      ) {
+        const rxIfRms = wasm.wasm_audio_get_stat(s, 5);
+        const liveSmeter =
+          txActive || rxIfRms === 0
+            ? 0
+            : Math.max(0, Math.min(255, Math.round(28 + 38 * Math.log10(1 + rxIfRms / 45))));
+        wasm.wasm_set_meters(s, liveSmeter, m.vddAdc, m.fwd, reflected, 0x40, 0x55, 0x30);
+        lastLiveRxSignals[s] = { smeter: liveSmeter, toneHz: 0, label: "Live C6746 DSP" };
+        continue;
+      }
       const sig = deps.computeLiveRxSignal({
         baseSmeter: m.baseSmeter,
         freqHz,
@@ -183,7 +221,6 @@ export function createSimWorkerRuntime(emit) {
         txActive,
         cwPitchHz,
       });
-      const reflected = hasSweep ? deps.sweepReflectedAdc(deps.sweepTxHz(wasm, s), m.rev) : m.rev;
       wasm.wasm_set_meters(s, sig.smeter, m.vddAdc, m.fwd, reflected, 0x40, 0x55, 0x30);
       lastLiveRxSignals[s] = sig;
     }
@@ -478,6 +515,9 @@ export function createSimWorkerRuntime(emit) {
                 hwMuted: wasm.wasm_audio_get_stat(dspSlot, 6) !== 0,
                 afDac: wasm.wasm_audio_get_stat(dspSlot, 7),
                 scopeActive: wasm.wasm_audio_get_stat(dspSlot, 8) !== 0,
+                iqRingAvail: wasm.wasm_audio_get_stat(dspSlot, 10),
+                iqCenterHz: wasm.wasm_audio_get_stat(dspSlot, 11),
+                iqSampleRateHz: wasm.wasm_audio_get_stat(dspSlot, 12),
               }
             : null;
           emit({ type: "dsp-audio", slot: dspSlot, pcm, stats }, [pcm.buffer]);
@@ -951,6 +991,29 @@ export function createSimWorkerRuntime(emit) {
       case "clear-dsp-rx-voice": {
         if (wasm && typeof wasm.wasm_audio_clear_rx_voice === "function") {
           wasm.wasm_audio_clear_rx_voice();
+        }
+        return;
+      }
+
+      case "set-dsp-rx-iq": {
+        if (wasm && typeof wasm.wasm_audio_set_rx_iq === "function") {
+          const centerHz = Math.max(30_000, Math.min(56_000_000, Math.round(msg.centerHz || 14_030_000)));
+          const sampleRateHz = Math.max(4_000, Math.min(192_000, Math.round(msg.sampleRateHz || 48_000)));
+          wasm.wasm_audio_set_rx_iq(centerHz, sampleRateHz, msg.swapIq ? 1 : 0);
+        }
+        return;
+      }
+
+      case "push-dsp-rx-iq": {
+        if (wasm && dspSlot >= 0 && slotActive[dspSlot]) {
+          pushHostIqRing(msg.iq);
+        }
+        return;
+      }
+
+      case "clear-dsp-rx-iq": {
+        if (wasm && typeof wasm.wasm_audio_clear_rx_iq === "function") {
+          wasm.wasm_audio_clear_rx_iq();
         }
         return;
       }

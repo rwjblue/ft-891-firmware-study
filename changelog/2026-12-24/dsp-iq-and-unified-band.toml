@@ -1,0 +1,8 @@
+audience = "developer"
+section = "Added"
+summary = "Bump `data/ft891-sim.toml` to `rwjblue/ft891-sim` (`590293b04839`) for the unified 80m–6m HF band and built-in LCD Band Scope (`MAIN AN3`), stereo SDR I/Q complex upconverter + 64-bin FFT scope, and native `ft891-rig` station bridge CLI; add native stereo SDR I/Q `.wav` playback (4–192 kHz, RIFF `auxi` and filename center-frequency detection, live center-kHz and Swap I/Q controls) and live `rxIfRms`-driven S-meter sync to the browser simulator."
+links = [
+  "https://github.com/rwjblue/ft891-sim/pull/17",
+  "https://github.com/rwjblue/ft891-sim/pull/18",
+  "https://github.com/rwjblue/ft891-sim/pull/19",
+]

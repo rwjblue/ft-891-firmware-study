@@ -6372,6 +6372,14 @@ async function testWebSimTriMcuHelpers() {
   await runtime.handleMessage({ type: "push-dsp-mic", pcm: new Float32Array(64) });
   await runtime.handleMessage({ type: "push-dsp-rx-voice", pcm: new Float32Array(64) });
   await runtime.handleMessage({ type: "clear-dsp-rx-voice" });
+  await runtime.handleMessage({
+    type: "set-dsp-rx-iq",
+    centerHz: 14_030_000,
+    sampleRateHz: 48_000,
+    swapIq: false,
+  });
+  await runtime.handleMessage({ type: "push-dsp-rx-iq", iq: new Float32Array(128) });
+  await runtime.handleMessage({ type: "clear-dsp-rx-iq" });
   await runtime.handleMessage({ type: "set-dsp-audio", enabled: false });
 
   const { instance: audioInst } = await WebAssembly.instantiate(wasmBytes, {});
@@ -6379,6 +6387,9 @@ async function testWebSimTriMcuHelpers() {
   assert.equal(typeof aw.wasm_audio_enable, "function", "ft891sim.wasm exports wasm_audio_enable");
   assert.equal(typeof aw.wasm_audio_set_scene, "function", "ft891sim.wasm exports wasm_audio_set_scene");
   assert.equal(typeof aw.wasm_audio_drain_tx, "function", "ft891sim.wasm exports wasm_audio_drain_tx");
+  assert.equal(typeof aw.wasm_audio_set_rx_iq, "function", "ft891sim.wasm exports wasm_audio_set_rx_iq");
+  assert.equal(typeof aw.wasm_audio_push_rx_iq, "function", "ft891sim.wasm exports wasm_audio_push_rx_iq");
+  assert.equal(typeof aw.wasm_audio_clear_rx_iq, "function", "ft891sim.wasm exports wasm_audio_clear_rx_iq");
   aw.wasm_init(0);
   aw.wasm_audio_enable(1);
   assert.equal(aw.wasm_audio_get_stat(0, 9), 1, "wasm_audio_enable(1) activates DSP audio engine");
@@ -6392,6 +6403,14 @@ async function testWebSimTriMcuHelpers() {
   assert.equal(aw.wasm_audio_get_stat(0, 2), 32);
   aw.wasm_audio_clear_rx_voice();
   assert.equal(aw.wasm_audio_get_stat(0, 2), 0);
+  aw.wasm_audio_set_rx_iq(14_074_000, 48_000, 0);
+  new Float32Array(aw.memory.buffer, inPtr, 64).fill(0.2);
+  assert.equal(aw.wasm_audio_push_rx_iq(32), 32);
+  assert.equal(aw.wasm_audio_get_stat(0, 10), 32);
+  assert.equal(aw.wasm_audio_get_stat(0, 11), 14_074_000);
+  assert.equal(aw.wasm_audio_get_stat(0, 12), 48_000);
+  aw.wasm_audio_clear_rx_iq();
+  assert.equal(aw.wasm_audio_get_stat(0, 10), 0);
   assert.equal(aw.wasm_audio_drain_tx(64), 0);
   aw.wasm_audio_enable(0);
   assert.equal(aw.wasm_audio_get_stat(0, 9), 0);
