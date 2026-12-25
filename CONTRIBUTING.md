@@ -219,7 +219,11 @@ mods = ["softkey-pages"]
   the decoder. Use a separate slug (e.g. `softkey-pages-tests.toml`) if a change
   has a distinct outcome for each audience.
 - Choose `Added`, `Changed` or `Fixed`. Write a one-line summary. Put optional
-  HTTPS references in `links = ["https://…"]`. Patches owns radio behavior;
+  HTTPS references in `links = ["https://…"]`. For urgent radio bug fixes,
+  operator notes with affected `mods` may also set `severity = "critical"` and
+  optional `affectsDistributions = [17, 18]` to show a top-of-page upgrade
+  advisory banner in the Version Decoder and `Critical fix` badges on the
+  public changelog and Atom feeds. Patches owns radio behavior;
   the study owns the website, simulator and flasher. Don’t repeat a change
   just because the site bundled it.
 

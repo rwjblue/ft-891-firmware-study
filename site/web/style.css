@@ -6825,6 +6825,86 @@ ul.mod-guide-list {
 .decoder-heading h2 { font-size: 1.35rem; }
 .decoder-updates:empty { display: none; }
 
+.decoder-critical-advisory {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+  border-left: 4px solid var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
+  color: var(--text);
+}
+
+.decoder-critical-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.decoder-critical-title {
+  font-size: 0.98rem;
+  color: var(--danger);
+}
+
+.decoder-critical-lead {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.decoder-critical-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.decoder-critical-meta {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+.decoder-critical-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.decoder-critical-cta {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--panel);
+  font-weight: 600;
+}
+
+.decoder-critical-cta:hover {
+  filter: brightness(1.08);
+  color: var(--panel);
+}
+
+.decoder-critical-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: var(--danger);
+  color: var(--panel);
+}
+
 .decoder-uptodate {
   margin-top: 8px;
   padding: 16px 18px;
@@ -6912,6 +6992,20 @@ ul.mod-guide-list {
 .decoder-notes .decoder-ver-diff {
   background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
   padding: 1px 6px;
+}
+
+.decoder-notes .decoder-critical-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: var(--panel);
+  vertical-align: baseline;
+}
+
+.decoder-note-critical {
+  color: var(--text);
 }
 
 .decoder-new-mod-head {
@@ -7906,6 +8000,10 @@ ul.mod-guide-list {
   border-left: 3px solid var(--border-hi);
 }
 
+.changelog-entry-critical {
+  border-left: 3px solid var(--danger);
+}
+
 .changelog-entry-head {
   display: flex;
   align-items: center;
@@ -7952,6 +8050,12 @@ ul.mod-guide-list {
   color: var(--amber);
 }
 
+.changelog-surface-critical {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--panel);
+}
+
 .changelog-entry-title {
   margin: 0;
   font-size: 1.2rem;
@@ -7993,6 +8097,18 @@ ul.mod-guide-list {
 .changelog-item:first-child {
   padding-top: 0;
   border-top: 0;
+}
+
+.changelog-item-critical {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  background: color-mix(in srgb, var(--danger) 7%, var(--panel));
+}
+
+.changelog-item-critical:first-child {
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
 }
 
 .changelog-item-main {
@@ -8084,6 +8200,12 @@ a.status-badge {
 a.status-badge:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+.changelog-safety-critical {
+  border: 1px solid var(--danger);
+  background: var(--danger);
+  color: var(--panel);
 }
 
 .changelog-safety-transmits,

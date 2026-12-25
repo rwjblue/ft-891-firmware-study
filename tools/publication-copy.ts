@@ -46,12 +46,14 @@ function nulFields(text: string): string[] {
 function semanticKey(note: Fragment) {
   // Path, date, TOML formatting and the order of mod tags aren't note content.
   return JSON.stringify([note.audience, note.section, note.summary.trim(), [...(note.mods ?? [])].sort(),
-    note.links ?? [], note.distributionRevision]);
+    note.links ?? [], note.distributionRevision, note.severity,
+    note.affectsDistributions ? [...note.affectsDistributions].sort((a, b) => a - b) : undefined]);
 }
 
 function operatorContentKey(note: Fragment) {
   // Links and file paths do not change what an operator note says or which mods it covers.
-  return JSON.stringify([note.section, note.summary.trim(), [...(note.mods ?? [])].sort()]);
+  return JSON.stringify([note.section, note.summary.trim(), [...(note.mods ?? [])].sort(),
+    note.severity, note.affectsDistributions ? [...note.affectsDistributions].sort((a, b) => a - b) : undefined]);
 }
 
 function validateFrozenRangeCommits(repository: string, range: FrozenPatchesRange) {

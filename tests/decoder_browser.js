@@ -264,6 +264,66 @@
     await until(() => updates().textContent.includes("Distribution 2"), "v2 revision-tagged changelog");
     check(updates().textContent.includes("After distribution 1") && updates().textContent.includes("Later revision.") &&
       !/Included revision\.|No inclusion revision\.|On the build date/.test(updates().textContent), "v2 changelog treated revision as a date");
+    check(!visible("decode-critical-advisory"), "normal later updates must not show critical banner");
+
+    // Critical-fix advisory banner: shown for affected v2 builds (Dist 18 with cessb),
+    // hidden for unaffected Dist 16 cessb build and builds without cessb; pill shown in What's new.
+    const dist18Cessb = "08JMKFY2M1";
+    const criticalNote = {
+      date: "2026-12-25",
+      section: "Fixed",
+      source: "ft-891-patches",
+      summary: "Fixed CESSB TX freeze introduced in Distributions 17-18.",
+      mods: ["cessb"],
+      distributionRevision: 19,
+      severity: "critical",
+      affectsDistributions: [17, 18],
+    };
+    await fixture(async () => index(criticalNote), dist18Cessb);
+    await until(() => visible("decode-critical-advisory"), "critical advisory banner on Dist 18 cessb");
+    const banner = $("decode-critical-advisory");
+    check(banner.getAttribute("role") === "alert", "critical banner has role=alert");
+    check(banner.textContent.includes("Critical firmware update recommended") &&
+      banner.textContent.includes("CESSB") &&
+      banner.textContent.includes("Fixed CESSB TX freeze introduced in Distributions 17-18."),
+      "critical banner names affected mod and summary");
+    check(banner.querySelector('a[href^="./flash.html"]') &&
+      banner.querySelector('a[href="./changelog.html#dist-19"]'),
+      "critical banner links to flasher and dist-19 changelog");
+    check(Boolean(updates().querySelector(".decoder-notes .decoder-critical-pill")),
+      "What's new renders Critical fix pill on critical note");
+
+    // Dist 17 with cessb is affected and non-transferable -> banner links cleanly to ./flash.html.
+    const dist16RegUrl = win().performance.getEntriesByType("resource").find(r => /\/firmware_distribution\.js\?v=[a-f\d]{16}$/.test(r.name));
+    const dist16CodecUrl = win().performance.getEntriesByType("resource").find(r => /\/build_code_v2\.js\?v=[a-f\d]{16}$/.test(r.name));
+    const { lookupFirmwareDistribution: lookupFixtureDist } = await import(dist16RegUrl.name);
+    const { encodeBuildCodeV2: encodeFixtureV2 } = await import(dist16CodecUrl.name);
+    const dist17CessbCode = encodeFixtureV2(lookupFixtureDist(17), ["cessb"]);
+    manual(dist17CessbCode);
+    await until(() => visible("decode-critical-advisory") && $("decode-critical-advisory").textContent.includes("Distribution 17"),
+      "critical advisory banner on Dist 17 cessb");
+    check(Boolean($("decode-critical-advisory").querySelector('a[href="./flash.html"]')),
+      "non-transferable affected build banner links to ./flash.html");
+
+    // Dist 16 with cessb is outside affectsDistributions [17, 18] -> no top banner.
+    const dist16CessbCode = encodeFixtureV2(lookupFixtureDist(16), ["cessb"]);
+    manual(dist16CessbCode);
+    await until(() => updates().textContent.includes("Distribution 19"), "Dist 16 cessb loaded");
+    check(!visible("decode-critical-advisory"), "Dist 16 cessb must not show critical banner");
+
+    // Dist 18 without cessb -> no top banner.
+    const dist18NoCessbCode = encodeFixtureV2(lookupFixtureDist(18), lookupFixtureDist(18).firmware.presets.recommended);
+    manual(dist18NoCessbCode);
+    await until(() => status() && !status().includes("Loading"), "Dist 18 without cessb loaded");
+    check(!visible("decode-critical-advisory"), "Dist 18 without cessb must not show critical banner");
+
+    // Clearing while a critical advisory fetch is in flight must never flash the banner.
+    let resolveLateCritical;
+    await fixture(() => new Promise(resolve => { resolveLateCritical = resolve; }), dist18Cessb);
+    $("decode-clear").click();
+    resolveLateCritical(index(criticalNote));
+    await new Promise(resolve => win().requestAnimationFrame(resolve));
+    check(!visible("decode-critical-advisory"), "stale critical fetch after clear must stay hidden");
     await fresh(`?code=${v2}%2BF3CA`);
     const summary = () => $("decode-summary").textContent;
     const decoderActions = () => $("decode-actions");

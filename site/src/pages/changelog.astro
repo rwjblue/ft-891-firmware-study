@@ -17,7 +17,7 @@ interface ChangelogLink {
 }
 
 interface ChangelogBadge {
-  kind: "simulator" | "transmits" | "optional" | "issue";
+  kind: "critical" | "simulator" | "transmits" | "optional" | "issue";
   label: string;
   title?: string;
   href?: string;
@@ -31,6 +31,8 @@ interface ChangelogItem {
   technical?: string;
   links: ChangelogLink[];
   badges: ChangelogBadge[];
+  severity?: "critical";
+  affectsDistributions?: number[];
 }
 
 interface ChangelogEntry {
@@ -43,6 +45,7 @@ interface ChangelogEntry {
   maintenance: boolean;
   historical: boolean;
   uncurated: boolean;
+  hasCriticalFix: boolean;
   links: ChangelogLink[];
   items: ChangelogItem[];
 }
@@ -88,9 +91,11 @@ function entrySearchText(
     entry.title,
     entry.surface,
     includeSummary ? entry.summary : "",
+    entry.hasCriticalFix ? "critical" : "",
     entry.distributionRevision !== undefined ? `distribution ${entry.distributionRevision} dist-${entry.distributionRevision}` : "",
     ...items.flatMap(item => [
       item.section,
+      item.severity ?? "",
       item.text,
       item.technical ?? "",
       ...item.modIds,
@@ -204,13 +209,14 @@ function dedupeFooterLinks(entry: ChangelogEntry): ChangelogLink[] {
         {currentEntries.map(entry => (
           <article
             id={entry.id}
-            class={`panel changelog-entry${entry.surface === "firmware" ? " changelog-entry-firmware" : ""}${entry.maintenance ? " changelog-entry-maintenance" : ""}`}
+            class={`panel changelog-entry${entry.surface === "firmware" ? " changelog-entry-firmware" : ""}${entry.maintenance ? " changelog-entry-maintenance" : ""}${entry.hasCriticalFix ? " changelog-entry-critical" : ""}`}
             data-surface={entry.surface}
             data-sections={entrySections(entry)}
             data-mods={entryMods(entry)}
             data-search={entrySearchText(entry)}
             data-fixed-mods={entryMods(entry, fixedItems(entry))}
             data-fixed-search={entrySearchText(entry, fixedItems(entry), false)}
+            data-critical={entry.hasCriticalFix ? "true" : undefined}
           >
             <header class="changelog-entry-head">
               <div class="changelog-entry-meta">
@@ -220,6 +226,11 @@ function dedupeFooterLinks(entry: ChangelogEntry): ChangelogLink[] {
                     ? (entry.maintenance ? `Maintenance · Dist ${entry.distributionRevision}` : `Firmware · Dist ${entry.distributionRevision}`)
                     : (surfaceLabels[entry.surface] ?? entry.surface)}
                 </span>
+                {entry.hasCriticalFix && (
+                  <span class="changelog-surface-pill changelog-surface-critical">
+                    Critical fix
+                  </span>
+                )}
                 {entry.uncurated && (
                   <span class="changelog-surface-pill changelog-surface-auto" title="Auto-generated from published operator notes pending curation">
                     Latest notes
@@ -243,7 +254,11 @@ function dedupeFooterLinks(entry: ChangelogEntry): ChangelogLink[] {
 
             <ul class="changelog-items">
               {entry.items.map(item => (
-                <li class="changelog-item" data-section={item.section.toLowerCase()}>
+                <li
+                  class={`changelog-item${item.severity === "critical" ? " changelog-item-critical" : ""}`}
+                  data-section={item.section.toLowerCase()}
+                  data-severity={item.severity}
+                >
                   <div class="changelog-item-main">
                     <span class={`changelog-kind changelog-kind-${item.section.toLowerCase()}`}>{item.section}</span>
                     <span class="changelog-item-text">{item.text}</span>

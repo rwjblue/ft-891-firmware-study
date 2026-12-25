@@ -4,6 +4,8 @@ import { readDistributionHistory } from "./firmware-distribution.ts";
 import { parseToml } from "./toml.ts";
 
 export const sections = ["Added", "Changed", "Fixed"];
+export const severities = ["critical"] as const;
+export type Severity = typeof severities[number];
 export const distributionNotesPath = "data/distribution-notes.json";
 export interface Fragment {
   date: string;
@@ -13,6 +15,8 @@ export interface Fragment {
   mods?: string[];
   links?: string[];
   distributionRevision?: number;
+  severity?: Severity;
+  affectsDistributions?: number[];
 }
 
 export interface DistributionNotesManifest {
@@ -84,6 +88,11 @@ function strings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(item => typeof item === "string");
 }
 
+function positiveIntegers(value: unknown): value is number[] {
+  return Array.isArray(value) && value.length > 0 &&
+    value.every(item => typeof item === "number" && Number.isSafeInteger(item) && item >= 1);
+}
+
 function httpsLink(url: string): boolean {
   return /^https:\/\/[^/<>]+\/[^<>]+$/.test(url) && !/[\p{White_Space}\x1c-\x1f]/u.test(url);
 }
@@ -111,6 +120,13 @@ export function parseFragment(path: string, text: string, {
     if (note.distributionRevision !== undefined && !hasDistribution?.(note.distributionRevision)) {
       throw new Error(`unknown firmware distribution revision ${note.distributionRevision}`);
     }
+    if (note.affectsDistributions !== undefined && hasDistribution) {
+      for (const rev of note.affectsDistributions) {
+        if (!hasDistribution(rev)) {
+          throw new Error(`unknown affected firmware distribution revision ${rev}`);
+        }
+      }
+    }
     // Preserve TOML field order in the Decoder's serialized index.
     return { date, ...note };
   } catch (error) {
@@ -122,9 +138,12 @@ function validateNote(
   note: Record<string, unknown>, tagIds?: ReadonlySet<string>,
 ): asserts note is Omit<Fragment, "date"> {
   const extra = Object.keys(note).filter(key =>
-    !["section", "audience", "summary", "mods", "links", "distributionRevision"].includes(key));
+    !["section", "audience", "summary", "mods", "links", "distributionRevision", "severity", "affectsDistributions"].includes(key));
   if (extra.length) throw new Error(`unknown fields: ['${extra.sort().join("', '")}']`);
-  const { audience, section, summary, mods = audience === "developer" ? [] : undefined, links = [], distributionRevision } = note;
+  const {
+    audience, section, summary, mods = audience === "developer" ? [] : undefined, links = [],
+    distributionRevision, severity, affectsDistributions,
+  } = note;
   if (audience !== "operator" && audience !== "developer") {
     throw new Error('audience must be "operator" or "developer"');
   }
@@ -146,6 +165,28 @@ function validateNote(
     }
     if (typeof distributionRevision !== "number" || !Number.isSafeInteger(distributionRevision) || distributionRevision < 1) {
       throw new Error("distributionRevision must be a positive integer");
+    }
+  }
+  if (severity !== undefined) {
+    if (typeof severity !== "string" || !(severities as readonly string[]).includes(severity)) {
+      throw new Error(`severity must be one of ('${severities.join("', '")}')`);
+    }
+    if (audience !== "operator" || mods.length === 0) {
+      throw new Error("severity is only for operator notes with affected mods");
+    }
+  }
+  if (affectsDistributions !== undefined) {
+    if (audience !== "operator" || mods.length === 0) {
+      throw new Error("affectsDistributions is only for operator notes with affected mods");
+    }
+    if (severity !== "critical" && section !== "Fixed") {
+      throw new Error('affectsDistributions is only allowed when severity = "critical" or section = "Fixed"');
+    }
+    if (!positiveIntegers(affectsDistributions) || new Set(affectsDistributions).size !== affectsDistributions.length) {
+      throw new Error("affectsDistributions must be a non-empty array of distinct positive integers");
+    }
+    if (distributionRevision !== undefined && affectsDistributions.some(rev => rev >= distributionRevision)) {
+      throw new Error(`affectsDistributions must only list revisions earlier than distributionRevision ${distributionRevision}`);
     }
   }
   if (!strings(links) || !links.every(httpsLink)) {
@@ -233,6 +274,9 @@ export function readFragments(root: string, tagIds: ReadonlySet<string>, options
           if (!hasDistribution(mapped)) {
             throw new Error(`${path}: unknown firmware distribution revision ${mapped}`);
           }
+          if (fragment.affectsDistributions?.some(rev => rev >= mapped)) {
+            throw new Error(`${path}: affectsDistributions must only list revisions earlier than distributionRevision ${mapped}`);
+          }
           fragment.distributionRevision = mapped;
         } else if (options.requirePatchNoteRevision) {
           throw new Error(`${path}: missing distributionRevision mapping in ${distributionNotesPath}`);
@@ -262,9 +306,10 @@ export function render(notes: Fragment[], view: View = "operator"): string {
     for (const section of sections) {
       const group = visible.filter(note => note.date === date && note.section === section);
       if (!group.length) continue;
-      const bullets = group.map(({ audience, summary, links = [] }) => {
+      const bullets = group.map(({ audience, severity, summary, links = [] }) => {
         const label = view === "all" ? `**${audience}:** ` : "";
-        return [`- ${label}${summary}`, ...links.map(reference)].join(" ");
+        const severityLabel = severity === "critical" ? "**Critical fix:** " : "";
+        return [`- ${label}${severityLabel}${summary}`, ...links.map(reference)].join(" ");
       });
       blocks.push(`### ${section}`, bullets.join("\n"));
     }
