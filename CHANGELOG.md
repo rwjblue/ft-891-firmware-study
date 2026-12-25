@@ -2,6 +2,12 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-24
+
+### Changed
+
+- Distribution 17 adds Menu 19-14 secondary TX meter selection, per-profile display dimmers, universal hotkey binding across MODS/F-LIST/Menu 19-xx (including MODS -> MODE), Voltmeter DVS overlay hiding, and Radio-tested 1.0.0 badges for True IPO, S-Meter Hold, and Voice CQ Repeat. Customize adds optional Scope Band Switch and CTCSS/DCS LPF Sync fixes, enables 4-way DSP 02-05 stacking under 128 KiB, and upgrades SWR Sweep to relay-held RF-gate-blanked stepping. Recommended leaves DSP untouched. [ft-891-patches#285](https://github.com/rwjblue/ft-891-patches/pull/285) [ft-891-patches#286](https://github.com/rwjblue/ft-891-patches/pull/286) [ft-891-patches#288](https://github.com/rwjblue/ft-891-patches/pull/288) [ft-891-patches#289](https://github.com/rwjblue/ft-891-patches/pull/289) [ft-891-patches#297](https://github.com/rwjblue/ft-891-patches/pull/297) [ft-891-patches#301](https://github.com/rwjblue/ft-891-patches/pull/301) [ft-891-patches#302](https://github.com/rwjblue/ft-891-patches/pull/302) [ft-891-patches#304](https://github.com/rwjblue/ft-891-patches/pull/304) [ft-891-patches#305](https://github.com/rwjblue/ft-891-patches/pull/305) [ft-891-patches#306](https://github.com/rwjblue/ft-891-patches/pull/306) [ft-891-patches#307](https://github.com/rwjblue/ft-891-patches/pull/307) [ft-891-patches#308](https://github.com/rwjblue/ft-891-patches/pull/308)
+
 ## 2026-12-23
 
 ### Added
