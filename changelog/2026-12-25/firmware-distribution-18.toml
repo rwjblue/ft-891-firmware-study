@@ -1,0 +1,18 @@
+audience = "operator"
+section = "Changed"
+summary = "Distribution 18 enrolls upstream 16-Band RX Audio Equalizer (eq 1.0, optional, DSP 02-05 only; conflicts with Panadapter), upgrades Band Up/Down to 2.0 on shared Key-Hook Chain 1.1 (auto-included, relocated clear of modekeys 1.1 while ft-891-patches tools remain on Key Bus), relocates CESSB 0.2.2, DSP Idle Sleep 0.2.2, and DVS over USB CAT 0.1.2 clear of eq in DSP L2 RAM, raises the Flash DSP .dat budget to 192 KiB (3 NOR sectors), and updates the WebSerial flasher engine to rwjblue/891flash@46e21b6. Recommended leaves DSP untouched."
+mods = [
+  "eq",
+  "bandupdown",
+  "keyhook-chain",
+  "cessb",
+  "dsp-idle",
+  "cat-dvs-upload",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/325",
+  "https://github.com/rwjblue/ft-891-patches/pull/326",
+  "https://github.com/fventuri/891flash/pull/26",
+  "https://github.com/fventuri/891flash/pull/27",
+]
+distributionRevision = 18

@@ -113,7 +113,7 @@ export function parseCatalogUpstreamPins(
   let legacyFlashRefCount = 0;
   let engineRef: string | null = null;
   let engineRefCount = 0;
-  let catalogArray: Expression | null = null;
+  const sourceArrays: Expression[] = [];
 
   for (const stmt of ast.body) {
     if (stmt.type !== "ExportNamedDeclaration" || stmt.declaration?.type !== "VariableDeclaration") continue;
@@ -146,8 +146,8 @@ export function parseCatalogUpstreamPins(
           throw new Error(`${sourceLabel}: FLASH_891_ENGINE_REF must be a 40-char lowercase hex SHA`);
         }
         engineRef = raw;
-      } else if (name === "PATCH_CATALOG") {
-        catalogArray = decl.init;
+      } else if (name === "PATCH_CATALOG" || name === "GRID_PROVIDERS") {
+        sourceArrays.push(decl.init);
       }
     }
   }
@@ -159,8 +159,9 @@ export function parseCatalogUpstreamPins(
   if (legacyRef) patchesRef = legacyFlashRef;
 
   const remotePatches: CatalogRemotePatch[] = [];
-  if (catalogArray) {
-    let arr: Expression | null = catalogArray;
+  const seen = new Set<string>();
+  for (const sourceArray of sourceArrays) {
+    let arr: Expression | null = sourceArray;
     if (arr.type === "CallExpression" && arr.arguments.length === 1 &&
         arr.arguments[0].type !== "SpreadElement") {
       arr = arr.arguments[0];
@@ -170,7 +171,6 @@ export function parseCatalogUpstreamPins(
       arr = arr.callee.object;
     }
     if (arr?.type === "ArrayExpression") {
-      const seen = new Set<string>();
       for (const el of arr.elements) {
         if (!el || el.type !== "ObjectExpression") continue;
         const props = objectProps(el);
@@ -195,7 +195,7 @@ export function parseCatalogUpstreamPins(
           throw new Error(`${sourceLabel}: invalid remote patch sha256 for ${id}`);
         }
         seen.add(id);
-        const displayName = stringLiteral(props.get("name")) ?? undefined;
+        const displayName = stringLiteral(props.get("name")) ?? stringLiteral(props.get("shortName")) ?? undefined;
         remotePatches.push({ id, name: displayName, file, version, sha256: sha });
       }
     }

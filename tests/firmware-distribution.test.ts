@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { recoverDistributionRecipe } from "../site/web/distribution_recipe.js";
+import { DSP_DAT_MAX_SIZE } from "../site/web/patcher.js";
 import { buildChangelogIndex, catalogUpstreamPatchesSha256 } from "../tools/build-changelog-index.ts";
 import {
   checkDistributionPublication, checkV2DistributionCapacity, generateDistribution, identifyDistributionPatch,
@@ -48,6 +49,7 @@ function fixture({ formatOnly = false, byte = "ab", target = "main", providers =
       dsp: { size: 32, sha256: createHash("sha256").update("dsp").digest("hex"), version: "01" },
     },
     buildVersionSlots: { menu: { offset: 20, maxLen: 10, padByte: 32 } },
+    dspDatMaxSize: DSP_DAT_MAX_SIZE,
   } satisfies Inputs;
   const load = async ({ url }: Source) => {
     const file = files.get(url);
@@ -80,6 +82,7 @@ test("firmware distribution generation is reproducible, not a hash of raw format
 
 test("firmware identity changes with writes, targets, membership, order, presets and generation rules", async () => {
   const first = await generate(1);
+  assert.equal(first.firmware.rules.dspDatMaxSize, DSP_DAT_MAX_SIZE);
   for (const [label, changed] of [
     ["patch write", fixture({ byte: "cd" })],
     ["patch target", fixture({ target: "panel" })],
@@ -92,6 +95,7 @@ test("firmware identity changes with writes, targets, membership, order, presets
     })],
     ["automatic component", mutate(i => { i.automaticMain.pop(); })],
     ["build code slot", mutate(i => { i.buildVersionSlots.menu.offset++; })],
+    ["DSP .dat ceiling", mutate(i => { i.dspDatMaxSize = 0x20000; })],
   ] as const) {
     assert.notEqual((await generate(2, changed)).firmwareSha256, first.firmwareSha256, label);
   }

@@ -1,0 +1,55 @@
+# Operator manual & LCD preview specification for 16-Band RX Audio Equalizer (eq).
+
+[preview]
+caption = "Receive-only 16-band graphic audio equalizer for confirmed DSP 02-05 (CS4270) units with an on-radio bipolar fader overlay ([FAST]+[A/B]), 10 FRAM presets, and ZE; CAT control."
+
+[preview.stock]
+topLeft = "USB  VFO-A"
+topRight = "STOCK"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "IF Contour / Shift / Width only"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "RX EQ  P1"
+topRight = "16-BAND"
+topRightAccent = "cyan"
+spectrum = true
+subLine = "MULTI: band · AF: gain · A/B: SAV/RCL"
+subAccent = "cyan"
+softKeys = ["SAV", "RCL", ""]
+softKeyAccent = "cyan"
+
+[guide]
+mode = "controls"
+modeBadge = "Opt-in · DSP 02-05 (CS4270) only"
+group = "Tuning & Filters"
+tips = [
+  "Strictly for confirmed DSP 02-05 (CS4270) hardware — check Menu 18-02 first and never flash onto factory V02-06 or V02-08 radios.",
+  "Receive audio only (bypassed by default on power-on); the transmit audio path is completely untouched.",
+  "Requires Key-Hook Chain (included automatically) and conflicts with DSP-FFT Panadapter (scope); stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "16-BAND EQ"
+caption = "Press [FAST]+[A/B] on RX to open the 16-band bipolar EQ screen, turn MULTI to select a band, turn AF/VOLUME to adjust gain, and tap [A]/[B] to save or recall presets."
+chord = ["fast", "ab"]
+controls = [
+  { id = "fast", action = "hold", label = "HOLD" },
+  { id = "ab", action = "tap", label = "TAP" },
+]
+
+[[guide.use]]
+keys = "Hold [FAST] + tap [A/B]"
+text = "Toggles the on-radio 16-band RX audio equalizer screen on the SCP display."
+
+[[guide.use]]
+keys = "Turn MULTI / AF (VOLUME)"
+text = "Inside the EQ overlay, MULTI moves the selected band cursor and AF/VOLUME adjusts the selected band fader around 0 dB."
+
+[[guide.use]]
+keys = "Tap [A] (SAV) / [B] (RCL) or CAT ZE;"
+text = "Saves or recalls any of 10 FRAM EQ presets from the front panel, or drives mode, 16 band gains, and presets over USB CAT via the ZE; command."

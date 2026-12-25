@@ -32,6 +32,7 @@ interface DistributionInputs {
   automaticMain: readonly PinnedPatch[];
   stock: Record<Board, { version: string; size: number; sha256: string }>;
   buildVersionSlots: Record<string, { offset: number; maxLen: number; padByte: number; maxTextLen?: number }>;
+  dspDatMaxSize: number;
 }
 
 interface CatalogMember {
@@ -69,7 +70,10 @@ interface FirmwareInputs {
   automaticMain: string[];
   stock: DistributionInputs["stock"];
   buildVersionSlots: DistributionInputs["buildVersionSlots"];
-  rules: Omit<typeof rules, "embeddedBuildCode"> & { embeddedBuildCode: "v1" | "v2" };
+  rules: Omit<typeof rules, "embeddedBuildCode"> & {
+    embeddedBuildCode: "v1" | "v2";
+    dspDatMaxSize?: number;
+  };
   patches: Record<string, PatchIdentity>;
 }
 
@@ -260,7 +264,7 @@ export function identifyDistributionPatch({ id, version, source }: PinnedPatch, 
 export async function loadDistributionInputs(): Promise<DistributionInputs> {
   // Load the actual browser exports, not a separate catalog or simulator projection.
   const { PATCH_CATALOG, DISTRIBUTION_PRESETS, GRID_PROVIDERS } = await import(new URL("../site/web/catalog.js", import.meta.url).href);
-  const { automaticMainPatchUrl, STOCK_FINGERPRINTS } = await import(new URL("../site/web/patcher.js", import.meta.url).href);
+  const { automaticMainPatchUrl, DSP_DAT_MAX_SIZE: dspDatMaxSize, STOCK_FINGERPRINTS } = await import(new URL("../site/web/patcher.js", import.meta.url).href);
   const { BUILD_VERSION_SLOTS } = await import(new URL("../site/web/build_id.js", import.meta.url).href);
   return {
     catalog: PATCH_CATALOG,
@@ -272,6 +276,7 @@ export async function loadDistributionInputs(): Promise<DistributionInputs> {
     }),
     stock: STOCK_FINGERPRINTS,
     buildVersionSlots: BUILD_VERSION_SLOTS,
+    dspDatMaxSize,
   };
 }
 
@@ -377,6 +382,10 @@ export async function generateDistribution(
     id, internal: Boolean(internal), bitIndex, requires: [...requires].sort(), conflicts: [...conflicts].sort(),
   }));
   const choices = catalog.filter(p => !p.internal).map(p => p.id);
+  const { dspDatMaxSize } = inputs;
+  if (!Number.isSafeInteger(dspDatMaxSize) || dspDatMaxSize <= 0) {
+    throw new Error(`Invalid DSP .dat size ceiling: ${dspDatMaxSize}`);
+  }
   const firmware: FirmwareInputs = {
     choices, catalog,
     presets: Object.fromEntries([["stock", []], ...inputs.presets.map(({ id, patchIds }) =>
@@ -385,7 +394,7 @@ export async function generateDistribution(
     automaticMain: inputs.automaticMain.map(({ id }) => id),
     stock: inputs.stock,
     buildVersionSlots: inputs.buildVersionSlots,
-    rules,
+    rules: { ...rules, dspDatMaxSize },
     patches: Object.fromEntries(patches),
   };
   for (const { id, patchIds } of inputs.presets) {

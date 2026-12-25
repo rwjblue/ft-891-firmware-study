@@ -503,7 +503,7 @@ export function describeDspBudgetOverflow(budget) {
   const contributors = formatDspBudgetContributors(budget);
   return (
     `Selected DSP mods total ${formatByteCount(budget.usedBytes)} B ` +
-    `(by ${over} ${unit} over the ${formatByteCount(budget.maxBytes)} B 2-sector NOR limit). ` +
+    `(by ${over} ${unit} over the ${formatByteCount(budget.maxBytes)} B 3-sector NOR limit). ` +
     `Stock DSP 02-05 is ${formatByteCount(budget.stockBytes)} B` +
     (contributors ? `; contributing mods: ${contributors}. ` : ". ") +
     "Drop a DSP mod under Customize to fit."
@@ -611,7 +611,7 @@ export function computeFlashingPlan({
     : "the selected patch(es)";
   const incompatibleBoardText = incompatibleBlockedBoards.map((b) => b.toUpperCase()).join(", ");
 
-  // Proactive DSP 131,072 B (128 KiB / 2-sector NOR) budget guard (applies when
+  // Proactive DSP 196,608 B (192 KiB / 3-sector NOR) budget guard (applies when
   // DSP is not already version-downgrade-blocked). Block modified companion
   // boards consistently alongside DSP because prepareFlashingImages() cannot
   // prepare an over-budget build recipe until a DSP mod is dropped.
@@ -698,12 +698,12 @@ export function computeFlashingPlan({
             : `${companionMixedMods.slice(0, 2).join(", ")} +${companionMixedMods.length - 2} more`;
         reason =
           `Blocked — your selection includes ${mixedText}, which also modify DSP, and the combined DSP image is ` +
-          `${formatByteCount(dspBudget.usedBytes)} B (by ${over} ${unit} over the ${formatByteCount(dspBudget.maxBytes)} B 2-sector NOR limit). ` +
+          `${formatByteCount(dspBudget.usedBytes)} B (by ${over} ${unit} over the ${formatByteCount(dspBudget.maxBytes)} B 3-sector NOR limit). ` +
           "Drop a DSP mod under Customize to flash compatible boards.";
       } else {
         reason =
           `Blocked — your selected DSP mods total ${formatByteCount(dspBudget.usedBytes)} B ` +
-          `(by ${over} ${unit} over the ${formatByteCount(dspBudget.maxBytes)} B 2-sector NOR limit), ` +
+          `(by ${over} ${unit} over the ${formatByteCount(dspBudget.maxBytes)} B 3-sector NOR limit), ` +
           "so firmware images cannot be prepared until a DSP mod is dropped under Customize.";
       }
     } else if (modifiedByStack) {
@@ -1220,7 +1220,7 @@ export function computeJourneyStages({
     summary = downgradeConflictBoards.length
       ? `Downgrade blocked for ${downgradeConflictBoards.map((b) => b.toUpperCase()).join(", ")} — remove incompatible mods targeting newer factory firmware.`
       : budgetConflictBoards.length
-        ? `DSP image exceeds the ${formatByteCount(DSP_DAT_MAX_SIZE)} B 2-sector NOR limit — drop a DSP mod above to fit.`
+        ? `DSP image exceeds the ${formatByteCount(DSP_DAT_MAX_SIZE)} B 3-sector NOR limit — drop a DSP mod above to fit.`
         : "Your selection requires no board writes — pick mods above or switch to Stock Only to restore.";
   } else if (allBoardsFlashed) {
     summary = "All required boards flashed — turn power off, confirm rear PGM is RIGHT, boot normally, and check Menu 18-01.";
@@ -1520,7 +1520,7 @@ export function panelMapSummary(report, passed) {
     "Stop here. Save diagnostics before leaving. Any later attempt requires a new page and fresh physical entry.";
 }
 
-export const PANEL_ENGINE_SHA256 = "760f0a6611308e50cff55f632a4d599c27d65a3d717dfdf0be9657e538f62a9a";
+export const PANEL_ENGINE_SHA256 = "7a813be858268f2c82dabdb53b28bd9357962a5707dfd91d88859d42d7934f56";
 export const PANEL_TRANSPORT_SHA256 = "bae0d6208e89d52342cd09937b29c32d2fb4b624905d8d87f7c21449fcae44d2";
 
 // All ordinary PANEL jobs have the same contract, including after a MAIN
@@ -1651,7 +1651,7 @@ export function resolveFlashButtonState({
       label: `Blocked — DSP Exceeds ${formatByteCount(DSP_DAT_MAX_SIZE)} B (${boardLabel})`,
       reason:
         downgradeReason ||
-        `Combined DSP image exceeds the ${formatByteCount(DSP_DAT_MAX_SIZE)} B 2-sector NOR limit; drop a DSP mod above to fit.`,
+        `Combined DSP image exceeds the ${formatByteCount(DSP_DAT_MAX_SIZE)} B 3-sector NOR limit; drop a DSP mod above to fit.`,
     };
   }
   if (selectionBlocked) {
@@ -1664,7 +1664,7 @@ export function resolveFlashButtonState({
       reason:
         downgradeReason ||
         (dspBudgetSelectionBlocked
-          ? `Drop a DSP mod so the combined DSP image fits within the ${formatByteCount(DSP_DAT_MAX_SIZE)} B 2-sector NOR limit before flashing companion boards.`
+          ? `Drop a DSP mod so the combined DSP image fits within the ${formatByteCount(DSP_DAT_MAX_SIZE)} B 3-sector NOR limit before flashing companion boards.`
           : "Remove mods that target a downgrade-blocked board before flashing."),
     };
   }
@@ -2442,14 +2442,25 @@ function initFlashUi() {
   function updatePreparationHandoffLinks({ activeIds, hasCustom }) {
     const links = currentSelectionLinks({ activeIds, hasCustom });
     const recipe = links.mods.query;
-    const omitted = links.omitted.length > 0;
+    const omittedIds = links.omitted;
+    const omitted = omittedIds.length > 0;
+    const omittedOnlyScope = omittedIds.length === 1 && omittedIds[0] === "scope";
+    const omittedSingleName = omittedIds.length === 1 ? (PATCH_BY_ID[omittedIds[0]]?.shortName || omittedIds[0]) : "";
     const simEl = $("link-open-sim");
     const simHref = links.simulator.href;
     setRecipeHref(simEl, simHref);
     simEl.classList.toggle("is-disabled", !simHref);
     simEl.textContent = !recipe ? "Simulator selection unavailable" : hasCustom
       ? simHref ? "Simulate supported catalog mods only" : "No simulatable catalog mods"
-      : !simHref ? "Panadapter unavailable in simulator" : omitted ? "Try without panadapter" : "Try in simulator";
+      : !simHref
+        ? omittedOnlyScope ? "Panadapter unavailable in simulator"
+          : omittedSingleName ? `${omittedSingleName} unavailable in simulator`
+          : "Selected mods unavailable in simulator"
+        : omitted
+          ? omittedOnlyScope ? "Try without panadapter"
+            : omittedSingleName ? `Try without ${omittedSingleName}`
+            : "Try simulatable mods only"
+          : "Try in simulator";
 
     // Navigation carries the complete recipe. Only the labeled simulator
     // action may hand off a supported subset.
@@ -3580,7 +3591,7 @@ function initFlashUi() {
         : `DSP flash: ${formatByteCount(dspBudget.usedBytes)} / ${formatByteCount(dspBudget.maxBytes)} B`;
       budgetPill.title = dspBudget.exceeded
         ? describeDspBudgetOverflow(dspBudget)
-        : `DSP 02-05 .dat image fits within the ${formatByteCount(dspBudget.maxBytes)} B (128 KiB) 2-sector NOR limit (${formatByteCount(dspBudget.remainingBytes)} B free).`;
+        : `DSP 02-05 .dat image fits within the ${formatByteCount(dspBudget.maxBytes)} B (192 KiB) 3-sector NOR limit (${formatByteCount(dspBudget.remainingBytes)} B free).`;
       boardSummaryEl.appendChild(budgetPill);
     }
     const relay = state.prepared?.boards.main?.panelRelay;
@@ -3643,7 +3654,7 @@ function initFlashUi() {
       const { activeIds } = renderPreparedArtifact();
       if (state.preparedError || (!state.stockMain && !state.stockPanel && !state.stockDsp)) return;
       if (state.mode === "patched" && computeDspDatBudget(activeIds, state.customPatches).exceeded) {
-        // Proactive DSP 2-sector NOR budget guard: skip invoking applyDspPatchStack
+        // Proactive DSP 3-sector NOR budget guard: skip invoking applyDspPatchStack
         // so the dedicated budget UI explains the overflow without an opaque build error.
         return;
       }
@@ -3897,7 +3908,7 @@ function initFlashUi() {
       if (showDspBudgetBanner) {
         const boardLabel = state.target.toUpperCase();
         $("board-dsp-budget-heading").textContent = dspBudgetExceeded
-          ? `DSP image exceeds the ${formatByteCount(DSP_DAT_MAX_SIZE)} B (128 KiB) 2-sector NOR limit.`
+          ? `DSP image exceeds the ${formatByteCount(DSP_DAT_MAX_SIZE)} B (192 KiB) 3-sector NOR limit.`
           : `Flashing blocked for ${boardLabel} — selected DSP mods exceed ${formatByteCount(DSP_DAT_MAX_SIZE)} B.`;
         $("board-dsp-budget-msg").textContent = downgradeReason;
       }

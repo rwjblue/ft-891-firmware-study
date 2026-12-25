@@ -31,15 +31,20 @@ async function compare(stock, ids, community, custom = false) {
   const templateBytes = asset("patches/build-version.patch.json");
   const relayBytes = asset("patches/panel-relay.patch.json");
   const buildVersion = { ...info, templateBytes };
-  // The browser fetches internal providers by pinned relative URL. Keep this
-  // offline comparison local and reject any unexpected request.
+  const readProviderBytes = provider => provider.source.type === "local"
+    ? asset(provider.source.url)
+    : fs.readFileSync(path.join(community, path.basename(provider.source.url)));
+  // The browser fetches internal providers by pinned URL. Keep this offline
+  // comparison local and reject any unexpected request.
   const originalFetch = globalThis.fetch;
   let prepared;
   try {
     globalThis.fetch = async url => {
-      const provider = GRID_PROVIDERS.find(({ source }) => url === `${source.url}?sha256=${source.sha256}`);
+      const provider = GRID_PROVIDERS.find(({ source }) =>
+        url === (source.type === "local" ? `${source.url}?sha256=${source.sha256}` : source.url)
+      );
       assert.ok(provider, `Unexpected request: ${url}`);
-      return new Response(asset(provider.source.url));
+      return new Response(readProviderBytes(provider));
     };
     prepared = await prepareFlashingImages(stock, docs, { buildVersion, distributionSnapshot, relayBytes });
   } finally {
@@ -58,7 +63,11 @@ async function compare(stock, ids, community, custom = false) {
 
   // Use the low-level applier to omit only the relay; there is no production
   // switch for this. Both sides embed the same current identity byte for byte.
-  const providers = await sharedProvidersFor(docs, id => JSON.parse(asset(`patches/${id}.patch.json`)));
+  const providers = await sharedProvidersFor(docs, id => {
+    const provider = GRID_PROVIDERS.find(p => p.id === id);
+    assert.ok(provider, `Unknown shared provider: ${id}`);
+    return JSON.parse(readProviderBytes(provider));
+  });
   const before = await applyPatchJsonStack(stock.stockMain, stock.stockPanel,
     [...providers, ...docs, JSON.parse(templateBytes)]);
   spliceBuildVersionSlots(before.mainBytes, buildVersion);

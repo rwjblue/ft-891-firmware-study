@@ -1,8 +1,8 @@
 {
   "id": "dsp-idle",
   "name": "FT-891 DSP Idle Sleep, SPI1 Throttle & DNR/DNF Gating (DSP 02-05 / CS4270 only)",
-  "version": "0.2.1",
-  "note": "Simulator-verified DSP power-reduction mod for DSP 02-05 (CS4270 codec hardware only \u2014 incompatible with V02-06 and rev-5 V02-08 TLV320AIC3204 radios). Throttles SPI1/INT7 S-meter ADC polling from ~48 kHz to 250 Hz (with matching LED1 blink threshold and continuous AGC/S-meter averaging), gates dsp_dnr_update and dsp_auto_notch_run off when DNR/DNF are disabled (with click-free state resets on disable and an in-place [-0.9f, +0.9f] audio limiter matching stock DNF-OFF behavior), and puts the TMS320C6746 CPU into megamodule power-down IDLE (PDCCMD.MEGPD = 1) between idle main-loop passes while keeping UART0, active TX, and DVS/NOR flash awake. Uses 288 B DSP L2 cave (0x1183E000), 0 B L2 RAM, and 0 MAIN/PANEL changes; stacks simultaneously with ft891_scope, cat-dvs-upload, and cessb under the 128 KiB 2-sector NOR ceiling.",
+  "version": "0.2.2",
+  "note": "Simulator-verified DSP power-reduction mod for DSP 02-05 (CS4270 codec hardware only \u2014 incompatible with V02-06 and rev-5 V02-08 TLV320AIC3204 radios). Throttles SPI1/INT7 S-meter ADC polling from ~48 kHz to 250 Hz (with matching LED1 blink threshold and continuous AGC/S-meter averaging), gates dsp_dnr_update and dsp_auto_notch_run off when DNR/DNF are disabled (with click-free state resets on disable and an in-place [-0.9f, +0.9f] audio limiter matching stock DNF-OFF behavior), and puts the TMS320C6746 CPU into megamodule power-down IDLE (PDCCMD.MEGPD = 1) between idle main-loop passes while keeping UART0, active TX, and DVS/NOR flash awake. Uses 288 B DSP L2 cave (0x11836700), 0 B L2 RAM, and 0 MAIN/PANEL changes; stacks simultaneously with ft891_scope, cat-dvs-upload, and cessb under the 128 KiB 2-sector NOR ceiling and stays L2-disjoint from ft891_eq.",
   "testing": {
     "status": "cpu",
     "note": "Verified offline (C674x assembly, static hazard audit, AH065_V0205.dat solo + ft891_scope stacking) and on the native C99 C674x system emulator (bit-exact TX audio checksum, MEGPD sleep, 250 Hz SPI1, DNR/DNF toggle resets, and [-0.9f, +0.9f] clamp). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only."
@@ -14,8 +14,8 @@
     "panel_slots": [],
     "dsp_l2_cave": [
       {
-        "start": 293855232,
-        "end": 293855520,
+        "start": 293824256,
+        "end": 293824544,
         "note": "dsp_idle_loop + dsp_dnr_gate + dsp_auto_notch_gate C674x cave (288 B, 9 non-compact fetch packets)"
       }
     ],
@@ -40,18 +40,18 @@
       },
       "sections": [
         {
-          "address": "0x1183e000",
-          "hex": "1264a11f284eae0068c188000402040004608502281cf00168f88001f8c018030000000020a105d074020c03924c8d1f20a1f80f28239900e8c188000402040028881901e8c108010402880028008001e8c08001f80f140000000000f80f040020a1e8cf64020c01e800000300400000f84f180174020c010020000000e0010020a1e00f284b9000e8c188000402040028e37a0168c108010402880000600000902d9fcf0080000010ec9e8f0080000062a38c00284c9000e8c18800040204002803100168c108012833b30268b39f02104092cf540208d02833330368b35f032a18000000000000640290035ae003000040000060ee9400a0ee180174029082740210a34089100222a1fa2f62a38c0000000000000000000000000000000000"
+          "address": "0x11836700",
+          "hex": "1284b01f284eae0068c188000402040004608502281cf00168f88001f8c018030000000020a105d074020c03926c9c1f20a1f80f28239900e8c188000402040028881901e8c108010402880028008001e8c08001f80f140000000000f80f040020a1e8cf64020c01e800000300400000f84f180174020c010020000000e0010020a1e00f284b9000e8c188000402040028e37a0168c108010402880000600000904daecf00800000100cae8f0080000062a38c00284c9000e8c18800040204002803100168c108012833b30268b39f021060a1cf540208d02833330368b35f032a18000000000000640290035ae003000040000060ee9400a0ee180174029082740210a34089100222a1fa2f62a38c0000000000000000000000000000000000"
         }
       ],
       "regions": [
         {
           "offset": "0x1180928c",
-          "hex": "93c66910"
+          "hex": "93a65a10"
         },
         {
           "offset": "0x11809294",
-          "hex": "93c06910"
+          "hex": "93a05a10"
         },
         {
           "offset": "0x11812ed0",
@@ -75,7 +75,7 @@
         },
         {
           "offset": "0x11815170",
-          "hex": "10d45100"
+          "hex": "10b44200"
         }
       ]
     }

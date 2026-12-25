@@ -12,6 +12,18 @@ const UPSTREAM_TESTED = [
     note: "Simulator-verified in dual-MCU RadioSim (hides voltage readout while DVS PLAY/REC, TOT, or APO status box is active and restores automatically); physical radio verification pending.",
   },
   { id: "voltmeter", version: "1.0", status: "bench" },
+  {
+    id: "keyhook-chain",
+    version: "1.1",
+    status: "cpu",
+    note: "Relocated head (0x2F380, clear of modekeys 1.1) verified offline via verify.sh and in dual-MCU RadioSim with bandupdown 2.0 + key-bus; physical radio retest pending.",
+  },
+  {
+    id: "bandupdown",
+    version: "2.0",
+    status: "cpu",
+    note: "Simulator-verified in dual-MCU RadioSim on relocated keyhook-chain 1.1 (coexists with key-bus and eq); upstream tested on hardware with keyhook-chain 1.0, physical retest with keyhook-chain 1.1 pending.",
+  },
   { id: "bandupdown", version: "1.1", status: "bench" },
   {
     id: "bandupdown",
@@ -31,6 +43,12 @@ const UPSTREAM_TESTED = [
   { id: "waitdefer", version: "1.3", status: "cpu" },
   { id: "scope", version: "1.2", status: "untested" },
   { id: "scope", version: "1.1", status: "untested" },
+  {
+    id: "eq",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (DSP V02-05) by Franco Venturi (K4VZ) with keyhook-chain 1.0; physical retest stacked with relocated keyhook-chain 1.1 and ft-891-patches DSP mods pending. Strictly DSP 02-05 (CS4270) only.",
+  },
 ];
 
 // Keep evidence for earlier versions when the bundled minor version changes.

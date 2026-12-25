@@ -79,14 +79,23 @@ async function preparePreset(stock, preset, communityDir, distributionSnapshot) 
   const relayBytes = asset("patches/panel-relay.patch.json");
   const buildVersion = { ...info, templateBytes };
 
-  const expectedProviders = await sharedProvidersFor(docs, id => JSON.parse(asset(`patches/${id}.patch.json`)));
+  const readProviderBytes = provider => provider.source.type === "local"
+    ? asset(provider.source.url)
+    : fs.readFileSync(path.join(communityDir, path.basename(provider.source.url)));
+  const expectedProviders = await sharedProvidersFor(docs, id => {
+    const provider = GRID_PROVIDERS.find(p => p.id === id);
+    assert.ok(provider, `Unknown shared provider: ${id}`);
+    return JSON.parse(readProviderBytes(provider));
+  });
   const originalFetch = globalThis.fetch;
   let prepared;
   try {
     globalThis.fetch = async url => {
-      const provider = GRID_PROVIDERS.find(({ source }) => url === `${source.url}?sha256=${source.sha256}`);
+      const provider = GRID_PROVIDERS.find(({ source }) =>
+        url === (source.type === "local" ? `${source.url}?sha256=${source.sha256}` : source.url)
+      );
       assert.ok(provider, `Unexpected fetch during ${preset.id} preparation: ${url}`);
-      return new Response(asset(provider.source.url));
+      return new Response(readProviderBytes(provider));
     };
     prepared = await prepareFlashingImages(stock, docs, { buildVersion, distributionSnapshot, relayBytes });
   } finally {

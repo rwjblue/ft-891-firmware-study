@@ -1,7 +1,7 @@
 # Refresh sources, operator notes and digests together. See docs/publishing-mods.md.
-bundle_revision = "835450816baf744b2dc0fdcc0d0d9a111d6e64b9"
-revision = "835450816baf744b2dc0fdcc0d0d9a111d6e64b9"
+bundle_revision = "6510a788c087ea733f11e587cffd78b9b0964321"
+revision = "6510a788c087ea733f11e587cffd78b9b0964321"
 # Sorted shasum listing of patches/*.patch.json relative to the public site root.
-bundle_sha256 = "8a69c434589d46af960e0c87af27ca6f51d579afcc0f301d58c7a00f61d11e4c"
+bundle_sha256 = "3245807456f0ffd571e124f623830cc51895530e0e8d8e587d9c7ca3815f24bf"
 # Canonical SHA-256 of upstream 891flash patch pins synced from ft-891-patches data/891flash.toml.
-upstream_patches_sha256 = "cf6bb72e70b76b75cd199a7e74e3da525b76ba2a04b889cd044b97e85349b4e5"
+upstream_patches_sha256 = "74a01494fabb0fb3cb145a01b9a357aea466bcf2caa6b3e255c38398777304c4"
