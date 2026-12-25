@@ -22,6 +22,8 @@ node --test \
   tests/patch-sim.test.ts \
   tests/verify-preset-menu-cat.test.ts \
   tests/elfsim.test.ts \
+  tests/elf-observer.test.ts \
+  tests/wasm-web.test.ts \
   tests/fram-io-sim.test.ts \
   tests/key-dispatch-sim.test.ts \
   tests/key-softkey-sim.test.ts \
@@ -35,9 +37,6 @@ node --test \
   tests/splash-delivery.test.ts \
   tests/dsp-transport.test.ts
 
-# Run Darwin-sensitive Python tests: .dylib / ctypes loading, h8sx_elf_run,
-# Darwin renameatx_np atomic directory swaps, and Zig WASM output.
+# Run Darwin-sensitive Python tests: .dylib / ctypes loading.
 exec python -m unittest -v \
-  tests/test_radiosim.py \
-  tests/test_elfsim.py \
-  tests/test_wasm_web.py
+  tests/test_radiosim.py

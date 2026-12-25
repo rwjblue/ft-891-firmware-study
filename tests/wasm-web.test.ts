@@ -340,6 +340,8 @@ function checkBundle(zip: Buffer) {
   assert.equal(manifest.buildCode, "0CB-000003");
   assert.equal(manifest.commits["ft-891-firmware-study"], "abc12345");
   assert.deepEqual(manifest.bundleFiles, names);
+  assert(isUtf8(data[1]), "README.txt is not valid UTF-8");
+  assert.ok(data[1].length > 0, "README.txt should be non-empty");
   assert(isUtf8(data[2]), "CHEAT_SHEET.txt is not valid UTF-8");
   assert.match(data[2].toString(), /RM8;/);
   const manualPdf = data[3].toString("latin1");

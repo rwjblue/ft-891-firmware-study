@@ -197,9 +197,9 @@ silent. The simulated interval tells you nothing about when a real updater
 is idle. Neither this test nor the [paced burst test](panel-relay.md#the-timing-experiment) simulates the
 loader, mode pins, electrical timing or flash erasure.
 
-[The regression](../sim/tests/verify_panel_bridge.py) verifies both decoded
+[The regression](../sim/tests/verify-panel-bridge.ts) verifies both decoded
 SHA-256s. To reproduce it with [local stock images](sources.md#decoding-local-main-panel-and-dsp-images):
 
 ```sh
-mise exec -- python -m sim.tests.verify_panel_bridge /path/to/decoded
+mise exec -- node sim/tests/verify-panel-bridge.ts /path/to/decoded
 ```

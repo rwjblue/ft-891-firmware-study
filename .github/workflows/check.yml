@@ -359,14 +359,17 @@ jobs:
           python - <<'PY'
           import concurrent.futures, os, subprocess, sys, time
           from pathlib import Path
-          from ft891study.radiosim import build_shared_library
 
-          # Pre-build ft891-sim-napi (.node) and libft891sim (.so for verify_panel_bridge) once so parallel native tests reuse them without racing.
+          # Pre-build ft891-sim-napi (.node) and ft891-sim-core (.rlib for verify-panel-bridge) once so parallel native tests reuse them without racing.
           subprocess.run(
-              ["node", "--input-type=module", "-e", 'import { buildNapiAddon } from "./tools/radiosim.ts"; buildNapiAddon();'],
+              [
+                  "node",
+                  "--input-type=module",
+                  "-e",
+                  'import { buildNapiAddon } from "./tools/radiosim.ts"; import { buildCoreRlib } from "./tools/simbuild.ts"; buildNapiAddon(); buildCoreRlib();',
+              ],
               check=True,
           )
-          build_shared_library()
 
           temp = Path(os.environ["RUNNER_TEMP"])
           zip_path = str(temp / "ft891-stock.zip")
@@ -431,7 +434,7 @@ jobs:
               ),
               ("verify_relay_build", ["node", "sim/tests/verify_relay_build.mjs", zip_path, community_patches]),
               ("verify_recommended_wasm", ["node", "sim/tests/verify_recommended_wasm.mjs", zip_path, community_patches]),
-              ("verify_panel_bridge", ["python", "-m", "sim.tests.verify_panel_bridge", str(decoded)]),
+              ("verify_panel_bridge", ["node", "sim/tests/verify-panel-bridge.ts", str(decoded)]),
               ("verify_mode_selection", ["node", "sim/tests/verify-mode-selection.ts", str(decoded)]),
               ("verify_ssb_bfo_cat", ["node", "sim/tests/verify-ssb-bfo-cat.ts", str(decoded)]),
               ("verify_qmb_fram", ["node", "sim/tests/verify-qmb-fram.ts", str(decoded)]),

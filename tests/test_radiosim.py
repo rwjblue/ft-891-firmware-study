@@ -410,14 +410,12 @@ class RadioSimPythonSmokeTests(unittest.TestCase):
 
 class SimBackendSelectionTests(unittest.TestCase):
     def test_backend_validation_and_missing_rust_dir(self) -> None:
-        from ft891study import elfsim, radiosim
+        from ft891study import radiosim
         from tools import check_dsp_sys_emu
 
         with patch.dict(os.environ, {"FT891_SIM_BACKEND": "bogus"}):
             with self.assertRaises(ValueError):
                 radiosim.build_shared_library()
-            with self.assertRaises(ValueError):
-                elfsim.build_elf_sim()
             with self.assertRaises(ValueError):
                 check_dsp_sys_emu.ensure_native_runner()
 
@@ -429,12 +427,10 @@ class SimBackendSelectionTests(unittest.TestCase):
                 with self.assertRaises(FileNotFoundError):
                     radiosim.build_shared_library()
                 with self.assertRaises(FileNotFoundError):
-                    elfsim.build_elf_sim()
-                with self.assertRaises(FileNotFoundError):
                     check_dsp_sys_emu.ensure_native_runner()
 
     def test_rust_loaders_resolve_cargo_json_artifacts_with_custom_target(self) -> None:
-        from ft891study import elfsim, radiosim, simbuild
+        from ft891study import radiosim, simbuild
         from tools import check_dsp_sys_emu
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -454,9 +450,8 @@ class SimBackendSelectionTests(unittest.TestCase):
                 lib_name = "libft891sim.so"
             exe_suffix = ".exe" if os.name == "nt" else ""
             expected_lib = (rel_dir / lib_name).resolve()
-            expected_elf = (rel_dir / f"h8sx-elf-run{exe_suffix}").resolve()
             expected_dsp = (rel_dir / f"c674x-run{exe_suffix}").resolve()
-            for p in (expected_lib, expected_elf, expected_dsp):
+            for p in (expected_lib, expected_dsp):
                 p.write_bytes(b"stub")
 
             seen_cmds: list[list[str]] = []
@@ -475,13 +470,6 @@ class SimBackendSelectionTests(unittest.TestCase):
                             str(rel_dir / "libft891sim.rlib"),
                         ],
                         "executable": None,
-                    }
-                elif "h8sx-elf-run" in cmd:
-                    msg = {
-                        "reason": "compiler-artifact",
-                        "target": {"name": "h8sx-elf-run", "kind": ["bin"]},
-                        "filenames": [str(expected_elf)],
-                        "executable": str(expected_elf),
                     }
                 else:
                     msg = {
@@ -506,10 +494,9 @@ class SimBackendSelectionTests(unittest.TestCase):
                 patch.object(simbuild.subprocess, "run", side_effect=fake_run),
             ):
                 self.assertEqual(radiosim.build_shared_library(), expected_lib)
-                self.assertEqual(elfsim.build_elf_sim(), expected_elf)
                 self.assertEqual(check_dsp_sys_emu.ensure_native_runner(), expected_dsp)
 
-            self.assertEqual(len(seen_cmds), 3)
+            self.assertEqual(len(seen_cmds), 2)
             for cmd in seen_cmds:
                 self.assertIn("--message-format=json", cmd)
                 self.assertIn("--target-dir", cmd)
