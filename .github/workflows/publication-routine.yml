@@ -57,7 +57,7 @@ jobs:
         with:
           repository: rwjblue/ft-891-patches
           # Provision tools from this reviewed commit, not from the candidate.
-          ref: 3ba24f6d81c418a1b3630263d146f43f20b99e14
+          ref: dd6f2f106efa78e647d89254db420eb974419f42
           path: patch-toolchain
           persist-credentials: false
           sparse-checkout-cone-mode: false
@@ -66,7 +66,7 @@ jobs:
             /mise.lock
             /mise.h8.toml
             /mise/install-h8-binutils.sh
-      - name: Install upstream Python and H8 build tools
+      - name: Install upstream Node and H8 build tools
         working-directory: patch-toolchain
         run: mise -E h8 install
       - name: Write job summary header

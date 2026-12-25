@@ -207,3 +207,16 @@ test("wrong ZIP stops before decoder or compiler", async t => {
   );
   assert.equal(existsSync(join(root, "panel.bin")), false);
 });
+
+test("reference decoder reports missing system python3 clearly", () => {
+  const enoent = Object.assign(new Error("spawnSync python3 ENOENT"), { code: "ENOENT" });
+  assert.throws(
+    () => sim.assertReferenceDecoderResult({ status: null, error: enoent }),
+    /requires a system python3 on PATH/,
+  );
+  assert.throws(
+    () => sim.assertReferenceDecoderResult({ status: 1 }),
+    /reference PANEL decode failed/,
+  );
+  assert.doesNotThrow(() => sim.assertReferenceDecoderResult({ status: 0 }));
+});

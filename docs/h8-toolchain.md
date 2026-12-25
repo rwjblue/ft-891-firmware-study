@@ -8,7 +8,7 @@ The tools you get from `mise -E h8` depend on which repo you run it in:
 
 | Checkout & command | What it installs | Needed for |
 | --- | --- | --- |
-| **This repo:** `mise install` (default) | Python, Ruff, Zig, Ghidra 12.2, Temurin JDK 25, `ft891-h8` & `ghidra-c6000` | `check`, `test`, `test-c`, `build-wasm`, `sim-tui`, `sim-script`, `sim-web`, `test-ghidra`, `study`, `ghidra-project`, `decomp-export` |
+| **This repo:** `mise install` (default) | Node.js, Ghidra 12.2, Temurin JDK 25, `ft891-h8` & `ghidra-c6000` | `check`, `test`, `test-c`, `build-wasm`, `sim-tui`, `sim-script`, `sim-web`, `test-ghidra`, `study`, `ghidra-project`, `decomp-export` |
 | **This repo:** `mise -E h8 install` | `http:ft891-h8-objdump@2.47` (**`h8300-elf-objdump` only**) | `mise -E h8 run study cw-width "$MAIN" --assembly` |
 | **`891flash` / `ft-891-patches`:** `(cd "$TOOLS" && mise -E h8 install)` | `http:h8300-elf@2.47` (full binutils: `as`, `ld`, `objcopy`, `nm`) ; Go comes from `891flash` only | `build-patch`, `test-patch`, `test-h8`, `test-patch-sim`, `reproduce-voltmeter`, `panel-splash`, and subsystem differential harnesses |
 

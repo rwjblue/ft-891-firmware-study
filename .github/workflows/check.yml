@@ -231,17 +231,7 @@ jobs:
         env:
           DSP_GROUP: ${{ matrix.group }}
         run: |
-          python - <<'PY'
-          import hashlib, os, tomllib
-          from pathlib import Path
-          profile = tomllib.loads(Path("data/stock-2022-12.toml").read_text("utf-8"))
-          zip_path = Path(os.environ["RUNNER_TEMP"]) / "ft891-stock.zip"
-          got = hashlib.sha256(zip_path.read_bytes()).hexdigest()
-          want = profile["archive"]["sha256"]
-          if got != want:
-              raise SystemExit(f"stock archive SHA-256 mismatch: got {got}, expected {want}")
-          print(f"Verified stock archive SHA-256 ({got[:12]}...)")
-          PY
+          mise exec -- node tools/ci-sim-acceptance.ts verify-zip "$RUNNER_TEMP/ft891-stock.zip"
           mkdir -p "$RUNNER_TEMP/decoded"
           chmod 700 "$RUNNER_TEMP/decoded"
           # The verified archive's DSP member is not part of the H8 decoder.
@@ -283,7 +273,7 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           version: 2026.12.2
-          install_args: node python
+          install_args: node
 
       - name: Cache Rust simulator target directory
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -338,17 +328,7 @@ jobs:
         env:
           MISE_AUTO_INSTALL: "false"
         run: |
-          python - <<'PY'
-          import hashlib, os, tomllib
-          from pathlib import Path
-          profile = tomllib.loads(Path("data/stock-2022-12.toml").read_text("utf-8"))
-          zip_path = Path(os.environ["RUNNER_TEMP"]) / "ft891-stock.zip"
-          got = hashlib.sha256(zip_path.read_bytes()).hexdigest()
-          want = profile["archive"]["sha256"]
-          if got != want:
-              raise SystemExit(f"stock archive SHA-256 mismatch: got {got}, expected {want}")
-          print(f"Verified stock archive SHA-256 ({got[:12]}...)")
-          PY
+          mise exec -- node tools/ci-sim-acceptance.ts verify-zip "$RUNNER_TEMP/ft891-stock.zip"
           mise run build-wasm --force
           mise run firmware-distribution --emit-module
           node sim/tests/verify_stock_wasm.mjs \
@@ -356,118 +336,7 @@ jobs:
             --out-dir "$RUNNER_TEMP/decoded"
           # The verified archive's DSP member is not part of the H8 decoder.
           (umask 077; unzip -p "$RUNNER_TEMP/ft891-stock.zip" '*/AH065_V0205.dat' > "$RUNNER_TEMP/decoded/AH065_V0205.dat")
-          python - <<'PY'
-          import concurrent.futures, os, subprocess, sys, time
-          from pathlib import Path
-
-          # Pre-build ft891-sim-napi (.node) and ft891-sim-core (.rlib for verify-panel-bridge) once so parallel native tests reuse them without racing.
-          subprocess.run(
-              [
-                  "node",
-                  "--input-type=module",
-                  "-e",
-                  'import { buildNapiAddon } from "./tools/radiosim.ts"; import { buildCoreRlib } from "./tools/simbuild.ts"; buildNapiAddon(); buildCoreRlib();',
-              ],
-              check=True,
-          )
-
-          temp = Path(os.environ["RUNNER_TEMP"])
-          zip_path = str(temp / "ft891-stock.zip")
-          community_patches = str(temp / "891flash" / "patches")
-          decoded = temp / "decoded"
-          main_bin = str(decoded / "AH065_M_V0110.bin")
-          panel_bin = str(decoded / "AH065_P_V0101.bin")
-          dsp_dat = str(decoded / "AH065_V0205.dat")
-
-          # Longest suites first to minimize wall-clock tail across 4 runner vCPUs.
-          checks = [
-              *(
-                  (
-                      f"verify_preset_menu_cat_{shard}",
-                      [
-                          "node", "sim/tests/verify-preset-menu-cat.ts",
-                          str(decoded), "--shard", f"{shard}/4",
-                      ],
-                  )
-                  for shard in range(1, 5)
-              ),
-              ("verify_rx_widths", ["node", "sim/tests/verify-rx-widths.ts", str(decoded)]),
-              ("verify_dsp_queue", ["node", "sim/tests/verify-dsp-queue.ts", main_bin]),
-              (
-                  "sim_script_stock",
-                  [
-                      "mise", "run", "sim-script",
-                      "--main", main_bin,
-                      "--panel", panel_bin,
-                      "--script", "sim/script/examples/stock_smoke.sim.toml",
-                      "--script", "sim/script/examples/cw_width_return.sim.toml",
-                      "--script", "sim/script/examples/stock_ssb_split.sim.toml",
-                      "--script", "sim/script/examples/stock_ssb_filters.sim.toml",
-                      "--script", "sim/script/examples/stock_data_memory.sim.toml",
-                  ],
-              ),
-              (
-                  "sim_script_bundled_stack",
-                  [
-                      "mise", "run", "sim-script",
-                      "--main", main_bin,
-                      "--panel", panel_bin,
-                      "--patch", "site/web/patches/key-bus.patch.json",
-                      "--patch", "site/web/patches/lifecycle-bus.patch.json",
-                      "--patch", "site/web/patches/function-pages.patch.json",
-                      "--patch", "site/web/patches/display-bus.patch.json",
-                      "--patch", "site/web/patches/tx-bus.patch.json",
-                      "--patch", "site/web/patches/menu-bus.patch.json",
-                      "--patch", "site/web/patches/menu-favorites.patch.json",
-                      "--patch", "site/web/patches/softkey-pages.patch.json",
-                      "--patch", "site/web/patches/shift-multi.patch.json",
-                      "--patch", "site/web/patches/profiles.patch.json",
-                      "--patch", "site/web/patches/dual-tx-meter.patch.json",
-                      "--patch", "site/web/patches/band-filters.patch.json",
-                      "--patch", "site/web/patches/data-wide-default.patch.json",
-                      "--patch", "site/web/patches/swr-meter.patch.json",
-                      "--patch", "site/web/patches/quick-tune.patch.json",
-                      "--patch", "site/web/patches/mode-select.patch.json",
-                      "--patch", "site/web/patches/dynamic-power.patch.json",
-                      "--script", "sim/script/examples/bundled_stack_smoke.sim.toml",
-                  ],
-              ),
-              ("verify_relay_build", ["node", "sim/tests/verify_relay_build.mjs", zip_path, community_patches]),
-              ("verify_recommended_wasm", ["node", "sim/tests/verify_recommended_wasm.mjs", zip_path, community_patches]),
-              ("verify_panel_bridge", ["node", "sim/tests/verify-panel-bridge.ts", str(decoded)]),
-              ("verify_mode_selection", ["node", "sim/tests/verify-mode-selection.ts", str(decoded)]),
-              ("verify_ssb_bfo_cat", ["node", "sim/tests/verify-ssb-bfo-cat.ts", str(decoded)]),
-              ("verify_qmb_fram", ["node", "sim/tests/verify-qmb-fram.ts", str(decoded)]),
-              ("verify_fram_restore", ["node", "sim/tests/verify-fram-restore.ts", str(decoded)]),
-              ("verify_swr_samples", ["node", "sim/tests/verify-swr-samples.ts", str(decoded)]),
-              ("verify_dvs_playback", ["node", "sim/tests/verify-dvs-playback.ts", str(decoded)]),
-              ("study_dsp_check_models", ["mise", "run", "study", "dsp", dsp_dat, "--check-models", main_bin]),
-          ]
-
-          def run_one(item):
-              name, cmd = item
-              t0 = time.monotonic()
-              proc = subprocess.run(cmd, capture_output=True, text=True)
-              return name, proc.returncode, time.monotonic() - t0, proc.stdout, proc.stderr
-
-          workers = min(len(checks), max(1, os.cpu_count() or 1))
-          t_start = time.monotonic()
-          failed = []
-          with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-              for name, rc, elapsed, out, err in pool.map(run_one, checks):
-                  status = "PASS" if rc == 0 else f"FAIL (rc={rc})"
-                  print(f"=== [{status}] {name} ({elapsed:.1f}s) ===", flush=True)
-                  if out:
-                      print(out.rstrip(), flush=True)
-                  if err:
-                      print(err.rstrip(), file=sys.stderr, flush=True)
-                  if rc != 0:
-                      failed.append(name)
-
-          print(f"Native checks finished in {time.monotonic() - t_start:.1f}s ({len(checks) - len(failed)}/{len(checks)} passed)")
-          if failed:
-              raise SystemExit(f"Failed native checks: {', '.join(failed)}")
-          PY
+          mise exec -- node tools/ci-sim-acceptance.ts run-native --temp "$RUNNER_TEMP"
           echo "ok=true" >> "$GITHUB_OUTPUT"
 
       - name: Clean up stock firmware files

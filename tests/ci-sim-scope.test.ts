@@ -51,6 +51,7 @@ describe("classifySimScope", () => {
       "tools/build-mod-guides.ts",
       "tools/study-dsp-models.ts",
       "tools/study-cw-width.ts",
+      "tools/sim-tui.ts",
     ]) {
       const res = classifySimScope([path]);
       assert.equal(res.runDsp, false, `expected dsp=false for ${path}`);
@@ -64,10 +65,8 @@ describe("classifySimScope", () => {
       "tests/ghidra/C674xProbe.java",
       "tools/check-dsp-execution.ts",
       "tools/dsp-transport.ts",
-      "tools/check_dsp_sys_emu.py",
       "tools/check-dsp-sys-emu.ts",
       "tools/check-dsp-routines.ts",
-      "tests/test_dsp_sys_emu.py",
     ]) {
       const res = classifySimScope([path]);
       assert.equal(res.runDsp, true, `expected dsp=true for ${path}`);
@@ -76,10 +75,11 @@ describe("classifySimScope", () => {
     }
   });
 
-  it("runs both lanes for shared firmware maps, core simulator, Python package, toolchain, and workflow changes", () => {
+  it("runs both lanes for shared firmware maps, core simulator, toolchain, and workflow changes", () => {
     for (const path of [
       "data/map/DSP-02-05/rx.tsv",
       "data/stock-2022-12.toml",
+      "tools/ci-sim-acceptance.ts",
       "tools/study.ts",
       "tools/study-dsp.ts",
       "tools/study-dsp-cinit.ts",

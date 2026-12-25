@@ -12,7 +12,7 @@ This guide covers developer setup, the `mise` task matrix, public vs. private ar
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (website build and browser tests), Python, Ruff, Zig (`0.17.1`, used to compile `site/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [Node tools](tools/README.md) and [site build](tests/site.md) share one [npm lockfile](package-lock.json). If upgrading from separate installs, move the old `tools/node/node_modules` aside first.
+Install [mise](https://mise.jdx.dev/), Git, `make`, Rust/Cargo, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (website build, CLI tools, and tests), JDK 25, and Ghidra 12.2. The [Node tools](tools/README.md) and [site build](tests/site.md) share one [npm lockfile](package-lock.json). If upgrading from separate installs, move the old `tools/node/node_modules` aside first.
 
 ```sh
 mise trust
@@ -23,9 +23,9 @@ mise run check
 
 `mise run setup` runs `npm ci` at the repository root with lifecycle scripts disabled. It needs network access on a cold cache. Repeat setup after a lockfile change. Tests never run setup.
 
-`mise run check` runs the offline CI job on macOS and Linux. It builds WASM and the offline Astro site once before the Python and Node.js tests read them. It also checks types, portable host C behavioral model tests, Ruff lint/format, map validation and the [public file inventory](#public-vs-private-artifacts). No vendor files, radio access or credentials are needed.
+`mise run check` runs the offline CI job on macOS and Linux. It builds WASM and the offline Astro site once before the Node.js tests read them. It also checks TypeScript types, portable host C behavioral model tests, map validation and the [public file inventory](#public-vs-private-artifacts). No vendor files, radio access or credentials are needed.
 
-For only the [Node suite](tools/README.md), install `node` with mise, then run `MISE_AUTO_INSTALL=false mise run setup` and `MISE_AUTO_INSTALL=false mise run test-node`. This includes the offline site build and does not need Python. The full `check` still includes the Python suite.
+For only the [Node suite](tools/README.md), install `node` with mise, then run `MISE_AUTO_INSTALL=false mise run setup` and `MISE_AUTO_INSTALL=false mise run test-node`. This includes the offline site build.
 
 Edit page markup in [site/src](site/src/), browser JavaScript, CSS and assets in [site/web](site/web/), and the WebAssembly build script in [sim/wasm](sim/wasm/) (which compiles the pinned [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim) workspace). The [site build](site/build.ts) compiles `site/web/ft891sim.wasm` and stages the approved files alongside the Astro pages.
 
@@ -47,9 +47,9 @@ mise exec -- node --test "tests/dsp/*.test.ts" tests/dsp-*.test.ts
 mise run check
 ```
 
-The Node command needs no Python. These are offline checks, not evidence of stock execution. For a stock report, cite the matching **Sim Acceptance DSP** shard result on the PR head when it runs; say when it was skipped. `rts-cosine-folds` ran in the `core` shard. Neither check is an on-radio result.
+These are offline checks, not evidence of stock execution. For a stock report, cite the matching **Sim Acceptance DSP** shard result on the PR head when it runs; say when it was skipped. `rts-cosine-folds` ran in the `core` shard. Neither check is an on-radio result.
 
-Maintain existing Python models and tests or the generic runner and transport as needed. For example, a new gain square root vector can go in [the shared vectors](tests/dsp/gain-math.json) without touching either model. Keep legacy coverage until the replacement checks the same cases and failures and is actually used by the stock runner. The [offline authoring guard](tests/dsp-authoring.test.ts) detects new Python model files at the usual paths and new names in the runner's legacy output inventory or literal report paths. It does not freeze Python source. If a transition really needs Python, ask for maintainer review in that PR and add only the exact model path and/or report name to `TRANSITIONAL_MODELS` / `TRANSITIONAL_REPORTS` in the guard, with why TypeScript cannot cover it yet and when the exception can be removed. Remove the exception when the bridge goes away; don't expand the legacy lists or disable the check.
+The [offline authoring guard](tests/dsp-authoring.test.ts) keeps all DSP checkers on the cataloged TypeScript path and rejects new Python model files or per-report runner wiring.
 
 ### Node tooling comparison
 
@@ -74,9 +74,9 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | Task | Mise env | Firmware needed? | What it does |
 | --- | --- | --- | --- |
 | `mise run setup` | default | No | Install the locked Node tools and Astro workspace. |
-| `mise run check` | default + setup | No | Full CI gate: `test-site`, `test`, `test-node`, `test-c`, `test-panel-splash`, Ruff lint/format, `check-public-files.ts`. |
-| `mise run test-node` | Node + setup | No | Run `test-site`, then type-check and test the Node tools without Python. |
-| `mise run test` | default + setup | No | Builds the offline site including WASM and runs the Python `unittest` suite (`tests/test_*.py`, incl. Node WASM tests). |
+| `mise run check` | default + setup | No | Full CI gate: `test-site`, `test-node`, `test-c`, `test-panel-splash`, `check-public-files.ts`. |
+| `mise run test-node` | Node + setup | No | Run `test-site`, then type-check and test the Node/TypeScript tools offline. |
+| `mise run test` | Node + setup | No | Builds the offline site including WASM and runs the Node/TypeScript test suite (`tests/**/*.test.ts`, incl. Node WASM tests). |
 | `mise run test-c` | default | No | Compiles and runs all 12 portable host C behavioral model tests (`c/*.c`). |
 | `mise run test-panel-splash` | default | No | Portable host C test (`panel_splash_test.c`, 768 synthetic frames; run by `check`). |
 | `mise run test-ghidra` | default | No | Synthetic headless Ghidra smoke tests (TI C674x, H8SX, export, non-returning, inline tables, interactive `apply`). |
@@ -89,7 +89,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | Task | Mise env | Firmware needed? | What it does |
 | --- | --- | --- | --- |
 | `mise run build-wasm` | default | No | Compiles `site/web/ft891sim.wasm` (gitignored) from the pinned Rust [`rwjblue/ft891-sim`](https://github.com/rwjblue/ft891-sim) workspace via `cargo` (`--force` rebuilds unconditionally). |
-| `mise run sim-tui` | default | Decoded MAIN + PANEL | Launches the interactive terminal FT-891 simulator (`sim/tui/ft891_tui.py`) with optional `--patch` stack and persistent `--fram`. |
+| `mise run sim-tui` | default | Decoded MAIN + PANEL | Launches the interactive terminal FT-891 simulator (`tools/sim-tui.ts` -> Rust `ft891-tui`) with optional `--patch` stack and persistent `--fram`. |
 | `mise run sim-script` | default | Decoded MAIN + PANEL | Runs declarative `.sim.toml` multi-tick test scripts (`tools/scriptsim.ts`) against stock or patched images. |
 | `mise run sim-web` | default + setup | Browser-local `.ZIP`/`.bin` | Build and serve `site/dist` on loopback (`http://127.0.0.1:8892/`). `--port` changes the port; `--build` forces WASM and writer refresh. |
 | `mise run test-site` | default + setup | No | Build and validate all nine offline pages in `site/.check`. `--root` only checks a prepared tree. |
@@ -122,7 +122,7 @@ Keep all local research inputs and vendor-derived outputs **outside** this check
 
 | Public (safe to commit here) | Private (keep strictly outside this repo) |
 | --- | --- |
-| Original notes, diagrams, and Python/Java/C/asm code | Yaesu ZIP, `.SFL`, `.dat`, decoded `.bin`, manual PDFs or verbatim manual text |
+| Original notes, diagrams, and TypeScript/JavaScript/Java/C/asm code | Yaesu ZIP, `.SFL`, `.dat`, decoded `.bin`, manual PDFs or verbatim manual text |
 | Checked-in address maps (`data/map/`), SHA-256 digests, and aggregate milestone snapshots (`data/progress/`) | Ghidra projects (`.gpr`/`.rep`), private `decomp-export` `.c` files, `strings.tsv`, disassembly listings |
 | Original `patch.toml` specs and default `build-patch` JSON | `build-patch --image` or `--stackable` JSON (contains stock `expect` bytes — not auto-caught by extension check!), built `.SFL` candidates |
 | Synthetic in-memory test fixtures | Private traces, framebuffers, radio settings, or personal captures |
@@ -144,10 +144,10 @@ Note the difference between private destinations: `ghidra-project`, private `bui
 | `panel_splash.{h,c}`, `panel_letters.h` | Portable PANEL startup display model and original 5×7 glyph data. |
 | `panel_{boot,title,legend,tiles,indicator}_h8.c`, `panel_{boot,legend,callsign}_h8.x` | Freestanding H8 C + linker scripts for the [PANEL startup display study](docs/studies/panel-splash.md), accounted for in [`data/reconstruction.toml`](data/reconstruction.toml). |
 
-Two test invariants to know before editing `c/` or `ft891study/`:
+Two test invariants to know before editing `c/` or `tools/splash/`:
 
 - [`tests/study-linkers.test.ts`](tests/study-linkers.test.ts) checks every `c/*.x` linker script against `PANEL`'s address map (`data/map/PANEL-01-01.tsv`). Keep standalone MAIN patch specs and linker scripts outside `c/` (or update the agreement test if adding a MAIN linker script under `c/`).
-- `tools/splash/splashpair.ts` audits Git history of fingerprinted splash inputs (including `c/*`, `tools/splash/*.ts`, and `ft891study/*.py`) during private `panel-splash` verification; see [Provenance and audit checks](docs/studies/panel-splash.md#provenance-and-audit-checks).
+- `tools/splash/splashpair.ts` audits Git history of fingerprinted splash inputs (including `c/*`, `tools/splash/*.ts`, and historical `ft891study/*.py` commits) during private `panel-splash` verification; see [Provenance and audit checks](docs/studies/panel-splash.md#provenance-and-audit-checks).
 
 ## Progress snapshot policy (`data/progress/`)
 

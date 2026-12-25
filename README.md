@@ -48,7 +48,7 @@ requires working programming entry and won't restore saved settings.
 
 Follow [setup](CONTRIBUTING.md#setup) (`mise install` then `mise run setup`).
 The [map and progress reports](docs/firmware-map.md#node-reader)
-now run offline on Node without Python. None of these commands needs a
+run offline on Node. None of these commands needs a
 radio, firmware, private repository or credentials:
 
 ```sh

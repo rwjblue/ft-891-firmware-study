@@ -883,41 +883,4 @@ describe("DSP sys-emu CLI and Python compatibility shim", () => {
     assert.throws(() => parseCliArgs(["--unknown-flag", "decoded.bin"]), /unrecognized argument/);
     assert.throws(() => parseCliArgs([]), /required: decoded_image/);
   });
-
-  it("forwards cleanly from tools/check_dsp_sys_emu.py to tools/check-dsp-sys-emu.ts", () => {
-    const shimPath = join(ROOT, "tools", "check_dsp_sys_emu.py");
-    const shimText = readFileSync(shimPath, "utf8");
-    // ft-891-patches probes tools/check_dsp_sys_emu.py for "--fail-on-overrun" before enabling it.
-    assert.ok(shimText.includes("--fail-on-overrun"), "shim must preserve --fail-on-overrun probe marker");
-
-    const helpProc = spawnSync("python3", ["-m", "tools.check_dsp_sys_emu", "--help"], {
-      cwd: ROOT,
-      encoding: "utf8",
-    });
-    assert.equal(helpProc.status, 0, helpProc.stderr);
-    assert.match(helpProc.stdout, /tools\/check-dsp-sys-emu\.ts/);
-    assert.match(helpProc.stdout, /--fail-on-overrun/);
-    assert.match(helpProc.stdout, /--skip-stock-assertions/);
-
-    withTempDir("dsp-sys-emu-shim-", (tmp) => {
-      const fakeBin = join(tmp, "not-stock.bin");
-      writeFileSync(fakeBin, Buffer.alloc(L2_SIZE));
-      const proc = spawnSync(
-        "python3",
-        [
-          "-m",
-          "tools.check_dsp_sys_emu",
-          fakeBin,
-          "--backend",
-          "native",
-          "--skip-stock-assertions",
-          "--json",
-          "--fail-on-overrun",
-        ],
-        { cwd: ROOT, encoding: "utf8" },
-      );
-      assert.equal(proc.status, 2);
-      assert.match(proc.stderr, /check-dsp-sys-emu: error: expected decoded stock DSP/);
-    });
-  });
 });

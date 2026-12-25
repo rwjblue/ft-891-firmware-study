@@ -1854,9 +1854,6 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
   let mainPath: string | null = null;
   let panelPath: string | null = null;
   let gccImage: string | null = null;
-  let composeOutDir: string | null = null;
-  let profilePath: string | null = null;
-  let profileJsonPath: string | null = null;
   let bindir: string | null = null;
   const patches: string[] = [];
 
@@ -1872,9 +1869,6 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
     else if (arg === "--panel") panelPath = next();
     else if (arg === "--patch") patches.push(next());
     else if (arg === "--gcc-image") gccImage = next();
-    else if (arg === "--compose-out") composeOutDir = next();
-    else if (arg === "--profile") profilePath = next();
-    else if (arg === "--profile-json") profileJsonPath = next();
     else if (arg === "--bindir") bindir = next();
     else if (arg === "-h" || arg === "--help") {
       console.log(
@@ -1884,30 +1878,6 @@ export function main(argv: readonly string[] = process.argv.slice(2)): number {
     } else {
       throw new Error(`unknown argument: ${arg}`);
     }
-  }
-
-  // Bridge mode for legacy Python callers (e.g. ft891study.radiosim.load_radio_images).
-  if (composeOutDir) {
-    if (!mainPath || !panelPath) {
-      throw new Error("--compose-out requires --main and --panel");
-    }
-    let profile: StockProfileLike | string | null = profilePath;
-    if (profileJsonPath) {
-      profile = JSON.parse(readFileSync(profileJsonPath, "utf8")) as StockProfileLike;
-    }
-    const res = composeStack(
-      patches,
-      { main: readFileSync(mainPath), panel: readFileSync(panelPath) },
-      { bindir, gccImage, profile },
-    );
-    mkdirSync(composeOutDir, { recursive: true });
-    writeFileSync(join(composeOutDir, "main.bin"), res.images.main);
-    writeFileSync(join(composeOutDir, "panel.bin"), res.images.panel);
-    writeFileSync(
-      join(composeOutDir, "applied.json"),
-      JSON.stringify(res.specs.map((s) => s.id)),
-    );
-    return 0;
   }
 
   const simBin = resolveElfSim(sim);

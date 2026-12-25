@@ -1,0 +1,8 @@
+audience = "developer"
+section = "Changed"
+summary = "Retire the remaining Python modules (`ft891study/`, `sim/tui/ft891_tui.py`, `tools/check_dsp_sys_emu.py`, `tests/test_*.py`), `ruff.toml`, and `python`/`ruff` tool pins from `mise.toml` and GitHub Actions; bump `data/ft891-sim.toml` to `f9c32f888e23` and replace `mise run sim-tui` with `tools/sim-tui.ts` launching Rust `ft891-tui`."
+links = [
+  "https://github.com/rwjblue/ft891-sim/pull/20",
+  "https://github.com/rwjblue/ft-891-patches/pull/324",
+  "https://github.com/rwjblue/ft-891-firmware-study/pull/779",
+]

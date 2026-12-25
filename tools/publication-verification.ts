@@ -7,6 +7,7 @@ import type { PublicationCandidate } from "./publication-candidate.ts";
 import { readPublicationNoteDelta, renderPublicationCopy } from "./publication-copy.ts";
 import { assessRoutineIntegrations, type RoutinePredecessor } from "./publication-integration.ts";
 import { publicationAgeMs, type GitHubRead } from "./publication-status.ts";
+import { syncSourceNodeModules } from "./update-web-patches.ts";
 
 export const study = "rwjblue/ft-891-firmware-study";
 export const patches = "rwjblue/ft-891-patches";
@@ -192,6 +193,7 @@ export function withPublicationWorkspace<T>(
         git(path, "checkout", "--quiet", "--force", "--detach", pin);
         git(path, "clean", "-qfdx", "-e", "node_modules");
       }
+      syncSourceNodeModules(source, join(sourceRoot, "node_modules"));
       const result = spawnSync(process.execPath, [join(import.meta.dirname, "publication-candidate.ts")], {
         cwd: candidate, env, input: digest({ candidate, source, base, predecessor, ...cut }), encoding: "utf8",
         timeout: 15 * 60_000, maxBuffer: 32 * 1024 * 1024,

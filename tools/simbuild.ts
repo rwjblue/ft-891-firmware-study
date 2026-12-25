@@ -235,6 +235,17 @@ export function buildElfSim(options: { repoRoot?: string; spawn?: CargoSpawnFn }
   });
 }
 
+/** Build and return the Rust `ft891-tui` binary from `rwjblue/ft891-sim`. */
+export function buildSimTui(options: { repoRoot?: string; spawn?: CargoSpawnFn } = {}): string {
+  simBackend();
+  return cargoBuildArtifact(["--release", "-p", "ft891-sim-tui", "--bin", "ft891-tui"], {
+    targetName: "ft891-tui",
+    kind: "bin",
+    repoRoot: options.repoRoot,
+    spawn: options.spawn,
+  });
+}
+
 function findOnPath(name: string): string | null {
   const raw = process.env.PATH ?? "";
   for (const dir of raw.split(delimiter)) {

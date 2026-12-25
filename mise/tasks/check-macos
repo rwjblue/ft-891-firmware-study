@@ -10,7 +10,7 @@ node site/web/test_wasm.mjs
 # RadioSim/scriptsim/patchsim suites, Darwin renameatx_np atomic directory swaps,
 # Ghidra project/decomp/installer tooling, h8sx-elf-run, and Apple Clang
 # host-oracle C harnesses.
-node --test \
+exec node --test \
   tests/publication-lock.test.ts \
   tests/localfiles.test.ts \
   tests/ghidra-project.test.ts \
@@ -19,6 +19,7 @@ node --test \
   tests/radiosim.test.ts \
   tests/radiosim-observer.test.ts \
   tests/scriptsim.test.ts \
+  tests/sim-tui.test.ts \
   tests/patch-sim.test.ts \
   tests/verify-preset-menu-cat.test.ts \
   tests/elfsim.test.ts \
@@ -36,7 +37,3 @@ node --test \
   tests/vfo-swap-sim.test.ts \
   tests/splash-delivery.test.ts \
   tests/dsp-transport.test.ts
-
-# Run Darwin-sensitive Python tests: .dylib / ctypes loading.
-exec python -m unittest -v \
-  tests/test_radiosim.py
