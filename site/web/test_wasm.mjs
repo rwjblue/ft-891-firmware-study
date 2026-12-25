@@ -79,11 +79,15 @@ import {
   togglePatchSelection,
 } from "./catalog.js";
 import {
+  clearBootSnapshots,
   clearCachedFirmware,
+  computeBootSnapshotKey,
   deleteFramBackup,
   listFramBackups,
+  loadBootSnapshot,
   loadCachedFirmware,
   markFramBackupDownloaded,
+  saveBootSnapshot,
   saveCachedFirmware,
   saveFramBackup,
 } from "./fw_cache.js";
@@ -1224,6 +1228,110 @@ async function testFwCache() {
   mockIdb.storeData.set("stock-2022-12", { mainBytes: new Uint8Array(16), panelBytes: new Uint8Array(16) });
   assert.equal(await loadCachedFirmware(mockIdb), null);
   assert.equal(mockIdb.storeData.size, 0);
+
+  // Boot snapshot cache: graceful fallback when IndexedDB is unavailable
+  assert.equal(await loadBootSnapshot("k", 1, null), null);
+  assert.equal(
+    await saveBootSnapshot(
+      { id: "k", schemaVersion: 1, dspSlot: 1, slot0Bytes: new Uint8Array(16), slot1Bytes: new Uint8Array(16) },
+      null
+    ),
+    false
+  );
+  assert.equal(await clearBootSnapshots(null), false);
+
+  // Deterministic boot snapshot key varies with schema, DSP slot, firmware, and bench flags
+  const keyBase = {
+    schemaVersion: 1,
+    stockMain: fakeMain,
+    stockPanel: fakePanel,
+    stockDsp: null,
+    patchedMain: fakeMain,
+    patchedPanel: fakePanel,
+    patchedDsp: dspBytes,
+    dspSlot: 1,
+    benchSeedKind: "default",
+    sweepBench: false,
+    fc50Attached: false,
+    atasAttached: false,
+  };
+  const keyA = await computeBootSnapshotKey(keyBase);
+  assert.equal(keyA, await computeBootSnapshotKey({ ...keyBase }), "snapshot key must be deterministic");
+  assert.notEqual(keyA, await computeBootSnapshotKey({ ...keyBase, schemaVersion: 2 }));
+  assert.notEqual(keyA, await computeBootSnapshotKey({ ...keyBase, dspSlot: -1, patchedDsp: null }));
+  assert.notEqual(keyA, await computeBootSnapshotKey({ ...keyBase, sweepBench: true }));
+  assert.notEqual(keyA, await computeBootSnapshotKey({ ...keyBase, fc50Attached: true }));
+  assert.notEqual(keyA, await computeBootSnapshotKey({ ...keyBase, atasAttached: true }));
+
+  // Gzip round-trip, 4-entry LRU eviction, schema/corrupt auto-eviction, and clearBootSnapshots
+  const snap0 = new Uint8Array(4096);
+  const snap1 = new Uint8Array(4096);
+  for (let i = 0; i < 4096; i++) {
+    snap0[i] = i & 7;
+    snap1[i] = (i * 3) & 15;
+  }
+  const bootStore = mockIdb.stores.get("boot-snapshots") || new Map();
+  mockIdb.stores.set("boot-snapshots", bootStore);
+  assert.equal(
+    await saveBootSnapshot({ id: "snap-1", schemaVersion: 1, dspSlot: 1, slot0Bytes: snap0, slot1Bytes: snap1, savedAt: 100 }, mockIdb),
+    true
+  );
+  assert.equal(
+    await saveBootSnapshot({ id: "snap-2", schemaVersion: 1, dspSlot: 1, slot0Bytes: snap0, slot1Bytes: snap1, savedAt: 200 }, mockIdb),
+    true
+  );
+  assert.equal(
+    await saveBootSnapshot({ id: "snap-3", schemaVersion: 1, dspSlot: 1, slot0Bytes: snap0, slot1Bytes: snap1, savedAt: 300 }, mockIdb),
+    true
+  );
+  assert.equal(
+    await saveBootSnapshot({ id: "snap-4", schemaVersion: 1, dspSlot: 1, slot0Bytes: snap0, slot1Bytes: snap1, savedAt: 400 }, mockIdb),
+    true
+  );
+  const rawStored = bootStore.get("snap-1");
+  if (typeof CompressionStream === "function") {
+    assert.equal(rawStored.compressed, true);
+    assert.ok(rawStored.slot0Bytes.length < snap0.length, "gzip should shrink repetitive snapshot payload");
+  }
+  // Touch snap-1 so snap-2 becomes least recently used
+  const loaded1 = await loadBootSnapshot("snap-1", 1, mockIdb);
+  assert.ok(loaded1);
+  assert.deepEqual(loaded1.slot0Bytes, snap0);
+  assert.deepEqual(loaded1.slot1Bytes, snap1);
+  assert.equal(loaded1.dspSlot, 1);
+
+  // Adding a 5th snapshot must evict snap-2 (LRU) and preserve snap-1, snap-3, snap-4, snap-5
+  assert.equal(
+    await saveBootSnapshot({ id: "snap-5", schemaVersion: 1, dspSlot: 1, slot0Bytes: snap0, slot1Bytes: snap1, savedAt: 500 }, mockIdb),
+    true
+  );
+  assert.equal(bootStore.size, 4);
+  assert.equal(bootStore.has("snap-2"), false, "LRU entry snap-2 must be evicted");
+  assert.equal(bootStore.has("snap-1"), true, "recently used snap-1 must be retained");
+
+  // Schema version mismatch must return null and auto-evict the stale record
+  assert.equal(await loadBootSnapshot("snap-1", 2, mockIdb), null);
+  assert.equal(bootStore.has("snap-1"), false, "schema-mismatched snapshot must be evicted");
+
+  // Corrupt gzip bytes must return null and auto-evict
+  if (typeof DecompressionStream === "function") {
+    const rec3 = bootStore.get("snap-3");
+    bootStore.set("snap-3", { ...rec3, compressed: true, slot0Bytes: new Uint8Array([0xff, 0x00, 0xde, 0xad]) });
+    assert.equal(await loadBootSnapshot("snap-3", 1, mockIdb), null);
+    assert.equal(bootStore.has("snap-3"), false, "corrupt gzip snapshot must be evicted");
+  }
+
+  assert.equal(await clearBootSnapshots(mockIdb), true);
+  assert.equal(bootStore.size, 0);
+
+  // Concurrent save + clear (e.g. clicking Forget right after cold boot) must leave 0 records
+  const pendingSave = saveBootSnapshot(
+    { id: "snap-race", schemaVersion: 1, dspSlot: 1, slot0Bytes: snap0, slot1Bytes: snap1, savedAt: 600 },
+    mockIdb
+  );
+  assert.equal(await clearBootSnapshots(mockIdb), true);
+  assert.equal(await pendingSave, false);
+  assert.equal(bootStore.size, 0, "clearBootSnapshots must cancel/drain concurrent in-flight saves");
 }
 
 function testControlsMetaAndKeyboard() {
@@ -6607,6 +6715,99 @@ async function testWebSimTriMcuHelpers() {
   assert.equal(aw.wasm_audio_drain_tx(64), 0);
   aw.wasm_audio_enable(0);
   assert.equal(aw.wasm_audio_get_stat(0, 9), 0);
+
+  // Core F891SNAP WASM snapshot exports + worker capture/restore/corrupt-fallback round-trip
+  assert.ok(readyMsg.snapshotSchemaVersion >= 1, "worker ready reports positive snapshotSchemaVersion");
+  assert.equal(typeof aw.wasm_snapshot_schema_version, "function");
+  assert.equal(typeof aw.wasm_snapshot_buf_cap, "function");
+  assert.equal(typeof aw.wasm_snapshot_buf_ptr, "function");
+  assert.equal(typeof aw.wasm_snapshot_export, "function");
+  assert.equal(typeof aw.wasm_snapshot_import, "function");
+  assert.ok(aw.wasm_snapshot_schema_version() >= 1);
+  assert.ok(aw.wasm_snapshot_buf_cap() >= 512 * 1024);
+
+  const synth0 = buildSyntheticPair(0x55);
+  const synth1 = buildSyntheticPair(0xaa);
+  const copyInto = (ptr, src) => new Uint8Array(aw.memory.buffer, ptr, src.length).set(src);
+  aw.wasm_init(0);
+  copyInto(aw.wasm_main_flash_ptr(0), synth0.mainRom);
+  copyInto(aw.wasm_panel_flash_ptr(0), synth0.panelRom);
+  aw.wasm_reset(0);
+  assert.equal(aw.wasm_step_ms(0, 5), 0);
+  const snapLen = aw.wasm_snapshot_export(0);
+  assert.ok(snapLen > 24 && snapLen <= aw.wasm_snapshot_buf_cap());
+  const snapPtr = aw.wasm_snapshot_buf_ptr();
+  const snapCopy = new Uint8Array(aw.memory.buffer, snapPtr, snapLen).slice();
+  assert.equal(new TextDecoder().decode(snapCopy.subarray(0, 8)), "F891SNAP");
+  // Corrupt CRC fails without crashing
+  const badSnap = snapCopy.slice();
+  badSnap[30] ^= 0xff;
+  new Uint8Array(aw.memory.buffer, snapPtr, badSnap.length).set(badSnap);
+  assert.equal(aw.wasm_snapshot_import(0, badSnap.length), 0, "corrupt CRC must be rejected");
+  // Valid snapshot restores cleanly
+  new Uint8Array(aw.memory.buffer, snapPtr, snapCopy.length).set(snapCopy);
+  assert.equal(aw.wasm_snapshot_import(0, snapCopy.length), 1);
+
+  // Worker boot -> captureSnapshot -> instant restore -> corrupt-snapshot fallback
+  const makeBootMsg = (reqId, extra = {}) => ({
+    type: "boot",
+    reqId,
+    stockMain: synth0.mainRom.slice().buffer,
+    stockPanel: synth0.panelRom.slice().buffer,
+    stockDsp: null,
+    patchedMain: synth1.mainRom.slice().buffer,
+    patchedPanel: synth1.panelRom.slice().buffer,
+    patchedDsp: null,
+    dspSlot: -1,
+    viewMode: "both",
+    benchOpen: false,
+    installedPatchIds: [],
+    sweepBench: false,
+    metersConfig: { smeter: 20, swr: 0, po: 0, alc: 0, comp: 0, id: 0, vdd: 138, fc50Attached: false, atasAttached: false },
+    cwKeyState: [],
+    ...extra,
+  });
+
+  await runtime.handleMessage(makeBootMsg(10, { captureSnapshot: true }));
+  const coldDone = emitted.find((m) => m.type === "boot-done" && m.reqId === 10);
+  assert.ok(coldDone, "cold boot emits boot-done");
+  assert.equal(coldDone.restoredFromSnapshot, false);
+  assert.ok(coldDone.snapshot?.slot0Bytes instanceof Uint8Array);
+  assert.ok(coldDone.snapshot?.slot1Bytes instanceof Uint8Array);
+  assert.equal(new TextDecoder().decode(coldDone.snapshot.slot0Bytes.subarray(0, 8)), "F891SNAP");
+  assert.equal(new TextDecoder().decode(coldDone.snapshot.slot1Bytes.subarray(0, 8)), "F891SNAP");
+
+  await runtime.handleMessage(
+    makeBootMsg(11, {
+      snapshot: {
+        slot0Bytes: coldDone.snapshot.slot0Bytes.slice(),
+        slot1Bytes: coldDone.snapshot.slot1Bytes.slice(),
+      },
+      captureSnapshot: true,
+    })
+  );
+  const fastDone = emitted.find((m) => m.type === "boot-done" && m.reqId === 11);
+  assert.ok(fastDone, "snapshot boot emits boot-done");
+  assert.equal(fastDone.restoredFromSnapshot, true);
+  assert.equal(fastDone.snapshot, null);
+  assert.equal(fastDone.slots[0].simMs, coldDone.slots[0].simMs);
+  assert.equal(fastDone.slots[1].simMs, coldDone.slots[1].simMs);
+
+  const badSlot1 = coldDone.snapshot.slot1Bytes.slice();
+  badSlot1[30] ^= 0xff;
+  await runtime.handleMessage(
+    makeBootMsg(12, {
+      snapshot: {
+        slot0Bytes: coldDone.snapshot.slot0Bytes.slice(),
+        slot1Bytes: badSlot1,
+      },
+      captureSnapshot: true,
+    })
+  );
+  const fallbackDone = emitted.find((m) => m.type === "boot-done" && m.reqId === 12);
+  assert.ok(fallbackDone, "corrupt snapshot must fall back cleanly to cold boot");
+  assert.equal(fallbackDone.restoredFromSnapshot, false);
+  assert.ok(fallbackDone.snapshot?.slot0Bytes instanceof Uint8Array, "fallback cold boot re-captures a valid snapshot");
 
   await runtime.handleMessage({ type: "forget" });
   runtime.stopLoop();

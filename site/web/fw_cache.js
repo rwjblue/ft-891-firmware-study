@@ -13,9 +13,13 @@ import { FLASH_SIZE, STOCK_FINGERPRINTS, sha256Hex } from "./patcher.js";
 import { verifyFramDump } from "./fram_backup.js";
 
 const DB_NAME = "ft891-open-firmware-local-cache";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_NAME = "firmware";
 const FRAM_STORE_NAME = "fram-backups";
+const BOOT_SNAPSHOT_STORE_NAME = "boot-snapshots";
+const MAX_BOOT_SNAPSHOTS = 4;
+let bootSnapshotEpoch = 0;
+const pendingBootSnapshotSaves = new Set();
 const RECORD_KEY = "stock-2022-12";
 const FRAM_SIZE = 0x8000;
 
@@ -33,6 +37,9 @@ function openDb(idb) {
         }
         if (!db.objectStoreNames.contains(FRAM_STORE_NAME)) {
           db.createObjectStore(FRAM_STORE_NAME, { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains(BOOT_SNAPSHOT_STORE_NAME)) {
+          db.createObjectStore(BOOT_SNAPSHOT_STORE_NAME, { keyPath: "id" });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -341,6 +348,226 @@ export async function deleteFramBackup(id, idb) {
   try {
     const { ok } = await runTx(db, FRAM_STORE_NAME, "readwrite", (store) => store.delete(id));
     return ok;
+  } finally {
+    db.close();
+  }
+}
+
+async function gzipBytes(bytes) {
+  if (typeof CompressionStream !== "function") {
+    return { bytes: new Uint8Array(bytes), compressed: false };
+  }
+  try {
+    const cs = new CompressionStream("gzip");
+    const writer = cs.writable.getWriter();
+    const writeDone = writer.write(bytes).then(() => writer.close());
+    writeDone.catch(() => {});
+    const outBuf = await new Response(cs.readable).arrayBuffer();
+    await writeDone;
+    return { bytes: new Uint8Array(outBuf), compressed: true };
+  } catch {
+    return { bytes: new Uint8Array(bytes), compressed: false };
+  }
+}
+
+async function gunzipBytes(bytes) {
+  if (typeof DecompressionStream !== "function") return null;
+  try {
+    const ds = new DecompressionStream("gzip");
+    const writer = ds.writable.getWriter();
+    const writeDone = writer.write(bytes).then(() => writer.close());
+    writeDone.catch(() => {});
+    const outBuf = await new Response(ds.readable).arrayBuffer();
+    await writeDone;
+    return new Uint8Array(outBuf);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Compute a deterministic SHA-256 IndexedDB key for a post-boot simulator snapshot
+ * covering firmware images, DSP attachment slot, boot-time bench seeding, and schema version.
+ */
+export async function computeBootSnapshotKey({
+  schemaVersion,
+  stockMain,
+  stockPanel,
+  stockDsp = null,
+  patchedMain,
+  patchedPanel,
+  patchedDsp = null,
+  dspSlot = -1,
+  benchSeedKind = "default",
+  sweepBench = false,
+  fc50Attached = false,
+  atasAttached = false,
+}) {
+  const [sm, sp, sd, pm, pp, pd] = await Promise.all([
+    sha256Hex(stockMain),
+    sha256Hex(stockPanel),
+    stockDsp ? sha256Hex(stockDsp) : Promise.resolve("none"),
+    sha256Hex(patchedMain),
+    sha256Hex(patchedPanel),
+    patchedDsp ? sha256Hex(patchedDsp) : Promise.resolve("none"),
+  ]);
+  const descriptor = [
+    "ft891-boot-snap-v1",
+    Number(schemaVersion) >>> 0,
+    Number(dspSlot),
+    String(benchSeedKind || "default"),
+    sweepBench ? "1" : "0",
+    fc50Attached ? "1" : "0",
+    atasAttached ? "1" : "0",
+    sm,
+    sp,
+    sd,
+    pm,
+    pp,
+    pd,
+  ].join("|");
+  return sha256Hex(new TextEncoder().encode(descriptor));
+}
+
+/**
+ * Save a post-boot dual-/tri-MCU simulator snapshot in IndexedDB (gzip-compressed when
+ * supported) with automatic LRU eviction capped at MAX_BOOT_SNAPSHOTS entries.
+ */
+export async function saveBootSnapshot(
+  {
+    id,
+    schemaVersion,
+    dspSlot = -1,
+    slot0Bytes,
+    slot1Bytes,
+    savedAt = Date.now(),
+  },
+  idb
+) {
+  const s0Raw = toUint8Array(slot0Bytes);
+  const s1Raw = toUint8Array(slot1Bytes);
+  if (!id || !schemaVersion || !s0Raw?.length || !s1Raw?.length) return false;
+  const epoch = bootSnapshotEpoch;
+  const task = (async () => {
+    const [z0, z1] = await Promise.all([gzipBytes(s0Raw), gzipBytes(s1Raw)]);
+    if (epoch !== bootSnapshotEpoch) return false;
+    const db = await openDb(idb);
+    if (!db) return false;
+    try {
+      if (epoch !== bootSnapshotEpoch) return false;
+      const bothCompressed = z0.compressed && z1.compressed;
+      const record = {
+        id: String(id),
+        schemaVersion: Number(schemaVersion) >>> 0,
+        dspSlot: Number(dspSlot),
+        compressed: bothCompressed,
+        slot0Bytes: bothCompressed ? z0.bytes : s0Raw,
+        slot1Bytes: bothCompressed ? z1.bytes : s1Raw,
+        savedAt: Number(savedAt) || Date.now(),
+        lastUsedAt: Number(savedAt) || Date.now(),
+      };
+      const { ok } = await runTx(db, BOOT_SNAPSHOT_STORE_NAME, "readwrite", (store) => store.put(record));
+      if (!ok || epoch !== bootSnapshotEpoch) return false;
+      const listed = await runTx(db, BOOT_SNAPSHOT_STORE_NAME, "readonly", (store) => store.getAll());
+      if (epoch !== bootSnapshotEpoch) return false;
+      if (listed.ok && Array.isArray(listed.result) && listed.result.length > MAX_BOOT_SNAPSHOTS) {
+        const victims = listed.result
+          .filter((rec) => rec && rec.id !== record.id)
+          .sort((a, b) => (Number(a.lastUsedAt) || 0) - (Number(b.lastUsedAt) || 0));
+        const excess = listed.result.length - MAX_BOOT_SNAPSHOTS;
+        for (let i = 0; i < Math.min(excess, victims.length); i++) {
+          if (epoch !== bootSnapshotEpoch) return false;
+          await runTx(db, BOOT_SNAPSHOT_STORE_NAME, "readwrite", (store) => store.delete(victims[i].id));
+        }
+      }
+      return true;
+    } finally {
+      db.close();
+    }
+  })();
+  pendingBootSnapshotSaves.add(task);
+  try {
+    return await task;
+  } finally {
+    pendingBootSnapshotSaves.delete(task);
+  }
+}
+
+/**
+ * Load and decompress a cached post-boot simulator snapshot matching `id` and
+ * `expectedSchemaVersion`. Automatically evicts stale/corrupt records and returns null.
+ */
+export async function loadBootSnapshot(id, expectedSchemaVersion, idb) {
+  if (!id || !expectedSchemaVersion) return null;
+  const db = await openDb(idb);
+  if (!db) return null;
+  try {
+    const { ok, result } = await runTx(db, BOOT_SNAPSHOT_STORE_NAME, "readonly", (store) => store.get(id));
+    if (!ok || !result || typeof result !== "object") return null;
+    const expected = Number(expectedSchemaVersion) >>> 0;
+    const raw0 = toUint8Array(result.slot0Bytes);
+    const raw1 = toUint8Array(result.slot1Bytes);
+    if ((Number(result.schemaVersion) >>> 0) !== expected || !raw0?.length || !raw1?.length) {
+      await updateRecord(db, BOOT_SNAPSHOT_STORE_NAME, id, (store, current) => {
+        if (!current || current.savedAt !== result.savedAt) return false;
+        store.delete(id);
+        return true;
+      });
+      return null;
+    }
+    let slot0Bytes = raw0;
+    let slot1Bytes = raw1;
+    if (result.compressed) {
+      const [u0, u1] = await Promise.all([gunzipBytes(raw0), gunzipBytes(raw1)]);
+      if (!u0?.length || !u1?.length) {
+        await updateRecord(db, BOOT_SNAPSHOT_STORE_NAME, id, (store, current) => {
+          if (!current || current.savedAt !== result.savedAt) return false;
+          store.delete(id);
+          return true;
+        });
+        return null;
+      }
+      slot0Bytes = u0;
+      slot1Bytes = u1;
+    }
+    const now = Date.now();
+    await updateRecord(db, BOOT_SNAPSHOT_STORE_NAME, id, (store, current) => {
+      if (!current || current.savedAt !== result.savedAt) return false;
+      store.put({ ...current, lastUsedAt: now });
+      return true;
+    });
+    return {
+      id: String(result.id),
+      schemaVersion: expected,
+      dspSlot: Number(result.dspSlot),
+      slot0Bytes,
+      slot1Bytes,
+      savedAt: Number(result.savedAt) || 0,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Delete all locally cached post-boot simulator snapshots from IndexedDB.
+ */
+export async function clearBootSnapshots(idb) {
+  bootSnapshotEpoch += 1;
+  if (pendingBootSnapshotSaves.size > 0) {
+    await Promise.allSettled([...pendingBootSnapshotSaves]);
+  }
+  const db = await openDb(idb);
+  if (!db) return false;
+  try {
+    const listed = await runTx(db, BOOT_SNAPSHOT_STORE_NAME, "readonly", (store) => store.getAll());
+    if (!listed.ok || !Array.isArray(listed.result)) return listed.ok;
+    for (const rec of listed.result) {
+      if (rec?.id !== undefined) {
+        await runTx(db, BOOT_SNAPSHOT_STORE_NAME, "readwrite", (store) => store.delete(rec.id));
+      }
+    }
+    return true;
   } finally {
     db.close();
   }
