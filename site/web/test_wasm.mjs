@@ -1024,7 +1024,7 @@ async function testCatalogAndBundledPatches() {
   const proven = HISTORICAL_PRESETS.find((p) => p.id === "franco-proven");
   assert.deepEqual(proven.patchIds, ["voltmeter", "modekeys", "ifshift_preserve"]);
   assert.equal(patchEvidence("ifshift_preserve", "3.1").status, "bench");
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 20);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 21);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "cpu");
   assert.equal(band.statusLabel, "Simulator tested");
@@ -1047,7 +1047,7 @@ async function testCatalogAndBundledPatches() {
   const qDefault = resolveSelectionFromQuery("");
   assert.equal(qDefault.hasExplicitSelection, false);
   assert.deepEqual(qDefault.patchIds, new Set(RECOMMENDED_PATCH_IDS));
-  assert.equal(qDefault.patchIds.has("swr-sweep"), false);
+  assert.equal(qDefault.patchIds.has("swr-sweep"), true);
   for (const id of ["swr-hold", "s-meter-hold"]) {
     assert.equal(qDefault.patchIds.has(id), false);
     assert.equal(resolveSelectionFromQuery("?preset=recommended-modekeys").patchIds.has(id), false);
@@ -1062,7 +1062,7 @@ async function testCatalogAndBundledPatches() {
   const qPreset = resolveSelectionFromQuery("?preset=recommended-modekeys&view=patched&theme=amber");
   assert.equal(qPreset.hasExplicitSelection, true);
   assert.equal(qPreset.patchIds.has("modekeys"), true);
-  assert.equal(qPreset.patchIds.has("swr-sweep"), false);
+  assert.equal(qPreset.patchIds.has("swr-sweep"), true);
   assert.equal(qPreset.patchIds.has("softkey-pages"), false);
   assert.equal(qPreset.view, "patched");
   assert.equal(qPreset.theme, "amber");
@@ -5272,7 +5272,7 @@ function testModsRecommendation() {
   const expected = [
     "voltmeter", "key-bus", "menu-favorites",
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
-    "data-wide-default", "quick-tune", "mode-select", "voice-memory-repeat",
+    "data-wide-default", "quick-tune", "mode-select", "swr-sweep", "voice-memory-repeat",
     "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
     "scope-auto-level", "swr-tone", "band-badge", "band-key",
   ];
@@ -5309,7 +5309,7 @@ function testModsRecommendation() {
   assert.ok(searchFeatures("ft8 waterfall").some((f) => f.id === "data-wide-default"));
   assert.ok(searchFeatures("band scope auto level").some((f) => f.id === "scope-auto-level" && f.tier === "recommended"));
   assert.ok(searchFeatures("swr tone").some((f) => f.id === "swr-tone" && f.tier === "recommended"));
-  assert.ok(searchFeatures("swr sweep").some((f) => f.id === "swr-sweep" && f.tier === "optional"));
+  assert.ok(searchFeatures("swr sweep").some((f) => f.id === "swr-sweep" && f.tier === "recommended"));
   assert.ok(searchFeatures("idle sleep").some((f) => f.id === "idle-sleep" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
   assert.ok(searchFeatures("eco backlight").some((f) => f.id === "eco-dim" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
   assert.ok(searchFeatures("dsp idle").some((f) => f.id === "dsp-idle" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
@@ -5371,12 +5371,12 @@ function testModsRecommendation() {
   assert.ok(archiveWithLogs.manifest.bundleFiles.includes("logs/FLASH_LOG.txt"));
   assert.ok(archiveWithLogs.manifest.bundleFiles.includes("logs/MCU_DIAGNOSTICS.json"));
 
-  const withSweep = [...expected, "swr-sweep"];
-  const simQuery = catalogSelectionQuery(withSweep);
-  assert.deepEqual(parseModsPageQuery(simQuery).selectedIds, new Set(withSweep));
-  assert.deepEqual(resolveSelectionFromQuery(simQuery).patchIds, new Set(withSweep));
-  assert.deepEqual(parseFlashPageQuery(simQuery).selectedIds, new Set(withSweep));
-  assert.deepEqual(buildOperatorCheatSheet(withSweep).modIds, canonicalOrderPatchIds(withSweep));
+  const withSwrHold = [...expected, "swr-hold"];
+  const simQuery = catalogSelectionQuery(withSwrHold);
+  assert.deepEqual(parseModsPageQuery(simQuery).selectedIds, new Set(withSwrHold));
+  assert.deepEqual(resolveSelectionFromQuery(simQuery).patchIds, new Set(withSwrHold));
+  assert.deepEqual(parseFlashPageQuery(simQuery).selectedIds, new Set(withSwrHold));
+  assert.deepEqual(buildOperatorCheatSheet(withSwrHold).modIds, canonicalOrderPatchIds(withSwrHold));
   assert.deepEqual(summarizeSelectedBoards(expected), ["MAIN", "PANEL"]);
   const presetRec = parseModsPageQuery("?preset=recommended");
   assert.deepEqual(presetRec.selectedIds, new Set(expected));

@@ -4,7 +4,7 @@
   const recommendedVisible = [
     "voltmeter", "menu-favorites",
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages",
-    "profiles", "data-wide-default", "quick-tune", "mode-select",
+    "profiles", "data-wide-default", "quick-tune", "mode-select", "swr-sweep",
     "voice-memory-repeat", "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
     "scope-auto-level", "swr-tone", "band-badge", "band-key",
   ];
@@ -70,13 +70,14 @@
     selection(recommendedVisible);
     check($("[data-filter=all]").getAttribute("aria-selected") === "true", "still browsing customize");
     check($("#pack-dock-count").textContent === "Recommended firmware", "Recommended dock title");
-    check(!$("#pref-addon-sweep").checked, "Sweep is opt-in");
-    $("#pref-addon-sweep").click();
-    selection([...recommendedVisible.slice(0, -9), "swr-sweep", ...recommendedVisible.slice(-9)]);
+    check($("#pref-addon-sweep").checked, "Sweep is included in Recommended");
     check($("#pack-dock-boards").textContent.includes("transmits automatically"), "Sweep warning");
+    $("#pref-addon-sweep").click();
+    selection(recommendedVisible.filter(id => id !== "swr-sweep"));
+    check(!$("#pack-dock-boards").textContent.includes("transmits automatically"), "removing Sweep clears warning");
     button.click();
     selection(recommendedVisible);
-    check(!$("#pref-addon-sweep").checked, "reset removes Sweep");
+    check($("#pref-addon-sweep").checked, "reset restores Sweep");
 
     for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "scope-band-switch", "ctcss-lpf-sync", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "cat-dvs-upload", "cw-decode", "cessb", "true-ipo", "voice-memory-repeat"]) {
       $(`#mod-${id} .mod-preview-btn`).click();

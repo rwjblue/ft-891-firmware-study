@@ -119,6 +119,7 @@ assert.deepEqual(compare(recommendedCode), match);
 assert.deepEqual(compareRecommended({ modIds: RECOMMENDED_PATCH_IDS.filter(id => id !== "key-bus"), unknownBits: [] }), match); // Recommended without internal key-bus
 assert.deepEqual(compare(recommendedCustom), match); // custom files aren't catalog mods
 const newSinceDist5 = [
+  "SWR Sweep",
   "Voice CQ Repeat",
   "Dynamic TX Power",
   "Smart Quick Dial",
@@ -137,7 +138,7 @@ assert.deepEqual(compare("0CB-003ZWF+F3CA"), {
 });
 const empty = compare("0CG-000000");
 assert.deepEqual(empty.added, []);
-assert.equal(empty.omitted.length, 19);
+assert.equal(empty.omitted.length, 20);
 assert.ok(empty.omitted.includes("Voltmeter") && !empty.omitted.includes("[F]-Shift Layer"));
 assert.deepEqual(compare("0CF-004040"), { added: ["Manual SWR Plot (retired)"], omitted: empty.omitted });
 assert.deepEqual(compare("0CB-000010"), { added: ["IF-SHIFT Preserve (retired)"], omitted: empty.omitted });

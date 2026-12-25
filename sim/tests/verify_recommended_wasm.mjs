@@ -19,7 +19,7 @@ import {
 import { KEY_IDS } from "../../site/web/controls_meta.js";
 import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "../../site/web/firmware_distribution.js";
 import { computeFlashingPlan } from "../../site/web/flash_ui.js";
-import { prepareFlashingImages, sha256Hex } from "../../site/web/patcher.js";
+import { patchTargetsBoard, prepareFlashingImages, sha256Hex } from "../../site/web/patcher.js";
 import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
 import { bootAndVerifySlot, catQuery } from "./verify_stock_wasm.mjs";
 
@@ -110,13 +110,17 @@ async function preparePreset(stock, preset, communityDir, distributionSnapshot) 
   assert.equal(dsp.modified, false, `${preset.id}: DSP must remain stock`);
 
   const expectedMainPatches = [
-    ...expectedProviders.map(p => p.id),
-    ...info.modIds,
+    ...expectedProviders.filter(p => patchTargetsBoard(p, "main")).map(p => p.id),
+    ...docs.filter(d => patchTargetsBoard(d, "main")).map(d => d.id),
     "build-version",
     "panel-relay",
   ];
+  const expectedPanelPatches = [
+    ...expectedProviders.filter(p => patchTargetsBoard(p, "panel")).map(p => p.id),
+    ...docs.filter(d => patchTargetsBoard(d, "panel")).map(d => d.id),
+  ];
   assert.deepEqual(main.appliedPatches, expectedMainPatches, `${preset.id}: unexpected MAIN appliedPatches`);
-  assert.deepEqual(panel.appliedPatches, ["voltmeter", "dual-tx-meter"], `${preset.id}: unexpected PANEL appliedPatches`);
+  assert.deepEqual(panel.appliedPatches, expectedPanelPatches, `${preset.id}: unexpected PANEL appliedPatches`);
   assert.deepEqual(dsp.appliedPatches, [], `${preset.id}: unexpected DSP appliedPatches`);
   assert.equal(await sha256Hex(main.bytes), main.sha256, `${preset.id}: MAIN SHA-256 mismatch`);
   assert.equal(await sha256Hex(panel.bytes), panel.sha256, `${preset.id}: PANEL SHA-256 mismatch`);

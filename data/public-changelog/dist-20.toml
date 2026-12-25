@@ -1,0 +1,16 @@
+date = "2026-12-25"
+title = "Distribution 20: SWR Sweep Promoted to Recommended"
+surface = "firmware"
+distributionRevision = 20
+summary = "Promotes SWR Sweep into both Recommended and Recommended (Per-Mode Soft Keys) presets so operators have MODS → SWEEP available by default alongside the existing MAIN + PANEL upgrades. Patch binaries remain identical to Distribution 19."
+covers = [
+  "ft-891-firmware-study:2026-12-25/firmware-distribution-20.toml",
+]
+links = ["./features.html?mod=swr-sweep", "./flash.html", "./simulator.html?mods=swr-sweep"]
+
+[[items]]
+section = "Changed"
+text = "SWR Sweep (included in Recommended; experimental bench tool — simulator tested only, use a rated shielded dummy load and never on air): now enabled by default in both Recommended and Recommended (Per-Mode Soft Keys) builds instead of hidden under Customize. Open F → MODS → SWEEP and press MULTI for a single 41-point pass (1 relay cycle per pass, RF-gate blanked) or hold to repeat."
+mods = ["swr-sweep"]
+technical = "swr-sweep 0.7.0 (MAIN + PANEL only, zero DSP changes; depends on function-pages). New Distribution 20 preserves immutable Base=01 preset bitsets for Distribution 19 and earlier v2 build codes."
+links = ["./features.html?mod=swr-sweep", "https://github.com/rwjblue/ft-891-firmware-study/issues/791", "https://github.com/rwjblue/ft-891-patches/issues/327"]

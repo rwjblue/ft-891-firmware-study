@@ -74,6 +74,7 @@ test("renamed mods resolve old links and notes, not immutable v2 identifiers", a
   assert.deepEqual(compareRecommended(parseVersionInput("002GG00006").decoded), {
     added: ["Band Up/Down", "Fine Quick Dial"],
     omitted: [
+      "SWR Sweep",
       "Voice CQ Repeat",
       "Dynamic TX Power",
       "Smart Quick Dial",

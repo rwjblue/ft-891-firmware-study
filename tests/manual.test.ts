@@ -229,13 +229,13 @@ test("buildFunctionReference covers all 43 stock F-LIST items plus active MODS t
   assert.equal(rec.stockFunctions.length, 43);
   assert.deepEqual(
     rec.modsTools.map((t: { id: string }) => t.id),
-    ["PROFL", "QTUNE", "PWR"]
+    ["PROFL", "QTUNE", "SWEEP", "PWR"]
   );
 
-  const withSweep = buildFunctionReference([...RECOMMENDED_PATCH_IDS, "swr-sweep"]);
+  const withoutSweep = buildFunctionReference(RECOMMENDED_PATCH_IDS.filter((id: string) => id !== "swr-sweep"));
   assert.deepEqual(
-    withSweep.modsTools.map((t: { id: string }) => t.id),
-    ["PROFL", "QTUNE", "SWEEP", "PWR"]
+    withoutSweep.modsTools.map((t: { id: string }) => t.id),
+    ["PROFL", "QTUNE", "PWR"]
   );
 
   const stock = buildFunctionReference([]);
