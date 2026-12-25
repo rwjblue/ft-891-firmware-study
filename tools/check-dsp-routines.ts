@@ -92,6 +92,12 @@ export interface NearStateAndDnrSummary {
   dnrAlphaEntries: number;
 }
 
+export interface FilterTablesCheckSummary {
+  apfTables: number;
+  rxIfTables: number;
+  biquadTables: number;
+}
+
 export function f64ToWords(val: number): [number, number] {
   const buf = new ArrayBuffer(8);
   const view = new DataView(buf);
@@ -1383,6 +1389,405 @@ export function checkStockDspNearStateAndDnr(
   };
 }
 
+/** Verify all 28 remaining live DSP 02-05 .cinit filter & biquad coefficient tables
+ *  (APF tables 0..5, RX IF prototypes/AM/FM/post biquads, AF chain, FM demod,
+ *  scope, and DNR biquads) via stock C674x perturbation checks in ft891-sim. */
+export function checkStockDspFilterTables(
+  imagePath: string,
+  binPath = ensureC674xCallBinary(),
+): FilterTablesCheckSummary {
+  verifyStockDspBin(imagePath);
+
+  const AUTO_INIT = 0x118164e0;
+  const CINIT_TABLE = 0x11817400;
+  const APF_INIT = 0x118061a4;
+  const APF_STEP = 0x118062d4;
+  const RX_IF_INIT = 0x11803a0c;
+  const RX_IF_RUN = 0x118037ec;
+  const RX_IF_FM_WIDTH = 0x11802798;
+  const RX_IF_APPLY = 0x118032d8;
+  const AF_CHAIN_INIT = 0x118119a0;
+  const NB_INIT = 0x11808a34;
+  const NB_HIST_INIT = 0x11808ba0;
+  const AF_MNOTCH_INIT = 0x1180ca2c;
+  const RX_LCUT_INIT = 0x11810cf8;
+  const RX_HCUT_INIT = 0x11811588;
+  const CONTOUR_INIT = 0x11811e6c;
+  const DNR_INIT = 0x1180d800;
+  const DNR_UPDATE = 0x1180da0c;
+  const AUTO_NOTCH_INIT = 0x11807240;
+  const MNOTCH_INIT = 0x1180b694;
+  const DVS_INIT = 0x1180af44;
+  const RX_DEMOD_INIT = 0x11813440;
+  const AF_CHAIN_RUN = 0x11808c20;
+  const RX_DEMOD_FM_RUN = 0x11810270;
+  const SCOPE_GAIN_UPDATE = 0x1180e0d0;
+
+  const RX_STAGE_BUF = 0x118264a0;
+  const RX_ALT_BUF = 0x11826aa0;
+  const TX_STAGE_BUF = 0x11827ca0;
+  const RX_IF_STATE = 0x1182db8c;
+  const APF_PHASE_BASE = 0x1182c4cc;
+  const APF_SELECTOR_ADDR = 0x1182cfda;
+  const REG_RX_MODE = 0x1183206e;
+  const REG_USB_WIDTH = 0x11832072;
+  const REG_CW_WIDTH = 0x11832074;
+  const REG_AM_WIDTH = 0x1183207a;
+  const REG_FM_WIDTH = 0x1183207c;
+  const REG_DNR_LEVEL = 0x11832096;
+  const REG_SCOPE_GAIN = 0x118320ec;
+  const SCOPE_RMS_ADDR = 0x11832a10;
+  const DNR_FRAME_BUF = 0x1182f5d8;
+  const RX_DEMOD_FM_SCALE = 0x11835e2c;
+
+  const call = (pc: number, maxCycles = 200000): string[] => [
+    `reg B3 ${hex32(DEFAULT_RET_SENTINEL)}`,
+    `run ${hex32(pc)} ${hex32(DEFAULT_RET_SENTINEL)} ${maxCycles}`,
+  ];
+
+  const cmds: string[] = [
+    "reset",
+    `reg A4 ${hex32(CINIT_TABLE)}`,
+    ...call(AUTO_INIT, 200000),
+    "base_from_work",
+  ];
+
+  // 1. APF FIR tables 0..5 (perturb final tap so step 1 exercises it immediately against newest sample)
+  const apfCases: readonly [selector: number, lastTapAddr: number, label: string][] = [
+    [1, 0x1182b110 + 1164 - 4, "dsp_apf_table_0"],
+    [1, 0x1182b5a0 + 1164 - 4, "dsp_apf_table_1"],
+    [2, 0x1182ba30 + 756 - 4, "dsp_apf_table_2"],
+    [2, 0x1182bd28 + 756 - 4, "dsp_apf_table_3"],
+    [3, 0x1182c020 + 404 - 4, "dsp_apf_table_4"],
+    [3, 0x1182c1b8 + 404 - 4, "dsp_apf_table_5"],
+  ];
+  const apfPhases = [0.25, 0.25, 1.0, 1.25, -0.5, -0.25] as const;
+  for (const [sel, lastTapAddr] of apfCases) {
+    for (const pert of [false, true]) {
+      cmds.push("reset");
+      if (pert) {
+        cmds.push(`write32 ${hex32(lastTapAddr)} ${hex32(f32ToU32(5.0))}`);
+      }
+      cmds.push(...call(APF_INIT, 100000), `write16 ${hex32(APF_SELECTOR_ADDR)} ${hex32(sel)}`);
+      apfPhases.forEach((v, k) => cmds.push(`write32 ${hex32(APF_PHASE_BASE + 4 * k)} ${hex32(f32ToU32(v))}`));
+      cmds.push(`reg A4 ${hex32(f32ToU32(0.75))}`, ...call(APF_STEP, 200000));
+    }
+  }
+
+  // 2. RX IF filter prototype, AM, FM-1, and post-biquad tables (11 via rx_if_run + rx_if_apply)
+  const rxIfRunCases: readonly [mode: number, wReg: number, wVal: number, tblAddr: number, label: string][] = [
+    [1, REG_USB_WIDTH, 10, 0x11830f68, "dsp_rx_if_post_biquad_b"],
+    [1, REG_USB_WIDTH, 10, 0x11830fd8, "dsp_rx_if_post_biquad_a"],
+    [2, REG_CW_WIDTH, 0, 0x1182d388, "dsp_rx_if_cw_proto0_a"],
+    [2, REG_CW_WIDTH, 8, 0x1182d548, "dsp_rx_if_cw_proto1_a"],
+    [1, REG_USB_WIDTH, 0, 0x1182d480, "dsp_rx_if_ssb_proto0_a"],
+    [1, REG_USB_WIDTH, 10, 0x1182d640, "dsp_rx_if_ssb_proto1_a"],
+    [5, REG_AM_WIDTH, 0, 0x1182d708, "dsp_rx_if_am_filt0_a"],
+    [5, REG_AM_WIDTH, 1, 0x1182d810, "dsp_rx_if_am_filt1_a"],
+    [5, REG_AM_WIDTH, 2, 0x1182d8d0, "dsp_rx_if_am_filt2_a"],
+    [5, REG_AM_WIDTH, 3, 0x1182d990, "dsp_rx_if_am_filt3_a"],
+    [6, REG_FM_WIDTH, 1, 0x1182dab8, "dsp_rx_if_fm_filt1_a"],
+  ];
+  for (const [mode, wReg, wVal, tblAddr] of rxIfRunCases) {
+    for (const pert of [false, true]) {
+      cmds.push("reset");
+      if (pert) {
+        cmds.push(
+          `write32 ${hex32(tblAddr)} ${hex32(f32ToU32(0.99))}`,
+          `write32 ${hex32(tblAddr + 4)} ${hex32(f32ToU32(0.99))}`,
+        );
+      }
+      cmds.push(
+        ...call(RX_IF_INIT, 100000),
+        `write16 ${hex32(REG_RX_MODE)} ${hex32(mode)}`,
+        `write16 ${hex32(wReg)} ${hex32(wVal)}`,
+        `reg A4 ${hex32(RX_STAGE_BUF)}`,
+        ...call(RX_IF_RUN, 200000),
+      );
+      for (let k = 0; k < 96; k++) {
+        cmds.push(`write32 ${hex32(RX_STAGE_BUF + 4 * k)} ${hex32(f32ToU32(0.5 * Math.sin(k * 0.4 + 0.2)))}`);
+      }
+      cmds.push(
+        `reg A4 ${hex32(RX_STAGE_BUF)}`,
+        `reg B4 ${hex32(RX_ALT_BUF)}`,
+        ...call(RX_IF_APPLY, 500000),
+        `read32 ${hex32(RX_STAGE_BUF + 4)}`,
+        `read32 ${hex32(RX_STAGE_BUF + 32)}`,
+      );
+    }
+  }
+
+  // 2b. dsp_rx_if_fm_filt0_a via direct dsp_rx_if_filter_fm_width(state) with fm_width=0 + rx_if_apply
+  for (const pert of [false, true]) {
+    cmds.push("reset");
+    if (pert) {
+      cmds.push(
+        `write32 0x1182da58 ${hex32(f32ToU32(0.99))}`,
+        `write32 0x1182da5c ${hex32(f32ToU32(0.99))}`,
+      );
+    }
+    cmds.push(
+      ...call(RX_IF_INIT, 100000),
+      `write16 ${hex32(REG_RX_MODE)} 0x0006`,
+      `write16 ${hex32(REG_FM_WIDTH)} 0x0000`,
+      `write16 ${hex32(RX_IF_STATE)} 0x0006`,
+      `reg A4 ${hex32(RX_IF_STATE)}`,
+      ...call(RX_IF_FM_WIDTH, 200000),
+    );
+    for (let k = 0; k < 96; k++) {
+      cmds.push(`write32 ${hex32(RX_STAGE_BUF + 4 * k)} ${hex32(f32ToU32(0.5 * Math.sin(k * 0.4 + 0.2)))}`);
+    }
+    cmds.push(
+      `reg A4 ${hex32(RX_STAGE_BUF)}`,
+      `reg B4 ${hex32(RX_ALT_BUF)}`,
+      ...call(RX_IF_APPLY, 500000),
+      `read32 ${hex32(RX_STAGE_BUF + 4)}`,
+      `read32 ${hex32(RX_STAGE_BUF + 32)}`,
+    );
+  }
+
+  // 3. Scope biquads 0_b/0_a (cmd 0x1000) & 1_b/1_a (cmd 0x1100)
+  const scopeCases: readonly [cmdWord: number, tblAddr: number, label: string][] = [
+    [0x1000, 0x11832918, "dsp_scope_biquad0_b"],
+    [0x1000, 0x11832948, "dsp_scope_biquad0_a"],
+    [0x1100, 0x11832968, "dsp_scope_biquad1_b"],
+    [0x1100, 0x118329a8, "dsp_scope_biquad1_a"],
+  ];
+  for (const [cmdWord, tblAddr] of scopeCases) {
+    for (const pert of [false, true]) {
+      cmds.push("reset");
+      if (pert) {
+        cmds.push(`write32 ${hex32(tblAddr)} ${hex32(f32ToU32(2.5))}`);
+      }
+      cmds.push(`write16 ${hex32(REG_SCOPE_GAIN)} ${hex32(cmdWord)}`);
+      for (let k = 0; k < 32; k++) {
+        cmds.push(`write32 ${hex32(RX_STAGE_BUF + 4 * k)} ${hex32(f32ToU32(Math.sin(k * 0.4) * 0.5))}`);
+      }
+      cmds.push(`reg A4 ${hex32(RX_STAGE_BUF)}`, ...call(SCOPE_GAIN_UPDATE, 200000), `read32 ${hex32(SCOPE_RMS_ADDR)}`);
+    }
+  }
+
+  // 4. DNR biquads b/a (0x11833030, 0x11833078)
+  const dnrCases: readonly [tblAddr: number, label: string][] = [
+    [0x11833030, "dsp_dnr_biquad_b"],
+    [0x11833078, "dsp_dnr_biquad_a"],
+  ];
+  for (const [tblAddr] of dnrCases) {
+    for (const pert of [false, true]) {
+      cmds.push("reset");
+      if (pert) {
+        cmds.push(`write32 ${hex32(tblAddr)} ${hex32(f32ToU32(3.0))}`);
+      }
+      cmds.push(...call(DNR_INIT, 50000), `write16 ${hex32(REG_DNR_LEVEL)} 0x0005`);
+      for (let k = 0; k < 48; k++) {
+        cmds.push(`write32 ${hex32(RX_STAGE_BUF + 4 * k)} ${hex32(f32ToU32(Math.sin(k * 0.35) * 0.4 + 0.1))}`);
+      }
+      cmds.push(
+        `reg A4 ${hex32(RX_STAGE_BUF)}`,
+        ...call(DNR_UPDATE, 250000),
+        `read32 ${hex32(DNR_FRAME_BUF)}`,
+        `read32 ${hex32(DNR_FRAME_BUF + 4)}`,
+      );
+    }
+  }
+
+  // 5. RX FM discriminator biquads b/a (0x118326d0, 0x118326f8)
+  const fmDemodCases: readonly [tblAddr: number, label: string][] = [
+    [0x118326d0, "dsp_rx_demod_fm_biquad_b"],
+    [0x118326f8, "dsp_rx_demod_fm_biquad_a"],
+  ];
+  for (const [tblAddr] of fmDemodCases) {
+    for (const pert of [false, true]) {
+      cmds.push("reset");
+      if (pert) {
+        cmds.push(
+          `write32 ${hex32(tblAddr)} ${hex32(f32ToU32(2.5))}`,
+          `write32 ${hex32(tblAddr + 4)} ${hex32(f32ToU32(2.5))}`,
+        );
+      }
+      cmds.push(`write32 ${hex32(RX_DEMOD_FM_SCALE)} ${hex32(f32ToU32(2.4))}`);
+      for (let k = 0; k < 384; k++) {
+        cmds.push(`write32 ${hex32(RX_STAGE_BUF + 4 * k)} ${hex32(f32ToU32(0.5 * Math.sin(k * 0.25 + 0.1)))}`);
+      }
+      cmds.push(
+        `reg A4 ${hex32(RX_STAGE_BUF)}`,
+        `reg B4 ${hex32(RX_ALT_BUF)}`,
+        ...call(RX_DEMOD_FM_RUN, 500000),
+        `read32 ${hex32(RX_ALT_BUF + 4)}`,
+        `read32 ${hex32(RX_ALT_BUF + 16)}`,
+      );
+    }
+  }
+
+  // 6. AF chain biquads b/a (0x11831dc0, 0x11831dd8) via dsp_af_filter_chain_run(0, in, out)
+  const afChainCases: readonly [tblAddr: number, label: string][] = [
+    [0x11831dc0, "dsp_af_chain_biquad_b"],
+    [0x11831dd8, "dsp_af_chain_biquad_a"],
+  ];
+  const afInitAddrs = [
+    RX_IF_INIT,
+    AF_CHAIN_INIT,
+    NB_INIT,
+    NB_HIST_INIT,
+    AF_MNOTCH_INIT,
+    RX_LCUT_INIT,
+    RX_HCUT_INIT,
+    CONTOUR_INIT,
+    DNR_INIT,
+    AUTO_NOTCH_INIT,
+    MNOTCH_INIT,
+    APF_INIT,
+    DVS_INIT,
+    RX_DEMOD_INIT,
+  ] as const;
+  for (const [tblAddr] of afChainCases) {
+    for (const pert of [false, true]) {
+      cmds.push("reset");
+      if (pert) {
+        cmds.push(
+          `write32 ${hex32(tblAddr)} ${hex32(f32ToU32(2.5))}`,
+          `write32 ${hex32(tblAddr + 4)} ${hex32(f32ToU32(2.5))}`,
+        );
+      }
+      for (const initPc of afInitAddrs) {
+        cmds.push(...call(initPc, 100000));
+      }
+      cmds.push(`write16 ${hex32(REG_RX_MODE)} 0x0001`, `write16 ${hex32(REG_USB_WIDTH)} 0x000a`);
+      for (let k = 0; k < 384; k++) {
+        cmds.push(`write32 ${hex32(RX_STAGE_BUF + 4 * k)} ${hex32(f32ToU32(0.5 * Math.sin(k * 0.25 + 0.1)))}`);
+      }
+      cmds.push(
+        `reg A4 ${hex32(RX_STAGE_BUF)}`,
+        ...call(RX_IF_RUN, 200000),
+        `reg A4 0x00000000`,
+        `reg B4 ${hex32(RX_STAGE_BUF)}`,
+        `reg A6 ${hex32(TX_STAGE_BUF)}`,
+        ...call(AF_CHAIN_RUN, 2000000),
+        `reg A4 0x00000000`,
+        `reg B4 ${hex32(RX_STAGE_BUF)}`,
+        `reg A6 ${hex32(TX_STAGE_BUF)}`,
+        ...call(AF_CHAIN_RUN, 2000000),
+        `read32 ${hex32(TX_STAGE_BUF + 4)}`,
+        `read32 ${hex32(TX_STAGE_BUF + 80)}`,
+      );
+    }
+  }
+
+  const out = runC674xBatch(binPath, imagePath, cmds);
+  let idx = 0;
+
+  expectRun(out[idx++], "dsp_auto_init(filter tables setup)");
+
+  // 1. APF tables 0..5
+  for (const [, , label] of apfCases) {
+    expectRun(out[idx++], `${label} base init`);
+    const baseStep = expectRun(out[idx++], `${label} base step`);
+    expectRun(out[idx++], `${label} pert init`);
+    const pertStep = expectRun(out[idx++], `${label} pert step`);
+    if (baseStep.a4 === pertStep.a4) {
+      throw new Error(`${label} perturbation did not alter dsp_apf_step output (${baseStep.a4})`);
+    }
+  }
+
+  // 2. RX IF 11 tables via rx_if_run + rx_if_apply
+  for (const [, , , , label] of rxIfRunCases) {
+    expectRun(out[idx++], `${label} base init`);
+    expectRun(out[idx++], `${label} base run`);
+    expectRun(out[idx++], `${label} base apply`);
+    const b0 = (out[idx++] as C674xRead32Result).val;
+    const b1 = (out[idx++] as C674xRead32Result).val;
+    expectRun(out[idx++], `${label} pert init`);
+    expectRun(out[idx++], `${label} pert run`);
+    expectRun(out[idx++], `${label} pert apply`);
+    const p0 = (out[idx++] as C674xRead32Result).val;
+    const p1 = (out[idx++] as C674xRead32Result).val;
+    if (b0 === p0 && b1 === p1) {
+      throw new Error(`${label} perturbation did not alter dsp_rx_if_filter_apply output (${b0}, ${b1})`);
+    }
+  }
+
+  // 2b. dsp_rx_if_fm_filt0_a
+  {
+    expectRun(out[idx++], "dsp_rx_if_fm_filt0_a base init");
+    expectRun(out[idx++], "dsp_rx_if_fm_filt0_a base fm_width");
+    expectRun(out[idx++], "dsp_rx_if_fm_filt0_a base apply");
+    const b0 = (out[idx++] as C674xRead32Result).val;
+    const b1 = (out[idx++] as C674xRead32Result).val;
+    expectRun(out[idx++], "dsp_rx_if_fm_filt0_a pert init");
+    expectRun(out[idx++], "dsp_rx_if_fm_filt0_a pert fm_width");
+    expectRun(out[idx++], "dsp_rx_if_fm_filt0_a pert apply");
+    const p0 = (out[idx++] as C674xRead32Result).val;
+    const p1 = (out[idx++] as C674xRead32Result).val;
+    if (b0 === p0 && b1 === p1) {
+      throw new Error(`dsp_rx_if_fm_filt0_a perturbation did not alter output (${b0}, ${b1})`);
+    }
+  }
+
+  // 3. Scope biquads
+  for (const [, , label] of scopeCases) {
+    expectRun(out[idx++], `${label} base`);
+    const bRms = (out[idx++] as C674xRead32Result).val;
+    expectRun(out[idx++], `${label} pert`);
+    const pRms = (out[idx++] as C674xRead32Result).val;
+    if (bRms === pRms) {
+      throw new Error(`${label} perturbation did not alter scope RMS (${bRms})`);
+    }
+  }
+
+  // 4. DNR biquads
+  for (const [, label] of dnrCases) {
+    expectRun(out[idx++], `${label} base init`);
+    expectRun(out[idx++], `${label} base update`);
+    const b0 = (out[idx++] as C674xRead32Result).val;
+    const b1 = (out[idx++] as C674xRead32Result).val;
+    expectRun(out[idx++], `${label} pert init`);
+    expectRun(out[idx++], `${label} pert update`);
+    const p0 = (out[idx++] as C674xRead32Result).val;
+    const p1 = (out[idx++] as C674xRead32Result).val;
+    if (b0 === p0 && b1 === p1) {
+      throw new Error(`${label} perturbation did not alter dsp_dnr_update output (${b0}, ${b1})`);
+    }
+  }
+
+  // 5. FM demod biquads
+  for (const [, label] of fmDemodCases) {
+    expectRun(out[idx++], `${label} base`);
+    const b0 = (out[idx++] as C674xRead32Result).val;
+    const b1 = (out[idx++] as C674xRead32Result).val;
+    expectRun(out[idx++], `${label} pert`);
+    const p0 = (out[idx++] as C674xRead32Result).val;
+    const p1 = (out[idx++] as C674xRead32Result).val;
+    if (b0 === p0 && b1 === p1) {
+      throw new Error(`${label} perturbation did not alter dsp_rx_demod_fm_run output (${b0}, ${b1})`);
+    }
+  }
+
+  // 6. AF chain biquads
+  for (const [, label] of afChainCases) {
+    for (let k = 0; k < afInitAddrs.length; k++) expectRun(out[idx++], `${label} base init ${k}`);
+    expectRun(out[idx++], `${label} base rx_if_run`);
+    expectRun(out[idx++], `${label} base af_chain 1`);
+    expectRun(out[idx++], `${label} base af_chain 2`);
+    const b0 = (out[idx++] as C674xRead32Result).val;
+    const b1 = (out[idx++] as C674xRead32Result).val;
+    for (let k = 0; k < afInitAddrs.length; k++) expectRun(out[idx++], `${label} pert init ${k}`);
+    expectRun(out[idx++], `${label} pert rx_if_run`);
+    expectRun(out[idx++], `${label} pert af_chain 1`);
+    expectRun(out[idx++], `${label} pert af_chain 2`);
+    const p0 = (out[idx++] as C674xRead32Result).val;
+    const p1 = (out[idx++] as C674xRead32Result).val;
+    if (b0 === p0 && b1 === p1) {
+      throw new Error(`${label} perturbation did not alter dsp_af_filter_chain_run output (${b0}, ${b1})`);
+    }
+  }
+
+  return {
+    apfTables: apfCases.length,
+    rxIfTables: rxIfRunCases.length + 1,
+    biquadTables: scopeCases.length + dnrCases.length + fmDemodCases.length + afChainCases.length,
+  };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const imagePath = process.argv[2];
   if (!imagePath || process.argv.length !== 3) {
@@ -1394,6 +1799,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const math = checkStockDspMathRts(imagePath, binPath);
   const tablesAndUart = checkStockDspTablesAndUart(imagePath, binPath);
   const nearAndDnr = checkStockDspNearStateAndDnr(imagePath, binPath);
+  const filterTables = checkStockDspFilterTables(imagePath, binPath);
   console.log(
     `DSP 02-05 runtime, math RTS & tables OK (ft891-sim c674x): ` +
       `dsp_auto_init (${runtime.cinitRecords} records, ${runtime.cinitBytes} B, ${runtime.autoInitCycles} cycles), ` +
@@ -1404,6 +1810,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       `DNR scratch (${tablesAndUart.dnrScratchActiveWords} active words), ` +
       `UART regs (${tablesAndUart.uartRegChecks} checks), ` +
       `TX baseband (${nearAndDnr.txBasebandSlots} slots), AGC (${nearAndDnr.agcChecks} checks), ` +
-      `notch Q (${nearAndDnr.notchQChecks} modes), DNR alpha (${nearAndDnr.dnrAlphaEntries}/16)`,
+      `notch Q (${nearAndDnr.notchQChecks} modes), DNR alpha (${nearAndDnr.dnrAlphaEntries}/16), ` +
+      `filter tables (${filterTables.apfTables} APF, ${filterTables.rxIfTables} RX IF, ${filterTables.biquadTables} biquads)`,
   );
 }

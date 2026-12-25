@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Changed"
+summary = "Extend `tools/check-dsp-routines.ts` to verify all 28 remaining live DSP 02-05 `.cinit` filter and biquad coefficient tables (APF tables 0..5, RX IF prototypes/AM/FM/post biquads, AF chain, FM demod, scope, and DNR biquads) in `ft891-sim`, promoting all 28 rows in `data/map/DSP-02-05/ram-cinit.tsv` to `cpu` evidence (`675 -> 703`, completing 100% `cpu` coverage of all live DSP symbols)."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/status.md"]
