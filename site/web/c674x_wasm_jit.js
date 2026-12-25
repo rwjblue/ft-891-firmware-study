@@ -336,15 +336,62 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     c.st32(0);
   }
 
-  // Clean-room JS compile-time lifter for hot standard C674x instructions left as COLD32 by c674x.c
+  // Clean-room JS compile-time lifter for hot standard C674x instructions left as COLD32/COLD16.
   // (AMR == 0 is guaranteed whenever AOT is active; FP compares fall back to rt_exec_cold32 on NaN/Inf/denormal!)
+  function cregPair2(side, rs, p2) {
+    return ((side ? 32 : 0) + (rs ? 16 : 0) + (p2 << 1)) | 0;
+  }
   function liftColdOp(op) {
+    if (op.op === K.COLD16) {
+      const cOff = coldPtr + op.imm * O.INSN_SZ;
+      const hw = dv.getUint32(cOff + 4, true) & 0xffff;
+      const rs = dv.getUint8(cOff + 17);
+      const dsz = dv.getUint8(cOff + 18);
+      const s = hw & 1, low2 = (hw >> 1) & 3, t = (hw >> 12) & 1;
+      // Compact LDDW/STDW/LDNDW/STNDW (AMR == 0 guaranteed whenever AOT is active!)
+      if (low2 === 2) {
+        const sz = (hw >> 9) & 1, ldst = (hw >> 3) & 1, j10 = (hw >> 10) & 1, j11 = (hw >> 11) & 1;
+        if (sz === 0 && dsz >= 4 && (j10 === 0 || j11 !== 0)) {
+          const na = (hw >> 4) & 1;
+          const scale = (na !== 0 && !(j10 !== 0 && j11 !== 0)) ? 0 : 3;
+          const ptr = ((s ? 32 : 0) + 4 + ((hw >> 7) & 3)) | 0;
+          const dst = cregPair2(t, rs, (hw >> 5) & 3);
+          const kind = ldst ? K.LDDW_IMM : K.STDW_IMM;
+          if (j10 === 0) {
+            const ucst4 = (j11 << 3) | ((hw >> 13) & 7);
+            return { ...op, op: kind, dst, src2: ptr, imm: (ucst4 << scale) >>> 0, aux: 0 };
+          }
+          const ucst2 = ((hw >> 13) & 1) + 1;
+          const j14 = (hw >> 14) & 1;
+          const delta = ucst2 << scale;
+          return { ...op, op: kind, dst, src2: ptr, imm: (j14 ? -delta : delta) >>> 0, aux: j14 ? 1 : 2 };
+        }
+      }
+      return op;
+    }
     if (op.op !== K.COLD32) return op;
     const cOff = coldPtr + op.imm * O.INSN_SZ;
     const w = dv.getUint32(cOff + 4, true); // struct c674x_insn { uint32_t addr; uint32_t raw; ... }
     const creg = (w >>> 29) & 7, z = (w >>> 28) & 1;
     if (creg === 0 && z === 1) return op; // unpred_ext
     const s = (w >>> 1) & 1, x = (w >>> 12) & 1, low3 = (w >>> 2) & 7;
+    // Standard 32-bit immediate LDNDW (low3=1, bit8=1, op=2) / STNDW (low3=5, bit8=1, op=7)
+    // Safe to lift to unaligned 64-bit LDDW_IMM/STDW_IMM because AOT guarantees AMR == 0.
+    if ((low3 === 1 || low3 === 5) && ((w >>> 8) & 1) === 1) {
+      const mode = (w >>> 9) & 15, op3 = (w >>> 4) & 7;
+      if ((mode & 4) === 0 && ((low3 === 1 && op3 === 2) || (low3 === 5 && op3 === 7))) {
+        const y = (w >>> 7) & 1;
+        const r1 = (w >>> 13) & 31, r2 = (w >>> 18) & 31, rd = (w >>> 23) & 31;
+        const base = ((y ? 32 : 0) + r2) | 0;
+        const pdst = ((s ? 32 : 0) + (rd & 0x1e)) | 0;
+        const scale = (rd & 1) !== 0 ? 3 : 0;
+        const delta = r1 << scale;
+        const amode = (mode & 8) === 0 ? 0 : ((mode & 2) === 0 ? 1 : 2);
+        const neg = (mode & 1) === 0;
+        return { ...op, op: low3 === 1 ? K.LDDW_IMM : K.STDW_IMM, dst: pdst, src2: base, imm: (neg ? -delta : delta) >>> 0, aux: amode };
+      }
+      return op;
+    }
     if (low3 !== 0) return op;
     const op12 = w & 0x0ffc;
     const r1 = (w >>> 13) & 31, r2 = (w >>> 18) & 31, rd = (w >>> 23) & 31;
@@ -641,9 +688,9 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     c.get(0); c.ld16u(O.WB_MASK); c.tee(2);
     c.i32c(1); c.get(1); c.b(W.i32_wrap_i64); c.i32c(15); c.b(W.i32_and); c.tee(3); c.b(W.i32_shl); c.tee(4);
     c.b(W.i32_and); c.b(W.i32_eqz); c.b2(W.if_, T.void); c.b(W.return_); c.b(W.end);
-    c.get(0); c.ld16u(O.WB_SLOW_MASK); c.get(4); c.b(W.i32_and);
-    c.b2(W.if_, T.void); c.get(0); c.get(1); c.st64(O.CYCLE); c.get(0); c.call(IMP.rt_commit_wb_slow); c.b(W.return_); c.b(W.end);
     c.get(0); c.i32c(O.WB); c.b(W.i32_add); c.get(3); c.i32c(O.WB_SLOT_SZ); c.b(W.i32_mul); c.b(W.i32_add); c.set(5);
+    c.get(5); c.ld8u(O.WB_SLOW);
+    c.b2(W.if_, T.void); c.get(0); c.get(1); c.st64(O.CYCLE); c.get(0); c.call(IMP.rt_commit_wb_slow); c.b(W.return_); c.b(W.end);
     c.get(5); c.ld8u(O.WB_CNT); c.set(6);
     c.i32c(0); c.set(7);
     c.get(6);
@@ -796,23 +843,38 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
   function emitSpArithFastOk(c, kind, aLoc, bLoc, resLoc, tmpLoc, daLoc, dbLoc, fdLoc, auxEmit) {
     emitIsNormalOrZeroSp(c, aLoc, tmpLoc); emitIsNormalOrZeroSp(c, bLoc, tmpLoc); c.b(W.i32_and);
     c.b2(W.if_, T.i32);
-      c.get(aLoc); c.b(W.f32_reinterpret_i32); c.b(W.f64_promote_f32); c.tee(daLoc);
-      c.get(bLoc); c.b(W.f32_reinterpret_i32); c.b(W.f64_promote_f32); c.tee(dbLoc);
-      c.b(kind === K.ADDSP ? W.f64_add : (kind === K.SUBSP ? W.f64_sub : W.f64_mul));
-      c.tee(fdLoc); c.b(W.f32_demote_f64); c.b(W.i32_reinterpret_f32); c.set(resLoc);
-      emitIsNormalOrZeroSp(c, resLoc, tmpLoc);
-      c.get(resLoc); c.i32c(0x7fffffff); c.b(W.i32_and); c.i32c(0); c.b(W.i32_ne);
-      c.get(fdLoc); c.f64z(); c.b(W.f64_eq); c.b(W.i32_or); c.b(W.i32_and);
-      // inexact check (including sticky bit when adding/subtracting tiny nonzero to large)
-      c.get(resLoc); c.b(W.f32_reinterpret_i32); c.b(W.f64_promote_f32); c.get(fdLoc); c.b(W.f64_ne);
-      if (kind === K.ADDSP || kind === K.SUBSP) {
-        c.get(daLoc); c.f64z(); c.b(W.f64_ne); c.get(dbLoc); c.f64z(); c.b(W.f64_ne); c.b(W.i32_and);
-        c.get(fdLoc); c.get(daLoc); c.b(W.f64_eq);
-        c.get(fdLoc); c.get(dbLoc); if (kind === K.SUBSP) c.b(W.f64_neg); c.b(W.f64_eq);
-        c.b(W.i32_or); c.b(W.i32_and); c.b(W.i32_or);
-      }
       emitFpNeedsFlag(c, kind === K.MPYSP ? 29 : 27, auxEmit);
-      c.b(W.i32_and); c.b(W.i32_eqz); c.b(W.i32_and);
+      c.b2(W.if_, T.i32);
+        c.get(aLoc); c.b(W.f32_reinterpret_i32); c.b(W.f64_promote_f32); c.tee(daLoc);
+        c.get(bLoc); c.b(W.f32_reinterpret_i32); c.b(W.f64_promote_f32); c.tee(dbLoc);
+        c.b(kind === K.ADDSP ? W.f64_add : (kind === K.SUBSP ? W.f64_sub : W.f64_mul));
+        c.tee(fdLoc); c.b(W.f32_demote_f64); c.b(W.i32_reinterpret_f32); c.set(resLoc);
+        emitIsNormalOrZeroSp(c, resLoc, tmpLoc);
+        c.get(resLoc); c.i32c(0x7fffffff); c.b(W.i32_and); c.i32c(0); c.b(W.i32_ne);
+        c.get(fdLoc); c.f64z(); c.b(W.f64_eq); c.b(W.i32_or); c.b(W.i32_and);
+        // inexact check (including sticky bit when adding/subtracting tiny nonzero to large)
+        c.get(resLoc); c.b(W.f32_reinterpret_i32); c.b(W.f64_promote_f32); c.get(fdLoc); c.b(W.f64_ne);
+        if (kind === K.ADDSP || kind === K.SUBSP) {
+          c.get(daLoc); c.f64z(); c.b(W.f64_ne); c.get(dbLoc); c.f64z(); c.b(W.f64_ne); c.b(W.i32_and);
+          c.get(fdLoc); c.get(daLoc); c.b(W.f64_eq);
+          c.get(fdLoc); c.get(dbLoc); if (kind === K.SUBSP) c.b(W.f64_neg); c.b(W.f64_eq);
+          c.b(W.i32_or); c.b(W.i32_and); c.b(W.i32_or);
+        }
+        c.b(W.i32_eqz); c.b(W.i32_and);
+      c.b(W.else_);
+        // INEX already set for this unit side and wb_slow_mask == 0: compute directly in f32.
+        c.get(aLoc); c.b(W.f32_reinterpret_i32);
+        c.get(bLoc); c.b(W.f32_reinterpret_i32);
+        c.b(kind === K.ADDSP ? W.f32_add : (kind === K.SUBSP ? W.f32_sub : W.f32_mul));
+        c.b(W.i32_reinterpret_f32); c.set(resLoc);
+        emitIsNormalOrZeroSp(c, resLoc, tmpLoc);
+        if (kind === K.MPYSP) {
+          c.get(resLoc); c.i32c(0x7fffffff); c.b(W.i32_and); c.i32c(0); c.b(W.i32_ne);
+          c.get(aLoc); c.i32c(0x7fffffff); c.b(W.i32_and); c.b(W.i32_eqz); c.b(W.i32_or);
+          c.get(bLoc); c.i32c(0x7fffffff); c.b(W.i32_and); c.b(W.i32_eqz); c.b(W.i32_or);
+          c.b(W.i32_and);
+        }
+      c.b(W.end);
     c.b(W.else_);
       c.i32c(0);
     c.b(W.end);
@@ -974,6 +1036,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
         c.get(0); c.ld8u(O.LP_INIT0); c.i32c(0); c.b(W.i32_ne); c.b(W.i32_or);
         c.get(0); c.ld8u(O.LP_POST); c.i32c(0); c.b(W.i32_ne); c.b(W.i32_or);
         c.get(0); c.ld8u(O.BR_CNT); c.i32c(0); c.b(W.i32_ne); c.b(W.i32_or);
+        c.get(0); c.ld8u(O.LP_PH); c.i32c(0); c.b(W.i32_ne); c.b(W.i32_or);
         c.b2(W.if_, T.void); incCnt(c, 6); c.i32c(-1); c.b(W.return_); c.b(W.end);
         c.get(0); c.ld32(O.LP_TPL); c.ld32(O.TPL_BODY_PC);
         c.i32c(L2_BASE); c.b(W.i32_sub); c.tee(2); c.i32c(L2_SIZE); c.b(W.i32_ge_u);
@@ -2111,53 +2174,73 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     const ii = tpl.ii;
     const dynlen = tpl.dynlen;
 
-    let canScalar = (ii >= 5);
+    let canScalar = (ii >= 1);
+    let maxLat = 1;
+    for (let p = 0; p < ii && canScalar; p++) {
+      for (let i = 0; i < tpl.phases[p].length && canScalar; i++) {
+        const op = tpl.phases[p][i];
+        if (op.op === K.NOP || op.op === K.END) continue;
+        if (op.op === K.COLD32 || op.op === K.COLD16 || op.op === K.B_IMM || op.op === K.B_REG || op.op === K.CALLP) { canScalar = false; break; }
+        if (op.op >= K.MV && op.op <= K.LMBD_R) { maxLat = Math.max(maxLat, 1); }
+        else if (op.op >= K.LDW_IMM && op.op <= K.STDW_IMM) { if (op.op <= K.LDDW_IMM) maxLat = Math.max(maxLat, 5); }
+        else if (op.op >= K.MPY32 && op.op <= K.MPYLH) { maxLat = Math.max(maxLat, op.op === K.MPY32 ? 4 : 2); }
+        else if (op.op >= K.ADDSP && op.op <= K.INTDP) {
+          const isDpDst = (op.op === K.MPYSP2DP || op.op === K.SPDP || op.op === K.INTDP);
+          const latHi = (op.op === K.SPDP) ? 2 : (isDpDst ? 5 : 4);
+          maxLat = Math.max(maxLat, latHi);
+        } else canScalar = false;
+      }
+    }
+    const unroll = canScalar ? Math.max(1, Math.ceil(maxLat / ii)) : 1;
+    const effIi = ii * unroll;
+    if (effIi > 16) canScalar = false;
+    const effPhases = canScalar ? Array.from({ length: effIi }, (_, ep) => tpl.phases[ep % ii]) : tpl.phases;
     const del = [];
-    const opDelIdx = Array.from({ length: ii }, (_, p) => new Array(tpl.phases[p].length).fill(-1));
-    const opBaseDelIdx = Array.from({ length: ii }, (_, p) => new Array(tpl.phases[p].length).fill(-1));
+    const opDelIdx = Array.from({ length: effIi }, (_, p) => new Array(effPhases[p].length).fill(-1));
+    const opBaseDelIdx = Array.from({ length: effIi }, (_, p) => new Array(effPhases[p].length).fill(-1));
     const touchedRegs = new Set();
 
     if (canScalar) {
-      for (let p = 0; p < ii && canScalar; p++) {
-        for (let i = 0; i < tpl.phases[p].length && canScalar; i++) {
-          const op = tpl.phases[p][i];
+      for (let p = 0; p < effIi && canScalar; p++) {
+        for (let i = 0; i < effPhases[p].length && canScalar; i++) {
+          const op = effPhases[p][i];
           const isPred = op.pred_reg !== 0xff;
           if (isPred) touchedRegs.add(op.pred_reg);
           if (op.op === K.NOP || op.op === K.END) continue;
-          if (op.op === K.COLD32 || op.op === K.COLD16 || op.op === K.B_IMM || op.op === K.B_REG || op.op === K.CALLP) { canScalar = false; break; }
           if (op.op >= K.MV && op.op <= K.LMBD_R) {
             touchedRegs.add(op.dst); if (op.src1 < 64) touchedRegs.add(op.src1); if (op.src2 < 64) touchedRegs.add(op.src2);
             opDelIdx[p][i] = del.length;
-            del.push({ prodPh: p, lat: 1, landPh: (p + 1) % ii, wraps: p + 1 >= ii, dst: op.dst, isPred });
+            del.push({ prodPh: p, lat: 1, landPh: (p + 1) % effIi, wraps: p + 1 >= effIi, dst: op.dst, isPred });
           } else if (op.op >= K.LDW_IMM && op.op <= K.STDW_IMM) {
             const amode = op.aux & 3, isStore = op.op >= K.STW_IMM, isDw = op.op === K.LDDW_IMM || op.op === K.STDW_IMM;
             touchedRegs.add(op.src2); touchedRegs.add(op.dst); if (isDw) touchedRegs.add(op.dst + 1);
             if (amode !== 0) {
               opBaseDelIdx[p][i] = del.length;
-              del.push({ prodPh: p, lat: 1, landPh: (p + 1) % ii, wraps: p + 1 >= ii, dst: op.src2, isPred });
+              del.push({ prodPh: p, lat: 1, landPh: (p + 1) % effIi, wraps: p + 1 >= effIi, dst: op.src2, isPred });
             }
             if (!isStore) {
               opDelIdx[p][i] = del.length;
-              del.push({ prodPh: p, lat: 5, landPh: (p + 5) % ii, wraps: p + 5 >= ii, dst: op.dst, isPred });
-              if (isDw) del.push({ prodPh: p, lat: 5, landPh: (p + 5) % ii, wraps: p + 5 >= ii, dst: op.dst + 1, isPred });
+              del.push({ prodPh: p, lat: 5, landPh: (p + 5) % effIi, wraps: p + 5 >= effIi, dst: op.dst, isPred });
+              if (isDw) del.push({ prodPh: p, lat: 5, landPh: (p + 5) % effIi, wraps: p + 5 >= effIi, dst: op.dst + 1, isPred });
             }
           } else if (op.op >= K.MPY32 && op.op <= K.MPYLH) {
             const lat = op.op === K.MPY32 ? 4 : 2;
             touchedRegs.add(op.src1); touchedRegs.add(op.src2); touchedRegs.add(op.dst);
             opDelIdx[p][i] = del.length;
-            del.push({ prodPh: p, lat, landPh: (p + lat) % ii, wraps: p + lat >= ii, dst: op.dst, isPred });
+            del.push({ prodPh: p, lat, landPh: (p + lat) % effIi, wraps: p + lat >= effIi, dst: op.dst, isPred });
           } else if (op.op >= K.ADDSP && op.op <= K.INTDP) {
             const isDpDst = (op.op === K.MPYSP2DP || op.op === K.SPDP || op.op === K.INTDP);
             const latLo = (op.op === K.SPDP) ? 1 : 4, latHi = (op.op === K.SPDP) ? 2 : 5;
             if (op.src1 < 64) touchedRegs.add(op.src1); if (op.src2 < 64) touchedRegs.add(op.src2);
             touchedRegs.add(op.dst); if (op.op === K.DPSP) touchedRegs.add(op.src2 + 1); if (isDpDst) touchedRegs.add(op.dst + 1);
             opDelIdx[p][i] = del.length;
-            del.push({ prodPh: p, lat: latLo, landPh: (p + latLo) % ii, wraps: p + latLo >= ii, dst: op.dst, isPred });
-            if (isDpDst) del.push({ prodPh: p, lat: latHi, landPh: (p + latHi) % ii, wraps: p + latHi >= ii, dst: op.dst + 1, isPred });
+            del.push({ prodPh: p, lat: latLo, landPh: (p + latLo) % effIi, wraps: p + latLo >= effIi, dst: op.dst, isPred });
+            if (isDpDst) del.push({ prodPh: p, lat: latHi, landPh: (p + latHi) % effIi, wraps: p + latHi >= effIi, dst: op.dst + 1, isPred });
           } else canScalar = false;
         }
       }
     }
+    if (del.length > 64) canScalar = false;
 
     if (canScalar) {
       scalarSploops++;
@@ -2190,7 +2273,8 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
       c.get(S_BAIL); c.b(W.i32_eqz); c.b(W.i32_and);
       c.get(S_KIND); c.i32c(3); c.b(W.i32_ne); c.b(W.i32_and);
       c.get(S_KIND); c.i32c(1); c.b(W.i32_eq); c.get(S_T); c.i32c(3 + ii); c.b(W.i32_ge_s); c.b(W.i32_or); c.b(W.i32_and);
-      c.get(S_CYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
+      c.get(S_CYC); c.i64c(BigInt(effIi)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
+      c.get(S_ILC); c.i32c(unroll); c.b(W.i32_ge_u); c.b(W.i32_and);
       c.get(0); c.ld16u(O.WB_SLOW_MASK); c.b(W.i32_eqz); c.b(W.i32_and);
       c.b2(W.if_, T.void);
         function emitScalarIter(useRegs, decIlc) {
@@ -2201,7 +2285,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
             ? (cc, r, valEmit) => { valEmit(); cc.set(regLocalMap.get(r)); }
             : (cc, r, valEmit) => { cc.get(0); valEmit(); cc.st32(O.GPR + r * 4); };
 
-          for (let p = 0; p < ii; p++) {
+          for (let p = 0; p < effIi; p++) {
             if (!useRegs) {
               c.get(0); c.ld16u(O.WB_MASK);
               c.b2(W.if_, T.void); c.get(0); c.get(S_CYC); c.call(FN.commit_wb); c.b(W.end);
@@ -2222,7 +2306,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
               c.get(DV_BASE + di);
               c.b2(W.if_, T.void); setR(c, d.dst, () => c.get(D_BASE + di)); c.i32c(0); c.set(DV_BASE + di); c.b(W.end);
             }
-            const ops = tpl.phases[p];
+            const ops = effPhases[p];
             for (let i = 0; i < ops.length; i++) {
               const op = ops[i];
               if (op.op === K.NOP || op.op === K.END) continue;
@@ -2306,40 +2390,42 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
             c.get(S_CYC); c.i64c(1n); c.b(W.i64_add); c.set(S_CYC);
             c.get(S_T); c.i32c(1); c.b(W.i32_add); c.set(S_T);
           }
-          if (decIlc) { c.get(S_ILC); c.i32c(1); c.b(W.i32_sub); c.set(S_ILC); }
+          if (decIlc) { c.get(S_ILC); c.i32c(unroll); c.b(W.i32_sub); c.set(S_ILC); }
         }
 
-        c.get(S_ILC); c.i32c(0); c.b(W.i32_gt_u);
+        c.get(S_ILC); c.i32c(unroll); c.b(W.i32_ge_u);
         c.get(0); c.ld16u(O.WB_MASK); c.i32c(0); c.b(W.i32_ne); c.b(W.i32_and);
         c.b2(W.if_, T.void); emitScalarIter(false, true); c.b(W.end);
 
         c.get(0); c.ld16u(O.WB_MASK); c.b(W.i32_eqz);
         c.get(S_BAIL); c.b(W.i32_eqz); c.b(W.i32_and);
-        c.get(S_CYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
-        c.get(S_ILC); c.i32c(0); c.b(W.i32_gt_u); c.b(W.i32_and);
+        c.get(S_CYC); c.i64c(BigInt(effIi)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
+        c.get(S_ILC); c.i32c(unroll); c.b(W.i32_ge_u); c.b(W.i32_and);
         c.b2(W.if_, T.void);
           for (const r of regList) { c.get(0); c.ld32(O.GPR + r * 4); c.set(regLocalMap.get(r)); }
           c.b2(W.loop, T.void);
             incCnt(c, 7);
             emitScalarIter(true, true);
             c.get(S_BAIL); c.b(W.i32_eqz);
-            c.get(S_CYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
-            c.get(S_ILC); c.i32c(0); c.b(W.i32_gt_u); c.b(W.i32_and);
+            c.get(S_CYC); c.i64c(BigInt(effIi)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
+            c.get(S_ILC); c.i32c(unroll); c.b(W.i32_ge_u); c.b(W.i32_and);
             c.b2(W.br_if, 0);
           c.b(W.end);
           for (const r of regList) { c.get(0); c.get(regLocalMap.get(r)); c.st32(O.GPR + r * 4); }
         c.b(W.end);
 
-        c.get(S_ILC); c.b(W.i32_eqz);
-        c.get(S_BAIL); c.b(W.i32_eqz); c.b(W.i32_and);
-        c.get(S_CYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
-        c.b2(W.if_, T.void);
-          emitScalarIter(false, false);
-          c.get(0); c.get(S_T); c.i32c(ii); c.b(W.i32_sub); c.set(S_TA);
-          c.get(S_TA); c.i32c(ii); c.b(W.i32_div_s); c.st32(O.LP_FIN);
-          c.get(0); c.get(S_TA); c.i32c(dynlen - 1); c.b(W.i32_add); c.st32(O.LP_DRAIN_END);
-          c.get(0); c.get(S_T); c.i32c(tpl.fetchDelay); c.b(W.i32_add); c.st32(O.LP_FIRST_POST);
-        c.b(W.end);
+        if (unroll === 1) {
+          c.get(S_ILC); c.b(W.i32_eqz);
+          c.get(S_BAIL); c.b(W.i32_eqz); c.b(W.i32_and);
+          c.get(S_CYC); c.i64c(BigInt(ii)); c.b(W.i64_add); c.get(1); c.b(W.i64_le_u); c.b(W.i32_and);
+          c.b2(W.if_, T.void);
+            emitScalarIter(false, false);
+            c.get(0); c.get(S_T); c.i32c(ii); c.b(W.i32_sub); c.set(S_TA);
+            c.get(S_TA); c.i32c(ii); c.b(W.i32_div_s); c.st32(O.LP_FIN);
+            c.get(0); c.get(S_TA); c.i32c(dynlen - 1); c.b(W.i32_add); c.st32(O.LP_DRAIN_END);
+            c.get(0); c.get(S_T); c.i32c(tpl.fetchDelay); c.b(W.i32_add); c.st32(O.LP_FIRST_POST);
+          c.b(W.end);
+        }
 
         for (let di = 0; di < ndel; di++) {
           const d = del[di];
