@@ -26,6 +26,7 @@ modeBadge = "Ready to use · Fixed shortcuts"
 group = "Controls & Shortcuts"
 tips = [
   "Both one-press band shortcuts are locked out while transmitting.",
+  "Version 2.0 runs on Key-Hook Chain (included automatically) so it coexists with 16-Band RX Audio EQ.",
 ]
 
 [guide.panel]

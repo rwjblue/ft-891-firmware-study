@@ -411,6 +411,7 @@ assert.deepEqual(
   dist7Grouped.groups.map(g => ({ title: g.title, versionChange: g.versionChange, hasConsumers: g.consumers.length > 0 })),
   [
     { title: "Voltmeter", versionChange: { before: "1.0", after: "1.1" }, hasConsumers: false },
+    { title: "Band Up/Down", versionChange: { before: "1.1", after: "2.0" }, hasConsumers: false },
     { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.15.0" }, hasConsumers: false },
     { title: "Shift MULTI", versionChange: { before: "0.6.2", after: "0.8.0" }, hasConsumers: false },
     { title: "Dual TX Meters", versionChange: { before: "1.0.0", after: "1.1.0" }, hasConsumers: false },

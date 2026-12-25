@@ -24,6 +24,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
+import { parseCatalogUpstreamPins } from "../tools/upstream-flash-pin.ts";
 import {
   BUNDLED_PATCH_IDS,
   computeDspDatOverhead,
@@ -221,6 +222,7 @@ function createBatchFixture(t: TestContext): BatchFixture {
     base,
     `${WEB}/patcher.js`,
     pins +
+      "export const DSP_DAT_MAX_SIZE = 0x30000;\n" +
       "export const STOCK_FINGERPRINTS = {};\n" +
       "export const automaticMainPatchUrl = id => `./patches/${id}.patch.json?sha256=${" +
       'id === "build-version" ? BUILD_VERSION_SHA256 : PANEL_RELAY_SHA256}`;\n',
@@ -874,6 +876,38 @@ test("syncUpstreamCatalogMetadata and fail-closed pin checks", (t) => {
   assert.ok(updated.includes('version: "1.1"'));
   assert.ok(updated.includes(`sha256: "${newSha}"`));
   assert.equal(syncUpstreamCatalogMetadata(patchesDir, catalogPath, { checkOnly: true }), false);
+
+  // Remote GRID_PROVIDERS entries sync alongside PATCH_CATALOG and are parsed by parseCatalogUpstreamPins.
+  const catalogWithProvider =
+    catalogTemplate +
+    "export const GRID_PROVIDERS = [\n" +
+    "  {\n" +
+    '    id: "keyhook-chain",\n' +
+    '    version: "1.0",\n' +
+    '    shortName: "Key-Hook Chain",\n' +
+    "    source: {\n" +
+    '      type: "remote",\n' +
+    "      url: `${FLASH_891_RAW_BASE}/ft891_keyhook_chain.patch.json`,\n" +
+    `      sha256: "${oldSha}",\n` +
+    "    },\n" +
+    "  },\n" +
+    "];\n";
+  writeFileSync(catalogPath, catalogWithProvider, "utf8");
+  write(
+    patchesDir,
+    "data/891flash.toml",
+    `repo = "rwjblue/891flash"\nrevision = "${newRef}"\nrecommended = ["keyhook-chain", "modekeys"]\n` +
+      '[patches.modekeys]\nfile = "ft891_modekeys.patch.json"\nversion = "1.1"\n' +
+      `sha256 = "${newSha}"\n` +
+      '[patches.keyhook-chain]\nfile = "ft891_keyhook_chain.patch.json"\nversion = "1.1"\n' +
+      `sha256 = "${newSha}"\n`,
+  );
+  assert.equal(syncUpstreamCatalogMetadata(patchesDir, catalogPath), true);
+  const parsedWithProvider = parseCatalogUpstreamPins(readFileSync(catalogPath, "utf8"), catalogPath);
+  assert.deepEqual(
+    parsedWithProvider.remotePatches.map((p) => `${p.id}@${p.version}:${p.file}`).sort(),
+    ["keyhook-chain@1.1:ft891_keyhook_chain.patch.json", "modekeys@1.1:ft891_modekeys.patch.json"],
+  );
 });
 
 test("remote patch sync allocates revision on digest change only", async (t) => {

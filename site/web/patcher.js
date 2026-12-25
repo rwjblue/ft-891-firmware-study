@@ -97,7 +97,7 @@ export const DSP_L2_BASE = 0x11800000;
 export const DSP_L2_WRITE_MIN = 0x11802000; // exclude l2_unloaded_low [0x11800000, 0x11802000)
 export const DSP_L2_SIZE = 0x40000;
 export const DSP_L2_END = DSP_L2_BASE + DSP_L2_SIZE;
-export const DSP_DAT_MAX_SIZE = 0x20000; // 128 KiB (2 x 64 KiB NOR flash sectors)
+export const DSP_DAT_MAX_SIZE = 0x30000; // 192 KiB (3 x 64 KiB NOR flash sectors)
 const DSP_DAT_HEADER_SIZE = 12;
 
 function parseAllocSpan(raw, where) {
@@ -126,7 +126,7 @@ const UPSTREAM_PATCHES = [
   ["modekeys", "FT-891 Per-Mode Soft Keys", 0x15ee, 0x2f600],
   ["ifshift_preserve", "FT-891 IF-SHIFT/WIDTH preserve across band change", 0x3202, 0x323c],
   ["voltmeter", "FT-891 Live Supply-Voltage Mod", 0x22282, 0x2f130],
-  ["bandupdown", "FT-891 Band Up/Down (one-press [BAND]/[FAST]+[BAND])", 0xce82, 0x2f480],
+  ["bandupdown", "FT-891 Band Up/Down (one-press [BAND]/[FAST]+[BAND])", 0x2f7f0, 0x2f480],
   ["quickdial_fine", "FT-891 QUICK DIAL Fine Steps", 0x1075e, 0x112e8],
   ["waitdefer", "FT-891 WAIT Defer (FC-50 scanning)", 0x242de, 0x2f2e0],
   ["scope", "FT-891 DSP-FFT Scope (ZS CAT)", 0x192db, 0x1ef57],
@@ -516,7 +516,7 @@ export function parseDspBootTable(raw) {
 
 /**
  * Serialize L2 sections into a TI C674x `.dat` boot table with a fresh 12-byte
- * `[length, byte_sum_checksum, entry]` header, enforce the 128 KiB (2-sector)
+ * `[length, byte_sum_checksum, entry]` header, enforce the 192 KiB (3-sector)
  * ceiling, and round-trip validate the emitted image.
  */
 export function serializeDspBootTable(entryPoint, sections) {
@@ -539,7 +539,7 @@ export function serializeDspBootTable(entryPoint, sections) {
   }
   if (totalLength > DSP_DAT_MAX_SIZE) {
     throw new Error(
-      `DSP image size ${totalLength} B exceeds 128 KiB (0x${DSP_DAT_MAX_SIZE.toString(16)}) 2-sector flash ceiling`
+      `DSP image size ${totalLength} B exceeds 192 KiB (0x${DSP_DAT_MAX_SIZE.toString(16)}) 3-sector flash ceiling`
     );
   }
 
@@ -731,7 +731,7 @@ async function applyLegacyRawDspPatchStack(stockDsp, baseSha256, dspEntries) {
  * or more 891flash `.patch.json` objects onto a pristine stock DSP `.dat`
  * image. For valid TI boot tables, lifts legacy `"dat"` patches into C674x L2
  * space alongside `"dat-l2"` patches, detects L2 hook and section overlaps,
- * enforces the 128 KiB (2-sector) flash ceiling, and re-serializes with a fresh
+ * enforces the 192 KiB (3-sector) flash ceiling, and re-serializes with a fresh
  * 12-byte `[length, checksum, entry]` header and round-trip validation.
  */
 export async function applyDspPatchStack(stockDsp, patchObjects) {

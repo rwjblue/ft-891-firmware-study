@@ -116,6 +116,7 @@ export const GRID_PROVIDERS = [];
 `);
   write(target, `${web}/patcher.js`, `const BUILD_VERSION_SHA256 = "${hash(raw.get("build-version")!)}";
 const PANEL_RELAY_SHA256 = "${hash(raw.get("panel-relay")!)}";
+export const DSP_DAT_MAX_SIZE = 0x30000;
 export const STOCK_FINGERPRINTS = {};
 export const automaticMainPatchUrl = id => './patches/' + id + '.patch.json?sha256=' +
   (id === "build-version" ? BUILD_VERSION_SHA256 : PANEL_RELAY_SHA256);

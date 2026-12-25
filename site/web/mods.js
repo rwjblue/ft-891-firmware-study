@@ -506,10 +506,19 @@ function initModsPage() {
     featInstall.textContent = isRec ? "Install Recommended →" : "Install Custom Build →";
     flash.textContent = isRec ? "Install Recommended →" : blocked ? "Install unavailable" :
       hasCustom ? "Review custom build →" : count ? `Install Custom (${count}) →` : "Restore Stock Firmware →";
+    const omittedIds = links.omitted;
+    const omittedOnlyScope = omittedIds.length === 1 && omittedIds[0] === "scope";
+    const omittedSingleName = omittedIds.length === 1 ? (PATCH_BY_ID[omittedIds[0]]?.shortName || omittedIds[0]) : "";
     const simLabel = blocked ? "Simulator selection unavailable" : hasCustom
       ? hasSimulatable ? "Simulate supported catalog mods only" : "No simulatable catalog mods"
       : omitted
-      ? hasSimulatable ? "Try without Panadapter" : "Panadapter unavailable in simulator"
+      ? hasSimulatable
+        ? omittedOnlyScope ? "Try without Panadapter"
+          : omittedSingleName ? `Try without ${omittedSingleName}`
+          : "Try simulatable mods only"
+        : omittedOnlyScope ? "Panadapter unavailable in simulator"
+          : omittedSingleName ? `${omittedSingleName} unavailable in simulator`
+          : "Selected mods unavailable in simulator"
       : count ? "Try in Simulator" : "Try Stock in Simulator";
     for (const link of [featSim, sim]) {
       setRecipeHref(link, simHref);

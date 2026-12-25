@@ -222,12 +222,12 @@ describe("DSP dat-l2 patcher and legacy dat lifting", () => {
     await assert.rejects(() => applyDspPatchStack(stockDsp, [stockOverlap]), /overlaps loaded stock L2 section/);
   });
 
-  it("enforces the 128 KiB (0x20000) 2-sector flash ceiling", async () => {
+  it("enforces the 192 KiB (0x30000) 3-sector flash ceiling", async () => {
     const stockDsp = makeSyntheticStockDsp();
-    // Exact ceiling passes: stockDsp is 128 B; adding a section of (DSP_DAT_MAX_SIZE - stockDsp.length - 8) B hits 0x20000 exactly
+    // Exact ceiling passes: stockDsp is 128 B; adding a section of (DSP_DAT_MAX_SIZE - stockDsp.length - 8) B hits 0x30000 exactly
     const maxPayloadBytes = DSP_DAT_MAX_SIZE - stockDsp.length - 8;
     const exactFit = {
-      id: "exact-128k",
+      id: "exact-192k",
       targets: {
         dsp: {
           format: "dat-l2",
@@ -240,7 +240,7 @@ describe("DSP dat-l2 patcher and legacy dat lifting", () => {
 
     // 4 bytes over ceiling MUST fail
     const tooBig = {
-      id: "over-128k",
+      id: "over-192k",
       targets: {
         dsp: {
           format: "dat-l2",
@@ -248,7 +248,7 @@ describe("DSP dat-l2 patcher and legacy dat lifting", () => {
         },
       },
     };
-    await assert.rejects(() => applyDspPatchStack(stockDsp, [tooBig]), /128 KiB.*ceiling/);
+    await assert.rejects(() => applyDspPatchStack(stockDsp, [tooBig]), /192 KiB.*ceiling/);
   });
 
   it("detects dsp_l2_ram and dsp_l2_cave allocation bucket overlaps in metadata validation", () => {

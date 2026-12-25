@@ -1,0 +1,32 @@
+date = "2026-12-25"
+title = "Distribution 18: 16-Band RX Audio EQ, Key-Hook Chain 1.1, Band Up/Down 2.0, and 192 KiB DSP Budget"
+surface = "firmware"
+distributionRevision = 18
+summary = "Enrolls upstream 16-Band RX Audio Equalizer (optional, DSP 02-05 only), upgrades Band Up/Down to 2.0 on shared Key-Hook Chain 1.1 (auto-included, relocated clear of Per-Mode Soft Keys), aligns CESSB, DSP Idle Sleep, and DVS over USB CAT in DSP L2 RAM so they stack alongside RX Audio EQ, raises the Web Flasher DSP ceiling to 192 KiB (3 NOR sectors), and updates the WebSerial engine. Recommended still leaves DSP untouched."
+covers = [
+  "ft-891-firmware-study:2026-12-25/firmware-distribution-18.toml",
+  "ft-891-patches:2026-12-24/dsp-eq-l2-alignment.toml",
+  "ft-891-patches:2026-12-25/upstream-891flash-keyhook-eq.toml",
+]
+links = ["./features.html?mod=eq", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Added"
+text = "16-Band RX Audio Equalizer (optional, DSP 02-05 / CS4270 only — never flash onto factory V02-06 or V02-08 radios): adds a receive-only 16-band graphic equalizer with an on-radio bipolar fader screen ([FAST]+[A/B]), 10 FRAM presets, and ZE; CAT control. Upstream verified on physical FT-891 with keyhook-chain 1.0 (physical retest stacked with relocated keyhook-chain 1.1 pending); conflicts with DSP-FFT Panadapter."
+mods = ["eq"]
+technical = "Upstream ft891_eq 1.0 (MAIN + PANEL + DSP 02-05, 144,628 B .dat, bitIndex 42; auto-includes remote GRID_PROVIDERS keyhook-chain 1.1; guarded in WebSerial flash.js against downgrade overrides)."
+links = ["./features.html?mod=eq", "https://github.com/fventuri/891flash/pull/27", "https://github.com/rwjblue/ft-891-patches/pull/326"]
+
+[[items]]
+section = "Changed"
+text = "Band Up/Down (superseded by Band Key Mode; 2.0 simulator tested): upgrades to shared Key-Hook Chain 1.1 (included automatically, relocated clear of Per-Mode Soft Keys 1.1) so Band Up/Down 2.0 coexists cleanly with 16-Band RX Audio EQ while ft-891-patches mods remain on Key Bus."
+mods = ["bandupdown", "keyhook-chain"]
+technical = "Upstream bandupdown 1.1 -> 2.0 + relocated keyhook-chain 1.1 (head moved 0x2F760 -> 0x2F380 clear of modekeys 1.1; TABLE stays at 0x2F7F0/0x2F7F4); verified in dual-MCU RadioSim."
+links = ["./features.html?mod=bandupdown", "https://github.com/fventuri/891flash/pull/26", "https://github.com/rwjblue/ft-891-patches/pull/326"]
+
+[[items]]
+section = "Changed"
+text = "DSP 02-05 cave alignment & 192 KiB Web Flasher budget (optional DSP 02-05 / CS4270 only; simulator tested): relocates CESSB, DSP Idle Sleep, and DVS over USB CAT into a disjoint DSP L2 window and raises the Flasher DSP .dat limit from 128 KiB (2 sectors) to 192 KiB (3 sectors) so all three stack cleanly alongside either Panadapter or 16-Band RX Audio EQ."
+mods = ["cessb", "dsp-idle", "cat-dvs-upload"]
+technical = "cessb 0.2.2 (0x11836000), dsp-idle 0.2.2 (0x11836700), cat-dvs-upload 0.1.2 (0x11836900) in [0x11836000, 0x11838000); WebSerial engine and catalog synced to rwjblue/891flash@46e21b6 (PRs #20/#23/#24/#26/#27)."
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-patches/pull/325", "https://github.com/fventuri/891flash/pull/24"]

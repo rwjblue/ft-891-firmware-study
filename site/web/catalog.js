@@ -12,17 +12,17 @@ import { patchEvidence } from "./patch_evidence.js";
 import { sha256Hex } from "./sha256.js";
 
 // Upstream 891flash community patch pin — synced one-way from rwjblue/ft-891-patches/data/891flash.toml.
-export const FLASH_891_PATCHES_REF = "0f8d9e4a343b409ec3a9cfda63a497c08204bba6";
+export const FLASH_891_PATCHES_REF = "46e21b6ca06e83b1aa4d4e8ce61d06b3344e7c89";
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches`;
 export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_PATCHES_REF}`;
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
-export const FLASH_891_ENGINE_REF = "790c7db19453c19e5c42564c5a55b99ff286d1e6";
+export const FLASH_891_ENGINE_REF = "46e21b6ca06e83b1aa4d4e8ce61d06b3344e7c89";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/835450816baf744b2dc0fdcc0d0d9a111d6e64b9";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/6510a788c087ea733f11e587cffd78b9b0964321";
 
 export const STOCK_DSP_DAT_SIZE = 124260;
 export const FT891_SCOPE_DAT_SIZE = 127988;
-export const DSP_DAT_MAX_SIZE = 131072; // 128 KiB (2 x 64 KiB NOR flash sectors)
+export const DSP_DAT_MAX_SIZE = 196608; // 192 KiB (3 x 64 KiB NOR flash sectors)
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -57,12 +57,12 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "bandupdown",
     bitIndex: 1,
-    version: "1.1",
+    version: "2.0",
     addedDate: "2026-11-24",
     name: "One-Press Band Up / Down",
     shortName: "Band Up/Down",
     author: "Franco Venturi (K4VZ)",
-    repo: "rwjblue/891flash",
+    repo: "fventuri/891flash",
     docUrl: `${FLASH_891_PATCHES_TREE_BASE}/patch-src/bandupdown`,
     boards: ["Main"],
     category: "Tuning & Filters",
@@ -72,16 +72,16 @@ export const PATCH_CATALOG = Object.freeze([
     supersessionReason: "Band Key Mode adds a runtime PICKER / UP-DN toggle in Menu 19-05 (CAT EX1905) and runs on Key Bus so [FAST] and [BAND] cleanly respect Eco Dim wake and menus.",
     requires: [],
     conflicts: ["band-key"],
-    footprint: "Main · One-press band stepping",
+    footprint: "Main · One-press band stepping (via Key-Hook Chain)",
     summary: "Tap [BAND] to step up, [FAST]+[BAND] to step down, or hold [BAND] for MODE SELECT.",
     stock: "Tap [BAND] and turn the main dial to pick a band; hold [BAND] to pick a mode.",
-    solution: "One-press band stepping in both directions, while keeping long-press MODE SELECT intact.",
+    solution: "One-press band stepping in both directions, while keeping long-press MODE SELECT intact. Version 2.0 registers on Key-Hook Chain (included automatically) so it coexists with RX Audio EQ.",
     gesture: "Tap [BAND] for band up, hold [FAST] + tap [BAND] for band down, or hold [BAND] alone for MODE SELECT.",
     demoId: "band-up",
     source: {
       type: "remote",
       url: `${FLASH_891_RAW_BASE}/ft891_bandupdown.patch.json`,
-      sha256: "6bb37a85a868e4bf6236e324de492b3e61719b1eb5426984f628e36ba7198aec",
+      sha256: "27df82fce36411c4294b8b670d37de61711b3720253ea7b65f01357aaecfd0ca",
     },
   },
   {
@@ -188,7 +188,7 @@ export const PATCH_CATALOG = Object.freeze([
     inRecommended: false,
     recommendedNote: "Fork relocation for upstream #7 · excluded from presets",
     requires: [],
-    conflicts: [],
+    conflicts: ["eq"],
     footprint: "Main + DSP · 512-bin spectrum over USB (~5–6 fps)",
     summary: "Streams a ±24 kHz DSP spectrum over USB CAT to a PC panadapter app.",
     stock: "USB CAT does not stream live FFT spectrum data.",
@@ -199,6 +199,37 @@ export const PATCH_CATALOG = Object.freeze([
       type: "remote",
       url: `${FLASH_891_RAW_BASE}/ft891_scope.patch.json`,
       sha256: "e7e349ca2c31bcf911fa98c873068c64407b298a3e7d7ac35f7329d4005289d3",
+    },
+  },
+  {
+    id: "eq",
+    bitIndex: 42,
+    version: "1.0",
+    dspDatFormat: "dat",
+    dspDatOverhead: 20368,
+    addedDate: "2026-12-25",
+    name: "16-Band RX Audio Equalizer (DSP 02-05)",
+    shortName: "RX Audio EQ (02-05)",
+    author: "Franco Venturi (K4VZ)",
+    repo: "fventuri/891flash",
+    docUrl: `${FLASH_891_PATCHES_TREE_BASE}/patch-src/eq`,
+    boards: ["Main", "Panel", "DSP"],
+    category: "Tuning & Filters",
+    simulatable: false,
+    inRecommended: false,
+    recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios). Conflicts with Panadapter.",
+    requires: [],
+    conflicts: ["scope"],
+    footprint: "Main + Panel + DSP 02-05 · 16-band graphic RX EQ · ZE; CAT + 10 FRAM presets",
+    summary: "16-band receive-only graphic EQ with on-radio faders, 10 FRAM presets, and ZE; CAT (DSP 02-05 only).",
+    stock: "Receive audio shaping is limited to IF contour, shift, width, and notch rather than a multi-band graphic equalizer.",
+    solution: "Adds a 16-band constant-Q receive audio equalizer in DSP 02-05 (bypassed by default; TX path untouched) with 10 FRAM presets, an on-radio bipolar fader overlay on the SCP screen ([FAST]+[A/B]), and the ZE; CAT protocol. Coexists with Band Up/Down 2.0 via Key-Hook Chain and stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit; conflicts with DSP-FFT Panadapter.",
+    gesture: "Verify Menu 18-02 shows 02-05 first. Press [FAST]+[A/B] on RX to open the 16-band EQ screen (MULTI selects band, AF/VOLUME adjusts gain, [A]/[B] SAV/RCL), or control via ZE; CAT.",
+    hardwareWarning: "DSP 02-05 (CS4270 codec) hardware only — incompatible with late-production V02-06 and rev-5 V02-08 radios (downgrading DSP locks the radio). Verify Menu 18-02 shows 02-05 before flashing; upstream tested eq 1.0 on hardware with keyhook-chain 1.0 (retest with relocated keyhook-chain 1.1 pending).",
+    source: {
+      type: "remote",
+      url: `${FLASH_891_RAW_BASE}/ft891_eq.patch.json`,
+      sha256: "abe96740006c7585748b6a921df58f5547d3a3dbc3884f12324479fbb0aa5bc3",
     },
   },
 
@@ -957,7 +988,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "dsp-idle",
     bitIndex: 35,
-    version: "0.2.1",
+    version: "0.2.2",
     dspDatOverhead: 296,
     addedDate: "2026-12-21",
     name: "DSP Idle Sleep & DNR/DNF Gating (DSP 02-05)",
@@ -981,13 +1012,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/dsp-idle.patch.json",
-      sha256: "67043b2b300df12c67b202b258b1ea72c7bc84627e4bf2aa639b37131aa86237",
+      sha256: "d6c3da63b434d4551ab2786a152ddbac8243cf57c6d9ccc1d19c1962fee5e874",
     },
   },
   {
     id: "cat-dvs-upload",
     bitIndex: 36,
-    version: "0.1.1",
+    version: "0.1.2",
     dspDatOverhead: 1096,
     addedDate: "2026-12-21",
     name: "USB CAT voice memory upload & backup",
@@ -1011,7 +1042,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/cat-dvs-upload.patch.json",
-      sha256: "26b29dc510ba6412c15ce2a4a60b3fdc783da4e61e08579db9380a8b5750ce5a",
+      sha256: "3a5b888d9a423aa7a420b68628f9470b0b5c61a1024d8d5011614ba168cd08b6",
     },
   },
   {
@@ -1045,7 +1076,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "cessb",
     bitIndex: 38,
-    version: "0.2.1",
+    version: "0.2.2",
     dspDatOverhead: 1640,
     addedDate: "2026-12-23",
     name: "Controlled-Envelope SSB (CESSB, DSP 02-05)",
@@ -1069,7 +1100,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/cessb.patch.json",
-      sha256: "a961eed8b6c476ba22934ea830fb19fc06da0fb84eb4fe90d82179edc8ab78de",
+      sha256: "e778fd56631a663c46e67cea9e9cebcfa8511ee41e3b4f22e62882d42755ed17",
     },
   },
   {
@@ -1289,7 +1320,7 @@ export function dspPatchDatOverhead(doc) {
 /**
  * Compute the deterministic composed DSP `.dat` image size budget for a
  * selection of catalog mod IDs and optional uploaded custom `.patch.json` files
- * against the 131,072 B (128 KiB, 2-sector NOR) ceiling.
+ * against the 196,608 B (192 KiB, 3-sector NOR) ceiling.
  */
 export function computeDspDatBudget(selectedIds = [], customPatches = [], catalog = PATCH_CATALOG) {
   const selectedSet = new Set(selectedIds || []);
@@ -1878,6 +1909,17 @@ export const FEATURE_CATALOG = Object.freeze([
     keywords: ["ctcss", "dcs", "tsql", "fm", "repeater", "lpf", "pd2", "tone", "127.3", "131.8", "squelch", "sync", "fix"],
   },
   {
+    id: "rx-audio-eq",
+    title: "16-Band RX Audio Equalizer (DSP 02-05 Only)",
+    taskGroup: "Tuning, Filters & Digital",
+    tier: "optional",
+    modId: "eq",
+    gesture: "[FAST]+[A/B] on RX · ZE; CAT · DSP 02-05 only",
+    summary: "Optional 16-band receive-only graphic audio equalizer for confirmed DSP 02-05 (CS4270) radios with an on-radio fader screen, 10 FRAM presets, and ZE; CAT control. Conflicts with DSP-FFT Panadapter.",
+    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (Tuning & Filters), then press [FAST]+[A/B] on RX to adjust the 16 bands with MULTI and AF/VOLUME or drive it over USB CAT via ZE;.",
+    keywords: ["eq", "equalizer", "rx audio", "graphic eq", "16-band", "ze", "fader", "dsp", "02-05", "cs4270", "presets", "audio"],
+  },
+  {
     id: "dsp-panadapter",
     title: "Live ±24 kHz Panadapter over USB (Experimental)",
     taskGroup: "Display & Metering",
@@ -2283,6 +2325,16 @@ export const GRID_PROVIDERS = [
       type: "local",
       url: "./patches/menu-bus.patch.json",
       sha256: "48c998da4fc13f76febfc1d9907f3d009d60be44244cda84de93c54be0c43001",
+    },
+  },
+  {
+    id: "keyhook-chain",
+    version: "1.1",
+    shortName: "Key-Hook Chain",
+    source: {
+      type: "remote",
+      url: `${FLASH_891_RAW_BASE}/ft891_keyhook_chain.patch.json`,
+      sha256: "4ca56ddc25b1af2ff9227fb5f87c3376acc55be413125c43cbff2b5ed8b1c7dc",
     },
   },
 ];
