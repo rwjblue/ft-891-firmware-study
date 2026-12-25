@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Lint, test and check the public file inventory"
-#MISE depends=["test", "test-node", "test-c", "test-panel-splash"]
+#MISE description="Type-check, test, and check the public file inventory"
+#MISE depends=["test-node", "test-c", "test-panel-splash"]
 set -euo pipefail
-ruff check .
-ruff format --check .
-node tools/check-public-files.ts
+exec node tools/check-public-files.ts

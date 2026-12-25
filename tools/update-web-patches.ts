@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -104,6 +104,25 @@ function sameFile(a: string, b: string) {
   const second = lstatSync(b, { throwIfNoEntry: false });
   return first?.isFile() && second?.isFile() && (first.mode & 0o111) === (second.mode & 0o111) &&
     readFileSync(a).equals(readFileSync(b));
+}
+
+/** Populate a real `node_modules/` directory in a disposable patches checkout using symlinks to
+ * study's locked packages so `node_modules/` matches `.gitignore` and stays offline. */
+export function syncSourceNodeModules(sourceDir: string, studyNodeModules: string): void {
+  const dest = join(sourceDir, "node_modules");
+  if (!existsSync(join(sourceDir, "package.json"))) {
+    if (lstatSync(dest, { throwIfNoEntry: false })) {
+      rmSync(dest, { recursive: true, force: true });
+    }
+    return;
+  }
+  if (lstatSync(dest, { throwIfNoEntry: false }) || !existsSync(studyNodeModules)) {
+    return;
+  }
+  mkdirSync(dest, { recursive: true });
+  for (const entry of readdirSync(studyNodeModules)) {
+    symlinkSync(join(studyNodeModules, entry), join(dest, entry));
+  }
 }
 
 export function checkCompetingPublications(cwd: string, api = (endpoint: string) =>
@@ -347,6 +366,7 @@ export async function updateWebPatches({
     const selected = selectRevision(source, commit(source, "origin/main"), revision);
     requireAncestor(source, published, current, "The study patch pin does not descend from the published origin/main pin");
     git(source, "checkout", "--quiet", "--detach", selected);
+    syncSourceNodeModules(source, join(repository, "node_modules"));
     const { outputs } = await prepareWebPatchCandidate({ candidate, source, base, selected, existingBatch: repository,
       checkOpenPullRequests: () => checkOpenPullRequests(repository) });
 

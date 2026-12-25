@@ -11,7 +11,7 @@ MISE_AUTO_INSTALL=false mise run test-node
 
 The [root package](../package.json) owns the tools and the `site` workspace. `setup` (also available as `setup-node`) runs `npm ci` with lifecycle scripts disabled. It needs network access on a cold cache. Repeat it after a [lockfile](../package-lock.json) change. There is no separate site install.
 
-`test-node` first runs `test-site` to type-check the site, test staging and emit `site/.check` with WASM. It then type-checks and runs `tests/**/*.test.ts` directly on Node 24. Study command tests check public inputs and synthetic fixtures, including help, routing and errors without Python on `PATH`. The [site input checks](../tests/site-input-reference.ts) use separate parsers from the build. The complete `test-node` task needs no Python interpreter. The full [offline check](../CONTRIBUTING.md#setup) still runs the separate Python suite. None of these tests installs packages.
+`test-node` first runs `test-site` to type-check the site, test staging and emit `site/.check` with WASM. It then type-checks and runs `tests/**/*.test.ts` directly on Node 24. Study command tests check public inputs and synthetic fixtures, including help, routing and errors. The [site input checks](../tests/site-input-reference.ts) use separate parsers from the build. The full [offline check](../CONTRIBUTING.md#setup) runs `test-node` alongside the portable C tests and public-file inventory check. None of these tests installs packages.
 
 ### Frozen publication copy
 

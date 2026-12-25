@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { deflateRawSync } from "node:zlib";
+import { loadStockProfile } from "../tools/firmware-map.ts";
+import { readStockDecoded } from "../tools/stock-main.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const sha = (data: Buffer) => createHash("sha256").update(data).digest("hex");
@@ -294,4 +296,40 @@ test("study inventory has argparse help, usage statuses and clean file and profi
   writeFileSync(profile, "[archive]\nsha256 = 'not a digest'\n");
   assert.deepEqual(run(["--", stockPath]), [1, "", "study: invalid stock profile archive SHA-256\n"]);
   assert.deepEqual(run(["--help"]), [0, help, ""]);
+});
+
+test("readStockDecoded verifies MAIN size and SHA-256 regardless of filename", t => {
+  const { inputs } = fixture(t);
+  const demo = Buffer.from("original synthetic UI example");
+  const fakeProfile = {
+    component: [
+      {
+        board: "MAIN",
+        decoded_bytes: demo.length,
+        decoded_sha256: sha(demo),
+      },
+    ],
+  };
+  const path = join(inputs, "arbitrary filename");
+  writeFileSync(path, demo);
+  assert.deepEqual(readStockDecoded(path, "MAIN", { profile: fakeProfile }), demo);
+  for (const bad of [Buffer.alloc(0), Buffer.alloc(demo.length), Buffer.concat([demo, Buffer.from("!")])]) {
+    writeFileSync(path, bad);
+    assert.throws(() => readStockDecoded(path, "MAIN", { profile: fakeProfile }), /decoded stock MAIN/);
+  }
+});
+
+test("checked-in stock catalog defines MAIN, DSP, and PANEL with valid sizes and SHA-256 digests", () => {
+  const release = loadStockProfile(root) as {
+    archive: { bytes: number; sha256: string };
+    component: Array<{ board: string; menu: string; bytes: number; sha256: string }>;
+  };
+  assert.deepEqual(
+    new Set(release.component.map(c => `${c.board}:${c.menu}`)),
+    new Set(["MAIN:18-01", "DSP:18-02", "PANEL:18-03"]),
+  );
+  for (const entry of [release.archive, ...release.component]) {
+    assert.ok(entry.bytes > 0);
+    assert.match(entry.sha256, /^[0-9a-f]{64}$/);
+  }
 });

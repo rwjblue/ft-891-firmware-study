@@ -37,7 +37,7 @@ mise run panel-splash --gcc-image ft891-h8-cc:16.2.1 \
 ```
 
 - Omit `--out` to run full private verification and discard all temporary files.
-- `--reference-decoder` points to the hash-pinned [`ft891-internals/decode_sfl.py`](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/decode_sfl.py) as an independent second check on every decoded byte.
+- `--reference-decoder` points to the hash-pinned [`ft891-internals/decode_sfl.py`](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/decode_sfl.py) as an optional independent second check on every decoded byte. Because `mise.toml` no longer installs Python, using `--reference-decoder` requires a system `python3` on `PATH` (omit the flag if `python3` is unavailable).
 - When `--out` is passed, the destination must be a new directory under an existing parent outside this repository (Git/jj). After both fresh builds and all checks pass, an atomic rename exposes `baseline/AH065_P_V0101.SFL`, `callsign/AH065_P_V0101.SFL`, and `receipt.json` together. No updater, MAIN file, or DSP file is emitted.
 
 | PANEL file | Decoded SHA-256 | Complete SFL SHA-256 |

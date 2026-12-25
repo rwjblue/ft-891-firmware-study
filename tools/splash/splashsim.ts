@@ -241,7 +241,16 @@ export interface CorroborateOptions {
     cmd: string,
     args: readonly string[],
     cwd: string,
-  ) => { status: number | null };
+  ) => { status: number | null; error?: Error };
+}
+
+export function assertReferenceDecoderResult(check: { status: number | null; error?: Error }): void {
+  if (check.error && (check.error as NodeJS.ErrnoException).code === "ENOENT") {
+    throw new Error(
+      "panel-splash --reference-decoder requires a system python3 on PATH to run ft891-internals/decode_sfl.py",
+    );
+  }
+  requireOk(check.status === 0, "reference PANEL decode failed");
 }
 
 export function corroboratePanel(
@@ -284,7 +293,7 @@ export function corroboratePanel(
     ["-I", "-B", snapshot, options.packed ?? join(folder, "panel.SFL"), out],
     folder,
   );
-  requireOk(check.status === 0, "reference PANEL decode failed");
+  assertReferenceDecoderResult(check);
   const decoded = readUpTo(out, authenticated.length + 1);
   const authBuf = Buffer.from(
     authenticated.buffer,
