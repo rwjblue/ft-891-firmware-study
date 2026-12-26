@@ -3,9 +3,51 @@
 import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { parseToml } from "./toml.ts";
+
+const PLATFORM_PACKAGES: Readonly<Record<string, string>> = {
+  "darwin-arm64": "@rwjblue/ft891-sim-darwin-arm64",
+  "darwin-x64": "@rwjblue/ft891-sim-darwin-x64",
+  "linux-x64": "@rwjblue/ft891-sim-linux-x64-gnu",
+  "linux-arm64": "@rwjblue/ft891-sim-linux-arm64-gnu",
+};
+
+function resolvePrebuiltPackageDir(): string | null {
+  const pkgName = PLATFORM_PACKAGES[`${process.platform}-${process.arch}`];
+  if (!pkgName) return null;
+  try {
+    const req = createRequire(import.meta.url);
+    return dirname(req.resolve(`${pkgName}/package.json`));
+  } catch {
+    return null;
+  }
+}
+
+export function resolvePrebuiltNapiAddon(): string | null {
+  const dir = resolvePrebuiltPackageDir();
+  if (!dir) return null;
+  const addonPath = join(dir, "ft891sim.node");
+  return isFile(addonPath) ? addonPath : null;
+}
+
+export function resolvePrebuiltBinary(name: string): string | null {
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  const binDir = (process.env.FT891_SIM_BIN_DIR ?? "").trim();
+  if (binDir) {
+    const candidate = join(resolve(expandHome(binDir)), `${name}${suffix}`);
+    if (!isFile(candidate)) {
+      throw new Error(`FT891_SIM_BIN_DIR override missing binary: ${candidate}`);
+    }
+    return candidate;
+  }
+  const dir = resolvePrebuiltPackageDir();
+  if (!dir) return null;
+  const binPath = join(dir, "bin", `${name}${suffix}`);
+  return isFile(binPath) ? binPath : null;
+}
 
 export const REPO_ROOT = resolve(import.meta.dirname, "..");
 export const SIM_PIN_PATH = join(REPO_ROOT, "data", "ft891-sim.toml");
@@ -203,7 +245,7 @@ function stageNodeAddon(cdylibPath: string): string {
   return staged;
 }
 
-/** Build and stage the Node-API addon `ft891sim.node` from `rwjblue/ft891-sim`. */
+/** Resolve the prebuilt `@rwjblue/ft891-sim` Node-API addon, or build from `FT891_SIM_DIR`. */
 export function buildNapiAddon(options: { repoRoot?: string; spawn?: CargoSpawnFn } = {}): string {
   const explicit = (process.env.FT891_SIM_NAPI_PATH ?? "").trim();
   if (explicit) {
@@ -214,6 +256,10 @@ export function buildNapiAddon(options: { repoRoot?: string; spawn?: CargoSpawnF
     return resolved;
   }
   simBackend();
+  if (!(process.env.FT891_SIM_DIR ?? "").trim() && !options.spawn) {
+    const prebuilt = resolvePrebuiltNapiAddon();
+    if (prebuilt) return prebuilt;
+  }
   const cdylib = cargoBuildArtifact(["--release", "-p", "ft891-sim-napi"], {
     targetName: "ft891_sim_napi",
     kind: "cdylib",
@@ -224,9 +270,13 @@ export function buildNapiAddon(options: { repoRoot?: string; spawn?: CargoSpawnF
   return stageNodeAddon(cdylib);
 }
 
-/** Build and return the Rust `h8sx-elf-run` binary from `rwjblue/ft891-sim`. */
+/** Resolve the prebuilt `h8sx-elf-run` binary, or build from `FT891_SIM_DIR`. */
 export function buildElfSim(options: { repoRoot?: string; spawn?: CargoSpawnFn } = {}): string {
   simBackend();
+  if (!(process.env.FT891_SIM_DIR ?? "").trim() && !options.spawn) {
+    const prebuilt = resolvePrebuiltBinary("h8sx-elf-run");
+    if (prebuilt) return prebuilt;
+  }
   return cargoBuildArtifact(["--release", "-p", "ft891-sim-cli", "--bin", "h8sx-elf-run"], {
     targetName: "h8sx-elf-run",
     kind: "bin",
@@ -235,9 +285,43 @@ export function buildElfSim(options: { repoRoot?: string; spawn?: CargoSpawnFn }
   });
 }
 
-/** Build and return the Rust `ft891-tui` binary from `rwjblue/ft891-sim`. */
+/** Resolve the prebuilt `c674x-call` binary, or build from `FT891_SIM_DIR`. */
+export function buildC674xCall(options: { repoRoot?: string; spawn?: CargoSpawnFn } = {}): string {
+  simBackend();
+  if (!(process.env.FT891_SIM_DIR ?? "").trim() && !options.spawn) {
+    const prebuilt = resolvePrebuiltBinary("c674x-call");
+    if (prebuilt) return prebuilt;
+  }
+  return cargoBuildArtifact(["--release", "-p", "ft891-sim-cli", "--bin", "c674x-call"], {
+    targetName: "c674x-call",
+    kind: "bin",
+    repoRoot: options.repoRoot,
+    spawn: options.spawn,
+  });
+}
+
+/** Resolve the prebuilt `c674x-run` binary, or build from `FT891_SIM_DIR`. */
+export function buildC674xRun(options: { repoRoot?: string; spawn?: CargoSpawnFn } = {}): string {
+  simBackend();
+  if (!(process.env.FT891_SIM_DIR ?? "").trim() && !options.spawn) {
+    const prebuilt = resolvePrebuiltBinary("c674x-run");
+    if (prebuilt) return prebuilt;
+  }
+  return cargoBuildArtifact(["--release", "-p", "ft891-sim-cli", "--bin", "c674x-run"], {
+    targetName: "c674x-run",
+    kind: "bin",
+    repoRoot: options.repoRoot,
+    spawn: options.spawn,
+  });
+}
+
+/** Resolve the prebuilt `ft891-tui` binary, or build from `FT891_SIM_DIR`. */
 export function buildSimTui(options: { repoRoot?: string; spawn?: CargoSpawnFn } = {}): string {
   simBackend();
+  if (!(process.env.FT891_SIM_DIR ?? "").trim() && !options.spawn) {
+    const prebuilt = resolvePrebuiltBinary("ft891-tui");
+    if (prebuilt) return prebuilt;
+  }
   return cargoBuildArtifact(["--release", "-p", "ft891-sim-tui", "--bin", "ft891-tui"], {
     targetName: "ft891-tui",
     kind: "bin",
@@ -275,6 +359,28 @@ export function resolveElfSim(explicit?: string | null): string {
 }
 
 export function buildCoreRlib(repoRoot: string = REPO_ROOT): string {
+  // Auto-provision the pinned ft891-sim source checkout on a fresh local clone
+  // (where `mise run setup` only installs prebuilt npm artifacts) before compiling
+  // the standalone `dsp_write_model.rs` probe against `ft891-sim-core`.
+  if (!(process.env.FT891_SIM_DIR ?? "").trim()) {
+    try {
+      resolveRustSimDir(repoRoot);
+    } catch {
+      const prep = join(repoRoot, "mise", "prepare-rust-sim.sh");
+      if (isFile(prep)) {
+        const proc = spawnSync("bash", [prep, "--core-only"], {
+          cwd: repoRoot,
+          encoding: "utf8",
+        });
+        if (proc.error || proc.status !== 0) {
+          throw new Error(
+            `failed to prepare pinned ft891-sim core checkout (${prep} --core-only):\n` +
+              `${proc.stderr || proc.error?.message || ""}`,
+          );
+        }
+      }
+    }
+  }
   return cargoBuildArtifact(["--release", "-p", "ft891-sim-core", "--lib"], {
     targetName: "ft891_sim_core",
     kind: "lib",

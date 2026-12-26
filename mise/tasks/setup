@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Install the locked Node tools, site workspace, and pinned Rust simulator (requires network)"
+#MISE description="Install the locked Node tools, prebuilt @rwjblue/ft891-sim binaries/WASM, and site workspace (requires network)"
 #MISE alias="setup-node"
 set -euo pipefail
-npm ci --ignore-scripts --no-audit --no-fund
-exec bash mise/prepare-rust-sim.sh --local --wasm
+exec npm ci --ignore-scripts --no-audit --no-fund

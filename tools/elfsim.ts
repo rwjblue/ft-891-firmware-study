@@ -6,7 +6,7 @@
 
 import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
-import { cargoBuildArtifact, REPO_ROOT, simBackend } from "./simbuild.ts";
+import { buildElfSim as buildSimElf, REPO_ROOT } from "./simbuild.ts";
 
 export { REPO_ROOT };
 
@@ -53,14 +53,9 @@ function resolveSimPath(raw: string): string {
   return safeRealpath(raw);
 }
 
-/** Build and return the Rust `h8sx-elf-run` binary from `rwjblue/ft891-sim`. */
+/** Resolve the prebuilt `h8sx-elf-run` binary from `@rwjblue/ft891-sim` (or build from `FT891_SIM_DIR`). */
 export function buildElfSim(): string {
-  simBackend();
-  return cargoBuildArtifact(["--release", "-p", "ft891-sim-cli", "--bin", "h8sx-elf-run"], {
-    targetName: "h8sx-elf-run",
-    kind: "bin",
-    repoRoot: REPO_ROOT,
-  });
+  return buildSimElf({ repoRoot: REPO_ROOT });
 }
 
 /** Return `$H8_SIM` if set, otherwise the cached Rust `h8sx-elf-run` binary. */

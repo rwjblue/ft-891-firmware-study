@@ -37,8 +37,7 @@ test("the Pages build calls the WASM, flasher and changelog tasks directly", () 
 
 test("Pages verifies the pin before sparse checkout, then builds and uploads only site/dist", () => {
   const setup = readFileSync(join(repo, "mise/tasks/setup"), "utf8");
-  assert.match(setup, /^npm ci --ignore-scripts --no-audit --no-fund$/m);
-  assert.match(setup, /^exec bash mise\/prepare-rust-sim\.sh --local --wasm$/m);
+  assert.match(setup, /^exec npm ci --ignore-scripts --no-audit --no-fund$/m);
 
   // Match whole steps in the build job. A comment or another step mentioning
   // a pin, sparse path or artifact must not satisfy the corresponding check.
@@ -80,7 +79,6 @@ test("Pages verifies the pin before sparse checkout, then builds and uploads onl
   assert.equal(workflow.match(/mise run setup/g)?.length, 1);
   assert.equal(workflow.match(/actions\/upload-pages-artifact@/g)?.length, 1);
   assert.deepEqual(workflow.match(/^ +path: .*$/gm), [
-    "          path: ${{ runner.temp }}/ft891-sim-target",
     "          path: patch-notes",
     "          path: site/dist",
   ]);
