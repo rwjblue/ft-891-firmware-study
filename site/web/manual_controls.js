@@ -262,6 +262,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
   const hasSmartQDial = has(set, "smart-quick-dial");
   const hasFineQDial = has(set, "quickdial_fine");
   const hasVfoSteps = has(set, "vfo-dial-steps");
+  const hasVfoAccel = has(set, "vfo-accel");
   const hasClarXit = has(set, "clar-xit");
   const hasScopeAuto = has(set, "scope-auto-level");
   const hasVoiceRepeat = has(set, "voice-memory-repeat");
@@ -555,6 +556,16 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
             : "Tunes the operating frequency using the active mode's Menu 14-02..14-05 step size.",
           modIds: hasVfoSteps ? ["vfo-dial-steps"] : [],
         },
+        ...(hasVfoAccel
+          ? [
+              {
+                trigger: "Spin MAIN DIAL briskly (simplex SSB/CW RX, Menu 19-15 ON)",
+                effect:
+                  "Progressively accelerates physical main-dial turns to 2× or 4× with hysteresis (capped at +16 extra steps / 127 total), while slow turns, reversals, and pauses >= 80 ms snap straight back to your exact 1× fine step. Leaves [FAST], split/TXW, Clarifier, Memory/Scope/Menu, AM/FM/DATA, CAT ED/EU, mic UP/DN, and TX untouched.",
+                modIds: ["vfo-accel"],
+              },
+            ]
+          : []),
         ...(hasSmartQDial
           ? [
               {
@@ -598,9 +609,10 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
       tips: [
         "Tap [PWR/LOCK] to lock or unlock the Main Dial so accidental bumps won't pull you off frequency.",
         ...(hasVfoSteps ? ["Clarifier tuning on MULTI stays capped at <= 10 Hz even when Menu 14-02 or 14-05 is set to 50 Hz, 100 Hz, or 10Hz/1kHz."] : []),
+        ...(hasVfoAccel ? ["VFO Dial Acceleration defaults to OFF in Menu 19-15 (CAT EX1915); press [CLAR] while editing 19-15 to reset to OFF."] : []),
       ],
-      modEnhanced: hasVfoSteps || hasSmartQDial || hasWaitDefer || hasModeSelect || hasUs60m,
-      touchingMods: modsList(set, ["vfo-dial-steps", "smart-quick-dial", "waitdefer", "mode-select", "us-60m-vfo"]),
+      modEnhanced: hasVfoSteps || hasVfoAccel || hasSmartQDial || hasWaitDefer || hasModeSelect || hasUs60m,
+      touchingMods: modsList(set, ["vfo-dial-steps", "vfo-accel", "smart-quick-dial", "waitdefer", "mode-select", "us-60m-vfo"]),
       panelSpec: {
         controls: [{ id: "vfo", action: "turn", label: "MAIN" }],
         lcdZone: hasVfoSteps ? "banner" : "",
@@ -992,17 +1004,21 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   for (const dimId of ["02-02", "02-03", "02-04"]) {
     add(dimId, "eco-dim", "Allows manual 00 (true 0% PWM off with patched PANEL) alongside Menu 19-04 ECO DIM inactivity auto-dimming.");
   }
+  add("02-05", "meter-avg", "Kept intact alongside Menu 19-17 METER AVG (CAT EX1917); the 1-second rolling average marker automatically yields whenever it touches stock peak-hold.");
   add("04-01", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]).");
   add("04-04", "voice-memory-repeat", "Also sets the pause interval (seconds) between repeating SSB voice-memory CQ calls.");
   add("05-04", "swr-tone", "Controls volume of the falling-pitch SWR Audio Tone (enabled via Menu 19-02; 0 mutes it even when MONI is off).");
   add("05-18", "clar-xit", "Preserved untouched by Clarifier long-press temporary XIT—your saved mode stays intact across power cycles.");
+  add("07-09", "cw-hang", "When Menu 19-16 CW HANG (CAT EX1916) is AUTO, live electronic-keyer paddles in simplex CW/CW-R automatically scale semi-break-in hang to 8 dit times (max 1500 ms) without overwriting your saved 07-09 setting.");
   add("11-07", "mode-select", "Kept automatically at AUTO when you pick per-band/VFO LSB or USB inside Hold [BAND] → MODE SELECT.");
   add("11-07", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]); note 11-07 is global rather than per-VFO.");
   add("14-01", "smart-quick-dial", "Expanded with mode-aware AUTO (default: 500 Hz CW/DATA/RTTY, 1 kHz SSB) plus 1, 5, and 10 kHz; CAT EX14010–EX14016.");
   add("14-01", "quickdial_fine", "Expanded with 1, 5, and 10 kHz steps (default 10 kHz) alongside stock 50/100/500 kHz; CAT EX14010–EX14015.");
   add("14-02", "vfo-dial-steps", "Expanded with 50Hz, 100Hz, and 10Hz/1kHz (grid-snapped FAST); CAT EX14020–EX14025.");
+  add("14-02", "vfo-accel", "Used as the 1× base step when Menu 19-15 VFO ACCEL (CAT EX1915) is ON; brisk physical SSB dial spins scale to 2×/4× while slow turns keep this exact fine step.");
   add("14-03", "vfo-dial-steps", "Expanded with 50Hz and 10Hz/1kHz alongside stock 10Hz/100Hz; CAT EX14030–EX14033.");
   add("14-05", "vfo-dial-steps", "Expanded with 50Hz, 100Hz, and 10Hz/1kHz (grid-snapped FAST); CAT EX14050–EX14055.");
+  add("14-05", "vfo-accel", "Used as the 1× base step in CW when Menu 19-15 VFO ACCEL (CAT EX1915) is ON; brisk physical CW dial spins scale to 2×/4× while slow turns keep this exact fine step.");
   for (const pwrId of ["16-01", "16-02", "16-03", "16-04", "16-05", "16-06"]) {
     add(pwrId, "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]).");
     add(pwrId, "dynamic-power", "Automatically targeted by MODS → PWR (and Shift MULTI default) whenever the active band/mode matches.");
