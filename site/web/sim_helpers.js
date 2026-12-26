@@ -8,7 +8,7 @@
 
 import { PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
 import { shiftPreview } from "./controls_meta.js";
-import { DSP_INT5_BUDGET_CYCLES } from "./sim_runtime_helpers.js";
+import { DSP_INT5_BUDGET_CYCLES } from "./c674x_wasm_jit.js";
 
 export {
   RUNTIME_HELPERS_URL,
@@ -21,6 +21,9 @@ export {
   morseKeyDownAtMs,
   SYNTHETIC_HF_SIGNALS,
   computeLiveRxSignal,
+} from "./sim_runtime_helpers.js";
+
+export {
   DSP_INT5_BUDGET_CYCLES,
   DSP_FRAME4MS_BUDGET_CYCLES,
   DSP_JIT_WARMUP_INT5_FRAMES,
@@ -29,7 +32,7 @@ export {
   formatSimFaultMessage,
   createDspJitController,
   computeAdaptiveStepBudget,
-} from "./sim_runtime_helpers.js";
+} from "./c674x_wasm_jit.js";
 
 // Snapshot Setup before awaiting the selected patch downloads.
 export function captureBootRecipe(setup) {

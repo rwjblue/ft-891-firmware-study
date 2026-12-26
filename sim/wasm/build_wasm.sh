@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Build freestanding site/web/ft891sim.wasm from the pinned Rust ft891-sim workspace
-# (FT891_SIM_DIR, sibling ../ft891-sim, or cached checkout from data/ft891-sim.toml).
+# Stage freestanding site/web/ft891sim.wasm and its lockstep browser C674x WASM JIT
+# & runtime companion (site/web/c674x_wasm_jit.js) from @rwjblue/ft891-sim (or a
+# local FT891_SIM_DIR / sibling / cached rwjblue/ft891-sim Rust workspace).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="${1:-$ROOT/site/web/ft891sim.wasm}"
+JIT_OUT="$(dirname "$OUT")/c674x_wasm_jit.js"
 BACKEND="$(printf '%s' "${FT891_SIM_BACKEND:-rust}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
 
 if [[ "$BACKEND" != "rust" ]]; then
@@ -12,23 +14,36 @@ if [[ "$BACKEND" != "rust" ]]; then
   exit 1
 fi
 
-# Prefer the prebuilt freestanding WASM bundled in @rwjblue/ft891-sim unless
-# FT891_SIM_DIR explicitly overrides to a local Rust simulator checkout.
+stage_file() {
+  local src="$1"
+  local dst="$2"
+  mkdir -p "$(dirname "$dst")"
+  local tmp="${dst}.tmp.$$"
+  cp "$src" "$tmp"
+  mv "$tmp" "$dst"
+  ls -lh "$dst"
+}
+
+# Prefer the prebuilt freestanding WASM + lockstep JIT runtime bundled in
+# @rwjblue/ft891-sim unless FT891_SIM_DIR explicitly overrides to a local checkout.
 if [[ -z "${FT891_SIM_DIR:-}" ]]; then
-  PREBUILT_WASM="$(cd "$ROOT" && node --input-type=module -e '
+  PREBUILT_PATHS="$(cd "$ROOT" && node --input-type=module -e '
     import { existsSync } from "node:fs";
     try {
-      const { WASM_PATH } = await import("@rwjblue/ft891-sim/wasm");
-      if (WASM_PATH && existsSync(WASM_PATH)) process.stdout.write(WASM_PATH);
+      const { WASM_PATH, JIT_PATH } = await import("@rwjblue/ft891-sim/wasm");
+      if (WASM_PATH && JIT_PATH && existsSync(WASM_PATH) && existsSync(JIT_PATH)) {
+        process.stdout.write(`${WASM_PATH}\n${JIT_PATH}\n`);
+      }
     } catch {}
   ' 2>/dev/null || true)"
-  if [[ -n "$PREBUILT_WASM" && -f "$PREBUILT_WASM" ]]; then
-    mkdir -p "$(dirname "$OUT")"
-    TMP_OUT="${OUT}.tmp.$$"
-    cp "$PREBUILT_WASM" "$TMP_OUT"
-    mv "$TMP_OUT" "$OUT"
-    ls -lh "$OUT"
-    exit 0
+  if [[ -n "$PREBUILT_PATHS" ]]; then
+    PREBUILT_WASM="$(printf '%s\n' "$PREBUILT_PATHS" | sed -n '1p')"
+    PREBUILT_JIT="$(printf '%s\n' "$PREBUILT_PATHS" | sed -n '2p')"
+    if [[ -f "$PREBUILT_WASM" && -f "$PREBUILT_JIT" ]]; then
+      stage_file "$PREBUILT_WASM" "$OUT"
+      stage_file "$PREBUILT_JIT" "$JIT_OUT"
+      exit 0
+    fi
   fi
 fi
 
@@ -76,7 +91,6 @@ else
   TARGET_DIR="$(cd "$SIM_DIR" && pwd)/target"
 fi
 
-mkdir -p "$(dirname "$OUT")"
 (
   cd "$SIM_DIR"
   RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=--export-table" \
@@ -87,7 +101,10 @@ mkdir -p "$(dirname "$OUT")"
       -p ft891-sim-wasm
 )
 BUILT="$TARGET_DIR/wasm32-unknown-unknown/release-wasm/ft891_sim_wasm.wasm"
-TMP_OUT="${OUT}.tmp.$$"
-cp "$BUILT" "$TMP_OUT"
-mv "$TMP_OUT" "$OUT"
-ls -lh "$OUT"
+JIT_SRC="$SIM_DIR/packages/ft891-sim/c674x_wasm_jit.js"
+if [[ ! -f "$JIT_SRC" ]]; then
+  echo "error: missing browser JIT runtime at '$JIT_SRC'" >&2
+  exit 1
+fi
+stage_file "$BUILT" "$OUT"
+stage_file "$JIT_SRC" "$JIT_OUT"

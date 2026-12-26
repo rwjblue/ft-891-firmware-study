@@ -19,7 +19,7 @@
   },
   "devDependencies": {
     "@ltd/j-toml": "1.38.0",
-    "@rwjblue/ft891-sim": "0.2.0",
+    "@rwjblue/ft891-sim": "0.2.1",
     "@types/node": "24.19.5",
     "acorn": "8.19.2",
     "acorn-walk": "8.3.5",
