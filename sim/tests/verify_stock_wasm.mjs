@@ -18,7 +18,9 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { PATCH_CATALOG, GRID_PROVIDERS, loadSimulatorStack } from "../../site/web/catalog.js";
+import { compileAndAttachWasmJit, detachWasmJit } from "../../site/web/c674x_wasm_jit.js";
 import { KEY_IDS } from "../../site/web/controls_meta.js";
+import { readDspJitPollState } from "../../site/web/sim_runtime_helpers.js";
 import { selectedModsTool, seedHoldBench, seedSweepBench, tuneSweepBench, sweepReflectedAdc, sweepTxHz } from "../../site/web/sim_helpers.js";
 import { applyPatchJsonStack } from "../../site/web/patcher.js";
 import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
@@ -448,6 +450,80 @@ async function verifyHolds(w, mem, { mainBytes, panelBytes }, read) {
   }
 }
 
+async function verifyTriMcuWasmJit(w, mem, { mainBytes, panelBytes, dspBytes }, label = "Tri-MCU + C6746 WASM JIT") {
+  w.wasm_init(1);
+  mem.set(mainBytes, w.wasm_main_flash_ptr(1));
+  mem.set(panelBytes, w.wasm_panel_flash_ptr(1));
+  mem.set(dspBytes, w.wasm_dsp_dat_ptr());
+  assert.equal(w.wasm_load_dsp_dat(1, dspBytes.length), 1, `${label}: failed to load DSP .dat`);
+  w.wasm_reset(1);
+
+  const stepChecked = (ms, elapsed) => {
+    const rc = w.wasm_step_ms(1, ms);
+    assert.equal(
+      rc,
+      0,
+      `${label}: WASM step faulted at ${elapsed}ms (main_status=${w.wasm_get_main_status(1)}, ` +
+        `panel_status=${w.wasm_get_panel_status(1)}, ` +
+        `dsp_status=${w.wasm_get_dsp_rt_field(1, 2)}, ` +
+        `dsp_pc=0x${(w.wasm_get_dsp_rt_field(1, 7) >>> 0).toString(16)}, ` +
+        `dsp_fault_pc=0x${(w.wasm_get_dsp_rt_field(1, 8) >>> 0).toString(16)}, ` +
+        `dsp_fault_addr=0x${(w.wasm_get_dsp_rt_field(1, 10) >>> 0).toString(16)})`
+    );
+  };
+
+  try {
+    // Mirror the browser boot pipeline: warm up DSP packet cache out of reset,
+    // attach the client-side C6746 WASM JIT, hot-recompile once after initial
+    // hot-code discovery, and verify full boot + live CAT with zero DSP faults.
+    const bootMs = 4500;
+    const chunkMs = 50;
+    let jitAttached = false;
+    let recompiled = false;
+    for (let t = 0; t < bootMs; t += chunkMs) {
+      stepChecked(chunkMs, t);
+      const elapsed = t + chunkMs;
+      const poll = readDspJitPollState(w, 1);
+      if (!jitAttached && poll.attached && !poll.inReset && poll.pktCacheCount > 0) {
+        const jit = await compileAndAttachWasmJit(w, { fromCache: true });
+        assert.equal(jit.supported, true, `${label}: expected WebAssembly tail-call support`);
+        assert.equal(jit.attached, true, `${label}: expected C6746 WASM JIT to attach (${jit.reason ?? "ok"})`);
+        jitAttached = true;
+      } else if (jitAttached && !recompiled && elapsed >= 300) {
+        const jit = await compileAndAttachWasmJit(w, { fromCache: true });
+        assert.equal(jit.attached, true, `${label}: hot recompile failed (${jit.reason ?? "ok"})`);
+        recompiled = true;
+      }
+    }
+
+    assert.equal(jitAttached, true, `${label}: DSP never left reset to attach JIT`);
+    assert.equal(recompiled, true, `${label}: expected hot recompile after DSP warmup`);
+    assert.equal(w.wasm_get_dsp_rt_field(1, 0), 1, `${label}: DSP expected attached`);
+    assert.equal(w.wasm_get_dsp_rt_field(1, 2), 0, `${label}: DSP CPU status expected Ok (0)`);
+    assert.equal(w.wasm_get_dsp_rt_field(1, 4), 1, `${label}: C6746 WASM JIT expected active`);
+    assert.equal(w.wasm_get_dsp_field(1, 2), 1, `${label}: DSP link_ready expected 1`);
+    assert.ok(w.wasm_get_lcd_writes(1) > 0, `${label}: expected LCD writes > 0`);
+
+    const lcdPtr = w.wasm_lcd_ptr(1);
+    const lcdSize = w.wasm_lcd_size();
+    const litPixels = countLitPixels(mem.subarray(lcdPtr, lcdPtr + lcdSize));
+    assert.ok(litPixels > 100, `${label}: expected >100 lit LCD pixels, got ${litPixels}`);
+
+    const idReply = catQuery(w, 1, "ID;");
+    assert.equal(idReply, "ID0650;", `${label}: unexpected CAT ID; reply ${JSON.stringify(idReply)}`);
+    const faReply = catQuery(w, 1, "FA;");
+    assert.equal(faReply, "FA007000000;", `${label}: unexpected CAT FA; reply ${JSON.stringify(faReply)}`);
+
+    console.log(
+      `PASS WASM Tri-MCU (${label}): booted ${bootMs}ms with C6746 WASM JIT, ` +
+        `DSP ready, ${litPixels} lit LCD px, CAT ${idReply} ${faReply}`
+    );
+  } finally {
+    detachWasmJit(w);
+    w.wasm_detach_dsp(1);
+  }
+}
+
 async function main() {
   const { zipPath, outDir } = parseArgs(process.argv.slice(2));
   const zipBytes = new Uint8Array(fs.readFileSync(zipPath));
@@ -516,6 +592,14 @@ async function main() {
   assert.equal(catQuery(w, 1, "FK01W,PAGES,P2A,TOOL:QTUNE;"), "FK01E,VALUE;");
   await verifyMods(w, mem, extracted, read);
   await verifyHolds(w, mem, extracted, read);
+  if (extracted.dspBytes) {
+    await verifyTriMcuWasmJit(
+      w,
+      mem,
+      { mainBytes: patched.mainBytes, panelBytes: patched.panelBytes, dspBytes: extracted.dspBytes },
+      `Bundled ${bundledDocs.length}-patch stack + DSP`
+    );
+  }
 }
 
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : null;

@@ -713,6 +713,9 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
 
   // ---- Internal Helpers (0..18) ----
   const canInlineSlowWb = (O.CTRL === O.GPR + 256) && (O.PIPE_ILC === O.GPR + 384) && (O.PC === O.PIPE_ILC + 8);
+  // C674xWbSlot stores `count: u8` at O.WB_CNT, `has_slow: u8` at O.WB_CNT + 1,
+  // and `port_mask: u16` in the 2-byte tail padding at O.WB_CNT + 2.
+  const hasWbPortMask = O.WB_CNT + 4 <= O.WB_SLOT_SZ;
   {
     const c = new ByteBuf(512);
     c.get(0); c.ld16u(O.WB_MASK); c.tee(2);
@@ -774,6 +777,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
             c.get(7); c.i32c(1); c.b(W.i32_add); c.tee(7); c.get(6); c.b(W.i32_lt_u); c.b2(W.br_if, 0);
           c.b(W.end);
           c.get(5); c.i32c(0); c.st8(O.WB_CNT);
+          if (hasWbPortMask) { c.get(5); c.i32c(0); c.st16(O.WB_CNT + 2); }
           c.get(0); c.get(0); c.ld32(O.PENDING_WB); c.get(6); c.b(W.i32_sub); c.st32(O.PENDING_WB);
         c.b(W.end);
         c.get(5); c.i32c(0); c.st8(O.WB_SLOW);
@@ -793,6 +797,7 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
         c.get(7); c.i32c(1); c.b(W.i32_add); c.tee(7); c.get(6); c.b(W.i32_lt_u); c.b2(W.br_if, 0);
       c.b(W.end);
       c.get(5); c.i32c(0); c.st8(O.WB_CNT);
+      if (hasWbPortMask) { c.get(5); c.i32c(0); c.st16(O.WB_CNT + 2); }
       c.get(0); c.get(0); c.ld32(O.PENDING_WB); c.get(6); c.b(W.i32_sub); c.st32(O.PENDING_WB);
     c.b(W.end);
     c.get(0); c.get(2); c.get(4); c.i32c(-1); c.b(W.i32_xor); c.b(W.i32_and); c.st16(O.WB_MASK);
@@ -803,6 +808,10 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
     c.get(1); c.b(W.i32_wrap_i64); c.get(2); c.b(W.i32_add); c.i32c(15); c.b(W.i32_and); c.set(5);
     c.get(0); c.i32c(O.WB); c.b(W.i32_add); c.get(5); c.i32c(O.WB_SLOT_SZ); c.b(W.i32_mul); c.b(W.i32_add); c.set(6);
     c.get(6); c.ld8u(O.WB_CNT); c.set(7);
+    if (hasWbPortMask) {
+      c.get(7); c.b(W.i32_eqz);
+      c.b2(W.if_, T.void); c.get(6); c.i32c(0); c.st16(O.WB_CNT + 2); c.b(W.end);
+    }
     c.get(7); c.i32c(24); c.b(W.i32_ge_u);
     c.b2(W.if_, T.void); c.get(0); c.i32c(8); c.get(0); c.ld32(O.PC); c.call(IMP.rt_set_fault); c.b(W.return_); c.b(W.end);
     c.get(6); c.get(7); c.b(W.i32_add); c.get(3); c.st8(O.WB_REG);
@@ -2293,8 +2302,11 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
                 c.b2(W.if_, T.void);
                   const fi = Math.floor(t / ii);
                   c.get(0); c.i32c(fi); c.st32(O.LP_FIN);
-                  c.get(0); c.i32c(fi * ii + dynlen - 1); c.st32(O.LP_DRAIN_END);
-                  c.get(0); c.i32c(t + 1 + tpl.fetchDelay); c.st32(O.LP_FIRST_POST);
+                  c.get(0); c.i32c(t); c.st32(O.LP_DRAIN_END);
+                  c.get(0); c.i32c(t + 1); c.st32(O.LP_FIRST_POST);
+                  c.get(0); c.get(0); c.ld32(O.LP_POST_PC); c.st32(O.PC);
+                  c.get(0); c.i32c(0); c.st8(O.LP_ACTIVE);
+                  c.get(0); c.i32c(0); c.st32(O.LP_TPL);
                   c.i32c(1); c.set(S_BAIL);
                 c.b(W.end);
               c.b(W.end);
@@ -2470,10 +2482,12 @@ export async function compileAndAttachWasmJit(mainExports, { entryPc = 0x11816f0
           c.get(0); c.ld8u(O.LP_ACTIVE + 4); // pred_inv (0 or 1)
           c.b(W.i32_eq); // true iff predicate is FALSE (i.e. (val!=0) == pred_inv)!
           c.b2(W.if_, T.void);
-            c.get(L.T); c.i32c(ii - 1); c.b(W.i32_sub); c.set(L.TB);
-            c.get(0); c.get(L.TB); c.i32c(ii); c.b(W.i32_div_s); c.st32(O.LP_FIN);
-            c.get(0); c.get(L.TB); c.i32c(dynlen - 1); c.b(W.i32_add); c.st32(O.LP_DRAIN_END);
-            c.get(0); c.get(L.T); c.i32c(1 + tpl.fetchDelay); c.b(W.i32_add); c.st32(O.LP_FIRST_POST);
+            c.get(0); c.get(L.T); c.i32c(ii); c.b(W.i32_div_s); c.st32(O.LP_FIN);
+            c.get(0); c.get(L.T); c.st32(O.LP_DRAIN_END);
+            c.get(0); c.get(L.T); c.i32c(1); c.b(W.i32_add); c.st32(O.LP_FIRST_POST);
+            c.get(0); c.get(0); c.ld32(O.LP_POST_PC); c.st32(O.PC);
+            c.get(0); c.i32c(0); c.st8(O.LP_ACTIVE);
+            c.get(0); c.i32c(0); c.st32(O.LP_TPL);
             c.i32c(1); c.set(L.BAIL);
           c.b(W.end);
         c.b(W.end);
