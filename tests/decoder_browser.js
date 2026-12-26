@@ -141,7 +141,15 @@
     await fresh("?code=0CG-00HVWQ");
     check(recommended().includes("This recipe vs. today’s Recommended") && recommended().includes("Per-Mode Soft Keys") &&
       recommended().includes("Omits: Hybrid Soft Keys"), "recipe compared with current Recommended");
-    manual("06AGG0000W");
+    const served = async pattern => {
+      const resource = win().performance.getEntriesByType("resource").find(r => pattern.test(r.name));
+      check(resource, `decoder did not load ${pattern}`);
+      return import(resource.name);
+    };
+    const { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } = await served(/\/firmware_distribution\.js\?v=[a-f\d]{16}$/);
+    const { encodeBuildCodeV2 } = await served(/\/build_code_v2\.js\?v=[a-f\d]{16}$/);
+    const current = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
+    manual(encodeBuildCodeV2(current, current.firmware.presets.recommended, true));
     check(recommended().includes("Same operator-facing catalog mods") && recommended().includes("Custom patches aren’t compared") &&
       !/Adds:|Omits:/.test(recommended()), "custom catalog match only");
     manual("0CG-40HZW7");
@@ -331,23 +339,21 @@
       !summary().includes("Built "), "v2 code invents a date or loses a choice");
     const registryUrl = win().performance.getEntriesByType("resource").find(r => /\/firmware_distribution\.js\?v=[a-f\d]{16}$/.test(r.name));
     check(registryUrl, "decoder did not load the keyed distribution registry");
-    const { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } = await import(registryUrl.name);
     const realV2Date = "2026-12-16";
     await read(ver, `VS${realV2Date},f3ca8bd,${v2},key-bus,menu-favorites;`);
     check(summary().includes(`Built ${realV2Date}`) && query().includes(`code=${v2}%2BF3CA`) && !query().includes(realV2Date), "v2 CAT/share dates");
     manual(`VS${realV2Date},0000000,${v2custom},key-bus,...,custom;`);
     check(summary().includes("Panadapter") && summary().includes("Includes custom patches"), "v2 truncated CAT selection");
     check(!decoderActions().querySelector("a") && decoderActions().textContent.includes("readable, but automatic transfer is unavailable"), "old v2 still transfers");
-    const codecUrl = win().performance.getEntriesByType("resource").find(r => /\/build_code_v2\.js\?v=[a-f\d]{16}$/.test(r.name));
-    const { encodeBuildCodeV2 } = await import(codecUrl.name);
-    const current = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
     const currentCode = encodeBuildCodeV2(current, ["menu-favorites", "scope"], true);
     manual(encodeBuildCodeV2(current, current.firmware.presets.recommended, false));
     await until(() => status()?.includes("All up to date"), "latest v2 up-to-date result");
     check(Boolean(updates().querySelector(".decoder-updates .decoder-uptodate")), "latest v2 up-to-date card");
     check(updates().textContent.includes(`Distribution ${FIRMWARE_DISTRIBUTION.revision}`), "latest v2 distribution mention");
+    const dist7ModeSelect = lookupFirmwareDistribution(7).versions["mode-select"];
+    const currentModeSelect = current.versions["mode-select"];
     manual("032GG0000H");
-    await until(() => updates().textContent.includes("0.2.1 → 1.1.0"), "dist 7 version diff");
+    await until(() => updates().textContent.includes(`${dist7ModeSelect} → ${currentModeSelect}`), "dist 7 version diff");
     check(updates().textContent.includes("Shared framework updates"), "dist 7 collapsed shared framework updates");
     check(updates().textContent.includes("New mods since distribution 7") && updates().textContent.includes("Recommended"), "dist 7 new mods with summaries");
     manual(`VS${realV2Date},f3ca8bd,${currentCode},key-bus,...,custom;`);

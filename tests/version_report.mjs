@@ -400,32 +400,57 @@ const dist7Diff = compareRecipeChangelog({
   },
 });
 assert.equal(dist7Diff.latestRevision, FIRMWARE_DISTRIBUTION.revision);
-assert.deepEqual(dist7Diff.modVersionChanges["mode-select"], { before: "0.2.1", after: "1.1.0" });
-assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "display-bus" && p.before === "0.2.0" && p.after === "0.4.0"));
-assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "tx-bus" && p.before === "0.4.2" && p.after === "0.8.0"));
+const dist7Versions = lookupFirmwareDistribution(7).versions;
+const latestVersions = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision).versions;
+assert.notEqual(latestVersions["mode-select"], dist7Versions["mode-select"]);
+assert.deepEqual(dist7Diff.modVersionChanges["mode-select"], {
+  before: dist7Versions["mode-select"],
+  after: latestVersions["mode-select"],
+});
+for (const providerId of ["display-bus", "tx-bus"]) {
+  assert.notEqual(latestVersions[providerId], dist7Versions[providerId]);
+  assert.ok(
+    dist7Diff.providerVersionChanges.some(
+      p => p.id === providerId && p.before === dist7Versions[providerId] && p.after === latestVersions[providerId],
+    ),
+  );
+}
 const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.updatesAfterRevision, {
   providerConsumers: dist7Diff.providerConsumers,
   modVersionChanges: dist7Diff.modVersionChanges,
   providerVersionChanges: dist7Diff.providerVersionChanges,
 });
+const expectedDist7ModGroups = [
+  ["voltmeter", "Voltmeter"],
+  ["bandupdown", "Band Up/Down"],
+  ["menu-favorites", "Menu Favorites"],
+  ["shift-multi", "Shift MULTI"],
+  ["dual-tx-meter", "Dual TX Meters"],
+  ["band-filters", "Per-Band Filters"],
+  ["softkey-pages", "Hybrid Soft Keys"],
+  ["profiles", "Operating Profiles"],
+  ["data-wide-default", "DATA Default Width"],
+  ["quick-tune", "Quick Tune"],
+  ["mode-select", "Mode & Sideband Select"],
+  ["voice-memory-repeat", "Voice CQ Repeat"],
+  ["dynamic-power", "Dynamic TX Power"],
+  ["smart-quick-dial", "Smart Quick Dial"],
+]
+  .filter(([id]) => dist7Versions[id] !== latestVersions[id])
+  .map(([id, title]) => ({
+    title,
+    versionChange: { before: dist7Versions[id], after: latestVersions[id] },
+    hasConsumers: false,
+  }));
 assert.deepEqual(
   dist7Grouped.groups.map(g => ({ title: g.title, versionChange: g.versionChange, hasConsumers: g.consumers.length > 0 })),
   [
-    { title: "Voltmeter", versionChange: { before: "1.0", after: "1.1" }, hasConsumers: false },
-    { title: "Band Up/Down", versionChange: { before: "1.1", after: "2.0" }, hasConsumers: false },
-    { title: "Menu Favorites", versionChange: { before: "1.11.1", after: "1.15.0" }, hasConsumers: false },
-    { title: "Shift MULTI", versionChange: { before: "0.6.2", after: "0.8.0" }, hasConsumers: false },
-    { title: "Dual TX Meters", versionChange: { before: "1.0.0", after: "1.1.0" }, hasConsumers: false },
-    { title: "Per-Band Filters", versionChange: { before: "1.0.0", after: "1.1.0" }, hasConsumers: false },
-    { title: "Hybrid Soft Keys", versionChange: { before: "2.1.1", after: "2.4.0" }, hasConsumers: false },
-    { title: "Operating Profiles", versionChange: { before: "0.3.2", after: "1.2.0" }, hasConsumers: false },
-    { title: "DATA Default Width", versionChange: { before: "0.1.0", after: "0.2.0" }, hasConsumers: false },
-    { title: "Quick Tune", versionChange: { before: "2.3.0", after: "2.5.0" }, hasConsumers: false },
-    { title: "Mode & Sideband Select", versionChange: { before: "0.2.1", after: "1.1.0" }, hasConsumers: false },
-    { title: "Voice CQ Repeat", versionChange: { before: "0.1.1", after: "1.0.0" }, hasConsumers: false },
-    { title: "Dynamic TX Power", versionChange: { before: "0.2.1", after: "0.2.2" }, hasConsumers: false },
-    { title: "Smart Quick Dial", versionChange: { before: "0.1.0", after: "0.2.0" }, hasConsumers: false },
-    { title: "MODS Grid", versionChange: { before: "0.7.1", after: "1.2.0" }, hasConsumers: true },
+    ...expectedDist7ModGroups,
+    {
+      title: "MODS Grid",
+      versionChange: { before: dist7Versions["function-pages"], after: latestVersions["function-pages"] },
+      hasConsumers: true,
+    },
   ],
 );
 assert.ok(dist7Grouped.sharedUpdates.some(u => u.id === "display-bus" && u.shortName === "Display Bus"));

@@ -950,9 +950,18 @@ async function testCatalogAndBundledPatches() {
   assert.deepEqual(r3.nextIds, new Set(["key-bus", "shift-multi", "voltmeter"]));
   assert.deepEqual(togglePatchSelection(r3.nextIds, "shift-multi", false).nextIds, new Set(["voltmeter"]));
 
-  // All local bundled patches must be valid JSON with zero stock expect fields
+  // All local bundled patches must match site/web/patches/*.patch.json (excluding automatic templates) with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 47);
+  const diskLocalPatchIds = fs
+    .readdirSync(path.join(__dirname, "patches"))
+    .filter((name) => name.endsWith(".patch.json"))
+    .map((name) => name.slice(0, -".patch.json".length))
+    .filter((id) => id !== "build-version" && id !== "panel-relay")
+    .sort();
+  assert.deepEqual(
+    localPatches.map((p) => p.id).sort(),
+    diskLocalPatchIds,
+  );
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -2934,37 +2943,26 @@ async function testFlashUiGateAndHelpers() {
   assert.deepEqual(classified.labMods.map((m) => m.id), ["atas-tune", "scope"]);
 
   const evidenceGroups = groupFlashModsByEvidence(PATCH_CATALOG);
-  const benchGroup = evidenceGroups.find((g) => g.id === "bench");
-  const issueGroup = evidenceGroups.find((g) => g.id === "issue");
-  const cpuGroup = evidenceGroups.find((g) => g.id === "cpu");
-  const untestedGroup = evidenceGroups.find((g) => g.id === "untested");
-  assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "true-ipo" && m.version === "1.0.0"));
-  assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "s-meter-hold" && m.version === "1.0.0"));
-  assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voice-memory-repeat" && m.version === "1.0.0"));
-  assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
-  for (const [id, version] of Object.entries({
-    voltmeter: "1.1",
-    "atas-tune": "0.4.0",
-    "band-filters": "1.1.0",
-    "band-key": "0.3.0",
-    "cat-atas-tune": "0.1.0",
-    "cat-queue-sync": "0.1.0",
-    "ctcss-lpf-sync": "0.1.0",
-    "cw-hang": "0.1.0",
-    "data-wide-default": "0.2.0",
-    "dsp-idle": "0.2.2",
-    "dual-tx-meter": "1.1.0",
-    "cat-dvs-upload": "0.1.3",
-    "cw-decode": "0.2.0",
-    "cessb": "0.2.3",
-    "menu-favorites": "1.15.0", "softkey-pages": "2.4.0", "shift-multi": "0.8.0",
-    "meter-avg": "0.1.0",
-    "mode-select": "1.1.0", "swr-hold": "0.2.0", "swr-sweep": "0.7.0", profiles: "1.2.0",
-    "dynamic-power": "0.2.2", "smart-quick-dial": "0.2.0", "vfo-accel": "0.1.0", "vfo-dial-steps": "0.1.0",
-    "clar-xit": "0.1.0", "us-60m-vfo": "0.1.1",
-    "scope-auto-level": "0.2.0", "scope-band-switch": "0.1.0", "swr-tone": "0.3.0", "band-badge": "0.1.1",
-    "idle-sleep": "0.2.0", "eco-dim": "0.3.0",
-  })) assert.ok(cpuGroup.items.some(m => m.id === id && m.version === version), id);
+  const groupById = new Map(evidenceGroups.map((g) => [g.id, g]));
+  const benchGroup = groupById.get("bench");
+  const issueGroup = groupById.get("issue");
+  const cpuGroup = groupById.get("cpu");
+  const untestedGroup = groupById.get("untested");
+  const seenGrouped = new Set();
+  for (const mod of PATCH_CATALOG) {
+    const expectedStatus = patchEvidence(mod.id, mod.version).status;
+    const expectedBucket = expectedStatus === "reported" ? "bench" : expectedStatus;
+    const group = groupById.get(expectedBucket);
+    assert.ok(group, `missing evidence group ${expectedBucket} for ${mod.id}`);
+    assert.ok(
+      group.items.some((m) => m.id === mod.id && m.version === mod.version),
+      `${mod.id}@${mod.version} missing from ${expectedBucket} evidence group`,
+    );
+    seenGrouped.add(mod.id);
+  }
+  assert.equal(seenGrouped.size, PATCH_CATALOG.length);
+  const totalGroupedItems = evidenceGroups.reduce((sum, g) => sum + g.items.length, 0);
+  assert.equal(totalGroupedItems, PATCH_CATALOG.length);
   assert.equal(patchEvidence("dynamic-power", "0.1").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "1.10").status, "cpu");
   assert.equal(patchEvidence("shift-multi", "0.5").status, "cpu");

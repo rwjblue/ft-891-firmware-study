@@ -266,10 +266,12 @@ function checkIndex(root: string, notes?: string) {
   }));
 }
 
+const BASE_STATIC_ASSETS = 85; // non-patch static assets; published builds add 4 pinned vendor/891flash files
+
 function testOutput(root: string, notes?: string) {
   test(`${root}: fourteen routes, two feeds and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
-    assert.equal(manifest.size, notes === undefined ? 134 : 138);
+    assert.equal(manifest.size, BASE_STATIC_ASSETS + patches.length + (notes === undefined ? 0 : 4));
     const wasm = readFileSync(join(root, "ft891sim.wasm"));
     assert(wasm.length > 4096);
     assert.deepEqual(wasm.subarray(0, 4), Buffer.from("\0asm"));

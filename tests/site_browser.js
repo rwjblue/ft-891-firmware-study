@@ -2,6 +2,8 @@
 (async () => {
   const check = (ok, label) => { if (!ok) throw new Error(label); };
   check(location.hostname === "127.0.0.1" && !localStorage.getItem("ft891-flash-uncertain-write"), "Use a clean loopback origin");
+  // Prevent Chromium's default 250-entry ResourceTiming buffer from dropping late probe/patch checks as the catalog grows.
+  performance.setResourceTimingBufferSize?.(2000);
   const frame = document.createElement("iframe");
   frame.width = "320";
   frame.style.border = "0"; // The global border-box rule would subtract the iframe border.
@@ -75,6 +77,7 @@
     const { bundledPatches } = await (await fetch("./changelog_index.json", { cache: "no-cache" })).json();
     const local = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter(p => p.source.type === "local");
     check(local.length, "empty local catalog");
+    performance.clearResourceTimings();
     for (const { id, source } of local) {
       const url = new URL(source.url, location.href);
       check(url.href === `${location.origin}/patches/${id}.patch.json`, `${id}: canonical local source`);
@@ -308,6 +311,18 @@
       frame.width = String(width);
       await until(() => win().innerWidth === width, `resize ${page}: ${width}`);
       check(frame.contentDocument.documentElement.scrollWidth <= width, `${page}: overflow at ${width}`);
+      if (width <= 640) {
+        for (const menu of frame.contentDocument.querySelectorAll(".nav-menu")) {
+          menu.open = true;
+          const dropdown = menu.querySelector(".nav-dropdown");
+          const bounds = dropdown.getBoundingClientRect();
+          check(
+            frame.contentDocument.documentElement.scrollWidth <= width && bounds.left >= 0 && bounds.right <= width,
+            `${page}: open nav dropdown overflow at ${width}`,
+          );
+          menu.open = false;
+        }
+      }
       if (!entry) continue; // Compact guide nav has no attribution badge.
       const options = [...frame.contentDocument.querySelectorAll(".site-footer #help h3")];
       const rows = new Set(options.map(el => el.getBoundingClientRect().top));
@@ -395,11 +410,17 @@
     }
     // Explicit old links and build codes describe different recipes. Neither
     // should start following the current Recommended button as it evolves.
+    const { RECOMMENDED_PATCH_IDS, catalogChoiceIds } = await loaded("catalog.js");
+    const { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } = await loaded("firmware_distribution.js");
+    const currentDist = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
     const previous = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
       "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default"];
-    const recommended = ["voltmeter", "key-bus", "menu-favorites",
-      "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select", "swr-sweep",
-      "voice-memory-repeat", "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "swr-tone", "band-badge", "band-key"];
+    const recVisibleFlash = catalogChoiceIds(RECOMMENDED_PATCH_IDS);
+    check(
+      recVisibleFlash.length === currentDist.firmware.presets.recommended.length &&
+        recVisibleFlash.every((id, i) => id === currentDist.firmware.presets.recommended[i]),
+      "catalog Recommended matches current distribution snapshot",
+    );
     const saved = `?mods=${encodeURIComponent(previous.join(","))}`;
     const normalized = `?mods=${encodeURIComponent(previous.filter(id => id !== "key-bus").join(","))}`;
     await open(`features.html${saved}`);
@@ -415,7 +436,11 @@
     win().history.forward();
     await until(() => $("#pack-dock-sim").search === "" && $("#pack-dock-flash").search === "", "Forward after Recommended");
     await open("features.html?preset=recommended");
-    check($('input[data-mod-id="swr-sweep"]').checked && $('input[data-mod-id="quick-tune"]').checked && $('input[data-mod-id="profiles"]').checked, "canonical recommended preset");
+    const recChecked = [...frame.contentDocument.querySelectorAll('input[data-mod-id]:checked')].map(el => el.dataset.modId);
+    check(
+      recChecked.length === recVisibleFlash.length && recVisibleFlash.every(id => recChecked.includes(id)),
+      "canonical recommended preset",
+    );
     for (const [query, expected] of [
       ["preset=none", "preset=stock"], ["preset=stock", "preset=stock"],
       ["mods=scope", null], ["mods=scope,voltmeter", "mods=voltmeter"],
@@ -493,7 +518,6 @@
       $("#link-open-sim").textContent === "Simulate supported catalog mods only", "custom patch is omitted only by labeled action");
     await checkSimulator();
     // A fresh Flash visit defaults to the canonical Recommended firmware (with key-bus automatic).
-    const recVisibleFlash = recommended.filter(id => id !== "key-bus");
     const dist5Flash = ["voltmeter", "bandupdown", "quickdial_fine", "menu-favorites",
       "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select"];
     const previousFlash = dist5Flash.filter(id => id !== "mode-select");
