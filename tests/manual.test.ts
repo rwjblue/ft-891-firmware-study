@@ -186,6 +186,21 @@ test("buildMenuReference and buildManualBook append build-filtered Group 19 MODS
   ]);
   assert.match(tune.items[1].valueText, /2s.*20s.*AUTO/);
 
+  const dist21Menus = buildMenuReference(["vfo-accel", "cw-hang", "meter-avg"], { menuBusEnabled: true }).at(-1);
+  assert.deepEqual(
+    dist21Menus.items.map((row: { id: string; cat: string; modId: string; catSyntax: string }) => [
+      row.id,
+      row.cat,
+      row.modId,
+      row.catSyntax,
+    ]),
+    [
+      ["19-15", "EX1915", "vfo-accel", "EX1915; / EX19150;–EX19151;"],
+      ["19-16", "EX1916", "cw-hang", "EX1916; / EX19160;–EX19161;"],
+      ["19-17", "EX1917", "meter-avg", "EX1917; / EX19170;–EX19172;"],
+    ]
+  );
+
   // Book heading and CAT chapter dynamically reflect Group 19 items
   const book = buildManualBook(["atas-tune", "eco-dim"], { menuBusEnabled: true });
   const refCh = book.chapters.find((c: { id: string }) => c.id === "reference");
@@ -362,6 +377,10 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   assert.match(JSON.stringify(buildManualBook(["dual-tx-meter"])), /19-14.*DUAL TX MTR.*EX1914/);
   assert.match(JSON.stringify(buildManualBook(["scope-band-switch"])), /13\.9.*33\.0 MHz/);
   assert.match(JSON.stringify(buildManualBook(["ctcss-lpf-sync"])), /127\.3.*131\.8 Hz.*PD2/);
+  assert.match(JSON.stringify(buildManualBook(["cat-queue-sync"])), /dequeue.*SCI4/i);
+  assert.match(JSON.stringify(buildManualBook(["cw-hang"])), /19-16.*CW HANG.*EX1916/);
+  assert.match(JSON.stringify(buildManualBook(["meter-avg"])), /19-17.*METER AVG.*EX1917/);
+  assert.match(JSON.stringify(buildManualBook(["vfo-accel"])), /19-15.*VFO ACCEL.*EX1915/);
 
   const recLcd = buildOperatingLcdScene(RECOMMENDED_PATCH_IDS);
   assert.equal(recLcd.rxScene.topRight, "13.8V");

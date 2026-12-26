@@ -1,0 +1,59 @@
+# Operator manual & LCD preview specification for CW Auto Hang Delay (cw-hang).
+
+[preview]
+caption = "Opt-in Menu 19-16 (CW HANG / CAT EX1916, default FIXED): in AUTO, CW semi-break-in hang delay follows your live electronic-keyer speed as min(1500, 8 × floor(1200 / WPM)) ms."
+
+[preview.stock]
+
+[[preview.stock.menuRows]]
+num = "07-09"
+label = "CW BK-IN DELAY"
+val = "300ms"
+selected = true
+
+[[preview.stock.menuRows]]
+num = "19-16"
+label = "CW HANG"
+val = "FIXED"
+
+[preview.patched]
+
+[[preview.patched.menuRows]]
+num = "19-16"
+label = "CW HANG"
+val = "AUTO"
+selected = true
+accent = "cyan"
+
+[[preview.patched.menuRows]]
+num = "20 WPM"
+label = "8 DIT HANG"
+val = "480ms"
+accent = "cyan"
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Opt-in (default FIXED) · Menu 19-16 / CAT EX1916"
+group = "Tuning & Filters"
+tips = [
+  "Simulator tested only (host C, H8SX CPU sim, and dual-MCU RadioSim across 4–60 WPM in CW/CW-R, rekey/mid-send speed changes, exclusions, FRAM persistence, and standby wake). Physical bench verification pending.",
+  "Applies only to live electronic-keyer paddle episodes in simplex CW/CW-R with 07-08 SEMI, Break-In ON, and 07-12 PC KEYING OFF. Straight keys, bugs, CW memories/beacon, CAT KY, PC keying, SPOT, SSB CW AUTO, SPLIT, Full QSK, PTT/MOX/CAT TX, tuners, Quick Tune, SWR Sweep, and stock 07-09 / SD remain 100% stock.",
+  "Changing speed with KS or the KEYER speed control takes effect on the next hang load without modifying saved Menu 07-09. Operating Profiles leave Menu 19-16 untouched.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "19-16 CW HANG"
+caption = "Enable AUTO in Menu 19-16 (or bind 19-16 to a shortcut) for speed-tracking semi-break-in hang with paddles."
+controls = [
+  { id = "f", action = "hold", label = "1. MENU" },
+  { id = "multi", action = "turn", label = "2. 19-16 AUTO" },
+]
+
+[[guide.use]]
+keys = "Live CW paddle keying (CW / CW-R, SEMI, BK-IN ON)"
+text = "Send with your paddles at any keyer speed (4–60 WPM). Semi-break-in hang automatically scales to 8 dit times capped at 1500 ms (for example, 800 ms at 12 WPM, 480 ms at 20 WPM, 320 ms at 30 WPM, 160 ms at 60 WPM)."
+
+[[guide.setup]]
+keys = "Menu 19-16 CW HANG (CAT EX1916)"
+text = "Choose FIXED (0, default — uses stock Menu 07-09) or AUTO (1). Press [CLAR] while editing Menu 19-16 to reset to FIXED. Can also be bound via Menu Favorites or Soft-key Pages (MENU:1916)."

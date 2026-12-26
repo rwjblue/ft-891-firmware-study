@@ -1,0 +1,59 @@
+# Operator manual & LCD preview specification for Progressive Main VFO Dial Acceleration (vfo-accel).
+
+[preview]
+caption = "Opt-in Menu 19-15 (VFO ACCEL / CAT EX1915, default OFF): accelerates brisk physical main-dial spins (1×/2×/4× with hysteresis) in simplex plain-VFO SSB/CW RX while keeping slow turns exact."
+
+[preview.stock]
+
+[[preview.stock.menuRows]]
+num = "14-02"
+label = "SSB DIAL"
+val = "10Hz"
+
+[[preview.stock.menuRows]]
+num = "19-15"
+label = "VFO ACCEL"
+val = "OFF"
+selected = true
+
+[preview.patched]
+
+[[preview.patched.menuRows]]
+num = "19-15"
+label = "VFO ACCEL"
+val = "ON"
+selected = true
+accent = "cyan"
+
+[[preview.patched.menuRows]]
+num = "FAST SPIN"
+label = "SSB / CW RX"
+val = "1x / 2x / 4x"
+accent = "cyan"
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Opt-in (default OFF) · Menu 19-15 / CAT EX1915"
+group = "Tuning & Filters"
+tips = [
+  "Simulator tested only (host C, H8SX CPU sim, and dual-MCU RadioSim across slow/medium/fast spins, both directions, reversal, idle reset, timer wrap, CAT ED/EU interleaving, exclusions, and both Recommended + upstream quickdial_fine stacks). Physical bench feel testing pending.",
+  "Accelerates only the physical main dial on the normal, unlocked, simplex, plain-VFO RX screen in SSB or CW (VFO-A or VFO-B) with [FAST] off and Clarifier inactive. Slow turns, reversals, and pauses >= 80 ms drop immediately back to stock 1× with zero coast.",
+  "[FAST], VFO Lock, SPLIT/TXW, Clarifier RIT/XIT, MULTI Quick Dial, Memory/MT/HOME/QMB/PMS transitions, scan, Scope, menus, AM/FM/RTTY/DATA, CAT ED/EU, mic UP/DN, and TX stay 100% stock.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "19-15 VFO ACCEL"
+caption = "Turn ON in Menu 19-15 (or bind 19-15 to a shortcut), then spin the main dial briskly to sweep faster or turn slowly for fine steps."
+controls = [
+  { id = "f", action = "hold", label = "1. MENU" },
+  { id = "vfo", action = "turn", label = "2. SPIN VFO" },
+]
+
+[[guide.use]]
+keys = "Physical Main VFO dial (simplex SSB / CW RX)"
+text = "Turn slowly for your exact Menu 14-02 / 14-05 fine step. Spin briskly in one direction to step into 2× or 4× (capped at +16 extra steps / 127 total per report); reverse or pause >= 80 ms to snap straight back to 1×."
+
+[[guide.setup]]
+keys = "Menu 19-15 VFO ACCEL (CAT EX1915)"
+text = "Choose OFF (0, default) or ON (1). Press [CLAR] while editing Menu 19-15 to reset to OFF. Saves only the ON/OFF preference in FRAM (never motion history); Operating Profiles leave it untouched."

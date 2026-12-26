@@ -1,5 +1,5 @@
 {
-  "revision": "835450816baf744b2dc0fdcc0d0d9a111d6e64b9",
+  "revision": "ee132517d12b2dfc34f40037d6d89b3a5d86cd69",
   "items": [
     {
       "menu": "19-01",
@@ -523,6 +523,96 @@
           "value": 5,
           "label": "ID",
           "description": "Always show PA Drain Current (ID) on Page 4 during transmit."
+        }
+      ]
+    },
+    {
+      "menu": "19-15",
+      "slot": 14,
+      "cat": "EX1915",
+      "catWidth": 1,
+      "modId": "vfo-accel",
+      "path": "patches/vfo-accel/patch.toml",
+      "title": "VFO ACCEL",
+      "kind": "bool",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Progressive physical main-dial speed acceleration (1x/2x/4x) in simplex plain-VFO SSB/CW RX.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF"
+        },
+        {
+          "value": 1,
+          "label": "ON"
+        }
+      ]
+    },
+    {
+      "menu": "19-16",
+      "slot": 15,
+      "cat": "EX1916",
+      "catWidth": 1,
+      "modId": "cw-hang",
+      "path": "patches/cw-hang/patch.toml",
+      "title": "CW HANG",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "CW semi-break-in hang mode for live electronic-keyer paddles in simplex CW/CW-R.",
+      "options": [
+        {
+          "value": 0,
+          "label": "FIXED",
+          "description": "Use the stock 07-09 CW BK-IN DELAY setting (default)."
+        },
+        {
+          "value": 1,
+          "label": "AUTO",
+          "description": "Scale semi-break-in hang to 8 dit times (max 1500 ms) for live paddles."
+        }
+      ]
+    },
+    {
+      "menu": "19-17",
+      "slot": 16,
+      "cat": "EX1917",
+      "catWidth": 1,
+      "modId": "meter-avg",
+      "path": "patches/meter-avg/patch.toml",
+      "title": "METER AVG",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 2,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Rolling 1-second average marker on the primary meter bar (OFF, RX S-meter, or RX+PO).",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "Disable the rolling average meter marker (default)."
+        },
+        {
+          "value": 1,
+          "label": "RX",
+          "description": "Show 1-second rolling average on the RX S-meter."
+        },
+        {
+          "value": 2,
+          "label": "RX+PO",
+          "description": "Show 1-second rolling average on RX S-meter and primary TX PO."
         }
       ]
     }

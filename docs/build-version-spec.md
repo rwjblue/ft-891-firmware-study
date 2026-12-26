@@ -195,6 +195,10 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `40` | `scope-band-switch` | `2026-12-24` |
 | `41` | `ctcss-lpf-sync` | `2026-12-24` |
 | `42` | `eq` | `2026-12-25` |
+| `43` | `cat-queue-sync` | `2026-12-26` |
+| `44` | `cw-hang` | `2026-12-26` |
+| `45` | `meter-avg` | `2026-12-26` |
+| `46` | `vfo-accel` | `2026-12-26` |
 
 A rename keeps the same v1 bit. The catalog carries former IDs from the patch
 manifest as `aliases`. Named links, v1 receipts and historical changelog tags

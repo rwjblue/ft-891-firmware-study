@@ -79,7 +79,7 @@
     selection(recommendedVisible);
     check($("#pref-addon-sweep").checked, "reset restores Sweep");
 
-    for (const id of ["smart-quick-dial", "vfo-dial-steps", "clar-xit", "scope-auto-level", "scope-band-switch", "ctcss-lpf-sync", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "cat-dvs-upload", "cw-decode", "cessb", "true-ipo", "voice-memory-repeat"]) {
+    for (const id of ["smart-quick-dial", "vfo-dial-steps", "vfo-accel", "clar-xit", "scope-auto-level", "scope-band-switch", "ctcss-lpf-sync", "cat-queue-sync", "cw-hang", "meter-avg", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "cat-dvs-upload", "cw-decode", "cessb", "true-ipo", "voice-memory-repeat"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
@@ -119,6 +119,26 @@
         const guide = $("#modal-mod-guide").textContent;
         check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
           guide.includes("127.3") && guide.includes("PD2"), "CTCSS/DCS LPF Sync Fix controls and evidence");
+      }
+      if (id === "cat-queue-sync") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
+          guide.includes("SCI4"), "CAT RX Queue Sync controls and evidence");
+      }
+      if (id === "cw-hang") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
+          guide.includes("19-16") && guide.includes("EX1916"), "CW Auto Hang controls and evidence");
+      }
+      if (id === "meter-avg") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
+          guide.includes("19-17") && guide.includes("EX1917"), "Rolling Average Meter controls and evidence");
+      }
+      if (id === "vfo-accel") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
+          guide.includes("19-15") && guide.includes("EX1915"), "VFO Dial Acceleration controls and evidence");
       }
       if (id === "cw-decode") {
         const guide = $("#modal-mod-guide").textContent;

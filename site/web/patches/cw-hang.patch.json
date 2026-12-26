@@ -1,0 +1,60 @@
+{
+  "id": "cw-hang",
+  "name": "FT-891 CW Auto Hang Delay",
+  "version": "0.1.0",
+  "note": "Adds opt-in Menu 19-16 (CW HANG / CAT EX1916: FIXED default, AUTO) so CW semi-break-in hang delay follows the live electronic keyer speed as min(1500, 8 * floor(1200 / WPM)) ms for simplex CW/CW-R with 07-12 PC KEYING OFF. Keeps straight keys, bugs, CW memories/beacon, CAT KY, PC keying, SPOT, SSB CW AUTO, PTT, MOX, CAT TX, tuners, Quick Tune, SWR Sweep, full QSK, and stock 07-09 / SD / EX0709 unchanged. Standalone MAIN 01-10 mod (requires menu-bus). Simulator tested only.",
+  "requires": [
+    "menu-bus"
+  ],
+  "testing": {
+    "status": "cpu",
+    "note": "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (FIXED/AUTO at 4/12/20/30/60 WPM in CW/CW-R, rekey and mid-send/mid-hang speed changes, FRAM persistence and corrupt-record fallback, CAT/Menu/shortcut busy-write rejection, profile recall immunity, straight key/bug/PC-keying/split/FULL-QSK/memory/PTT/MOX/CAT-TX/Quick-Tune/SWR-Sweep exclusions, overlap veto and clean-RX recovery, held paddle at boot, and standby wake). No physical radio testing."
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16750176,
+        "end": 16750184,
+        "note": "8 B CW Auto Hang config cache (tag, ver, mode, ~mode, loaded) and episode ownership state (live, veto, pre)"
+      }
+    ],
+    "fram": [
+      {
+        "start": 24260,
+        "end": 24264,
+        "note": "4 B versioned, tagged CW Auto Hang preference ('H', 0x01, mode 0..1, ~mode)"
+      }
+    ],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x2a90e",
+          "hex": "5e056246"
+        },
+        {
+          "offset": "0x2e674",
+          "hex": "5e05630e"
+        },
+        {
+          "offset": "0x2ea7c",
+          "hex": "5e056386"
+        },
+        {
+          "offset": "0x5103c",
+          "hex": "00056448"
+        },
+        {
+          "offset": "0x56000",
+          "hex": "6b2000042500792054014624790001005e0425040c88461a6b200004250279205301460c790002005e0425040c885470188854706a2800ffff41e8d0a8d0586000a26a2800ff2018e8df586000966a2800ff2019e80e5860008a6a3000ff203473705860007e6a3000ff201b7310586000726a2800ff2049e8c0586000666a2800ff201ae8305860005a6a2800ff202ee8f05860004e6a2800ff8980586000446a2800ff89755860003a6a2800ff8982586000306a2800ff2040e8c0586000246a2800ff2027e8e0586000186a2800ff2054e8b05860000c5c00ff245860000418885470f80154706a2800ff2070e80ea80246466a3000ff8cd37340463c6a2800ff8d9fe80c46326a3000ff8d6f736046286a3000ff20847310471e6a3000ff8cd4736047146a2800ff8d6de870a8204508a8504204f8015470188854706a2800ff23fc586000806a2800ff2011e8c0586000746a2800fffba4e806586000686a2800ffff41e80ca80c5860005a6a2800ff8974586000506a2800ff895f586000466a2800ff89605860003c6a2800ff201fe8f0586000306a2800ff2020e8df586000246a2800ff2021e80c586000186a3000ff201873505860000c5c00fe7458600004f8015470188854706a2800ff9664a8a546366a2800ff9660a848462c6a2800ff9661a80146226a2800ff9662a80142180c8017006a2800ff96631c08460a6a2800ff966204015470188806fe54700c80f8486aa800ff9660f8016aa800ff96616aa000ff966217006aa000ff96635470f8016aa800ff966618886aa800ff9665547001306df002086df018886aa800ff96675c00fdda46486a2800ff23fca80a443e6a2800ff8974463af8806aa800ff96676a2800ff9666462a6a3000ff2020730046206a2800ffff41e80ca80c47145c00fe50470ef8816aa800ff966740045c00ff8c6d70030801306d735e020aee01306df002086df06a2900ff966718886aa800ff9667737947366a2800ff8974472ea80146266a3000ff20207300471c5c00fe004716730947166a2800ff9666460ef8016aa800ff966540045c00ff306d70030801306d7354705e02f0e001306df002086df05c00fd1646146a2800ff23fca80a440a0c88470c5c00fdb646485c00fefc40425c00fe00473c18886aa800ff96656aa800ff96666a2800ff9664a8a5472479015ec40f427a0300ff96605e00379cf8a56aa800ff96645c00fe58450618885c00fe966d70030801306d73547001206df15c00fe3e58400066a801586000606a2800ff9665a801586000546a2800ff96665860004a6a3000ff201973505870003e5c00fc76586000365c00fd225870002e6a2900ff8a28a90458500022a93c5820001c7a0804b01751531010501010792005dc4304790005dc01206d73547001206d735a020ab6a8024722a801463aa00142360c096a2800ff9664a8a5462a5c00fd2247240c985c00fdee401c5c00fda244165c00fd0e471079015ec40f427a0300ff96605e00387c5c00fd8654700101000001010000000564680005640043572048414e47202020202020202000464958454420202020204155544f202020202020"
+        }
+      ]
+    }
+  }
+}

@@ -401,7 +401,7 @@ const dist7Diff = compareRecipeChangelog({
 });
 assert.equal(dist7Diff.latestRevision, FIRMWARE_DISTRIBUTION.revision);
 assert.deepEqual(dist7Diff.modVersionChanges["mode-select"], { before: "0.2.1", after: "1.1.0" });
-assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "display-bus" && p.before === "0.2.0" && p.after === "0.3.0"));
+assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "display-bus" && p.before === "0.2.0" && p.after === "0.4.0"));
 assert.ok(dist7Diff.providerVersionChanges.some(p => p.id === "tx-bus" && p.before === "0.4.2" && p.after === "0.8.0"));
 const dist7Grouped = groupDecoderUpdates(dist7Diff.installedMods, dist7Diff.updatesAfterRevision, {
   providerConsumers: dist7Diff.providerConsumers,

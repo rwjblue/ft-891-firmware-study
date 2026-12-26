@@ -137,6 +137,12 @@ const LOCAL_TESTED = [
     note: "Verified offline (H8SX + C674x assembly, static load/FP4/write-port hazard & NOR-write audit, IMA-ADPCM codec parity, ft891_scope + dsp-idle stacking under 128 KiB 2-sector NOR ceiling) and in Tri-MCU RadioSim acceptance (CH1-CH5 erase, Raw bit-exact upload/readback/playback, Processed PROC+EQ+Passband upload/readback/playback, zero SBL faults). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
   },
   {
+    id: "cat-queue-sync",
+    version: "0.1",
+    status: "cpu",
+    note: "Verified in host C, H8SX CPU sim (with mid-copy ISR injection), and dual-MCU RadioSim acceptance tests across 0..44 ms boot phases, multi-command raw bursts, 30-slot ring wraparound, AI1 concurrent pushes, and Recommended stack coexistence; physical bench check pending.",
+  },
+  {
     id: "cessb",
     version: "0.2",
     status: "cpu",
@@ -160,8 +166,14 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "RadioSim with MAIN 01-10 and stock PANEL 01-01: straight-key and paddle timing, keying and sidetone with break-in off, virtual TX with break-in on, Menu/CAT persistence, and MODS/display coexistence. No physical radio testing.",
   },
+  {
+    id: "cw-hang",
+    version: "0.1",
+    status: "cpu",
+    note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (FIXED/AUTO at 4/12/20/30/60 WPM in CW/CW-R, rekey and mid-send/mid-hang speed changes, FRAM persistence and corrupt-record fallback, CAT/Menu/shortcut busy-write rejection, profile recall immunity, straight key/bug/PC-keying/split/FULL-QSK/memory/PTT/MOX/CAT-TX/Quick-Tune/SWR-Sweep exclusions, overlap veto and clean-RX recovery, held paddle at boot, and standby wake). No physical radio testing.",
+  },
   { id: "data-wide-default", version: "0.2", status: "cpu" },
-  { id: "display-bus", version: "0.3", status: "cpu" },
+  { id: "display-bus", version: "0.4", status: "cpu" },
   {
     id: "dsp-idle",
     version: "0.2",
@@ -192,6 +204,12 @@ const LOCAL_TESTED = [
     note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (empty-bus stock equivalence, non-contiguous slot scrolling/editing/CLAR reset/commit, rollback-safe FRAM 0x0156 clamping, CAT EX19XX read/write/error/stock-passthrough, and full Recommended stack coexistence including build-version 18-01).",
   },
   { id: "menu-favorites", version: "1.15", status: "cpu" },
+  {
+    id: "meter-avg",
+    version: "0.1",
+    status: "cpu",
+    note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (constant/stepped/alternating 64+192->49 cols, genuine zero, 100 ms settling, 150 ms stale clear, missed-sample aging, zero extra frames when steady, notch/tick/endpoint/peak-collision/decay/peak-expiry pixels, rapid RX<->TX, split, ATAS bit 5 and ext-tuner bit 7 SWR override rejection, popups/scope/warnings, OFF stock parity, mixed MAIN/PANEL safety, and stacking with s-meter-hold, swr-hold, dual-tx-meter, eco-dim, and voltmeter). No physical radio testing.",
+  },
   { id: "mode-select", version: "1.1", status: "cpu" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "1.2", status: "cpu" },
@@ -255,6 +273,12 @@ const LOCAL_TESTED = [
     version: "0.1",
     status: "cpu",
     note: "Simulator-verified in dual-MCU RadioSim (RF gate shadow, CAT PC/AI1, Badge Bus, stacking with tx-bus); requires dummy-load bench qualification before on-air use.",
+  },
+  {
+    id: "vfo-accel",
+    version: "0.1",
+    status: "cpu",
+    note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (slow/medium/fast physical dial replays in both directions, exact Hz, OFF parity, band/frequency limits, timer wrap, idle >=80 ms reset, reversal, context changes, CAT ED/EU interleaving, excluded states, FRAM persistence/corrupt fallback/CLAR reset/shortcuts, plus both Recommended and upstream quickdial_fine stacks). No physical radio testing.",
   },
   {
     id: "vfo-dial-steps",
