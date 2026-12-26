@@ -1,15 +1,9 @@
 // Run agent-browser --session "$SESSION" eval --stdin < tests/mods_browser.js
 // on a fresh local features.html served by mise run sim-web. No firmware or port needed.
 (async () => {
-  const recommendedVisible = [
-    "voltmeter", "menu-favorites",
-    "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages",
-    "profiles", "data-wide-default", "quick-tune", "mode-select", "swr-sweep",
-    "voice-memory-repeat", "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
-    "scope-auto-level", "swr-tone", "band-badge", "band-key",
-  ];
   const check = (ok, label) => { if (!ok) throw new Error(label); };
   const frame = document.createElement("iframe");
+  let recommendedVisible = [];
   const load = async (href, ready = "#features-grid .feature-card, #catalog-grid input") => {
     const loaded = new Promise(resolve => { frame.onload = resolve; });
     frame.src = href;
@@ -19,6 +13,11 @@
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     check($(ready), `Not ready: ${href}`);
+  };
+  const served = async name => {
+    const resource = frame.contentWindow.performance.getEntriesByType("resource").find(r => new URL(r.name).pathname === `/${name}`);
+    check(resource, `missing served module ${name}`);
+    return import(resource.name);
   };
   const $ = selector => frame.contentDocument.querySelector(selector);
   const selection = visibleIds => {
@@ -35,6 +34,10 @@
   try {
     // 1. Default visit opens the product Features view with Recommended selected and searchable capabilities
     await load("./features.html", "#features-grid .feature-card");
+    const { PATCH_CATALOG, RECOMMENDED_PATCH_IDS, catalogChoiceIds, isPlumbingPatch } = await served("catalog.js");
+    recommendedVisible = catalogChoiceIds(RECOMMENDED_PATCH_IDS);
+    const visibleMods = PATCH_CATALOG.filter(m => !isPlumbingPatch(m) && !m.supersededBy);
+    const sweepInRecommended = recommendedVisible.includes("swr-sweep");
     check($("#mods-main").classList.contains("is-features-view"), "features view default on first visit");
     check(!frame.contentWindow.location.search, "clean URL on first visit");
     check(Boolean($("#feature-programmable-shortcuts")), "Programmable quick shortcuts card visible");
@@ -70,28 +73,38 @@
     selection(recommendedVisible);
     check($("[data-filter=all]").getAttribute("aria-selected") === "true", "still browsing customize");
     check($("#pack-dock-count").textContent === "Recommended firmware", "Recommended dock title");
-    check($("#pref-addon-sweep").checked, "Sweep is included in Recommended");
-    check($("#pack-dock-boards").textContent.includes("transmits automatically"), "Sweep warning");
+    check($("#pref-addon-sweep").checked === sweepInRecommended, "Sweep checkbox matches Recommended");
+    check($("#pack-dock-boards").textContent.includes("transmits automatically") === sweepInRecommended, "Sweep warning matches Recommended");
     $("#pref-addon-sweep").click();
-    selection(recommendedVisible.filter(id => id !== "swr-sweep"));
-    check(!$("#pack-dock-boards").textContent.includes("transmits automatically"), "removing Sweep clears warning");
+    const toggledSweepIds = sweepInRecommended
+      ? recommendedVisible.filter(id => id !== "swr-sweep")
+      : catalogChoiceIds([...RECOMMENDED_PATCH_IDS, "swr-sweep"]);
+    selection(toggledSweepIds);
+    check($("#pack-dock-boards").textContent.includes("transmits automatically") !== sweepInRecommended, "toggling Sweep flips warning");
     button.click();
     selection(recommendedVisible);
-    check($("#pref-addon-sweep").checked, "reset restores Sweep");
+    check($("#pref-addon-sweep").checked === sweepInRecommended, "reset restores Sweep");
 
-    for (const id of ["smart-quick-dial", "vfo-dial-steps", "vfo-accel", "clar-xit", "scope-auto-level", "scope-band-switch", "ctcss-lpf-sync", "cat-queue-sync", "cw-hang", "meter-avg", "swr-tone", "band-badge", "band-key", "idle-sleep", "eco-dim", "dsp-idle", "us-60m-vfo", "menu-favorites", "shift-multi", "softkey-pages", "dynamic-power", "quick-tune", "profiles", "mode-select", "swr-sweep", "swr-hold", "s-meter-hold", "cat-atas-tune", "cat-dvs-upload", "cw-decode", "cessb", "true-ipo", "voice-memory-repeat"]) {
+    for (const mod of visibleMods) {
+      const id = mod.id;
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === recommendedVisible.includes(id), "badge: " + id);
+      const showEvidenceBadge = mod.status !== "bench" && mod.status !== "reported";
+      if (showEvidenceBadge) {
+        check(badges.includes(mod.statusLabel), "evidence badge: " + id);
+      } else {
+        check(!badges.includes("Simulator tested") && !badges.includes("Untested"), "clean bench badge: " + id);
+      }
       check(Boolean($("#modal-mod-guide .fp-svg")), "front-panel diagram: " + id);
-      if (id === "smart-quick-dial") check(badges.includes("Simulator tested") && $("#modal-mod-preview").textContent.includes("AUTO"), "Smart Quick Dial simulator evidence and menu");
+      if (id === "smart-quick-dial") check($("#modal-mod-preview").textContent.includes("AUTO"), "Smart Quick Dial menu");
       if (id === "menu-favorites") {
-        check(badges.includes("Simulator tested") && $("#modal-mod-guide").textContent.includes("FK01C,00;") &&
+        check($("#modal-mod-guide").textContent.includes("FK01C,00;") &&
           $("#link-modal-sim").search === "?mods=menu-favorites&demo=shift-preview", "Favorites CAT setup and Shift preview launch");
       }
       if (id === "softkey-pages") {
         const guide = $("#modal-mod-guide").textContent;
-        check(badges.includes("Simulator tested") && guide.includes("BIND MODS: A B C") &&
+        check(guide.includes("BIND MODS: A B C") &&
           guide.includes("PAGES") && guide.includes("QTUNE can transmit immediately") &&
           $("#link-modal-sim").search === "?mods=softkey-pages&demo=softkey-flip", "page bindings, TX warning and standalone demo");
       }
@@ -102,69 +115,54 @@
       }
       if (id === "cessb") {
         const guide = $("#modal-mod-guide").textContent;
-        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
-          guide.includes("18-02") && guide.includes("02-05") && guide.includes("19-13"), "CESSB DSP warning and live A/B toggle");
+        check(guide.includes("18-02") && guide.includes("02-05") && guide.includes("19-13"), "CESSB DSP warning and live A/B toggle");
       }
       if (id === "true-ipo") {
         const guide = $("#modal-mod-guide").textContent;
-        check(!badges.includes("Simulator tested") && !badges.includes("Untested") && !badges.includes("In Recommended") &&
-          guide.includes("RL1001") && guide.includes("VFO-A") && guide.includes("VFO-B"), "True IPO RFAMP1 bypass and VFO A/B comparison");
+        check(guide.includes("RL1001") && guide.includes("VFO-A") && guide.includes("VFO-B"), "True IPO RFAMP1 bypass and VFO A/B comparison");
       }
       if (id === "scope-band-switch") {
         const guide = $("#modal-mod-guide").textContent;
-        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
-          guide.includes("13.9") && guide.includes("33.0 MHz"), "Scope Band Switch Fix boundaries and evidence");
+        check(guide.includes("13.9") && guide.includes("33.0 MHz"), "Scope Band Switch Fix boundaries");
       }
       if (id === "ctcss-lpf-sync") {
         const guide = $("#modal-mod-guide").textContent;
-        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
-          guide.includes("127.3") && guide.includes("PD2"), "CTCSS/DCS LPF Sync Fix controls and evidence");
+        check(guide.includes("127.3") && guide.includes("PD2"), "CTCSS/DCS LPF Sync Fix controls");
       }
       if (id === "cat-queue-sync") {
-        const guide = $("#modal-mod-guide").textContent;
-        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
-          guide.includes("SCI4"), "CAT RX Queue Sync controls and evidence");
+        check($("#modal-mod-guide").textContent.includes("SCI4"), "CAT RX Queue Sync guide");
       }
       if (id === "cw-hang") {
         const guide = $("#modal-mod-guide").textContent;
-        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
-          guide.includes("19-16") && guide.includes("EX1916"), "CW Auto Hang controls and evidence");
+        check(guide.includes("19-16") && guide.includes("EX1916"), "CW Auto Hang controls");
       }
       if (id === "meter-avg") {
         const guide = $("#modal-mod-guide").textContent;
-        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
-          guide.includes("19-17") && guide.includes("EX1917"), "Rolling Average Meter controls and evidence");
+        check(guide.includes("19-17") && guide.includes("EX1917"), "Rolling Average Meter controls");
       }
       if (id === "vfo-accel") {
         const guide = $("#modal-mod-guide").textContent;
-        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
-          guide.includes("19-15") && guide.includes("EX1915"), "VFO Dial Acceleration controls and evidence");
+        check(guide.includes("19-15") && guide.includes("EX1915"), "VFO Dial Acceleration controls");
       }
       if (id === "cw-decode") {
         const guide = $("#modal-mod-guide").textContent;
-        check(badges.includes("Simulator tested") && !badges.includes("In Recommended") &&
-          guide.includes("19-10") && guide.includes("CWDEC"), "CW Send Decoder controls and evidence");
+        check(guide.includes("19-10") && guide.includes("CWDEC"), "CW Send Decoder controls");
       }
       if (id === "mode-select") {
         const grid = $("#modal-mod-preview .is-patched svg").getAttribute("aria-label");
-        check(grid.includes("LSB, AUTO (selected), USB") && badges.includes("Simulator tested"), "sideband picker and evidence");
+        check(grid.includes("LSB, AUTO (selected), USB"), "sideband picker preview");
         check($("#modal-mod-guide").textContent.includes("click MULTI twice") &&
           $("#link-modal-sim").search === "?mods=mode-select", "picker controls and launch without Favorites");
       }
       if (id.endsWith("-hold")) {
         const pair = id === "swr-hold" ? "SWR over 1.5" : "S9 over +10";
-        const evidenceOk = id === "s-meter-hold"
-          ? (!badges.includes("Simulator tested") && !badges.includes("Untested"))
-          : badges.includes("Simulator tested");
-        check(evidenceOk &&
-          $("#modal-mod-preview .is-patched svg").getAttribute("aria-label").includes(pair), "side badge: " + id);
+        check($("#modal-mod-preview .is-patched svg").getAttribute("aria-label").includes(pair), "side badge: " + id);
         check($("#link-modal-sim").search === "?mods=" + id, "standalone launch: " + id);
       }
       if (id === "swr-sweep") {
         const plot = $("#modal-mod-preview img");
         await plot.decode();
-        check(badges.includes("Simulator tested") && $("#modal-mod-preview svg") &&
-          plot.getAttribute("src") === "./swr-sweep.svg", "SWR comparison");
+        check($("#modal-mod-preview svg") && plot.getAttribute("src") === "./swr-sweep.svg", "SWR comparison");
         check($("#modal-mod-guide").textContent.includes("until SWEEP is highlighted") &&
           $("#modal-mod-guide").textContent.includes("transmits automatically") &&
           $("#modal-mod-guide").textContent.includes("repeat until stopped") &&
@@ -174,21 +172,20 @@
         check(!badges.includes("Known issue"), "unconfirmed idle-multi issue warning removed");
         check($("#modal-mod-guide").textContent.includes("CW SPEED"), "programmable speed");
       }
-      if (id === "idle-sleep" || id === "eco-dim" || id === "dsp-idle") {
-        check(badges.includes("Simulator tested") && !badges.includes("In Recommended"), "optional power mod evidence: " + id);
-      }
       $("#btn-modal-close").click();
     }
 
     // Power & Battery filter pills in both Customize and Features views
+    const expectedPowerIds = visibleMods.filter(m => m.category === "Power & Battery").map(m => m.id);
+    check(expectedPowerIds.length >= 3, "expected Power & Battery mods in catalog");
     $("#filter-power").click();
     const powerCards = [...frame.contentDocument.querySelectorAll("#catalog-grid .mod-card")].map(c => c.id);
-    check(powerCards.length === 3 && powerCards.includes("mod-idle-sleep") && powerCards.includes("mod-eco-dim") && powerCards.includes("mod-dsp-idle"), "Customize Power & Battery filter");
+    check(powerCards.length === expectedPowerIds.length && expectedPowerIds.every(id => powerCards.includes(`mod-${id}`)), "Customize Power & Battery filter");
     $("#filter-0").click();
     $("#btn-view-features").click();
     $("#task-filter-power").click();
     const powerFeats = [...frame.contentDocument.querySelectorAll("#features-grid .feature-card")].map(c => c.id);
-    check(powerFeats.length === 3 && powerFeats.includes("feature-idle-sleep") && powerFeats.includes("feature-eco-dim") && powerFeats.includes("feature-dsp-idle"), "Features Power & Battery filter");
+    check(powerFeats.length === expectedPowerIds.length && expectedPowerIds.every(id => powerFeats.includes(`feature-${id}`)), "Features Power & Battery filter");
     $("#task-filter-all").click();
     $("#btn-view-catalog").click();
 

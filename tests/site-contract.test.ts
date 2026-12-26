@@ -177,7 +177,7 @@ test("check a prepared offline site without touching the served HTML, index or w
   // The Python authoring test ties these source files to the evaluated bundle IDs.
   const patches = readdirSync(join(web, "patches")).filter(name => name.endsWith(".patch.json"))
     .map(name => `patches/${name}`);
-  assert.deepEqual(copied.sort(), [
+  const expectedAssets = [
     "app.js", "build_code_v2.js", "build_id.js", "build_wasm.sh", "c674x_wasm_jit.js", "catalog.js", "changelog.js", "controls_meta.js", "cw_input.js", "decoder.js", "decoder_changes.js", "distribution_recipe.js", "dvs-ch1.mp3", "dvs-ch2.mp3", "dvs_audio.js",
     "demo-walkthrough-poster.jpg", "demo-walkthrough.mp4", "demo-walkthrough.webm", "favicon.svg", "firmware_distribution.js", "flash_ui.js",
     "fram_backup.js", "fram_restore.js", "ft891sim.wasm", "fw_cache.js", "home.js", "kiwisdr_client.js", "manual.css", "manual.js", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_pdf.js", "manual_playbooks.js", "menu_bus_data.js", "mod_guides_data.js", "mod_previews.js", "mods.js", "og-card.png",
@@ -186,8 +186,9 @@ test("check a prepared offline site without touching the served HTML, index or w
     "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "presets.css", "presets.js",
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "schemas/ft-891-preset-v2.json", "selection_links.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "sim_runtime_helpers.js", "sim_worker.js",
     "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "tokens.css", "upgrade_rules.js", "version_report.js", "walkthrough.js",
-  ].sort());
-  assert.equal(copied.length, 134);
+  ].sort();
+  assert.deepEqual(copied.sort(), expectedAssets);
+  assert.equal(copied.length, expectedAssets.length);
   const source = (name: string) => ["build_wasm.sh"].includes(name)
     ? join(import.meta.dirname, "../sim/wasm", name) : join(web, name);
   const lines = copied.map(name => {
@@ -195,7 +196,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "14 routes, 134 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), `14 routes, ${expectedAssets.length} byte-matched assets and generated metadata passed\n`);
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
