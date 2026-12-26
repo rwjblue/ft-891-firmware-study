@@ -1,0 +1,17 @@
+audience = "operator"
+section = "Added"
+summary = "Distribution 21 enrolls four new optional simulator-tested mods from ft-891-patches@ee132517: CAT RX Queue Sync (cat-queue-sync 0.1.0, MAIN 01-10 CAT interrupt-race fix), CW Auto Hang Delay (cw-hang 0.1.0, Menu 19-16 CW HANG), Rolling Average Meter / Ghost Meter (meter-avg 0.1.0, MAIN + PANEL, Menu 19-17 METER AVG on Display Bus 0.4.0 slot 4), and Progressive Main VFO Dial Acceleration (vfo-accel 0.1.0, Menu 19-15 VFO ACCEL). Recommended remains unchanged (MAIN + PANEL only, zero DSP)."
+mods = [
+  "cat-queue-sync",
+  "cw-hang",
+  "meter-avg",
+  "vfo-accel",
+  "display-bus",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/340",
+  "https://github.com/rwjblue/ft-891-patches/pull/341",
+  "https://github.com/rwjblue/ft-891-patches/pull/342",
+  "https://github.com/rwjblue/ft-891-patches/pull/344",
+]
+distributionRevision = 21

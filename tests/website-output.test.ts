@@ -20,9 +20,9 @@ const sha256 = (path: string) => hash("sha256", readFileSync(join(source, path))
 const commit = (cwd: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
 
 const patches = [
-  "atas-tune", "badge-bus", "band-badge", "band-filters", "band-key", "build-version", "cat-atas-tune", "cat-dvs-upload", "cessb", "clar-xit", "ctcss-lpf-sync", "cw-decode", "data-wide-default", "display-bus", "dsp-idle", "dual-tx-meter", "dynamic-power", "eco-dim", "function-pages",
-  "idle-sleep", "key-bus", "lifecycle-bus", "menu-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scope-auto-level", "scope-band-switch", "scratch-bus", "shift-multi", "smart-quick-dial", "softkey-pages",
-  "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "swr-tone", "true-ipo", "tx-bus", "us-60m-vfo", "vfo-dial-steps", "voice-memory-repeat",
+  "atas-tune", "badge-bus", "band-badge", "band-filters", "band-key", "build-version", "cat-atas-tune", "cat-dvs-upload", "cat-queue-sync", "cessb", "clar-xit", "ctcss-lpf-sync", "cw-decode", "cw-hang", "data-wide-default", "display-bus", "dsp-idle", "dual-tx-meter", "dynamic-power", "eco-dim", "function-pages",
+  "idle-sleep", "key-bus", "lifecycle-bus", "menu-bus", "menu-favorites", "meter-avg", "mode-select", "panel-relay", "profiles", "quick-tune", "s-meter-hold", "scope-auto-level", "scope-band-switch", "scratch-bus", "shift-multi", "smart-quick-dial", "softkey-pages",
+  "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "swr-tone", "true-ipo", "tx-bus", "us-60m-vfo", "vfo-accel", "vfo-dial-steps", "voice-memory-repeat",
 ];
 
 function checkModules(root: string) {
@@ -269,7 +269,7 @@ function checkIndex(root: string, notes?: string) {
 function testOutput(root: string, notes?: string) {
   test(`${root}: fourteen routes, two feeds and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
-    assert.equal(manifest.size, notes === undefined ? 130 : 134);
+    assert.equal(manifest.size, notes === undefined ? 134 : 138);
     const wasm = readFileSync(join(root, "ft891sim.wasm"));
     assert(wasm.length > 4096);
     assert.deepEqual(wasm.subarray(0, 4), Buffer.from("\0asm"));

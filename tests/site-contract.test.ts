@@ -187,7 +187,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "schemas/ft-891-preset-v2.json", "selection_links.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "sim_runtime_helpers.js", "sim_worker.js",
     "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "tokens.css", "upgrade_rules.js", "version_report.js", "walkthrough.js",
   ].sort());
-  assert.equal(copied.length, 130);
+  assert.equal(copied.length, 134);
   const source = (name: string) => ["build_wasm.sh"].includes(name)
     ? join(import.meta.dirname, "../sim/wasm", name) : join(web, name);
   const lines = copied.map(name => {
@@ -195,7 +195,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "14 routes, 130 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "14 routes, 134 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 

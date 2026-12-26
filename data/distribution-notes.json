@@ -87,6 +87,10 @@
     "2026-12-24/voltmeter-dvs-overlay.toml": 17,
     "2026-12-25/cat-dvs-upload-write-port-fix.toml": 19,
     "2026-12-25/cessb-write-port-fix.toml": 19,
-    "2026-12-25/upstream-891flash-keyhook-eq.toml": 18
+    "2026-12-25/upstream-891flash-keyhook-eq.toml": 18,
+    "2026-12-26/cat-queue-sync.toml": 21,
+    "2026-12-26/cw-hang.toml": 21,
+    "2026-12-26/meter-avg.toml": 21,
+    "2026-12-26/vfo-accel.toml": 21
   }
 }

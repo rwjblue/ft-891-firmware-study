@@ -1,0 +1,51 @@
+# Operator manual & LCD preview specification for Rolling Average Meter (meter-avg).
+
+[preview]
+caption = "Opt-in Menu 19-17 (METER AVG / CAT EX1917, default OFF): overlays a subtle 1-second rolling average marker on the live S-meter (and optional primary TX PO meter) while yielding to peak-hold."
+
+[preview.stock]
+topLeft = "USB  RX"
+topRight = ""
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 65
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  RX"
+topRight = "AVG"
+topRightAccent = "cyan"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 65
+subLine = "1 s rolling avg notch + tick (19-17)"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Opt-in (default OFF) · MAIN + PANEL · Menu 19-17 / CAT EX1917"
+group = "Display & Metering"
+tips = [
+  "Simulator tested only (host C, H8SX CPU sim, and dual-MCU RadioSim across RX S-meter, TX primary PO, settling/stale clearing, peak-hold priority, popups, mixed-flash safety, and full-stack coexistence). Physical bench verification pending.",
+  "Requires both MAIN and PANEL to render the marker; flashing only one board stays completely safe and stock-compatible.",
+  "Never alters scale markings, peak-hold dots, Dual TX Meter secondary bars, or S-Meter/SWR Hold badges. Automatically hides when overlapping the active peak-hold dot, during secondary/non-PO TX meters, or on retune/mode/VFO/popup transitions.",
+]
+
+[guide.panel]
+lcdZone = "meters"
+lcdLabel = "19-17 METER AVG"
+caption = "Choose RX or RX+PO in Menu 19-17 to see the 1-second rolling average marker right inside the live meter bar."
+controls = [
+  { id = "f", action = "hold", label = "1. MENU" },
+  { id = "multi", action = "turn", label = "2. 19-17 RX / RX+PO" },
+]
+
+[[guide.use]]
+keys = "Live RX S-meter & TX PO bar"
+text = "After 100 ms of settling, a 2-column marker tracks the 1-second rolling average: a white notch when the live bar extends past the average, or a faint tick when the live bar drops below it. Retuning, switching mode/VFO/meter, or opening a popup resets the window cleanly."
+
+[[guide.setup]]
+keys = "Menu 19-17 METER AVG (CAT EX1917)"
+text = "Choose OFF (0, default), RX (1 — S-meter only), or RX+PO (2 — S-meter plus primary TX PO meter). Press [CLAR] while editing to reset to OFF. Operating Profiles leave Menu 19-17 untouched."

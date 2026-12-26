@@ -927,6 +927,11 @@ async function testCatalogAndBundledPatches() {
   const rCtcss = togglePatchSelection(new Set(), "ctcss-lpf-sync", true);
   assert.equal(rCtcss.nextIds.has("key-bus"), false);
   assert.equal(rCtcss.nextIds.has("ctcss-lpf-sync"), true);
+  for (const id of ["cat-queue-sync", "cw-hang", "meter-avg", "vfo-accel"]) {
+    const r = togglePatchSelection(new Set(), id, true);
+    assert.equal(r.nextIds.has("key-bus"), false);
+    assert.equal(r.nextIds.has(id), true);
+  }
   // cessb and cat-dvs-upload now stack simultaneously under 128 KiB (4-way DSP compaction)
   const rCessbStack = togglePatchSelection(new Set(["cat-dvs-upload"]), "cessb", true, { includeNonSimulatable: true });
   assert.equal(rCessbStack.nextIds.has("cessb"), true);
@@ -947,7 +952,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 43);
+  assert.equal(localPatches.length, 47);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -1972,6 +1977,10 @@ function testBuildVersionSpecAndDecoder() {
     "scope-band-switch": 40,
     "ctcss-lpf-sync": 41,
     eq: 42,
+    "cat-queue-sync": 43,
+    "cw-hang": 44,
+    "meter-avg": 45,
+    "vfo-accel": 46,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -2939,7 +2948,9 @@ async function testFlashUiGateAndHelpers() {
     "band-filters": "1.1.0",
     "band-key": "0.3.0",
     "cat-atas-tune": "0.1.0",
+    "cat-queue-sync": "0.1.0",
     "ctcss-lpf-sync": "0.1.0",
+    "cw-hang": "0.1.0",
     "data-wide-default": "0.2.0",
     "dsp-idle": "0.2.2",
     "dual-tx-meter": "1.1.0",
@@ -2947,8 +2958,9 @@ async function testFlashUiGateAndHelpers() {
     "cw-decode": "0.2.0",
     "cessb": "0.2.3",
     "menu-favorites": "1.15.0", "softkey-pages": "2.4.0", "shift-multi": "0.8.0",
+    "meter-avg": "0.1.0",
     "mode-select": "1.1.0", "swr-hold": "0.2.0", "swr-sweep": "0.7.0", profiles: "1.2.0",
-    "dynamic-power": "0.2.2", "smart-quick-dial": "0.2.0", "vfo-dial-steps": "0.1.0",
+    "dynamic-power": "0.2.2", "smart-quick-dial": "0.2.0", "vfo-accel": "0.1.0", "vfo-dial-steps": "0.1.0",
     "clar-xit": "0.1.0", "us-60m-vfo": "0.1.1",
     "scope-auto-level": "0.2.0", "scope-band-switch": "0.1.0", "swr-tone": "0.3.0", "band-badge": "0.1.1",
     "idle-sleep": "0.2.0", "eco-dim": "0.3.0",

@@ -1,0 +1,44 @@
+# Operator manual & LCD preview specification for CAT RX Queue Interrupt-Race Fix (cat-queue-sync).
+
+[preview]
+caption = "104-byte MAIN 01-10 reliability fix (0 B RAM/FRAM): copies each queued CAT command before atomically advancing head/count under SCI4 masking, eliminating back-to-back ?;?; desyncs."
+
+[preview.stock]
+topLeft = "USB  CAT"
+topRight = "RACE"
+freq = "14.200.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "Back-to-back CAT -> ?;?; desync"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  CAT"
+topRight = "SYNC"
+topRightAccent = "cyan"
+freq = "14.200.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "Copy-first + atomic SCI4 dequeue"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "always-on"
+modeBadge = "MAIN 01-10 · 104 B cave · Automatic over USB CAT"
+group = "Tuning & Filters"
+tips = [
+  "Simulator tested only (host C, H8SX CPU sim with mid-copy ISR injection, and dual-MCU RadioSim across 45 boot phases, 36-command ring wraparound, AI1 concurrent pushes, and Recommended stack coexistence). Physical bench verification pending.",
+  "Uses 104 B in MAIN flash cave, 0 B RAM, and 0 B FRAM — 100% rollback-safe with zero PANEL or DSP changes and zero new menus.",
+  "Masks only SCI4 interrupts for the brief head/count update (never during the 60-byte copy), leaving TPU timers, CW keying, PANEL, DSP, and upstream Panadapter hooks untouched.",
+]
+
+[guide.panel]
+lcdZone = "softkeys"
+lcdLabel = "USB CAT · 0 B RAM"
+caption = "Runs automatically on every USB CAT command — no setup or new menu required."
+controls = []
+
+[[guide.use]]
+keys = "USB CAT loggers & scripts"
+text = "Connect your rig-control software or CAT scripts normally. Rapid back-to-back ;-terminated commands dequeue cleanly without overwriting the active slot or triggering spurious ?;?; replies."

@@ -1,0 +1,41 @@
+date = "2026-12-26"
+title = "Distribution 21: VFO Acceleration, CW Auto Hang, Rolling Average Meter, and CAT Queue Sync"
+surface = "firmware"
+distributionRevision = 21
+summary = "Adds four new optional, simulator-tested mods under Customize — Progressive Main VFO Dial Acceleration (Menu 19-15), CW Auto Hang Delay (Menu 19-16), Rolling Average Meter / Ghost Meter (Menu 19-17, MAIN + PANEL), and a MAIN CAT RX queue interrupt-race fix — while keeping Recommended presets unchanged."
+covers = [
+  "ft-891-firmware-study:2026-12-26/firmware-distribution-21.toml",
+  "ft-891-patches:2026-12-26/cat-queue-sync.toml",
+  "ft-891-patches:2026-12-26/cw-hang.toml",
+  "ft-891-patches:2026-12-26/meter-avg.toml",
+  "ft-891-patches:2026-12-26/vfo-accel.toml",
+]
+links = ["./features.html", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Added"
+text = "Progressive Main VFO Dial Acceleration (optional, default OFF; simulator tested only): speeds up brisk physical main-dial spins (1×/2×/4× with hysteresis) in simplex plain-VFO SSB/CW receive while slow turns, reversals, [FAST], split, Clarifier, and CAT ED/EU stay strictly stock. Enable in Menu 19-15 VFO ACCEL (CAT EX1915)."
+mods = ["vfo-accel"]
+technical = "vfo-accel 0.1.0 (MAIN 01-10, 1,560 B cave, 24 B RAM, 4 B FRAM, bitIndex 46; requires menu-bus slot 14; thresholds 160/360 cnt/s entry, 120/270 drop, +16 extra / 127 total cap pending bench feel tuning)."
+links = ["./features.html?mod=vfo-accel", "https://github.com/rwjblue/ft-891-patches/issues/335", "https://github.com/rwjblue/ft-891-patches/pull/344"]
+
+[[items]]
+section = "Added"
+text = "CW Auto Hang Delay (optional, default FIXED; simulator tested only): automatically scales CW semi-break-in hang delay to 8 dit times (capped at 1500 ms) from live electronic-keyer paddle speed in simplex CW/CW-R while leaving straight keys, bugs, memories, PC keying, Full QSK, and stock Menu 07-09 untouched. Enable in Menu 19-16 CW HANG (CAT EX1916)."
+mods = ["cw-hang"]
+technical = "cw-hang 0.1.0 (MAIN 01-10, 1,148 B cave, 8 B RAM, 4 B FRAM, bitIndex 44; requires menu-bus slot 15; min(1500, 8 * floor(1200 / WPM)) ms for live elekey episodes with 07-12 PC KEYING OFF)."
+links = ["./features.html?mod=cw-hang", "https://github.com/rwjblue/ft-891-patches/issues/336", "https://github.com/rwjblue/ft-891-patches/pull/341"]
+
+[[items]]
+section = "Added"
+text = "Rolling Average Meter / Ghost Meter (optional, default OFF; MAIN + PANEL, mixed-flash safe; simulator tested only): overlays a subtle 1-second rolling average notch/tick on the live S-meter and optional primary TX PO meter while hiding on peak-hold overlap and resetting on retune, mode/VFO changes, or popups. Choose OFF, RX, or RX+PO in Menu 19-17 METER AVG (CAT EX1917)."
+mods = ["meter-avg"]
+technical = "meter-avg 0.1.0 (MAIN 1,436 B + PANEL 204 B, 136 B RAM, 4 B FRAM, bitIndex 45; requires menu-bus slot 16 and display-bus 0.4.0 slot 4 at 0x44310 / operating payload byte 171)."
+links = ["./features.html?mod=meter-avg", "https://github.com/rwjblue/ft-891-patches/issues/337", "https://github.com/rwjblue/ft-891-patches/pull/342"]
+
+[[items]]
+section = "Added"
+text = "CAT RX Queue Interrupt-Race Fix (optional; simulator tested only): prevents back-to-back USB CAT commands from colliding inside stock MAIN's unmasked RX ring dequeue and returning ?;?; errors, with zero RAM/FRAM usage and no setup required."
+mods = ["cat-queue-sync"]
+technical = "cat-queue-sync 0.1.0 (MAIN 01-10, 104 B cave, 0 B RAM, 0 B FRAM, bitIndex 43; copy-first dequeue plus SCI4-only IRQ masking in io_iprl, leaving upstream Panadapter hooks untouched)."
+links = ["./features.html?mod=cat-queue-sync", "https://github.com/rwjblue/ft-891-patches/pull/340"]

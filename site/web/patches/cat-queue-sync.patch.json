@@ -1,0 +1,33 @@
+{
+  "id": "cat-queue-sync",
+  "name": "FT-891 CAT RX Queue Interrupt-Race Fix",
+  "version": "0.1.0",
+  "note": "Fixes stock MAIN 01-10's unmasked cat_command_poll (0x01926c) vs vector_rxi4 (cat_rx_queue_push_isr, 0x01de4e) interrupt race on the 30-slot CAT RX ring buffer (cat_rx_queue, 0xff8207). Stock MAIN decrements cat_rx_queue_count (0xff8205) before copying the 60-byte slot and advancing cat_rx_queue_head (0xff8206) without masking SCI4 interrupts, so a back-to-back ';' arriving mid-copy when count == 1 overwrites slot head in place and desynchronizes the ring buffer (replying '?;?;'), and any mid-decrement RXI4 can lose a count increment. Hooks 0x019298 (4 B jmp, leaving ft891_scope's 0x0192db hook untouched) to copy slot head into cat_cmd_buffer first while count >= 1, then masks only SCI4 in io_iprl (0xfffd57 bits 6..4, matching stock cat_rx_queue_push_atomic at 0x01de32) for the atomic head++ / count-- update. Standalone MAIN 01-10 bugfix (104 B flash cave, 0 B RAM, 0 B FRAM). Simulator tested only.",
+  "testing": {
+    "status": "cpu",
+    "note": "Verified in host C, H8SX CPU sim (with mid-copy ISR injection), and dual-MCU RadioSim acceptance tests across 0..44 ms boot phases, multi-command raw bursts, 30-slot ring wraparound, AI1 concurrent pushes, and Recommended stack coexistence; physical bench check pending."
+  },
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x19298",
+          "hex": "5a054b00"
+        },
+        {
+          "offset": "0x54b00",
+          "hex": "6a2900ff8206fb3c50b117717a1100ff82077a0200ff81c8f03b5e02a7d668186aa800ff82046a2900fffd570c91e10f6aa100fffd576a2800fffd576a2800ff82060a08a81e4502f8006aa800ff82066a2800ff82051a086aa800ff82056aa900fffd575a0192da"
+        }
+      ]
+    }
+  }
+}
