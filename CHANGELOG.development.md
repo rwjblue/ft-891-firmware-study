@@ -7,6 +7,12 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 ### Added
 
 - Cache post-boot simulator board snapshots (`F891SNAP`, gzipped with 4-entry LRU eviction) in browser-local IndexedDB so repeat boots of the same firmware + mod stack restore in sub-second time and immediately warm and attach the C6746 WebAssembly JIT, with Shift+click on Start/Restart to force a full cold boot from reset and automatic cleanup on Forget.
+- Add browser radio-state snapshot export/import (`.f891snap`), live KiwiSDR WebSocket `mod=iq` streaming with automatic VFO tracking (`site/web/kiwisdr_client.js`), and opt-in Dual-DSP Compare mode running Stock (`slot 0`) in a second independent Web Worker with its own `TMS320C6746` DSP + WASM JIT and live Stock/Patched audio A/B switching.
+
+### Changed
+
+- Extend `tools/check-dsp-routines.ts` to verify all 28 remaining live DSP 02-05 `.cinit` filter and biquad coefficient tables (APF tables 0..5, RX IF prototypes/AM/FM/post biquads, AF chain, FM demod, scope, and DNR biquads) in `ft891-sim`, promoting all 28 rows in `data/map/DSP-02-05/ram-cinit.tsv` to `cpu` evidence (`675 -> 703`, completing 100% `cpu` coverage of all live DSP symbols). <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/status.md>
+- Extend `tools/check-dsp-routines.ts` to verify all remaining DSP 02-05 near-data runtime state (TX baseband, RX AGC, RX IF mode latch, IF manual notch Q parameters) and all 16 entries of `dsp_dnr_alpha_table`, promoting all 15 remaining `ram-bss.tsv` rows (100% `cpu`) and `dsp_dnr_alpha_table` to `cpu` evidence (`659 -> 675`). <https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/status.md>
 
 ## 2026-12-24
 

@@ -2,6 +2,22 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-25
+
+### Added
+
+- My Firmware and Changelog now highlight critical firmware fixes with a top-of-page upgrade advisory banner on affected builds and Critical fix badges across the timeline and Atom feeds. [#789](https://github.com/rwjblue/ft-891-firmware-study/issues/789)
+
+### Changed
+
+- Distribution 18 enrolls upstream 16-Band RX Audio Equalizer (eq 1.0, optional, DSP 02-05 only; conflicts with Panadapter), upgrades Band Up/Down to 2.0 on shared Key-Hook Chain 1.1 (auto-included, relocated clear of modekeys 1.1 while ft-891-patches tools remain on Key Bus), relocates CESSB 0.2.2, DSP Idle Sleep 0.2.2, and DVS over USB CAT 0.1.2 clear of eq in DSP L2 RAM, raises the Flash DSP .dat budget to 192 KiB (3 NOR sectors), and updates the WebSerial flasher engine to rwjblue/891flash@46e21b6. Recommended leaves DSP untouched. [ft-891-patches#325](https://github.com/rwjblue/ft-891-patches/pull/325) [ft-891-patches#326](https://github.com/rwjblue/ft-891-patches/pull/326) [891flash#26](https://github.com/fventuri/891flash/pull/26) [891flash#27](https://github.com/fventuri/891flash/pull/27)
+- Distribution 20 promotes SWR Sweep (swr-sweep 0.7.0, MAIN + PANEL only) into both Recommended and Recommended (Per-Mode Soft Keys) presets so operators get the MODS -> SWEEP antenna SWR graphing tool by default without hunting under Customize. SWR Sweep remains an experimental, simulator-tested bench tool that transmits automatically across 41 frequencies per pass (use a rated shielded dummy load, never on air). [#791](https://github.com/rwjblue/ft-891-firmware-study/issues/791) [ft-891-patches#327](https://github.com/rwjblue/ft-891-patches/issues/327)
+
+### Fixed
+
+- **Critical fix:** Distribution 19 ships a critical DSP 02-05 hotfix for Controlled-Envelope SSB (cessb 0.2.3) fixing the Distribution 17/18 TX audio dropout and transmit freeze when PROC and Menu 19-13 are enabled on physical radios, plus the matching DSP pipeline fix for DVS over USB CAT (cat-dvs-upload 0.1.3). Both mods are optional (DSP 02-05 / CS4270 only, simulator tested; hardware re-verification pending) and Recommended remains unchanged. [ft-891-patches#328](https://github.com/rwjblue/ft-891-patches/issues/328) [ft-891-patches#329](https://github.com/rwjblue/ft-891-patches/pull/329)
+- Replaced the cryptic Web Flasher v2 build-code overflow error with plain guidance clarifying that the radio is not out of flash or RAM memory, naming the closest preset and difference count against the 10-character Menu 18-01 build-code limit, and showing how many mods to adjust to fit. [#765](https://github.com/rwjblue/ft-891-firmware-study/issues/765) <https://ft891.n1rwj.com/flash.html>
+
 ## 2026-12-24
 
 ### Changed
