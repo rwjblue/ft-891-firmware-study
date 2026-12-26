@@ -11,6 +11,7 @@
 /site/.check/
 /site/dist/
 /site/web/ft891sim.wasm
+/site/web/c674x_wasm_jit.js
 /site/web/vendor/891flash/
 /site/web/changelog_index.json
 /site/web/firmware_distribution.js

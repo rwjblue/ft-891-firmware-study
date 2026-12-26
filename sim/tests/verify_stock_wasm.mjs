@@ -18,9 +18,14 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { PATCH_CATALOG, GRID_PROVIDERS, loadSimulatorStack } from "../../site/web/catalog.js";
-import { compileAndAttachWasmJit, detachWasmJit } from "../../site/web/c674x_wasm_jit.js";
+import {
+  compileAndAttachWasmJit,
+  detachWasmJit,
+  formatSimFaultMessage,
+  readDspJitPollState,
+  readDspRtSnapshot,
+} from "../../site/web/c674x_wasm_jit.js";
 import { KEY_IDS } from "../../site/web/controls_meta.js";
-import { readDspJitPollState } from "../../site/web/sim_runtime_helpers.js";
 import { selectedModsTool, seedHoldBench, seedSweepBench, tuneSweepBench, sweepReflectedAdc, sweepTxHz } from "../../site/web/sim_helpers.js";
 import { applyPatchJsonStack } from "../../site/web/patcher.js";
 import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
@@ -460,16 +465,7 @@ async function verifyTriMcuWasmJit(w, mem, { mainBytes, panelBytes, dspBytes }, 
 
   const stepChecked = (ms, elapsed) => {
     const rc = w.wasm_step_ms(1, ms);
-    assert.equal(
-      rc,
-      0,
-      `${label}: WASM step faulted at ${elapsed}ms (main_status=${w.wasm_get_main_status(1)}, ` +
-        `panel_status=${w.wasm_get_panel_status(1)}, ` +
-        `dsp_status=${w.wasm_get_dsp_rt_field(1, 2)}, ` +
-        `dsp_pc=0x${(w.wasm_get_dsp_rt_field(1, 7) >>> 0).toString(16)}, ` +
-        `dsp_fault_pc=0x${(w.wasm_get_dsp_rt_field(1, 8) >>> 0).toString(16)}, ` +
-        `dsp_fault_addr=0x${(w.wasm_get_dsp_rt_field(1, 10) >>> 0).toString(16)})`
-    );
+    assert.equal(rc, 0, `${label}: WASM step faulted at ${elapsed}ms (${formatSimFaultMessage(w, 1)})`);
   };
 
   try {
@@ -498,9 +494,10 @@ async function verifyTriMcuWasmJit(w, mem, { mainBytes, panelBytes, dspBytes }, 
 
     assert.equal(jitAttached, true, `${label}: DSP never left reset to attach JIT`);
     assert.equal(recompiled, true, `${label}: expected hot recompile after DSP warmup`);
-    assert.equal(w.wasm_get_dsp_rt_field(1, 0), 1, `${label}: DSP expected attached`);
-    assert.equal(w.wasm_get_dsp_rt_field(1, 2), 0, `${label}: DSP CPU status expected Ok (0)`);
-    assert.equal(w.wasm_get_dsp_rt_field(1, 4), 1, `${label}: C6746 WASM JIT expected active`);
+    const rt = readDspRtSnapshot(w, 1);
+    assert.equal(rt.attached, true, `${label}: DSP expected attached`);
+    assert.equal(rt.cpuStatus, 0, `${label}: DSP CPU status expected Ok (0)`);
+    assert.equal(rt.aotActive, true, `${label}: C6746 WASM JIT expected active`);
     assert.equal(w.wasm_get_dsp_field(1, 2), 1, `${label}: DSP link_ready expected 1`);
     assert.ok(w.wasm_get_lcd_writes(1) > 0, `${label}: expected LCD writes > 0`);
 

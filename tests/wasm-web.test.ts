@@ -109,7 +109,7 @@ test("generated web assets stay ignored and the build-version spec stays linked"
   assert(readFileSync(join(repo, "AGENTS.md"), "utf8").includes(`](${spec})`));
   assert(readFileSync(join(repo, "sim/README.md"), "utf8").includes(`](../${spec})`));
   const generated = [
-    "site/web/ft891sim.wasm", "site/web/vendor/891flash/flash.js",
+    "site/web/ft891sim.wasm", "site/web/c674x_wasm_jit.js", "site/web/vendor/891flash/flash.js",
     "site/web/changelog_index.json", "site/web/firmware_distribution.js", "site/web/menu_bus_data.js", "site/web/mod_guides_data.js",
   ];
   for (const path of generated) {
