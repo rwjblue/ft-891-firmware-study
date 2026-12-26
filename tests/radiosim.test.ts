@@ -651,4 +651,21 @@ test("simbuild backend validation, missing dir, and Cargo JSON artifact resoluti
       assert.equal(cmd[idx + 1], resolve(customTarget));
     }
   });
+
+  withEnv(
+    {
+      FT891_SIM_BACKEND: "rust",
+      FT891_SIM_DIR: undefined,
+      FT891_SIM_NAPI_PATH: undefined,
+      FT891_SIM_BIN_DIR: undefined,
+    },
+    () => {
+      const addonPath = buildNapiAddon();
+      assert.ok(existsSync(addonPath), `expected prebuilt addon at ${addonPath}`);
+      assert.match(addonPath, /@rwjblue\/ft891-sim-.*ft891sim\.node$/);
+      const elfPath = buildElfSim();
+      assert.ok(existsSync(elfPath), `expected prebuilt h8sx-elf-run at ${elfPath}`);
+      assert.match(elfPath, /@rwjblue\/ft891-sim-.*h8sx-elf-run/);
+    },
+  );
 });

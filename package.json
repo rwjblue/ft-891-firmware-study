@@ -5,7 +5,9 @@
   "engines": {
     "node": ">=24.24.0"
   },
-  "workspaces": ["site"],
+  "workspaces": [
+    "site"
+  ],
   "scripts": {
     "build": "mise/tasks/build-site",
     "test": "mise/tasks/test-site && mise/tasks/test-node",
@@ -17,6 +19,7 @@
   },
   "devDependencies": {
     "@ltd/j-toml": "1.38.0",
+    "@rwjblue/ft891-sim": "0.2.0",
     "@types/node": "24.19.5",
     "acorn": "8.19.2",
     "acorn-walk": "8.3.5",

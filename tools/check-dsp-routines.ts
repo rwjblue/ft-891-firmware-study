@@ -1,11 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
-import { homedir } from "node:os";
+import { closeSync, existsSync, openSync, readSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadStockProfile } from "./firmware-map.ts";
-import { parseToml } from "./toml.ts";
+import { buildC674xCall } from "./simbuild.ts";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const L2_BASE = 0x11800000;
@@ -148,91 +147,8 @@ function ulpDiff64(got: bigint, expected: bigint): bigint {
   return got >= expected ? got - expected : expected - got;
 }
 
-function resolveRustSimDir(): string {
-  const explicit = (process.env.FT891_SIM_DIR ?? "").trim();
-  if (explicit) {
-    const dir = resolve(explicit);
-    if (!existsSync(join(dir, "Cargo.toml"))) {
-      throw new Error(
-        `FT891_SIM_BACKEND=rust requires an ft891-sim checkout at ${dir} (set FT891_SIM_DIR=/path/to/ft891-sim)`,
-      );
-    }
-    return dir;
-  }
-
-  const sibling = resolve(ROOT, "..", "ft891-sim");
-  if (existsSync(join(sibling, "Cargo.toml"))) {
-    return sibling;
-  }
-
-  const pinDoc = parseToml(readFileSync(join(ROOT, "data/ft891-sim.toml"), "utf8"));
-  const rev = String(pinDoc.rev ?? "").trim();
-  if (!/^[0-9a-f]{40}$/.test(rev)) {
-    throw new Error(`invalid data/ft891-sim.toml pin: rev=${rev}`);
-  }
-  const cacheBase = (process.env.XDG_CACHE_HOME ?? "").trim() || join(homedir(), ".cache");
-  const dest = join(cacheBase, "ft891-sim", rev);
-  if (existsSync(join(dest, "Cargo.toml"))) {
-    return dest;
-  }
-  throw new Error(
-    `pinned ft891-sim checkout (${rev.slice(0, 12)}) not found at ${dest}; run \`mise run setup\` (or set FT891_SIM_DIR=/path/to/ft891-sim)`,
-  );
-}
-
-function ensureRustC674xCallBinary(): string {
-  const simDir = resolveRustSimDir();
-  const cargo = (process.env.CARGO ?? "").trim() || "cargo";
-  const args = ["build", "--quiet", "--message-format=json"];
-  const targetDir = (process.env.CARGO_TARGET_DIR ?? "").trim();
-  if (targetDir) {
-    args.push("--target-dir", resolve(targetDir));
-  }
-  args.push("--release", "-p", "ft891-sim-cli", "--bin", "c674x-call");
-  const proc = spawnSync(cargo, args, {
-    cwd: simDir,
-    encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  if (proc.error) {
-    throw new Error(`FT891_SIM_BACKEND=rust failed to launch cargo (${cargo}): ${proc.error.message}`);
-  }
-  if (proc.status !== 0) {
-    throw new Error(`failed to build Rust c674x-call:\n${proc.stderr}`);
-  }
-  let resolved: string | null = null;
-  for (const line of proc.stdout.split(/\r?\n/)) {
-    if (!line.startsWith("{")) continue;
-    const msg = JSON.parse(line) as {
-      reason?: string;
-      target?: { name?: string; kind?: string[] };
-      executable?: string | null;
-    };
-    if (
-      msg.reason === "compiler-artifact" &&
-      msg.target?.name === "c674x-call" &&
-      Array.isArray(msg.target.kind) &&
-      msg.target.kind.includes("bin") &&
-      typeof msg.executable === "string" &&
-      msg.executable.length > 0
-    ) {
-      resolved = msg.executable;
-    }
-  }
-  if (!resolved || !existsSync(resolved)) {
-    throw new Error("cargo build succeeded but did not emit expected Rust c674x-call binary");
-  }
-  return resolved;
-}
-
 export function ensureC674xCallBinary(): string {
-  const backend = (process.env.FT891_SIM_BACKEND ?? "rust").trim().toLowerCase();
-  if (backend !== "rust") {
-    throw new Error(
-      `unsupported FT891_SIM_BACKEND=${backend} (only 'rust' is supported; the simulator lives in rwjblue/ft891-sim)`,
-    );
-  }
-  return ensureRustC674xCallBinary();
+  return buildC674xCall();
 }
 
 export function runC674xBatch(binPath: string, imagePath: string, commands: readonly string[]): unknown[] {

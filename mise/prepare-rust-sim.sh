@@ -8,12 +8,14 @@ PIN_FILE="$ROOT/data/ft891-sim.toml"
 NEED_WASM=0
 NEED_NAPI=0
 LOCAL_MODE=0
+CORE_ONLY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --wasm) NEED_WASM=1; shift ;;
     --napi) NEED_NAPI=1; shift ;;
     --local) LOCAL_MODE=1; shift ;;
-    *) echo "usage: mise/prepare-rust-sim.sh [--local] [--wasm] [--napi]" >&2; exit 2 ;;
+    --core-only) CORE_ONLY=1; shift ;;
+    *) echo "usage: mise/prepare-rust-sim.sh [--local] [--core-only] [--wasm] [--napi]" >&2; exit 2 ;;
   esac
 done
 
@@ -62,7 +64,14 @@ checkout_pinned() {
   fi
 }
 
-if [[ "$LOCAL_MODE" -eq 1 ]]; then
+if [[ "$CORE_ONLY" -eq 1 ]]; then
+  DEST="${XDG_CACHE_HOME:-$HOME/.cache}/ft891-sim/$REV"
+  TARGET_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ft891-sim-target"
+  checkout_pinned "$DEST"
+  if [[ -n "${GITHUB_ENV:-}" ]]; then
+    printf 'CARGO_TARGET_DIR=%s\n' "$TARGET_DIR" >> "$GITHUB_ENV"
+  fi
+elif [[ "$LOCAL_MODE" -eq 1 ]]; then
   if [[ -n "${FT891_SIM_DIR:-}" && -f "$FT891_SIM_DIR/Cargo.toml" ]]; then
     DEST="$FT891_SIM_DIR"
   elif [[ -f "$ROOT/../ft891-sim/Cargo.toml" ]]; then

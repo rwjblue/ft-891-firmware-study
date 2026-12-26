@@ -11,11 +11,11 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { loadStockProfile } from "./firmware-map.ts";
 import { privateOutputPath } from "./private-output.ts";
-import { parseToml } from "./toml.ts";
+import { buildC674xRun } from "./simbuild.ts";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 
@@ -110,12 +110,6 @@ class CliUsageError extends Error {}
 
 function hex32(addr: number): string {
   return (addr >>> 0).toString(16).padStart(8, "0");
-}
-
-function expandHome(raw: string): string {
-  if (raw === "~") return homedir();
-  if (raw.startsWith("~/")) return join(homedir(), raw.slice(2));
-  return raw;
 }
 
 function parseIntAuto(text: string): number {
@@ -381,91 +375,9 @@ export function applyPatchJsons(
   return { l2, appliedIds };
 }
 
-function resolveRustSimDir(): string {
-  const explicit = (process.env.FT891_SIM_DIR ?? "").trim();
-  if (explicit) {
-    const dir = resolve(expandHome(explicit));
-    if (!existsSync(join(dir, "Cargo.toml"))) {
-      throw new Error(
-        `FT891_SIM_BACKEND=rust requires an ft891-sim checkout at ${dir} (set FT891_SIM_DIR=/path/to/ft891-sim)`,
-      );
-    }
-    return dir;
-  }
-
-  const sibling = resolve(ROOT, "..", "ft891-sim");
-  if (existsSync(join(sibling, "Cargo.toml"))) {
-    return sibling;
-  }
-
-  const pinDoc = parseToml(readFileSync(join(ROOT, "data/ft891-sim.toml"), "utf8"));
-  const rev = String(pinDoc.rev ?? "").trim();
-  if (!/^[0-9a-f]{40}$/.test(rev)) {
-    throw new Error(`invalid data/ft891-sim.toml pin: rev=${rev}`);
-  }
-  const xdg = (process.env.XDG_CACHE_HOME ?? "").trim();
-  const cacheBase = xdg ? resolve(expandHome(xdg)) : join(homedir(), ".cache");
-  const dest = join(cacheBase, "ft891-sim", rev);
-  if (existsSync(join(dest, "Cargo.toml"))) {
-    return dest;
-  }
-  throw new Error(
-    `pinned ft891-sim checkout (${rev.slice(0, 12)}) not found at ${dest}; run \`mise run setup\` (or set FT891_SIM_DIR=/path/to/ft891-sim)`,
-  );
-}
-
-/** Build (or reuse a cached build of) the Rust `c674x-run` CLI from `rwjblue/ft891-sim`. */
+/** Resolve the prebuilt `c674x-run` CLI from `@rwjblue/ft891-sim` (or build from `FT891_SIM_DIR`). */
 export function ensureNativeRunner(): string {
-  const backend = (process.env.FT891_SIM_BACKEND ?? "rust").trim().toLowerCase();
-  if (backend !== "rust") {
-    throw new Error(
-      `unsupported FT891_SIM_BACKEND=${backend} (only 'rust' is supported; the simulator lives in rwjblue/ft891-sim)`,
-    );
-  }
-  const simDir = resolveRustSimDir();
-  const cargo = (process.env.CARGO ?? "").trim() || "cargo";
-  const args = ["build", "--quiet", "--message-format=json"];
-  const targetDir = (process.env.CARGO_TARGET_DIR ?? "").trim();
-  if (targetDir) {
-    args.push("--target-dir", resolve(expandHome(targetDir)));
-  }
-  args.push("--release", "-p", "ft891-sim-cli", "--bin", "c674x-run");
-
-  const proc = spawnSync(cargo, args, {
-    cwd: simDir,
-    encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  if (proc.error) {
-    throw new Error(`FT891_SIM_BACKEND=rust failed to launch cargo (${cargo}): ${proc.error.message}`);
-  }
-  if (proc.status !== 0) {
-    throw new Error(`failed to build Rust c674x-run:\n${proc.stderr}`);
-  }
-
-  let resolved: string | null = null;
-  for (const line of proc.stdout.split(/\r?\n/)) {
-    if (!line.startsWith("{")) continue;
-    const msg = JSON.parse(line) as {
-      reason?: string;
-      target?: { name?: string; kind?: string[] };
-      executable?: string | null;
-    };
-    if (
-      msg.reason === "compiler-artifact" &&
-      msg.target?.name === "c674x-run" &&
-      Array.isArray(msg.target.kind) &&
-      msg.target.kind.includes("bin") &&
-      typeof msg.executable === "string" &&
-      msg.executable.length > 0
-    ) {
-      resolved = msg.executable;
-    }
-  }
-  if (!resolved || !existsSync(resolved)) {
-    throw new Error("cargo build succeeded but did not emit expected Rust c674x-run binary");
-  }
-  return resolved;
+  return buildC674xRun();
 }
 
 /** Read at most one byte past the pinned DSP size; only return the verified stock image. */

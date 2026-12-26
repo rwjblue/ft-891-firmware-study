@@ -12,6 +12,26 @@ if [[ "$BACKEND" != "rust" ]]; then
   exit 1
 fi
 
+# Prefer the prebuilt freestanding WASM bundled in @rwjblue/ft891-sim unless
+# FT891_SIM_DIR explicitly overrides to a local Rust simulator checkout.
+if [[ -z "${FT891_SIM_DIR:-}" ]]; then
+  PREBUILT_WASM="$(cd "$ROOT" && node --input-type=module -e '
+    import { existsSync } from "node:fs";
+    try {
+      const { WASM_PATH } = await import("@rwjblue/ft891-sim/wasm");
+      if (WASM_PATH && existsSync(WASM_PATH)) process.stdout.write(WASM_PATH);
+    } catch {}
+  ' 2>/dev/null || true)"
+  if [[ -n "$PREBUILT_WASM" && -f "$PREBUILT_WASM" ]]; then
+    mkdir -p "$(dirname "$OUT")"
+    TMP_OUT="${OUT}.tmp.$$"
+    cp "$PREBUILT_WASM" "$TMP_OUT"
+    mv "$TMP_OUT" "$OUT"
+    ls -lh "$OUT"
+    exit 0
+  fi
+fi
+
 resolve_rust_sim_dir() {
   if [[ -n "${FT891_SIM_DIR:-}" ]]; then
     if [[ ! -f "$FT891_SIM_DIR/Cargo.toml" ]]; then
