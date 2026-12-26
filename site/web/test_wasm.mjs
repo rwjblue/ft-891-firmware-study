@@ -6455,6 +6455,55 @@ async function testWasmTriMcuAndJit() {
     assert.equal(stagedRes.attached, true);
     detachWasmJit(w);
     w.wasm_detach_dsp(0);
+
+    // 10. Regression test for C674xWbSlot.port_mask clearing across JIT/interpreter handoff.
+    // Interpreter executes LDW -> B1 (sets WB_PORT_LD2=0x200 in wb[k].port_mask) in a delay slot
+    // before branching into JIT code, where JIT FN.commit_wb commits wb[k]. Every retired slot
+    // (count === 0) MUST have port_mask === 0 so subsequent interpreter schedules never hit
+    // false FaultPipeline (#8) when the 16-slot ring wraps.
+    const wbPortWords = [
+      encMvk(0x0800, 4, 1),      // 0x11800400: B4 = 0x11800800 (uncovered interpreter block)
+      encMvkh(0x1180, 4, 1),     // 0x11800404
+      encMvk(0x0418, 5, 1),      // 0x11800408: B5 = 0x11800418 (JIT loop re-entry)
+      encMvkh(0x1180, 5, 1),     // 0x1180040c
+      encMvk(0x2000, 2, 0),      // 0x11800410: A2 = 0x11802000
+      encMvkh(0x1180, 2, 0),     // 0x11800414
+      0x00100362,                // 0x11800418 (JIT loop): B.S2 B4 -> 0x11800800 (lands in 6 cyc)
+      encNop(4),                 // 0x1180041c: commits interpreter's LDW in JIT FN.commit_wb!
+      encLdw(2, 0, 1, 0, 0),     // 0x11800420: JIT LDW *+A2(0), A1 -> FN.sched_wb (count 0 -> 1)
+    ];
+    const wbPortDat = buildDat(wbPortWords);
+    w.wasm_init(0);
+    mem.set(pair0.mainRom, w.wasm_main_flash_ptr(0));
+    mem.set(pair0.panelRom, w.wasm_panel_flash_ptr(0));
+    mem.set(wbPortDat, w.wasm_dsp_dat_ptr());
+    assert.equal(w.wasm_load_dsp_dat(0, wbPortDat.length), 1);
+    w.wasm_reset(0);
+    // Uncovered interpreter block at 0x11800800 (not reachable via static discovery from 0x11800400):
+    // branches back to JIT 0x11800418 and issues LDW -> B1 (WB_PORT_LD2) that retires inside JIT.
+    const l2PortView = new DataView(w.memory.buffer, w.wasm_dsp_l2_ptr(), 0x40000);
+    l2PortView.setUint32(0x0800, 0x00140362, true);              // B.S2 B5 -> 0x11800418 (lands in 6 cyc)
+    l2PortView.setUint32(0x0804, encNop(3), true);               // 3 delay cycles
+    l2PortView.setUint32(0x0808, encLdw(2, 0, 1, 0, 1), true);   // LDW *+A2(0), B1 (retires inside JIT!)
+    l2PortView.setUint32(0x080c, encNop(1), true);               // final delay slot
+    const wbPortJit = await compileAndAttachWasmJit(w, { entryPc: 0x11800400, fromCache: false });
+    assert.equal(wbPortJit.attached, true);
+    assert.equal(w.wasm_step_ms(0, 2), 0, "JIT/interpreter WB ring wrap must not hit FaultPipeline (#8)");
+    assert.equal(w.wasm_get_dsp_rt_field(0, 2), 0, "DSP CPU status must stay Ok (0)");
+    const cpuDv = new DataView(w.memory.buffer, w.wasm_cpu_ptr());
+    const wbOff = w.wasm_offset(15);
+    const wbSlotSz = w.wasm_offset(16);
+    const wbCntOff = w.wasm_offset(20);
+    for (let s = 0; s < 16; s++) {
+      const base = wbOff + s * wbSlotSz;
+      const cnt = cpuDv.getUint8(base + wbCntOff);
+      const portMask = cpuDv.getUint16(base + wbCntOff + 2, true);
+      if (cnt === 0) {
+        assert.equal(portMask, 0, `empty WB slot ${s} must have cleared port_mask (got 0x${portMask.toString(16)})`);
+      }
+    }
+    detachWasmJit(w);
+    w.wasm_detach_dsp(0);
   }
 }
 
