@@ -77,6 +77,10 @@ export function buildOperatingChapters(
   const hasSmartQDial = has(set, "smart-quick-dial");
   const hasFineQDial = has(set, "quickdial_fine");
   const hasVfoSteps = has(set, "vfo-dial-steps");
+  const hasVfoAccel = has(set, "vfo-accel");
+  const hasCwHang = has(set, "cw-hang");
+  const hasMeterAvg = has(set, "meter-avg");
+  const hasCatQueueSync = has(set, "cat-queue-sync");
   const hasClarXit = has(set, "clar-xit");
   const hasScopeAuto = has(set, "scope-auto-level");
   const hasSwrTone = has(set, "swr-tone");
@@ -112,7 +116,7 @@ export function buildOperatingChapters(
       {
         id: "basic-tuning",
         title: "Tuning & Step Sizes (Main Dial + MULTI)",
-        modIds: activeMods(set, ["smart-quick-dial", "quickdial_fine", "vfo-dial-steps"]),
+        modIds: activeMods(set, ["smart-quick-dial", "quickdial_fine", "vfo-dial-steps", "vfo-accel"]),
         intro: hasSmartQDial
           ? "Combine coarse left-hand grid jumps on MULTI with fine right-hand tuning on MAIN DIAL. Smart Quick Dial stays armed across Main VFO turns until you tap a soft key or press MULTI again."
           : "Turn MAIN DIAL for fine tuning and tap [FAST] to jump 10× faster. Press MULTI on VFO to arm coarse Quick Dial jumps.",
@@ -133,6 +137,15 @@ export function buildOperatingChapters(
               : "Choose your preferred fine step in Menu 14-02 (SSB/CW), 14-03 (AM), or 14-05 (dial resolution), and toggle [FAST] whenever you need 10× faster tuning across a band.",
             modIds: activeMods(set, ["vfo-dial-steps"]),
           },
+          ...(hasVfoAccel
+            ? [
+                {
+                  title: "Enable progressive Main VFO dial acceleration (Menu 19-15 / CAT EX1915)",
+                  detail: `Hold [F] (${holdMenu}) → Menu 19-15 VFO ACCEL and choose ON (default OFF; [CLAR] resets to OFF). Brisk physical spins on the normal unlocked simplex plain-VFO SSB/CW receive screen accelerate smoothly through 2× and 4× (capped at +16 extra steps / 127 total), while slow turns, direction reversals, and pauses >= 80 ms drop straight back to stock 1×. [FAST], split/TXW, Clarifier, Memory/Scope/Menu, AM/FM/DATA, CAT ED/EU, mic UP/DN, and TX stay untouched.`,
+                  modIds: ["vfo-accel"],
+                },
+              ]
+            : []),
           {
             title: "Lock the dial while running",
             detail: "Tap [PWR / LOCK] once to lock the Main VFO dial so accidental bumps won't pull you off frequency during a ragchew or pileup.",
@@ -389,7 +402,7 @@ export function buildOperatingChapters(
       {
         id: "ant-meters",
         title: "Meters, Peak Holds & Supply Voltage",
-        modIds: activeMods(set, ["voltmeter", "dual-tx-meter", "swr-hold", "s-meter-hold"]),
+        modIds: activeMods(set, ["voltmeter", "dual-tx-meter", "swr-hold", "s-meter-hold", "meter-avg"]),
         intro: "Keep an eye on output power, SWR, ALC, and battery voltage during every transmit cycle—especially on portable LiFePO4 packs.",
         steps: [
           {
@@ -421,6 +434,15 @@ export function buildOperatingChapters(
                     .filter(Boolean)
                     .join(" "),
                   modIds: activeMods(set, ["swr-hold", "s-meter-hold"]),
+                },
+              ]
+            : []),
+          ...(hasMeterAvg
+            ? [
+                {
+                  title: "Read a 1-second rolling average marker (Menu 19-17 / CAT EX1917)",
+                  detail: `Hold [F] (${holdMenu}) → Menu 19-17 METER AVG and choose RX (S-meter only) or RX+PO (S-meter plus primary TX PO; default OFF, [CLAR] resets to OFF). After 100 ms of settling, a subtle 2-column marker (white notch inside the live bar, faint tick beyond it) tracks the 1-second rolling average, automatically yields to stock 02-05 peak-hold, and resets on retune, mode/VFO/meter change, TX/RX transition, or popups.`,
+                  modIds: ["meter-avg"],
                 },
               ]
             : []),
@@ -572,7 +594,7 @@ export function buildOperatingChapters(
       {
         id: "playbook-cw",
         title: "CW (Morse) Playbook",
-        modIds: activeMods(set, ["softkey-pages", "modekeys", "clar-xit", "band-filters"]),
+        modIds: activeMods(set, ["softkey-pages", "modekeys", "clar-xit", "band-filters", "cw-hang"]),
         intro: hasSoftPages || hasModeKeys
           ? "Configure your keyer and break-in once, then let mode-specific soft keys keep CW speed, pitch, zero-in, and narrow filtering one tap away."
           : "Configure your keyer and break-in once, then let front-panel soft keys keep CW speed, pitch, zero-in, and narrow filtering one tap away.",
@@ -582,6 +604,15 @@ export function buildOperatingChapters(
             detail: `Hold [F] (${holdMenu}) → Menu 04-01 (OFF for straight key, ELEKEY-A/B/Y or ACS for paddles), 04-02 (paddle polarity), 04-03 (dot/dash weight), and Menus 07-08 / 07-09 (SEMI vs FULL break-in and hang delay). Toggle KYR and BKI from F-LIST or your CW soft keys.`,
             modIds: [],
           },
+          ...(hasCwHang
+            ? [
+                {
+                  title: "Let semi-break-in hang follow paddle speed (Menu 19-16 / CAT EX1916)",
+                  detail: `Hold [F] (${holdMenu}) → Menu 19-16 CW HANG and select AUTO (default FIXED; [CLAR] resets to FIXED). During live electronic-keyer paddle sending in simplex CW/CW-R with Menu 07-12 PC KEYING OFF, semi-break-in hang automatically tracks min(1500, 8 × floor(1200 / WPM)) ms (for example 800 ms at 12 WPM, 480 ms at 20 WPM, 320 ms at 30 WPM). Straight keys, bugs, CW memories, PC keying, split, full QSK, and your saved Menu 07-09 delay remain untouched.`,
+                  modIds: ["cw-hang"],
+                },
+              ]
+            : []),
           {
             title: "Match Pitch & Narrow Filtering",
             detail: "Set your comfortable sidetone pitch with PTC (for example 600–700 Hz). Narrow WDH to 250–500 Hz and toggle APF (width in Menu 12-01) to lift weak signals out of adjacent QRM.",
@@ -946,7 +977,7 @@ export function buildOperatingChapters(
       {
         id: "cat-setup",
         title: "USB Serial Port Setup",
-        modIds: [],
+        modIds: activeMods(set, ["cat-queue-sync"]),
         intro: "One USB cable carries CAT control, firmware identification, Presets sync, and optional CW/PTT keying.",
         steps: [
           {
@@ -959,6 +990,15 @@ export function buildOperatingChapters(
             detail: "Select the Silicon Labs CP2105 Enhanced COM port for CAT commands. Always keep the rear PGM switch RIGHT for normal CAT sessions, and close other CAT apps (WSJT-X, flrig, loggers) before using Web Flasher, My Firmware, or Presets. If an app left Auto Information (AI1;) enabled, power-cycle the radio to return to AI0;.",
             modIds: [],
           },
+          ...(hasCatQueueSync
+            ? [
+                {
+                  title: "Back-to-back CAT commands stay synchronized automatically",
+                  detail: "CAT RX Queue Interrupt-Race Fix is active on MAIN: each queued ;-terminated CAT command is copied out before advancing head/count atomically under brief SCI4 masking, eliminating spurious ?;?; desyncs from rapid rig-control bursts with no menu or setup required.",
+                  modIds: ["cat-queue-sync"],
+                },
+              ]
+            : []),
         ],
       },
       {

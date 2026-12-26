@@ -551,11 +551,16 @@ a.collab-badge:hover {
 }
 
 @media (max-width: 640px) {
+  .nav-menu {
+    position: static;
+  }
   .nav-dropdown {
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-    min-width: min(240px, calc(100vw - 24px));
+    top: calc(100% + 4px);
+    left: 12px;
+    right: 12px;
+    transform: none;
+    min-width: 0;
+    max-width: calc(100vw - 24px);
   }
 }
 
@@ -8362,7 +8367,7 @@ a.status-badge:hover {
 
 @media (max-width: 960px) {
   .sdk-mode-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

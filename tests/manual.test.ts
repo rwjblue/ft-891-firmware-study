@@ -382,6 +382,31 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   assert.match(JSON.stringify(buildManualBook(["meter-avg"])), /19-17.*METER AVG.*EX1917/);
   assert.match(JSON.stringify(buildManualBook(["vfo-accel"])), /19-15.*VFO ACCEL.*EX1915/);
 
+  // Distribution 21 opt-in mods integrate cleanly into chapter playbooks, controls, and stock menu annotations
+  const dist21Book = buildManualBook(["vfo-accel", "cw-hang", "meter-avg", "cat-queue-sync"]);
+  const dist21Basic = dist21Book.chapters.find((c: { id: string }) => c.id === "basic-operation");
+  assert.match(JSON.stringify(dist21Basic), /19-15 VFO ACCEL/);
+  const dist21Ant = dist21Book.chapters.find((c: { id: string }) => c.id === "antennas-metering");
+  assert.match(JSON.stringify(dist21Ant), /19-17 METER AVG/);
+  const dist21Play = dist21Book.chapters.find((c: { id: string }) => c.id === "playbooks");
+  assert.match(JSON.stringify(dist21Play), /19-16 CW HANG/);
+  const dist21Cat = dist21Book.chapters.find((c: { id: string }) => c.id === "cat-panadapter");
+  assert.match(JSON.stringify(dist21Cat), /CAT RX Queue Interrupt-Race Fix/);
+  const dist21Controls = buildControlReference(["vfo-accel"]);
+  const mainDial = dist21Controls.find((c: { id: string }) => c.id === "vfo");
+  assert.ok(mainDial.touchingMods.includes("vfo-accel"));
+  for (const ctrl of dist21Controls) {
+    assert.ok(
+      ctrl.tips.every((tip: unknown) => typeof tip === "string" && tip.length > 0),
+      `Control ${ctrl.id} must only contain string tips`,
+    );
+  }
+  const dist21MenuNotes = buildMenuAnnotations(["vfo-accel", "cw-hang", "meter-avg"]);
+  assert.ok(dist21MenuNotes.get("02-05")?.some((n: { modId: string }) => n.modId === "meter-avg"));
+  assert.ok(dist21MenuNotes.get("07-09")?.some((n: { modId: string }) => n.modId === "cw-hang"));
+  assert.ok(dist21MenuNotes.get("14-02")?.some((n: { modId: string }) => n.modId === "vfo-accel"));
+  assert.ok(dist21MenuNotes.get("14-05")?.some((n: { modId: string }) => n.modId === "vfo-accel"));
+
   const recLcd = buildOperatingLcdScene(RECOMMENDED_PATCH_IDS);
   assert.equal(recLcd.rxScene.topRight, "13.8V");
   assert.equal(recLcd.txScene.secondMeterLabel, "SWR");
