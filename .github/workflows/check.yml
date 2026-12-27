@@ -100,15 +100,17 @@ jobs:
       run_dsp: ${{ steps.scope.outputs.run_dsp }}
       run_native: ${{ steps.scope.outputs.run_native }}
     steps:
-      - name: Check whether private stock fixture token is available
+      - name: Check whether private stock fixture App credentials are available
         id: gate
         env:
-          HAS_STOCK_TOKEN: ${{ secrets.FT891_STOCK_TOKEN != '' }}
+          HAS_APP_ID: ${{ vars.FT891_APP_CLIENT_ID != '' }}
+          HAS_APP_KEY: ${{ secrets.FT891_APP_PRIVATE_KEY != '' }}
+          IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
-          if [ "$HAS_STOCK_TOKEN" = "true" ]; then
+          if [ "$IS_FORK_PR" = "false" ] && [ "$HAS_APP_ID" = "true" ] && [ "$HAS_APP_KEY" = "true" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::Skipping real-firmware simulator acceptance tests (FT891_STOCK_TOKEN not configured — expected on fork PRs)."
+            echo "::notice::Skipping real-firmware simulator acceptance tests (FT891_APP_CLIENT_ID/FT891_APP_PRIVATE_KEY not configured — expected on fork PRs)."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           fi
 
@@ -186,9 +188,18 @@ jobs:
         env:
           MISE_AUTO_INSTALL: "false"
 
+      - name: Mint read-only GitHub App token for stock fixtures
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FT891_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FT891_APP_PRIVATE_KEY }}
+          repositories: ft-891-private-fixtures
+          permission-contents: read
+
       - name: Download private stock firmware archive into RUNNER_TEMP
         env:
-          GH_TOKEN: ${{ secrets.FT891_STOCK_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           gh release download fixtures \
             --repo rwjblue/ft-891-private-fixtures \
@@ -282,9 +293,18 @@ jobs:
         env:
           MISE_AUTO_INSTALL: "false"
 
+      - name: Mint read-only GitHub App token for stock fixtures
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.FT891_APP_CLIENT_ID }}
+          private-key: ${{ secrets.FT891_APP_PRIVATE_KEY }}
+          repositories: ft-891-private-fixtures
+          permission-contents: read
+
       - name: Download private stock firmware archive into RUNNER_TEMP
         env:
-          GH_TOKEN: ${{ secrets.FT891_STOCK_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           gh release download fixtures \
             --repo rwjblue/ft-891-private-fixtures \
@@ -359,7 +379,7 @@ jobs:
               echo "Unexpected token_enabled output: '$TOKEN_ENABLED'" >&2
               exit 1
             fi
-            echo "::notice::Skipped real-firmware simulator acceptance tests (FT891_STOCK_TOKEN not configured — expected on fork PRs)."
+            echo "::notice::Skipped real-firmware simulator acceptance tests (FT891_APP_CLIENT_ID/FT891_APP_PRIVATE_KEY not configured — expected on fork PRs)."
             exit 0
           fi
           case "$RUN_DSP:$RUN_NATIVE" in
