@@ -1,7 +1,7 @@
 import { PresetCat } from "./preset_cat.js";
 import { registry } from "./preset_data.js";
 import { menuSettings, readPreset } from "./preset_file.js";
-import { menuRegistry } from "./preset_menu_registry.js";
+import { formatMenuValue, menuRegistry } from "./preset_menu_registry.js";
 import { actions, assigned, buttonConfiguration, describe, destinations, layoutConflict } from "./preset_model.js";
 
 function wire({ type, id }) {
@@ -106,10 +106,7 @@ function report(results) {
 }
 
 export const menuLabel = id => `${id} · ${menuRegistry[id].label}`;
-export const menuValueText = (id, value) => {
-  const unit = menuRegistry[id].value.unit;
-  return unit ? `${value} ${unit}` : String(value);
-};
+export const menuValueText = (id, value) => formatMenuValue(id, value);
 
 function menuResult(results, buttons) {
   const status = ["Verified", "Uncertain", "Untouched"].map(state => {

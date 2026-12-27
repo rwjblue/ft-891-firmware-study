@@ -220,7 +220,10 @@
     $("menu-only-included").click();
     check($("menu-count").textContent === "1 match" && Boolean(menuRow("16-03")) && !menuRow("04-01"), "Included only filter shows checked rows");
     $("menu-only-included").click();
-    check($("menu-count").textContent === "159 matches", "Clearing Included only restores all rows");
+    check($("menu-count").textContent === "178 matches", "Clearing Included only restores all stock and Group 19 rows");
+    set("menu-filter", "19-05");
+    check($("menu-count").textContent === "1 match" && Boolean(menuRow("19-05")), "Group 19 MODS row is searchable offline");
+    set("menu-filter", "");
     set("menu-filter", "cw power");
     const menuOnly = { ...v2, configuration: { menuSettings: v2.configuration.menuSettings } };
     check(JSON.stringify(await exported("portable-cw")) === JSON.stringify(menuOnly), "one selected menu row only, no buttons or excluded desired values");
@@ -285,8 +288,8 @@
   const connected = async width => {
     await open(width);
     const reads = [...$("menu-results").querySelectorAll("button")];
-    check($("menu-results").children.length === 159 && reads.length === 151 && reads.every(button => button.disabled),
-      `159-row catalog has 151 eligible reads, disabled offline (saw ${$("menu-results").children.length} rows, ${reads.length} read buttons)`);
+    check($("menu-results").children.length === 178 && reads.length === 170 && reads.every(button => button.disabled),
+      `178-row catalog has 170 eligible reads, disabled offline (saw ${$("menu-results").children.length} rows, ${reads.length} read buttons)`);
     set("menu-filter", "sideband");
     check(menuRow("11-07") && !menuRow("04-01") && frame.contentDocument.documentElement.scrollWidth <= width, "menu search by meaning fits");
     set("menu-filter", "17-01");
@@ -493,12 +496,18 @@
     localStorage.removeItem("ft891-newer-factory-radio");
     verReply = "VER MV01-10 DSP02-05 LCD01-01;";
     stock = false;
+    set("menu-filter", "");
+    check(Boolean(menuRow("19-05")), "offline menu list includes Group 19 rows before connecting");
     await upload(JSON.stringify(v2));
     const beforePortable = commands.length;
     click("radio-setup");
     click("radio-connect");
     await until(() => $("connection").textContent === "USB connected" && !$("preset-editor").inert, "v2 menu-read connection");
     check($("radio-connected").hidden && $("radio-apply").disabled && !$("compare-dialog").open, "v2 never enters FK comparison or apply");
+    check(!menuRow("19-05"), "connecting to stock firmware immediately filters out uninstalled Group 19 rows");
+    click("preset-recommended-menus");
+    check($("preset-error").textContent.includes("No Recommended Menu defaults apply") && JSON.stringify(await exported()) === JSON.stringify(v2),
+      "stock connected radio rejects Recommended Menu defaults template cleanly without overwriting draft");
     check(!$('menu-preview').disabled && $("menu-apply").disabled && $("menu-review").hidden &&
       $("menu-scope").textContent.includes("button assignment in this preset will be left untouched") &&
       commands.slice(beforePortable).join() === "AI;,TX;,ID;,VERAH065H;,VS;", "mixed file has explicit Menu-only scope, no reads or writes on connection");
@@ -507,6 +516,7 @@
     check($("menu-desired-16-03").value === "10" && includeMenu("16-03").checked && JSON.stringify(await exported()) === JSON.stringify(v2),
       "reading a different stored value cannot change v2 inclusion or intent");
     await disconnect();
+    check(Boolean(menuRow("19-05")), "disconnecting immediately restores offline Group 19 rows");
     check(commands.slice(beforePortable).join() === "AI;,TX;,ID;,VERAH065H;,VS;,AI;,TX;,EX1603;" && $("menu-desired-16-03").value === "10" &&
       !menuRow("16-03").textContent.includes("Last read:"), "v2 never enters FK; disconnect clears only the stored read");
 
@@ -801,7 +811,7 @@
       for (const slot of ["SSBA", "CWA", "DATAA", "FMA"]) assign("MODEKEYS," + slot, "function:WIDTH");
       check(!cell("MULTI,NORMAL"), "no unshifted dial");
       panel("MULTI").click();
-      check($("layout-count").textContent === "198 matches" && choice("menu:17-01") && choice("menu:18-03") && choice("function:TUNER") && !choice("function:MOX"), "dial choices");
+      check($("layout-count").textContent === "217 matches" && choice("menu:17-01") && choice("menu:18-03") && choice("menu:19-05") && choice("function:TUNER") && !choice("function:MOX"), "dial choices");
       choice("menu:16-01").click();
       const config = (await exported()).configuration;
       check(config.multi.SHIFT.id === "16-01" && !config.multi.NORMAL && !config.pages &&

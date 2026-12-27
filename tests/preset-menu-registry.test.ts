@@ -3,19 +3,21 @@ import { test } from "node:test";
 
 import { menuValues } from "../site/web/preset_menu_values.js";
 
-const { menuRegistry, decodeMenuReply, encodeMenuSet, validMenuPresetValue } =
+const { menuRegistry, menuEntryFor, menuEntriesForMods, decodeMenuReply, encodeMenuSet, validMenuPresetValue } =
   await import(new URL("../site/.check/preset_menu_registry.js", import.meta.url).href);
 const stagedCodecs: typeof import("../site/web/preset_menu_values.js") =
   await import(new URL("../site/.check/preset_menu_values.js", import.meta.url).href);
+const { MENU_BUS_ITEMS } = await import(new URL("../site/.check/menu_bus_data.js", import.meta.url).href);
 const { actions } = await import(new URL("../site/.check/preset_model.js", import.meta.url).href);
 const { actionInfo, actionSearchTags } = await import(new URL("../site/.check/preset_search.js", import.meta.url).href);
 
-test("preset menu registry covers the 159 numbered actions with their existing search metadata", () => {
+test("preset menu registry covers the 159 stock and Group 19 MODS actions with search metadata", () => {
   const menus = actions.filter(({ type }: { type: string }) => type === "menu");
   const ids = Object.keys(menuRegistry);
-  assert.equal(ids.length, 159);
+  assert.equal(ids.length, 159 + MENU_BUS_ITEMS.length);
   assert.equal(ids[0], "01-01");
-  assert.equal(ids.at(-1), "18-03");
+  assert.equal(ids[158], "18-03");
+  assert.equal(ids.at(-1), MENU_BUS_ITEMS.at(-1).menu);
   assert.deepEqual(ids, menus.map(({ id }: { id: string }) => id));
   for (const action of menus) {
     const { id, label, category, description, tags } = menuRegistry[action.id];
@@ -26,6 +28,13 @@ test("preset menu registry covers the 159 numbered actions with their existing s
     assert.deepEqual(tags, actionSearchTags(action));
   }
   assert.ok(menuRegistry["16-03"].tags.includes("watts"));
+  assert.equal(menuRegistry["19-05"].modId, "band-key");
+  assert.equal(menuRegistry["19-05"].menuBus, true);
+  assert.equal(menuEntryFor("19-05", []), undefined);
+  assert.equal(menuEntryFor("19-05", ["band-key"])?.id, "19-05");
+  assert.equal(menuEntriesForMods([]).length, 159);
+  assert.equal(menuEntriesForMods(["band-key"]).length, 160);
+  assert.equal(menuEntriesForMods(null).length, 159 + MENU_BUS_ITEMS.length);
   assert.equal(menuRegistry.constructor, undefined);
 });
 

@@ -1,3 +1,4 @@
+import { MENU_BUS_ITEMS } from "./menu_bus_data.js";
 import { registry, slots } from "./preset_data.js";
 
 // Display copy only, indexed by v1 menu section/row and frozen F-LIST code.
@@ -64,6 +65,9 @@ export const actions = [
   ...stock.menu_counts.flatMap((count, section) => Array.from({ length: count }, (_, row) => ({
     type: "menu", id: `${two(section + 1)}-${two(row + 1)}`, label: menus[section][row],
   }))),
+  ...MENU_BUS_ITEMS.map(item => ({
+    type: "menu", id: item.menu, label: item.title, menuBus: true, modId: item.modId,
+  })),
   ...Object.entries(stock.functions).map(([id, code]) => ({
     type: "function", id, label: functions[code], excluded: stock.fav_excluded.includes(code),
   })),
@@ -213,7 +217,7 @@ export function panelStep({ bank, slot, group }, binding, hybrid = false) {
     return `Tap F to open F-LIST. Highlight ${label} with MULTI. Then hold F and tap ${slot} within 1 second. ` +
       `Listen for the beep. Holding ${slot} alone would assign the plain key. Recall runs the function immediately.`;
   }
-  const live = id === "04-01" || id === "11-07" || /^16-0[1-6]$/.test(id);
+  const live = id === "04-01" || id === "11-07" || /^16-0[1-6]$/.test(id) || Boolean(action.menuBus);
   const recall = live
     ? "Recall opens the live control. Don’t turn MULTI: each click saves a change. Wait about 3 seconds to dismiss."
     : "Recall highlights the row without editing it.";

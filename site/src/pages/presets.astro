@@ -103,6 +103,7 @@ const page = {
           <button class="btn btn-ghost" id="preset-delete" disabled>Delete</button>
           <button class="btn btn-ghost" id="preset-new">New</button>
           <button class="btn btn-ghost" type="button" id="preset-recommended">Recommended defaults</button>
+          <button class="btn btn-ghost" type="button" id="preset-recommended-menus">Recommended Menu defaults</button>
           <button class="btn btn-ghost" id="preset-example">CW example</button>
           <button class="btn btn-secondary" id="preset-import">Import JSON…</button>
           <input type="file" id="preset-file" accept=".json,application/json" hidden />
@@ -128,7 +129,7 @@ const page = {
         </div>
         <div class="preset-row">
           <label for="menu-filter">Find a menu setting</label>
-          <input type="search" id="menu-filter" class="flash-text-input" placeholder="Try 16-03, keyer, or CW power…" autocomplete="off" />
+          <input type="search" id="menu-filter" class="flash-text-input" placeholder="Try 16-03, 19-05, keyer, or CW power…" autocomplete="off" />
           <label class="menu-include"><input type="checkbox" id="menu-only-included" autocomplete="off" /> Included only</label>
           <span id="menu-count" class="small" role="status"></span>
         </div>

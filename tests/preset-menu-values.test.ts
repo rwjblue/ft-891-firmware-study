@@ -1,16 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  MENU_BUS_DEFAULT_MASK_BYTES,
   decodeMenuReply,
+  decodeMenuValue,
+  encodeMenuBusResetDefault,
   encodeMenuSet,
+  formatMenuValue,
+  isMenuBusAcceptingDefault,
+  menuBusDefaultValue,
+  menuBusItem,
+  menuBusSlotIndex,
+  menuBusValues,
   menuDefinition,
   menuDisplayOptions,
   menuValueRequiredMod,
   menuValues,
+  parseMenuBusDefaultMask,
   storedMenuDefinition,
   validMenuPresetValue,
   validStoredMenuPresetValue,
 } from "../site/web/preset_menu_values.js";
+import { MENU_BUS_ITEMS } from "../site/web/menu_bus_data.js";
 
 const excluded = ["05-06", "05-07", "05-08", "05-17", "17-01", "18-01", "18-02", "18-03"];
 
@@ -211,4 +222,99 @@ test("mod-aware menu codecs support smart-quick-dial, quickdial_fine, and vfo-di
   assert.equal(menuValueRequiredMod("02-03", 0, []), "Eco Backlight Dimming");
   assert.equal(menuValueRequiredMod("02-03", 0, ["eco-dim"]), null);
   assert.equal(menuValueRequiredMod("14-01", "BOGUS", []), null);
+});
+
+test("Menu 19-xx (MENU_BUS_ITEMS) codecs scope to owning modId, round-trip wire formats, and keep stock strict", () => {
+  assert.equal(decodeMenuValue, decodeMenuReply);
+  assert.equal(Object.keys(menuBusValues).length, MENU_BUS_ITEMS.length);
+
+  for (const item of MENU_BUS_ITEMS) {
+    assert.equal(menuBusItem(item.menu), item, item.menu);
+    // Stock firmware (no modIds / empty modIds / unrelated mod) must reject 19-xx
+    assert.equal(menuDefinition(item.menu), undefined, `${item.menu} stock`);
+    assert.equal(menuDefinition(item.menu, ["voltmeter"]), undefined, `${item.menu} wrong mod`);
+    const defVal = menuBusDefaultValue(item.menu);
+    assert.notEqual(defVal, undefined, item.menu);
+    assert.equal(validMenuPresetValue(item.menu, defVal), false, `${item.menu} stock rejects default`);
+    assert.equal(validStoredMenuPresetValue(item.menu, defVal), true, `${item.menu} stored accepts default`);
+    assert.match(menuValueRequiredMod(item.menu, defVal, []) ?? "", new RegExp(item.modId));
+    assert.equal(menuValueRequiredMod(item.menu, defVal, [item.modId]), null);
+
+    // With owning modId, every valid option / integer round-trips cleanly
+    const modIds = [item.modId];
+    const def = menuDefinition(item.menu, modIds);
+    assert(def, `${item.menu} missing definition`);
+    assert.equal(def.read.command, `${item.cat};`);
+    assert.equal(def.read.digits, item.catWidth);
+
+    const validValues = item.options
+      ? item.options.map(o => o.label)
+      : Array.from({ length: Math.floor((item.max - item.min) / item.step) + 1 }, (_, i) => item.min + i * item.step);
+    for (const val of validValues) {
+      const wire = encodeMenuSet(item.menu, val, modIds);
+      assert(wire, `${item.menu} encode ${String(val)}`);
+      assert.equal(wire.length, item.cat.length + item.catWidth + 1, item.menu);
+      assert.equal(decodeMenuValue(item.menu, wire, modIds), val, `${item.menu} decode ${wire}`);
+      assert.equal(decodeMenuValue(item.menu, wire, []), null, `${item.menu} stock rejects wire ${wire}`);
+    }
+  }
+
+  // Spot-check exact CAT frames & formatting for enum, bool, 2-digit enum, and 2-digit int
+  assert.equal(encodeMenuSet("19-02", "ON", ["swr-tone"]), "EX19021;");
+  assert.equal(encodeMenuSet("19-04", "60 SEC", ["eco-dim"]), "EX19043;");
+  assert.equal(encodeMenuSet("19-05", "UP-DN", ["band-key"]), "EX19051;");
+  assert.equal(encodeMenuSet("19-11", 5, ["quick-tune"]), "EX191105;");
+  assert.equal(encodeMenuSet("19-11", 10, ["quick-tune"]), "EX191110;");
+  assert.equal(encodeMenuSet("19-11", 4, ["quick-tune"]), null);
+  assert.equal(encodeMenuSet("19-11", 11, ["quick-tune"]), null);
+  assert.equal(encodeMenuSet("19-18", "10s", ["voice-memory-repeat"]), "EX191806;");
+  assert.equal(encodeMenuSet("19-19", "INF", ["voice-memory-repeat"]), "EX191900;");
+  assert.equal(encodeMenuSet("19-19", "10", ["voice-memory-repeat"]), "EX191910;");
+
+  assert.equal(formatMenuValue("16-03", 50), "50 W");
+  assert.equal(formatMenuValue("19-11", 8), "8 W");
+  assert.equal(formatMenuValue("19-05", "UP-DN"), "UP-DN");
+});
+
+test("EX1900 accept-defaults bitmap parsing, slot bit lookup, and EX1900R<NN> encoding", () => {
+  assert.equal(menuBusSlotIndex("19-01"), 0);
+  assert.equal(menuBusSlotIndex("19-05"), 4);
+  assert.equal(menuBusSlotIndex("19-96"), 95);
+  for (const bad of ["19-00", "19-97", "18-01", "16-03", "1905", null, undefined]) {
+    assert.equal(menuBusSlotIndex(bad), -1, String(bad));
+    assert.equal(encodeMenuBusResetDefault(bad), null, String(bad));
+  }
+  assert.equal(encodeMenuBusResetDefault("19-01"), "EX1900R01;");
+  assert.equal(encodeMenuBusResetDefault("19-05"), "EX1900R05;");
+  assert.equal(encodeMenuBusResetDefault("19-96"), "EX1900R96;");
+
+  // All 96 bits set (all accept defaults)
+  const allOnes = parseMenuBusDefaultMask("EX1900FFFFFFFFFFFFFFFFFFFFFFFF;");
+  assert(allOnes instanceof Uint8Array);
+  assert.equal(allOnes.length, MENU_BUS_DEFAULT_MASK_BYTES);
+  assert.equal(isMenuBusAcceptingDefault(allOnes, "19-01"), true);
+  assert.equal(isMenuBusAcceptingDefault(allOnes, "19-05"), true);
+  assert.equal(isMenuBusAcceptingDefault(allOnes, "19-96"), true);
+
+  // Clear slot 4 (19-05 -> byte 0 bit 4 = 0x10 -> 0xEF) and slot 95 (19-96 -> byte 11 bit 7 = 0x80 -> 0x7F)
+  const selective = parseMenuBusDefaultMask("EX1900EFFFFFFFFFFFFFFFFFFFFF7F;");
+  assert(selective instanceof Uint8Array);
+  assert.equal(isMenuBusAcceptingDefault(selective, "19-01"), true);
+  assert.equal(isMenuBusAcceptingDefault(selective, "19-04"), true);
+  assert.equal(isMenuBusAcceptingDefault(selective, "19-05"), false);
+  assert.equal(isMenuBusAcceptingDefault(selective, "19-06"), true);
+  assert.equal(isMenuBusAcceptingDefault(selective, "19-95"), true);
+  assert.equal(isMenuBusAcceptingDefault(selective, "19-96"), false);
+
+  // Gracefully reject ?; and malformed EX1900 replies
+  for (const bad of [
+    "?;", "", "EX1900;", "EX1900ffffffffffffffffffffffff;", "EX1900FFFFFFFFFFFFFFFFFFFFFF;",
+    "EX1900FFFFFFFFFFFFFFFFFFFFFFFFFF;", "EX1900FFFFFFFFFFFFFFFFFFFFFFFF", "EX1901FFFFFFFFFFFFFFFFFFFFFFFF;",
+    null, 123,
+  ]) {
+    assert.equal(parseMenuBusDefaultMask(bad), null, String(bad));
+  }
+  assert.equal(isMenuBusAcceptingDefault(null, "19-05"), null);
+  assert.equal(isMenuBusAcceptingDefault(new Uint8Array(11), "19-05"), null);
+  assert.equal(isMenuBusAcceptingDefault(allOnes, "16-03"), null);
 });

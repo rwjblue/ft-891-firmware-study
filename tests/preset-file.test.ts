@@ -113,3 +113,30 @@ test("portable v2 presets round-trip mod-extended menu values while explicit sto
   assert.throws(() => readPreset(Buffer.from(JSON.stringify(extended)), [2], { modIds: [] }), /Invalid value for Menu/);
   assert.throws(() => parse({ ...v2, configuration: { menuSettings: { "02-01": 0 } } }), /Invalid value for Menu 02-01/);
 });
+
+test("portable v2 presets round-trip Group 19 MODS menu values without schema changes and stay strict on stock", () => {
+  const group19 = {
+    ...v2,
+    configuration: {
+      buttons: { favorites: { A: { type: "menu", id: "19-05" } } },
+      menuSettings: {
+        "19-02": "ON",
+        "19-04": "60 SEC",
+        "19-05": "UP-DN",
+        "19-11": 8,
+        "19-18": "10s",
+        "19-19": "INF",
+      },
+    },
+  };
+  assert.deepEqual(roundTrip(parse(group19)), group19);
+  assert.deepEqual(
+    readPreset(Buffer.from(JSON.stringify(group19)), [2], {
+      modIds: ["swr-tone", "eco-dim", "band-key", "quick-tune", "voice-memory-repeat"],
+    }),
+    group19,
+  );
+  assert.throws(() => readPreset(Buffer.from(JSON.stringify(group19)), [2], { modIds: [] }), /Invalid value for Menu 19-02/);
+  assert.throws(() => parse({ ...v2, configuration: { menuSettings: { "19-11": 4 } } }), /Invalid value for Menu 19-11/);
+  assert.throws(() => parse({ ...v2, configuration: { menuSettings: { "19-05": "BOGUS" } } }), /Invalid value for Menu 19-05/);
+});

@@ -5,8 +5,8 @@ import { actions, destinations, keyOf, offered } from "./preset_model.js";
 
 // MAIN 01-10: ft-891-patches ea7e5314 (menu-favorites, idle-multi,
 // softkey-pages/fk-pages.s) and 891flash 977e5398 (patch-src/modekeys).
-// Menu indices follow numbered rows. F-LIST IDs are NOT menu indices.
-const menus = actions.filter(action => action.type === "menu");
+// Menu indices follow stock numbered rows (0..158). F-LIST IDs are NOT menu indices.
+const menus = actions.filter(action => action.type === "menu" && !action.menuBus);
 const functions = new Map(actions.filter(action => action.type === "function")
   .map(action => [registry.stock.functions[action.id], action]));
 const mods = new Map([

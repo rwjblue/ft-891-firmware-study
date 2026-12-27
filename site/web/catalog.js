@@ -9,6 +9,7 @@
  */
 
 import { patchEvidence } from "./patch_evidence.js";
+import { RECOMMENDED_SETTINGS_PROFILE } from "./preset_profiles.js";
 import { sha256Hex } from "./sha256.js";
 
 // Upstream 891flash community patch pin — synced one-way from rwjblue/ft-891-patches/data/891flash.toml.
@@ -1575,6 +1576,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     badge: "Recommended",
     description: "The complete everyday upgrade: Menu Group 19 (MODS) settings, live voltage, momentary band badge, runtime Band Key mode, dual TX meters, auto-level LCD band scope, opt-in SWR audio tone, automatic SWR Sweep (bench/dummy-load tool), per-band USB/LSB, dynamic TX power, per-mode + Page 2 soft keys, Smart Quick Dial, extended VFO dial steps, long-press XIT toggle, voice CQ repeat, per-band filters, profiles, configurable DATA width, and adjustable Quick Tune.",
     patchIds: [...RECOMMENDED_PATCH_IDS],
+    settingsProfile: RECOMMENDED_SETTINGS_PROFILE,
   },
   {
     id: "recommended-modekeys",
@@ -1583,6 +1585,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     badge: "Alternative",
     description: "Same recommended firmware, using community Per-Mode Soft Keys (functions only, no Page 2) instead of Hybrid Soft Keys.",
     patchIds: [...RECOMMENDED_MODEKEYS_PATCH_IDS],
+    settingsProfile: RECOMMENDED_SETTINGS_PROFILE,
   },
   {
     id: "rwjblue-suite",

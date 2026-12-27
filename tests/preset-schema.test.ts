@@ -22,7 +22,11 @@ const favorites = { B: menuAction };
 const buttonOnly = { ...v2Envelope, configuration: { buttons: { favorites } } };
 
 function validateMenuSettings(settings: Record<string, unknown> = {}): boolean {
-  return Object.entries(settings).every(([id, value]) => validMenuPresetValue(id, value));
+  return Object.entries(settings).every(([id, value]) => {
+    const row = menuRegistry[id];
+    const modIds = row && "modId" in row && typeof row.modId === "string" ? [row.modId] : undefined;
+    return validMenuPresetValue(id, value, modIds);
+  });
 }
 
 function documentedPresets(doc: string) {

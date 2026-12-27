@@ -1,5 +1,7 @@
+import { MENU_BUS_ITEMS } from "./menu_bus_data.js";
+
 /**
- * @typedef {{ type: "enum", options: readonly string[] } |
+ * @typedef {{ type: "enum", options: readonly string[], displayOptions?: readonly string[] } |
  *   { type: "integer", unit: string, min: number, max: number, step: number,
  *     allowed?: readonly number[], variantMaxima?: readonly number[] }} MenuValue
  * @typedef {{ command: string, encoding: "ascii-decimal" | "ascii-signed-decimal", digits: number }} MenuRead
@@ -223,6 +225,47 @@ const modFieldSpecs = Object.freeze({
   }),
 });
 
+// Dynamic Group 19 (Menu Bus) codecs projected from data/configuration/menu-bus-items.json.
+const menuBusEntries = Object.create(null);
+const menuBusItemMap = Object.create(null);
+const menuBusDefMap = {};
+const menuBusModSet = new Set();
+
+for (const item of MENU_BUS_ITEMS) {
+  menuBusItemMap[item.menu] = item;
+  menuBusModSet.add(item.modId);
+  if (item.readOnly || item.kind === "callback") continue;
+  let entry = null;
+  if ((item.kind === "enum" || item.kind === "bool") && Array.isArray(item.options) && item.options.length > 0) {
+    entry = modChoice(item.menu, item.catWidth, item.options.map(opt => opt.label));
+  } else if (item.kind === "int") {
+    entry = modInteger(item.menu, item.catWidth, item.min, item.max, item.step ?? 1, item.unit ?? "");
+  }
+  if (entry) {
+    menuBusEntries[item.menu] = Object.freeze({ ...entry, item });
+    menuBusDefMap[item.menu] = entry.definition;
+  }
+}
+
+export const MENU_BUS_MOD_IDS = Object.freeze([...menuBusModSet]);
+export const menuBusValues = Object.freeze(menuBusDefMap);
+
+/** @param {unknown} id */
+export function menuBusItem(id) {
+  return typeof id === "string" && Object.hasOwn(menuBusItemMap, id) ? menuBusItemMap[id] : undefined;
+}
+
+/** @param {unknown} id @returns {string | number | undefined} */
+export function menuBusDefaultValue(id) {
+  const item = menuBusItem(id);
+  if (!item) return undefined;
+  if (Array.isArray(item.options)) {
+    const match = item.options.find(opt => opt.value === item.default);
+    if (match) return match.label;
+  }
+  return item.default;
+}
+
 /** @param {Iterable<string> | null | undefined} modIds */
 function modSet(modIds) {
   if (!modIds) return null;
@@ -234,8 +277,13 @@ function modSet(modIds) {
 
 /** @param {unknown} id @param {Iterable<string> | null | undefined} [modIds] */
 function resolvedEntry(id, modIds) {
-  if (typeof id !== "string" || !Object.hasOwn(menuValues, id)) return undefined;
+  if (typeof id !== "string") return undefined;
   const mods = modSet(modIds);
+  if (Object.hasOwn(menuBusEntries, id)) {
+    const entry = menuBusEntries[id];
+    return mods?.has(entry.item.modId) ? entry : undefined;
+  }
+  if (!Object.hasOwn(menuValues, id)) return undefined;
   if (mods) {
     if (id === "14-01") {
       if (mods.has("smart-quick-dial")) return modFieldSpecs["smart-quick-dial"]["14-01"];
@@ -256,7 +304,9 @@ export function menuDefinition(id, modIds) {
   return resolvedEntry(id, modIds)?.definition;
 }
 
-export const KNOWN_MENU_MOD_IDS = Object.freeze(["eco-dim", "smart-quick-dial", "vfo-dial-steps"]);
+export const KNOWN_MENU_MOD_IDS = Object.freeze([
+  ...new Set(["eco-dim", "smart-quick-dial", "vfo-dial-steps", ...MENU_BUS_MOD_IDS]),
+]);
 
 /** @param {unknown} id @returns {MenuDefinition | undefined} */
 export function storedMenuDefinition(id) {
@@ -293,10 +343,21 @@ export function validStoredMenuPresetValue(id, value) {
 export function menuValueRequiredMod(id, value, modIds) {
   if (validMenuPresetValue(id, value, modIds)) return null;
   if (!validStoredMenuPresetValue(id, value)) return null;
+  if (typeof id === "string" && Object.hasOwn(menuBusEntries, id)) {
+    const item = menuBusEntries[id].item;
+    return `${item.modId} (Menu ${item.menu} ${item.title})`;
+  }
   if (id === "14-01") return value === "AUTO" ? "Smart Quick Dial" : "Smart Quick Dial (or Fine Quick Dial)";
   if (id === "14-02" || id === "14-03" || id === "14-05") return "VFO Dial Steps";
   if (id === "02-02" || id === "02-03" || id === "02-04") return "Eco Backlight Dimming";
   return "compatible Open Firmware";
+}
+
+/** @param {string} id @param {unknown} value @param {Iterable<string> | null | undefined} [modIds] */
+export function formatMenuValue(id, value, modIds = KNOWN_MENU_MOD_IDS) {
+  const spec = (menuDefinition(id, modIds) ?? storedMenuDefinition(id))?.value;
+  const unit = spec?.type === "integer" ? spec.unit : "";
+  return unit ? `${value} ${unit}` : String(value);
 }
 
 /** @param {string} id @param {unknown} semanticValue @param {Iterable<string> | null | undefined} [modIds] @returns {string | null} */
@@ -333,4 +394,59 @@ export function decodeMenuReply(id, reply, modIds) {
   const semanticValue = value.type === "enum" ? value.options[raw - firstCode]
     : value.allowed ? value.allowed[raw] : raw;
   return validMenuPresetValue(id, semanticValue, modIds) ? semanticValue : null;
+}
+
+export const decodeMenuValue = decodeMenuReply;
+
+// ── Menu Bus 1.1.0+ EX1900 accept-defaults bitmap (12 bytes = 96 bits for 19-01..19-96) ──
+// Bit (slot = menuNum - 1): 1 = accept defaults (untouched or [CLAR]-reset), 0 = user-pinned.
+export const MENU_BUS_DEFAULT_MASK_BYTES = 12;
+
+/** Return 0-based slot index (0..95) for Menu "19-01".."19-96", or -1 otherwise.
+ * @param {unknown} menu
+ */
+export function menuBusSlotIndex(menu) {
+  if (typeof menu !== "string") return -1;
+  const match = /^19-(0[1-9]|[1-8][0-9]|9[0-6])$/.exec(menu);
+  return match ? Number(match[1]) - 1 : -1;
+}
+
+/** Parse one complete `EX1900<24 uppercase hex>;` reply into a 12-byte Uint8Array.
+ * Returns `null` for `?;` or any malformed reply.
+ * @param {unknown} reply
+ * @returns {Uint8Array | null}
+ */
+export function parseMenuBusDefaultMask(reply) {
+  if (typeof reply !== "string") return null;
+  const match = /^EX1900([0-9A-F]{24});$/.exec(reply);
+  if (!match) return null;
+  const hex = match[1];
+  const bytes = new Uint8Array(MENU_BUS_DEFAULT_MASK_BYTES);
+  for (let i = 0; i < MENU_BUS_DEFAULT_MASK_BYTES; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+/** Check whether Menu 19-01..19-96 is still accepting defaults (bit = 1) or user-pinned (bit = 0).
+ * Returns `null` if `mask` is invalid or `menu` is not in 19-01..19-96.
+ * @param {Uint8Array | null | undefined} mask
+ * @param {unknown} menu
+ * @returns {boolean | null}
+ */
+export function isMenuBusAcceptingDefault(mask, menu) {
+  if (!(mask instanceof Uint8Array) || mask.length !== MENU_BUS_DEFAULT_MASK_BYTES) return null;
+  const slot = menuBusSlotIndex(menu);
+  if (slot < 0) return null;
+  return Boolean(mask[slot >> 3] & (1 << (slot & 7)));
+}
+
+/** Encode `EX1900R<NN>;` to reset slot `NN - 1`'s accept-defaults bit back to 1 without changing its value.
+ * @param {unknown} menu
+ * @returns {string | null}
+ */
+export function encodeMenuBusResetDefault(menu) {
+  const slot = menuBusSlotIndex(menu);
+  if (slot < 0) return null;
+  return `EX1900R${String(slot + 1).padStart(2, "0")};`;
 }

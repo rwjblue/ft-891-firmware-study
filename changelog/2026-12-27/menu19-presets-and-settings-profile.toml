@@ -1,0 +1,9 @@
+audience = "operator"
+section = "Added"
+summary = "Presets, post-flash settings upgrades, and the browser simulator now support Menu Group 19 (MODS) items (19-01..19-96) and declarative Recommended settings profiles: Presets reads, diffs, validates, applies, and exports Group 19 values in portable v2 JSON (filtered to your connected radio's installed mods) with a Recommended Menu defaults template; post-flash upgrade checks respect Menu Bus 1.1.0+ EX1900 user-pinned vs. accept-defaults bits (falling back to pre-flash FRAM records and untouched defaults on older builds) and migrate bandupdown users to Menu 19-05 UP-DN; and the simulator's CAT Console includes an Apply Preset Defaults action."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/presets.html",
+  "https://ft891.n1rwj.com/flash.html",
+  "https://ft891.n1rwj.com/simulator.html",
+]

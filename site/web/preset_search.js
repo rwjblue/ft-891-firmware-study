@@ -1,3 +1,5 @@
+import { MENU_BUS_ITEMS } from "./menu_bus_data.js";
+
 const metadata = new Map();
 const keyOf = ({ type, id }) => `${type}:${id}`;
 const two = n => String(n).padStart(2, "0");
@@ -181,6 +183,18 @@ menu(17, 1, "Radio setup", [["Opens the reset choices. A reset can erase saved s
 menu(18, 1, "Radio setup", ["MAIN board", "DSP", "front panel"].map(part => [
   `Shows the installed ${part} firmware version.`, `${part} firmware`,
 ]));
+for (const item of MENU_BUS_ITEMS) {
+  const aliases = new Set([
+    item.modId,
+    item.modId.replaceAll("-", " "),
+    item.cat.toLowerCase(),
+    item.title.toLowerCase(),
+    "group 19",
+    "menu 19",
+    "mods",
+  ]);
+  add("menu", item.menu, "Menu 19 (MODS)", [item.summary, ...aliases]);
+}
 
 named("function", "Transmit", {
   TUNER: ["Controls the connected antenna tuner. Starting a tune can transmit a carrier.", "atu", "antenna match"],
