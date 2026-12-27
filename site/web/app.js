@@ -42,7 +42,6 @@ import {
 } from "./catalog.js";
 import { selectionLinks, setRecipeHref } from "./selection_links.js";
 import { encodeMenuSet } from "./preset_menu_values.js";
-import { RECOMMENDED_SETTINGS_PROFILE, buildProfileMenuSettings } from "./preset_profiles.js";
 import { evidenceDefinition } from "./patch_evidence.js";
 import {
   KEY_IDS,
@@ -82,6 +81,13 @@ import {
   selectDspTargetSlot,
   shouldRebootForDspViewChange,
   formatDspRtTelemetry,
+  simulatorFlasherHref,
+  getAutoApplyProfileCommands,
+  buildSimPresetSettingsModel,
+  buildResetFirmwareDefaultsCommands,
+  parsePatchedCatMenuReplies,
+  enqueuePatchedCatCommand,
+  dequeueDuePatchedCatCommand,
 } from "./sim_helpers.js";
 import {
   DVS_MODULE_URL,
@@ -171,12 +177,18 @@ const state = {
   ],
   hasPatched: false,
   bootedPatchIds: new Set(),
+  bootedPresetId: null,
   viewMode: "patched", // "patched" | "both" | "stock"
   pendingAutoReboot: false,
   pendingDemo: null,
   pendingDemoTimer: null,
   walkthroughPlayer: null,
-  guidedTab: "demos", // "demos" | "missions"
+  guidedTab: "demos", // "demos" | "missions" | "settings"
+  liveMenuValues: new Map(),
+  patchedCatRxBuf: "",
+  patchedCatQueue: [],
+  patchedCatNextAtMs: 0,
+  autoAppliedPreset: null,
   completedMissions: new Set(),
   lastAtasTargetIdx: null,
   spotlightTimer: null,
@@ -393,7 +405,8 @@ function updateSetupSummary() {
     const hasCustom = state.extraPatchJsonFiles.length > 0;
     const blocked = Boolean(state.selectionError || state.prebuiltMain || state.prebuiltPanel || state.prebuiltDsp);
     const links = selectionLinks(state.selectedPatchIds, { blocked, hasCustom });
-    setRecipeHref(flasherLink, links.flash.href);
+    const href = simulatorFlasherHref(state, links.flash.href);
+    setRecipeHref(flasherLink, href);
     flasherLink.textContent = hasCustom ? "Review catalog mods only →" : "Install Firmware →";
   }
 }
@@ -835,16 +848,239 @@ function renderSignalPresets() {
 
 /* ── Interactive "Try It Yourself" Hands-On Mini-Missions ──────────────── */
 
+const GUIDED_TAB_SUBTITLES = {
+  demos: "One-click animated demos — watch the buttons and knobs move as each mod runs:",
+  missions: "Operate the virtual radio directly — missions check off automatically:",
+  settings: "Live Menu 19-xx & preset toggles — changes run real EX CAT commands on the Patched radio:",
+};
+
 function setGuidedTab(tabName) {
-  state.guidedTab = tabName === "missions" ? "missions" : "demos";
+  const prevTab = state.guidedTab;
+  state.guidedTab = tabName === "missions" ? "missions" : tabName === "settings" ? "settings" : "demos";
   const panelDemos = $("panel-demos");
   const panelMissions = $("panel-missions");
+  const panelSettings = $("panel-preset-settings");
   if (panelDemos) panelDemos.classList.toggle("hidden", state.guidedTab !== "demos");
   if (panelMissions) panelMissions.classList.toggle("hidden", state.guidedTab !== "missions");
+  if (panelSettings) panelSettings.classList.toggle("hidden", state.guidedTab !== "settings");
+  const subtitleEl = $("guided-subtitle");
+  if (subtitleEl) {
+    subtitleEl.textContent = GUIDED_TAB_SUBTITLES[state.guidedTab];
+  }
   for (const btn of document.querySelectorAll(".guided-tab")) {
     const active = btn.dataset.guidedTab === state.guidedTab;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", active ? "true" : "false");
+  }
+  if (state.guidedTab === "settings") {
+    renderPresetSettingsPanel();
+    if (state.running && !state.booting && state.slots[1]?.active && (prevTab !== "settings" || state.patchedCatQueue.length === 0)) {
+      queryActivePresetSettingsOverCat();
+    }
+  }
+}
+
+function activePresetIdForSettingsUi() {
+  if (state.running) return state.bootedPresetId;
+  if (state.extraPatchJsonFiles.length > 0 || state.prebuiltMain || state.prebuiltPanel || state.prebuiltDsp) {
+    return null;
+  }
+  return state.selectedPresetId;
+}
+
+function setPresetSettingsStatus(msg, cls = "") {
+  const el = $("preset-settings-status");
+  if (!el) return;
+  el.textContent = msg;
+  el.className = "status-line" + (cls ? ` ${cls}` : "");
+}
+
+function updatePresetSettingsBadge(model) {
+  const badge = $("preset-settings-badge");
+  if (!badge) return;
+  if (state.running && state.autoAppliedPreset && state.autoAppliedPreset.count > 0) {
+    badge.textContent = `${state.autoAppliedPreset.presetLabel} · ${state.autoAppliedPreset.count} applied`;
+    badge.classList.remove("hidden");
+    badge.classList.add("all-done");
+    return;
+  }
+  if (model.allItems.length > 0) {
+    badge.textContent = String(model.allItems.length);
+    badge.classList.remove("hidden", "all-done");
+  } else {
+    badge.textContent = "";
+    badge.classList.add("hidden");
+    badge.classList.remove("all-done");
+  }
+}
+
+function renderPresetSettingsPanel() {
+  const groupsHost = $("preset-settings-groups");
+  const summaryEl = $("preset-settings-summary");
+  const applyBtn = $("btn-sim-apply-recommended");
+  const resetBtn = $("btn-sim-reset-defaults");
+  if (!groupsHost) return;
+
+  const installed = displayedPatchIds();
+  const presetId = activePresetIdForSettingsUi();
+  const model = buildSimPresetSettingsModel(installed, presetId, state.liveMenuValues);
+  const interactive = Boolean(state.running && !state.booting && state.slots[1]?.active);
+  const autoCmds = interactive ? getAutoApplyProfileCommands(presetId, state.bootedPatchIds) : [];
+
+  updatePresetSettingsBadge(model);
+
+  if (applyBtn) {
+    applyBtn.classList.toggle("hidden", !model.isNamedProfile || model.autoApplyCount === 0);
+    applyBtn.disabled = !interactive || autoCmds.length === 0;
+  }
+  if (resetBtn) {
+    resetBtn.disabled = !interactive || model.allItems.length === 0;
+  }
+
+  if (summaryEl) {
+    if (model.allItems.length === 0) {
+      summaryEl.textContent =
+        "No Menu 19-xx or preset settings apply to the current pack — pick Recommended or enable Menu 19 mods above.";
+      summaryEl.className = "status-line";
+    } else if (state.running && state.viewMode === "stock") {
+      summaryEl.textContent =
+        "Switch to Patched Radio or Compare vs. Stock above to test these live settings on the Patched faceplate.";
+      summaryEl.className = "status-line";
+    } else if (state.running && state.autoAppliedPreset && state.autoAppliedPreset.count > 0) {
+      summaryEl.textContent = `${state.autoAppliedPreset.presetLabel} preset defaults (${state.autoAppliedPreset.count}) applied on boot. Change any setting below to test live over virtual CAT.`;
+      summaryEl.className = "status-line ok";
+    } else {
+      summaryEl.textContent =
+        "Every change sends a real EX CAT command directly to the Patched radio so you can test the front panel immediately.";
+      summaryEl.className = "status-line";
+    }
+  }
+
+  groupsHost.innerHTML = "";
+  for (const group of model.groups) {
+    const section = document.createElement("div");
+    section.className = "sim-settings-group";
+    section.dataset.settingsGroup = group.id;
+
+    const head = document.createElement("div");
+    head.className = "sim-settings-group-head";
+    const h = document.createElement("strong");
+    h.textContent = group.title;
+    const sub = document.createElement("span");
+    sub.className = "muted small";
+    sub.textContent = group.subtitle;
+    head.append(h, sub);
+
+    const grid = document.createElement("div");
+    grid.className = "sim-settings-grid";
+
+    for (const item of group.items) {
+      const card = document.createElement("div");
+      card.className = "sim-setting-card" + (item.isModified ? " is-modified" : "");
+      card.dataset.menuId = item.menu;
+      if (item.summary) card.title = `Menu ${item.menu} ${item.title}: ${item.summary}`;
+
+      const top = document.createElement("div");
+      top.className = "sim-setting-top";
+      const labelWrap = document.createElement("div");
+      labelWrap.className = "sim-setting-label-wrap";
+      const code = document.createElement("span");
+      code.className = "sim-setting-menu mono";
+      code.textContent = item.menu;
+      const title = document.createElement("strong");
+      title.className = "sim-setting-title";
+      title.textContent = item.title;
+      labelWrap.append(code, title);
+      top.appendChild(labelWrap);
+
+      if (item.hintText) {
+        const hint = document.createElement("span");
+        hint.className = "sim-setting-hint";
+        hint.textContent = item.hintText;
+        top.appendChild(hint);
+      }
+
+      const desc = document.createElement("p");
+      desc.className = "sim-setting-desc muted";
+      desc.textContent = item.summary;
+
+      const ctrlWrap = document.createElement("div");
+      ctrlWrap.className = "sim-setting-control";
+
+      if (item.controlKind === "segmented") {
+        const pills = document.createElement("div");
+        pills.className = "sim-setting-pills";
+        pills.setAttribute("role", "group");
+        pills.setAttribute("aria-label", `Menu ${item.menu} ${item.title}`);
+        for (const opt of item.options) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          const active = item.currentValue === opt.value;
+          btn.className = "sim-setting-pill" + (active ? " active" : "");
+          btn.textContent = opt.label;
+          btn.dataset.menuId = item.menu;
+          btn.dataset.value = String(opt.value);
+          btn.setAttribute("aria-pressed", active ? "true" : "false");
+          if (opt.description) btn.title = opt.description;
+          btn.disabled = !interactive;
+          btn.addEventListener("click", () => {
+            applyLiveMenuSetting(item, opt.value);
+          });
+          pills.appendChild(btn);
+        }
+        ctrlWrap.appendChild(pills);
+      } else {
+        const sel = document.createElement("select");
+        sel.className = "sim-setting-select";
+        sel.dataset.menuId = item.menu;
+        sel.setAttribute("aria-label", `Menu ${item.menu} ${item.title}`);
+        sel.disabled = !interactive;
+        for (const opt of item.options) {
+          const optEl = document.createElement("option");
+          optEl.value = String(opt.value);
+          optEl.textContent = opt.label;
+          if (opt.description) optEl.title = opt.description;
+          if (item.currentValue === opt.value) optEl.selected = true;
+          sel.appendChild(optEl);
+        }
+        sel.addEventListener("change", () => {
+          const raw = sel.value;
+          const match = item.options.find((o) => String(o.value) === raw);
+          if (match) applyLiveMenuSetting(item, match.value);
+        });
+        ctrlWrap.appendChild(sel);
+      }
+
+      card.append(top, desc, ctrlWrap);
+      grid.appendChild(card);
+    }
+
+    section.append(head, grid);
+    groupsHost.appendChild(section);
+  }
+}
+
+function syncPresetSettingsControlValue(menuId, value) {
+  const card = $("preset-settings-groups")?.querySelector(`.sim-setting-card[data-menu-id="${menuId}"]`);
+  if (!card) return;
+  const installed = displayedPatchIds();
+  const model = buildSimPresetSettingsModel(installed, activePresetIdForSettingsUi(), state.liveMenuValues);
+  const item = model.allItems.find((entry) => entry.menu === menuId);
+  if (item) {
+    card.classList.toggle("is-modified", value !== item.defaultValue);
+  }
+  const pills = card.querySelectorAll(".sim-setting-pill");
+  if (pills.length > 0) {
+    for (const btn of pills) {
+      const active = btn.dataset.value === String(value);
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    return;
+  }
+  const sel = card.querySelector("select.sim-setting-select");
+  if (sel) {
+    sel.value = String(value);
   }
 }
 
@@ -1153,6 +1389,7 @@ function renderPresetAndChecklist(noteMsg = "") {
   updateFaceplateLegends();
   syncControlButtons();
   renderMissions();
+  renderPresetSettingsPanel();
 }
 
 function clearSelectionError() {
@@ -2316,7 +2553,18 @@ function syncControlButtons() {
     b.classList.toggle("hidden", !available);
     hasDemos ||= available;
   }
-  $("guided-bar").classList.toggle("hidden", !hasDemos);
+  const settingsModel = buildSimPresetSettingsModel(installed, activePresetIdForSettingsUi(), state.liveMenuValues);
+  const hasSettings = settingsModel.allItems.length > 0;
+  $("tab-guided-demos")?.classList.toggle("hidden", !hasDemos);
+  $("tab-guided-missions")?.classList.toggle("hidden", !hasDemos);
+  $("tab-guided-settings")?.classList.toggle("hidden", !hasSettings);
+  $("guided-bar").classList.toggle("hidden", !hasDemos && !hasSettings);
+  if (!hasDemos && hasSettings && state.guidedTab !== "settings") {
+    setGuidedTab("settings");
+  } else if (hasDemos && !hasSettings && state.guidedTab === "settings") {
+    setGuidedTab("demos");
+  }
+  renderPresetSettingsPanel();
 }
 
 /* ── Boot & Execution Loop (Dedicated Web Worker) ──────────────────────── */
@@ -2351,6 +2599,14 @@ function applyWorkerSlots(slots, dspSlot, jitStatus, source = "primary") {
     if (snap.catReplies) {
       const tag = s === 0 ? "STOCK" : "PATCHED";
       appendCatLog(`[${tag}] ${snap.catReplies}`);
+      if (s === 1 && state.bootedPatchIds?.size) {
+        const parsed = parsePatchedCatMenuReplies(state.patchedCatRxBuf, snap.catReplies, state.bootedPatchIds);
+        state.patchedCatRxBuf = parsed.remainder;
+        for (const { menu, value } of parsed.updates) {
+          state.liveMenuValues.set(menu, value);
+          syncPresetSettingsControlValue(menu, value);
+        }
+      }
     }
   }
   const audioSlot = activeAudioSlot();
@@ -2673,6 +2929,15 @@ async function bootRecipe(recipe, { coldBoot = false } = {}) {
   }
   state.booting = false;
   state.bootedPatchIds = installed;
+  state.bootedPresetId =
+    extraPatches.length === 0 && !prebuiltMain && !prebuiltPanel && !prebuiltDsp
+      ? snapshotPresetId
+      : null;
+  state.liveMenuValues = new Map();
+  state.patchedCatRxBuf = "";
+  state.patchedCatQueue = [];
+  state.patchedCatNextAtMs = 0;
+  state.autoAppliedPreset = null;
   state.lastAtasTargetIdx =
     installed.has("atas-tune") && state.slotSnaps[1]
       ? state.slotSnaps[1].atasTargetIdx
@@ -2715,6 +2980,10 @@ async function bootRecipe(recipe, { coldBoot = false } = {}) {
   renderMissions();
   if (reconcilePendingBootOrDspView()) {
     return;
+  }
+  scheduleAutoApplyPresetDefaults();
+  if (state.guidedTab === "settings") {
+    queryActivePresetSettingsOverCat();
   }
   if (state.pendingDemo) {
     const demoToRun = state.pendingDemo;
@@ -4185,6 +4454,10 @@ function handleWorkerMessage(msg, source = "primary") {
         refreshButtonHighlights();
       }
 
+      if (state.slots[1]?.active && state.slotSnaps[1]) {
+        drainPatchedCatQueue(state.slotSnaps[1].simMs);
+      }
+
       if (
         state.slots[1]?.active &&
         state.slotSnaps[1] &&
@@ -4208,6 +4481,42 @@ function handleWorkerMessage(msg, source = "primary") {
   }
 }
 
+function dispatchPatchedCatEntry(entry) {
+  if (!entry || !state.running || state.booting || !state.slots[1]?.active) return;
+  if (entry.log) appendCatLog(`> ${entry.cmd}`);
+  postWorker({ type: "cat-write", slot: 1, cmd: entry.cmd });
+  if (/^EX1901[0-4];$/i.test(entry.cmd) && state.bootedPatchIds?.has("atas-tune")) {
+    recordUserInteraction({ type: "atas-target-change", targetIdx: Number(entry.cmd[6]) });
+  }
+}
+
+function drainPatchedCatQueue(nowMs = getSlotSimMs(1)) {
+  if (!state.running || state.booting || state.paused || !state.slots[1]?.active) return;
+  const { entry, nextAllowedAtMs } = dequeueDuePatchedCatCommand(
+    state.patchedCatQueue,
+    nowMs,
+    state.patchedCatNextAtMs
+  );
+  if (!entry) return;
+  state.patchedCatNextAtMs = nextAllowedAtMs;
+  dispatchPatchedCatEntry(entry);
+}
+
+function schedulePatchedCatWrite(rawCmd, { log = true, spacingMs = 55, delayMs = 0, dedupe = false } = {}) {
+  if (!state.running || state.booting || !state.slots[1]?.active) return;
+  const nowMs = getSlotSimMs(1);
+  const notBeforeMs = delayMs > 0 ? nowMs + delayMs : 0;
+  const added = enqueuePatchedCatCommand(state.patchedCatQueue, rawCmd, {
+    log,
+    spacingMs,
+    notBeforeMs,
+    dedupe,
+  });
+  if (added && !state.paused) {
+    drainPatchedCatQueue(nowMs);
+  }
+}
+
 function sendCatCommand(rawCmd) {
   if (!state.running || state.booting) return;
   let cmd = rawCmd.trim();
@@ -4226,29 +4535,81 @@ function sendCatCommand(rawCmd) {
 function activeSettingsProfileCommands() {
   const installed = state.bootedPatchIds;
   if (!installed?.size) return [];
-  const activePreset = ACTIVE_PRESETS.find((p) => p.id === state.selectedPresetId);
-  const profile = activePreset?.settingsProfile ?? RECOMMENDED_SETTINGS_PROFILE;
-  const settings = buildProfileMenuSettings(profile, installed);
-  const commands = [];
-  for (const [menu, value] of Object.entries(settings)) {
-    const cmd = encodeMenuSet(menu, value, installed);
-    if (cmd) commands.push({ menu, value, cmd });
-  }
-  return commands;
+  const presetId = state.bootedPresetId ?? state.selectedPresetId;
+  return getAutoApplyProfileCommands(presetId, installed);
 }
 
-function applyActiveSettingsProfile() {
+function applyActiveSettingsProfile({ auto = false } = {}) {
   if (!state.running || state.booting || !state.slots[1]?.active) return [];
   const entries = activeSettingsProfileCommands();
   if (!entries.length) return [];
+  const preset = ACTIVE_PRESETS.find((p) => p.id === (state.bootedPresetId ?? state.selectedPresetId));
+  const presetLabel = preset ? preset.shortLabel.replace(/^★\s*/, "") : "Preset";
   const summary = entries.map(({ menu, value }) => `${menu}=${value}`).join(", ");
-  appendCatLog(`# Applying preset defaults (${summary})`);
-  for (const { cmd } of entries) {
-    appendCatLog(`> ${cmd}`);
-    postWorker({ type: "cat-write", slot: 1, cmd });
+  appendCatLog(`# ${auto ? "Auto-applying" : "Applying"} ${presetLabel} defaults (${summary})`);
+  for (const { menu, value, cmd, readCmd } of entries) {
+    state.liveMenuValues.set(menu, value);
+    schedulePatchedCatWrite(cmd, { log: true, spacingMs: 55, delayMs: auto ? 120 : 0 });
+    schedulePatchedCatWrite(readCmd, { log: false, spacingMs: 55 });
   }
-  setGlobalStatus(`Applied ${entries.length} preset Menu ${entries.length === 1 ? "default" : "defaults"} (${summary}) over virtual CAT.`, "ok");
+  state.autoAppliedPreset = { presetId: preset?.id ?? null, presetLabel, count: entries.length };
+  renderPresetSettingsPanel();
+  const msg = auto
+    ? `Auto-applied ${presetLabel} defaults (${summary}) over virtual CAT.`
+    : `Applied ${entries.length} ${presetLabel} Menu ${entries.length === 1 ? "default" : "defaults"} (${summary}) over virtual CAT.`;
+  setPresetSettingsStatus(msg, "ok");
+  if (!auto) {
+    setGlobalStatus(msg, "ok");
+  }
   return entries;
+}
+
+function scheduleAutoApplyPresetDefaults() {
+  if (!state.running || state.booting || !state.slots[1]?.active || !state.bootedPresetId) return;
+  const entries = getAutoApplyProfileCommands(state.bootedPresetId, state.bootedPatchIds);
+  if (!entries.length) return;
+  applyActiveSettingsProfile({ auto: true });
+}
+
+function queryActivePresetSettingsOverCat() {
+  if (!state.running || state.booting || !state.slots[1]?.active || !state.bootedPatchIds?.size) return;
+  const model = buildSimPresetSettingsModel(state.bootedPatchIds, state.bootedPresetId, state.liveMenuValues);
+  if (!model.allItems.length) return;
+  for (const item of model.allItems) {
+    schedulePatchedCatWrite(item.readCmd, { log: false, spacingMs: 55, dedupe: true });
+  }
+}
+
+function applyLiveMenuSetting(item, nextValue) {
+  if (!state.running || state.booting || !state.slots[1]?.active) return;
+  const cmd = encodeMenuSet(item.menu, nextValue, state.bootedPatchIds);
+  if (!cmd) return;
+  state.liveMenuValues.set(item.menu, nextValue);
+  syncPresetSettingsControlValue(item.menu, nextValue);
+  schedulePatchedCatWrite(cmd, { log: true, spacingMs: 55 });
+  schedulePatchedCatWrite(item.readCmd, { log: false, spacingMs: 55 });
+  setPresetSettingsStatus(
+    `Sent ${cmd} → Menu ${item.menu} ${item.title} = ${nextValue} (Patched radio).`,
+    "ok"
+  );
+}
+
+function resetPresetSettingsToFirmwareDefaults() {
+  if (!state.running || state.booting || !state.slots[1]?.active) return [];
+  const commands = buildResetFirmwareDefaultsCommands(state.bootedPatchIds, state.bootedPresetId);
+  if (!commands.length) return [];
+  appendCatLog(`# Resetting ${commands.length} active Menu settings to firmware defaults`);
+  for (const { menu, value, cmd, readCmd } of commands) {
+    state.liveMenuValues.set(menu, value);
+    schedulePatchedCatWrite(cmd, { log: true, spacingMs: 55 });
+    schedulePatchedCatWrite(readCmd, { log: false, spacingMs: 55 });
+  }
+  state.autoAppliedPreset = null;
+  renderPresetSettingsPanel();
+  const msg = `Reset ${commands.length} active ${commands.length === 1 ? "setting" : "settings"} to firmware defaults over virtual CAT.`;
+  setPresetSettingsStatus(msg, "ok");
+  setGlobalStatus(msg, "ok");
+  return commands;
 }
 
 /* ── Guided Interactive Demo Macros (With Live Faceplate Animation) ────── */
@@ -4315,12 +4676,18 @@ async function powerCycleRadios(
   }
   state.booting = false;
   state.paused = prevPaused;
+  state.patchedCatRxBuf = "";
+  state.patchedCatQueue = [];
+  state.patchedCatNextAtMs = 0;
   syncControlButtons();
   syncDspAudioWorkerConfig();
   refreshButtonHighlights();
   renderVisibleNow();
   if (ok && reconcilePendingBootOrDspView()) {
     return false;
+  }
+  if (ok && state.guidedTab === "settings") {
+    queryActivePresetSettingsOverCat();
   }
   return ok;
 }
@@ -5955,6 +6322,8 @@ async function init() {
     b.addEventListener("click", () => sendCatCommand(b.dataset.cmd));
   }
   $("btn-apply-settings-profile")?.addEventListener("click", () => applyActiveSettingsProfile());
+  $("btn-sim-apply-recommended")?.addEventListener("click", () => applyActiveSettingsProfile());
+  $("btn-sim-reset-defaults")?.addEventListener("click", () => resetPresetSettingsToFirmwareDefaults());
 
   $("btn-fram-save").addEventListener("click", async () => {
     if (!state.running || state.booting) return;
@@ -6036,6 +6405,13 @@ async function init() {
       applyWorkerSlots(res.slots, res.dspSlot, res.jitStatus, slot === 0 && state.dualDspActive ? "stock" : "primary");
       state.booting = false;
       state.paused = prevPaused;
+      if (slot === 1) {
+        state.liveMenuValues = new Map();
+        state.patchedCatRxBuf = "";
+        state.patchedCatQueue = [];
+        state.patchedCatNextAtMs = 0;
+        state.autoAppliedPreset = null;
+      }
       syncControlButtons();
       syncDspAudioWorkerConfig();
       refreshButtonHighlights();
@@ -6044,7 +6420,9 @@ async function init() {
         `Restored ${slot === 0 ? "Stock" : "Patched"} radio state from "${file.name}"${res.jitAttached ? " (C6746 JIT attached)" : ""}.`,
         "ok"
       );
-      reconcilePendingBootOrDspView();
+      if (!reconcilePendingBootOrDspView() && slot === 1 && state.guidedTab === "settings") {
+        queryActivePresetSettingsOverCat();
+      }
     } catch (err) {
       state.booting = false;
       if (enteredImport) {
@@ -6124,11 +6502,20 @@ async function init() {
     }
     state.booting = false;
     state.paused = prevPaused;
+    if (ok) {
+      state.liveMenuValues = new Map();
+      state.patchedCatRxBuf = "";
+      state.patchedCatQueue = [];
+      state.patchedCatNextAtMs = 0;
+      state.autoAppliedPreset = null;
+    }
     syncControlButtons();
     refreshButtonHighlights();
     renderVisibleNow();
     if (ok) {
-      reconcilePendingBootOrDspView();
+      if (!reconcilePendingBootOrDspView() && state.guidedTab === "settings") {
+        queryActivePresetSettingsOverCat();
+      }
     }
   });
 

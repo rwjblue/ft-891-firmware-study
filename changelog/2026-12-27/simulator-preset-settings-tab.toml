@@ -1,0 +1,8 @@
+audience = "operator"
+section = "Added"
+summary = "The browser simulator now includes a live Preset Settings (19-xx) tab below the virtual faceplate: it renders active Menu Group 19 and preset settings controls for the loaded pack, sends real EX CAT commands directly to the Patched radio, automatically applies named preset recommended defaults (such as 14-01 QUICK DIAL AUTO and 11-07 SSB BFO AUTO) on fresh preset boot with a one-click Reset to firmware defaults button, and carries ?preset=<id> when jumping to the Web Flasher."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/simulator.html",
+  "https://ft891.n1rwj.com/flash.html",
+]

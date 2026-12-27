@@ -225,6 +225,13 @@ import {
   selectDspTargetSlot,
   shouldRebootForDspViewChange,
   formatDspRtTelemetry,
+  simulatorFlasherHref,
+  getAutoApplyProfileCommands,
+  buildSimPresetSettingsModel,
+  buildResetFirmwareDefaultsCommands,
+  parsePatchedCatMenuReplies,
+  enqueuePatchedCatCommand,
+  dequeueDuePatchedCatCommand,
 } from "./sim_helpers.js";
 import { createSimWorkerRuntime } from "./sim_worker.js";
 import {
@@ -1821,6 +1828,134 @@ function testSimHelpersMissionsAndSignals() {
   assert.deepEqual(matchMissionsForInteraction({ type: "f-shift" }, rec, completed), ["peek-shift"]);
   completed.add("peek-shift");
   assert.deepEqual(matchMissionsForInteraction({ type: "f-shift" }, rec, completed), []);
+
+  // Simulator Preset Settings (19-xx) helpers, auto-apply, reset, CAT reply parsing & flasher handoff
+  assert.equal(
+    simulatorFlasherHref({ selectedPresetId: "recommended", extraPatchJsonFiles: [] }, "./flash.html?mods=foo"),
+    "./flash.html?preset=recommended"
+  );
+  assert.equal(
+    simulatorFlasherHref({ selectedPresetId: "rwjblue-suite", extraPatchJsonFiles: [] }, "./flash.html?mods=foo"),
+    "./flash.html?preset=rwjblue-suite"
+  );
+  assert.equal(
+    simulatorFlasherHref({ selectedPresetId: "recommended-modekeys", extraPatchJsonFiles: [] }, "./flash.html?mods=foo"),
+    "./flash.html?mods=foo"
+  );
+  assert.equal(
+    simulatorFlasherHref({ selectedPresetId: "custom", extraPatchJsonFiles: [] }, "./flash.html?mods=dual-tx-meter"),
+    "./flash.html?mods=dual-tx-meter"
+  );
+  assert.equal(
+    simulatorFlasherHref({ selectedPresetId: "stock", extraPatchJsonFiles: [] }, "./flash.html?preset=stock"),
+    "./flash.html?preset=stock"
+  );
+  assert.equal(
+    simulatorFlasherHref({ selectedPresetId: "recommended", extraPatchJsonFiles: [{ id: "x" }] }, "./flash.html?mods=foo"),
+    "./flash.html?mods=foo"
+  );
+  assert.equal(
+    simulatorFlasherHref({ selectedPresetId: "recommended", selectionError: "bad" }, "./flash.html?mods=foo"),
+    ""
+  );
+
+  const autoRec = getAutoApplyProfileCommands("recommended", rec);
+  assert.deepEqual(
+    autoRec.map((c) => [c.menu, c.value, c.cmd]),
+    [
+      ["14-01", "AUTO", "EX14016;"],
+      ["11-07", "AUTO", "EX11072;"],
+    ]
+  );
+  assert.deepEqual(getAutoApplyProfileCommands("stock", new Set()), []);
+  assert.deepEqual(getAutoApplyProfileCommands("custom", rec), []);
+  assert.deepEqual(getAutoApplyProfileCommands("rwjblue-suite", rec), []);
+
+  const recModel = buildSimPresetSettingsModel(rec, "recommended");
+  assert.equal(recModel.presetLabel, "Recommended");
+  assert.equal(recModel.isNamedProfile, true);
+  assert.equal(recModel.autoApplyCount, 2);
+  assert.deepEqual(
+    recModel.groups.map((g) => g.id),
+    ["recommended", "optional", "menu-bus"]
+  );
+  const seenMenus = new Set(recModel.allItems.map((i) => i.menu));
+  assert.equal(seenMenus.size, recModel.allItems.length, "no duplicate menu items in simulator settings model");
+  const item1905 = recModel.allItems.find((i) => i.menu === "19-05");
+  assert.equal(item1905?.group, "optional");
+  assert.equal(item1905?.controlKind, "segmented");
+  assert.equal(item1905?.defaultValue, "PICKER");
+  assert.equal(item1905?.currentValue, "PICKER");
+  const item1401 = recModel.allItems.find((i) => i.menu === "14-01");
+  assert.equal(item1401?.group, "recommended");
+  assert.equal(item1401?.controlKind, "select");
+  assert.equal(item1401?.currentValue, "AUTO");
+  assert.equal(item1401?.isModified, true);
+  const item1911 = recModel.allItems.find((i) => i.menu === "19-11");
+  assert.equal(item1911?.controlKind, "select");
+  assert.equal(item1911?.defaultValue, 5);
+
+  const liveMap = new Map([["19-05", "UP-DN"], ["14-01", "5 kHz"]]);
+  const recLiveModel = buildSimPresetSettingsModel(rec, "recommended", liveMap);
+  assert.equal(recLiveModel.allItems.find((i) => i.menu === "19-05")?.currentValue, "UP-DN");
+  assert.equal(recLiveModel.allItems.find((i) => i.menu === "19-05")?.isModified, true);
+  assert.equal(recLiveModel.allItems.find((i) => i.menu === "14-01")?.currentValue, "5 kHz");
+  assert.equal(recLiveModel.allItems.find((i) => i.menu === "14-01")?.isModified, false);
+
+  assert.equal(buildSimPresetSettingsModel(new Set(["key-bus", "swr-sweep"]), "custom").allItems.length, 0);
+  assert.equal(buildSimPresetSettingsModel(new Set(), "stock").allItems.length, 0);
+  const optModel = buildSimPresetSettingsModel(new Set(["eco-dim", "atas-tune"]), "custom");
+  assert.deepEqual(optModel.allItems.map((i) => i.menu), ["19-04", "19-01"]);
+
+  const resetCmds = buildResetFirmwareDefaultsCommands(rec, "recommended");
+  assert.equal(resetCmds.length, recModel.allItems.length);
+  assert.equal(resetCmds.find((c) => c.menu === "14-01")?.cmd, "EX14011;");
+  assert.equal(resetCmds.find((c) => c.menu === "19-05")?.cmd, "EX19050;");
+  assert.equal(resetCmds.find((c) => c.menu === "19-03")?.cmd, "EX19031;");
+  assert.equal(resetCmds.find((c) => c.menu === "19-11")?.cmd, "EX191105;");
+
+  const parsed1 = parsePatchedCatMenuReplies("", "EX190", rec);
+  assert.deepEqual(parsed1.updates, []);
+  assert.equal(parsed1.remainder, "EX190");
+  const parsed2 = parsePatchedCatMenuReplies(parsed1.remainder, "51;FA007000000;?;EX14016;EX191108;EX19", rec);
+  assert.deepEqual(
+    parsed2.updates.map((u) => [u.menu, u.value]),
+    [
+      ["19-05", "UP-DN"],
+      ["14-01", "AUTO"],
+      ["19-11", 8],
+    ]
+  );
+  assert.equal(parsed2.remainder, "EX19");
+
+  // Ordered FIFO CAT queue preserves write/read order and spacing even on overdue frames
+  const catQ = [];
+  assert.equal(enqueuePatchedCatCommand(catQ, "EX19051", { log: true, spacingMs: 55, notBeforeMs: 120 }), true);
+  assert.equal(enqueuePatchedCatCommand(catQ, "EX1905;", { log: false, spacingMs: 55, dedupe: true }), true);
+  assert.equal(enqueuePatchedCatCommand(catQ, "EX1905;", { log: false, spacingMs: 55, dedupe: true }), false);
+  assert.equal(enqueuePatchedCatCommand(catQ, "EX19050;", { log: true, spacingMs: 55 }), true);
+  assert.equal(enqueuePatchedCatCommand(catQ, "EX1905;", { log: false, spacingMs: 55 }), true);
+
+  // Before notBeforeMs, nothing fires
+  let nextAt = 0;
+  let step = dequeueDuePatchedCatCommand(catQ, 100, nextAt);
+  assert.equal(step.entry, null);
+  // Simulate a huge overdue frame at t=5000ms: only the FIRST command fires, and nextAt advances by 55ms
+  step = dequeueDuePatchedCatCommand(catQ, 5000, nextAt);
+  assert.equal(step.entry?.cmd, "EX19051;");
+  nextAt = step.nextAllowedAtMs;
+  assert.equal(nextAt, 5055);
+  // Same-frame retry is spaced out (no burst)
+  assert.equal(dequeueDuePatchedCatCommand(catQ, 5020, nextAt).entry, null);
+  // Subsequent ticks deliver strictly in FIFO order: older read -> newer write -> newer read
+  const delivered = [step.entry.cmd];
+  for (let t = 5055; catQ.length > 0; t += 55) {
+    const r = dequeueDuePatchedCatCommand(catQ, t, nextAt);
+    assert.ok(r.entry);
+    delivered.push(r.entry.cmd);
+    nextAt = r.nextAllowedAtMs;
+  }
+  assert.deepEqual(delivered, ["EX19051;", "EX1905;", "EX19050;", "EX1905;"]);
 
   // Synthetic HF signals, Morse keyer, live S-meter flicker, and RX audio shaping
   assert.ok(SYNTHETIC_HF_SIGNALS.length >= 15);
