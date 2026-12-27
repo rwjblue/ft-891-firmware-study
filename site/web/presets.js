@@ -15,15 +15,28 @@ import {
   storedMenuDefinition,
   validStoredMenuPresetValue,
 } from "./preset_menu_registry.js";
-import { RECOMMENDED_SETTINGS_PROFILE, buildProfileMenuPreset } from "./preset_profiles.js";
+import { isMenuBusAcceptingDefault, menuBusSlotIndex } from "./preset_menu_values.js";
+import {
+  RECOMMENDED_SETTINGS_PROFILE,
+  SETTINGS_PROFILES,
+  buildProfileMenuPreset,
+  resolveSettingsProfile,
+} from "./preset_profiles.js";
 import { searchActions } from "./preset_search.js";
 import {
   UPGRADE_HANDOFFS,
   assertMenuBaselineUnchanged,
+  extraCustomizedMenuBusReads,
+  parsePresetQuery,
   parseUpgradeQuery,
   planSettingsUpgrade,
   requiredLiveReads,
 } from "./upgrade_rules.js";
+import {
+  applyFkBundle,
+  describeQuickSetupHeading,
+  renderSettingsSetupPlan,
+} from "./settings_setup_ui.js";
 
 const $ = id => document.getElementById(id);
 const name = $("preset-name");
@@ -36,10 +49,18 @@ const savedPrefix = key => Object.values(savedPrefixes).find(prefix => key.start
 let draft, draftState, radio, current, plan;
 let busy = false, connected = false, shownLayout = layout.value, lastDowngradeWarning = "";
 let pendingUpgradeHandoff = parseUpgradeQuery(globalThis.location?.search || "");
+let pendingPresetQuery = parsePresetQuery(globalThis.location?.search || "");
+let quickSetupPresetId = pendingPresetQuery || "recommended";
 let upgradeBannerDismissed = false;
 let upgradeMenuChecks = null; // null | Record<string, string | number | null>
 let upgradeMenuBusDefaultMask = null; // null | Uint8Array
+let quickSetupSelectedMenus = new Set();
+let quickSetupSelectedBundles = new Set();
+let quickSetupSelectedOverrides = new Set();
+let quickSetupMenuStatuses = {};
+let quickSetupBundleStatuses = {};
 let upgradeApplyNotice = "";
+let activeMenuChip = "all"; // "all" | "mods" | "included"
 const bindingAt = ({ bank, slot }) => buttonConfiguration(draft)[bank]?.[slot];
 const original = key => current && bindingFor(key.id, current[key.id]);
 function previous(key) {
@@ -176,7 +197,7 @@ function showDraft(preset, state, message, focus) {
   layout.value = layoutOf(buttonConfiguration(preset));
   menuDesired.clear();
   for (const [id, value] of Object.entries(menuSettings(preset))) menuDesired.set(id, value);
-  if (!menuDesired.size) menuOnlyIncluded.checked = false;
+  if (!menuDesired.size && activeMenuChip === "included") setMenuChip("all", { renderList: false });
   status(message);
   renderMenus();
   render();
@@ -224,7 +245,7 @@ function draftProblem() {
     if (validStoredMenuPresetValue(id, value)) continue;
     if (!visibleMenuEditors.has(id)) {
       menuFilter.value = id;
-      menuOnlyIncluded.checked = false;
+      setMenuChip("all", { renderList: false });
       renderMenus();
     }
     return { field: visibleMenuEditors.get(id).input, message: `Choose a valid desired value for Menu ${id}, or uncheck its inclusion.` };
@@ -576,8 +597,24 @@ const picker = $("shortcut-picker");
 const supported = Boolean(navigator.serial && navigator.locks);
 const blank = name => ({ protocolVersion: 1, radio: "FT-891", name, configuration: {} });
 const menuFilter = $("menu-filter");
+const menuChipAll = $("menu-chip-all");
+const menuChipMods = $("menu-chip-mods");
 const menuOnlyIncluded = $("menu-only-included");
 const menuResults = $("menu-results");
+
+function syncMenuChips() {
+  for (const [chip, btn] of [["all", menuChipAll], ["mods", menuChipMods], ["included", menuOnlyIncluded]]) {
+    const active = activeMenuChip === chip;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  }
+}
+
+function setMenuChip(chip, { renderList = true } = {}) {
+  activeMenuChip = chip;
+  syncMenuChips();
+  if (renderList) renderMenus();
+}
 const menuStatus = $("menu-status");
 const menuReviewButton = $("menu-preview");
 const menuApply = $("menu-apply");
@@ -751,7 +788,7 @@ function menuEditor(row) {
     if (include.disabled) return;
     draft = withMenuSetting(draft, id, include.checked ? menuDesired.get(id) : undefined);
     changedMenuDraft();
-    if (menuOnlyIncluded.checked && !include.checked) renderMenus();
+    if (activeMenuChip === "included" && !include.checked) renderMenus();
   });
   visibleMenuEditors.set(id, { input, include, hint, requirement });
   return [fields, hint];
@@ -763,16 +800,25 @@ function renderMenus() {
   const scoped = installedSet
     ? menuActions.filter(row => !row.menuBus || installedSet.has(row.modId) || Object.hasOwn(included, row.id))
     : menuActions;
-  const pool = menuOnlyIncluded.checked ? scoped.filter(row => Object.hasOwn(included, row.id)) : scoped;
+  const pool = activeMenuChip === "included"
+    ? scoped.filter(row => Object.hasOwn(included, row.id))
+    : activeMenuChip === "mods"
+      ? scoped.filter(row => Boolean(row.menuBus))
+      : scoped;
   const results = searchActions(pool, menuFilter.value);
   $("menu-count").textContent = `${results.length} ${results.length === 1 ? "match" : "matches"}`;
   menuResults.replaceChildren();
   visibleMenuReads.clear();
   visibleMenuEditors.clear();
   if (!results.length) {
-    const empty = element("li", menuOnlyIncluded.checked
-      ? "No included Menu settings match this filter."
-      : "No matching Menu settings.");
+    const empty = element(
+      "li",
+      activeMenuChip === "included"
+        ? "No included Menu settings match this filter."
+        : activeMenuChip === "mods"
+          ? "No Group 19 MODS settings match this filter."
+          : "No matching Menu settings.",
+    );
     menuResults.append(empty);
   }
   for (const row of results) {
@@ -780,7 +826,23 @@ function renderMenus() {
     item.dataset.menuId = row.id;
     const head = element("div", "");
     head.className = "preset-row spread";
-    head.append(element("strong", `${row.id} · ${row.label}`));
+    const titleWrap = element("div", "");
+    titleWrap.className = "preset-row menu-row-title-wrap";
+    titleWrap.append(element("strong", `${row.id} · ${row.label}`));
+    const acceptingDefault = connected && row.menuBus && upgradeMenuBusDefaultMask
+      ? isMenuBusAcceptingDefault(upgradeMenuBusDefaultMask, row.id)
+      : null;
+    if (acceptingDefault === true) {
+      const badge = element("span", "Following default");
+      badge.className = "menu-bus-badge is-default";
+      titleWrap.append(badge);
+    } else if (acceptingDefault === false) {
+      const badge = element("span", "Customized on radio");
+      badge.className = "menu-bus-badge is-custom";
+      badge.title = "Press [CLAR] on this row on the radio to follow defaults again";
+      titleWrap.append(badge);
+    }
+    head.append(titleWrap);
     const detail = element("p", row.description);
     const value = element("p", "");
     value.className = "small";
@@ -800,6 +862,10 @@ function renderMenus() {
           if (hadButtonPlan) message.textContent = "Button review cleared after Menu read. Review changes again before writing.";
           const read = await radio.cat.readMenu(row.id);
           menuValues.set(row.id, read);
+          if (menuBusSlotIndex(row.id) >= 0 && upgradeMenuBusDefaultMask === null) {
+            upgradeMenuBusDefaultMask = await radio.cat.readMenuBusDefaultMask();
+            renderMenus();
+          }
           return read === null ? `Menu ${row.id} unavailable. No writes sent.` : `Read Menu ${row.id}. No writes sent.`;
         }, { statusNode: menuStatus, focusTo: button });
       });
@@ -810,6 +876,11 @@ function renderMenus() {
         ? "Excluded from CAT reads" : "Not available for CAT reads";
     }
     item.append(head, detail, value);
+    if (acceptingDefault === false) {
+      const clarTip = element("p", "Tip: Press [CLAR] on this row on the radio to follow firmware defaults again.");
+      clarTip.className = "small muted menu-bus-clar-tip";
+      item.append(clarTip);
+    }
     if (row.status === "read-candidate" && ["enum", "integer"].includes(row.value?.type)) item.append(...menuEditor(row));
     if (row.note) {
       const note = element("p", row.note);
@@ -822,7 +893,9 @@ function renderMenus() {
   refreshMenuControls();
 }
 menuFilter.addEventListener("input", renderMenus);
-menuOnlyIncluded.addEventListener("change", renderMenus);
+menuChipAll.addEventListener("click", () => setMenuChip("all"));
+menuChipMods.addEventListener("click", () => setMenuChip(activeMenuChip === "mods" ? "all" : "mods"));
+menuOnlyIncluded.addEventListener("click", () => setMenuChip(activeMenuChip === "included" ? "all" : "included"));
 
 function syncRadioDowngradeWarning() {
   const el = $("radio-downgrade-warning");
@@ -893,6 +966,14 @@ function stageLayeredUpgrade(handoff, { preserveDraft = false } = {}) {
   return true;
 }
 
+function resetQuickSetupSelections() {
+  quickSetupSelectedMenus = new Set();
+  quickSetupSelectedBundles = new Set();
+  quickSetupSelectedOverrides = new Set();
+  quickSetupMenuStatuses = {};
+  quickSetupBundleStatuses = {};
+}
+
 function syncUpgradeBanner() {
   const el = $("upgrade-handoff-banner");
   if (!el) return;
@@ -915,7 +996,7 @@ function syncUpgradeBanner() {
     return;
   }
 
-  // Case 1: Deep-linked from flash.html (?upgrade=per-mode-p1 | favorites-d10) before connecting
+  // Case 1: Deep-linked from flash.html (?upgrade=... or ?preset=...) before connecting
   if (pendingUpgradeHandoff && !connected) {
     const title = element("strong", pendingUpgradeHandoff.bannerTitle);
     const body = element("p", pendingUpgradeHandoff.bannerBody);
@@ -935,32 +1016,81 @@ function syncUpgradeBanner() {
     return;
   }
 
-  // Case 2: Connected standalone discovery
+  if (pendingPresetQuery && !connected) {
+    const profile = resolveSettingsProfile(quickSetupPresetId) || RECOMMENDED_SETTINGS_PROFILE;
+    const title = element("strong", describeQuickSetupHeading("unknown", profile.name, "presets"));
+    const body = element(
+      "p",
+      "Connect your FT-891 over Enhanced USB CAT to verify your build and run 1-click Quick Setup for Menu 19-xx and recommended defaults. Customized settings on your radio stay untouched.",
+    );
+    body.className = "small";
+    const row = element("div", "");
+    row.className = "preset-row";
+    const dismiss = element("button", "Dismiss");
+    dismiss.type = "button";
+    dismiss.className = "btn btn-ghost btn-sm";
+    dismiss.addEventListener("click", () => {
+      pendingPresetQuery = null;
+      syncUpgradeBanner();
+    });
+    row.append(dismiss);
+    el.append(title, body, row);
+    el.hidden = false;
+    return;
+  }
+
+  // Case 2: Connected standalone discovery & shared Quick Setup panel
   if (!connected || upgradeBannerDismissed) {
     el.hidden = true;
     return;
   }
 
+  const activeProfile = resolveSettingsProfile(quickSetupPresetId) || RECOMMENDED_SETTINGS_PROFILE;
   const availableBanks = new Set((radio?.available || []).map(key => key.bank));
   const livePlan = planSettingsUpgrade({
     beforeBuild: null,
     afterBuild: radio?.buildInfo || null,
+    presetId: quickSetupPresetId,
     liveMenus: upgradeMenuChecks,
     liveButtons: current,
     availableBanks: current ? availableBanks : null,
     menuBusDefaultMask: upgradeMenuBusDefaultMask,
+    settingsProfile: activeProfile,
   });
-  const reads = requiredLiveReads(radio?.buildInfo || null);
+  const reads = requiredLiveReads(radio?.buildInfo || null, activeProfile);
   const canCheckMenus = reads.menus.length > 0 && upgradeMenuChecks === null;
 
-  if (!livePlan.hasActions && !canCheckMenus) {
+  if (!livePlan.hasActions && !canCheckMenus && upgradeMenuChecks === null && !pendingPresetQuery) {
     el.hidden = true;
     return;
   }
 
   const head = element("div", "");
   head.className = "preset-row spread";
-  head.append(element("strong", "Upgrade tips for your connected firmware"));
+  const titleWrap = element("div", "");
+  titleWrap.className = "preset-row";
+  titleWrap.append(element("strong", describeQuickSetupHeading(livePlan.mode, activeProfile.name, "presets")));
+  const profileKeys = Object.keys(SETTINGS_PROFILES);
+  if (profileKeys.length > 0) {
+    const pickerLabel = element("label", "Match settings to:");
+    pickerLabel.className = "small muted preset-quick-setup-label";
+    pickerLabel.htmlFor = "quick-setup-preset-select";
+    const select = document.createElement("select");
+    select.id = "quick-setup-preset-select";
+    select.className = "flash-select preset-quick-setup-select";
+    select.disabled = busy;
+    for (const key of profileKeys) {
+      const prof = SETTINGS_PROFILES[key];
+      select.add(new Option(prof.name, key, false, key === quickSetupPresetId));
+    }
+    select.addEventListener("change", () => {
+      quickSetupPresetId = select.value;
+      upgradeMenuChecks = null;
+      resetQuickSetupSelections();
+      syncUpgradeBanner();
+    });
+    titleWrap.append(pickerLabel, select);
+  }
   const dismiss = element("button", "Dismiss");
   dismiss.type = "button";
   dismiss.className = "btn btn-ghost btn-sm";
@@ -968,102 +1098,257 @@ function syncUpgradeBanner() {
     upgradeBannerDismissed = true;
     syncUpgradeBanner();
   });
-  head.append(dismiss);
+  head.append(titleWrap, dismiss);
   el.append(head);
+
+  const checkMenusAction = () => {
+    if (busy || !connected || !radio) return;
+    run("Checking preset settings…", async () => {
+      const mask = reads.needsMenuBusDefaultMask ? await radio.cat.readMenuBusDefaultMask() : null;
+      const checked = {};
+      for (const menuId of reads.menus) {
+        checked[menuId] = await radio.cat.readMenu(menuId);
+        menuValues.set(menuId, checked[menuId]);
+      }
+      const extraCustomized = extraCustomizedMenuBusReads(radio.buildInfo, mask, reads.menus);
+      for (const menuId of extraCustomized) {
+        checked[menuId] = await radio.cat.readMenu(menuId);
+        menuValues.set(menuId, checked[menuId]);
+      }
+      upgradeMenuBusDefaultMask = mask;
+      upgradeMenuChecks = checked;
+      resetQuickSetupSelections();
+      const nextPlan = planSettingsUpgrade({
+        beforeBuild: null,
+        afterBuild: radio.buildInfo,
+        presetId: quickSetupPresetId,
+        liveMenus: checked,
+        liveButtons: current,
+        availableBanks: current ? availableBanks : null,
+        menuBusDefaultMask: mask,
+        settingsProfile: activeProfile,
+      });
+      quickSetupSelectedMenus = new Set(nextPlan.recommended.map(item => item.menu));
+      renderMenus();
+      return nextPlan.recommended.length
+        ? `Found ${nextPlan.recommended.length} recommended Menu ${nextPlan.recommended.length === 1 ? "setting" : "settings"} to apply (and ${nextPlan.optional.length + nextPlan.buttonBundles.length} optional).`
+        : nextPlan.optional.length || nextPlan.buttonBundles.length
+          ? "Recommended defaults are already set — pick any optional preferences below, or leave them as-is."
+          : "All checked Menu defaults are already up to date. No writes sent.";
+    });
+  };
+
+  if (upgradeMenuChecks !== null || livePlan.buttonBundles.length > 0 || livePlan.presetHandoffs.length > 0) {
+    const planWrap = element("div", "");
+    planWrap.className = "flash-upgrade-plan preset-quick-setup-plan";
+    renderSettingsSetupPlan(planWrap, {
+      plan: livePlan,
+      selectedMenus: quickSetupSelectedMenus,
+      selectedBundles: quickSetupSelectedBundles,
+      selectedOverrides: quickSetupSelectedOverrides,
+      menuStatuses: quickSetupMenuStatuses,
+      bundleStatuses: quickSetupBundleStatuses,
+      disabled: busy,
+      context: "presets",
+      presetId: quickSetupPresetId,
+      canStageInEditor: Boolean(current),
+      onToggleMenu(menuId, checked) {
+        if (checked) quickSetupSelectedMenus.add(menuId);
+        else quickSetupSelectedMenus.delete(menuId);
+        syncUpgradeBanner();
+      },
+      onToggleBundle(bundleKey, checked) {
+        if (checked) quickSetupSelectedBundles.add(bundleKey);
+        else quickSetupSelectedBundles.delete(bundleKey);
+        syncUpgradeBanner();
+      },
+      onToggleOverride(menuId, checked) {
+        if (checked) quickSetupSelectedOverrides.add(menuId);
+        else quickSetupSelectedOverrides.delete(menuId);
+        syncUpgradeBanner();
+      },
+      onStageBundleInEditor(handoffKey) {
+        const handoff = UPGRADE_HANDOFFS[handoffKey];
+        if (!handoff || busy || !current) return;
+        if (stageLayeredUpgrade(handoff, { preserveDraft: true })) render();
+      },
+    });
+    el.append(planWrap);
+  }
 
   const actionsRow = element("div", "");
   actionsRow.className = "preset-row preset-upgrade-actions";
 
-  for (const handoffItem of livePlan.presetHandoffs) {
-    const handoff = UPGRADE_HANDOFFS[handoffItem.handoffKey];
-    if (!handoff) continue;
-    const itemWrap = element("div", "");
-    itemWrap.className = "preset-upgrade-item";
-    const detail = element("p", handoffItem.detail);
-    detail.className = "small";
-    const btn = element("button", `Preview ${handoff.bannerTitle}`);
-    btn.type = "button";
-    btn.className = "btn btn-secondary btn-sm";
-    btn.disabled = busy;
-    btn.addEventListener("click", () => {
-      if (busy || !current) return;
-      if (stageLayeredUpgrade(handoff, { preserveDraft: true })) render();
-    });
-    itemWrap.append(detail, btn);
-    el.append(itemWrap);
-  }
+  const pendingMenus = livePlan.menuUpdates.filter(u => quickSetupMenuStatuses[u.menu] !== "Verified");
+  const pendingBundles = (livePlan.buttonBundles || []).filter(b => quickSetupBundleStatuses[b.id] !== "Verified");
+  const pendingOverrides = (livePlan.keptAsIs || []).filter(
+    k => k.kind === "menu" &&
+      (k.canResetAcceptDefault || (k.overrideTarget !== undefined && k.overrideTarget !== k.currentValue)) &&
+      quickSetupMenuStatuses[k.menu] !== "Verified"
+  );
+  const chosenMenus = pendingMenus.filter(u => quickSetupSelectedMenus.has(u.menu));
+  const chosenBundles = pendingBundles.filter(b => quickSetupSelectedBundles.has(b.id));
+  const chosenOverrides = pendingOverrides.filter(k => quickSetupSelectedOverrides.has(k.menu));
+  const selectedCount = chosenMenus.length + chosenBundles.length + chosenOverrides.length;
 
-  for (const menuItem of livePlan.menuUpdates) {
-    const itemWrap = element("div", "");
-    itemWrap.className = "preset-upgrade-item";
-    const detail = element(
-      "p",
-      `${menuItem.title}: currently ${menuItem.currentValue} → ${menuItem.targetValue}. ${menuItem.detail}`,
+  if (pendingMenus.length || pendingBundles.length || pendingOverrides.length) {
+    const applyBtn = element(
+      "button",
+      selectedCount > 0
+        ? `Apply ${selectedCount} Selected ${selectedCount === 1 ? "Setting" : "Settings"}`
+        : "Apply Selected Settings",
     );
-    detail.className = "small";
-    const btn = element("button", `Set Menu ${menuItem.menu} to ${menuItem.targetValue}`);
-    btn.type = "button";
-    btn.className = "btn btn-primary btn-sm";
-    btn.disabled = busy;
-    btn.addEventListener("click", () => {
-      if (busy || !connected || !radio) return;
-      if (!confirm(`Write Menu ${menuItem.menu}: ${menuItem.currentValue} → ${menuItem.targetValue} to the radio?\nThere is no automatic retry or rollback.`)) {
+    applyBtn.type = "button";
+    applyBtn.className = "btn btn-primary btn-sm";
+    applyBtn.disabled = busy || selectedCount === 0;
+    applyBtn.addEventListener("click", () => {
+      if (busy || !connected || !radio || !selectedCount) return;
+      const lines = [
+        ...chosenMenus.map(m => `Menu ${m.menu}: ${m.currentValue} → ${m.targetValue}`),
+        ...chosenOverrides.map(k => `Reset Menu ${k.menu}: ${k.formattedCurrent} → ${k.formattedOverrideTarget || k.formattedDefault}`),
+        ...chosenBundles.map(b => `${b.title} (${b.changes.length} shortcut slots)`),
+      ];
+      if (!confirm(`Write these settings to the radio?\n${lines.join("\n")}\nThere is no automatic retry or rollback.`)) {
         return;
       }
-      run(`Writing Menu ${menuItem.menu}…`, async () => {
-        const reviewedBaseline = { [menuItem.menu]: menuItem.currentValue };
-        const desired = { [menuItem.menu]: menuItem.targetValue };
-        const fresh = await radio.cat.reviewMenus(desired);
-        if (fresh[menuItem.menu] !== reviewedBaseline[menuItem.menu]) {
-          if (upgradeMenuChecks) upgradeMenuChecks[menuItem.menu] = fresh[menuItem.menu];
-          menuValues.set(menuItem.menu, fresh[menuItem.menu]);
-        }
-        assertMenuBaselineUnchanged(reviewedBaseline, fresh);
-        await radio.cat.applyMenus(reviewedBaseline, desired, () => {
+      run(`Applying and verifying ${selectedCount} ${selectedCount === 1 ? "setting" : "settings"}…`, async () => {
+        const checkConnected = () => {
           if (!connected || radio.disconnected) throw new Error("Disconnected.");
-        }, () => {}, menuItem.keepAcceptDefaults && upgradeMenuBusDefaultMask ? { keepAcceptDefaults: [menuItem.menu] } : undefined);
-        if (upgradeMenuChecks) upgradeMenuChecks[menuItem.menu] = menuItem.targetValue;
-        menuValues.set(menuItem.menu, menuItem.targetValue);
-        return `Verified Menu ${menuItem.menu} = ${menuItem.targetValue}.`;
+        };
+        const menuWrites = [
+          ...chosenMenus.map(item => ({
+            menu: item.menu,
+            currentValue: item.currentValue,
+            targetValue: item.targetValue,
+            keepAcceptDefaults: Boolean(item.keepAcceptDefaults),
+          })),
+          ...chosenOverrides
+            .filter(item => item.overrideTarget !== undefined && item.overrideTarget !== item.currentValue)
+            .map(item => ({
+              menu: item.menu,
+              currentValue: item.currentValue,
+              targetValue: item.overrideTarget,
+              keepAcceptDefaults: Boolean(item.canResetAcceptDefault),
+            })),
+        ];
+        const maskResetsOnly = chosenOverrides.filter(
+          item => item.canResetAcceptDefault && (item.overrideTarget === undefined || item.overrideTarget === item.currentValue)
+        );
+
+        const preflightItems = [
+          ...menuWrites.map(item => ({ menu: item.menu, currentValue: item.currentValue, targetValue: item.targetValue })),
+          ...maskResetsOnly.map(item => ({
+            menu: item.menu,
+            currentValue: item.currentValue,
+            targetValue: item.overrideTarget ?? item.defaultValue ?? item.currentValue,
+          })),
+        ];
+
+        if (preflightItems.length) {
+          const preflightBaseline = Object.fromEntries(preflightItems.map(item => [item.menu, item.currentValue]));
+          const preflightDesired = Object.fromEntries(preflightItems.map(item => [item.menu, item.targetValue]));
+          const fresh = await radio.cat.reviewMenus(preflightDesired);
+          for (const item of preflightItems) {
+            if (fresh[item.menu] !== preflightBaseline[item.menu]) {
+              if (upgradeMenuChecks) upgradeMenuChecks[item.menu] = fresh[item.menu];
+              menuValues.set(item.menu, fresh[item.menu]);
+            }
+          }
+          assertMenuBaselineUnchanged(preflightBaseline, fresh);
+        }
+
+        if (menuWrites.length) {
+          const reviewedBaseline = Object.fromEntries(menuWrites.map(item => [item.menu, item.currentValue]));
+          const desired = Object.fromEntries(menuWrites.map(item => [item.menu, item.targetValue]));
+          const keepAcceptDefaults = upgradeMenuBusDefaultMask
+            ? menuWrites.filter(item => item.keepAcceptDefaults).map(item => item.menu)
+            : [];
+          await radio.cat.applyMenus(
+            reviewedBaseline,
+            desired,
+            checkConnected,
+            (id, stateLabel) => { quickSetupMenuStatuses[id] = stateLabel; },
+            keepAcceptDefaults.length ? { keepAcceptDefaults } : undefined,
+          );
+          for (const item of menuWrites) {
+            if (upgradeMenuChecks) upgradeMenuChecks[item.menu] = item.targetValue;
+            menuValues.set(item.menu, item.targetValue);
+            quickSetupMenuStatuses[item.menu] = "Verified";
+          }
+        }
+
+        for (const item of maskResetsOnly) {
+          checkConnected();
+          const expectedValue = item.overrideTarget ?? item.defaultValue ?? item.currentValue;
+          quickSetupMenuStatuses[item.menu] = "Uncertain";
+          upgradeMenuBusDefaultMask = await radio.cat.resetMenuBusAcceptDefault(item.menu);
+          const readback = await radio.cat.readMenu(item.menu);
+          if (readback !== expectedValue) {
+            if (upgradeMenuChecks) upgradeMenuChecks[item.menu] = readback;
+            menuValues.set(item.menu, readback);
+            throw new Error(`Menu ${item.menu} read-back did not match expected default (${expectedValue}, got ${readback}).`);
+          }
+          if (upgradeMenuChecks) upgradeMenuChecks[item.menu] = readback;
+          menuValues.set(item.menu, readback);
+          quickSetupMenuStatuses[item.menu] = "Verified";
+        }
+
+        if (upgradeMenuBusDefaultMask && (menuWrites.some(w => menuBusSlotIndex(w.menu) >= 0) || maskResetsOnly.length)) {
+          upgradeMenuBusDefaultMask = await radio.cat.readMenuBusDefaultMask();
+        }
+
+        for (const bundle of chosenBundles) {
+          checkConnected();
+          const previousCurrent = current;
+          const result = await applyFkBundle(radio.cat, bundle, current, { checkConnected });
+          current = result.current;
+          quickSetupBundleStatuses[bundle.id] = "Verified";
+          if (draft.protocolVersion === 1) {
+            const bundleSlotIds = new Set(Object.keys(bundle.slots));
+            const preservedEdits = blank(draft.name || "My FT-891 layout");
+            let hasPreservedEdits = false;
+            for (const key of editable(draft)) {
+              if (bundleSlotIds.has(key.id)) continue;
+              const binding = bindingAt(key);
+              const priorBinding = previousCurrent && bindingFor(key.id, previousCurrent[key.id]);
+              if (binding && (!priorBinding || keyOf(binding) !== keyOf(priorBinding))) {
+                (preservedEdits.configuration[key.bank] ??= {})[key.slot] = binding;
+                hasPreservedEdits = true;
+              }
+            }
+            if (draft.configuration.multi?.NORMAL) {
+              (preservedEdits.configuration.multi ??= {}).NORMAL = draft.configuration.multi.NORMAL;
+              hasPreservedEdits = true;
+            }
+            draft = overlay(preservedEdits, current);
+            draftState = hasPreservedEdits ? "Unsaved" : "Last read";
+          }
+        }
+
+        renderMenus();
+        return `Verified ${selectedCount} ${selectedCount === 1 ? "setting" : "settings"} over CAT.`;
       });
     });
-    itemWrap.append(detail, btn);
-    el.append(itemWrap);
+    actionsRow.append(applyBtn);
   }
 
   if (canCheckMenus) {
-    const btn = element("button", `Check recommended Menu defaults (${reads.menus.join(", ")})`);
+    const btn = element("button", `Check preset settings (${reads.menus.join(", ")})`);
     btn.type = "button";
     btn.className = "btn btn-secondary btn-sm";
     btn.disabled = busy;
-    btn.addEventListener("click", () => {
-      if (busy || !connected || !radio) return;
-      run("Checking recommended Menu defaults…", async () => {
-        const mask = reads.needsMenuBusDefaultMask ? await radio.cat.readMenuBusDefaultMask() : null;
-        const checked = {};
-        for (const menuId of reads.menus) {
-          checked[menuId] = await radio.cat.readMenu(menuId);
-          menuValues.set(menuId, checked[menuId]);
-        }
-        upgradeMenuBusDefaultMask = mask;
-        upgradeMenuChecks = checked;
-        const nextPlan = planSettingsUpgrade({
-          beforeBuild: null,
-          afterBuild: radio.buildInfo,
-          liveMenus: checked,
-          liveButtons: current,
-          availableBanks: current ? availableBanks : null,
-          menuBusDefaultMask: mask,
-        });
-        return nextPlan.menuUpdates.length
-          ? `Found ${nextPlan.menuUpdates.length} recommended Menu ${nextPlan.menuUpdates.length === 1 ? "upgrade" : "upgrades"}.`
-          : "All checked Menu defaults are already up to date. No writes sent.";
-      });
-    });
+    btn.addEventListener("click", checkMenusAction);
     actionsRow.append(btn);
-    el.append(actionsRow);
+  } else if (upgradeMenuChecks !== null && reads.menus.length > 0) {
+    const btn = element("button", "Re-check");
+    btn.type = "button";
+    btn.className = "btn btn-ghost btn-sm";
+    btn.disabled = busy;
+    btn.addEventListener("click", checkMenusAction);
+    actionsRow.append(btn);
   }
 
+  if (actionsRow.childElementCount) el.append(actionsRow);
   el.hidden = false;
 }
 
@@ -1148,6 +1433,7 @@ async function run(progress, action, { statusNode = message, focusTo } = {}) {
       menuValues.clear();
       upgradeMenuChecks = null;
       upgradeMenuBusDefaultMask = null;
+      resetQuickSetupSelections();
       upgradeBannerDismissed = false;
       clearMenuReview();
       menuReviewStatus.textContent = "";
@@ -1201,6 +1487,7 @@ connect.addEventListener("click", () => {
     connected = true;
     upgradeMenuChecks = null;
     upgradeMenuBusDefaultMask = null;
+    resetQuickSetupSelections();
     upgradeBannerDismissed = false;
     if (radio.versions) rememberNewerRadioVersions(radio.versions);
     menuStatus.textContent = "";
@@ -1291,6 +1578,7 @@ apply.addEventListener("click", () => {
 });
 
 showDraft(blank(""), "Draft", "");
+syncMenuChips();
 listSaved();
-if (pendingUpgradeHandoff && supported) setOptions(true);
+if ((pendingUpgradeHandoff || pendingPresetQuery) && supported) setOptions(true);
 syncUpgradeBanner();

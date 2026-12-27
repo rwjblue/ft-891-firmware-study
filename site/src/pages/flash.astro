@@ -129,7 +129,17 @@ const page = {
             </div>
           </div>
 
+          <div id="flash-preset-bar" class="flash-preset-bar hidden">
+            <span class="small muted flash-preset-label">Preset:</span>
+            <div id="flash-preset-row" class="flash-preset-row" role="group" aria-label="Firmware preset"></div>
+          </div>
+
           <div id="selection-summary" aria-live="polite"></div>
+          <p id="preset-settings-cue" class="small muted flash-settings-cue hidden"></p>
+          <details id="preset-settings-peek" class="flash-settings-peek hidden">
+            <summary id="preset-settings-peek-summary">Preview included settings</summary>
+            <div id="preset-settings-peek-body" class="flash-settings-peek-body"></div>
+          </details>
           <div id="selection-changes" class="small" role="status"></div>
           <div id="lab-mod-warning" class="flash-alert flash-alert-warn hidden"></div>
           <div id="stack-error-banner" class="flash-alert flash-alert-danger hidden" role="alert"></div>
@@ -138,9 +148,8 @@ const page = {
             <div id="dsp-budget-msg" class="small"></div>
           </div>
           <details id="quick-edit">
-            <summary>Customize what’s included</summary>
-            <p class="small muted">Switch between Recommended presets or toggle individual features. Shared shortcut plumbing is handled automatically.</p>
-            <div id="flash-preset-row" class="flash-preset-row"></div>
+            <summary>Customize individual features</summary>
+            <p class="small muted">Toggle individual features below. Shared shortcut plumbing is handled automatically.</p>
             <div id="dsp-budget-readout" class="flash-alert flash-alert-info hidden" role="status"></div>
             <div id="flash-mod-list" class="flash-mod-list"></div>
           </details>

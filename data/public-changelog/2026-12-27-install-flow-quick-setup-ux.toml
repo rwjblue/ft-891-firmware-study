@@ -1,0 +1,22 @@
+date = "2026-12-27"
+title = "Install & Presets: Unified Step 4 Quick Setup & Menu 19-xx Filter Chips"
+surface = "install"
+summary = "Install & Backup and Shortcuts & Settings (Presets) now share one Quick Setup experience with pre-flash settings discovery, promoted Step 4 CAT verification, inline button-bundle apply, and live EX1900 customization badges."
+covers = [
+  "ft-891-firmware-study:2026-12-27/install-flow-quick-setup-ux.toml",
+]
+links = ["./flash.html", "./presets.html"]
+
+[[items]]
+section = "Changed"
+text = "Added pre-flash preset discovery on Install & Backup (top Preset pill bar + read-only included settings preview) and promoted Step 4 (Verify & Setup) above download links, with Fresh Install vs. Upgrade headings, Kept as-is protection for user-pinned Menu 19-xx values, an opt-in override disclosure, and 1-click inline button-bundle apply on the same open USB CAT session."
+mods = []
+technical = "Extracts shared DOM-only Quick Setup renderer and verified applyFkBundle() helper in site/web/settings_setup_ui.js; extends planSettingsUpgrade() in site/web/upgrade_rules.js with mode, keptAsIs, recommended, optional, buttonBundles, and alreadyActive; updates site/src/pages/flash.astro, site/src/components/flash/BoardPlan.astro, and site/web/flash_ui.js."
+links = ["./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Updated Presets to Shortcuts & Settings (Presets) with ?preset=<id> Quick Setup support, All / 19-xx MODS / Included only filter chips in Menu settings, and live Following default / Customized on radio badges with [CLAR] reset tips when connected to Menu Bus 1.1.0+ firmware."
+mods = []
+technical = "Wires parsePresetQuery() and renderSettingsSetupPlan() into site/web/presets.js without altering v1/v2 JSON export semantics; adds chip filters and EX1900 status pills in site/src/pages/presets.astro and site/web/presets.css."
+links = ["./presets.html"]

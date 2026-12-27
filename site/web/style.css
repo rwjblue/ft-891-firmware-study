@@ -7512,6 +7512,185 @@ ul.mod-guide-list {
   border-top: 1px solid color-mix(in srgb, var(--emerald) 35%, var(--border));
 }
 
+.flash-upgrade-offline-hint {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.flash-preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.flash-preset-label {
+  font-weight: 600;
+}
+
+.flash-preset-pill {
+  appearance: none;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.flash-preset-pill:hover {
+  border-color: var(--accent);
+}
+
+.flash-preset-pill.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel-2));
+  color: var(--accent);
+}
+
+.flash-settings-cue {
+  margin: 0;
+}
+
+.flash-settings-peek {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--panel-2) 65%, transparent);
+  padding: 8px 12px;
+}
+
+.flash-settings-peek > summary {
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.flash-settings-peek-body {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.flash-peek-heading {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.flash-peek-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 4px;
+}
+
+.flash-peek-note {
+  margin: 2px 0 0;
+}
+
+.setup-clar-tip {
+  margin: 8px 0 0;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.setup-override-disclosure {
+  margin-top: 8px;
+}
+
+.setup-override-disclosure > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.setup-override-list {
+  margin-top: 8px;
+}
+
+.setup-inline-pill {
+  margin-left: 6px;
+}
+
+.setup-bundle-item {
+  display: block;
+}
+
+.setup-bundle-main {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+
+.setup-bundle-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.setup-bundle-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 14px;
+  padding-left: 24px;
+}
+
+.setup-bundle-preview > summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.setup-slot-diff-list {
+  margin: 6px 0 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 2px;
+}
+
+.setup-bundle-link {
+  text-decoration: underline;
+}
+
+.setup-already-active {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--border);
+}
+
+.setup-already-active > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.setup-already-active-list {
+  margin: 6px 0 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 2px;
+}
+
+.setup-presets-footer {
+  margin: 4px 0 0;
+}
+
+#result-complete-links {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
 .flash-upgrade-head h4 {
   margin: 0 0 4px;
   font-size: 0.98rem;

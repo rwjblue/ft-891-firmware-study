@@ -1,0 +1,8 @@
+audience = "operator"
+section = "Changed"
+summary = "Install & Backup and Shortcuts & Settings (Presets) now share a unified post-flash Quick Setup flow: Install surfaces a pre-flash preset pill bar and read-only settings preview, promotes Step 4 (Verify & Setup) above completion downloads with Fresh Install vs. Upgrade messaging and Kept as-is protection via EX1900 (plus inline FK01 button bundle apply over the same open CAT session), and Presets adds ?preset= Quick Setup, All / 19-xx MODS / Included only filter chips, and Following default / Customized on radio pills with [CLAR] reset tips."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/flash.html",
+  "https://ft891.n1rwj.com/presets.html",
+]

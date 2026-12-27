@@ -266,7 +266,7 @@ function checkIndex(root: string, notes?: string) {
   }));
 }
 
-const BASE_STATIC_ASSETS = 86; // non-patch static assets; published builds add 4 pinned vendor/891flash files
+const BASE_STATIC_ASSETS = 87; // non-patch static assets; published builds add 4 pinned vendor/891flash files
 
 function testOutput(root: string, notes?: string) {
   test(`${root}: fourteen routes, two feeds and exact asset inventory`, () => {

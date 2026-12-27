@@ -1,5 +1,6 @@
 // Declarative post-flash and standalone settings upgrade planner.
 // Pure, DOM-free module shared by flash.html and presets.html.
+import { MENU_BUS_ITEMS } from "./menu_bus_data.js";
 import {
   MENU_BUS_DEFAULT_MASK_BYTES,
   MENU_BUS_MOD_IDS,
@@ -9,7 +10,11 @@ import {
   menuBusItem,
   menuBusSlotIndex,
 } from "./preset_menu_values.js";
-import { RECOMMENDED_SETTINGS_PROFILE, resolveSettingsProfile } from "./preset_profiles.js";
+import {
+  RECOMMENDED_SETTINGS_PROFILE,
+  SETTINGS_PROFILES,
+  resolveSettingsProfile,
+} from "./preset_profiles.js";
 
 const MODE_CLASSES = Object.freeze(["SSB", "CW", "DATA", "FM"]);
 const SLOT_LETTERS = Object.freeze(["A", "B", "C"]);
@@ -54,6 +59,129 @@ export function parseUpgradeQuery(search) {
   const raw = (params.get("upgrade") || "").trim();
   return Object.hasOwn(UPGRADE_HANDOFFS, raw) ? UPGRADE_HANDOFFS[raw] : null;
 }
+
+/** @param {string | URLSearchParams} search @returns {string | null} */
+export function parsePresetQuery(search) {
+  const params = search instanceof URLSearchParams ? search : new URLSearchParams(search);
+  const raw = (params.get("preset") || "").trim().toLowerCase();
+  return raw && Object.hasOwn(SETTINGS_PROFILES, raw) ? raw : null;
+}
+
+export const FK_SLOT_LABELS = Object.freeze({
+  "FAV,A": "Hold [F] + A",
+  "FAV,B": "Hold [F] + B",
+  "FAV,C": "Hold [F] + C",
+  "MODEKEYS,SSBA": "SSB · A",
+  "MODEKEYS,SSBB": "SSB · B",
+  "MODEKEYS,SSBC": "SSB · C",
+  "MODEKEYS,CWA": "CW · A",
+  "MODEKEYS,CWB": "CW · B",
+  "MODEKEYS,CWC": "CW · C",
+  "MODEKEYS,DATAA": "DATA · A",
+  "MODEKEYS,DATAB": "DATA · B",
+  "MODEKEYS,DATAC": "DATA · C",
+  "MODEKEYS,FMA": "FM · A",
+  "MODEKEYS,FMB": "FM · B",
+  "MODEKEYS,FMC": "FM · C",
+  "PAGES,P1A": "Page 1 · A",
+  "PAGES,P1B": "Page 1 · B",
+  "PAGES,P1C": "Page 1 · C",
+  "PAGES,P2A": "Page 2 · A",
+  "PAGES,P2B": "Page 2 · B",
+  "PAGES,P2C": "Page 2 · C",
+  "MULTI,SHIFT": "[F] + MULTI",
+});
+
+const FK_FUNC_LABELS = Object.freeze({
+  "00": "TNR (Tuner)",
+  "01": "VOX",
+  "02": "PRC (Processor)",
+  "03": "MON (Monitor)",
+  "04": "SPL (Split)",
+  "05": "IPO",
+  "06": "ATT (Attenuator)",
+  "07": "NAR (Narrow)",
+  "08": "NB (Noise Blanker)",
+  "09": "SFT (IF Shift)",
+  "10": "WDH (IF Width)",
+  "11": "NCH (Notch)",
+  "12": "MTR (Meter)",
+  "13": "SCP (Scope)",
+  "14": "AGC",
+  "15": "DNR",
+  "16": "DNF",
+  "17": "CNT (Contour)",
+  "18": "MOX",
+  "19": "TXW",
+  "20": "EQ (Mic EQ)",
+  "21": "QMB",
+  "30": "SPD (CW Speed)",
+  "31": "ZIN (Zero-In)",
+  "32": "APF",
+  "33": "PIT (CW Pitch)",
+  "34": "KYR (Keyer)",
+  "35": "BKI (Break-In)",
+  "36": "T/D (Tone/DCS)",
+  "37": "CTC (CTCSS)",
+  "38": "DCS",
+  "39": "RPT (Repeater Shift)",
+  "40": "REV (Reverse)",
+});
+
+/** Format an FK v1 wire token (e.g. `FUNC:10`, `MENU:1603`, `PAGE:MODS`) into a readable label.
+ * @param {string} wire
+ */
+export function formatFkWireValue(wire) {
+  if (typeof wire !== "string") return "";
+  if (wire.startsWith("FUNC:")) {
+    const code = wire.slice(5);
+    return FK_FUNC_LABELS[code] || wire;
+  }
+  if (wire.startsWith("MENU:") && wire.length === 9) {
+    return `Menu ${wire.slice(5, 7)}-${wire.slice(7, 9)}`;
+  }
+  if (wire.startsWith("PAGE:")) return `${wire.slice(5)} Page`;
+  if (wire.startsWith("TOOL:")) return wire.slice(5);
+  return wire;
+}
+
+export const BUTTON_BUNDLES = Object.freeze({
+  "per-mode-p1": Object.freeze({
+    key: "per-mode-p1",
+    handoffKey: "per-mode-p1",
+    banks: Object.freeze(["modes"]),
+    title: "Per-Mode Page 1 Soft Keys",
+    summary: "Applies mode-specific SSB / CW / DATA / FM Page 1 buttons; keeps Page 2 & Hold [F] untouched.",
+    href: "./presets.html?upgrade=per-mode-p1",
+    slots: Object.freeze({
+      "MODEKEYS,SSBA": "FUNC:10",
+      "MODEKEYS,SSBB": "FUNC:09",
+      "MODEKEYS,SSBC": "FUNC:16",
+      "MODEKEYS,CWA": "FUNC:30",
+      "MODEKEYS,CWB": "FUNC:31",
+      "MODEKEYS,CWC": "FUNC:32",
+      "MODEKEYS,DATAA": "FUNC:06",
+      "MODEKEYS,DATAB": "FUNC:12",
+      "MODEKEYS,DATAC": "FUNC:09",
+      "MODEKEYS,FMA": "FUNC:39",
+      "MODEKEYS,FMB": "FUNC:36",
+      "MODEKEYS,FMC": "FUNC:37",
+    }),
+  }),
+  "favorites-d10": Object.freeze({
+    key: "favorites-d10",
+    handoffKey: "favorites-d10",
+    banks: Object.freeze(["favorites"]),
+    title: "Hold [F] Favorites (DNR / IPO / WDH)",
+    summary: "Updates Hold [F] + A/B/C from legacy menu defaults to DNR / IPO / WDH; keeps soft keys untouched.",
+    href: "./presets.html?upgrade=favorites-d10",
+    slots: Object.freeze({
+      "FAV,A": "FUNC:15",
+      "FAV,B": "FUNC:05",
+      "FAV,C": "FUNC:10",
+    }),
+  }),
+});
 
 /** @param {unknown} build @returns {Set<string> | null} */
 function extractModSet(build) {
@@ -165,6 +293,35 @@ export function requiredLiveReads(afterBuild, settingsProfile = RECOMMENDED_SETT
   return Object.freeze({ menus: Object.freeze(menus), needsButtons, needsMenuBusDefaultMask });
 }
 
+/**
+ * Given the live EX1900 accept-defaults bitmap, return any additional installed
+ * Menu 19-xx rows that are user-pinned (bit = 0) and were not already read in
+ * `alreadyRead`, so Kept as-is can report exact customized values without
+ * querying untouched firmware defaults.
+ * @param {unknown} afterBuild
+ * @param {Uint8Array | null | undefined} menuBusDefaultMask
+ * @param {Iterable<string>} [alreadyRead]
+ * @returns {readonly string[]}
+ */
+export function extraCustomizedMenuBusReads(afterBuild, menuBusDefaultMask, alreadyRead = []) {
+  if (!(menuBusDefaultMask instanceof Uint8Array) || menuBusDefaultMask.length !== MENU_BUS_DEFAULT_MASK_BYTES) {
+    return Object.freeze([]);
+  }
+  const afterMods = extractModSet(afterBuild);
+  if (!afterMods || !afterMods.size) return Object.freeze([]);
+  const seen = new Set(alreadyRead);
+  const extra = [];
+  for (const item of MENU_BUS_ITEMS) {
+    if (item.readOnly || item.kind === "callback") continue;
+    if (!afterMods.has(item.modId) || seen.has(item.menu)) continue;
+    if (isMenuBusAcceptingDefault(menuBusDefaultMask, item.menu) === false) {
+      seen.add(item.menu);
+      extra.push(item.menu);
+    }
+  }
+  return Object.freeze(extra);
+}
+
 const FK_DISCOVERY_SLOTS = Object.freeze([
   { resource: "FAV", bank: "favorites", bit: 0, id: "FAV,A" },
   { resource: "FAV", bank: "favorites", bit: 1, id: "FAV,B" },
@@ -250,10 +407,106 @@ export function assertMenuBaselineUnchanged(reviewedBaseline, freshReadings) {
 }
 
 /**
+ * Apply an FK v1 button layout bundle inline on an already-open PresetCat session:
+ * checks idle receive, verifies every bundle slot against `baseline` (`FK01R`),
+ * preflight-probes all changed slots (`FK01Q`), writes each changed slot (`FK01W`),
+ * and verifies each write via independent read-back (`FK01R`).
+ * @param {{ run: (fn: () => Promise<any>) => Promise<any>, requireIdleReceive: () => Promise<void>, request: (cmd: string) => Promise<string> }} cat
+ * @param {{ key?: string, slots: Record<string, string> }} bundle
+ * @param {Record<string, string>} baseline
+ * @param {{ onSlotState?: (slotId: string, state: string) => void, checkConnected?: () => void }} [options]
+ */
+export async function applyFkBundle(cat, bundle, baseline, { onSlotState, checkConnected } = {}) {
+  if (!bundle || !bundle.slots || typeof bundle.slots !== "object") {
+    throw new Error("Invalid button bundle.");
+  }
+  if (!baseline || typeof baseline !== "object") {
+    throw new Error("Button layout baseline is unavailable. Re-check settings before applying.");
+  }
+  const slotEntries = Object.entries(bundle.slots);
+  for (const [id] of slotEntries) {
+    if (!Object.hasOwn(baseline, id)) {
+      throw new Error(`Button layout baseline is missing ${FK_SLOT_LABELS[id] || id}.`);
+    }
+  }
+  const changed = slotEntries.filter(([id, desired]) => baseline[id] !== desired);
+  if (!changed.length) {
+    return { current: { ...baseline }, changed: [], verified: [] };
+  }
+
+  const readFkSlot = async (id) => {
+    const frame = await cat.request(`FK01R,${id};`);
+    const prefix = `FK01V,${id},`;
+    if (!frame.startsWith(prefix) || !frame.endsWith(";")) {
+      throw new Error(`Unexpected FK read reply for ${FK_SLOT_LABELS[id] || id}.`);
+    }
+    const value = frame.slice(prefix.length, -1);
+    if (!/^(MENU:\d{4}|FUNC:\d{2}|(?:PAGE|TOOL):[A-Z][A-Z0-9]{0,17})$/.test(value)) {
+      throw new Error(`Malformed FK value for ${FK_SLOT_LABELS[id] || id}.`);
+    }
+    return value;
+  };
+
+  const updated = { ...baseline };
+  const verified = [];
+
+  await cat.run(async () => {
+    await cat.requireIdleReceive();
+    // 1. Fresh baseline check on every slot in the bundle before writing anything.
+    for (const [id] of slotEntries) {
+      const live = await readFkSlot(id);
+      if (live !== baseline[id]) {
+        throw new Error(
+          `${FK_SLOT_LABELS[id] || id} changed on the radio since checking (reviewed ${formatFkWireValue(baseline[id])}, now ${formatFkWireValue(live)}). Re-check settings before applying.`,
+        );
+      }
+    }
+    // 2. Preflight probe every changed slot before sending any write.
+    for (const [id, desired] of changed) {
+      const query = `FK01Q,${id},${desired}`;
+      const reply = await cat.request(`${query};`);
+      if (reply === `${query},N;`) {
+        throw new Error(`${FK_SLOT_LABELS[id] || id} cannot accept ${formatFkWireValue(desired)}. No writes sent.`);
+      }
+      if (reply !== `${query},Y;`) {
+        throw new Error(`Unexpected FK probe reply for ${FK_SLOT_LABELS[id] || id}. No writes sent.`);
+      }
+    }
+    // 3. Write and independently read-back verify each changed slot.
+    for (const [id, desired] of changed) {
+      checkConnected?.();
+      onSlotState?.(id, "Unconfirmed");
+      const target = `${id},${desired}`;
+      const writeReply = await cat.request(`FK01W,${target};`);
+      if (writeReply === "FK01E,SAVE;") {
+        throw new Error(`Radio could not confirm saving ${FK_SLOT_LABELS[id] || id}.`);
+      }
+      if (/^FK01E,(VERSION|FORMAT|RESOURCE|SLOT|CURSOR|VALUE|BUSY);$/.test(writeReply)) {
+        onSlotState?.(id, "Rejected");
+        throw new Error(`Radio rejected ${FK_SLOT_LABELS[id] || id}: ${writeReply.slice(6, -1)}.`);
+      }
+      if (writeReply !== `FK01V,${target};`) {
+        throw new Error(`Unexpected FK write reply for ${FK_SLOT_LABELS[id] || id}.`);
+      }
+      const confirmed = await readFkSlot(id);
+      if (confirmed !== desired) {
+        throw new Error(`Verification failed for ${FK_SLOT_LABELS[id] || id}.`);
+      }
+      updated[id] = confirmed;
+      verified.push(id);
+      onSlotState?.(id, "Verified");
+    }
+  });
+
+  return { current: updated, changed: changed.map(([id]) => id), verified };
+}
+
+/**
  * Evaluate declarative settings upgrade recommendations from pre-flash context and live CAT state.
  * @param {{
  *   beforeBuild?: unknown,
  *   afterBuild?: unknown,
+ *   presetId?: string | null,
  *   preFlashFramBytes?: Uint8Array | null,
  *   liveMenus?: Record<string, string | number | null> | null,
  *   liveButtons?: Record<string, string> | null,
@@ -265,20 +518,27 @@ export function assertMenuBaselineUnchanged(reviewedBaseline, freshReadings) {
 export function planSettingsUpgrade({
   beforeBuild = null,
   afterBuild = null,
+  presetId = undefined,
   preFlashFramBytes = null,
   liveMenus = null,
   liveButtons = null,
   availableBanks = null,
   menuBusDefaultMask = null,
-  settingsProfile = RECOMMENDED_SETTINGS_PROFILE,
+  settingsProfile = undefined,
 } = {}) {
   const beforeMods = extractModSet(beforeBuild);
   const afterMods = extractModSet(afterBuild) ?? new Set();
+  const mode = beforeMods === null ? "unknown" : beforeMods.size === 0 ? "fresh" : "upgrade";
   const { version: beforeVersion, revision: beforeRevision } = extractBuildMeta(beforeBuild);
   const fram = inspectPreFlashFramLayout(preFlashFramBytes);
   const menus = liveMenus && typeof liveMenus === "object" ? liveMenus : {};
   const banks = availableBanks ? new Set(availableBanks) : null;
-  const profile = resolveSettingsProfile(settingsProfile);
+  const profileInput = settingsProfile !== undefined
+    ? settingsProfile
+    : presetId !== undefined
+      ? presetId
+      : RECOMMENDED_SETTINGS_PROFILE;
+  const profile = resolveSettingsProfile(profileInput);
   const validMask = menuBusDefaultMask instanceof Uint8Array && menuBusDefaultMask.length === MENU_BUS_DEFAULT_MASK_BYTES
     ? menuBusDefaultMask
     : null;
@@ -289,13 +549,66 @@ export function planSettingsUpgrade({
       : liveButtons && Object.hasOwn(liveButtons, "MODEKEYS,SSBA") && Object.hasOwn(liveButtons, "PAGES,P2A"),
   );
   const hasModeSlots = Boolean(
-    liveButtons && MODE_CLASSES.every(mode => SLOT_LETTERS.every(letter => Object.hasOwn(liveButtons, `MODEKEYS,${mode}${letter}`))),
+    liveButtons && MODE_CLASSES.every(modeClass => SLOT_LETTERS.every(letter => Object.hasOwn(liveButtons, `MODEKEYS,${modeClass}${letter}`))),
   );
   const uniformModeBanks = hasModeSlots && modeBanksIdentical(liveButtons);
 
+  /**
+   * @type {Array<
+   *   Readonly<{ id: string, kind: "buttons", title: string, detail: string }> |
+   *   Readonly<{
+   *     id: string,
+   *     kind: "menu",
+   *     menu: string,
+   *     reason: "bitmap" | "fram" | "value",
+   *     currentValue: string | number,
+   *     formattedCurrent: string,
+   *     defaultValue: string | number | undefined,
+   *     formattedDefault: string,
+   *     overrideTarget: string | number | undefined,
+   *     formattedOverrideTarget: string,
+   *     canResetAcceptDefault: boolean,
+   *     title: string,
+   *     detail: string,
+   *   }>
+   * >}
+   */
   const preserved = [];
   const menuUpdates = [];
   const presetHandoffs = [];
+  const buttonBundles = [];
+  const alreadyActive = [];
+  const alreadyActiveSeen = new Set();
+
+  const buildInlineBundle = (handoffItem) => {
+    const bundle = BUTTON_BUNDLES[handoffItem.handoffKey];
+    if (!bundle || !liveButtons) return null;
+    const slotEntries = Object.entries(bundle.slots);
+    if (!slotEntries.every(([id]) => Object.hasOwn(liveButtons, id))) return null;
+    const changes = slotEntries
+      .filter(([id, targetWire]) => liveButtons[id] !== targetWire)
+      .map(([id, targetWire]) => Object.freeze({
+        id,
+        label: FK_SLOT_LABELS[id] || id,
+        currentWire: liveButtons[id],
+        currentLabel: formatFkWireValue(liveButtons[id]),
+        targetWire,
+        targetLabel: formatFkWireValue(targetWire),
+      }));
+    if (!changes.length) return null;
+    return Object.freeze({
+      id: bundle.key,
+      handoffKey: bundle.handoffKey,
+      banks: bundle.banks,
+      title: bundle.title,
+      summary: bundle.summary,
+      detail: handoffItem.detail,
+      href: handoffItem.href,
+      defaultSelected: false,
+      slots: bundle.slots,
+      changes: Object.freeze(changes),
+    });
+  };
 
   // 1. Soft-key preservation & legacy global Page 1 / Page 2 onboarding
   if (hasHybridLayout) {
@@ -311,6 +624,7 @@ export function planSettingsUpgrade({
     if (hasModeSlots && !uniformModeBanks) {
       preserved.push(Object.freeze({
         id: cameFromModekeys ? "modekeys-preserved" : "hybrid-softkeys-preserved",
+        kind: "buttons",
         title: "Per-mode soft keys preserved",
         detail: cameFromModekeys
           ? "Your SSB, CW, DATA, and FM Page 1 banks were imported from Per-Mode Soft Keys, and Page 2 ([F]+[CLAR]) is ready."
@@ -319,13 +633,14 @@ export function planSettingsUpgrade({
     } else if (uniformModeBanks || (!hasModeSlots && cameFromLegacyGlobal)) {
       preserved.push(Object.freeze({
         id: "global-softkeys-preserved",
+        kind: "buttons",
         title: "Existing Page 1 and Page 2 soft keys preserved",
         detail: cameFromLegacyGlobal
           ? "Your previous global Page 1 buttons were copied across SSB, CW, DATA, and FM, and Page 2 was kept intact."
           : "All four mode banks currently share the same Page 1 shortcuts, and Page 2 was kept intact.",
       }));
       const handoff = UPGRADE_HANDOFFS["per-mode-p1"];
-      presetHandoffs.push(Object.freeze({
+      const handoffItem = Object.freeze({
         id: "softkey-pages-per-mode-onboarding",
         handoffKey: handoff.key,
         href: upgradeHandoffHref(handoff.key),
@@ -334,7 +649,10 @@ export function planSettingsUpgrade({
           ? "You upgraded from global Page 1 / Page 2. Open Presets to configure separate SSB, CW, DATA, and FM Page 1 buttons while keeping your existing Page 2 and Favorites."
           : "All four modes currently share the same Page 1 buttons. Open Presets to try separate SSB, CW, DATA, and FM Page 1 shortcuts while keeping your Page 2 and Favorites.",
         ctaLabel: handoff.ctaLabel,
-      }));
+      });
+      presetHandoffs.push(handoffItem);
+      const inline = buildInlineBundle(handoffItem);
+      if (inline) buttonBundles.push(inline);
     }
   }
 
@@ -342,7 +660,7 @@ export function planSettingsUpgrade({
   if (liveButtons && Object.hasOwn(liveButtons, "FAV,A")) {
     if (isLegacyFavoritesDefaults(liveButtons)) {
       const handoff = UPGRADE_HANDOFFS["favorites-d10"];
-      presetHandoffs.push(Object.freeze({
+      const handoffItem = Object.freeze({
         id: "menu-favorites-d10-defaults",
         handoffKey: handoff.key,
         href: upgradeHandoffHref(handoff.key),
@@ -350,10 +668,14 @@ export function planSettingsUpgrade({
         detail:
           "Your Hold [F] favorites still use the earlier defaults (04-01 / 16-01 / 11-07). Open Presets to review Distribution 10’s DNR / IPO / WDH shortcuts while keeping your soft keys unchanged.",
         ctaLabel: handoff.ctaLabel,
-      }));
+      });
+      presetHandoffs.push(handoffItem);
+      const inline = buildInlineBundle(handoffItem);
+      if (inline) buttonBundles.push(inline);
     } else {
       preserved.push(Object.freeze({
         id: "favorites-preserved",
+        kind: "buttons",
         title: "Hold [F] favorites preserved",
         detail: "Your saved [F]+A/B/C shortcuts were kept intact.",
       }));
@@ -364,33 +686,48 @@ export function planSettingsUpgrade({
   if (liveButtons && Object.hasOwn(liveButtons, "MULTI,SHIFT")) {
     preserved.push(Object.freeze({
       id: "shift-multi-preserved",
+      kind: "buttons",
       title: "Shift MULTI shortcut preserved",
       detail: "Your [F] + turn MULTI assignment was kept intact.",
     }));
   }
 
   // 4. Declarative settingsProfile menu rules (migrations + opt-in suggestions, including Group 19 MODS)
-  if (profile) {
-    const preservedMenus = new Set();
-    const plannedMenus = new Set();
-    const recordPreservedMenu = (menuId, currentValue, reason) => {
-      if (preservedMenus.has(menuId)) return;
-      preservedMenus.add(menuId);
-      const bus = menuBusItem(menuId);
-      const label = bus ? `Menu ${menuId} (${bus.title})` : `Menu ${menuId}`;
-      const formatted = formatMenuValue(menuId, currentValue, afterMods);
-      preserved.push(Object.freeze({
-        id: `menu-${menuId}-preserved`,
-        menu: menuId,
-        title: `${label} preserved`,
-        detail: reason === "bitmap"
-          ? `Your saved setting (${formatted}) is user-pinned on the radio and was kept intact.`
-          : reason === "fram"
-            ? `Your previously saved setting (${formatted}) in FRAM was kept intact.`
-            : `Your custom setting (${formatted}) was kept intact.`,
-      }));
-    };
+  const preservedMenus = new Set();
+  const plannedMenus = new Set();
+  const recordPreservedMenu = (menuId, currentValue, reason, overrideTarget = undefined) => {
+    if (preservedMenus.has(menuId)) return;
+    preservedMenus.add(menuId);
+    const bus = menuBusItem(menuId);
+    const label = bus ? `Menu ${menuId} (${bus.title})` : `Menu ${menuId}`;
+    const formattedCurrent = formatMenuValue(menuId, currentValue, afterMods);
+    const defaultValue = bus ? menuBusDefaultValue(menuId) : undefined;
+    const target = overrideTarget !== undefined ? overrideTarget : defaultValue;
+    const formattedDefault = defaultValue !== undefined ? formatMenuValue(menuId, defaultValue, afterMods) : "";
+    const formattedOverrideTarget = target !== undefined ? formatMenuValue(menuId, target, afterMods) : "";
+    const canResetAcceptDefault = Boolean(menuBusSlotIndex(menuId) >= 0 && validMask);
+    preserved.push(Object.freeze({
+      id: `menu-${menuId}-preserved`,
+      kind: "menu",
+      menu: menuId,
+      reason,
+      currentValue,
+      formattedCurrent,
+      defaultValue,
+      formattedDefault,
+      overrideTarget: target,
+      formattedOverrideTarget,
+      canResetAcceptDefault,
+      title: `${label} preserved`,
+      detail: reason === "bitmap"
+        ? `Your saved setting (${formattedCurrent}) is user-pinned on the radio and was kept intact.`
+        : reason === "fram"
+          ? `Your previously saved setting (${formattedCurrent}) in FRAM was kept intact.`
+          : `Your custom setting (${formattedCurrent}) was kept intact.`,
+    }));
+  };
 
+  if (profile) {
     for (const rule of profile.menuRules) {
       if (!afterMods.has(rule.modId)) continue;
       if (!Object.hasOwn(menus, rule.menu) || menus[rule.menu] == null) continue;
@@ -403,7 +740,7 @@ export function planSettingsUpgrade({
         if (validMask) {
           const acceptingDefault = isMenuBusAcceptingDefault(validMask, rule.menu);
           if (acceptingDefault === false) {
-            recordPreservedMenu(rule.menu, currentValue, "bitmap");
+            recordPreservedMenu(rule.menu, currentValue, "bitmap", menuBusDefaultValue(rule.menu));
             continue;
           }
         } else {
@@ -416,7 +753,7 @@ export function planSettingsUpgrade({
             preFlashFramBytes[rule.framMagic.offset] === rule.framMagic.value,
           );
           if (hasSavedFram) {
-            recordPreservedMenu(rule.menu, currentValue, "fram");
+            recordPreservedMenu(rule.menu, currentValue, "fram", menuBusDefaultValue(rule.menu));
             continue;
           }
           if (currentValue !== rule.targetValue) {
@@ -424,14 +761,26 @@ export function planSettingsUpgrade({
               ? rule.untouchedValues.includes(currentValue)
               : currentValue === menuBusDefaultValue(rule.menu);
             if (!untouched) {
-              recordPreservedMenu(rule.menu, currentValue, "value");
+              recordPreservedMenu(rule.menu, currentValue, "value", menuBusDefaultValue(rule.menu));
               continue;
             }
           }
         }
       }
 
-      if (currentValue === rule.targetValue) continue;
+      if (currentValue === rule.targetValue) {
+        if (!alreadyActiveSeen.has(rule.menu)) {
+          alreadyActiveSeen.add(rule.menu);
+          const bus = menuBusItem(rule.menu);
+          alreadyActive.push(Object.freeze({
+            id: rule.menu,
+            menu: rule.menu,
+            label: bus ? `${rule.menu} ${bus.title}` : `Menu ${rule.menu}`,
+            value: formatMenuValue(rule.menu, currentValue, afterMods),
+          }));
+        }
+        continue;
+      }
       if (rule.skipWhenPreviouslyInstalled && beforeMods?.has(rule.modId)) continue;
       if (rule.requireNewlyAddedMod && (beforeMods === null || beforeMods.has(rule.modId))) continue;
       if (rule.whenMigratingFromMod && !beforeMods?.has(rule.whenMigratingFromMod)) continue;
@@ -472,10 +821,64 @@ export function planSettingsUpgrade({
     }
   }
 
+  // 5. Capture any additional installed Group 19 rows backed by EX1900 bitmap or a live read
+  for (const item of MENU_BUS_ITEMS) {
+    if (item.readOnly || item.kind === "callback") continue;
+    if (!afterMods.has(item.modId)) continue;
+    if (preservedMenus.has(item.menu) || plannedMenus.has(item.menu)) continue;
+    const hasLiveRead = Object.hasOwn(menus, item.menu) && menus[item.menu] != null;
+    if (validMask) {
+      const acceptingDefault = isMenuBusAcceptingDefault(validMask, item.menu);
+      if (acceptingDefault === false) {
+        if (hasLiveRead) {
+          recordPreservedMenu(item.menu, menus[item.menu], "bitmap", menuBusDefaultValue(item.menu));
+        }
+        continue;
+      }
+      if (acceptingDefault === true && !alreadyActiveSeen.has(item.menu)) {
+        alreadyActiveSeen.add(item.menu);
+        const val = hasLiveRead ? menus[item.menu] : menuBusDefaultValue(item.menu);
+        if (val !== undefined) {
+          alreadyActive.push(Object.freeze({
+            id: item.menu,
+            menu: item.menu,
+            label: `${item.menu} ${item.title}`,
+            value: formatMenuValue(item.menu, val, afterMods),
+          }));
+        }
+      }
+      continue;
+    }
+    // Without EX1900 bitmap (older menu-bus <= 1.0.0), never report unread menus as active defaults.
+    if (!hasLiveRead) continue;
+    const defVal = menuBusDefaultValue(item.menu);
+    if (defVal !== undefined && menus[item.menu] !== defVal) {
+      recordPreservedMenu(item.menu, menus[item.menu], "value", defVal);
+    } else if (!alreadyActiveSeen.has(item.menu)) {
+      alreadyActiveSeen.add(item.menu);
+      alreadyActive.push(Object.freeze({
+        id: item.menu,
+        menu: item.menu,
+        label: `${item.menu} ${item.title}`,
+        value: formatMenuValue(item.menu, menus[item.menu], afterMods),
+      }));
+    }
+  }
+
+  const recommended = menuUpdates.filter(item => item.defaultSelected);
+  const optional = menuUpdates.filter(item => !item.defaultSelected);
+  const frozenPreserved = Object.freeze(preserved);
+
   return Object.freeze({
-    preserved: Object.freeze(preserved),
+    mode,
+    preserved: frozenPreserved,
+    keptAsIs: frozenPreserved,
     menuUpdates: Object.freeze(menuUpdates),
+    recommended: Object.freeze(recommended),
+    optional: Object.freeze(optional),
+    buttonBundles: Object.freeze(buttonBundles),
+    alreadyActive: Object.freeze(alreadyActive),
     presetHandoffs: Object.freeze(presetHandoffs),
-    hasActions: menuUpdates.length > 0 || presetHandoffs.length > 0,
+    hasActions: menuUpdates.length > 0 || buttonBundles.length > 0 || presetHandoffs.length > 0,
   });
 }

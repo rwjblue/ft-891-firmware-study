@@ -254,25 +254,15 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     <div id="result-exit"></div>
     <div class="flash-result-actions">
       <button type="button" id="btn-next-board" class="btn btn-primary btn-sm hidden"></button>
-      <div id="result-complete-links" class="flash-result-links hidden">
-        <button type="button" id="result-btn-download-bundle" class="btn btn-primary btn-sm">Download Complete Archive (.zip)</button>
-        <button type="button" id="result-btn-manual-pdf" class="btn btn-secondary btn-sm">Download Operator Manual (.pdf)</button>
-        <a id="result-link-manual" href="./features.html#controls-guide" class="btn btn-secondary btn-sm">Open Operator Manual →</a>
-        <a id="result-link-decoder" href="./decoder.html" class="btn btn-ghost btn-sm">Open My Firmware →</a>
-        <button
-          type="button"
-          class="btn btn-ghost btn-sm"
-          data-feedback-email=""
-          data-feedback-topic="build-report"
-          title="Opens your email client pre-filled with your build code, flashed boards, and diagnostics summary"
-        >Share build report (email)</button>
-      </div>
     </div>
     <div id="result-upgrade-panel" class="flash-upgrade-panel hidden">
       <div class="flash-upgrade-head">
-        <h4>Verify &amp; upgrade settings (optional)</h4>
+        <div class="flash-head-actions">
+          <h4 id="result-upgrade-title">Step 4 · Verify &amp; Finish Setup</h4>
+          <span id="result-upgrade-verified-badge" class="fw-pill ok hidden"></span>
+        </div>
         <p id="result-upgrade-intro" class="small muted">
-          After flipping <code>PGM</code> back to RIGHT and powering on in normal mode, connect over Enhanced USB CAT to verify your new build code and apply recommended setting upgrades.
+          After flipping <code>PGM</code> back to RIGHT and powering on in normal mode, connect over Enhanced USB CAT to verify your new build code and apply recommended quick setup.
         </p>
       </div>
       <div class="flash-upgrade-controls">
@@ -282,11 +272,25 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
       </div>
       <p id="result-upgrade-status" class="small" role="status"></p>
       <div id="result-upgrade-error" class="flash-alert flash-alert-danger hidden" role="alert"></div>
-      <div id="result-upgrade-plan" class="flash-upgrade-plan hidden">
-        <div id="result-upgrade-preserved" class="flash-upgrade-group hidden"></div>
-        <div id="result-upgrade-menus" class="flash-upgrade-group hidden"></div>
-        <div id="result-upgrade-handoffs" class="flash-upgrade-group hidden"></div>
-      </div>
+      <div id="result-upgrade-plan" class="flash-upgrade-plan hidden"></div>
+      <p id="result-upgrade-offline-hint" class="small muted flash-upgrade-offline-hint">
+        <strong>Skipping USB CAT or flashing offline?</strong> Everything works safely out of the box using firmware defaults. You can verify your build or run quick setup anytime later in
+        <a id="result-upgrade-presets-link" href="./presets.html?preset=recommended">Shortcuts &amp; Settings (Presets) →</a>
+        — or adjust Menu <code>19-xx</code> directly on the radio (hold <code>[F]</code> past <code>18-03</code>).
+      </p>
+    </div>
+    <div id="result-complete-links" class="flash-result-links hidden">
+      <button type="button" id="result-btn-download-bundle" class="btn btn-primary btn-sm">Download Complete Archive (.zip)</button>
+      <button type="button" id="result-btn-manual-pdf" class="btn btn-secondary btn-sm">Download Operator Manual (.pdf)</button>
+      <a id="result-link-manual" href="./features.html#controls-guide" class="btn btn-secondary btn-sm">Open Operator Manual →</a>
+      <a id="result-link-decoder" href="./decoder.html" class="btn btn-ghost btn-sm">Open My Firmware →</a>
+      <button
+        type="button"
+        class="btn btn-ghost btn-sm"
+        data-feedback-email=""
+        data-feedback-topic="build-report"
+        title="Opens your email client pre-filled with your build code, flashed boards, and diagnostics summary"
+      >Share build report (email)</button>
     </div>
   </section>
   <div id="dry-next" class="flash-alert flash-alert-info hidden" role="status" tabindex="-1">
