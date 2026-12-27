@@ -239,11 +239,19 @@ the checked head SHA; failed checks, a changed head or unmet branch protection
 stop the merge.
 
 Install `ft-891-automation` on `rwjblue/ft-891-firmware-study` with repository
-Contents and Pull requests read/write access and **no branch-protection or
-ruleset bypass**. Keep `FT891_APP_CLIENT_ID` (variable) and `FT891_APP_PRIVATE_KEY`
-(secret) in the `ft891-automation` Actions environment and restrict that
-environment to the `main` branch. Each job requests a short-lived installation
-token for this repository only; the merge token requests only read access to
-Pull requests. No personal access token is needed.
+Contents and Pull requests read/write access (and **no branch-protection or
+ruleset bypass**) and on `rwjblue/ft-891-private-fixtures` with Contents
+read-only access. Provision `FT891_APP_CLIENT_ID` (variable) and
+`FT891_APP_PRIVATE_KEY` (secret) both in the `main`-restricted
+`ft891-automation` Actions environment (for the write-capable
+[changelog](.github/workflows/changelog.yml) and
+[publication-routine](.github/workflows/publication-routine.yml) workflows) and
+at the repository level so [Check](.github/workflows/check.yml) can mint
+short-lived `ft-891-private-fixtures` read-only tokens on `main` and same-repo
+PRs (fork PRs never receive repository secrets and skip stock-firmware
+acceptance). Each job requests a short-lived installation token scoped to the
+single repository and minimum permissions it needs; the changelog/routine merge
+tokens request only read access to Pull requests. No personal access token is
+needed.
 
 Use `mise run build-changelog-index --study-only` to preview just this checkout. Without that flag it also checks an optional `../ft-891-patches` against the shipping catalog. Specify `--patches-changelog PATH/changelog/` to require a particular source. See the [decoder contract](docs/build-version-spec.md#changelog-inputs).
