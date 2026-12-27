@@ -427,9 +427,9 @@ export function buildOperatingChapters(
                   title: "Peak holds for fast readings",
                   detail: [
                     hasSMeterHold &&
-                      "S-Meter Hold displays the peak S-meter reading from your last 5 seconds of receive in a free side badge during the first 5 seconds of TX (for example PK/S7 or S9/+10), clearing as soon as you unkey—key up to reply and glance at the frozen reading before giving a signal report.",
+                      "S-Meter Hold displays the peak S-meter reading from your last 5 seconds of receive as a single plain non-inverted row (S0–S9 or +10–+60, no PK header) in the right badge column (R2, or R3 below NAR) during the first 5 seconds of TX (configurable in Menu 19-09), clearing as soon as you unkey—key up to reply and glance at the frozen reading before giving a signal report.",
                     hasSwrHold &&
-                      "SWR Hold displays the highest valid SWR from the transmission you just finished in a free side badge for 10 seconds after you unkey (cleared on next TX, retune, or mode/VFO change).",
+                      "SWR Hold displays the highest valid SWR from the transmission you just finished in plain non-inverted text preferring the right badge column (R2/R3) for 10 seconds after you unkey (configurable in Menu 19-08; cleared on next TX, retune, or mode/VFO change).",
                   ]
                     .filter(Boolean)
                     .join(" "),
@@ -515,7 +515,7 @@ export function buildOperatingChapters(
                 {
                   title: "Bench-Only SWR Sweep (MODS → SWEEP — Shielded Load Only)",
                   detail:
-                    "Bench only — NOT for on-air use. SWEEP transmits automatically on 41 frequencies (40–200 kHz, 1–5 kHz steps, 5 W ceiling). Use a rated shielded load, never an antenna or analyzer. Update MAIN + PANEL together. Use simplex VFO with Split and Clarifier OFF on 160, 80, 40, 30, 20, 17, 15, 12, 10 or 6 m. The span narrows near band edges. Press MULTI to freeze and turn to inspect. RPT restarts after RX and clears the trace. Never leave it unattended. Simulator tested only.",
+                    "Bench only — NOT for on-air use. SWEEP transmits automatically on 41 frequencies (40–200 kHz, 1–5 kHz steps, 5 W ceiling), plotting 1.0–9.9:1 on auto-scaled 1–3, 1–5, or 1–11 graphs (clamping valid > 9.9 readings to 9.9 instead of aborting at >= 3.0:1) and showing centered [BACK] fault notices on genuine safety stops (DETECTOR CLIP, PLL UNLOCKED, CHECK SWR CAL, SWEEP ABORTED). Use a rated shielded load, never an antenna or analyzer. Update MAIN + PANEL together. Use simplex VFO with Split and Clarifier OFF on 160, 80, 40, 30, 20, 17, 15, 12, 10 or 6 m. The span narrows near band edges. Press MULTI to freeze and turn to inspect. RPT restarts after RX and clears the trace. Never leave it unattended. Simulator tested only.",
                   modIds: ["swr-sweep"],
                 },
               ]
@@ -585,7 +585,7 @@ export function buildOperatingChapters(
           {
             title: "Record & repeat voice CQ calls (CH1–CH5)",
             detail: hasVoiceRepeat
-              ? "Enable Menu 05-11 (Voice Recording), tap [F] → MEM + CH1 to record a short CQ call, turn F-LIST PB ON for transmit playback, set a non-zero listening pause in Menu 04-04, and assign CH1 to a plain [A]/[B]/[C] soft key (F-LIST stays one-shot). On idle USB/LSB simplex RX, hold that CH1 soft key (~1 s) to repeat up to 5 times; tap PTT or any key immediately when a station answers."
+              ? "Enable Menu 05-11 (Voice Recording), tap [F] → MEM + CH1 to record a short CQ call, turn F-LIST PB ON for transmit playback, optionally adjust Menu 19-18 VMR DELAY (default 10s) and Menu 19-19 VMR REPEATS (default INF or 1–10), and assign CH1 to a plain [A]/[B]/[C] soft key (F-LIST stays one-shot; stock Menu 04-04 is unaffected). On idle USB/LSB simplex RX, hold that CH1 soft key (~1 s) to repeat with a live top-right PLAY banner countdown; tap PTT or any key immediately when a station answers."
               : "Enable Menu 05-11, tap [F] → MEM + CH1 to record a voice message, enable F-LIST PB for transmit playback, and tap CH1 to play it back over the air.",
             modIds: activeMods(set, ["voice-memory-repeat"]),
           },
@@ -753,7 +753,7 @@ export function buildOperatingChapters(
           {
             title: "Save your voice with repeating CQ POTA",
             detail: hasVoiceRepeat
-              ? "Record a crisp 4–5 s 'CQ Parks on the Air, CQ POTA, <CALL>, <PARK>' into CH1 (Menu 05-11 enabled), turn F-LIST PB ON for transmit playback, set a 3–5 s listening pause in Menu 04-04, and assign CH1 to a plain [A]/[B]/[C] soft key. On idle USB/LSB simplex RX, hold that CH1 soft key (~1 s) to start repeating CQ (up to 5 repeats); listen between loops and squeeze PTT or tap any key immediately when a hunter calls."
+              ? "Record a crisp 4–5 s 'CQ Parks on the Air, CQ POTA, <CALL>, <PARK>' into CH1 (Menu 05-11 enabled), turn F-LIST PB ON for transmit playback, set your listening pause in Menu 19-18 VMR DELAY (for example 5s–10s) and repeat count in Menu 19-19 VMR REPEATS (INF default or 1–10), and assign CH1 to a plain [A]/[B]/[C] soft key. On idle USB/LSB simplex RX, hold that CH1 soft key (~1 s) to start repeating CQ with a live top-right PLAY banner countdown; listen between loops and squeeze PTT or tap any key immediately when a hunter calls."
               : "Record your CQ POTA call into CH1 (Menu 05-11 enabled), turn F-LIST PB ON, and tap CH1 between listening intervals.",
             modIds: activeMods(set, ["voice-memory-repeat"]),
           },

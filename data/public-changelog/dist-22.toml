@@ -1,0 +1,50 @@
+date = "2026-12-27"
+title = "Distribution 22: Field-Verified Promotions, Voice Repeat Menus, Centered Band Toast, Right-Column Badges, and High-SWR Sweep Plotting"
+surface = "firmware"
+distributionRevision = 22
+summary = "Promotes six mods and three shared buses to Radio tested after physical FT-891 field checks, gives Voice CQ Repeat standalone delay and repeat menus (19-18 / 19-19) with a live top-right countdown, moves Band Badge to a centered toast on all band changes, refines SWR/S-Meter Hold readability, and lets SWR Sweep plot off-resonance high-SWR points with clear fault notices."
+covers = [
+  "ft-891-firmware-study:2026-12-27/firmware-distribution-22.toml",
+  "ft-891-patches:2026-12-26/radio-tested-promotions.toml",
+  "ft-891-patches:2026-12-26/voice-memory-repeat-play-banner.toml",
+  "ft-891-patches:2026-12-26/voice-memory-repeat-delay-indefinite.toml",
+  "ft-891-patches:2026-12-26/band-badge-centered-toast.toml",
+  "ft-891-patches:2026-12-26/badge-ux.toml",
+  "ft-891-patches:2026-12-26/swr-sweep-high-swr-plot.toml",
+]
+links = ["./features.html", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Changed"
+text = "Hardware-verified promotions (Radio tested): Eco Backlight Dimming (optional, measured 90 mA savings at 0% backlight with IPO ON), Band Scope Auto Level, Per-Band Filters, DATA Default Width, Band Key Mode (all in Recommended), and CW Send Decoder (optional; note Dual TX Meters currently covers the sub-line during CW TX) are now promoted to Radio tested after 2026-12-26 physical FT-891 field verification."
+mods = ["eco-dim", "scope-auto-level", "band-filters", "data-wide-default", "band-key", "cw-decode"]
+technical = "Promoted on physical FT-891 Dist 20 (09KJQ1GK3M): eco-dim 1.0.0 (0.96 A -> 0.90 A -> 0.87 A), scope-auto-level 1.0.0, band-filters 1.1.0, data-wide-default 1.0.0, band-key 1.0.0, cw-decode 1.0.0, plus menu-bus 1.0.0, lifecycle-bus 1.0.0, and swr-meter 1.0.0."
+links = ["./features.html", "https://github.com/rwjblue/ft-891-patches/pull/350"]
+
+[[items]]
+section = "Changed"
+text = "Voice CQ Repeat (included in Recommended; 1.0.0 radio tested, 1.2.0 simulator tested; transmits): adds standalone Menu 19-18 VMR DELAY (1s–5m, default 10s) and Menu 19-19 VMR REPEATS (INF default, or 1–10) so stock CW Menu 04-04 is no longer needed, and moves repeat status to the top-right PLAY banner (RPT TX and live per-second countdown, coexisting with Voltmeter)."
+mods = ["voice-memory-repeat"]
+technical = "voice-memory-repeat 1.2.0 (MAIN 01-10, 4 B FRAM at 0x5ECC, Menu Bus slots 17–18 / CAT EX1918 & EX1919, Display Bus 0.5+ slot 5 at 0x44314; drops badge-bus dependency; keeps 25 s DSP watchdog and all safety cancel triggers)."
+links = ["./features.html?mod=voice-memory-repeat", "./manual.html", "https://github.com/rwjblue/ft-891-patches/pull/352", "https://github.com/rwjblue/ft-891-patches/pull/356"]
+
+[[items]]
+section = "Changed"
+text = "Momentary Band Badge (included in Recommended; 1.0.0 radio tested, 1.1.0 simulator tested): now flashes the active meter band (160M, 80M–10M, 6M, MW, GEN) as a centered top-center toast on every RX band change — including stock BAND SELECT — without occupying any side-badge slot."
+mods = ["band-badge"]
+technical = "band-badge 1.1.0 (MAIN 01-10, Display Bus 0.6.0 slot 6 at 0x44318; removes badge-bus dependency and stock BAND SELECT suppression)."
+links = ["./features.html?mod=band-badge", "https://github.com/rwjblue/ft-891-patches/pull/351"]
+
+[[items]]
+section = "Changed"
+text = "SWR Hold & S-Meter Hold readability (optional; 1.0.0 radio tested, 1.1.0 simulator tested): badges now prefer the right side-badge column above FST using plain non-inverted text instead of solid black boxes, and S-Meter Hold simplifies to a single row (S0–S9 or +10–+60, dropping the PK header) so it fits cleanly beside NAR."
+mods = ["swr-hold", "s-meter-hold"]
+technical = "badge-bus 1.1.0 (right-column R2/R3 preference before left fallback), swr-hold 1.1.0 (0x80 plain flags), s-meter-hold 1.1.0 (single-row 0xA0/0x80 flags)."
+links = ["./features.html?mod=swr-hold", "./features.html?mod=s-meter-hold", "https://github.com/rwjblue/ft-891-patches/pull/353"]
+
+[[items]]
+section = "Fixed"
+text = "SWR Sweep high-SWR plotting & fault notices (included in Recommended; experimental bench tool, simulator tested only — use a rated shielded load, never on air): plots off-resonance points from 3.0 to 9.9:1 on auto-scaled graphs (clamping valid > 9.9 readings to 9.9) instead of aborting at 3.0:1 or stock HI-SWR, while keeping real safety stops and showing clear [BACK] fault notices (DETECTOR CLIP, PLL UNLOCKED, CHECK SWR CAL, SWEEP ABORTED)."
+mods = ["swr-sweep"]
+technical = "swr-sweep 0.8.0 + tx-bus 0.8.1 (removes >= 3.0:1 abort and stock swr_display_flags >= 5.0:1 HI-SWR abort during sweep while keeping reflected ADC 255 clip, PLL unlock, invalid cal scale, and watchdog safety stops)."
+links = ["./features.html?mod=swr-sweep", "https://github.com/rwjblue/ft-891-patches/pull/354"]

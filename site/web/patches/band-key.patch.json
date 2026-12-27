@@ -1,7 +1,7 @@
 {
   "id": "band-key",
   "name": "FT-891 Band Key Mode (Picker / Up-Down)",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "note": "Runtime-selectable [BAND] key behavior via Menu 19-05 / CAT EX1905: PICKER (default \u2014 stock BAND SELECT picker, enhanced automatically if mode-select is installed) or UP-DN (short press steps band up, [FAST]+[BAND] steps band down with repeat while [FAST] held, long press opens MODE SELECT, [FAST] alone toggles FAST on release). Runs on key-bus slots 11/12 with normal-screen guards so [FAST] and [BAND] cleanly respect eco-dim Stage 2 wake/swallow and menus/popups. Replaces upstream bandupdown; requires key-bus and menu-bus, conflicts with bandupdown.",
   "requires": [
     "key-bus",
@@ -11,7 +11,9 @@
     "bandupdown"
   ],
   "testing": {
-    "status": "cpu"
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): Menu 19-05 = UP-DN band stepping confirmed on hardware."
   },
   "allocations": {
     "main_ram": [

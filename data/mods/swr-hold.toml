@@ -1,5 +1,5 @@
 [preview]
-caption = "After you unkey, see the highest valid SWR from the transmission you just finished (default 10 s; configurable OFF / 3s–15s in Menu 19-08 SWR HOLD / CAT EX1908)."
+caption = "After you unkey, see the highest valid SWR from the transmission you just finished in plain non-inverted text in the right badge column (default 10 s; configurable OFF / 3s–15s in Menu 19-08 SWR HOLD / CAT EX1908)."
 
 [preview.stock]
 topLeft = "USB  RX"
@@ -26,17 +26,18 @@ modeBadge = "Default 10 s · Menu 19-08 / CAT EX1908"
 group = "Display & Metering"
 tips = [
   "Keying again, retuning or changing mode or VFO clears the reading. This is an indication, not a calibrated measurement.",
-  "Stock labels and warnings take priority. If there’s no room, the reading stays hidden and the timer keeps running.",
+  "Badge Bus 1.1.0 prefers the right side-badge column (R2/R3 above FST and below Voltmeter) before falling back to left, and renders plain non-inverted text. Stock labels and warnings take priority; if there’s no room, the reading stays hidden and the timer keeps running.",
+  "1.0.0 was radio tested on a physical FT-891; 1.1.0 (right-column preference and plain non-inverted text) is simulator tested.",
 ]
 
 [guide.panel]
 lcdZone = "meters"
 lcdLabel = "SWR / 1.5 · 19-08"
-caption = "Unkey and check either side of the display (customize hold time in Menu 19-08). You can leave the live meter on PO or ALC."
+caption = "Unkey and check the right badge column (or left fallback; customize hold time in Menu 19-08). You can leave the live meter on PO or ALC."
 
 [[guide.use]]
 keys = "Return to RX"
-text = "After you unkey, look for the highest valid SWR from that transmission (default 10 s). SWR over 1.5 means the peak was 1.5. With one free row you see just 1.5. No valid reading means no badge."
+text = "After you unkey, look for the highest valid SWR from that transmission in plain text on the right badge column (default 10 s). SWR over 1.5 means the peak was 1.5. With one free row you see just 1.5. No valid reading means no badge."
 
 [[guide.setup]]
 keys = "Menu 19-08 SWR HOLD (CAT EX1908)"

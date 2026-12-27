@@ -1,13 +1,15 @@
 {
   "id": "data-wide-default",
   "name": "FT-891 DATA Mode Default IF Width",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "note": "Makes the DATA-U / DATA-L default normal IF filter width runtime-configurable via Menu 19-07 / CAT EX1907 (500/800/1200/1400/1700/2000/2400/3000 Hz, default 3000 Hz) across data_width_selector (0x01f62c), filter_reset (0x0033f6), function_reset_to_default (0x004864), and CAT SH0000; (0x01ccce), plus factory-reset template default 3000 Hz (0x001e75), while keeping NAR narrow fallback at stock 300 Hz (index 5) and preserving manual WDH adjustments. Triggers live VFO/DSP refresh on commit.",
   "requires": [
     "menu-bus"
   ],
   "testing": {
-    "status": "cpu"
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): wide DATA default filter width confirmed on hardware."
   },
   "allocations": {
     "main_ram": [

@@ -147,7 +147,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         if (hasDynamicPower) parts.push(`Hold [${letter}] on PWR to bind dynamic TX power (16-01..16-06).`);
         if (txTools.length) parts.push(`Hold [${letter}] on ${txTools.join(" or ")} to bind the tool instead. A fresh press on RX can transmit.`);
       }
-      if (hasVoiceRepeat) parts.push("With CH1–CH5 bound on USB/LSB simplex (F-LIST PB on, Menu 04-04 set), long-hold (~1 s) to repeat voice CQ up to 5 times; tap stays one-shot.");
+      if (hasVoiceRepeat) parts.push("With CH1–CH5 bound on USB/LSB simplex (F-LIST PB on), long-hold (~1 s) to repeat voice CQ using Menu 19-18 delay (default 10s) and Menu 19-19 repeats (default INF, or 1–10); tap stays one-shot.");
       if (controlId === "c" && hasScopeAutoLevel) parts.push("On Band Scope, tap [C] to cycle LV1 → LV2 → LV3 → AUT (inverted auto noise-floor tracking and contrast scaling; defaults ON).");
       if (hasModeKeys) parts.push("Per-Mode Soft Keys keeps separate sets for SSB, CW, DATA, and FM/AM.");
       return {

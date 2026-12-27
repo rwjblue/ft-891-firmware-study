@@ -27,7 +27,7 @@ mode = "setup-and-use"
 modeBadge = "Default OFF · Menu 19-10 / MODS → CWDEC"
 group = "Display & Metering"
 tips = [
-  "Simulator tested only (dual-MCU RadioSim with straight-key and paddle timing, break-in OFF sidetone practice, break-in ON virtual TX, and MODS/display coexistence). No physical radio testing yet.",
+  "Radio tested (1.0.0) on a physical FT-891 (2026-12-26): live CW send decoding confirmed on hardware. Known stack overlap: when paired with Dual TX Meters (dual-tx-meter), Dual TX Meters currently covers the page-4 sub-display row during TX.",
   "Live sending only — no receive audio decoding and zero PANEL or DSP changes. Selecting RECEIVE briefly shows RX UNAVAILABLE with no sent text; BOTH briefly shows BOTH: SEND ONLY and decodes sending only.",
   "SEND does not disable transmission: keep stock break-in (BKI) OFF for sidetone-only practice. With break-in ON, normal keying still transmits.",
   "Only the Menu 19-10 direction setting persists in FRAM — sent text is never saved, clears automatically after 8 seconds of silence or when leaving CW, and yields to warnings, alpha tags, and existing sub-line text.",

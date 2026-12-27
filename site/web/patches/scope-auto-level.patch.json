@@ -1,14 +1,15 @@
 {
   "id": "scope-auto-level",
   "name": "FT-891 Band Scope Auto Level",
-  "version": "0.2.0",
-  "note": "Adds automatic noise-floor tracking and contrast scaling (AUT) to the built-in LCD band scope as a 4th [C] softkey mode (LV1 -> LV2 -> LV3 -> AUT -> LV1) and Menu 19-03 / CAT EX1903 toggle. Defaults ON on fresh flash, persists across power cycles in 2 B FRAM (0x5B62..0x5B63), keeps stock scope_and_panel_flags (0xFF8D04 / FRAM 0x0184) strictly within 0..2 (LV3 fallback) for clean stock rollback, and rescales outgoing 0x21 / 0x70 scope frames non-destructively without modifying scope_bins_buf (0xFF8A59) so tapping [C] A/B compares instantly on a frozen trace. MAIN 01-10 mod (0 B PANEL flash, requires menu-bus, no key-bus dependency, disjoint from ft891_scope). Simulator tested only.",
+  "version": "1.0.0",
+  "note": "Adds automatic noise-floor tracking and contrast scaling (AUT) to the built-in LCD band scope as a 4th [C] softkey mode (LV1 -> LV2 -> LV3 -> AUT -> LV1) and Menu 19-03 / CAT EX1903 toggle. Defaults ON on fresh flash, persists across power cycles in 2 B FRAM (0x5B62..0x5B63), keeps stock scope_and_panel_flags (0xFF8D04 / FRAM 0x0184) strictly within 0..2 (LV3 fallback) for clean stock rollback, and rescales outgoing 0x21 / 0x70 scope frames non-destructively without modifying scope_bins_buf (0xFF8A59) so tapping [C] A/B compares instantly on a frozen trace. MAIN 01-10 mod (0 B PANEL flash, requires menu-bus, no key-bus dependency, disjoint from ft891_scope).",
   "requires": [
     "menu-bus"
   ],
   "testing": {
-    "status": "cpu",
-    "note": "Simulator-verified in dual-MCU RadioSim (noisy band + weak signals, quiet-band MIN_SPAN=64 clamp, single strong adjacent spike p98 clipping, out-of-band zeros, instant [C] A/B toggle preserving raw scope_bins_buf, inverted AUT softkey LCD rendering, FRAM persistence across power cycles, stock rollback invariance, startup 0x70 scope path, and stacking with UPSTREAM_RECOMMENDED + ft891_scope)."
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): AUT mode cleanly scaled live HF signals above the band noise floor on the built-in LCD band scope."
   },
   "allocations": {
     "main_ram": [

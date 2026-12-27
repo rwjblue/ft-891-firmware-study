@@ -1,16 +1,15 @@
 {
   "id": "band-badge",
   "name": "FT-891 Momentary Band Badge",
-  "version": "0.1.1",
-  "note": "Briefly shows the active meter band (160, 80M..10M, 6M, MW, GEN) in a free side badge for ~2 seconds after changing bands on RX, then clears automatically. Suppresses redundant badges when using the stock BAND SELECT grid. Requires Lifecycle Bus and Badge Bus 0.2. No new controls, stock hooks, PANEL changes, or FRAM. Simulator tested only.",
+  "version": "1.1.0",
+  "note": "Briefly shows the active meter band (160M, 80M..10M, 6M, MW, GEN) as a centered top-center toast for ~2 seconds on every band change on RX (PICKER, UP-DN, bandupdown, VFO crossing, or CAT), then clears automatically. Yields to stock overlays, Menu Favorites, Quick Tune, and TX. Requires Lifecycle Bus and Display Bus 0.6. No new controls, stock hooks, PANEL changes, or FRAM.",
   "requires": [
     "lifecycle-bus",
-    "badge-bus"
+    "display-bus"
   ],
   "testing": {
     "status": "cpu",
-    "tested_version": "0.1",
-    "note": "Simulator-verified in dual-MCU RadioSim (all 13 band labels, bandupdown taps/chords, stock BAND SELECT suppression, TX clear, VFO boundary tuning, stationary expiry, and multi-client Badge Bus coexistence)."
+    "tested_version": "1.0"
   },
   "allocations": {
     "main_ram": [
@@ -31,16 +30,16 @@
       "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
       "regions": [
         {
+          "offset": "0x44318",
+          "hex": "000506e2"
+        },
+        {
           "offset": "0x4821c",
           "hex": "00050600"
         },
         {
-          "offset": "0x4d010",
-          "hex": "000506f8"
-        },
-        {
           "offset": "0x50600",
-          "hex": "7a0300ff9086a800470ca801472618886eb8000054706a2900ff8cdae90f18886eb80000017168b8017268b9f880017368b854706a2900ff8cdae90f0173683a4adc6b2000ff23fa5860009a6a3000ff201173705860008e6a3000ff20317360586000706a2800ff2023e889586000766a3000ff202673705860006a6a3000ff202b73105860005e6a2800ff8cd0e87e586000526a3000ff8ce4730058600046017268381c894718017268b9730a463aa90d443c017168b9f8c86eb800005470720a017368ba6e380000472a1a086eb80000547018886eb80000017268b9700a017368ba5470017268b9720a017368ba18886eb8000054700c8846286a2800ff908647206a2800ff9087a80d44161750177010707a01000507280a90010069001a9154701a805470c0313630c038304dc036304dc034304dc033304dc032304dc031374dc031354dc031324dc031304de0364d20e04d5720c047454e"
+          "hex": "7a0300ff9086a800470ca801472618886eb8000054706a2900ff8cdae90f18886eb80000017168b8017268b9f880017368b854706a2900ff8cdae90f0173683a4adc6b2000ff23fa5860008a6a3000ff201173705860007e6a3000ff20317360586000766a2800ff2031e8b8586000666a2800ff2023e8895860005a6a3000ff202673705860004e6a3000ff202b7310586000426a2800ff8cd0e87e586000366a3000ff8ce473005860002a017268381c894714017268b9a90d441e017168b9f8c86eb8000054706e38000047121a086eb800005470017268b918886eb8000054706a2800ff9086587000886a3000ff201173705860007c6e18000d7348586000726e180008e867586000686a2800ff2013e8505860005c6a2800ff9087a80d584000501750177010707a02000507780a820f937a1b0099f02001736cb001736cb001736cb06c2801736cb86c2801736cb86c2801736cb86c2801736cb801736cb001736cb001736cb06e180008c8026e980008547000003136304d38304d2036304d2034304d2033304d2032304d2031374d2031354d2031324d2031304d2020364d20204d572047454e20"
         }
       ]
     }

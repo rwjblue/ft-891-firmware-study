@@ -232,49 +232,52 @@ export function buildManualBook(
   const hasSMeterHold = set.has("s-meter-hold");
   const hasUs60m = set.has("us-60m-vfo");
   const hasBandBadge = set.has("band-badge");
+  const hasVoiceRepeat = set.has("voice-memory-repeat");
   const hasKeyBus = set.has("key-bus");
 
   const displayZones = [
     {
       zone: "Top-left & side badges",
       stock: "Operating mode (USB, LSB, CW-U, DATA-U, FM, AM) and active VFO/Memory indicator.",
-      detail:
-        (hasSoftPages
-          ? "Shows the active soft-key page badge (P1 for mode-specific keys, P2 for universal keys) alongside operating mode and VFO/Memory status."
-          : "Shows the active operating mode (USB, LSB, CW-U, DATA-U, FM, AM) and VFO/Memory indicator.") +
-        (hasBandBadge
-          ? " After changing bands on RX, Momentary Band Badge also flashes the active meter band (for example 20M) in a free side badge for ~2 s."
-          : ""),
-      modIds: [hasSoftPages && "softkey-pages", hasBandBadge && "band-badge"].filter(Boolean),
+      detail: hasSoftPages
+        ? "Shows the active soft-key page badge (P1 for mode-specific keys, P2 for universal keys) alongside operating mode and VFO/Memory status."
+        : "Shows the active operating mode (USB, LSB, CW-U, DATA-U, FM, AM) and VFO/Memory indicator.",
+      modIds: [hasSoftPages && "softkey-pages"].filter(Boolean),
     },
     {
       zone: "Top-right status",
       stock: "Blank during normal receive (or transient status tags).",
-      detail: hasVolt
-        ? "Live DC supply voltage (for example 13.8 V on RX and 13.4 V under TX load) stays visible continuously so you can watch battery sag in the field." +
-          (hasUs60m ? " On eligible US 60 m frequencies, Badge Bus also surfaces 60M / CH1–CH5 or 9W." : "")
-        : hasUs60m
-          ? "Shows the 60M / CH1–CH5 or 9W badge on eligible US 60 m VFO frequencies."
-          : "Remains clear during normal receive on stock firmware.",
-      modIds: [hasVolt && "voltmeter", hasUs60m && "us-60m-vfo"].filter(Boolean),
+      detail:
+        (hasVolt
+          ? "Live DC supply voltage (for example 13.8 V on RX and 13.4 V under TX load) stays visible continuously so you can watch battery sag in the field."
+          : "Remains clear during normal receive on stock firmware.") +
+        (hasVoiceRepeat
+          ? " During SSB voice CQ repeat, Voice CQ Repeat shows RPT TX and a live per-second RX countdown (RPT 1s–RPT59s, R 1:00–R 5:00) in the top-right PLAY banner (coexisting cleanly with Voltmeter)."
+          : "") +
+        (hasUs60m ? " On eligible US 60 m frequencies, Badge Bus also surfaces 60M / CH1–CH5 or 9W." : ""),
+      modIds: [hasVolt && "voltmeter", hasVoiceRepeat && "voice-memory-repeat", hasUs60m && "us-60m-vfo"].filter(Boolean),
     },
     {
       zone: "Center frequency & meter bar",
       stock: "Primary VFO frequency and single bar graph (S-meter on RX; selected PO/SWR/ALC/COMP/ID/VDD meter on TX).",
       detail:
-        "Primary frequency readout with the live S-meter on receive. On transmit, " +
+        "Primary frequency readout with the live S-meter on receive" +
+        (hasBandBadge
+          ? " (Momentary Band Badge briefly flashes the active meter band — for example 20M — in a centered top-center toast for ~2 s on every RX band change)"
+          : "") +
+        ". On transmit, " +
         (hasDualTx
           ? "two live TX meters render simultaneously (for example PO + SWR or ALC + PO), restoring VFO-B cleanly when you unkey"
           : "displays the single TX meter selected in F-LIST → MTR") +
         (hasSMeterHold
-          ? "; during the first 5 s of TX (configurable OFF / 3s–10s in Menu 19-09), S-Meter Hold also shows the peak S-meter reading from your last 5 s of RX in a free side badge (cleared on unkey)"
+          ? "; during the first 5 s of TX (configurable OFF / 3s–10s in Menu 19-09), S-Meter Hold shows the peak S-meter reading from your last 5 s of RX as a single plain row (S0–S9 or +10–+60) in the right badge column (cleared on unkey)"
           : "") +
         (hasSwrHold
           ? (hasSMeterHold
-              ? ", and after unkeying, SWR Hold shows the highest valid TX SWR in a free side badge (default 10 s; configurable OFF / 3s–15s in Menu 19-08)."
-              : "; after unkeying, SWR Hold shows the highest valid TX SWR in a free side badge (default 10 s; configurable OFF / 3s–15s in Menu 19-08).")
+              ? ", and after unkeying, SWR Hold shows the highest valid TX SWR in plain text preferring the right badge column (default 10 s; configurable OFF / 3s–15s in Menu 19-08)."
+              : "; after unkeying, SWR Hold shows the highest valid TX SWR in plain text preferring the right badge column (default 10 s; configurable OFF / 3s–15s in Menu 19-08).")
           : "."),
-      modIds: [hasDualTx && "dual-tx-meter", hasSMeterHold && "s-meter-hold", hasSwrHold && "swr-hold"].filter(Boolean),
+      modIds: [hasBandBadge && "band-badge", hasDualTx && "dual-tx-meter", hasSMeterHold && "s-meter-hold", hasSwrHold && "swr-hold"].filter(Boolean),
     },
     {
       zone: "Bottom soft-key strip",

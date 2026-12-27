@@ -155,7 +155,7 @@
           $("#link-modal-sim").search === "?mods=mode-select", "picker controls and launch without Favorites");
       }
       if (id.endsWith("-hold")) {
-        const pair = id === "swr-hold" ? "SWR over 1.5" : "S9 over +10";
+        const pair = id === "swr-hold" ? "SWR over 1.5" : "+10";
         check($("#modal-mod-preview .is-patched svg").getAttribute("aria-label").includes(pair), "side badge: " + id);
         check($("#link-modal-sim").search === "?mods=" + id, "standalone launch: " + id);
       }

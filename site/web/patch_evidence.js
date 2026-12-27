@@ -53,6 +53,56 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  {
+    id: "voice-memory-repeat",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 15 072NWC6KEF, 2026-12-23, Nallo_pro): DVS voice memory playback and repeat confirmed on real radio.",
+  },
+  {
+    id: "s-meter-hold",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 15 072NWC6KEF, 2026-12-23, Nallo_pro): live peak-hold LCD rendering (PK / S9) confirmed on real radio with photo.",
+  },
+  { id: "badge-bus", version: "0.2", status: "cpu" },
+  {
+    id: "band-badge",
+    version: "0.1",
+    status: "cpu",
+    note: "Simulator-verified in dual-MCU RadioSim (all 13 band labels, bandupdown taps/chords, stock BAND SELECT suppression, TX clear, VFO boundary tuning, stationary expiry, and multi-client Badge Bus coexistence).",
+  },
+  { id: "band-key", version: "0.3", status: "cpu" },
+  {
+    id: "cw-decode",
+    version: "0.2",
+    status: "cpu",
+    note: "RadioSim with MAIN 01-10 and stock PANEL 01-01: straight-key and paddle timing, keying and sidetone with break-in off, virtual TX with break-in on, Menu/CAT persistence, and MODS/display coexistence. No physical radio testing.",
+  },
+  { id: "data-wide-default", version: "0.2", status: "cpu" },
+  { id: "display-bus", version: "0.4", status: "cpu" },
+  {
+    id: "eco-dim",
+    version: "0.3",
+    status: "cpu",
+    note: "Simulator-verified in host C, H8SX CPU sim, and dual-MCU RadioSim (auto-dim progression, FRAM persistence across power cycles, Menu 19-04 / CAT EX1904 configuration & wake, CAT/S-meter immunity, Stage 2 first-key swallow vs Stage 1 pass-through, encoder/PWR/PTT/CW wake matrix, HI-SWR/TOT/APO alarm wake, manual 00 in Menus 02-02..02-04 & CAT DA/EX with 02-01 guard, and full mixed-flash MAIN/PANEL matrix).",
+  },
+  { id: "lifecycle-bus", version: "0.1", status: "cpu" },
+  {
+    id: "menu-bus",
+    version: "0.2",
+    status: "cpu",
+    note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (empty-bus stock equivalence, non-contiguous slot scrolling/editing/CLAR reset/commit, rollback-safe FRAM 0x0156 clamping, CAT EX19XX read/write/error/stock-passthrough, and full Recommended stack coexistence including build-version 18-01).",
+  },
+  {
+    id: "scope-auto-level",
+    version: "0.2",
+    status: "cpu",
+    note: "Simulator-verified in dual-MCU RadioSim (noisy band + weak signals, quiet-band MIN_SPAN=64 clamp, single strong adjacent spike p98 clipping, out-of-band zeros, instant [C] A/B toggle preserving raw scope_bins_buf, inverted AUT softkey LCD rendering, FRAM persistence across power cycles, stock rollback invariance, startup 0x70 scope path, and stacking with UPSTREAM_RECOMMENDED + ft891_scope).",
+  },
+  { id: "swr-hold", version: "0.2", status: "cpu" },
+  { id: "swr-meter", version: "0.1", status: "cpu", note: "CPU and RadioSim tests only. No stock entry point." },
+  { id: "swr-sweep", version: "0.7", status: "cpu" },
   { id: "cw-decode", version: "0.1", status: "cpu" },
   { id: "dual-tx-meter", version: "1.0", status: "bench" },
   { id: "function-pages", version: "0.7", status: "cpu" },
@@ -118,16 +168,26 @@ const LOCAL_HISTORICAL = [
 
 // local-evidence:start
 const LOCAL_TESTED = [
-  { id: "atas-tune", version: "0.4", status: "cpu" },
-  { id: "badge-bus", version: "0.2", status: "cpu" },
   {
-    id: "band-badge",
-    version: "0.1",
+    id: "atas-tune",
+    version: "0.4",
     status: "cpu",
-    note: "Simulator-verified in dual-MCU RadioSim (all 13 band labels, bandupdown taps/chords, stock BAND SELECT suppression, TX clear, VFO boundary tuning, stationary expiry, and multi-client Badge Bus coexistence).",
+    note: "Partial physical ATAS-120A run (Dist 20 09KJQ1GK3M, 2026-12-26): converged cleanly across all bands above 40 m (30 m MIN DIP -> 1.5:1) and confirmed pulsed fine-tuning on real motor with zero false overcurrent trips; 40 m sharp-dip comparison vs stock remains open.",
   },
-  { id: "band-filters", version: "1.1", status: "cpu" },
-  { id: "band-key", version: "0.3", status: "cpu" },
+  { id: "badge-bus", version: "1.1", status: "cpu" },
+  { id: "band-badge", version: "1.1", status: "cpu" },
+  {
+    id: "band-filters",
+    version: "1.1",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): per-band filter/DSP retention confirmed in field use.",
+  },
+  {
+    id: "band-key",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): Menu 19-05 = UP-DN band stepping confirmed on hardware.",
+  },
   { id: "build-version", version: "1.0", status: "bench" },
   { id: "cat-atas-tune", version: "0.1", status: "cpu" },
   {
@@ -162,9 +222,9 @@ const LOCAL_TESTED = [
   },
   {
     id: "cw-decode",
-    version: "0.2",
-    status: "cpu",
-    note: "RadioSim with MAIN 01-10 and stock PANEL 01-01: straight-key and paddle timing, keying and sidetone with break-in off, virtual TX with break-in on, Menu/CAT persistence, and MODS/display coexistence. No physical radio testing.",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): live CW send decoding confirmed on hardware; known stack UX overlap with dual-tx-meter covering the page-4 sub-display during TX.",
   },
   {
     id: "cw-hang",
@@ -172,8 +232,13 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (FIXED/AUTO at 4/12/20/30/60 WPM in CW/CW-R, rekey and mid-send/mid-hang speed changes, FRAM persistence and corrupt-record fallback, CAT/Menu/shortcut busy-write rejection, profile recall immunity, straight key/bug/PC-keying/split/FULL-QSK/memory/PTT/MOX/CAT-TX/Quick-Tune/SWR-Sweep exclusions, overlap veto and clean-RX recovery, held paddle at boot, and standby wake). No physical radio testing.",
   },
-  { id: "data-wide-default", version: "0.2", status: "cpu" },
-  { id: "display-bus", version: "0.4", status: "cpu" },
+  {
+    id: "data-wide-default",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): wide DATA default filter width confirmed on hardware.",
+  },
+  { id: "display-bus", version: "0.6", status: "cpu" },
   {
     id: "dsp-idle",
     version: "0.2",
@@ -184,24 +249,29 @@ const LOCAL_TESTED = [
   { id: "dynamic-power", version: "0.2", status: "cpu" },
   {
     id: "eco-dim",
-    version: "0.3",
-    status: "cpu",
-    note: "Simulator-verified in host C, H8SX CPU sim, and dual-MCU RadioSim (auto-dim progression, FRAM persistence across power cycles, Menu 19-04 / CAT EX1904 configuration & wake, CAT/S-meter immunity, Stage 2 first-key swallow vs Stage 1 pass-through, encoder/PWR/PTT/CW wake matrix, HI-SWR/TOT/APO alarm wake, manual 00 in Menus 02-02..02-04 & CAT DA/EX with 02-01 guard, and full mixed-flash MAIN/PANEL matrix).",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): 19-04 = 15 SEC confirmed both Stage 1 (15 s dim, 0.96 A -> 0.90 A) and Stage 2 (30 s true 0% backlight off, 0.87 A, -90 mA total with IPO ON); LCD remained readable in full sunlight and shade.",
   },
   { id: "function-pages", version: "1.2", status: "cpu" },
   {
     id: "idle-sleep",
     version: "0.2",
     status: "cpu",
-    note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests (including SCKCR clock scaling, MSTPCR gating, and FC-50 tuner attach/tune/detach); hardware bench current check pending.",
+    note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests; partial physical field run (Dist 20 09KJQ1GK3M, 2026-12-26) confirmed snappy rapid VFO/MULTI tuning at 22.12 MHz with zero lag/glitches. Stock A/B RX current diff and soft [PWR]-off standby (~19 mA) checks pending.",
   },
   { id: "key-bus", version: "1.1", status: "cpu" },
-  { id: "lifecycle-bus", version: "0.1", status: "cpu" },
+  {
+    id: "lifecycle-bus",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): live init/tick/cancel dispatch exercised by eco-dim, band-badge, cw-decode, and voice-memory-repeat.",
+  },
   {
     id: "menu-bus",
-    version: "0.2",
-    status: "cpu",
-    note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (empty-bus stock equivalence, non-contiguous slot scrolling/editing/CLAR reset/commit, rollback-safe FRAM 0x0156 clamping, CAT EX19XX read/write/error/stock-passthrough, and full Recommended stack coexistence including build-version 18-01).",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): Menu 19-xx group browsing, editing, and persistence exercised across 19-01..19-10.",
   },
   { id: "menu-favorites", version: "1.15", status: "cpu" },
   {
@@ -214,17 +284,12 @@ const LOCAL_TESTED = [
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "1.2", status: "cpu" },
   { id: "quick-tune", version: "2.5", status: "cpu" },
-  {
-    id: "s-meter-hold",
-    version: "1.0",
-    status: "bench",
-    note: "Verified on physical FT-891 (Dist 15 072NWC6KEF, 2026-12-23, Nallo_pro): live peak-hold LCD rendering (PK / S9) confirmed on real radio with photo.",
-  },
+  { id: "s-meter-hold", version: "1.1", status: "cpu" },
   {
     id: "scope-auto-level",
-    version: "0.2",
-    status: "cpu",
-    note: "Simulator-verified in dual-MCU RadioSim (noisy band + weak signals, quiet-band MIN_SPAN=64 clamp, single strong adjacent spike p98 clipping, out-of-band zeros, instant [C] A/B toggle preserving raw scope_bins_buf, inverted AUT softkey LCD rendering, FRAM persistence across power cycles, stock rollback invariance, startup 0x70 scope path, and stacking with UPSTREAM_RECOMMENDED + ft891_scope).",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): AUT mode cleanly scaled live HF signals above the band noise floor on the built-in LCD band scope.",
   },
   {
     id: "scope-band-switch",
@@ -241,12 +306,12 @@ const LOCAL_TESTED = [
     note: "Simulator-verified in dual-MCU RadioSim (Menu 14-01, CAT EX1401, CW/SSB/RTTY/DATA grid snapping, Sticky Quick Dial, soft-key exit, Memory->MT focus clearing, and stacking); awaiting physical radio check.",
   },
   { id: "softkey-pages", version: "2.4", status: "cpu" },
-  { id: "swr-hold", version: "0.2", status: "cpu" },
+  { id: "swr-hold", version: "1.1", status: "cpu" },
   {
     id: "swr-meter",
-    version: "0.1",
-    status: "cpu",
-    note: "CPU and RadioSim tests only. No stock entry point.",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): exercised live by swr-hold and swr-sweep.",
   },
   {
     id: "swr-replay",
@@ -254,7 +319,12 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "PANEL CPU and RadioSim only.",
   },
-  { id: "swr-sweep", version: "0.7", status: "cpu" },
+  {
+    id: "swr-sweep",
+    version: "0.8",
+    status: "cpu",
+    note: "0.7.0 partial physical field run (Dist 20 09KJQ1GK3M, 2026-12-26) hit #345 (>= 3.0:1 edge-SWR abort on 40 m ATAS); 0.8.0 fixes #345 in simulation and requires hardware re-verification.",
+  },
   {
     id: "swr-tone",
     version: "0.3",
@@ -265,7 +335,7 @@ const LOCAL_TESTED = [
     id: "true-ipo",
     version: "1.0",
     status: "bench",
-    note: "Verified on physical FT-891 (Dist 16 07JGVFACYR, 2026-12-23, video-confirmed by Vilen): all 4 (ATT, IPO) states produced distinct S-meter steps on 20 m USB (AMP S7 -> True IPO S3 -> ATT S3 -> IPO+ATT S1). Qualitative 4-state S-meter/GPIO behavior verified on real hardware; quantitative MDS/IMD RF bench measurements remain optional follow-up.",
+    note: "Verified on physical FT-891 (Dist 16 07JGVFACYR, 2026-12-23, video-confirmed by Vilen: all 4 (ATT, IPO) states produced distinct S-meter steps on 20 m USB; Dist 20 09KJQ1GK3M, 2026-12-26: acoustic RL1001 check confirmed silent IPO toggle vs audible ATT relay click). Quantitative MDS/IMD RF bench measurements remain optional follow-up.",
   },
   { id: "tx-bus", version: "0.8", status: "cpu" },
   {
@@ -286,12 +356,7 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Simulator-verified in dual-MCU RadioSim (menu scroll/labels/reset, normal & FAST grid-snapped VFO tuning, Clarifier cap, CAT EX1402/1403/1405, power-cycle persistence, factory reset, Operating Profiles save/recall, and stacking with quickdial_fine + UPSTREAM_RECOMMENDED).",
   },
-  {
-    id: "voice-memory-repeat",
-    version: "1.0",
-    status: "bench",
-    note: "Verified on physical FT-891 (Dist 15 072NWC6KEF, 2026-12-23, Nallo_pro): DVS voice memory playback and repeat confirmed on real radio.",
-  },
+  { id: "voice-memory-repeat", version: "1.2", status: "cpu" },
 ];
 // local-evidence:end
 

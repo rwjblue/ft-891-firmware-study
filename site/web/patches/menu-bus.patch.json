@@ -1,11 +1,12 @@
 {
   "id": "menu-bus",
   "name": "FT-891 MAIN Menu Bus",
-  "version": "0.2.0",
-  "note": "Shared MAIN-only custom Menu group (19-01..19-96, header MODS) with 96 erased descriptor slots (0x51000..0x51180), native CAT EX1901..EX1996 forwarding, and optional MBH1 helper ABI (0x51184..0x5119b) for shortcut consumers. Hidden with zero behavior change when no consumer registers a slot. Zero PANEL changes, zero RAM, zero FRAM, zero key-bus dependency. Simulator tested only.",
+  "version": "1.0.0",
+  "note": "Shared MAIN-only custom Menu group (19-01..19-96, header MODS) with 96 erased descriptor slots (0x51000..0x51180), native CAT EX1901..EX1996 forwarding, and optional MBH1 helper ABI (0x51184..0x5119b) for shortcut consumers. Hidden with zero behavior change when no consumer registers a slot. Zero PANEL changes, zero RAM, zero FRAM, zero key-bus dependency.",
   "testing": {
-    "status": "cpu",
-    "note": "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (empty-bus stock equivalence, non-contiguous slot scrolling/editing/CLAR reset/commit, rollback-safe FRAM 0x0156 clamping, CAT EX19XX read/write/error/stock-passthrough, and full Recommended stack coexistence including build-version 18-01)."
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): Menu 19-xx group browsing, editing, and persistence exercised across 19-01..19-10."
   },
   "allocations": {
     "main_ram": [],

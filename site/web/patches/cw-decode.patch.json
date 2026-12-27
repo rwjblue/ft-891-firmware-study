@@ -1,8 +1,8 @@
 {
   "id": "cw-decode",
   "name": "FT-891 CW Send Decoder",
-  "version": "0.2.0",
-  "note": "Display the last 15 characters of live CW sending, including sidetone-only practice with stock break-in OFF. Menu 19-10 defaults to OFF; no receive decoding and no PANEL or DSP changes. Simulator tested only.",
+  "version": "1.0.0",
+  "note": "Display the last 15 characters of live CW sending, including sidetone-only practice with stock break-in OFF. Menu 19-10 defaults to OFF; no receive decoding and no PANEL or DSP changes.",
   "requires": [
     "menu-bus",
     "display-bus",
@@ -10,9 +10,9 @@
     "lifecycle-bus"
   ],
   "testing": {
-    "status": "cpu",
-    "tested_version": "0.1",
-    "note": "RadioSim with MAIN 01-10 and stock PANEL 01-01: straight-key and paddle timing, keying and sidetone with break-in off, virtual TX with break-in on, Menu/CAT persistence, and MODS/display coexistence. No physical radio testing."
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): live CW send decoding confirmed on hardware; known stack UX overlap with dual-tx-meter covering the page-4 sub-display during TX."
   },
   "allocations": {
     "main_ram": [

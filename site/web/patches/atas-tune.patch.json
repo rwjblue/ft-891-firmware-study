@@ -7,7 +7,8 @@
     "menu-bus"
   ],
   "testing": {
-    "status": "cpu"
+    "status": "cpu",
+    "note": "Partial physical ATAS-120A run (Dist 20 09KJQ1GK3M, 2026-12-26): converged cleanly across all bands above 40 m (30 m MIN DIP -> 1.5:1) and confirmed pulsed fine-tuning on real motor with zero false overcurrent trips; 40 m sharp-dip comparison vs stock remains open."
   },
   "allocations": {
     "main_ram": [

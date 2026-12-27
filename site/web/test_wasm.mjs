@@ -857,7 +857,8 @@ const providerCases = [
   [["atas-tune"], ["menu-bus"]],
   [["swr-tone"], ["tx-bus", "swr-meter", "menu-bus"]],
   [["band-key"], ["menu-bus"]],
-  [["voice-memory-repeat"], ["lifecycle-bus", "display-bus", "badge-bus"]],
+  [["band-badge"], ["lifecycle-bus", "display-bus"]],
+  [["voice-memory-repeat"], ["lifecycle-bus", "display-bus", "menu-bus"]],
 ];
 
 async function testCatalogAndBundledPatches() {
@@ -2982,8 +2983,13 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence("swr-sweep", "0.2").status, "cpu");
   assert.equal(patchEvidence("swr-sweep", "0.3").status, "cpu");
   assert.equal(patchEvidence("swr-sweep", "0.4").status, "cpu");
+  assert.equal(patchEvidence("swr-sweep", "0.7").status, "cpu");
+  assert.equal(patchEvidence("voice-memory-repeat", "1.0.0").status, "bench");
+  assert.equal(patchEvidence("s-meter-hold", "1.0.0").status, "bench");
+  assert.equal(patchEvidence("voice-memory-repeat", "1.2.0").status, "cpu");
+  assert.equal(patchEvidence("s-meter-hold", "1.1.0").status, "cpu");
   assert.ok(cpuGroup.items.some((m) => m.id === "shift-multi"));
-  assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
+  assert.ok(benchGroup.items.some((m) => m.id === "data-wide-default"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quickdial_fine"));
 
   // SemVer major.minor carryover: patch bumps keep bench; minor/major bumps fail closed
@@ -5616,13 +5622,13 @@ function testModsPackBuilderAndPreviews() {
   assert.equal(sideband.selectedCell, "AUTO");
   const holds = ["swr-hold", "s-meter-hold"];
   const holdGuide = formatCheatSheetText(holds).replace(/\s+/g, " ");
-  assert.match(holdGuide, /highest valid SWR from that transmission \(default 10 s\)/);
+  assert.match(holdGuide, /highest valid SWR from that transmission.*default 10 s/);
   assert.match(holdGuide, /19-08 SWR HOLD \(EX1908\)/);
-  assert.match(holdGuide, /peak signal from your last five seconds of listening \(default 5 s display\)/);
+  assert.match(holdGuide, /peak signal from your last five seconds of listening.*single plain row.*default 5 s display/);
   assert.match(holdGuide, /19-09 SMETER HOLD \(EX1909\)/);
   const holdPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(holds));
   assert.match(holdPdf, /Default 10 s - Menu 19-08 \/ CAT EX1908 - Simulator tested/);
-  assert.match(holdPdf, /Default 5 s - Menu 19-09 \/ CAT EX1909\)/);
+  assert.match(holdPdf, /Default 5 s - Menu 19-09 \/ CAT EX1909 - Simulator tested/);
   const pickerGuide = formatCheatSheetText(["mode-select"]).replace(/\s+/g, " ");
   assert.match(pickerGuide, /MODE SELECT.*LSB.*AUTO.*USB.*per band.*11-07/);
   assert.doesNotMatch(pickerGuide, /\[F\]\s*\+\s*\[C\]/);

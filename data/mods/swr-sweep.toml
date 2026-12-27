@@ -18,7 +18,7 @@ swrSweep = true
 mode = "controls"
 modeBadge = "Automatic TX · simulator tested only"
 group = "Display & Metering"
-tips = ["SWEEP transmits automatically on 41 frequencies per pass using a relay-held, RF-gate-blanked step sweep (1 TX/RX relay cycle per in-band pass instead of 41). Bench only — requires hardware RF-envelope, spur, and thermal verification. Never leave repeat unattended. Use a rated shielded load, not an antenna. Never transmit into an analyzer.", "Tolerates ±1 LSB 5 W ADC jitter and displays floor tenths while keeping the conservative >= 3.0 ceiling abort and R == 0 gap guard. Gaps mean no valid reading. LOW marks the lowest valid indication, not a calibrated measurement. A full-scale reflected reading stops the sweep and clears the graph."]
+tips = ["SWEEP transmits automatically on 41 frequencies per pass using a relay-held, RF-gate-blanked step sweep (1 TX/RX relay cycle per in-band pass instead of 41). Bench only — requires hardware RF-envelope, spur, and thermal verification. Never leave repeat unattended. Use a rated shielded load, not an antenna. Never transmit into an analyzer.", "Plots high-SWR off-resonance points (1.0–9.9:1, clamping valid unclipped > 9.9 readings to 9.9) on auto-scaled 1–3, 1–5, or 1–11 graphs instead of hard-aborting at >= 3.0:1 or stock >= 5.0:1 HI-SWR. Tolerates ±1 LSB 5 W ADC jitter with floor tenths while keeping R == 0 gaps (---). LOW marks the lowest valid indication, not a calibrated measurement. True safety faults (reflected ADC clip 255, PLL unlock, invalid cal scale, watchdogs) restore RX and show a centered [BACK] fault notice instead of silently vanishing."]
 
 [guide.panel]
 lcdZone = "banner"
@@ -54,8 +54,8 @@ keys = "Near a band edge"
 text = "SWEEP centers on the nearest kHz and fits the widest span it can (200, 160, 120, 80 or 40 kHz) inside both the radio and bench limits. If necessary it shifts the 40 kHz window inward. For example, at 10.105 MHz it can cover 10.101–10.141 MHz."
 
 [[guide.setup]]
-keys = "If refused"
-text = "Press MULTI or tap F to return. NO SWEEP RANGE means there is no eligible span. For USE SIMPLEX VFO, turn off split and clarifier. CHECK SWR CAL means stop and check calibration. For SWEEP BUSY, finish the other operation first."
+keys = "If refused or aborted"
+text = "Press MULTI or tap F on the centered [BACK] notice to return to MODS without restarting TX. Entry refusals show NO SWEEP RANGE (no eligible span), USE SIMPLEX VFO (turn off split and clarifier), CHECK SWR CAL (invalid band calibration), or SWEEP BUSY (finish the other operation first). Mid-pass safety faults restore RX and show DETECTOR CLIP (reflected ADC hit 255), PLL UNLOCKED, CHECK SWR CAL, or SWEEP ABORTED."
 
 [[guide.setup]]
 keys = "After tuning"

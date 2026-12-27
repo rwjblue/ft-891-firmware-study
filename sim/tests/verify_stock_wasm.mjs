@@ -433,8 +433,9 @@ function verifyMenuFavorites(w, layout) {
 
 async function verifyHolds(w, mem, { mainBytes, panelBytes }, read) {
   const step = ms => assert.equal(w.wasm_step_ms(1, ms), 0);
+  // Badge Bus 1.1.0 prefers right-column R2/R3 (payload +88..95) with plain non-inverted 0x80/0xA0 flags.
   const labels = () => String.fromCharCode(...Array.from({ length: 8 },
-    (_, i) => w.wasm_read_panel_ram(1, 0xff295b + 60 + i)));
+    (_, i) => w.wasm_read_panel_ram(1, 0xff295b + 88 + i)));
   for (const ids of [["swr-hold"], ["s-meter-hold"], ["swr-hold", "s-meter-hold"]]) {
     const stack = await loadSimulatorStack(ids, read);
     const image = await applyPatchJsonStack(mainBytes, panelBytes, stack);
@@ -446,12 +447,12 @@ async function verifyHolds(w, mem, { mainBytes, panelBytes }, read) {
     step(500);
     w.wasm_set_ptt(1, 1, 0);
     step(350);
-    assert.equal(labels(), signal ? "\xe0S9 \xc0+60" : "\0".repeat(8));
+    assert.equal(labels(), signal ? "\x80+60" + "\0".repeat(4) : "\0".repeat(8));
     w.wasm_set_meters(1, 32, 138, 128, 13, 64, 85, 48);
     step(250);
     w.wasm_set_ptt(1, 0, 0);
     step(350);
-    assert.equal(labels(), swr ? "\xc0SWR\xc01.5" : "\0".repeat(8));
+    assert.equal(labels(), swr ? "\x80SWR\x801.5" : "\0".repeat(8));
   }
 }
 

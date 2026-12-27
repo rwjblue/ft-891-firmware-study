@@ -18,7 +18,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "46e21b6ca06e83b1aa4d4e8ce61d06b3344e7c89";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/ee132517d12b2dfc34f40037d6d89b3a5d86cd69";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/cd44d21fb4c88bd998bee36df2dc3e2b38bb55e0";
 
 export const STOCK_DSP_DAT_SIZE = 124260;
 export const FT891_SCOPE_DAT_SIZE = 127988;
@@ -372,7 +372,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/band-filters.patch.json",
-      sha256: "cf534e1b151bf885740229a82ba4be8b05c1f74ea271048fa95a1a140cba2f07",
+      sha256: "f370b51b7c9c3e8aaaf6b8e3a85593ea4bbef7a8c696406a27db324456d56ac7",
     },
   },
   {
@@ -435,7 +435,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "data-wide-default",
     bitIndex: 14,
-    version: "0.2.0",
+    version: "1.0.0",
     addedDate: "2026-12-11",
     name: "DATA Mode Default IF Width (Menu 19-07)",
     shortName: "DATA Default Width",
@@ -456,7 +456,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/data-wide-default.patch.json",
-      sha256: "069e8ea4c1a7a1315c62b79f7f39adec2fa963daeaa8bc3328a5aba32255f321",
+      sha256: "cc283086bdebbbc2c12415ea0b7e317ae88fc57d2e64013b0e36bc62c3761d36",
     },
   },
   {
@@ -513,7 +513,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/atas-tune.patch.json",
-      sha256: "e27cb10f56847e147218802729e390579d74b7da648250fea71ba3aafc60afc1",
+      sha256: "8ff8ae2b10bdf470d6384adb3f3812b6a6e8f0fbd689779e851ed79343f2928a",
     },
   },
   {
@@ -574,7 +574,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "swr-hold",
     bitIndex: 20,
-    version: "0.2.0",
+    version: "1.1.0",
     addedDate: "2026-12-16",
     name: "SWR Hold",
     shortName: "SWR Hold",
@@ -591,18 +591,18 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "MAIN · 14 B RAM · 2 B FRAM · Menu 19-08 / CAT EX1908",
     summary: "After you unkey, see the highest valid SWR from the transmission you just finished (Menu 19-08: OFF / 3s–15s).",
     stock: "The SWR indication disappears when you return to receive. The last reading may not have been the highest.",
-    solution: "SWR over 1.5 means the peak was 1.5. With one free row you see just 1.5. Configure hold duration (OFF, 3s, 5s, 10s default, 15s) in Menu 19-08 SWR HOLD (CAT EX1908). No valid reading means no badge.",
-    gesture: "Unkey and check either side of the display (customize hold time in Menu 19-08 SWR HOLD / CAT EX1908).",
+    solution: "Renders plain non-inverted text preferring the right side-badge column (R2/R3): SWR over 1.5 means the peak was 1.5 (with one free row you see just 1.5). Configure hold duration (OFF, 3s, 5s, 10s default, 15s) in Menu 19-08 SWR HOLD (CAT EX1908). No valid reading means no badge.",
+    gesture: "Unkey and check the right badge column (or left fallback; customize hold time in Menu 19-08 SWR HOLD / CAT EX1908).",
     source: {
       type: "local",
       url: "./patches/swr-hold.patch.json",
-      sha256: "786416c19e07885912cf48af91ccf79d3ceee7490fa9497f153a3e93ff9bc929",
+      sha256: "88dbbf63ddb226ec90d0897c60f265735b1f77adff8afb51be5d27479e05da8f",
     },
   },
   {
     id: "s-meter-hold",
     bitIndex: 21,
-    version: "1.0.0",
+    version: "1.1.0",
     addedDate: "2026-12-16",
     name: "S-Meter Hold",
     shortName: "S-Meter Hold",
@@ -613,24 +613,24 @@ export const PATCH_CATALOG = Object.freeze([
     category: "Display & Metering",
     simulatable: true,
     inRecommended: false,
-    recommendedNote: "Optional peak S-meter hold badge (1.0.0 Radio tested).",
+    recommendedNote: "Optional peak S-meter hold badge (1.0.0 radio tested; 1.1.0 simulator tested).",
     requires: [],
     conflicts: [],
     footprint: "MAIN · 68 B RAM · 2 B FRAM · Menu 19-09 / CAT EX1909",
-    summary: "When you key up to reply, see the peak signal from your last 5 s of RX (Menu 19-09: OFF / 3s–10s).",
+    summary: "See your last 5 s RX peak S-meter as a single plain row when you key up (Menu 19-09: OFF / 3s–10s).",
     stock: "The transmit meter replaces the S-meter just as you start your reply.",
-    solution: "PK over S7 means a peak of S7. S9 over +10 means 10 dB over S9. With one free row you see S7 or +10. Configure TX display duration (OFF, 3s, 5s default, 10s) in Menu 19-09 SMETER HOLD (CAT EX1909).",
-    gesture: "Look for the frozen reading while transmitting (customize duration in Menu 19-09 SMETER HOLD / CAT EX1909). Unkeying clears it.",
+    solution: "Displays a single plain non-inverted row (S0–S9 or +10–+60, no PK header row) preferring the right side-badge column (R2, or R3 below NAR and above FST) so it coexists cleanly with NAR and FST. Configure TX display duration (OFF, 3s, 5s default, 10s) in Menu 19-09 SMETER HOLD (CAT EX1909).",
+    gesture: "Look for the single-row frozen reading in the right badge column while transmitting (customize duration in Menu 19-09 SMETER HOLD / CAT EX1909). Unkeying clears it.",
     source: {
       type: "local",
       url: "./patches/s-meter-hold.patch.json",
-      sha256: "aa7d1c5cbb2a325e9f1a2604d0e6cc9e9609d2fa634739674b0df6dee17fda3e",
+      sha256: "1322707661b0bc6e7ab1927f213c05954dd29bb4075adc4fa3de5be19e2e8f8c",
     },
   },
   {
     id: "swr-sweep",
     bitIndex: 18,
-    version: "0.7.0",
+    version: "0.8.0",
     addedDate: "2026-12-15",
     name: "SWR Sweep",
     shortName: "SWR Sweep",
@@ -647,18 +647,18 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "MAIN + PANEL · 41 points · 1 relay cycle/pass · 1–5 kHz steps · no saved graphs",
     summary: "Auto-transmits on 41 frequencies (1 relay cycle/pass, RF-gate blanked). Shielded bench only, never on air.",
     stock: "The stock meter shows SWR at the current transmit frequency.",
-    solution: "SWEEP holds the TX/RX relay closed across each in-band pass while blanking the RF carrier gate between steps (1 relay cycle instead of 41), tolerates ±1 LSB 5 W ADC jitter with floor tenths, fits the graph to the band, marks the lowest valid reading, and returns to the starting frequency. Update MAIN and PANEL together.",
+    solution: "SWEEP holds the TX/RX relay closed across each in-band pass while blanking the RF carrier gate between steps (1 relay cycle instead of 41), plots 1.0–9.9:1 on auto-scaled 1–3, 1–5, or 1–11 graphs (clamping valid > 9.9 readings to 9.9 instead of aborting at >= 3.0:1 or stock >= 5.0:1 HI-SWR), shows centered [BACK] fault notices (DETECTOR CLIP, PLL UNLOCKED, CHECK SWR CAL, SWEEP ABORTED) on genuine safety stops, marks the lowest valid reading, and returns to the starting frequency. Update MAIN and PANEL together.",
     gesture: "F → MODS → SWEEP. Press MULTI for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect. Tap F to exit. An assigned SWEEP key requests one pass only.",
     source: {
       type: "local",
       url: "./patches/swr-sweep.patch.json",
-      sha256: "9be97872c7f0d74cefcb9bc659fb9132c95161c10f459bb19de0c0a153c07397",
+      sha256: "2547940291d0777e32b121a70c125f620a42358748494adb7936f1f9fa933023",
     },
   },
   {
     id: "voice-memory-repeat",
     bitIndex: 23,
-    version: "1.0.0",
+    version: "1.2.0",
     addedDate: "2026-12-18",
     name: "SSB Voice-Memory CQ Repeat",
     shortName: "Voice CQ Repeat",
@@ -671,15 +671,15 @@ export const PATCH_CATALOG = Object.freeze([
     inRecommended: true,
     requires: ["key-bus"],
     conflicts: [],
-    footprint: "MAIN · 22 bytes of volatile RAM · no saved settings",
-    summary: "Long-hold a CH1–CH5 soft key on SSB simplex (PB on, Menu 04-04 set) to repeat voice CQ up to 5 times.",
+    footprint: "MAIN · 26 B volatile RAM · 4 B FRAM · Menu 19-18 / 19-19 · Display Bus",
+    summary: "Long-hold a CH1–CH5 soft key on SSB simplex (PB on) to repeat voice CQ via Menu 19-18 / 19-19.",
     stock: "Tapping a CH1–CH5 soft key plays the recorded voice memory once with no repeat timer.",
-    solution: "Short press stays one-shot; long hold (~1 s) repeats up to 5 times using Menu 04-04 interval with RP1–RP5 / countdown badge, canceling immediately on any key, knob, PTT, mode, or frequency change.",
-    gesture: "Assign CH1–CH5 to [A]/[B]/[C], turn F-LIST PB on and set Menu 04-04, then long-hold (~1 s) to repeat or tap any control to stop.",
+    solution: "Short press stays one-shot; long hold (~1 s) repeats using Menu 19-18 VMR DELAY (1s–5m, default 10s) and Menu 19-19 VMR REPEATS (INF default or 1–10), displaying RPT TX and live per-second countdown (RPT 1s–RPT59s, R 1:00–R 5:00) in the top-right PLAY banner (coexisting with Voltmeter) and canceling immediately on any key, knob, PTT, mode, or frequency change. Stock CW Menu 04-04 is unaffected.",
+    gesture: "Assign CH1–CH5 to [A]/[B]/[C], turn F-LIST PB on, optionally adjust Menu 19-18 / 19-19, then long-hold (~1 s) to repeat or tap any control to stop.",
     source: {
       type: "local",
       url: "./patches/voice-memory-repeat.patch.json",
-      sha256: "adc3279509b5ba79681c1e40cbd3b2ec515f9bb41583390b40ad40da5f28baa7",
+      sha256: "e7bc4e81bb23b714a5e48ab0282a66239b7bf3720935f8896b2926ed7cf36224",
     },
   },
   {
@@ -822,7 +822,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "scope-auto-level",
     bitIndex: 29,
-    version: "0.2.0",
+    version: "1.0.0",
     addedDate: "2026-12-19",
     name: "Band Scope Auto Level",
     shortName: "Band Scope Auto Level",
@@ -843,7 +843,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/scope-auto-level.patch.json",
-      sha256: "7bd89b823482c72ae59f1ffe9f563f971b7b72deb8d93fe52404d00cb8fcce19",
+      sha256: "6859da01055e0e4d8e2f1267ea9c2a820fe6fe361ba00a059a9c29a01aadf4d6",
     },
   },
   {
@@ -877,7 +877,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "band-badge",
     bitIndex: 31,
-    version: "0.1.1",
+    version: "1.1.0",
     addedDate: "2026-12-20",
     name: "Momentary Band Badge",
     shortName: "Band Badge",
@@ -890,15 +890,15 @@ export const PATCH_CATALOG = Object.freeze([
     inRecommended: true,
     requires: [],
     conflicts: [],
-    footprint: "MAIN · 4 B volatile RAM · no FRAM · no PANEL changes",
-    summary: "Briefly shows the active meter band (160, 80M–10M, 6M, MW, GEN) in a side badge for ~2 s on RX.",
-    stock: "When stepping bands directly with one-press Band Up/Down, the meter band is not labeled separately on the operating screen.",
-    solution: "Displays the active band label in an unoccupied side-badge slot for ~2 seconds after a band change on RX, then clears automatically. Suppresses redundant badges when using stock BAND SELECT and yields to stock indicators, Voltmeter, P1/P2, and higher-priority badges.",
-    gesture: "Automatic on band change (companion to [BAND] / [FAST]+[BAND]) — no setup needed.",
+    footprint: "MAIN · 4 B volatile RAM · no FRAM · Display Bus · no PANEL changes",
+    summary: "Shows the active meter band (160M, 80M–10M, 6M, MW, GEN) in a centered top-center toast for ~2 s on RX.",
+    stock: "When changing bands, the meter band name is not briefly confirmed in the operating screen's top-center banner.",
+    solution: "Displays the active band label in a centered 10-character top-center toast (matching Quick Tune's STABLE banner) for ~2 seconds after every RX band change — including stock BAND SELECT (PICKER), UP-DN, VFO boundary tuning, and CAT — without occupying any side-badge slot, then clears automatically.",
+    gesture: "Automatic on every RX band change (picker, [BAND] / [FAST]+[BAND], VFO crossing, or CAT) — no setup needed.",
     source: {
       type: "local",
       url: "./patches/band-badge.patch.json",
-      sha256: "9b0b9dfb5dba1572a20180e1cb1a3f2fb2df4608a05084b3c7b3f08b6445a58e",
+      sha256: "3219b4fa4f3679e4bd46c70275270ef407ca44db6aa486ca8587e242e34cd5a0",
     },
   },
   {
@@ -926,13 +926,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/idle-sleep.patch.json",
-      sha256: "bd99869c17044c2dd878f84449dfa78c20ca8bb4e4eced2a5d0a82e6414caee9",
+      sha256: "21e23e872ef838beb55590d7dd0145eb75d4cea66aeccfd97c413340733ebd5f",
     },
   },
   {
     id: "eco-dim",
     bitIndex: 33,
-    version: "0.3.0",
+    version: "1.0.0",
     addedDate: "2026-12-20",
     name: "Eco Backlight Dimming",
     shortName: "Eco Backlight Dim",
@@ -943,7 +943,7 @@ export const PATCH_CATALOG = Object.freeze([
     category: "Power & Battery",
     simulatable: true,
     inRecommended: false,
-    recommendedNote: "Optional power-saving mod (MAIN + PANEL, mixed-flash safe; defaults OFF). Simulator tested only.",
+    recommendedNote: "Optional power-saving mod (MAIN + PANEL, mixed-flash safe; defaults OFF). Radio tested (1.0.0; -90 mA measured).",
     requires: ["key-bus"],
     conflicts: [],
     footprint: "MAIN + PANEL · 9 B RAM · 4 B FRAM · Menu 19-04 / CAT EX1904 · default OFF",
@@ -954,13 +954,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/eco-dim.patch.json",
-      sha256: "ecfab0fa606594d06fdf731eaa5fed7aceeb62fe51a7f0d8ad2091fa6d807d6b",
+      sha256: "0c6e7ad9040479716d5544954e08560db9ad00cee529c0ce2ccc25a8caba356e",
     },
   },
   {
     id: "band-key",
     bitIndex: 34,
-    version: "0.3.0",
+    version: "1.0.0",
     addedDate: "2026-12-21",
     name: "Band Key Mode (Picker / Up-Down)",
     shortName: "Band Key Mode",
@@ -982,7 +982,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/band-key.patch.json",
-      sha256: "bfdb135c4521629769aef30f411c90cb281e96c9978e554c3133dab392300910",
+      sha256: "dbc834604eeeb1ddc4bf76ddadbf906ff1967925c483260469064d6fda49e82b",
     },
   },
   {
@@ -1048,7 +1048,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "cw-decode",
     bitIndex: 37,
-    version: "0.2.0",
+    version: "1.0.0",
     addedDate: "2026-12-23",
     name: "CW Send Decoder",
     shortName: "CW Send Decoder",
@@ -1059,7 +1059,7 @@ export const PATCH_CATALOG = Object.freeze([
     category: "Display & Metering",
     simulatable: true,
     inRecommended: false,
-    recommendedNote: "Optional (CW/CW-R live sending only; default OFF). Simulator tested only.",
+    recommendedNote: "Optional (CW/CW-R live sending only; default OFF). Radio tested (1.0.0; dual-tx-meter covers sub-line on TX).",
     requires: ["key-bus"],
     conflicts: [],
     footprint: "MAIN · 28 B RAM · 2 B FRAM · Menu 19-10 / CAT EX1910 · default OFF",
@@ -1070,7 +1070,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/cw-decode.patch.json",
-      sha256: "525eb7434cf92287951b82d493d5875223f8a87be5bde76bb186456d8170ea9a",
+      sha256: "44e89b759895f36bfa448f3eda0f1ac8ff96f4360c6a1539a83f291b8f5a3fe5",
     },
   },
   {
@@ -1128,7 +1128,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/true-ipo.patch.json",
-      sha256: "a28b5614752523fd8b120b449b03ab01a1809cc17a15ce443bd68df485adb251",
+      sha256: "18209eb1003c2dde62d99f5465a0f7cefdaee91afd1ed305843edc54fbf5f152",
     },
   },
   {
@@ -1717,10 +1717,10 @@ export const FEATURE_CATALOG = Object.freeze([
     taskGroup: "Shortcuts & Profiles",
     tier: "recommended",
     modId: "voice-memory-repeat",
-    gesture: "Long-hold CH1–CH5 on [A]/[B]/[C] (~1 s)",
-    summary: "Repeat a recorded SSB voice CQ up to 5 times using F-LIST PB and Menu 04-04 interval, with RP1–RP5 / countdown readout and instant cancel on any control. Radio tested (1.0.0); transmits.",
-    howTo: "Assign CH1–CH5 to [A], [B], or [C], turn F-LIST PB on, set Menu 04-04 BEACON INTERVAL, then long-hold (~1 s) on USB/LSB simplex. Short press stays one-shot.",
-    keywords: ["voice", "cq", "repeat", "dvs", "ch1", "ch2", "ch3", "ch4", "ch5", "beacon", "04-04", "ssb", "parrot", "keyer"],
+    gesture: "Long-hold CH1–CH5 on [A]/[B]/[C] (~1 s) · Menu 19-18 / 19-19",
+    summary: "Repeat a recorded SSB voice CQ using F-LIST PB, Menu 19-18 VMR DELAY (1s–5m, default 10s), and Menu 19-19 VMR REPEATS (INF default or 1–10), with a live top-right PLAY banner countdown and instant cancel on any control. 1.0.0 radio tested; 1.2.0 simulator tested; transmits.",
+    howTo: "Assign CH1–CH5 to [A], [B], or [C], turn F-LIST PB on, optionally adjust Menu 19-18 VMR DELAY (EX1918) and Menu 19-19 VMR REPEATS (EX1919), then long-hold (~1 s) on USB/LSB simplex. Short press stays one-shot; stock Menu 04-04 is unaffected.",
+    keywords: ["voice", "cq", "repeat", "dvs", "ch1", "ch2", "ch3", "ch4", "ch5", "vmr", "19-18", "19-19", "ex1918", "ex1919", "inf", "delay", "play", "ssb", "parrot", "keyer"],
   },
   {
     id: "operating-profiles",
@@ -1783,10 +1783,10 @@ export const FEATURE_CATALOG = Object.freeze([
     taskGroup: "Display & Metering",
     tier: "recommended",
     modId: "band-badge",
-    gesture: "Automatic for ~2 s after changing bands on RX",
-    summary: "Briefly shows the active meter band (160, 80M–10M, 6M, MW, GEN) in an unoccupied side badge for ~2 seconds after changing bands on receive.",
-    howTo: "Step bands with [BAND] or [FAST]+[BAND] (or tune across a band edge) to see the meter band briefly in a free side badge. Automatically suppressed when using stock BAND SELECT and clears immediately on TX or Menu.",
-    keywords: ["band", "badge", "meter band", "160", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "mw", "gen", "band-key", "bandupdown"],
+    gesture: "Automatic ~2 s top-center toast on all RX band changes",
+    summary: "Briefly shows the active meter band (160M, 80M–10M, 6M, MW, GEN) in a centered top-center toast for ~2 seconds after every band change on receive without using side-badge slots.",
+    howTo: "Change bands via stock BAND SELECT (PICKER), [BAND] / [FAST]+[BAND], VFO boundary tuning, or CAT to see the meter band briefly in a centered top-center toast. Clears immediately on TX or Menu.",
+    keywords: ["band", "badge", "toast", "meter band", "160m", "80m", "60m", "40m", "30m", "20m", "17m", "15m", "12m", "10m", "6m", "mw", "gen", "band-key", "bandupdown"],
   },
   {
     id: "swr-sweep",
@@ -1908,8 +1908,8 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "optional",
     modId: "swr-hold",
     gesture: "RX after unkey · Menu 19-08 (OFF / 3s–15s)",
-    summary: "After you unkey, see the highest valid SWR from the transmission you just finished (default 10 s; configurable in Menu 19-08).",
-    howTo: "Unkey and check either side of the display (leave live meter on PO or ALC). Customize hold duration (OFF, 3s, 5s, 10s, 15s) in Menu 19-08 SWR HOLD (CAT EX1908).",
+    summary: "After you unkey, see the highest valid SWR from the transmission you just finished in plain text in the right badge column (default 10 s; configurable in Menu 19-08).",
+    howTo: "Unkey and check the right badge column (or left fallback; leave live meter on PO or ALC). Customize hold duration (OFF, 3s, 5s, 10s, 15s) in Menu 19-08 SWR HOLD (CAT EX1908).",
     keywords: ["swr", "hold", "peak", "unkey", "receive", "reflected", "meter", "19-08", "ex1908"],
   },
   {
@@ -1919,8 +1919,8 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "optional",
     modId: "s-meter-hold",
     gesture: "TX peak badge · Menu 19-09 (OFF / 3s–10s)",
-    summary: "When you key up to reply, see the peak signal from your last 5 s of listening (default 5 s; configurable in Menu 19-09).",
-    howTo: "Look for the frozen reading while transmitting (unkeying clears it). Customize TX display duration (OFF, 3s, 5s, 10s) in Menu 19-09 SMETER HOLD (CAT EX1909).",
+    summary: "When you key up to reply, see the peak signal from your last 5 s of listening as a single plain row (S0–S9 or +10–+60) in the right badge column (default 5 s; configurable in Menu 19-09).",
+    howTo: "Look for the single-row frozen peak reading in the right badge column (R2, or R3 below NAR) while transmitting (unkeying clears it). Customize TX display duration (OFF, 3s, 5s, 10s) in Menu 19-09 SMETER HOLD (CAT EX1909).",
     keywords: ["s-meter", "smeter", "hold", "peak", "rx", "signal", "report", "s9", "19-09", "ex1909"],
   },
   {
@@ -1941,7 +1941,7 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "optional",
     modId: "eco-dim",
     gesture: "Menu 19-04 ECO DIM (CAT EX1904) · manual 00 in 02-02–02-04",
-    summary: "Optional battery-saver: two-stage inactivity auto-dim and true 0% PWM backlight off while keeping reflective LCD glass readable, plus manual 00 in Menus 02-02–02-04. Defaults OFF; simulator tested only.",
+    summary: "Optional battery-saver: two-stage inactivity auto-dim and true 0% PWM backlight off while keeping reflective LCD glass readable, plus manual 00 in Menus 02-02–02-04. Defaults OFF; radio tested (1.0.0, -90 mA measured).",
     howTo: "Click “Add to build” below or enable under Customize (Power & Battery). Set timeout in Menu 19-04 ECO DIM / CAT EX1904 (OFF, 15 SEC, 30 SEC, 60 SEC, 3 MIN), or set manual 00 in Menus 02-02–02-04.",
     keywords: ["eco", "dim", "backlight", "brightness", "lcd", "dark", "wake", "battery", "power", "02-02", "02-03", "02-04", "19-04", "ex1904", "pwm", "pota", "portable", "night"],
   },
@@ -1974,7 +1974,7 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "optional",
     modId: "cw-decode",
     gesture: "Menu 19-10 CW DECODE / MODS → CWDEC (default OFF)",
-    summary: "Optional for CW practice and keying checks: shows the last 15 characters you send on the sub-frequency row (paddles or straight key, including sidetone-only practice with break-in OFF). No receive decoding; simulator tested only.",
+    summary: "Optional for CW practice and keying checks: shows the last 15 characters you send on the sub-frequency row (paddles or straight key, including sidetone-only practice with break-in OFF). No receive decoding; radio tested (1.0.0; note Dual TX Meters currently covers the sub-line during TX).",
     howTo: "Enable under Customize, then set Menu 19-10 CW DECODE to SEND (EX19101;) or toggle MODS → CWDEC in CW/CW-R. Leave stock break-in OFF for sidetone-only practice.",
     keywords: ["cw", "morse", "decoder", "decode", "send", "sending", "keyer", "straight key", "paddle", "sidetone", "practice", "19-10", "ex1910", "cwdec"],
   },
@@ -2397,32 +2397,32 @@ export class PatchIntegrityError extends Error {
 export const GRID_PROVIDERS = [
   {
     id: "badge-bus",
-    version: "0.2.0",
+    version: "1.1.0",
     shortName: "Badge Bus",
     source: {
       type: "local",
       url: "./patches/badge-bus.patch.json",
-      sha256: "fd98207441d47582f43af8ac97602fd1925bdef11703d0bf8b2451cadaea1158",
+      sha256: "712ca23cfbdb4066bdb9ade5a0de9bc92dea007410e1c715e320fe39f675d94b",
     },
   },
   {
     id: "display-bus",
-    version: "0.4.0",
+    version: "0.6.0",
     shortName: "Display Bus",
     source: {
       type: "local",
       url: "./patches/display-bus.patch.json",
-      sha256: "b0868c9c5008d529eaf855d7e4fb920c2cd9547af3f128df7f5b0062f68617a4",
+      sha256: "cf0c49faf9805a3a466997c6d3f8c0efe9f450cd3d9f0d72418d636b99160b64",
     },
   },
   {
     id: "swr-meter",
-    version: "0.1.0",
+    version: "1.0.0",
     shortName: "SWR Meter",
     source: {
       type: "local",
       url: "./patches/swr-meter.patch.json",
-      sha256: "f0fd835abdb52d40375d4e3fd43cda99d3c95988533b3aefdfb1aaca55c9528e",
+      sha256: "de8a177450dac71ae717d3ecba74800a23d3e1c69c78ed00056b0c2fd17cd7d8",
     },
   },
   {
@@ -2437,12 +2437,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "tx-bus",
-    version: "0.8.0",
+    version: "0.8.1",
     shortName: "TX Bus",
     source: {
       type: "local",
       url: "./patches/tx-bus.patch.json",
-      sha256: "a6effbb642feae7552596a760718bd89311a9a9f9c406bdab08b5e26f59f30ee",
+      sha256: "cbc3f231eed94f9adff8de9e7eb98691881bcb887a8c13b7dbe57351dc0c7fb7",
     },
   },
   {
@@ -2457,12 +2457,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "lifecycle-bus",
-    version: "0.1.0",
+    version: "1.0.0",
     shortName: "lifecycle-bus",
     source: {
       type: "local",
       url: "./patches/lifecycle-bus.patch.json",
-      sha256: "91699acdb453e9b580e04400e79eb606b6414a4966bc70702bf43d05c5d4a4ac",
+      sha256: "cb14935edcf0998c3e2d20b97d0e6222779c4e468be8a3744f579f8b38cebe8b",
     },
   },
   {
@@ -2477,12 +2477,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "menu-bus",
-    version: "0.2.0",
+    version: "1.0.0",
     shortName: "Menu Bus",
     source: {
       type: "local",
       url: "./patches/menu-bus.patch.json",
-      sha256: "48c998da4fc13f76febfc1d9907f3d009d60be44244cda84de93c54be0c43001",
+      sha256: "43b89d7058594092390df4c7fd8c6c228ce1d97961331fe1452aa32fbfa88284",
     },
   },
   {
