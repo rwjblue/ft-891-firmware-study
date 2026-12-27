@@ -71,10 +71,10 @@ export const apps = [
   ["simulator", "app", ["build_code_v2", "build_id", "c674x_wasm_jit", "controls_meta", "cw_input", "distribution_recipe", "dvs_audio", "fram_backup", "fw_cache", "kiwisdr_client", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "patcher", "preset_menu_values",
     "selection_links", "sfl_zip", "sim_helpers", "sim_runtime_helpers", "sim_worker", "supersession", "walkthrough"]],
   ["flash", "flash_ui", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "fram_restore", "fw_cache", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "patcher", "preset_cat", "preset_menu_values", "radio_lock",
-    "selection_links", "sfl_zip", "supersession", "upgrade_rules", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
+    "selection_links", "settings_setup_ui", "sfl_zip", "supersession", "upgrade_rules", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
   ["decoder", "decoder", ["build_code_v2", "build_id", "decoder_changes", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "radio_lock",
     "selection_links", "supersession", "version_report"]],
-  ["presets", "presets", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "preset_backup", "preset_cat", "preset_data", "preset_file", "preset_radio", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_grid", "preset_panel", "preset_search", "radio_lock", "selection_links", "upgrade_rules", "version_report"]],
+  ["presets", "presets", ["build_code_v2", "build_id", "distribution_recipe", "firmware_distribution", "fram_backup", "manual_pdf", "menu_bus_data", "mod_guides_data", "mod_previews", "preset_backup", "preset_cat", "preset_data", "preset_file", "preset_radio", "preset_json", "preset_menu_registry", "preset_menu_values", "preset_model", "preset_grid", "preset_panel", "preset_search", "radio_lock", "selection_links", "settings_setup_ui", "upgrade_rules", "version_report"]],
   ["changelog", "changelog", []],
 ] as const;
 

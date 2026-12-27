@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  BUTTON_BUNDLES,
   UPGRADE_HANDOFFS,
+  applyFkBundle,
   assertMenuBaselineUnchanged,
+  extraCustomizedMenuBusReads,
   inspectPreFlashFramLayout,
   isLegacyFavoritesDefaults,
   modeBanksIdentical,
+  parsePresetQuery,
   parseUpgradeQuery,
   planSettingsUpgrade,
   readFkLayoutSnapshot,
@@ -17,9 +21,14 @@ import {
   buildProfileMenuPreset,
   buildProfileMenuSettings,
 } from "../site/web/preset_profiles.js";
+import {
+  describeQuickSetupHeading,
+  summarizePresetSettingsPeek,
+} from "../site/web/settings_setup_ui.js";
 
 const {
   capturePreFlashUpgradeContext,
+  computeJourneyStages,
   describePostFlashUpgradeIntro,
   invalidateRadioVersionsForBoard,
   resolveBeforeBuildFromContext,
@@ -414,4 +423,169 @@ test("preset_profiles builds declarative menu maps and portable v2 presets clean
   assert.equal(v2?.protocolVersion, 2);
   assert.deepEqual(v2?.configuration.menuSettings, { "19-05": "UP-DN", "19-04": "60 SEC" });
   assert.equal(buildProfileMenuPreset(RECOMMENDED_SETTINGS_PROFILE, { modIds: ["voltmeter"] }), null);
+});
+
+test("parsePresetQuery resolves valid preset IDs and rejects unknown values", () => {
+  assert.equal(parsePresetQuery("?preset=recommended"), "recommended");
+  assert.equal(parsePresetQuery("?preset=RECOMMENDED"), "recommended");
+  assert.equal(parsePresetQuery("?preset=bogus"), null);
+  assert.equal(parsePresetQuery(""), null);
+});
+
+test("planSettingsUpgrade classifies mode (fresh/upgrade/unknown), keptAsIs, recommended, optional, buttonBundles, and alreadyActive", () => {
+  const mask = new Uint8Array(12).fill(0xff);
+  mask[0] &= ~(1 << 6); // 19-07 DATA WIDTH user-pinned
+  const extraReads = extraCustomizedMenuBusReads(
+    { modIds: ["band-key", "eco-dim", "data-wide-default", "band-filters"] },
+    mask,
+    ["19-05", "19-04"],
+  );
+  assert.deepEqual(extraReads, ["19-07"]);
+
+  const freshPlan = planSettingsUpgrade({
+    beforeBuild: { stock: true },
+    afterBuild: { modIds: ["smart-quick-dial", "mode-select", "band-key", "eco-dim", "band-filters", "softkey-pages"] },
+    liveMenus: { "14-01": "5 kHz", "11-07": "USB", "19-05": "PICKER", "19-04": "OFF" },
+    liveButtons: uniformButtons(),
+    menuBusDefaultMask: new Uint8Array(12).fill(0xff),
+  });
+  assert.equal(freshPlan.mode, "fresh");
+  assert.deepEqual(freshPlan.recommended.map(u => u.menu), ["14-01", "11-07"]);
+  assert.deepEqual(freshPlan.optional.map(u => u.menu), ["19-04", "19-05"]);
+  assert.equal(freshPlan.buttonBundles.length, 1);
+  assert.equal(freshPlan.buttonBundles[0].id, "per-mode-p1");
+  assert.equal(freshPlan.buttonBundles[0].changes.length, 12);
+  assert(freshPlan.alreadyActive.some(a => a.menu === "19-06" && a.value === "ALL"));
+
+  const upgradePlan = planSettingsUpgrade({
+    beforeBuild: { modIds: ["bandupdown"] },
+    afterBuild: { modIds: ["band-key", "eco-dim", "data-wide-default", "band-filters"] },
+    liveMenus: { "19-05": "PICKER", "19-04": "OFF", "19-07": "2400Hz" },
+    menuBusDefaultMask: mask,
+  });
+  assert.equal(upgradePlan.mode, "upgrade");
+  const kept1907 = upgradePlan.keptAsIs.find(k => k.kind === "menu" && k.menu === "19-07");
+  assert(kept1907 && kept1907.kind === "menu");
+  assert.equal(kept1907.formattedCurrent, "2400Hz");
+  assert.equal(kept1907.overrideTarget, "3000Hz");
+  assert.equal(kept1907.canResetAcceptDefault, true);
+  assert.deepEqual(upgradePlan.recommended.map(u => u.menu), ["19-05"]);
+  assert.deepEqual(upgradePlan.optional.map(u => u.menu), ["19-04"]);
+
+  const unknownPlan = planSettingsUpgrade({
+    beforeBuild: null,
+    afterBuild: { modIds: ["band-key", "data-wide-default"] },
+    liveMenus: { "19-05": "PICKER" },
+    menuBusDefaultMask: null,
+  });
+  assert.equal(unknownPlan.mode, "unknown");
+  // Without EX1900 bitmap, unread 19-07 must NOT be reported as a confirmed active default
+  assert.equal(unknownPlan.alreadyActive.some(a => a.menu === "19-07"), false);
+
+  // Without EX1900 bitmap, a live non-default 19-07 reading goes to keptAsIs, and a live default reading goes to alreadyActive
+  const olderBusLive = planSettingsUpgrade({
+    beforeBuild: null,
+    afterBuild: { modIds: ["data-wide-default", "band-filters"] },
+    liveMenus: { "19-07": "2400Hz", "19-06": "ALL" },
+    menuBusDefaultMask: null,
+  });
+  assert(olderBusLive.keptAsIs.some(k => k.kind === "menu" && k.menu === "19-07" && k.formattedCurrent === "2400Hz"));
+  assert(olderBusLive.alreadyActive.some(a => a.menu === "19-06" && a.value === "ALL"));
+  assert.equal(olderBusLive.alreadyActive.some(a => a.menu === "19-07"), false);
+});
+
+test("applyFkBundle verifies baseline, probes FK01Q, writes FK01W, and verifies FK01R read-back", async () => {
+  const baseline = uniformButtons();
+  const live = { ...baseline };
+  const sent: string[] = [];
+  const makeCat = (denySlot = "") => ({
+    run: <T>(fn: () => Promise<T>) => fn(),
+    requireIdleReceive: async () => { sent.push("IDLE"); },
+    request: async (cmd: string) => {
+      sent.push(cmd);
+      const [op, res, slot, val] = cmd.slice(0, -1).split(",");
+      const id = `${res},${slot}`;
+      if (op === "FK01R") return `FK01V,${id},${live[id]};`;
+      if (op === "FK01Q") return `${cmd.slice(0, -1)},${id === denySlot ? "N" : "Y"};`;
+      if (op === "FK01W") {
+        live[id] = val;
+        return `FK01V,${id},${val};`;
+      }
+      throw new Error(`unexpected ${cmd}`);
+    },
+  });
+
+  // 1. Denied probe blocks all writes
+  await assert.rejects(
+    () => applyFkBundle(makeCat("MODEKEYS,CWA"), BUTTON_BUNDLES["per-mode-p1"], baseline),
+    /CW · A cannot accept.*No writes sent/,
+  );
+  assert.equal(sent.some(c => c.startsWith("FK01W")), false);
+
+  // 2. Radio-side baseline drift blocks all writes
+  live["MODEKEYS,SSBA"] = "FUNC:15";
+  sent.length = 0;
+  await assert.rejects(
+    () => applyFkBundle(makeCat(), BUTTON_BUNDLES["per-mode-p1"], baseline),
+    /SSB · A changed on the radio since checking/,
+  );
+  assert.equal(sent.some(c => c.startsWith("FK01W")), false);
+  live["MODEKEYS,SSBA"] = baseline["MODEKEYS,SSBA"];
+
+  // 3. Clean apply writes and verifies all 12 per-mode Page 1 slots
+  sent.length = 0;
+  const result = await applyFkBundle(makeCat(), BUTTON_BUNDLES["per-mode-p1"], baseline);
+  assert.equal(result.changed.length, 12);
+  assert.equal(result.verified.length, 12);
+  assert.equal(result.current["MODEKEYS,SSBA"], "FUNC:10");
+  assert.equal(result.current["MODEKEYS,CWA"], "FUNC:30");
+  assert.equal(result.current["PAGES,P2A"], baseline["PAGES,P2A"]);
+  assert.equal(sent.filter(c => c.startsWith("FK01Q")).length, 12);
+  assert.equal(sent.filter(c => c.startsWith("FK01W")).length, 12);
+});
+
+test("settings_setup_ui helpers summarize pre-flash peek and adaptive Step 4 headings", () => {
+  const peek = summarizePresetSettingsPeek([
+    "smart-quick-dial", "mode-select", "band-key", "eco-dim", "swr-tone",
+    "band-filters", "data-wide-default", "softkey-pages",
+  ]);
+  assert.deepEqual(peek.recommended.map(r => r.menu), ["14-01", "11-07"]);
+  assert.deepEqual(peek.optional.map(o => o.menu), ["19-04", "19-05", "19-02"]);
+  assert(peek.firmwareDefaults.some(d => d.menu === "19-06" && d.value === "ALL"));
+  assert(peek.firmwareDefaults.some(d => d.menu === "19-07" && d.value === "3000Hz"));
+  assert(peek.firmwareDefaults.some(d => d.label === "Hybrid Soft Keys"));
+
+  assert.match(describeQuickSetupHeading("fresh", "Recommended", "flash"), /Finish Setup: Recommended Quick Setup/);
+  assert.match(describeQuickSetupHeading("upgrade", "Recommended", "flash"), /Verify Upgrade & Review What’s New/);
+  assert.match(describeQuickSetupHeading("unknown", "Recommended", "presets"), /Preset Quick Setup · Recommended/);
+});
+
+test("computeJourneyStages promotes Verify & Setup final stage and marks it done after CAT verify/apply", () => {
+  const flashedArgs = {
+    plan: { requiredBoards: ["main", "panel"] },
+    stockLoaded: { main: true, panel: true },
+    catVerified: true,
+    boardWriteStatus: {
+      main: { status: "flashed", sha256: "aaaa" },
+      panel: { status: "flashed", sha256: "bbbb" },
+    },
+    prepared: { boards: { main: { sha256: "aaaa" }, panel: { sha256: "bbbb" } } },
+    activeTarget: "panel",
+  };
+  const beforeVerify = computeJourneyStages(flashedArgs);
+  const stageBefore = beforeVerify.stages.find((s: { id: string }) => s.id === "verify");
+  assert.equal(stageBefore.title, "Verify & Setup");
+  assert.equal(stageBefore.status, "current");
+  assert.equal(stageBefore.badge, "Ready");
+  assert.equal(stageBefore.scrollTarget, "result-upgrade-panel");
+
+  const verified = computeJourneyStages({ ...flashedArgs, postFlashVerified: true });
+  const stageVerified = verified.stages.find((s: { id: string }) => s.id === "verify");
+  assert.equal(stageVerified.status, "done");
+  assert.equal(stageVerified.badge, "Verified ✓");
+
+  const applied = computeJourneyStages({ ...flashedArgs, postFlashVerified: true, postFlashSetupApplied: true });
+  const stageApplied = applied.stages.find((s: { id: string }) => s.id === "verify");
+  assert.equal(stageApplied.status, "done");
+  assert.equal(stageApplied.badge, "Setup ✓");
 });

@@ -3,10 +3,10 @@ import PageHead from "../components/PageHead.astro";
 import PageScripts from "../components/PageScripts.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 
-const description = "Plan FT-891 shortcuts and selected Menu settings, save presets locally and share them as JSON. No radio connection needed.";
+const description = "Plan FT-891 shortcuts and Menu settings (including Group 19 MODS), run post-flash Quick Setup over USB, and save or share presets as JSON. No radio connection needed.";
 const page = {
-  slug: "presets", title: "Button presets", description,
-  socialTitle: "Button presets — FT-891 Open Firmware", socialDescription: description,
+  slug: "presets", title: "Shortcuts & Settings (Presets)", description,
+  socialTitle: "Shortcuts & Settings (Presets) — FT-891 Open Firmware", socialDescription: description,
   imageAlt: "FT-891 button presets: F+B opens Menu 16-03, leaving F+A and F+C alone",
 } as const;
 ---
@@ -18,10 +18,10 @@ const page = {
   <main class="flash-main" id="presets">
     <div class="container flash-shell">
       <header class="preset-row spread">
-        <h1>Button presets</h1>
+        <h1>Shortcuts &amp; Settings (Presets)</h1>
         <span class="preset-tag" id="connection">Offline</span>
       </header>
-      <p class="small muted">Plan FT-891 front-panel shortcuts and selected Menu values offline, or connect over USB to read and apply Menu settings (stock or Open Firmware) and button layouts (<a href="./features.html?feature=programmable-shortcuts">compatible Open Firmware</a>). Doesn’t touch memory channels or calibration. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/configuration-presets.md" target="_blank" rel="noopener">Presets guide ↗</a></p>
+      <p class="small muted">Plan FT-891 front-panel shortcuts and Menu settings (including Group 19 MODS) offline, or connect over USB to run Quick Setup, read and apply Menu values (stock or Open Firmware), and edit button layouts (<a href="./features.html?feature=programmable-shortcuts">compatible Open Firmware</a>). Doesn’t touch memory channels or calibration. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/configuration-presets.md" target="_blank" rel="noopener">Presets guide ↗</a></p>
       <noscript>Enable JavaScript to edit presets in this browser.</noscript>
       <section class="panel flash-section" id="preset-radio" aria-label="USB connection">
         <div class="preset-row spread">
@@ -130,7 +130,11 @@ const page = {
         <div class="preset-row">
           <label for="menu-filter">Find a menu setting</label>
           <input type="search" id="menu-filter" class="flash-text-input" placeholder="Try 16-03, 19-05, keyer, or CW power…" autocomplete="off" />
-          <label class="menu-include"><input type="checkbox" id="menu-only-included" autocomplete="off" /> Included only</label>
+          <div class="menu-filter-chips" role="group" aria-label="Filter menu settings">
+            <button type="button" id="menu-chip-all" class="menu-chip active" aria-pressed="true">All</button>
+            <button type="button" id="menu-chip-mods" class="menu-chip" aria-pressed="false">19-xx MODS</button>
+            <button type="button" id="menu-only-included" class="menu-chip" aria-pressed="false">Included only</button>
+          </div>
           <span id="menu-count" class="small" role="status"></span>
         </div>
         <p id="menu-status" role="status" tabindex="-1"></p>

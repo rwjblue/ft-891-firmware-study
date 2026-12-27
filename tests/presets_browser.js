@@ -219,6 +219,12 @@
     set("menu-filter", "");
     $("menu-only-included").click();
     check($("menu-count").textContent === "1 match" && Boolean(menuRow("16-03")) && !menuRow("04-01"), "Included only filter shows checked rows");
+    $("menu-chip-mods").click();
+    check($("menu-count").textContent === "19 matches" && Boolean(menuRow("19-05")) && !menuRow("16-03"), "19-xx MODS chip filters to Group 19 rows");
+    $("menu-chip-all").click();
+    check($("menu-count").textContent === "178 matches", "All chip restores all stock and Group 19 rows");
+    $("menu-only-included").click();
+    check($("menu-count").textContent === "1 match" && Boolean(menuRow("16-03")), "Included only chip toggles on");
     $("menu-only-included").click();
     check($("menu-count").textContent === "178 matches", "Clearing Included only restores all stock and Group 19 rows");
     set("menu-filter", "19-05");
@@ -945,7 +951,155 @@
       }
       check(upClosed, "layered upgrade port closed cleanly");
     }
-    return `Presets: 1280/390/320, private backup, v1/v2 downloads and reopen, selective Menu editing, invalid files, all sets, conflicts, hybrid, overwrite, blocked storage, layered upgrade and ${"serial" in win().navigator ? "FAV, Recommended and sparse simulated USB with MODS" : "no USB"} passed`;
+
+    // ?preset=recommended Quick Setup card, EX1900 bitmap badges, and [CLAR] tip on 19-xx rows.
+    await open(1280, "./presets.html?preset=recommended");
+    check(!$("upgrade-handoff-banner").hidden && $("upgrade-handoff-banner").textContent.includes("Preset Quick Setup"),
+      "?preset=recommended Quick Setup banner visible before connecting");
+    if ("serial" in win().navigator) {
+      check(!$("usb-options").hidden, "?preset=recommended expands USB options");
+      const qsImportMap = JSON.parse(frame.contentDocument.querySelector('script[type="importmap"]')?.textContent || "{}").imports || {};
+      const { encodeBuildCodeV2 } = await import(new URL(qsImportMap["./build_code_v2.js"] || "./build_code_v2.js", location.href).href);
+      const { formatVsReply, BUILD_VERSION_SLOTS } = await import(new URL(qsImportMap["./build_id.js"] || "./build_id.js", location.href).href);
+      const { decodeVersionCode } = await import(new URL(qsImportMap["./version_report.js"] || "./version_report.js", location.href).href);
+      const { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } = await import(new URL(qsImportMap["./firmware_distribution.js"] || "./firmware_distribution.js", location.href).href);
+      const dist = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
+      const code = encodeBuildCodeV2(dist, [
+        "band-key", "eco-dim", "data-wide-default", "smart-quick-dial", "mode-select",
+      ]);
+      const qsDecoded = decodeVersionCode(code);
+      const qsVsReply = formatVsReply({
+        date: "2026-12-27",
+        commit: "abcdef0",
+        code: qsDecoded.canonicalCode,
+        modIds: qsDecoded.modIds,
+        maxLen: BUILD_VERSION_SLOTS.catVs.maxTextLen,
+      });
+      // Mask: 19-07 (bit 6 = 0x40) user-pinned (0); all other bits accepting defaults (1) -> byte 0 = 0xBF
+      const qsMenus = { "14-01": "2", "11-07": "0", "19-04": "0", "19-05": "0", "19-07": "6" };
+      let qsClosed = false;
+      Object.defineProperty(win().navigator, "serial", { configurable: true, value: Object.assign(new EventTarget(), {
+        async requestPort() {
+          let input;
+          return Object.assign(new EventTarget(), {
+            async open() {},
+            readable: new ReadableStream({ start(c) { input = c; } }),
+            writable: new WritableStream({ write(bytes) {
+              const cmd = new TextDecoder().decode(bytes);
+              let reply = {
+                "AI;": "AI0;", "TX;": "TX0;", "TS;": "TS0;", "BY;": "BY00;", "ID;": "ID0650;",
+                "VERAH065H;": "VER MV01-10 DSP02-05 LCD01-01;", "VS;": qsVsReply,
+                "FK01C,00;": "?;",
+                "EX1900;": "EX1900BFFFFFFFFFFFFFFFFFFFFFFF;",
+              }[cmd];
+              if (reply === undefined) {
+                const ex = /^EX(\d{2})(\d{2})([^;]*);$/.exec(cmd);
+                if (ex) {
+                  const id = `${ex[1]}-${ex[2]}`;
+                  if (ex[3]) { qsMenus[id] = ex[3]; reply = ""; }
+                  else reply = `EX${ex[1]}${ex[2]}${qsMenus[id]};`;
+                }
+              }
+              if (reply) input.enqueue(new TextEncoder().encode(reply));
+            } }),
+            async close() { qsClosed = true; },
+          });
+        },
+      }) });
+      set("radio-baud", "4800");
+      click("radio-connect");
+      for (let n = 0; n < 300; n++) {
+        if ($("connection").textContent === "USB connected" && !$("preset-editor").inert) break;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      const checkBtn = [...$("upgrade-handoff-banner").querySelectorAll("button")]
+        .find(b => b.textContent.includes("Check preset settings"));
+      check(Boolean(checkBtn), `Quick Setup Check preset settings button missing (vs=${qsVsReply}, status=${$("radio-status").textContent}, err=${$("radio-error").textContent}, banner=${$("upgrade-handoff-banner").textContent})`);
+      checkBtn.click();
+      for (let n = 0; n < 300; n++) {
+        if ($("upgrade-handoff-banner").querySelector(".preset-quick-setup-plan") && !$("preset-editor").inert) break;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      const bannerText = $("upgrade-handoff-banner").textContent;
+      check(bannerText.includes("19-07") && bannerText.includes("2400Hz") && bannerText.includes("[CLAR]"),
+        "Quick Setup Kept as-is should show user-pinned 19-07 2400Hz with [CLAR] tip");
+      $("menu-chip-mods").click();
+      check(menuRow("19-05")?.textContent.includes("Following default"), "19-05 row should show Following default pill");
+      check(menuRow("19-07")?.textContent.includes("Customized on radio") && menuRow("19-07")?.textContent.includes("[CLAR]"),
+        "19-07 row should show Customized on radio pill and [CLAR] tip");
+      click("radio-disconnect");
+      for (let n = 0; n < 300; n++) {
+        if (qsClosed) break;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      check(qsClosed, "Quick Setup port closed cleanly");
+
+      // Applying an inline Quick Setup button bundle preserves unrelated unsaved edits in the button editor.
+      await open(1280, "./presets.html?preset=recommended");
+      const fkKeys = {
+        "MODEKEYS,SSBA": "FUNC:05", "MODEKEYS,SSBB": "FUNC:02", "MODEKEYS,SSBC": "FUNC:04",
+        "MODEKEYS,CWA": "FUNC:05", "MODEKEYS,CWB": "FUNC:02", "MODEKEYS,CWC": "FUNC:04",
+        "MODEKEYS,DATAA": "FUNC:05", "MODEKEYS,DATAB": "FUNC:02", "MODEKEYS,DATAC": "FUNC:04",
+        "MODEKEYS,FMA": "FUNC:05", "MODEKEYS,FMB": "FUNC:02", "MODEKEYS,FMC": "FUNC:04",
+        "PAGES,P2A": "FUNC:10", "PAGES,P2B": "FUNC:08", "PAGES,P2C": "PAGE:MODS",
+        "FAV,A": "FUNC:15", "FAV,B": "FUNC:05", "FAV,C": "FUNC:10",
+        "MULTI,SHIFT": "TOOL:PWR",
+      };
+      const fkCaps = ["FK01C,00,FAV,007,01;", "FK01C,01,MODEKEYS,FFF,02;", "FK01C,02,PAGES,038,03;", "FK01C,03,MULTI,002,04;", "FK01C,04,END;"];
+      let fkClosed = false;
+      Object.defineProperty(win().navigator, "serial", { configurable: true, value: Object.assign(new EventTarget(), {
+        async requestPort() {
+          let input;
+          return Object.assign(new EventTarget(), {
+            async open() {},
+            readable: new ReadableStream({ start(c) { input = c; } }),
+            writable: new WritableStream({ write(bytes) {
+              const cmd = new TextDecoder().decode(bytes);
+              const [op, res, slot, val] = cmd.slice(0, -1).split(",");
+              const key = `${res},${slot}`;
+              let reply = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;", "VERAH065H;": "VER MV01-10 DSP02-05 LCD01-01;", "VS;": "?;" }[cmd];
+              if (op === "FK01C") reply = fkCaps[Number(res)];
+              if (op === "FK01Q") reply = `${cmd.slice(0, -1)},Y;`;
+              if (op === "FK01W") { fkKeys[key] = val; reply = `FK01V,${key},${val};`; }
+              if (op === "FK01R") reply = `FK01V,${key},${fkKeys[key]};`;
+              if (reply) input.enqueue(new TextEncoder().encode(reply));
+            } }),
+            async close() { fkClosed = true; },
+          });
+        },
+      }) });
+      set("radio-baud", "4800");
+      click("radio-connect");
+      for (let n = 0; n < 300; n++) {
+        if ($("connection").textContent === "USB connected" && !$("preset-editor").inert) break;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      // Make an unrelated unsaved Page 2 edit before applying Per-Mode Page 1 via Quick Setup.
+      assign("PAGES,P2A", "menu:16-03");
+      const bundleBox = $("upgrade-handoff-banner").querySelector('input[data-setup-bundle="per-mode-p1"]');
+      check(Boolean(bundleBox), "Quick Setup per-mode-p1 bundle checkbox missing");
+      bundleBox.click();
+      win().confirm = () => true;
+      const applyQsBtn = [...$("upgrade-handoff-banner").querySelectorAll("button")]
+        .find(b => b.textContent.includes("Apply 1 Selected"));
+      check(Boolean(applyQsBtn), "Quick Setup Apply button missing");
+      applyQsBtn.click();
+      for (let n = 0; n < 300; n++) {
+        if ($("radio-status").textContent.includes("Verified 1 setting") && !$("preset-editor").inert) break;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      const afterBundle = (await exported()).configuration;
+      check(afterBundle.modes.CWA.id === "SPEED" && afterBundle.pages.P2A.id === "16-03" &&
+        $("draft-title").textContent.startsWith("Unsaved"),
+        "applying Quick Setup button bundle must preserve unrelated unsaved Page 2 edits");
+      click("radio-disconnect");
+      for (let n = 0; n < 300; n++) {
+        if (fkClosed) break;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      check(fkClosed, "Quick Setup FK bundle port closed cleanly");
+    }
+    return `Presets: 1280/390/320, private backup, v1/v2 downloads and reopen, selective Menu editing, invalid files, all sets, conflicts, hybrid, overwrite, blocked storage, layered upgrade, Quick Setup + EX1900 badges and ${"serial" in win().navigator ? "FAV, Recommended and sparse simulated USB with MODS" : "no USB"} passed`;
   } finally {
     frame.remove();
     for (const name of [cw.name, "Workshop 📻", "Radio snapshot"]) localStorage.removeItem(prefix + name);

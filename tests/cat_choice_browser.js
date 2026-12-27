@@ -419,6 +419,19 @@
                 const slotId = cmd.slice(6, -1);
                 check(slotId in uniformFk, `unexpected FK read: ${cmd}`);
                 reply = `FK01V,${slotId},${uniformFk[slotId]};`;
+              } else if (cmd.startsWith("FK01Q,")) {
+                reply = `${cmd.slice(0, -1)},Y;`;
+              } else if (cmd.startsWith("FK01W,")) {
+                const body = cmd.slice(6, -1);
+                const lastComma = body.lastIndexOf(",");
+                const slotId = body.slice(0, lastComma);
+                const val = body.slice(lastComma + 1);
+                uniformFk[slotId] = val;
+                reply = `FK01V,${slotId},${val};`;
+              } else if (cmd === "EX1900;") {
+                reply = `EX1900${menuState["EX1900"] || "FFFFFFFFFFFFFFFFFFFFFFFF"};`;
+              } else if (/^EX1900R\d{2};$/.test(cmd)) {
+                reply = ""; // Silent EX1900R reset
               } else {
                 const ex = /^EX(\d{2})(\d{2})([^;]*);$/.exec(cmd);
                 check(Boolean(ex), `unexpected upgrade CAT command: ${cmd}`);
@@ -443,6 +456,22 @@
     };
     let activeUpgradePort = null;
     uWin.navigator.serial.requestPort = async () => activeUpgradePort;
+
+    // 0. Pre-flash discovery: preset pill bar (shown when >1 preset exists) + read-only settings peek + Step 4 promoted above downloads.
+    const presetButtons = u$("flash-preset-row").querySelectorAll("button").length;
+    check(presetButtons >= 1 && u$("flash-preset-bar").classList.contains("hidden") === (presetButtons <= 1),
+      "pre-flash preset pill bar visibility should match active preset count");
+    check(!u$("preset-settings-cue").classList.contains("hidden") &&
+      !u$("preset-settings-peek").classList.contains("hidden") &&
+      u$("preset-settings-peek-summary").textContent.includes("Preview included settings"),
+      "pre-flash read-only settings peek missing");
+    check(Boolean(u$("result-upgrade-panel").compareDocumentPosition(u$("result-complete-links")) & Node.DOCUMENT_POSITION_FOLLOWING),
+      "Step 4 upgrade panel should sit above result-complete-links");
+    check(u$("result-upgrade-presets-link").getAttribute("href") === "./presets.html",
+      "custom selection offline/skip reassurance link should point to ./presets.html");
+    check(document.getElementById("result-upgrade-presets-link")?.getAttribute("href") === "./presets.html?preset=recommended",
+      "default Recommended offline/skip reassurance link missing ?preset=recommended");
+
     u$("flash-result").classList.remove("hidden");
     u$("result-upgrade-panel").classList.remove("hidden");
 
@@ -460,7 +489,7 @@
     check(activeUpgradePort.opens === 1 && activeUpgradePort.closes === 1 && !activeUpgradePort.commands.some(c => c.startsWith("EX")),
       "mismatch check left port open or sent EX commands");
 
-    // 2. Valid check populates 14-01/11-07 + Presets handoff; mutating 14-01 before Apply fails closed with zero writes.
+    // 2. Valid check populates 14-01/11-07 + inline Per-Mode P1 bundle; mutating 14-01 before Apply fails closed with zero writes.
     const baselineMenu = { "14-01": "2", "11-07": "0" };
     activeUpgradePort = makeUpgradePort(validVsReply, baselineMenu);
     u$("btn-upgrade-check").click();
@@ -468,10 +497,14 @@
       "valid upgrade check did not render plan");
     check(u$("result-upgrade-status").textContent.includes(`Verified build code ${decoded.canonicalCode}`),
       "upgrade status missing verified build code");
-    const checkedBoxes = [...u$("result-upgrade-menus").querySelectorAll('input[type="checkbox"]:checked')];
+    check(u$("result-upgrade-verified-badge").textContent.includes(decoded.canonicalCode),
+      "verified build code badge not updated");
+    const checkedBoxes = [...u$("result-upgrade-plan").querySelectorAll('input[data-setup-menu]:checked')];
     check(checkedBoxes.length === 2, `expected 2 checked upgrade menus, saw ${checkedBoxes.length}`);
-    const handoffLink = u$("result-upgrade-handoffs").querySelector('a[href="./presets.html?upgrade=per-mode-p1"]');
-    check(Boolean(handoffLink), "missing per-mode-p1 Presets handoff link");
+    const bundleBox = u$("result-upgrade-plan").querySelector('input[data-setup-bundle="per-mode-p1"]');
+    check(Boolean(bundleBox) && !bundleBox.checked, "expected unchecked inline per-mode-p1 button bundle");
+    const handoffLink = u$("result-upgrade-plan").querySelector('a[href="./presets.html?upgrade=per-mode-p1"]');
+    check(Boolean(handoffLink), "missing secondary per-mode-p1 Presets customize link");
     baselineMenu["14-01"] = "3"; // Radio changed to 50 kHz after check
     u$("btn-upgrade-apply").click();
     await uUntil(() => uVisible(u$("result-upgrade-error")) && /Menu 14-01 changed on the radio since checking/.test(u$("result-upgrade-error").textContent),
@@ -480,21 +513,44 @@
       "baseline mismatch still sent EX write");
     check(activeUpgradePort.opens === 1 && activeUpgradePort.closes === 1, "baseline mismatch left port open");
 
-    // 3. Re-check and clean apply writes EX14016; and EX11072;, verifies read-back, and closes cleanly.
+    // 3. Re-check, opt into the inline Per-Mode Page 1 button bundle, and apply menus + FK01 bundle on ONE open CAT session!
     const applyMenu = { "14-01": "2", "11-07": "0" };
     activeUpgradePort = makeUpgradePort(validVsReply, applyMenu);
     u$("btn-upgrade-check").click();
     await uUntil(() => uVisible(u$("result-upgrade-plan")) && !u$("btn-upgrade-apply").disabled,
       "re-check did not re-enable apply");
+    u$("result-upgrade-plan").querySelector('input[data-setup-bundle="per-mode-p1"]').click();
+    check(u$("btn-upgrade-apply").textContent.includes("Apply 3 Selected"),
+      `expected Apply 3 Selected after opting into button bundle, saw: ${u$("btn-upgrade-apply").textContent}`);
     u$("btn-upgrade-apply").click();
-    await uUntil(() => u$("result-upgrade-status").textContent.includes("Applied and verified"),
-      "upgrade apply did not complete verification");
+    await uUntil(() => u$("result-upgrade-status").textContent.includes("Applied and verified 3 settings"),
+      "unified menu + FK01 bundle apply did not complete verification");
     check(activeUpgradePort.commands.includes("EX14016;") && activeUpgradePort.commands.includes("EX11072;"),
       "apply did not send expected EX14016; and EX11072; writes");
-    check(applyMenu["14-01"] === "6" && applyMenu["11-07"] === "2", "mock radio state not updated to AUTO");
-    check(u$("result-upgrade-menus").textContent.includes("✓ AUTO") && u$("btn-upgrade-apply").classList.contains("hidden"),
-      "applied settings not marked verified in UI");
+    check(activeUpgradePort.commands.includes("FK01Q,MODEKEYS,CWA,FUNC:30;") &&
+      activeUpgradePort.commands.includes("FK01W,MODEKEYS,CWA,FUNC:30;"),
+      "inline FK01 button bundle did not probe and write MODEKEYS slots on same CAT session");
+    check(applyMenu["14-01"] === "6" && applyMenu["11-07"] === "2" && uniformFk["MODEKEYS,CWA"] === "FUNC:30",
+      "mock radio state not updated to AUTO + per-mode Page 1");
+    check(u$("result-upgrade-plan").textContent.includes("✓ AUTO") &&
+      u$("result-upgrade-plan").textContent.includes("✓ 12 slots verified") &&
+      u$("btn-upgrade-apply").classList.contains("hidden"),
+      "applied menus and button bundle not marked verified in UI");
     check(activeUpgradePort.opens === 1 && activeUpgradePort.closes === 1, "clean apply left port open");
+
+    // 4. When menuUpdates is empty (already AUTO) but an optional button bundle remains, CAT port stays open!
+    uniformFk["MODEKEYS,SSBA"] = uniformFk["MODEKEYS,CWA"] = uniformFk["MODEKEYS,DATAA"] = uniformFk["MODEKEYS,FMA"] = "FUNC:05";
+    uniformFk["MODEKEYS,SSBB"] = uniformFk["MODEKEYS,CWB"] = uniformFk["MODEKEYS,DATAB"] = uniformFk["MODEKEYS,FMB"] = "FUNC:02";
+    uniformFk["MODEKEYS,SSBC"] = uniformFk["MODEKEYS,CWC"] = uniformFk["MODEKEYS,DATAC"] = uniformFk["MODEKEYS,FMC"] = "FUNC:04";
+    const alreadyAutoMenu = { "14-01": "6", "11-07": "2" };
+    activeUpgradePort = makeUpgradePort(validVsReply, alreadyAutoMenu);
+    u$("btn-upgrade-check").click();
+    await uUntil(() => uVisible(u$("result-upgrade-plan")) && uVisible(u$("btn-upgrade-disconnect")),
+      "port should remain open when optional button bundle remains even if menuUpdates is empty");
+    check(activeUpgradePort.opens === 1 && activeUpgradePort.closes === 0,
+      "port closed prematurely when optional button bundle remained");
+    u$("btn-upgrade-disconnect").click();
+    await uUntil(() => activeUpgradePort.closes === 1, "manual Disconnect CAT did not close port");
 
     return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, sticky newer-radio warning, downgrade blocking, unneeded-board blocking, Menu 18-01/18-02 gates, Lab-Mode DSP Skip CAT lock, image check, and post-flash settings upgrade panel passed";
   } finally {
