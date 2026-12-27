@@ -1,5 +1,5 @@
 {
-  "revision": "cd44d21fb4c88bd998bee36df2dc3e2b38bb55e0",
+  "revision": "0de8705962cb5561f7fd6840fb302dde6eed6d02",
   "items": [
     {
       "menu": "19-01",
@@ -571,35 +571,6 @@
       ]
     },
     {
-      "menu": "19-16",
-      "slot": 15,
-      "cat": "EX1916",
-      "catWidth": 1,
-      "modId": "cw-hang",
-      "path": "patches/cw-hang/patch.toml",
-      "title": "CW HANG",
-      "kind": "enum",
-      "default": 0,
-      "min": 0,
-      "max": 1,
-      "step": 1,
-      "readOnly": false,
-      "vfoRefresh": false,
-      "summary": "CW semi-break-in hang mode for live electronic-keyer paddles in simplex CW/CW-R.",
-      "options": [
-        {
-          "value": 0,
-          "label": "FIXED",
-          "description": "Use the stock 07-09 CW BK-IN DELAY setting (default)."
-        },
-        {
-          "value": 1,
-          "label": "AUTO",
-          "description": "Scale semi-break-in hang to 8 dit times (max 1500 ms) for live paddles."
-        }
-      ]
-    },
-    {
       "menu": "19-17",
       "slot": 16,
       "cat": "EX1917",
@@ -642,7 +613,7 @@
       "path": "patches/voice-memory-repeat/patch.toml",
       "title": "VMR DELAY",
       "kind": "enum",
-      "default": 6,
+      "default": 4,
       "min": 0,
       "max": 15,
       "step": 1,
@@ -673,7 +644,7 @@
         {
           "value": 4,
           "label": "5s",
-          "description": "Wait 5 seconds on RX between voice-memory repeats."
+          "description": "Wait 5 seconds on RX between voice-memory repeats (default)."
         },
         {
           "value": 5,
@@ -683,7 +654,7 @@
         {
           "value": 6,
           "label": "10s",
-          "description": "Wait 10 seconds on RX between voice-memory repeats (default)."
+          "description": "Wait 10 seconds on RX between voice-memory repeats."
         },
         {
           "value": 7,

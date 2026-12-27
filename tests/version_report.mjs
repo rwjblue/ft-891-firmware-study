@@ -119,6 +119,11 @@ assert.deepEqual(compare(recommendedCode), match);
 assert.deepEqual(compareRecommended({ modIds: RECOMMENDED_PATCH_IDS.filter(id => id !== "key-bus"), unknownBits: [] }), match); // Recommended without internal key-bus
 assert.deepEqual(compare(recommendedCustom), match); // custom files aren't catalog mods
 const newSinceDist5 = [
+  "WAIT Defer",
+  "Smart ATAS Tune",
+  "CAT ATAS Tune",
+  "SWR Hold",
+  "S-Meter Hold",
   "SWR Sweep",
   "Voice CQ Repeat",
   "Dynamic TX Power",
@@ -128,17 +133,27 @@ const newSinceDist5 = [
   "Band Scope Auto Level",
   "SWR Audio Tone",
   "Band Badge",
+  "Eco Backlight Dim",
   "Band Key Mode",
+  "True IPO",
+  "Scope Band Switch Fix",
+  "CTCSS / DCS LPF Sync",
+  "CAT RX Queue Sync",
+  "Smart CW Break-In",
 ];
-assert.deepEqual(compare("0CG-00HZR7"), { added: ["Band Up/Down", "Fine Quick Dial"], omitted: newSinceDist5 }); // historical Recommended before Distribution 6/7/9/13
+assert.deepEqual(compare("0CG-00HZR7"), { added: ["Band Up/Down", "Fine Quick Dial"], omitted: newSinceDist5 }); // historical Recommended before Distribution 6/7/9/13/23
 assert.deepEqual(compare("0CG-80HZW7"), { added: ["Band Up/Down", "Fine Quick Dial"], omitted: newSinceDist5 }); // custom files aren't catalog mods
-assert.deepEqual(compare("0CG-00HVWQ"), { added: ["Band Up/Down", "Fine Quick Dial", "Per-Mode Soft Keys"], omitted: ["Hybrid Soft Keys", ...newSinceDist5] });
+assert.deepEqual(compare("0CG-00HVWQ"), {
+  added: ["Band Up/Down", "Fine Quick Dial", "Per-Mode Soft Keys"],
+  omitted: ["WAIT Defer", "Hybrid Soft Keys", ...newSinceDist5.slice(1)],
+});
 assert.deepEqual(compare("0CB-003ZWF+F3CA"), {
-  added: ["Band Up/Down", "Fine Quick Dial", "WAIT Defer (opt-in)", "Smart ATAS Tune"], omitted: ["Mode & Sideband Select", ...newSinceDist5],
+  added: ["Band Up/Down", "Fine Quick Dial"],
+  omitted: ["CAT ATAS Tune", "Mode & Sideband Select", ...newSinceDist5.slice(3)],
 });
 const empty = compare("0CG-000000");
 assert.deepEqual(empty.added, []);
-assert.equal(empty.omitted.length, 20);
+assert.equal(empty.omitted.length, 31);
 assert.ok(empty.omitted.includes("Voltmeter") && !empty.omitted.includes("[F]-Shift Layer"));
 assert.deepEqual(compare("0CF-004040"), { added: ["Manual SWR Plot (retired)"], omitted: empty.omitted });
 assert.deepEqual(compare("0CB-000010"), { added: ["IF-SHIFT Preserve (retired)"], omitted: empty.omitted });

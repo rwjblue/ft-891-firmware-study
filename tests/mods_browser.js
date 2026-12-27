@@ -132,9 +132,9 @@
       if (id === "cat-queue-sync") {
         check($("#modal-mod-guide").textContent.includes("SCI4"), "CAT RX Queue Sync guide");
       }
-      if (id === "cw-hang") {
+      if (id === "smart-cw-bkin") {
         const guide = $("#modal-mod-guide").textContent;
-        check(guide.includes("19-16") && guide.includes("EX1916"), "CW Auto Hang controls");
+        check(guide.includes("07-09") && guide.includes("EX0709") && guide.includes("AUTO 8d"), "Smart CW Break-In controls");
       }
       if (id === "meter-avg") {
         const guide = $("#modal-mod-guide").textContent;

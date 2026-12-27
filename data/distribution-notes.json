@@ -97,6 +97,10 @@
     "2026-12-26/swr-sweep-high-swr-plot.toml": 22,
     "2026-12-26/vfo-accel.toml": 21,
     "2026-12-26/voice-memory-repeat-delay-indefinite.toml": 22,
-    "2026-12-26/voice-memory-repeat-play-banner.toml": 22
+    "2026-12-26/voice-memory-repeat-play-banner.toml": 22,
+    "2026-12-27/cw-decode-dual-tx-meter-split.toml": 23,
+    "2026-12-27/menu-bus-defaults-bitmap.toml": 23,
+    "2026-12-27/smart-cw-bkin.toml": 23,
+    "2026-12-27/vmr-delay-default-5s.toml": 23
   }
 }

@@ -737,7 +737,11 @@ function initModsPage() {
       section.appendChild(head);
 
       if (tier.id === "recommended" && !isFiltered) {
-        for (const group of FEATURE_TASK_ORDER) {
+        const groupOrder = [
+          ...FEATURE_TASK_ORDER,
+          ...new Set(tierItems.map((f) => f.taskGroup).filter((g) => !FEATURE_TASK_ORDER.includes(g))),
+        ];
+        for (const group of groupOrder) {
           const groupItems = tierItems.filter((f) => f.taskGroup === group);
           if (!groupItems.length) continue;
 
@@ -1340,7 +1344,7 @@ function initModsPage() {
     if (sheet.modIds.includes("voice-memory-repeat")) {
       quickSteps.push([
         "Repeat SSB voice CQ with CH1–CH5",
-        "With CH1–CH5 bound to [A]/[B]/[C] and F-LIST PB on, tap for stock one-shot or long-hold (~1 s) on USB/LSB simplex to repeat using Menu 19-18 delay (default 10s) and Menu 19-19 repeats (default INF, or 1–10) with a live top-right PLAY countdown; any key or knob cancels immediately.",
+        "With CH1–CH5 bound to [A]/[B]/[C] and F-LIST PB on, tap for stock one-shot or long-hold (~1 s) on USB/LSB simplex to repeat using Menu 19-18 delay (default 5s) and Menu 19-19 repeats (default INF, or 1–10) with a live top-right PLAY countdown; any key or knob cancels immediately.",
       ]);
     }
     if (sheet.modIds.includes("scope-auto-level")) {

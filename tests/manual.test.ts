@@ -140,14 +140,14 @@ test("buildMenuReference covers all 159 stock menus plus Group 19 MODS with buil
   assert.equal(group19.id, "19");
   assert.deepEqual(
     group19.items.map((i: { id: string }) => i.id),
-    ["19-02", "19-03", "19-05", "19-06", "19-07", "19-11", "19-12", "19-14", "19-18", "19-19"]
+    ["19-01", "19-02", "19-03", "19-04", "19-05", "19-06", "19-07", "19-08", "19-09", "19-11", "19-12", "19-14", "19-18", "19-19"]
   );
   const bandKey = group19.items.find((item: { id: string }) => item.id === "19-05");
   assert.equal(bandKey.defaultLabel, "PICKER");
   assert.equal(bandKey.cat, "EX1905");
 
   const recNotes = buildMenuAnnotations(RECOMMENDED_PATCH_IDS);
-  for (const id of ["04-01", "05-04", "05-18", "11-07", "14-01", "14-02", "14-03", "14-05", "16-01", "16-06", "18-01"]) {
+  for (const id of ["02-02", "02-03", "02-04", "04-01", "05-04", "05-18", "07-09", "11-07", "14-01", "14-02", "14-03", "14-05", "16-01", "16-06", "16-15", "18-01"]) {
     assert.ok(recNotes.has(id), `Expected Recommended annotation on Menu ${id}`);
   }
   assert.equal(recNotes.has("04-04"), false, "voice-memory-repeat 1.2.0 uses Menus 19-18/19-19 instead of stock 04-04");
@@ -187,7 +187,7 @@ test("buildMenuReference and buildManualBook append build-filtered Group 19 MODS
   ]);
   assert.match(tune.items[1].valueText, /2s.*20s.*AUTO/);
 
-  const dist21Menus = buildMenuReference(["vfo-accel", "cw-hang", "meter-avg"], { menuBusEnabled: true }).at(-1);
+  const dist21Menus = buildMenuReference(["vfo-accel", "smart-cw-bkin", "meter-avg"], { menuBusEnabled: true }).at(-1);
   assert.deepEqual(
     dist21Menus.items.map((row: { id: string; cat: string; modId: string; catSyntax: string }) => [
       row.id,
@@ -197,7 +197,6 @@ test("buildMenuReference and buildManualBook append build-filtered Group 19 MODS
     ]),
     [
       ["19-15", "EX1915", "vfo-accel", "EX1915; / EX19150;–EX19151;"],
-      ["19-16", "EX1916", "cw-hang", "EX1916; / EX19160;–EX19161;"],
       ["19-17", "EX1917", "meter-avg", "EX1917; / EX19170;–EX19172;"],
     ]
   );
@@ -379,19 +378,19 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   assert.match(JSON.stringify(buildManualBook(["scope-band-switch"])), /13\.9.*33\.0 MHz/);
   assert.match(JSON.stringify(buildManualBook(["ctcss-lpf-sync"])), /127\.3.*131\.8 Hz.*PD2/);
   assert.match(JSON.stringify(buildManualBook(["cat-queue-sync"])), /dequeue.*SCI4/i);
-  assert.match(JSON.stringify(buildManualBook(["cw-hang"])), /19-16.*CW HANG.*EX1916/);
+  assert.match(JSON.stringify(buildManualBook(["smart-cw-bkin"])), /07-09.*EX0709/);
   assert.match(JSON.stringify(buildManualBook(["meter-avg"])), /19-17.*METER AVG.*EX1917/);
   assert.match(JSON.stringify(buildManualBook(["vfo-accel"])), /19-15.*VFO ACCEL.*EX1915/);
   assert.match(JSON.stringify(buildManualBook(["voice-memory-repeat"])), /19-18.*VMR DELAY.*EX1918.*19-19.*VMR REPEATS.*EX1919/);
 
-  // Distribution 21 opt-in mods integrate cleanly into chapter playbooks, controls, and stock menu annotations
-  const dist21Book = buildManualBook(["vfo-accel", "cw-hang", "meter-avg", "cat-queue-sync"]);
+  // Distribution 21–23 mods integrate cleanly into chapter playbooks, controls, and stock menu annotations
+  const dist21Book = buildManualBook(["vfo-accel", "smart-cw-bkin", "meter-avg", "cat-queue-sync"]);
   const dist21Basic = dist21Book.chapters.find((c: { id: string }) => c.id === "basic-operation");
   assert.match(JSON.stringify(dist21Basic), /19-15 VFO ACCEL/);
   const dist21Ant = dist21Book.chapters.find((c: { id: string }) => c.id === "antennas-metering");
   assert.match(JSON.stringify(dist21Ant), /19-17 METER AVG/);
   const dist21Play = dist21Book.chapters.find((c: { id: string }) => c.id === "playbooks");
-  assert.match(JSON.stringify(dist21Play), /19-16 CW HANG/);
+  assert.match(JSON.stringify(dist21Play), /Menu 07-09 CW BK-IN DELAY/);
   const dist21Cat = dist21Book.chapters.find((c: { id: string }) => c.id === "cat-panadapter");
   assert.match(JSON.stringify(dist21Cat), /CAT RX Queue Interrupt-Race Fix/);
   const dist21Controls = buildControlReference(["vfo-accel"]);
@@ -403,9 +402,9 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
       `Control ${ctrl.id} must only contain string tips`,
     );
   }
-  const dist21MenuNotes = buildMenuAnnotations(["vfo-accel", "cw-hang", "meter-avg"]);
+  const dist21MenuNotes = buildMenuAnnotations(["vfo-accel", "smart-cw-bkin", "meter-avg"]);
   assert.ok(dist21MenuNotes.get("02-05")?.some((n: { modId: string }) => n.modId === "meter-avg"));
-  assert.ok(dist21MenuNotes.get("07-09")?.some((n: { modId: string }) => n.modId === "cw-hang"));
+  assert.ok(dist21MenuNotes.get("07-09")?.some((n: { modId: string }) => n.modId === "smart-cw-bkin"));
   assert.ok(dist21MenuNotes.get("14-02")?.some((n: { modId: string }) => n.modId === "vfo-accel"));
   assert.ok(dist21MenuNotes.get("14-05")?.some((n: { modId: string }) => n.modId === "vfo-accel"));
 

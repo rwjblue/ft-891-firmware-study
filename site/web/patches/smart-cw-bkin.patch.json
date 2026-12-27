@@ -1,0 +1,90 @@
+{
+  "id": "smart-cw-bkin",
+  "name": "FT-891 Smart CW Break-In Delay",
+  "version": "0.2.0",
+  "note": "Unifies speed-tracking CW semi-break-in hang directly into stock Menu 07-09 CW BK-IN DELAY (CAT EX0709) with six AUTO dit-length presets (4d, 7d, 8d default, 10d, 14d, 21d; clamped 120..1500 ms, showing live ms at current WPM) ahead of stock 30msec..3000msec fixed delays. Stores the 3-bit mode in unused bits 2..0 of stock menu_cw_qsk_delay (0xff8d6b / FRAM 0x01eb) while keeping cw_bkin_delay_setting_ms valid (30..3000 ms, default 200 ms) for rollback safety, CAT SD compatibility, and non-paddle fallback. Standalone MAIN 01-10 mod (0 B extra FRAM, 3 B volatile RAM, zero requires). Simulator tested only.",
+  "aliases": [
+    "cw-hang"
+  ],
+  "testing": {
+    "status": "cpu",
+    "note": "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (default AUTO 8d, all 6 AUTO presets with live ms LCD display, monotonic scroll continuity AUTO 4d..AUTO 21d <-> 30msec..3000msec, [CLAR] reset and default indicator on AUTO 8d, EX0709 read/write, SD read safety and write-to-FIXED persistence, 07-13 QSK delay bit isolation, FRAM persistence, stock rollback safety, Operating Profiles save/recall, speed scaling 15/20/30/45/60 WPM with 120 ms floor and 1500 ms cap, non-paddle/overlap exclusions, and stacking). No physical radio testing."
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16750176,
+        "end": 16750179,
+        "note": "3 B Smart CW Break-In Delay volatile episode ownership state (live, veto, pre)"
+      }
+    ],
+    "fram": [],
+    "fram_access": [
+      {
+        "start": 491,
+        "end": 492,
+        "access": "write",
+        "note": "Persist menu_cw_qsk_delay (07-09 AUTO/FIXED bits 2..0) when CAT SDxxxx; switches to FIXED"
+      }
+    ],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0xff46",
+          "hex": "000560de"
+        },
+        {
+          "offset": "0x10b30",
+          "hex": "00056116"
+        },
+        {
+          "offset": "0x11686",
+          "hex": "00056156"
+        },
+        {
+          "offset": "0x120da",
+          "hex": "00056166"
+        },
+        {
+          "offset": "0x12aec",
+          "hex": "00056178"
+        },
+        {
+          "offset": "0x15b8c",
+          "hex": "0005622c"
+        },
+        {
+          "offset": "0x17124",
+          "hex": "0005628c"
+        },
+        {
+          "offset": "0x19534",
+          "hex": "000562ce"
+        },
+        {
+          "offset": "0x2a90e",
+          "hex": "5e0564b0"
+        },
+        {
+          "offset": "0x2e674",
+          "hex": "5e056578"
+        },
+        {
+          "offset": "0x2ea7c",
+          "hex": "5e0565c2"
+        },
+        {
+          "offset": "0x56000",
+          "hex": "6b2000042500792054014624790001005e0425040c88461a6b200004250279205301460c790002005e0425040c885470188854706a2800ff8d6be807a807460218885470e8076a2000ff8d6be0f814086aa800ff8d6b54706b2000ff8dfc7920001e450679200bb8430a790000c86ba000ff8dfc5470a9044538a93c4234175017707a02000566240a82682a17527a0804b017515310522079200078440679000078400a792005dc4304790005dc04015470190006fe54701a80f1046c2989d0a90a44160d08105009801010089844020a001a0146e60401547006fe54705c00ff52a806472ca8054716175017707a010005662a0a8168185c00ff485800ff58f8065c00ff3e7900001e6ba000ff8dfc54705a01048c5c00ff1aa8064716175017707a010005662f0a8168185c00ff145800ff246b2000ff8dfc7920001e4212f8055c00fefe790000c86ba000ff8dfc54705a0110525c00fedaa800470406fe54700401547018885c00fed8790000c86ba000ff8dfc54705c00feb8a80646045a01315e0c820fb1fa0ff82001736c981a0a46f8f84101736cb80c28175017707a01000566240a81681818aaa80a45101750f90a5190c83001736cb80c08fa01c83001736cb8f86401736cb86df20c286a2900ff8a285c00fe9c6d72444c792003e84408f92001736cb940140caa4606f92001736cb9793003e8f93101736cb9f9645190c83001736cb80c081750f90a5190c83001736cb8c03001736cb0f86d01736cb8f87301736cb854707a0200ff81ce5c00fe8244500c0046147a020005662418996c211c1847300a09a90645f47920001e453279200bb8422c0d0217707901000a53100d88461e6ba200ff8dfcf8065c00fdce040154700c985c00fdc45c00fdd40401547006fe54705c00fda4a80646045a0176861008175017707a01000566350a817a0200ff81cef83001736ca801736ca86c1801736ca86c1801736ca8f83b01736ca8f80b5a01936aab0446307a0200ff81ca5c00fddc44247920001e451e79200bb842185c00fd46a8064710f8065c00fd4c790101eb5e0037e2fb045a01ca0e6a2800ffff41e8d0a8d0586000a26a2800ff2018e8df586000966a2800ff2019e80e5860008a6a3000ff203473705860007e6a3000ff201b7310586000726a2800ff2049e8c0586000666a2800ff201ae8305860005a6a2800ff202ee8f05860004e6a2800ff8980586000446a2800ff89755860003a6a2800ff8982586000306a2800ff2040e8c0586000246a2800ff2027e8e0586000186a2800ff2054e8b05860000c5c00fc525860000418885470f80154706a2800ff2070e80ea80246466a3000ff8cd37340463c6a2800ff8d9fe80c46326a3000ff8d6f736046286a3000ff20847310471e6a3000ff8cd4736047146a2800ff8d6de870a8204508a8504204f8015470188854706a2800ff23fc586000806a2800ff2011e8c0586000746a2800fffba4e806586000686a2800ffff41e80ca80c5860005a6a2800ff8974586000506a2800ff895f586000466a2800ff89605860003c6a2800ff201fe8f0586000306a2800ff2020e8df586000246a2800ff2021e80c586000186a3000ff201873505860000c5c00fe7458600004f801547018885470f8016aa800ff966118886aa800ff9660547001306df002086df018886aa800ff96625c00fe4246486a2800ff23fca80a443e6a2800ff8974463af8806aa800ff96626a2800ff9661462a6a3000ff2020730046206a2800ffff41e80ca80c47145c00feb8470ef8816aa800ff966240045c00ff8c6d70030801306d735e020aee01306df002086df06a2900ff966218886aa800ff9662737947366a2800ff8974472ea80146266a3000ff20207300471c5c00fe684716730947166a2800ff9661460ef8016aa800ff966040045c00ff306d70030801306d7354705e02f0e001306df002086df05c00fd7e46146a2800ff23fca80a440a0c88470c5c00fe1e461a5c00fefc40145c00fe68470e18886aa800ff96606aa800ff96616d70030801306d73547001206df15c00fa6aa8065870004a0c8b6a2800ff9660a8015860003c6a2800ff9661586000326a3000ff20197350587000265c00fd0e5860001e5c00fdba587000160cb86a2900ff8a285c00fa665840000601206d73547001206d735a020ab600000804070a0e150302000405020101000304303830343037313031343231000000"
+        }
+      ]
+    }
+  }
+}

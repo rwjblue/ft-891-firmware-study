@@ -222,6 +222,32 @@ test("mod-aware menu codecs support smart-quick-dial, quickdial_fine, and vfo-di
   assert.equal(menuValueRequiredMod("02-03", 0, []), "Eco Backlight Dimming");
   assert.equal(menuValueRequiredMod("02-03", 0, ["eco-dim"]), null);
   assert.equal(menuValueRequiredMod("14-01", "BOGUS", []), null);
+
+  // smart-cw-bkin: 07-09 adds AUTO 4d..AUTO 21d (0004..0021) alongside stock 30..3000 ms
+  const bkinMods = ["smart-cw-bkin"];
+  for (const [label, wire] of [
+    ["AUTO 4d", "EX07090004;"],
+    ["AUTO 7d", "EX07090007;"],
+    ["AUTO 8d", "EX07090008;"],
+    ["AUTO 10d", "EX07090010;"],
+    ["AUTO 14d", "EX07090014;"],
+    ["AUTO 21d", "EX07090021;"],
+  ] as const) {
+    assert.equal(validMenuPresetValue("07-09", label), false, `stock rejects ${label}`);
+    assert.equal(decodeMenuReply("07-09", wire), null, `stock rejects ${wire}`);
+    assert.equal(validMenuPresetValue("07-09", label, bkinMods), true, `smart-cw-bkin accepts ${label}`);
+    assert.equal(encodeMenuSet("07-09", label, bkinMods), wire, label);
+    assert.equal(decodeMenuReply("07-09", wire, bkinMods), label, label);
+    assert.equal(validStoredMenuPresetValue("07-09", label), true, `stored accepts ${label}`);
+    assert.equal(menuValueRequiredMod("07-09", label, []), "Smart CW Break-In Delay");
+    assert.equal(menuValueRequiredMod("07-09", label, bkinMods), null);
+    assert.equal(formatMenuValue("07-09", label, bkinMods), label);
+  }
+  assert.equal(encodeMenuSet("07-09", 200, bkinMods), "EX07090200;");
+  assert.equal(decodeMenuReply("07-09", "EX07090200;", bkinMods), 200);
+  assert.equal(formatMenuValue("07-09", 200, bkinMods), "200 ms");
+  assert.equal(decodeMenuReply("07-09", "EX07090005;", bkinMods), null);
+  assert.equal(encodeMenuSet("07-09", "AUTO 5d", bkinMods), null);
 });
 
 test("Menu 19-xx (MENU_BUS_ITEMS) codecs scope to owning modId, round-trip wire formats, and keep stock strict", () => {

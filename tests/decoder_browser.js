@@ -83,7 +83,7 @@
     let finish;
     await fixture(() => new Promise(resolve => { finish = resolve; }));
     check(status().includes("Loading") && !updates().innerText.includes("unavailable"), "premature failure");
-    check(recommended().includes("Omits: Operating Profiles") && recommended().includes("Smart Quick Dial") && recommended().includes("Band Key Mode") && recommended().includes("Adds: Band Up/Down"), "comparison while loading");
+    check(recommended().includes("Omits: WAIT Defer") && recommended().includes("Operating Profiles") && recommended().includes("Smart Quick Dial") && recommended().includes("Band Key Mode") && recommended().includes("Adds: Band Up/Down"), "comparison while loading");
     manual("0CB-000003");
     check(updates().innerText.includes("Added 2026-12-11 (build date)"), "loading hid discovery");
     win().history.back();
@@ -140,7 +140,7 @@
     check(recommended().includes("Adds: IF-SHIFT Preserve (retired)") && recommended().includes("Per-Band Filters"), "retired IF-SHIFT comparison");
     await fresh("?code=0CG-00HVWQ");
     check(recommended().includes("This recipe vs. today’s Recommended") && recommended().includes("Per-Mode Soft Keys") &&
-      recommended().includes("Omits: Hybrid Soft Keys"), "recipe compared with current Recommended");
+      recommended().includes("Omits: WAIT Defer") && recommended().includes("Hybrid Soft Keys"), "recipe compared with current Recommended");
     const served = async pattern => {
       const resource = win().performance.getEntriesByType("resource").find(r => pattern.test(r.name));
       check(resource, `decoder did not load ${pattern}`);

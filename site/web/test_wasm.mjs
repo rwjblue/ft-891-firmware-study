@@ -935,7 +935,7 @@ async function testCatalogAndBundledPatches() {
   const rCtcss = togglePatchSelection(new Set(), "ctcss-lpf-sync", true);
   assert.equal(rCtcss.nextIds.has("key-bus"), false);
   assert.equal(rCtcss.nextIds.has("ctcss-lpf-sync"), true);
-  for (const id of ["cat-queue-sync", "cw-hang", "meter-avg", "vfo-accel"]) {
+  for (const id of ["cat-queue-sync", "smart-cw-bkin", "meter-avg", "vfo-accel"]) {
     const r = togglePatchSelection(new Set(), id, true);
     assert.equal(r.nextIds.has("key-bus"), false);
     assert.equal(r.nextIds.has(id), true);
@@ -1031,11 +1031,11 @@ async function testCatalogAndBundledPatches() {
     const allocations = { [bucket]: owner.allocations[bucket] };
     assert.throws(() => checkExtra({ id: "extra", allocations }), /overlaps/);
   }
-  for (const preset of DISTRIBUTION_PRESETS) assert.ok(!preset.patchIds.includes("waitdefer"));
+  for (const preset of DISTRIBUTION_PRESETS) assert.ok(!preset.patchIds.includes("scope"));
   const proven = HISTORICAL_PRESETS.find((p) => p.id === "franco-proven");
   assert.deepEqual(proven.patchIds, ["voltmeter", "modekeys", "ifshift_preserve"]);
   assert.equal(patchEvidence("ifshift_preserve", "3.1").status, "bench");
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 21);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 32);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "cpu");
   assert.equal(band.statusLabel, "Simulator tested");
@@ -1060,7 +1060,7 @@ async function testCatalogAndBundledPatches() {
   assert.deepEqual(qDefault.patchIds, new Set(RECOMMENDED_PATCH_IDS));
   assert.equal(qDefault.patchIds.has("swr-sweep"), true);
   for (const id of ["swr-hold", "s-meter-hold"]) {
-    assert.equal(qDefault.patchIds.has(id), false);
+    assert.equal(qDefault.patchIds.has(id), true);
     assert.equal(resolveSelectionFromQuery("?preset=recommended-modekeys").patchIds.has(id), false);
     assert.deepEqual(resolveSelectionFromQuery("?mods=" + id).patchIds, new Set([id]));
     assert.deepEqual(parseFlashPageQuery("?mods=" + id).selectedIds, new Set([id]));
@@ -1406,14 +1406,15 @@ function testControlsMetaAndKeyboard() {
   assert.equal(amPatched.shiftSublabel, "");
 
   // Peripheral control inspector metadata (CW, RF/SQL, AF, FC-50, Audio)
-  assert.equal(getControlInfo("fc50", rec).modEnhanced, false);
+  assert.equal(getControlInfo("fc50", rec).modEnhanced, true);
+  assert.equal(getControlInfo("fc50", rec).sublabel, "WAIT DEFER");
   const fc50Patched = getControlInfo("fc50", new Set(["waitdefer"]));
   assert.equal(fc50Patched.modEnhanced, true);
   assert.equal(fc50Patched.sublabel, "WAIT DEFER");
   assert.match(fc50Patched.patched, /WAIT/);
   assert.equal(getControlInfo("fc50", empty).modEnhanced, false);
   const recWithAtas = new Set([...rec, "atas-tune"]);
-  assert.equal(getControlInfo("atas", rec).sublabel, "40m–6m WHIP");
+  assert.equal(getControlInfo("atas", rec).sublabel, "SOFT LAND");
   assert.equal(getControlInfo("atas", recWithAtas).sublabel, "SOFT LAND");
   assert.match(getControlInfo("atas", recWithAtas).patched, /Menu 19-01/);
   assert.equal(getControlInfo("atas", empty).sublabel, "40m–6m WHIP");
@@ -1819,7 +1820,7 @@ function testSimHelpersMissionsAndSignals() {
 
   // Mission filtering by active mod pack
   const rec = new Set(DISTRIBUTION_PRESETS[0].patchIds);
-  assert.equal(getActiveMissions(rec).length, 7);
+  assert.equal(getActiveMissions(rec).length, 8);
   assert.equal(getActiveMissions(new Set()).length, 0);
   assert.equal(getActiveMissions(new Set(["dual-tx-meter"])).length, 1);
 
@@ -1904,11 +1905,19 @@ function testSimHelpersMissionsAndSignals() {
 
   assert.equal(buildSimPresetSettingsModel(new Set(["key-bus", "swr-sweep"]), "custom").allItems.length, 0);
   assert.equal(buildSimPresetSettingsModel(new Set(), "stock").allItems.length, 0);
+  const bkinModel = buildSimPresetSettingsModel(new Set(["smart-cw-bkin"]), "custom");
+  assert.deepEqual(bkinModel.allItems.map((i) => i.menu), ["07-09"]);
+  assert.equal(bkinModel.allItems[0].defaultValue, "AUTO 8d");
+  assert.equal(bkinModel.allItems[0].controlKind, "select");
+  assert.equal(bkinModel.allItems[0].options[0].value, "AUTO 4d");
+  assert.equal(bkinModel.allItems[0].options[2].value, "AUTO 8d");
+  assert.equal(bkinModel.allItems[0].options[6].value, 30);
   const optModel = buildSimPresetSettingsModel(new Set(["eco-dim", "atas-tune"]), "custom");
   assert.deepEqual(optModel.allItems.map((i) => i.menu), ["19-04", "19-01"]);
 
   const resetCmds = buildResetFirmwareDefaultsCommands(rec, "recommended");
   assert.equal(resetCmds.length, recModel.allItems.length);
+  assert.equal(resetCmds.find((c) => c.menu === "07-09")?.cmd, "EX07090008;");
   assert.equal(resetCmds.find((c) => c.menu === "14-01")?.cmd, "EX14011;");
   assert.equal(resetCmds.find((c) => c.menu === "19-05")?.cmd, "EX19050;");
   assert.equal(resetCmds.find((c) => c.menu === "19-03")?.cmd, "EX19031;");
@@ -1917,11 +1926,12 @@ function testSimHelpersMissionsAndSignals() {
   const parsed1 = parsePatchedCatMenuReplies("", "EX190", rec);
   assert.deepEqual(parsed1.updates, []);
   assert.equal(parsed1.remainder, "EX190");
-  const parsed2 = parsePatchedCatMenuReplies(parsed1.remainder, "51;FA007000000;?;EX14016;EX191108;EX19", rec);
+  const parsed2 = parsePatchedCatMenuReplies(parsed1.remainder, "51;FA007000000;?;EX07090008;EX14016;EX191108;EX19", rec);
   assert.deepEqual(
     parsed2.updates.map((u) => [u.menu, u.value]),
     [
       ["19-05", "UP-DN"],
+      ["07-09", "AUTO 8d"],
       ["14-01", "AUTO"],
       ["19-11", 8],
     ]
@@ -2123,7 +2133,7 @@ function testBuildVersionSpecAndDecoder() {
     "ctcss-lpf-sync": 41,
     eq: 42,
     "cat-queue-sync": 43,
-    "cw-hang": 44,
+    "smart-cw-bkin": 44,
     "meter-avg": 45,
     "vfo-accel": 46,
   };
@@ -5410,11 +5420,13 @@ async function testZipWriterAndBundle() {
 
 function testModsRecommendation() {
   const expected = [
-    "voltmeter", "key-bus", "menu-favorites",
+    "voltmeter", "waitdefer", "key-bus", "menu-favorites",
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
-    "data-wide-default", "quick-tune", "mode-select", "swr-sweep", "voice-memory-repeat",
+    "data-wide-default", "quick-tune", "atas-tune", "cat-atas-tune", "mode-select",
+    "swr-hold", "s-meter-hold", "swr-sweep", "voice-memory-repeat",
     "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
-    "scope-auto-level", "swr-tone", "band-badge", "band-key",
+    "scope-auto-level", "swr-tone", "band-badge", "eco-dim", "band-key",
+    "true-ipo", "scope-band-switch", "ctcss-lpf-sync", "cat-queue-sync", "smart-cw-bkin",
   ];
   assert.deepEqual(RECOMMENDED_PATCH_IDS, expected);
   assert.deepEqual(MODS_RECOMMENDED_IDS, RECOMMENDED_PATCH_IDS);
@@ -5424,7 +5436,7 @@ function testModsRecommendation() {
   );
   assert.equal(isPlumbingPatch(PATCH_CATALOG.find((p) => p.id === "key-bus")), true);
   assert.equal(isRecommendedSelection(expected), true);
-  assert.equal(isRecommendedSelection([...expected, "atas-tune"]), false);
+  assert.equal(isRecommendedSelection([...expected, "cw-decode"]), false);
 
   // Cross-tool consistency contract: Features/Customize, Simulator, and Install all share the exact same Recommended default.
   assert.deepEqual(parseModsPageQuery("").selectedIds, new Set(RECOMMENDED_PATCH_IDS));
@@ -5451,11 +5463,12 @@ function testModsRecommendation() {
   assert.ok(searchFeatures("swr tone").some((f) => f.id === "swr-tone" && f.tier === "recommended"));
   assert.ok(searchFeatures("swr sweep").some((f) => f.id === "swr-sweep" && f.tier === "recommended"));
   assert.ok(searchFeatures("idle sleep").some((f) => f.id === "idle-sleep" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
-  assert.ok(searchFeatures("eco backlight").some((f) => f.id === "eco-dim" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
+  assert.ok(searchFeatures("eco backlight").some((f) => f.id === "eco-dim" && f.tier === "recommended" && f.taskGroup === "Power & Battery"));
   assert.ok(searchFeatures("dsp idle").some((f) => f.id === "dsp-idle" && f.tier === "optional" && f.taskGroup === "Power & Battery"));
   const powerTask = searchFeatures("", { taskGroup: "Power & Battery" });
-  assert.deepEqual(powerTask.map((f) => f.id), ["idle-sleep", "eco-dim", "dsp-idle"]);
+  assert.deepEqual(powerTask.map((f) => f.id), ["eco-dim", "idle-sleep", "dsp-idle"]);
   assert.equal(resolveFeatureId("band-up-down"), "band-key");
+  assert.equal(resolveFeatureId("cw-hang"), "smart-cw-bkin");
   const extras = searchFeatures("", { taskGroup: "extras" });
   assert.ok(extras.length >= 4 && extras.every((f) => f.tier === "optional" || f.tier === "lab"));
   for (const feat of FEATURE_CATALOG) {
@@ -5511,12 +5524,12 @@ function testModsRecommendation() {
   assert.ok(archiveWithLogs.manifest.bundleFiles.includes("logs/FLASH_LOG.txt"));
   assert.ok(archiveWithLogs.manifest.bundleFiles.includes("logs/MCU_DIAGNOSTICS.json"));
 
-  const withSwrHold = [...expected, "swr-hold"];
-  const simQuery = catalogSelectionQuery(withSwrHold);
-  assert.deepEqual(parseModsPageQuery(simQuery).selectedIds, new Set(withSwrHold));
-  assert.deepEqual(resolveSelectionFromQuery(simQuery).patchIds, new Set(withSwrHold));
-  assert.deepEqual(parseFlashPageQuery(simQuery).selectedIds, new Set(withSwrHold));
-  assert.deepEqual(buildOperatorCheatSheet(withSwrHold).modIds, canonicalOrderPatchIds(withSwrHold));
+  const withCwDecode = [...expected, "cw-decode"];
+  const simQuery = catalogSelectionQuery(withCwDecode);
+  assert.deepEqual(parseModsPageQuery(simQuery).selectedIds, new Set(withCwDecode));
+  assert.deepEqual(resolveSelectionFromQuery(simQuery).patchIds, new Set(withCwDecode));
+  assert.deepEqual(parseFlashPageQuery(simQuery).selectedIds, new Set(withCwDecode));
+  assert.deepEqual(buildOperatorCheatSheet(withCwDecode).modIds, canonicalOrderPatchIds(withCwDecode));
   assert.deepEqual(summarizeSelectedBoards(expected), ["MAIN", "PANEL"]);
   const presetRec = parseModsPageQuery("?preset=recommended");
   assert.deepEqual(presetRec.selectedIds, new Set(expected));

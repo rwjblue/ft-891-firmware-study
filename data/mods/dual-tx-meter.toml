@@ -29,6 +29,7 @@ modeBadge = "Always on during TX · Menu 19-14 / CAT EX1914"
 group = "Display & Metering"
 tips = [
   "Menu 19-14 DUAL TX MTR (CAT EX1914) defaults to AUTO smart pairing, or lets you lock the second bar to PO, ALC, SWR, COMP, or ID independently of F-LIST MTR (for example SWR + ALC).",
+  "When stacked with CW Send Decoder (cw-decode 1.1.0+), CW transmit automatically splits Page 4 horizontally: the 19×7 meter badge and a compact 34-column bar appear on the left while the last 10 sent CW characters stay live in 6px font on the right, with Page 5 softkeys untouched. Non-CW TX or CW TX with CW Decode OFF keeps the full 96-column bar.",
   "Bind Menu 19-14 to plain A/B/C, F+A/B/C, or F+MULTI for quick secondary meter switching.",
 ]
 

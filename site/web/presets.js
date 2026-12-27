@@ -722,6 +722,7 @@ const extendedMenuHints = Object.freeze({
   "02-02": "0 requires Eco Backlight Dimming when writing to a radio.",
   "02-03": "0 requires Eco Backlight Dimming when writing to a radio.",
   "02-04": "0 requires Eco Backlight Dimming when writing to a radio.",
+  "07-09": "AUTO 4d–AUTO 21d require Smart CW Break-In Delay when writing to a radio.",
   "14-01": "AUTO and 1–10 kHz require Smart Quick Dial when writing to a radio.",
   "14-02": "50 Hz, 100 Hz, and 10 Hz / 1 kHz require VFO Dial Steps when writing to a radio.",
   "14-03": "50 Hz and 10 Hz / 1 kHz require VFO Dial Steps when writing to a radio.",
@@ -738,7 +739,8 @@ function menuEditor(row) {
   const fields = element("div", "");
   fields.className = "preset-row";
   const numeric = value.type === "integer";
-  const numberInput = numeric && !value.allowed;
+  const namedNumeric = numeric && Boolean(value.namedValues);
+  const numberInput = numeric && !value.allowed && !namedNumeric;
   const unit = numeric && value.unit ? ` (${value.unit})` : "";
   const caption = element("label", `Desired value${unit}`);
   caption.htmlFor = inputId;
@@ -764,7 +766,18 @@ function menuEditor(row) {
   } else {
     input.className = "flash-select";
     input.add(new Option("Choose a value…", ""));
-    for (const option of numeric ? value.allowed : menuDisplayOptions(value)) input.add(new Option(String(option)));
+    if (namedNumeric) {
+      for (const name of Object.keys(value.namedValues)) input.add(new Option(name, name));
+      const nums = value.allowed ?? Array.from(
+        { length: Math.floor((value.max - value.min) / value.step) + 1 },
+        (_, i) => value.min + i * value.step,
+      );
+      for (const num of nums) {
+        input.add(new Option(value.unit ? `${num} ${value.unit}` : String(num), String(num)));
+      }
+    } else {
+      for (const option of numeric ? value.allowed : menuDisplayOptions(value)) input.add(new Option(String(option)));
+    }
     requirement = modHint;
   }
   input.value = menuDesired.get(id) ?? "";
@@ -779,7 +792,10 @@ function menuEditor(row) {
   fields.append(caption, input, includeLabel);
   input.addEventListener(numberInput ? "input" : "change", () => {
     if (input.disabled) return;
-    const desired = input.value === "" ? null : numberInput ? input.valueAsNumber : numeric ? Number(input.value) : input.value;
+    const desired = input.value === "" ? null
+      : numberInput ? input.valueAsNumber
+        : namedNumeric && Object.hasOwn(value.namedValues, input.value) ? input.value
+          : numeric ? Number(input.value) : input.value;
     menuDesired.set(id, desired);
     if (include.checked) draft = withMenuSetting(draft, id, desired);
     changedMenuDraft();

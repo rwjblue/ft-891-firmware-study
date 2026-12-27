@@ -346,7 +346,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
       gestures.push({
         trigger: `Hold [${letter}] (~1 s) on bound CH1–CH5 (USB/LSB simplex)`,
         effect:
-          "Starts repeating voice-memory CQ playback using Menu 19-18 VMR DELAY (1s–5m, default 10s) and Menu 19-19 VMR REPEATS (INF default, or 1–10) when CH1–CH5 is bound to a plain soft key, F-LIST PB is ON, and the radio is on idle USB/LSB simplex RX, showing RPT TX and live countdown in the top-right PLAY banner. F-LIST and Shift favorites stay one-shot; tap PTT or any key to stop immediately.",
+          "Starts repeating voice-memory CQ playback using Menu 19-18 VMR DELAY (1s–5m, default 5s) and Menu 19-19 VMR REPEATS (INF default, or 1–10) when CH1–CH5 is bound to a plain soft key, F-LIST PB is ON, and the radio is on idle USB/LSB simplex RX, showing RPT TX and live countdown in the top-right PLAY banner. F-LIST and Shift favorites stay one-shot; tap PTT or any key to stop immediately.",
         modIds: ["voice-memory-repeat"],
       });
     }
@@ -1008,7 +1008,7 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   add("04-01", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]).");
   add("05-04", "swr-tone", "Controls volume of the falling-pitch SWR Audio Tone (enabled via Menu 19-02; 0 mutes it even when MONI is off).");
   add("05-18", "clar-xit", "Preserved untouched by Clarifier long-press temporary XIT—your saved mode stays intact across power cycles.");
-  add("07-09", "cw-hang", "When Menu 19-16 CW HANG (CAT EX1916) is AUTO, live electronic-keyer paddles in simplex CW/CW-R automatically scale semi-break-in hang to 8 dit times (max 1500 ms) without overwriting your saved 07-09 setting.");
+  add("07-09", "smart-cw-bkin", "Expanded with six speed-tracking AUTO dit-length presets (AUTO 4d, 7d, 8d [default], 10d, 14d, 21d; clamped 120–1500 ms with live ms display like A8d 480ms at current WPM) ahead of stock 30msec–3000msec fixed delays for live electronic-keyer paddles in simplex CW/CW-R (CAT EX07090004;–0021;; [CLAR] resets to AUTO 8d; CAT SDxxxx; switches to FIXED).");
   add("11-07", "mode-select", "Kept automatically at AUTO when you pick per-band/VFO LSB or USB inside Hold [BAND] → MODE SELECT.");
   add("11-07", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]); note 11-07 is global rather than per-VFO.");
   add("14-01", "smart-quick-dial", "Expanded with mode-aware AUTO (default: 500 Hz CW/DATA/RTTY, 1 kHz SSB) plus 1, 5, and 10 kHz; CAT EX14010–EX14016.");
