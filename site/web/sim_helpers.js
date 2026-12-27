@@ -440,6 +440,11 @@ export function formatDspRtTelemetry(rt, jitStatus = null) {
 /* ── Live Simulator Preset Settings (Menu 19-xx & Settings Profile) ────── */
 
 const SIM_STOCK_MENU_META = Object.freeze({
+  "07-09": Object.freeze({
+    title: "CW BK-IN DELAY",
+    defaultValue: "AUTO 8d",
+    summary: "CW semi-break-in hang delay (AUTO 4d–21d track paddle WPM; 30–3000 ms are fixed stock delays).",
+  }),
   "11-07": Object.freeze({
     title: "SSB BFO",
     defaultValue: "AUTO",
@@ -466,6 +471,10 @@ const SIM_STOCK_MENU_META = Object.freeze({
     summary: "Main VFO tuning step on CW/RTTY/DATA (10 Hz / 1 kHz snaps [FAST] to clean 1 kHz steps).",
   }),
 });
+
+const SIM_MOD_STOCK_MENUS = Object.freeze([
+  Object.freeze({ menu: "07-09", modId: "smart-cw-bkin" }),
+]);
 
 function toModIdSet(modIds) {
   if (modIds instanceof Set) return modIds;
@@ -549,15 +558,21 @@ function buildSettingOptions(menuId, def, busItem) {
     }));
   }
   if (def.value.type === "integer") {
-    const { min, max, step = 1, unit = "", allowed } = def.value;
+    const { min, max, step = 1, unit = "", allowed, namedValues } = def.value;
+    const namedOptions = namedValues
+      ? Object.keys(namedValues).map((label) => ({ value: label, label, description: "" }))
+      : [];
     const values = Array.isArray(allowed)
       ? [...allowed]
       : Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);
-    return values.map((num) => ({
-      value: num,
-      label: unit ? `${num} ${unit}` : String(num),
-      description: "",
-    }));
+    return [
+      ...namedOptions,
+      ...values.map((num) => ({
+        value: num,
+        label: unit ? `${num} ${unit}` : String(num),
+        description: "",
+      })),
+    ];
   }
   return [];
 }
@@ -650,6 +665,21 @@ export function buildSimPresetSettingsModel(installedPatchIds, presetId = null, 
       if (group === "recommended") recommended.push(item);
       else optional.push(item);
     }
+  }
+
+  for (const entry of SIM_MOD_STOCK_MENUS) {
+    if (!installed.has(entry.modId) || seen.has(entry.menu)) continue;
+    const item = makeSimSettingItem({
+      menu: entry.menu,
+      modId: entry.modId,
+      group: "menu-bus",
+      installed,
+      liveValues,
+      isNamedProfile,
+    });
+    if (!item) continue;
+    seen.add(entry.menu);
+    menuBus.push(item);
   }
 
   for (const busItem of MENU_BUS_ITEMS) {

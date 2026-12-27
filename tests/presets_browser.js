@@ -220,13 +220,13 @@
     $("menu-only-included").click();
     check($("menu-count").textContent === "1 match" && Boolean(menuRow("16-03")) && !menuRow("04-01"), "Included only filter shows checked rows");
     $("menu-chip-mods").click();
-    check($("menu-count").textContent === "19 matches" && Boolean(menuRow("19-05")) && !menuRow("16-03"), "19-xx MODS chip filters to Group 19 rows");
+    check($("menu-count").textContent === "18 matches" && Boolean(menuRow("19-05")) && !menuRow("16-03"), "19-xx MODS chip filters to Group 19 rows");
     $("menu-chip-all").click();
-    check($("menu-count").textContent === "178 matches", "All chip restores all stock and Group 19 rows");
+    check($("menu-count").textContent === "177 matches", "All chip restores all stock and Group 19 rows");
     $("menu-only-included").click();
     check($("menu-count").textContent === "1 match" && Boolean(menuRow("16-03")), "Included only chip toggles on");
     $("menu-only-included").click();
-    check($("menu-count").textContent === "178 matches", "Clearing Included only restores all stock and Group 19 rows");
+    check($("menu-count").textContent === "177 matches", "Clearing Included only restores all stock and Group 19 rows");
     set("menu-filter", "19-05");
     check($("menu-count").textContent === "1 match" && Boolean(menuRow("19-05")), "Group 19 MODS row is searchable offline");
     set("menu-filter", "");
@@ -294,8 +294,8 @@
   const connected = async width => {
     await open(width);
     const reads = [...$("menu-results").querySelectorAll("button")];
-    check($("menu-results").children.length === 178 && reads.length === 170 && reads.every(button => button.disabled),
-      `178-row catalog has 170 eligible reads, disabled offline (saw ${$("menu-results").children.length} rows, ${reads.length} read buttons)`);
+    check($("menu-results").children.length === 177 && reads.length === 169 && reads.every(button => button.disabled),
+      `177-row catalog has 169 eligible reads, disabled offline (saw ${$("menu-results").children.length} rows, ${reads.length} read buttons)`);
     set("menu-filter", "sideband");
     check(menuRow("11-07") && !menuRow("04-01") && frame.contentDocument.documentElement.scrollWidth <= width, "menu search by meaning fits");
     set("menu-filter", "17-01");
@@ -817,7 +817,7 @@
       for (const slot of ["SSBA", "CWA", "DATAA", "FMA"]) assign("MODEKEYS," + slot, "function:WIDTH");
       check(!cell("MULTI,NORMAL"), "no unshifted dial");
       panel("MULTI").click();
-      check($("layout-count").textContent === "217 matches" && choice("menu:17-01") && choice("menu:18-03") && choice("menu:19-05") && choice("function:TUNER") && !choice("function:MOX"), "dial choices");
+      check($("layout-count").textContent === "216 matches" && choice("menu:17-01") && choice("menu:18-03") && choice("menu:19-05") && choice("function:TUNER") && !choice("function:MOX"), "dial choices");
       choice("menu:16-01").click();
       const config = (await exported()).configuration;
       check(config.multi.SHIFT.id === "16-01" && !config.multi.NORMAL && !config.pages &&

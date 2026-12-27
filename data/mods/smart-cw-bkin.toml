@@ -1,0 +1,58 @@
+# Operator manual & LCD preview specification for Smart CW Break-In Delay (smart-cw-bkin).
+
+[preview]
+caption = "Unifies six speed-tracking CW semi-break-in AUTO presets (4d, 7d, 8d default, 10d, 14d, 21d; clamped 120–1500 ms with live ms display) directly into stock Menu 07-09 CW BK-IN DELAY ahead of fixed 30–3000 ms delays."
+
+[preview.stock]
+
+[[preview.stock.menuRows]]
+num = "07-08"
+label = "CW BK-IN TYPE"
+val = "SEMI"
+
+[[preview.stock.menuRows]]
+num = "07-09"
+label = "CW BK-IN DELAY"
+val = "200msec"
+selected = true
+
+[preview.patched]
+
+[[preview.patched.menuRows]]
+num = "07-08"
+label = "CW BK-IN TYPE"
+val = "SEMI"
+
+[[preview.patched.menuRows]]
+num = "07-09"
+label = "CW BK-IN DELAY"
+val = "A8d 480ms"
+selected = true
+accent = "cyan"
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Default AUTO 8d · Menu 07-09 / CAT EX0709"
+group = "Tuning & Filters"
+tips = [
+  "Simulator tested only (host C, H8SX CPU sim, and dual-MCU RadioSim across 4–60 WPM, all 6 AUTO presets, live ms display, monotonic scroll, EX0709/SD CAT, 07-13 QSK isolation, Operating Profiles persistence, and stock rollback). Physical bench verification pending.",
+  "Applies only to live electronic-keyer paddle episodes in simplex CW/CW-R with 07-08 SEMI, Break-In ON, and 07-12 PC KEYING OFF. Straight keys, bugs, CW memories/beacon, CAT KY, PC keying, SPOT, SSB CW AUTO, SPLIT, Full QSK, PTT/MOX/CAT TX, tuners, Quick Tune, and SWR Sweep use the preserved valid fixed delay (200 ms default).",
+  "CAT SD; always returns a valid 30–3000 ms value for Hamlib/flrig/N1MM+ compatibility; writing SDxxxx; switches Menu 07-09 to FIXED and persists to FRAM. Operating Profiles save and recall your 07-09 AUTO/FIXED choice automatically.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "07-09 A8d 480ms"
+caption = "Active by default at AUTO 8d in stock Menu 07-09 CW BK-IN DELAY; scroll 07-09 to choose AUTO 4d–21d or stock fixed 30–3000 ms."
+controls = [
+  { id = "f", action = "hold", label = "1. MENU" },
+  { id = "multi", action = "turn", label = "2. 07-09 AUTO" },
+]
+
+[[guide.use]]
+keys = "Live CW paddle keying (CW / CW-R, SEMI, BK-IN ON)"
+text = "Send with your paddles at any keyer speed (4–60 WPM). Semi-break-in hang scales automatically as clamp(N × floor(1200 / WPM), 120, 1500) ms — at 20 WPM, AUTO 8d holds 480 ms; at 30 WPM, 320 ms; 120 ms floor prevents relay chatter on fast 4d."
+
+[[guide.setup]]
+keys = "Menu 07-09 CW BK-IN DELAY (CAT EX0709)"
+text = "Scroll monotonically through AUTO 4d (EX07090004;), AUTO 7d (0007), AUTO 8d (0008, default), AUTO 10d (0010), AUTO 14d (0014), AUTO 21d (0021), and stock 30msec–3000msec (EX07090030;–3000;). Press [CLAR] while editing Menu 07-09 to reset to AUTO 8d."

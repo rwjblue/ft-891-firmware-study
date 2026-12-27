@@ -1,0 +1,28 @@
+audience = "operator"
+section = "Changed"
+summary = "Distribution 23 updates bundled mods from ft-891-patches@0de87059 and expands the Recommended pack with 11 everyday mods (Eco Backlight Dimming, True IPO, SWR Hold, S-Meter Hold, Scope Band Switch Fix, CTCSS/DCS LPF Sync Fix, CAT RX Queue Sync Fix, FC-50 WAIT Defer, Smart ATAS-120A Tuning, CAT ATAS Tune, and Smart CW Break-In Delay; keeping SWR Sweep in Recommended and keeping CW Send Decoder, Rolling Average Meter, VFO Dial Acceleration, CPU Idle Sleep, US 60 m VFO, and all DSP mods opt-in): renames cw-hang to smart-cw-bkin (0.2.0) unified directly into stock Menu 07-09 CW BK-IN DELAY with six AUTO dit presets (4d–21d, default 8d) and drops Menu 19-16; updates menu-bus (1.1.0) with a 12-byte FRAM accept-defaults bitmap and live CAT EX1900 / EX1900R<NN>; changes voice-memory-repeat (1.3.0) Menu 19-18 VMR DELAY default from 10s to 5s; and adds automatic Page-4 horizontal split coexistence during CW TX between cw-decode (1.1.0) and dual-tx-meter (1.2.0)."
+mods = [
+  "atas-tune",
+  "cat-atas-tune",
+  "cat-queue-sync",
+  "ctcss-lpf-sync",
+  "cw-decode",
+  "dual-tx-meter",
+  "eco-dim",
+  "menu-bus",
+  "s-meter-hold",
+  "scope-band-switch",
+  "smart-cw-bkin",
+  "swr-hold",
+  "true-ipo",
+  "voice-memory-repeat",
+  "waitdefer",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/358",
+  "https://github.com/rwjblue/ft-891-patches/pull/359",
+  "https://github.com/rwjblue/ft-891-patches/pull/360",
+  "https://github.com/rwjblue/ft-891-patches/pull/361",
+  "https://github.com/rwjblue/ft-891-patches/pull/363",
+]
+distributionRevision = 23

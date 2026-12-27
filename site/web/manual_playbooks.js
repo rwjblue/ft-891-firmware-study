@@ -78,7 +78,7 @@ export function buildOperatingChapters(
   const hasFineQDial = has(set, "quickdial_fine");
   const hasVfoSteps = has(set, "vfo-dial-steps");
   const hasVfoAccel = has(set, "vfo-accel");
-  const hasCwHang = has(set, "cw-hang");
+  const hasSmartCwBkin = has(set, "smart-cw-bkin");
   const hasMeterAvg = has(set, "meter-avg");
   const hasCatQueueSync = has(set, "cat-queue-sync");
   const hasClarXit = has(set, "clar-xit");
@@ -585,7 +585,7 @@ export function buildOperatingChapters(
           {
             title: "Record & repeat voice CQ calls (CH1–CH5)",
             detail: hasVoiceRepeat
-              ? "Enable Menu 05-11 (Voice Recording), tap [F] → MEM + CH1 to record a short CQ call, turn F-LIST PB ON for transmit playback, optionally adjust Menu 19-18 VMR DELAY (default 10s) and Menu 19-19 VMR REPEATS (default INF or 1–10), and assign CH1 to a plain [A]/[B]/[C] soft key (F-LIST stays one-shot; stock Menu 04-04 is unaffected). On idle USB/LSB simplex RX, hold that CH1 soft key (~1 s) to repeat with a live top-right PLAY banner countdown; tap PTT or any key immediately when a station answers."
+              ? "Enable Menu 05-11 (Voice Recording), tap [F] → MEM + CH1 to record a short CQ call, turn F-LIST PB ON for transmit playback, optionally adjust Menu 19-18 VMR DELAY (default 5s) and Menu 19-19 VMR REPEATS (default INF or 1–10), and assign CH1 to a plain [A]/[B]/[C] soft key (F-LIST stays one-shot; stock Menu 04-04 is unaffected). On idle USB/LSB simplex RX, hold that CH1 soft key (~1 s) to repeat with a live top-right PLAY banner countdown; tap PTT or any key immediately when a station answers."
               : "Enable Menu 05-11, tap [F] → MEM + CH1 to record a voice message, enable F-LIST PB for transmit playback, and tap CH1 to play it back over the air.",
             modIds: activeMods(set, ["voice-memory-repeat"]),
           },
@@ -594,7 +594,7 @@ export function buildOperatingChapters(
       {
         id: "playbook-cw",
         title: "CW (Morse) Playbook",
-        modIds: activeMods(set, ["softkey-pages", "modekeys", "clar-xit", "band-filters", "cw-hang"]),
+        modIds: activeMods(set, ["softkey-pages", "modekeys", "clar-xit", "band-filters", "smart-cw-bkin"]),
         intro: hasSoftPages || hasModeKeys
           ? "Configure your keyer and break-in once, then let mode-specific soft keys keep CW speed, pitch, zero-in, and narrow filtering one tap away."
           : "Configure your keyer and break-in once, then let front-panel soft keys keep CW speed, pitch, zero-in, and narrow filtering one tap away.",
@@ -604,12 +604,12 @@ export function buildOperatingChapters(
             detail: `Hold [F] (${holdMenu}) → Menu 04-01 (OFF for straight key, ELEKEY-A/B/Y or ACS for paddles), 04-02 (paddle polarity), 04-03 (dot/dash weight), and Menus 07-08 / 07-09 (SEMI vs FULL break-in and hang delay). Toggle KYR and BKI from F-LIST or your CW soft keys.`,
             modIds: [],
           },
-          ...(hasCwHang
+          ...(hasSmartCwBkin
             ? [
                 {
-                  title: "Let semi-break-in hang follow paddle speed (Menu 19-16 / CAT EX1916)",
-                  detail: `Hold [F] (${holdMenu}) → Menu 19-16 CW HANG and select AUTO (default FIXED; [CLAR] resets to FIXED). During live electronic-keyer paddle sending in simplex CW/CW-R with Menu 07-12 PC KEYING OFF, semi-break-in hang automatically tracks min(1500, 8 × floor(1200 / WPM)) ms (for example 800 ms at 12 WPM, 480 ms at 20 WPM, 320 ms at 30 WPM). Straight keys, bugs, CW memories, PC keying, split, full QSK, and your saved Menu 07-09 delay remain untouched.`,
-                  modIds: ["cw-hang"],
+                  title: "Let semi-break-in hang follow paddle speed (Menu 07-09 / CAT EX0709)",
+                  detail: `Menu 07-09 CW BK-IN DELAY defaults to AUTO 8d (displaying live ms like A8d 480ms at 20 WPM; [CLAR] resets to AUTO 8d). Scroll 07-09 through six dit-length AUTO presets (4d, 7d, 8d, 10d, 14d, 21d; clamped 120–1500 ms) or stock fixed 30msec–3000msec. Applies to live electronic-keyer paddle sending in simplex CW/CW-R with Menu 07-12 PC KEYING OFF while preserving CAT SD compatibility, 07-13 QSK delay isolation, and Operating Profiles persistence.`,
+                  modIds: ["smart-cw-bkin"],
                 },
               ]
             : []),
@@ -1006,7 +1006,7 @@ export function buildOperatingChapters(
         title: "CAT Commands & Open Firmware Extensions",
         modIds: [
           ...new Set([
-            ...activeMods(set, ["voltmeter", "menu-favorites", "smart-quick-dial", "quickdial_fine", "vfo-dial-steps", "scope", "cat-atas-tune", "cat-dvs-upload"]),
+            ...activeMods(set, ["voltmeter", "menu-favorites", "smart-cw-bkin", "smart-quick-dial", "quickdial_fine", "vfo-dial-steps", "scope", "cat-atas-tune", "cat-dvs-upload"]),
             ...activeCustomMenus.map((i) => i.modId),
           ]),
         ],
@@ -1034,6 +1034,9 @@ export function buildOperatingChapters(
                   ]];
                 })()
               : []),
+            ...(hasSmartCwBkin
+              ? [["EX07090004;–EX07090021;", "Selects Smart CW Break-In AUTO dit presets (0004=4d, 0007=7d, 0008=8d default, 0010=10d, 0014=14d, 0021=21d) ahead of stock 0030–3000 ms; SDxxxx; switches to FIXED.", "Smart CW Break-In"]]
+              : []),
             ...(hasSmartQDial
               ? [["EX14010;–EX14016;", "Selects Quick Dial step (0=1kHz, 1=5kHz, 2=10kHz, 3=50kHz, 4=100kHz, 5=500kHz, 6=AUTO default).", "Smart Quick Dial"]]
               : hasFineQDial
@@ -1056,7 +1059,7 @@ export function buildOperatingChapters(
                   activeCustomMenus.length === 1
                     ? `${activeCustomMenus[0].cat};`
                     : `${activeCustomMenus[0].cat};–${activeCustomMenus[activeCustomMenus.length - 1].cat};`,
-                  `Reads and writes Group 19 (MODS) Menu Bus settings for this build (${activeCustomMenus.map((i) => `${i.menu} ${i.title}`).join(", ")}). Uninstalled or read-only writes return ?;.`,
+                  `Reads and writes Group 19 (MODS) Menu Bus settings for this build (${activeCustomMenus.map((i) => `${i.menu} ${i.title}`).join(", ")}). Menu Bus 1.1+ also supports EX1900; (24-hex accept-defaults bitmap) and EX1900R<NN>; (single-slot reset to accept defaults). Uninstalled or read-only writes return ?;.`,
                   "Menu Bus",
                 ]]
               : []),

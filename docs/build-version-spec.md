@@ -196,7 +196,7 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `41` | `ctcss-lpf-sync` | `2026-12-24` |
 | `42` | `eq` | `2026-12-25` |
 | `43` | `cat-queue-sync` | `2026-12-26` |
-| `44` | `cw-hang` | `2026-12-26` |
+| `44` | `smart-cw-bkin` | `2026-12-26` |
 | `45` | `meter-avg` | `2026-12-26` |
 | `46` | `vfo-accel` | `2026-12-26` |
 

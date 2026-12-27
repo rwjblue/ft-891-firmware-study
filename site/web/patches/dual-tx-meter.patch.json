@@ -1,8 +1,8 @@
 {
   "id": "dual-tx-meter",
   "name": "FT-891 Dual TX Meters (MAIN + PANEL)",
-  "version": "1.1.0",
-  "note": "Displays two live TX meters simultaneously on the operating screen with Menu 19-14 DUAL TX MTR / CAT EX1914 (AUTO default smart auto-pairing: PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO; or explicit PO, ALC, SWR, COMP, ID independent of F-LIST MTR) by carrying 2 bytes in unused 0x20 payload offsets 168..169 (MAIN 0xff253c..0xff253d -> PANEL 0xff2a03..0xff2a04) and drawing a compact 7-px framed bar with stock 19x7 badges on Page 4 (x=21..138) on TX only. Restores stock sub-VFO/Clarifier on RX. Requires menu-bus (MAIN only; PANEL stays wire-compatible with 1.0.0); uses 4 B MAIN RAM (0xff9594..0xff9597) and 2 B FRAM (0x5b7e..0x5b7f); stacks cleanly with voltmeter, key-bus, menu-favorites, shift-multi, and softkey-pages.",
+  "version": "1.2.0",
+  "note": "Displays two live TX meters simultaneously on the operating screen with Menu 19-14 DUAL TX MTR / CAT EX1914 (AUTO default smart auto-pairing: PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO; or explicit PO, ALC, SWR, COMP, ID independent of F-LIST MTR) by carrying 2 bytes in unused 0x20 payload offsets 168..169 (MAIN 0xff253c..0xff253d -> PANEL 0xff2a03..0xff2a04) and drawing a compact 7-px framed bar with stock 19x7 badges on Page 4 (x=21..138) on TX only. When cw-decode 1.1+ sets payload byte 172 bit 0 (MAIN 0xff2540 -> PANEL 0xff2a07), automatically splits Page 4 into a 34-col compact bar (x=41..74, 32 inner cols) and the last 10 CW characters in PANEL small_6px font (x=77..136, y=33..37) while keeping Page 5 softkeys untouched. Restores stock sub-VFO/Clarifier (or full 15-char CW ticker) on RX. Requires menu-bus (MAIN only); uses 4 B MAIN RAM (0xff9594..0xff9597) and 2 B FRAM (0x5b7e..0x5b7f); stacks cleanly with cw-decode, voltmeter, key-bus, menu-favorites, shift-multi, and softkey-pages.",
   "requires": [
     "menu-bus"
   ],
@@ -63,7 +63,7 @@
         },
         {
           "offset": "0x10000",
-          "hex": "6a2800ff2a037378587000b6e807a805584000ae01006df401006df501006df61ab30c8b104b7a1300001d10010069355e0050847a0200ff27765e0058e219006a2800ff2a04f9605090a880585000020a00a000586000146a2900ff2a03e907a9025860000ef00158000008a06058300002f0607a0200ff279ff97f01736ca918111c015850001af941a1185870000ca13058700006a14858600008f96358000002f95d01736ca90a01a1605860ffd2f97f68a901006d7601006d7501006d7454705a004e180000"
+          "hex": "6a2800ff2a037378587000cae807a805584000c201006df401006df501006df61ab30c8b104b7a1300001d10010069355e0050847a0200ff27765e0058e2fb60fc18f430fd486a2800ff2a0773084708fb20fc08f410fd1819006a2800ff2a0450b0a88045020a00a00046106a2900ff2a03e907a902460af00140061cb043020cb07a0200ff279ff97f01736ca918111c014512f9411cc147081c4147041cd14606f9634002f95d01736ca90a011cb146def97f68a9ab20460e7a05000100dc5e0050625e00581401006d7601006d7501006d7454705a004e1800004d0100ff277600ff29890a00"
         }
       ]
     }

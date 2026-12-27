@@ -3,7 +3,8 @@ import { MENU_BUS_ITEMS } from "./menu_bus_data.js";
 /**
  * @typedef {{ type: "enum", options: readonly string[], displayOptions?: readonly string[] } |
  *   { type: "integer", unit: string, min: number, max: number, step: number,
- *     allowed?: readonly number[], variantMaxima?: readonly number[] }} MenuValue
+ *     allowed?: readonly number[], variantMaxima?: readonly number[],
+ *     namedValues?: Readonly<Record<string, number>> }} MenuValue
  * @typedef {{ command: string, encoding: "ascii-decimal" | "ascii-signed-decimal", digits: number }} MenuRead
  * @typedef {{ read: MenuRead, value: MenuValue }} MenuDefinition
  */
@@ -178,9 +179,12 @@ function modChoice(id, digits, options, displayOptions) {
  * @param {number} max
  * @param {number} [step]
  * @param {string} [unit]
+ * @param {Readonly<Record<string, number>>} [namedValues]
  */
-function modInteger(id, digits, min, max, step = 1, unit = "") {
-  const value = Object.freeze({ type: "integer", min, max, step, unit });
+function modInteger(id, digits, min, max, step = 1, unit = "", namedValues) {
+  const value = namedValues
+    ? Object.freeze({ type: "integer", min, max, step, unit, namedValues: Object.freeze(namedValues) })
+    : Object.freeze({ type: "integer", min, max, step, unit });
   return Object.freeze({
     firstCode: 0,
     definition: Object.freeze({
@@ -201,6 +205,16 @@ const modFieldSpecs = Object.freeze({
     "02-02": modInteger("02-02", 2, 0, 15),
     "02-03": modInteger("02-03", 2, 0, 15),
     "02-04": modInteger("02-04", 2, 0, 15),
+  }),
+  "smart-cw-bkin": Object.freeze({
+    "07-09": modInteger("07-09", 4, 30, 3000, 10, "ms", {
+      "AUTO 4d": 4,
+      "AUTO 7d": 7,
+      "AUTO 8d": 8,
+      "AUTO 10d": 10,
+      "AUTO 14d": 14,
+      "AUTO 21d": 21,
+    }),
   }),
   "smart-quick-dial": Object.freeze({
     "14-01": modChoice(
@@ -292,6 +306,9 @@ function resolvedEntry(id, modIds) {
     if (mods.has("eco-dim") && Object.hasOwn(modFieldSpecs["eco-dim"], id)) {
       return modFieldSpecs["eco-dim"][id];
     }
+    if (mods.has("smart-cw-bkin") && Object.hasOwn(modFieldSpecs["smart-cw-bkin"], id)) {
+      return modFieldSpecs["smart-cw-bkin"][id];
+    }
     if (mods.has("vfo-dial-steps") && Object.hasOwn(modFieldSpecs["vfo-dial-steps"], id)) {
       return modFieldSpecs["vfo-dial-steps"][id];
     }
@@ -305,7 +322,7 @@ export function menuDefinition(id, modIds) {
 }
 
 export const KNOWN_MENU_MOD_IDS = Object.freeze([
-  ...new Set(["eco-dim", "smart-quick-dial", "vfo-dial-steps", ...MENU_BUS_MOD_IDS]),
+  ...new Set(["eco-dim", "smart-cw-bkin", "smart-quick-dial", "vfo-dial-steps", ...MENU_BUS_MOD_IDS]),
 ]);
 
 /** @param {unknown} id @returns {MenuDefinition | undefined} */
@@ -323,7 +340,9 @@ export function menuDisplayOptions(value) {
 export function validMenuPresetValue(id, value, modIds) {
   const spec = menuDefinition(id, modIds)?.value;
   if (spec?.type === "enum") return typeof value === "string" && spec.options.includes(value);
-  return spec?.type === "integer" && typeof value === "number" && Number.isInteger(value)
+  if (spec?.type !== "integer") return false;
+  if (typeof value === "string") return Boolean(spec.namedValues && Object.hasOwn(spec.namedValues, value));
+  return typeof value === "number" && Number.isInteger(value)
     && value >= spec.min && value <= spec.max
     && (spec.allowed ? spec.allowed.includes(value) : (value - spec.min) % spec.step === 0);
 }
@@ -347,6 +366,7 @@ export function menuValueRequiredMod(id, value, modIds) {
     const item = menuBusEntries[id].item;
     return `${item.modId} (Menu ${item.menu} ${item.title})`;
   }
+  if (id === "07-09") return "Smart CW Break-In Delay";
   if (id === "14-01") return value === "AUTO" ? "Smart Quick Dial" : "Smart Quick Dial (or Fine Quick Dial)";
   if (id === "14-02" || id === "14-03" || id === "14-05") return "VFO Dial Steps";
   if (id === "02-02" || id === "02-03" || id === "02-04") return "Eco Backlight Dimming";
@@ -356,7 +376,7 @@ export function menuValueRequiredMod(id, value, modIds) {
 /** @param {string} id @param {unknown} value @param {Iterable<string> | null | undefined} [modIds] */
 export function formatMenuValue(id, value, modIds = KNOWN_MENU_MOD_IDS) {
   const spec = (menuDefinition(id, modIds) ?? storedMenuDefinition(id))?.value;
-  const unit = spec?.type === "integer" ? spec.unit : "";
+  const unit = spec?.type === "integer" && typeof value === "number" ? spec.unit : "";
   return unit ? `${value} ${unit}` : String(value);
 }
 
@@ -366,8 +386,10 @@ export function encodeMenuSet(id, semanticValue, modIds) {
   if (!resolved || !validMenuPresetValue(id, semanticValue, modIds)) return null;
   const { firstCode, definition: { read, value } } = resolved;
   const raw = typeof semanticValue === "string" && value.type === "enum" ? value.options.indexOf(semanticValue) + firstCode
-    : typeof semanticValue === "number" && value.type === "integer" ? (value.allowed?.indexOf(semanticValue) ?? semanticValue)
-      : null;
+    : typeof semanticValue === "string" && value.type === "integer" && value.namedValues && Object.hasOwn(value.namedValues, semanticValue)
+      ? value.namedValues[semanticValue]
+      : typeof semanticValue === "number" && value.type === "integer" ? (value.allowed?.indexOf(semanticValue) ?? semanticValue)
+        : null;
   if (raw === null) return null;
   const signed = read.encoding === "ascii-signed-decimal";
   const sign = signed ? (raw < 0 ? "-" : "+") : "";
@@ -391,8 +413,12 @@ export function decodeMenuReply(id, reply, modIds) {
   if (/[^0-9]/.test(digits)) return null;
   const magnitude = Number(digits);
   const raw = sign === "-" && magnitude !== 0 ? -magnitude : magnitude;
+  const namedMatch = value.type === "integer" && value.namedValues
+    ? Object.entries(value.namedValues).find(([, code]) => code === raw)?.[0]
+    : undefined;
   const semanticValue = value.type === "enum" ? value.options[raw - firstCode]
-    : value.allowed ? value.allowed[raw] : raw;
+    : namedMatch !== undefined ? namedMatch
+      : value.allowed ? value.allowed[raw] : raw;
   return validMenuPresetValue(id, semanticValue, modIds) ? semanticValue : null;
 }
 

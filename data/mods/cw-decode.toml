@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for CW Send Decoder (cw-decode).
 
 [preview]
-caption = "Displays the last 15 characters of your live CW sending (paddles or straight key, including sidetone-only practice with break-in OFF) on the sub-frequency row. Menu 19-10 CW DECODE defaults to OFF; no receive decoding."
+caption = "Displays your live CW sending (paddles or straight key, including sidetone-only practice with break-in OFF) on the sub-frequency row: 15 characters on RX, or a horizontal split (10 characters beside a compact Dual TX Meter) on CW TX. Menu 19-10 defaults OFF; no receive decoding."
 
 [preview.stock]
 topLeft = "CW  BK-OFF"
@@ -27,7 +27,7 @@ mode = "setup-and-use"
 modeBadge = "Default OFF · Menu 19-10 / MODS → CWDEC"
 group = "Display & Metering"
 tips = [
-  "Radio tested (1.0.0) on a physical FT-891 (2026-12-26): live CW send decoding confirmed on hardware. Known stack overlap: when paired with Dual TX Meters (dual-tx-meter), Dual TX Meters currently covers the page-4 sub-display row during TX.",
+  "1.0.0 was radio tested on a physical FT-891 (2026-12-26); 1.1.0 (simulator tested) coordinates with Dual TX Meters (1.2.0+) to split Page 4 horizontally during CW TX — showing a compact 34-column secondary meter on the left and the last 10 CW characters in 6px font on the right while keeping Page 5 softkeys untouched, then expanding back to 15 characters on RX.",
   "Live sending only — no receive audio decoding and zero PANEL or DSP changes. Selecting RECEIVE briefly shows RX UNAVAILABLE with no sent text; BOTH briefly shows BOTH: SEND ONLY and decodes sending only.",
   "SEND does not disable transmission: keep stock break-in (BKI) OFF for sidetone-only practice. With break-in ON, normal keying still transmits.",
   "Only the Menu 19-10 direction setting persists in FRAM — sent text is never saved, clears automatically after 8 seconds of silence or when leaving CW, and yields to warnings, alpha tags, and existing sub-line text.",
@@ -56,4 +56,4 @@ text = "Tap [F] to MODS and push MULTI on CWDEC to toggle sending decode (OFF �
 
 [[guide.use]]
 keys = "Live scrolling readout"
-text = "In CW or CW-R, your last 15 keyed characters scroll across the sub-frequency row (unknown patterns show ?). Word spaces appear with the next character; SPOT and CW memory playback are excluded."
+text = "In CW or CW-R, your last 15 keyed characters scroll across the sub-frequency row on RX (unknown patterns show ?), and when stacked with Dual TX Meters (1.2.0+), CW transmit automatically shares Page 4 horizontally with a compact secondary meter on the left and the last 10 CW characters on the right. Word spaces appear with the next character; SPOT and CW memory playback are excluded."

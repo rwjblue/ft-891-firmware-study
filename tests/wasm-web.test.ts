@@ -74,6 +74,11 @@ test("renamed mods resolve old links and notes, not immutable v2 identifiers", a
   assert.deepEqual(compareRecommended(parseVersionInput("002GG00006").decoded), {
     added: ["Band Up/Down", "Fine Quick Dial"],
     omitted: [
+      "WAIT Defer",
+      "Smart ATAS Tune",
+      "CAT ATAS Tune",
+      "SWR Hold",
+      "S-Meter Hold",
       "SWR Sweep",
       "Voice CQ Repeat",
       "Dynamic TX Power",
@@ -83,7 +88,13 @@ test("renamed mods resolve old links and notes, not immutable v2 identifiers", a
       "Band Scope Auto Level",
       "SWR Audio Tone",
       "Band Badge",
+      "Eco Backlight Dim",
       "Band Key Mode",
+      "True IPO",
+      "Scope Band Switch Fix",
+      "CTCSS / DCS LPF Sync",
+      "CAT RX Queue Sync",
+      "Smart CW Break-In",
     ],
   });
   assert.deepEqual(historical.decoded.modIds, mods);

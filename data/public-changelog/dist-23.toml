@@ -1,0 +1,48 @@
+date = "2026-12-27"
+title = "Distribution 23: Expanded Recommended Pack, Smart CW Break-In in Menu 07-09, Menu Bus Defaults Tracking, and CW TX Split Display"
+surface = "firmware"
+distributionRevision = 23
+summary = "Expands the Recommended firmware pack with 11 everyday mods (including Eco Backlight Dimming, True IPO, Smart CW Break-In Delay, SWR & S-Meter Hold, ATAS/FC-50 support, and stock bug fixes), unifies Smart CW Break-In directly into stock Menu 07-09, adds Menu Bus 1.1.0 accept-defaults tracking (EX1900), defaults Voice CQ Repeat delay to 5s, and shares Page 4 horizontally between CW Send Decoder and Dual TX Meters during CW TX."
+covers = [
+  "ft-891-firmware-study:2026-12-27/firmware-distribution-23.toml",
+  "ft-891-patches:2026-12-27/smart-cw-bkin.toml",
+  "ft-891-patches:2026-12-27/vmr-delay-default-5s.toml",
+  "ft-891-patches:2026-12-27/menu-bus-defaults-bitmap.toml",
+  "ft-891-patches:2026-12-27/cw-decode-dual-tx-meter-split.toml",
+]
+links = ["./features.html", "./flash.html", "./presets.html", "./manual.html"]
+
+[[items]]
+section = "Changed"
+text = "Expanded Recommended pack: Eco Backlight Dimming (default OFF; radio tested, -90 mA measured), True IPO (radio tested), SWR Hold, S-Meter Hold, Smart CW Break-In Delay, FC-50 WAIT Defer (inert without FC-50), Smart ATAS-120A Tuning + CAT ATAS Tune (inert unless Menu 16-15 = ATAS), and the Scope Band Switch, CTCSS/DCS LPF Sync, and CAT RX Queue Sync fixes are now included in Recommended out of the box alongside SWR Sweep (experimental bench tool — shielded load only, never on air). CW Send Decoder, Rolling Average Meter, VFO Dial Acceleration, CPU Idle Sleep, US 60 m VFO, and all DSP mods stay opt-in under Customize."
+mods = ["eco-dim", "true-ipo", "swr-hold", "s-meter-hold", "smart-cw-bkin", "waitdefer", "atas-tune", "cat-atas-tune", "scope-band-switch", "ctcss-lpf-sync", "cat-queue-sync"]
+technical = "Promotes 11 MAIN/PANEL mods to RECOMMENDED_PATCH_IDS (31 user-visible mods + internal key-bus; all DSP mods remain excluded from Recommended for V02-06/V02-08 safety)."
+links = ["./features.html", "./flash.html"]
+
+[[items]]
+section = "Changed"
+text = "Smart CW Break-In Delay (renamed from CW Auto Hang; included in Recommended; simulator tested only): moves speed-tracking CW semi-break-in directly into stock Menu 07-09 CW BK-IN DELAY with six dit-length AUTO presets (4d, 7d, 8d default, 10d, 14d, 21d; clamped 120–1500 ms with live ms display such as A8d 480ms at current WPM) ahead of fixed 30–3000 ms delays, freeing Menu 19-16 and saving automatically in Operating Profiles."
+mods = ["smart-cw-bkin"]
+technical = "smart-cw-bkin 0.2.0 (aliases = [\"cw-hang\"], bitIndex 44 preserved; standalone MAIN 01-10, drops menu-bus & private FRAM; stores 3-bit mode in unused bits 2..0 of menu_cw_qsk_delay 0xff8d6b / FRAM 0x01eb; EX07090004–0021 + CAT SD->FIXED compatibility; Presets editor now supports Menu 07-09 AUTO presets)."
+links = ["./features.html?mod=smart-cw-bkin", "./presets.html", "https://github.com/rwjblue/ft-891-patches/issues/336", "https://github.com/rwjblue/ft-891-patches/pull/358"]
+
+[[items]]
+section = "Changed"
+text = "CW Send Decoder × Dual TX Meters horizontal split on CW TX (CW Send Decoder optional, Dual TX Meters in Recommended; simulator tested): when both mods are installed, CW transmit automatically splits Page 4 horizontally — showing a compact secondary meter bar on the left and your last 10 sent CW characters on the right with Page 5 softkeys untouched — then expands back to the full 15-character ticker on receive."
+mods = ["cw-decode", "dual-tx-meter"]
+technical = "cw-decode 1.1.0 (MAIN-only; sets 0x20 payload byte 172 bit 0) + dual-tx-meter 1.2.0 (PANEL renders 19x7 badge + 34-col bar at x=41..74 and last 10 CW chars in small_6px at x=77..136, y=33..37; mixed-flash safe; non-CW TX keeps full 96-col bar)."
+links = ["./features.html?mod=cw-decode", "./features.html?mod=dual-tx-meter", "https://github.com/rwjblue/ft-891-patches/issues/346", "https://github.com/rwjblue/ft-891-patches/pull/363"]
+
+[[items]]
+section = "Changed"
+text = "Menu Bus accept-defaults tracking (shared provider; 1.0.0 radio tested, 1.1.0 simulator tested): tracks which Group 19 MODS settings you have customized versus left on defaults so post-flash Quick Setup and Presets never overwrite your personal choices, while pressing [CLAR] + MULTI restores a Menu 19-xx item to accepting future defaults."
+mods = ["menu-bus"]
+technical = "menu-bus 1.1.0 (12-byte active-high FRAM bitmap at 0x5ed0..0x5edc for slots 19-01..19-96; zero boot writes on erased 0xFF FRAM; live CAT EX1900; 24-hex query and EX1900R<NN>; single-slot reset)."
+links = ["./presets.html", "https://github.com/rwjblue/ft-891-patches/pull/360"]
+
+[[items]]
+section = "Changed"
+text = "Voice CQ Repeat default delay (included in Recommended; 1.0.0 radio tested, 1.3.0 simulator tested; transmits): changes the out-of-the-box Menu 19-18 VMR DELAY listening gap from 10s to 5s while preserving any custom delay already saved on your radio."
+mods = ["voice-memory-repeat"]
+technical = "voice-memory-repeat 1.3.0 (Menu 19-18 EX1918 default index 6 -> 4 / 5s; existing FRAM records preserved)."
+links = ["./features.html?mod=voice-memory-repeat", "https://github.com/rwjblue/ft-891-patches/issues/103", "https://github.com/rwjblue/ft-891-patches/pull/359"]

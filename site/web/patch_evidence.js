@@ -54,6 +54,21 @@ const UPSTREAM_TESTED = [
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
   {
+    id: "cw-decode",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): live CW send decoding confirmed on hardware; known stack UX overlap with dual-tx-meter covering the page-4 sub-display during TX.",
+  },
+  {
+    id: "menu-bus",
+    version: "1.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): Menu 19-xx group browsing, editing, and persistence exercised across 19-01..19-10.",
+  },
+  { id: "cw-hang", version: "0.1", status: "cpu" },
+  { id: "dual-tx-meter", version: "1.1", status: "cpu" },
+  { id: "voice-memory-repeat", version: "1.2", status: "cpu" },
+  {
     id: "voice-memory-repeat",
     version: "1.0",
     status: "bench",
@@ -220,18 +235,7 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests for cold boot in FM TSQL (<= 127.3 Hz and >= 131.8 Hz) and DCS, MULTI-knob scrolling across 127.3 <-> 131.8 Hz and DCS codes, non-FM / non-PD2 Port D preservation, and Recommended stack coexistence; physical bench check pending.",
   },
-  {
-    id: "cw-decode",
-    version: "1.0",
-    status: "bench",
-    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): live CW send decoding confirmed on hardware; known stack UX overlap with dual-tx-meter covering the page-4 sub-display during TX.",
-  },
-  {
-    id: "cw-hang",
-    version: "0.1",
-    status: "cpu",
-    note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (FIXED/AUTO at 4/12/20/30/60 WPM in CW/CW-R, rekey and mid-send/mid-hang speed changes, FRAM persistence and corrupt-record fallback, CAT/Menu/shortcut busy-write rejection, profile recall immunity, straight key/bug/PC-keying/split/FULL-QSK/memory/PTT/MOX/CAT-TX/Quick-Tune/SWR-Sweep exclusions, overlap veto and clean-RX recovery, held paddle at boot, and standby wake). No physical radio testing.",
-  },
+  { id: "cw-decode", version: "1.1", status: "cpu" },
   {
     id: "data-wide-default",
     version: "1.0",
@@ -245,7 +249,7 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Verified offline (C674x assembly, static hazard audit, AH065_V0205.dat solo + ft891_scope stacking) and on the native C99 C674x system emulator (bit-exact TX audio checksum, MEGPD sleep, 250 Hz SPI1, DNR/DNF toggle resets, and [-0.9f, +0.9f] clamp). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
   },
-  { id: "dual-tx-meter", version: "1.1", status: "cpu" },
+  { id: "dual-tx-meter", version: "1.2", status: "cpu" },
   { id: "dynamic-power", version: "0.2", status: "cpu" },
   {
     id: "eco-dim",
@@ -267,12 +271,7 @@ const LOCAL_TESTED = [
     status: "bench",
     note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): live init/tick/cancel dispatch exercised by eco-dim, band-badge, cw-decode, and voice-memory-repeat.",
   },
-  {
-    id: "menu-bus",
-    version: "1.0",
-    status: "bench",
-    note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): Menu 19-xx group browsing, editing, and persistence exercised across 19-01..19-10.",
-  },
+  { id: "menu-bus", version: "1.1", status: "cpu" },
   { id: "menu-favorites", version: "1.15", status: "cpu" },
   {
     id: "meter-avg",
@@ -299,6 +298,12 @@ const LOCAL_TESTED = [
   },
   { id: "scratch-bus", version: "0.1", status: "cpu" },
   { id: "shift-multi", version: "0.8", status: "cpu" },
+  {
+    id: "smart-cw-bkin",
+    version: "0.2",
+    status: "cpu",
+    note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (default AUTO 8d, all 6 AUTO presets with live ms LCD display, monotonic scroll continuity AUTO 4d..AUTO 21d <-> 30msec..3000msec, [CLAR] reset and default indicator on AUTO 8d, EX0709 read/write, SD read safety and write-to-FIXED persistence, 07-13 QSK delay bit isolation, FRAM persistence, stock rollback safety, Operating Profiles save/recall, speed scaling 15/20/30/45/60 WPM with 120 ms floor and 1500 ms cap, non-paddle/overlap exclusions, and stacking). No physical radio testing.",
+  },
   {
     id: "smart-quick-dial",
     version: "0.2",
@@ -356,7 +361,7 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Simulator-verified in dual-MCU RadioSim (menu scroll/labels/reset, normal & FAST grid-snapped VFO tuning, Clarifier cap, CAT EX1402/1403/1405, power-cycle persistence, factory reset, Operating Profiles save/recall, and stacking with quickdial_fine + UPSTREAM_RECOMMENDED).",
   },
-  { id: "voice-memory-repeat", version: "1.2", status: "cpu" },
+  { id: "voice-memory-repeat", version: "1.3", status: "cpu" },
 ];
 // local-evidence:end
 
