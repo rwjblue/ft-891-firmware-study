@@ -1,0 +1,22 @@
+date = "2026-12-27"
+title = "Presets, Upgrade & Simulator: Menu Group 19 Support and Settings Profiles"
+surface = "presets"
+summary = "Portable v2 presets, post-flash upgrade checks, and the browser simulator now support Menu Group 19 (MODS) settings and declarative Recommended settings profiles, respecting operator-pinned radio settings via EX1900."
+covers = [
+  "ft-891-firmware-study:2026-12-27/menu19-presets-and-settings-profile.toml",
+]
+links = ["./presets.html", "./flash.html", "./simulator.html"]
+
+[[items]]
+section = "Added"
+text = "Added full Menu Group 19 (19-01..19-96) support to Presets v2 JSON and USB CAT: search, include, read, diff, apply, and export mod-scoped Menu 19 values alongside stock menus, or load the new Recommended Menu defaults template."
+mods = []
+technical = "Dynamically registers MENU_BUS_ITEMS in site/web/preset_menu_values.js, preset_menu_registry.js, preset_model.js, preset_search.js, and preset_cat.js without changing the ft-891-preset-v2.json schema; filters visible Group 19 rows to installed mods when connected over USB in site/web/presets.js."
+links = ["./presets.html"]
+
+[[items]]
+section = "Added"
+text = "Added declarative Recommended settings profiles to post-flash upgrade checks and the browser simulator: preserves operator-pinned Menu 19 settings automatically via Menu Bus 1.1.0+ EX1900 (with FRAM and untouched-default fallback on older builds), migrates One-Press Band Up / Down users to Menu 19-05 UP-DN, offers opt-in defaults for Eco Dim (19-04), Band Key (19-05), and SWR Tone (19-02), and adds an Apply Preset Defaults button in the simulator CAT Console."
+mods = []
+technical = "Introduces site/web/preset_profiles.js referenced from DISTRIBUTION_PRESETS in site/web/catalog.js; adds EX1900; bitmap parsing and EX1900R<NN>; accept-defaults reset support to PresetCat; updates planSettingsUpgrade() in site/web/upgrade_rules.js, post-flash checks in site/web/flash_ui.js, and virtual CAT defaults in site/web/app.js."
+links = ["./flash.html", "./simulator.html"]

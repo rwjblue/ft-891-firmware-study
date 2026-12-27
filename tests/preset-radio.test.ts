@@ -39,12 +39,16 @@ function peer(t: TestContext, timeout = 1200, setQuietMs = 10) {
       commands.push(command);
       let reply = queries[command];
       if (command === "JP0891;") reply = state.jumper;
-      const ex = /^EX(\d{2})(\d{2})([^;]*);$/.exec(command);
-      if (ex) {
-        const id = `${ex[1]}-${ex[2]}`;
-        assert(id in menu, `Unexpected Menu ${id}`);
-        if (ex[3] && state.storeMenu(id)) menu[id] = ex[3];
-        reply = ex[3] ? "" : `EX${ex[1]}${ex[2]}${menu[id]};`;
+      if (command === "EX1900;" || /^EX1900R\d{2};$/.test(command)) {
+        reply = "?;";
+      } else {
+        const ex = /^EX(\d{2})(\d{2})([^;]*);$/.exec(command);
+        if (ex) {
+          const id = `${ex[1]}-${ex[2]}`;
+          assert(id in menu, `Unexpected Menu ${id}`);
+          if (ex[3] && state.storeMenu(id)) menu[id] = ex[3];
+          reply = ex[3] ? "" : `EX${ex[1]}${ex[2]}${menu[id]};`;
+        }
       }
       const [op, resource, slot, value] = command.slice(0, -1).split(",");
       const id = `${resource},${slot}`;
@@ -1048,4 +1052,87 @@ test("PresetCat reads VS; up to 128 bytes and enables mod-aware EX reads and wri
     /Invalid value for Menu 14-01: "AUTO" requires Smart Quick Dial firmware/,
   );
   assert.deepEqual(stockMenuPeer.commands.slice(beforeStockReview), []);
+});
+
+test("PresetCat supports Menu 19-xx read/write/double-readback, EX1900 bitmap, and EX1900R<NN> keepAcceptDefaults", async t => {
+  const { formatVsReply, BUILD_VERSION_SLOTS, encodeFirmwareBuildCode } = await import(new URL("../site/.check/build_id.js", import.meta.url).href);
+  const { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } = await import(new URL("../site/.check/firmware_distribution.js", import.meta.url).href);
+  const { RECOMMENDED_PATCH_IDS } = await import(new URL("../site/.check/catalog.js", import.meta.url).href);
+  const { isMenuBusAcceptingDefault } = await import(new URL("../site/.check/preset_menu_values.js", import.meta.url).href);
+  const encoded = encodeFirmwareBuildCode({
+    date: "2026-12-27",
+    modIds: RECOMMENDED_PATCH_IDS,
+    distributionSnapshot: lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision),
+  });
+  const recVs = formatVsReply({
+    date: "2026-12-27",
+    commit: "abcdef0",
+    code: encoded.code,
+    modIds: RECOMMENDED_PATCH_IDS,
+    maxLen: BUILD_VERSION_SLOTS.catVs.maxTextLen,
+  });
+
+  // 1. Live EX1900; supported: read mask, write 19-05 + 19-11 with keepAcceptDefaults on 19-05 only
+  const { radio, state, commands } = peer(t);
+  state.menu["19-05"] = "0"; // PICKER
+  state.menu["19-11"] = "05"; // 5 W
+  const maskBytes = new Uint8Array(12).fill(0xff);
+  const formatMask = () => `EX1900${Array.from(maskBytes, b => b.toString(16).toUpperCase().padStart(2, "0")).join("")};`;
+  state.reply = (cmd, normal) => {
+    if (cmd === "VS;") return recVs;
+    if (cmd === "EX1900;") return formatMask();
+    const resetMatch = /^EX1900R(\d{2});$/.exec(cmd);
+    if (resetMatch) {
+      const slot = Number(resetMatch[1]) - 1;
+      maskBytes[slot >> 3] |= 1 << (slot & 7);
+      return "";
+    }
+    // Simulate firmware clearing bit on ordinary EX19NN set
+    const set19 = /^EX19(\d{2})([^;]+);$/.exec(cmd);
+    if (set19) {
+      const slot = Number(set19[1]) - 1;
+      maskBytes[slot >> 3] &= ~(1 << (slot & 7));
+    }
+    return normal;
+  };
+  await radio.cat.connect(4800);
+  const initialMask = await radio.cat.readMenuBusDefaultMask();
+  assert(initialMask instanceof Uint8Array);
+  assert.equal(isMenuBusAcceptingDefault(initialMask, "19-05"), true);
+  assert.equal(await radio.cat.readMenu("19-05"), "PICKER");
+  assert.equal(await radio.cat.readMenu("19-11"), 5);
+
+  const current = await radio.cat.reviewMenus({ "19-05": "UP-DN", "19-11": 8 });
+  assert.deepEqual(current, { "19-05": "PICKER", "19-11": 5 });
+  const states: Record<string, string> = {};
+  await radio.cat.applyMenus(
+    current,
+    { "19-05": "UP-DN", "19-11": 8 },
+    () => {},
+    (id: string, s: string) => { states[id] = s; },
+    { keepAcceptDefaults: ["19-05"] },
+  );
+  assert.deepEqual(states, { "19-05": "Verified", "19-11": "Verified" });
+  assert(commands.includes("EX19051;"));
+  assert(commands.includes("EX191108;"));
+  assert(commands.includes("EX1900R05;"));
+  assert(!commands.includes("EX1900R11;"));
+  // 19-05 accept-defaults bit restored to 1; 19-11 remains user-pinned (0)
+  const afterMask = await radio.cat.readMenuBusDefaultMask();
+  assert.equal(isMenuBusAcceptingDefault(afterMask, "19-05"), true);
+  assert.equal(isMenuBusAcceptingDefault(afterMask, "19-11"), false);
+  // Standalone resetMenuBusAcceptDefault restores 19-11 back to 1
+  const resetMask = await radio.cat.resetMenuBusAcceptDefault("19-11");
+  assert.equal(isMenuBusAcceptingDefault(resetMask, "19-11"), true);
+  assert(commands.includes("EX1900R11;"));
+  await radio.close();
+
+  // 2. Older firmware / stock returning ?; for EX1900; returns null cleanly and blocks 19-xx on stock
+  const legacyPeer = peer(t);
+  legacyPeer.state.reply = (cmd, normal) => cmd === "EX1900;" ? "?;" : normal;
+  await legacyPeer.radio.cat.connect(4800);
+  assert.equal(await legacyPeer.radio.cat.readMenuBusDefaultMask(), null);
+  await assert.rejects(legacyPeer.radio.cat.readMenu("19-05"), /requires band-key firmware/);
+  await assert.rejects(legacyPeer.radio.cat.reviewMenus({ "19-05": "UP-DN" }), /requires band-key/);
+  await legacyPeer.radio.close();
 });

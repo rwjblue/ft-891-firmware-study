@@ -183,7 +183,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     "fram_backup.js", "fram_restore.js", "ft891sim.wasm", "fw_cache.js", "home.js", "kiwisdr_client.js", "manual.css", "manual.js", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_pdf.js", "manual_playbooks.js", "menu_bus_data.js", "mod_guides_data.js", "mod_previews.js", "mods.js", "og-card.png",
     "og-changelog.png", "og-decoder.png", "og-faq.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-manual.png", "og-mods.png",
     "og-presets.png", "og-recovery.png", "og-sdk.png", "og-simulator.png",
-    "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "presets.css", "presets.js",
+    "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_profiles.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "presets.css", "presets.js",
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "schemas/ft-891-preset-v2.json", "selection_links.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "sim_runtime_helpers.js", "sim_worker.js",
     "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "tokens.css", "upgrade_rules.js", "version_report.js", "walkthrough.js",
   ].sort();

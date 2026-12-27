@@ -1,5 +1,18 @@
 import { parseVerReply } from "./fram_backup.js";
-import { decodeMenuReply, encodeMenuSet, menuValueRequiredMod, menuValues, validMenuPresetValue } from "./preset_menu_values.js";
+import {
+  decodeMenuReply,
+  encodeMenuBusResetDefault,
+  encodeMenuSet,
+  isMenuBusAcceptingDefault,
+  menuBusItem,
+  menuBusSlotIndex,
+  menuDefinition,
+  menuValueRequiredMod,
+  menuValues,
+  parseMenuBusDefaultMask,
+  storedMenuDefinition,
+  validMenuPresetValue,
+} from "./preset_menu_values.js";
 import { acquireRadioLock } from "./radio_lock.js";
 import { parseVersionVsReply } from "./version_report.js";
 
@@ -7,11 +20,19 @@ import { parseVersionVsReply } from "./version_report.js";
 const excludedMenus = new Set(["05-06", "05-07", "05-08", "05-17", "17-01", "18-01", "18-02", "18-03"]);
 const defaultSetQuietMs = 500; // A bounded observation window, not an acknowledgment or a USB timing guarantee.
 
-function menuReadCommand(id) {
+function menuReadCommand(id, modIds) {
   if (typeof id !== "string" || id.length !== 5 || !/^\d{2}-\d{2}$/.test(id)) throw new Error("Invalid menu number.");
-  const row = Object.hasOwn(menuValues, id) ? menuValues[id] : undefined;
-  const command = row?.read?.command;
-  if (excludedMenus.has(id) || !row || command !== `EX${id.replace("-", "")};`) {
+  if (excludedMenus.has(id)) throw new Error(`Menu ${id} is not available for preset CAT reads.`);
+  const row = menuDefinition(id, modIds);
+  if (!row) {
+    const bus = menuBusItem(id);
+    if (bus) {
+      throw new Error(`Menu ${id} (${bus.title}) requires ${bus.modId} firmware on the connected radio.`);
+    }
+    throw new Error(`Menu ${id} is not available for preset CAT reads.`);
+  }
+  const command = row.read?.command;
+  if (command !== `EX${id.replace("-", "")};`) {
     throw new Error(`Menu ${id} is not available for preset CAT reads.`);
   }
   return command;
@@ -19,13 +40,17 @@ function menuReadCommand(id) {
 
 function menuRequests(desired, modIds) {
   return Object.entries(desired).sort(([a], [b]) => a.localeCompare(b)).map(([id, value]) => {
-    const read = menuReadCommand(id);
+    if (typeof id !== "string" || id.length !== 5 || !/^\d{2}-\d{2}$/.test(id)) throw new Error("Invalid menu number.");
+    if (excludedMenus.has(id) || !storedMenuDefinition(id)) {
+      throw new Error(`Menu ${id} is not available for preset CAT reads.`);
+    }
     if (!validMenuPresetValue(id, value, modIds)) {
       const requiredMod = menuValueRequiredMod(id, value, modIds);
       throw new Error(requiredMod
         ? `Invalid value for Menu ${id}: "${value}" requires ${requiredMod} firmware on the connected radio.`
         : `Invalid value for Menu ${id}.`);
     }
+    const read = menuReadCommand(id, modIds);
     const set = encodeMenuSet(id, value, modIds);
     const prefix = read.slice(0, -1);
     if (typeof set !== "string" || set.length > 46 || !set.startsWith(prefix) || !set.endsWith(";") ||
@@ -90,11 +115,48 @@ export class PresetCat {
   }
 
   async readMenu(id) {
-    const command = menuReadCommand(id);
+    const command = menuReadCommand(id, this.installedModIds);
     if (!this.#ready) throw new Error("Connect to an FT-891 before reading menu settings.");
     return this.run(async () => {
       await this.requireIdleReceive();
       return decodeMenuReply(id, await this.#request(command), this.installedModIds);
+    });
+  }
+
+  /**
+   * Read the 12-byte (96-bit) Menu Bus 1.1.0+ accept-defaults bitmap via `EX1900;`.
+   * Returns `Uint8Array(12)` when supported, or `null` when the radio replies `?;`
+   * (stock firmware or older `menu-bus <= 1.0.0`).
+   * @returns {Promise<Uint8Array | null>}
+   */
+  async readMenuBusDefaultMask() {
+    if (!this.#ready) throw new Error("Connect to an FT-891 before reading Menu Bus defaults.");
+    return this.run(async () => {
+      await this.requireIdleReceive();
+      return this.#readMenuBusDefaultMask();
+    });
+  }
+
+  /**
+   * Reset one Menu Bus slot (`19-01`..`19-96`) back to accept-defaults (`1`) via
+   * `EX1900R<NN>;` without changing its stored value, then verify via `EX1900;`.
+   * @param {string} menu
+   * @returns {Promise<Uint8Array>}
+   */
+  async resetMenuBusAcceptDefault(menu) {
+    const command = encodeMenuBusResetDefault(menu);
+    if (!command) throw new Error(`Invalid Menu Bus row for accept-defaults reset: ${menu}.`);
+    if (!this.#ready) throw new Error("Connect to an FT-891 before updating Menu Bus defaults.");
+    return this.run(async () => {
+      await this.#requireMenuConditions();
+      await this.#sendSilentRawCommand(command, `Menu ${menu} default-mask reset`);
+      await this.#requireMenuConditions();
+      const mask = await this.#readMenuBusDefaultMask();
+      if (!mask || !isMenuBusAcceptingDefault(mask, menu)) {
+        throw new Error(`Menu ${menu} accept-defaults reset read-back did not match.`);
+      }
+      await this.#requireFt891();
+      return mask;
     });
   }
 
@@ -111,11 +173,17 @@ export class PresetCat {
     });
   }
 
-  async applyMenus(current, desired, checkSelection, onState) {
+  async applyMenus(current, desired, checkSelection, onState, options = {}) {
     if (!this.#ready) throw new Error("Connect to an FT-891 before writing menu settings.");
     const rows = menuRequests(desired, this.installedModIds);
     const baseline = { ...current };
     const changed = rows.filter(({ id, value }) => baseline[id] !== value);
+    const keepSpec = options?.keepAcceptDefaults;
+    const keepSet = keepSpec === true
+      ? new Set(changed.map(({ id }) => id).filter(id => menuBusSlotIndex(id) >= 0))
+      : keepSpec
+        ? new Set([...keepSpec].filter(id => menuBusSlotIndex(id) >= 0))
+        : null;
     const checkBaseline = async row => {
       const latest = await this.#readMenuValue(row);
       if (latest !== baseline[row.id]) throw new Error(`Menu ${row.id} changed since review (reviewed ${baseline[row.id]}, now ${latest}).`);
@@ -137,6 +205,18 @@ export class PresetCat {
           if (await this.#readMenuValue(row) !== row.value) throw new Error(`Menu ${row.id} read-back did not match.`);
           await this.#requireFt891();
         }
+        if (keepSet?.has(row.id)) {
+          const resetCmd = encodeMenuBusResetDefault(row.id);
+          if (resetCmd) {
+            await this.#sendSilentRawCommand(resetCmd, `Menu ${row.id} default-mask reset`);
+            await this.#requireMenuConditions();
+            const mask = await this.#readMenuBusDefaultMask();
+            if (!mask || !isMenuBusAcceptingDefault(mask, row.id)) {
+              throw new Error(`Menu ${row.id} accept-defaults reset read-back did not match.`);
+            }
+            await this.#requireFt891();
+          }
+        }
         onState(row.id, "Verified");
         checkSelection();
       }
@@ -151,6 +231,14 @@ export class PresetCat {
         }
       }
     });
+  }
+
+  async #readMenuBusDefaultMask() {
+    const reply = await this.#request("EX1900;");
+    if (reply === "?;") return null;
+    const mask = parseMenuBusDefaultMask(reply);
+    if (!mask) throw new Error("Unexpected Menu Bus default-mask reply.");
+    return mask;
   }
 
   async #readMenuValue({ id, read }) {
@@ -221,14 +309,19 @@ export class PresetCat {
 
   async #sendSilentMenuSet({ id, set }, onState) {
     if (this.stopped) throw this.stopped;
+    onState(id, "Uncertain");
+    await this.#sendSilentRawCommand(set, `Menu ${id} Set`);
+  }
+
+  async #sendSilentRawCommand(command, label) {
+    if (this.stopped) throw this.stopped;
     const interrupted = Promise.withResolvers();
     this.#interruptSilence = interrupted.reject;
     let timer;
     try {
-      onState(id, "Uncertain");
-      const sent = this.#writer.write(new TextEncoder().encode(set));
+      const sent = this.#writer.write(new TextEncoder().encode(command));
       await Promise.race([sent, interrupted.promise, new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Menu ${id} Set did not finish sending.`)), this.timeoutMs);
+        timer = setTimeout(() => reject(new Error(`${label} did not finish sending.`)), this.timeoutMs);
       })]);
       clearTimeout(timer);
       await Promise.race([interrupted.promise, new Promise(resolve => {

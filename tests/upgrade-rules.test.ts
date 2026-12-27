@@ -12,6 +12,11 @@ import {
   requiredLiveReads,
   upgradeHandoffHref,
 } from "../site/web/upgrade_rules.js";
+import {
+  RECOMMENDED_SETTINGS_PROFILE,
+  buildProfileMenuPreset,
+  buildProfileMenuSettings,
+} from "../site/web/preset_profiles.js";
 
 const {
   capturePreFlashUpgradeContext,
@@ -55,10 +60,18 @@ test("upgrade handoff query helpers validate keys and reject unknown values", ()
 });
 
 test("requiredLiveReads requests only the CAT queries needed by the installed mods", () => {
-  assert.deepEqual(requiredLiveReads({ modIds: ["voltmeter"] }), { menus: [], needsButtons: false });
+  assert.deepEqual(requiredLiveReads({ modIds: ["voltmeter"] }), {
+    menus: [],
+    needsButtons: false,
+    needsMenuBusDefaultMask: false,
+  });
   assert.deepEqual(
     requiredLiveReads({ modIds: ["smart-quick-dial", "mode-select", "vfo-dial-steps", "softkey-pages"] }),
-    { menus: ["14-01", "11-07", "14-02", "14-05"], needsButtons: true },
+    { menus: ["14-01", "11-07", "14-02", "14-05"], needsButtons: true, needsMenuBusDefaultMask: false },
+  );
+  assert.deepEqual(
+    requiredLiveReads({ modIds: ["band-key", "eco-dim", "swr-tone"] }),
+    { menus: ["19-05", "19-04", "19-02"], needsButtons: false, needsMenuBusDefaultMask: true },
   );
 });
 
@@ -269,4 +282,136 @@ test("describePostFlashUpgradeIntro tailors flash.html Step 4 copy to the flashe
 
   const allThree = describePostFlashUpgradeIntro(["smart-quick-dial", "mode-select", "softkey-pages"]);
   assert.match(allThree, /enable Smart Quick Dial AUTO \(Menu 14-01\), check SSB auto-sideband \(Menu 11-07\), and review per-mode soft-key layout tips\./);
+});
+
+test("planSettingsUpgrade respects EX1900 accept-defaults vs user-pinned bits and bandupdown -> 19-05 migration", () => {
+  const allAccept = new Uint8Array(12).fill(0xff);
+  // 1. Upgrading from bandupdown -> band-key with 19-05 accepting defaults auto-checks 19-05 -> UP-DN
+  const migrated = planSettingsUpgrade({
+    beforeBuild: { modIds: ["bandupdown"] },
+    afterBuild: { modIds: ["band-key", "eco-dim", "swr-tone"] },
+    liveMenus: { "19-05": "PICKER", "19-04": "OFF", "19-02": "OFF" },
+    menuBusDefaultMask: allAccept,
+  });
+  const bandKeyMig = migrated.menuUpdates.find(u => u.menu === "19-05");
+  assert(bandKeyMig);
+  assert.equal(bandKeyMig.id, "band-key-migrate-from-bandupdown");
+  assert.equal(bandKeyMig.targetValue, "UP-DN");
+  assert.equal(bandKeyMig.defaultSelected, true);
+  assert.equal(bandKeyMig.keepAcceptDefaults, true);
+  // Must not duplicate 19-05 with the opt-in suggestion
+  assert.equal(migrated.menuUpdates.filter(u => u.menu === "19-05").length, 1);
+  // Opt-in suggestions for eco-dim (19-04) and swr-tone (19-02) are unchecked by default
+  const ecoOpt = migrated.menuUpdates.find(u => u.menu === "19-04");
+  assert(ecoOpt);
+  assert.equal(ecoOpt.targetValue, "60 SEC");
+  assert.equal(ecoOpt.defaultSelected, false);
+  assert.equal(ecoOpt.keepAcceptDefaults, true);
+  assert.match(ecoOpt.detail, /wakes the screen/i);
+  const swrOpt = migrated.menuUpdates.find(u => u.menu === "19-02");
+  assert(swrOpt);
+  assert.equal(swrOpt.targetValue, "ON");
+  assert.equal(swrOpt.defaultSelected, false);
+  assert.equal(swrOpt.keepAcceptDefaults, true);
+
+  // 2. Non-bandupdown build gets 19-05 as opt-in (defaultSelected: false)
+  const freshBandKey = planSettingsUpgrade({
+    beforeBuild: { stock: true },
+    afterBuild: { modIds: ["band-key"] },
+    liveMenus: { "19-05": "PICKER" },
+    menuBusDefaultMask: allAccept,
+  });
+  assert.equal(freshBandKey.menuUpdates.length, 1);
+  assert.equal(freshBandKey.menuUpdates[0].id, "band-key-up-dn");
+  assert.equal(freshBandKey.menuUpdates[0].defaultSelected, false);
+
+  // 3. User-pinned bits (bit = 0) are automatically preserved and NEVER proposed
+  const pinnedMask = new Uint8Array(12).fill(0xff);
+  pinnedMask[0] &= ~(1 << 1); // 19-02 pinned
+  pinnedMask[0] &= ~(1 << 3); // 19-04 pinned
+  pinnedMask[0] &= ~(1 << 4); // 19-05 pinned
+  const pinnedPlan = planSettingsUpgrade({
+    beforeBuild: { modIds: ["bandupdown"] },
+    afterBuild: { modIds: ["band-key", "eco-dim", "swr-tone"] },
+    liveMenus: { "19-05": "PICKER", "19-04": "OFF", "19-02": "OFF" },
+    menuBusDefaultMask: pinnedMask,
+  });
+  assert.equal(pinnedPlan.menuUpdates.length, 0);
+  assert.deepEqual(
+    pinnedPlan.preserved.map(p => p.id),
+    ["menu-19-05-preserved", "menu-19-04-preserved", "menu-19-02-preserved"],
+  );
+  assert(pinnedPlan.preserved.every(p => /user-pinned/.test(p.detail)));
+
+  // 4. When bit = 1 (accept defaults), even a non-OFF prior recommended default (e.g. 30 SEC) updates to 60 SEC
+  const futureDefaultUpdate = planSettingsUpgrade({
+    afterBuild: { modIds: ["eco-dim"] },
+    liveMenus: { "19-04": "30 SEC" },
+    menuBusDefaultMask: allAccept,
+  });
+  assert.equal(futureDefaultUpdate.menuUpdates.length, 1);
+  assert.equal(futureDefaultUpdate.menuUpdates[0].targetValue, "60 SEC");
+});
+
+test("planSettingsUpgrade falls back to preFlashFramBytes magic and untouched-default values without EX1900", () => {
+  // FRAM backup with saved eco-dim (0x5b66='E') and swr-tone (0x5b64='S'), but uninitialized band-key (0x5b6a=0xFF)
+  const fram = new Uint8Array(0x8000).fill(0xff);
+  fram[0x5b64] = 0x53; // swr-tone saved
+  fram[0x5b66] = 0x45; // eco-dim saved
+  const inspected = inspectPreFlashFramLayout(fram);
+  assert.equal(inspected?.hasSwrTone, true);
+  assert.equal(inspected?.hasEcoDim, true);
+  assert.equal(inspected?.hasBandKey, false);
+
+  const framFallback = planSettingsUpgrade({
+    beforeBuild: { modIds: ["bandupdown"] },
+    afterBuild: { modIds: ["band-key", "eco-dim", "swr-tone"] },
+    preFlashFramBytes: fram,
+    liveMenus: { "19-05": "PICKER", "19-04": "OFF", "19-02": "OFF" },
+    menuBusDefaultMask: null,
+  });
+  // 19-04 and 19-02 preserved from FRAM magic; 19-05 proposed as migration with keepAcceptDefaults=false
+  assert.deepEqual(framFallback.preserved.map(p => p.id), ["menu-19-04-preserved", "menu-19-02-preserved"]);
+  assert.equal(framFallback.menuUpdates.length, 1);
+  assert.equal(framFallback.menuUpdates[0].menu, "19-05");
+  assert.equal(framFallback.menuUpdates[0].defaultSelected, true);
+  assert.equal(framFallback.menuUpdates[0].keepAcceptDefaults, false);
+
+  // Without EX1900 or FRAM backup, custom non-default value (30 SEC) is preserved; untouched default (OFF) is offered
+  const valueFallback = planSettingsUpgrade({
+    afterBuild: { modIds: ["eco-dim", "swr-tone"] },
+    liveMenus: { "19-04": "30 SEC", "19-02": "OFF" },
+    menuBusDefaultMask: null,
+  });
+  assert.deepEqual(valueFallback.preserved.map(p => p.id), ["menu-19-04-preserved"]);
+  assert.equal(valueFallback.menuUpdates.length, 1);
+  assert.equal(valueFallback.menuUpdates[0].menu, "19-02");
+  assert.equal(valueFallback.menuUpdates[0].keepAcceptDefaults, false);
+
+  // Explicit settingsProfile: null disables declarative menu rules
+  const disabledProfile = planSettingsUpgrade({
+    afterBuild: { modIds: ["eco-dim", "smart-quick-dial"] },
+    liveMenus: { "19-04": "OFF", "14-01": "5 kHz" },
+    settingsProfile: null,
+  });
+  assert.equal(disabledProfile.menuUpdates.length, 0);
+});
+
+test("preset_profiles builds declarative menu maps and portable v2 presets cleanly", () => {
+  const full = buildProfileMenuSettings(RECOMMENDED_SETTINGS_PROFILE);
+  assert.deepEqual(full, {
+    "14-01": "AUTO",
+    "11-07": "AUTO",
+    "19-05": "UP-DN",
+    "19-04": "60 SEC",
+    "19-02": "ON",
+    "14-02": "10 Hz / 1 kHz",
+    "14-05": "10 Hz / 1 kHz",
+  });
+  const scoped = buildProfileMenuSettings(RECOMMENDED_SETTINGS_PROFILE, ["band-key", "mode-select"]);
+  assert.deepEqual(scoped, { "11-07": "AUTO", "19-05": "UP-DN" });
+  const v2 = buildProfileMenuPreset(RECOMMENDED_SETTINGS_PROFILE, { modIds: ["band-key", "eco-dim"] });
+  assert.equal(v2?.protocolVersion, 2);
+  assert.deepEqual(v2?.configuration.menuSettings, { "19-05": "UP-DN", "19-04": "60 SEC" });
+  assert.equal(buildProfileMenuPreset(RECOMMENDED_SETTINGS_PROFILE, { modIds: ["voltmeter"] }), null);
 });

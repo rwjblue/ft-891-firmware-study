@@ -1,14 +1,26 @@
-import { menuDefinition, menuValues } from "./preset_menu_values.js";
+import { formatMenuBusDefault } from "./menu_bus_data.js";
+import { menuBusItem, menuBusValues, menuDefinition, menuValues } from "./preset_menu_values.js";
 import { actions } from "./preset_model.js";
 import { actionInfo, actionSearchTags } from "./preset_search.js";
 
 export {
   KNOWN_MENU_MOD_IDS,
+  MENU_BUS_DEFAULT_MASK_BYTES,
+  MENU_BUS_MOD_IDS,
   decodeMenuReply,
+  decodeMenuValue,
+  encodeMenuBusResetDefault,
   encodeMenuSet,
+  formatMenuValue,
+  isMenuBusAcceptingDefault,
+  menuBusDefaultValue,
+  menuBusItem,
+  menuBusSlotIndex,
+  menuBusValues,
   menuDefinition,
   menuDisplayOptions,
   menuValueRequiredMod,
+  parseMenuBusDefaultMask,
   storedMenuDefinition,
   validMenuPresetValue,
   validStoredMenuPresetValue,
@@ -85,6 +97,24 @@ const rows = Object.create(null);
 for (const action of actions) {
   if (action.type !== "menu") continue;
   const { id, label } = action;
+  const busItem = menuBusItem(id);
+  if (busItem) {
+    const definition = menuBusValues[id];
+    const defaultText = formatMenuBusDefault(busItem);
+    const busNote = busItem.readOnly
+      ? `Read-only Group 19 MODS item (${busItem.modId}).`
+      : `Requires ${busItem.modId} with Menu Bus (Group 19 MODS). Default: ${defaultText}.`;
+    rows[id] = Object.freeze({
+      id, label, ...actionInfo(action), tags: Object.freeze(actionSearchTags(action)),
+      menuBus: true,
+      modId: busItem.modId,
+      ...(definition ? { status: "read-candidate", ...definition }
+        : { status: "unsupported", read: null, value: null }),
+      note: busNote,
+      evidence: Object.freeze([evidence("stock-binary", "data/configuration/menu-bus-items.json")]),
+    });
+    continue;
+  }
   const definition = menuValues[id];
   const blocked = excluded[id];
   const cpu = existingCpuEvidence[id];
@@ -105,7 +135,23 @@ export const menuRegistry = Object.freeze(rows);
 export function menuEntryFor(id, modIds) {
   const base = menuRegistry[id];
   if (!base || base.status !== "read-candidate") return base;
+  if (base.menuBus) {
+    if (modIds == null) return base;
+    const active = modIds instanceof Set ? modIds : new Set(modIds);
+    return active.has(base.modId) ? base : undefined;
+  }
   const def = menuDefinition(id, modIds);
   if (!def || def === menuValues[id]) return base;
   return Object.freeze({ ...base, ...def });
+}
+
+/** Return menuRegistry entries available for a given installed mod set (or all entries offline when `modIds == null`).
+ * @param {Iterable<string> | null | undefined} [modIds]
+ * @returns {readonly MenuEntry[]}
+ */
+export function menuEntriesForMods(modIds) {
+  const entries = Object.values(menuRegistry);
+  if (modIds == null) return entries;
+  const active = modIds instanceof Set ? modIds : new Set(modIds);
+  return entries.filter(row => !row.menuBus || active.has(row.modId));
 }

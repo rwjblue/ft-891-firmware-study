@@ -41,6 +41,8 @@ import {
   PatchIntegrityError,
 } from "./catalog.js";
 import { selectionLinks, setRecipeHref } from "./selection_links.js";
+import { encodeMenuSet } from "./preset_menu_values.js";
+import { RECOMMENDED_SETTINGS_PROFILE, buildProfileMenuSettings } from "./preset_profiles.js";
 import { evidenceDefinition } from "./patch_evidence.js";
 import {
   KEY_IDS,
@@ -2293,6 +2295,11 @@ function syncControlButtons() {
   }
   for (const b of document.querySelectorAll(".fp-rfsql-step")) b.disabled = !interactive;
   for (const b of document.querySelectorAll(".cat-preset")) b.disabled = !interactive;
+  const applyProfileBtn = $("btn-apply-settings-profile");
+  if (applyProfileBtn) {
+    const profileCmds = interactive && state.slots[1]?.active ? activeSettingsProfileCommands() : [];
+    applyProfileBtn.disabled = profileCmds.length === 0;
+  }
   const installed = displayedPatchIds();
   if (state.pendingDemo && !demoAvailable(state.pendingDemo, installed)) {
     state.pendingDemo = null;
@@ -4216,6 +4223,34 @@ function sendCatCommand(rawCmd) {
   }
 }
 
+function activeSettingsProfileCommands() {
+  const installed = state.bootedPatchIds;
+  if (!installed?.size) return [];
+  const activePreset = ACTIVE_PRESETS.find((p) => p.id === state.selectedPresetId);
+  const profile = activePreset?.settingsProfile ?? RECOMMENDED_SETTINGS_PROFILE;
+  const settings = buildProfileMenuSettings(profile, installed);
+  const commands = [];
+  for (const [menu, value] of Object.entries(settings)) {
+    const cmd = encodeMenuSet(menu, value, installed);
+    if (cmd) commands.push({ menu, value, cmd });
+  }
+  return commands;
+}
+
+function applyActiveSettingsProfile() {
+  if (!state.running || state.booting || !state.slots[1]?.active) return [];
+  const entries = activeSettingsProfileCommands();
+  if (!entries.length) return [];
+  const summary = entries.map(({ menu, value }) => `${menu}=${value}`).join(", ");
+  appendCatLog(`# Applying preset defaults (${summary})`);
+  for (const { cmd } of entries) {
+    appendCatLog(`> ${cmd}`);
+    postWorker({ type: "cat-write", slot: 1, cmd });
+  }
+  setGlobalStatus(`Applied ${entries.length} preset Menu ${entries.length === 1 ? "default" : "defaults"} (${summary}) over virtual CAT.`, "ok");
+  return entries;
+}
+
 /* ── Guided Interactive Demo Macros (With Live Faceplate Animation) ────── */
 
 async function powerCycleRadios(
@@ -5919,6 +5954,7 @@ async function init() {
   for (const b of document.querySelectorAll(".cat-preset")) {
     b.addEventListener("click", () => sendCatCommand(b.dataset.cmd));
   }
+  $("btn-apply-settings-profile")?.addEventListener("click", () => applyActiveSettingsProfile());
 
   $("btn-fram-save").addEventListener("click", async () => {
     if (!state.running || state.booting) return;

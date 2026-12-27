@@ -1,8 +1,19 @@
 // Declarative post-flash and standalone settings upgrade planner.
 // Pure, DOM-free module shared by flash.html and presets.html.
+import {
+  MENU_BUS_DEFAULT_MASK_BYTES,
+  MENU_BUS_MOD_IDS,
+  formatMenuValue,
+  isMenuBusAcceptingDefault,
+  menuBusDefaultValue,
+  menuBusItem,
+  menuBusSlotIndex,
+} from "./preset_menu_values.js";
+import { RECOMMENDED_SETTINGS_PROFILE, resolveSettingsProfile } from "./preset_profiles.js";
 
 const MODE_CLASSES = Object.freeze(["SSB", "CW", "DATA", "FM"]);
 const SLOT_LETTERS = Object.freeze(["A", "B", "C"]);
+const MENU_BUS_MOD_SET = new Set(MENU_BUS_MOD_IDS);
 
 const LEGACY_FAVORITES = Object.freeze({
   "FAV,A": "MENU:0401",
@@ -83,6 +94,9 @@ export function inspectPreFlashFramLayout(bytes) {
     hasModekeys: bytes[0x5600] === 0x4d, // 'M'
     hasFavorites: bytes[0x5800] === 0x46, // 'F'
     hasShiftMulti: bytes[0x5804] === 0x53 || bytes[0x5804] === 0x4d, // 'S' or legacy 'M'
+    hasSwrTone: bytes[0x5b64] === 0x53, // 'S' (Menu 19-02)
+    hasEcoDim: bytes[0x5b66] === 0x45, // 'E' (Menu 19-04)
+    hasBandKey: bytes[0x5b6a] === 0xa8, // 0xA8 (Menu 19-05)
     rawMenu1401: bytes[0x022a] & 0x07,
   });
 }
@@ -112,17 +126,43 @@ export function isLegacyFavoritesDefaults(liveButtons) {
   return Object.entries(LEGACY_FAVORITES).every(([slot, value]) => liveButtons[slot] === value);
 }
 
+/** True when the decoded build includes Menu Bus (directly via patchIds or any Group 19 consumer mod).
+ * @param {unknown} build
+ * @param {Set<string>} [modSet]
+ */
+function buildHasMenuBus(build, modSet) {
+  if (build && typeof build === "object") {
+    const decoded = "decoded" in build && build.decoded ? build.decoded : build;
+    if (Array.isArray(decoded?.patchIds) && decoded.patchIds.includes("menu-bus")) return true;
+  }
+  const mods = modSet ?? extractModSet(build);
+  if (!mods) return false;
+  if (mods.has("menu-bus")) return true;
+  for (const id of mods) {
+    if (MENU_BUS_MOD_SET.has(id)) return true;
+  }
+  return false;
+}
+
 /** Determine the minimal live CAT queries needed to evaluate upgrade rules for an installed build.
  * @param {unknown} afterBuild
+ * @param {unknown} [settingsProfile]
  */
-export function requiredLiveReads(afterBuild) {
+export function requiredLiveReads(afterBuild, settingsProfile = RECOMMENDED_SETTINGS_PROFILE) {
   const afterMods = extractModSet(afterBuild) ?? new Set();
+  const profile = resolveSettingsProfile(settingsProfile);
   const menus = [];
-  if (afterMods.has("smart-quick-dial")) menus.push("14-01");
-  if (afterMods.has("mode-select")) menus.push("11-07");
-  if (afterMods.has("vfo-dial-steps")) menus.push("14-02", "14-05");
+  const seen = new Set();
+  if (profile) {
+    for (const rule of profile.menuRules) {
+      if (!afterMods.has(rule.modId) || seen.has(rule.menu)) continue;
+      seen.add(rule.menu);
+      menus.push(rule.menu);
+    }
+  }
   const needsButtons = afterMods.has("softkey-pages") || afterMods.has("menu-favorites");
-  return Object.freeze({ menus: Object.freeze(menus), needsButtons });
+  const needsMenuBusDefaultMask = buildHasMenuBus(afterBuild, afterMods) || menus.some(id => menuBusSlotIndex(id) >= 0);
+  return Object.freeze({ menus: Object.freeze(menus), needsButtons, needsMenuBusDefaultMask });
 }
 
 const FK_DISCOVERY_SLOTS = Object.freeze([
@@ -218,6 +258,8 @@ export function assertMenuBaselineUnchanged(reviewedBaseline, freshReadings) {
  *   liveMenus?: Record<string, string | number | null> | null,
  *   liveButtons?: Record<string, string> | null,
  *   availableBanks?: Iterable<string> | null,
+ *   menuBusDefaultMask?: Uint8Array | null,
+ *   settingsProfile?: unknown,
  * }} [context]
  */
 export function planSettingsUpgrade({
@@ -227,6 +269,8 @@ export function planSettingsUpgrade({
   liveMenus = null,
   liveButtons = null,
   availableBanks = null,
+  menuBusDefaultMask = null,
+  settingsProfile = RECOMMENDED_SETTINGS_PROFILE,
 } = {}) {
   const beforeMods = extractModSet(beforeBuild);
   const afterMods = extractModSet(afterBuild) ?? new Set();
@@ -234,6 +278,10 @@ export function planSettingsUpgrade({
   const fram = inspectPreFlashFramLayout(preFlashFramBytes);
   const menus = liveMenus && typeof liveMenus === "object" ? liveMenus : {};
   const banks = availableBanks ? new Set(availableBanks) : null;
+  const profile = resolveSettingsProfile(settingsProfile);
+  const validMask = menuBusDefaultMask instanceof Uint8Array && menuBusDefaultMask.length === MENU_BUS_DEFAULT_MASK_BYTES
+    ? menuBusDefaultMask
+    : null;
 
   const hasHybridLayout = Boolean(
     banks
@@ -321,68 +369,106 @@ export function planSettingsUpgrade({
     }));
   }
 
-  // 4. Smart Quick Dial -> Menu 14-01 AUTO
-  if (afterMods.has("smart-quick-dial") && Object.hasOwn(menus, "14-01") && menus["14-01"] != null && menus["14-01"] !== "AUTO") {
-    const hadSmartQuickDial = Boolean(beforeMods?.has("smart-quick-dial"));
-    if (!hadSmartQuickDial) {
-      const currentValue = menus["14-01"];
-      const cameFromStock = beforeMods !== null && !beforeMods.has("quickdial_fine");
-      const cameFromFine = Boolean(beforeMods?.has("quickdial_fine"));
-      const untouchedLegacyDefault = currentValue === "5 kHz" || currentValue === "10 kHz";
-      const defaultSelected = beforeMods !== null ? true : untouchedLegacyDefault;
-      const detail = cameFromStock
-        ? "Sets 1 kHz steps in SSB and 500 Hz in CW/RTTY/DATA. Stock Menu 14-01 raw values shift under Smart Quick Dial (for example stock 100 kHz reads as 5 kHz)."
-        : cameFromFine
-          ? "Sets 1 kHz steps in SSB and 500 Hz in CW/RTTY/DATA instead of Fine Quick-Dial’s fixed step."
-          : "Sets mode-aware Quick Dial steps: 1 kHz in SSB and 500 Hz in CW, RTTY, and DATA.";
+  // 4. Declarative settingsProfile menu rules (migrations + opt-in suggestions, including Group 19 MODS)
+  if (profile) {
+    const preservedMenus = new Set();
+    const plannedMenus = new Set();
+    const recordPreservedMenu = (menuId, currentValue, reason) => {
+      if (preservedMenus.has(menuId)) return;
+      preservedMenus.add(menuId);
+      const bus = menuBusItem(menuId);
+      const label = bus ? `Menu ${menuId} (${bus.title})` : `Menu ${menuId}`;
+      const formatted = formatMenuValue(menuId, currentValue, afterMods);
+      preserved.push(Object.freeze({
+        id: `menu-${menuId}-preserved`,
+        menu: menuId,
+        title: `${label} preserved`,
+        detail: reason === "bitmap"
+          ? `Your saved setting (${formatted}) is user-pinned on the radio and was kept intact.`
+          : reason === "fram"
+            ? `Your previously saved setting (${formatted}) in FRAM was kept intact.`
+            : `Your custom setting (${formatted}) was kept intact.`,
+      }));
+    };
+
+    for (const rule of profile.menuRules) {
+      if (!afterMods.has(rule.modId)) continue;
+      if (!Object.hasOwn(menus, rule.menu) || menus[rule.menu] == null) continue;
+      if (plannedMenus.has(rule.menu) || preservedMenus.has(rule.menu)) continue;
+
+      const currentValue = menus[rule.menu];
+      const isMenuBus = menuBusSlotIndex(rule.menu) >= 0;
+
+      if (isMenuBus) {
+        if (validMask) {
+          const acceptingDefault = isMenuBusAcceptingDefault(validMask, rule.menu);
+          if (acceptingDefault === false) {
+            recordPreservedMenu(rule.menu, currentValue, "bitmap");
+            continue;
+          }
+        } else {
+          // Fallback for older menu-bus <= 1.0.0 without EX1900;: check pre-flash FRAM magic,
+          // then fall back to untouched-default value heuristics.
+          const hasSavedFram = Boolean(
+            preFlashFramBytes instanceof Uint8Array &&
+            preFlashFramBytes.length >= 0x8000 &&
+            rule.framMagic &&
+            preFlashFramBytes[rule.framMagic.offset] === rule.framMagic.value,
+          );
+          if (hasSavedFram) {
+            recordPreservedMenu(rule.menu, currentValue, "fram");
+            continue;
+          }
+          if (currentValue !== rule.targetValue) {
+            const untouched = rule.untouchedValues
+              ? rule.untouchedValues.includes(currentValue)
+              : currentValue === menuBusDefaultValue(rule.menu);
+            if (!untouched) {
+              recordPreservedMenu(rule.menu, currentValue, "value");
+              continue;
+            }
+          }
+        }
+      }
+
+      if (currentValue === rule.targetValue) continue;
+      if (rule.skipWhenPreviouslyInstalled && beforeMods?.has(rule.modId)) continue;
+      if (rule.requireNewlyAddedMod && (beforeMods === null || beforeMods.has(rule.modId))) continue;
+      if (rule.whenMigratingFromMod && !beforeMods?.has(rule.whenMigratingFromMod)) continue;
+      if (rule.skipWhenMigratingFromMod && beforeMods?.has(rule.skipWhenMigratingFromMod)) continue;
+      if (rule.onlyWhenCurrentIn && !rule.onlyWhenCurrentIn.includes(currentValue)) continue;
+
+      let defaultSelected = Boolean(rule.defaultSelected);
+      if (rule.standaloneAutoSelectValues && beforeMods === null) {
+        defaultSelected = rule.standaloneAutoSelectValues.includes(currentValue);
+      }
+
+      let detail = rule.detail;
+      if (beforeMods !== null) {
+        let matchedModDetail = "";
+        if (rule.detailFromMod) {
+          for (const [modKey, copy] of Object.entries(rule.detailFromMod)) {
+            if (beforeMods.has(modKey)) {
+              matchedModDetail = copy;
+              break;
+            }
+          }
+        }
+        if (matchedModDetail) detail = matchedModDetail;
+        else if (rule.detailFromStock) detail = rule.detailFromStock;
+      }
+
       menuUpdates.push(Object.freeze({
-        id: "smart-quick-dial-auto",
-        menu: "14-01",
+        id: rule.id,
+        menu: rule.menu,
         currentValue,
-        targetValue: "AUTO",
+        targetValue: rule.targetValue,
         defaultSelected,
-        title: "Enable Smart Quick Dial AUTO (Menu 14-01)",
+        keepAcceptDefaults: Boolean(rule.keepAcceptDefaults && isMenuBus && validMask),
+        title: rule.title,
         detail,
       }));
-    }
-  }
-
-  // 5. Mode & Sideband Select -> Menu 11-07 AUTO
-  if (afterMods.has("mode-select") && Object.hasOwn(menus, "11-07") && (menus["11-07"] === "USB" || menus["11-07"] === "LSB")) {
-    menuUpdates.push(Object.freeze({
-      id: "mode-select-bfo-auto",
-      menu: "11-07",
-      currentValue: menus["11-07"],
-      targetValue: "AUTO",
-      defaultSelected: true,
-      title: "Set SSB BFO to AUTO (Menu 11-07)",
-      detail: "Per-band and per-VFO USB/LSB sideband memory in Mode & Sideband Select requires Menu 11-07 on AUTO.",
-    }));
-  }
-
-  // 6. VFO Dial Steps -> optional unchecked opt-in when newly added
-  if (afterMods.has("vfo-dial-steps") && beforeMods !== null && !beforeMods.has("vfo-dial-steps")) {
-    if (menus["14-02"] === "10 Hz") {
-      menuUpdates.push(Object.freeze({
-        id: "vfo-dial-steps-ssb-fast",
-        menu: "14-02",
-        currentValue: "10 Hz",
-        targetValue: "10 Hz / 1 kHz",
-        defaultSelected: false,
-        title: "Try 10 Hz / 1 kHz FAST step on SSB (Menu 14-02)",
-        detail: "Optional: keeps 10 Hz normal tuning and snaps [FAST] to 1 kHz steps on SSB.",
-      }));
-    }
-    if (menus["14-05"] === "5 Hz") {
-      menuUpdates.push(Object.freeze({
-        id: "vfo-dial-steps-cw-fast",
-        menu: "14-05",
-        currentValue: "5 Hz",
-        targetValue: "10 Hz / 1 kHz",
-        defaultSelected: false,
-        title: "Try 10 Hz / 1 kHz FAST step on CW/RTTY/DATA (Menu 14-05)",
-        detail: "Optional: switches normal tuning to 10 Hz and snaps [FAST] to 1 kHz steps.",
-      }));
+      plannedMenus.add(rule.menu);
     }
   }
 

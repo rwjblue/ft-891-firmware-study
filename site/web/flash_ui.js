@@ -2137,6 +2137,7 @@ function initFlashUi() {
     upgradeRadio: null,
     upgradeBusy: false,
     upgradePlan: null,
+    upgradeMenuBusDefaultMask: null,
     upgradeSelectedMenus: new Set(),
     upgradeMenuStatuses: {},
     upgradeVerifiedCode: "",
@@ -5617,6 +5618,7 @@ function initFlashUi() {
   $("fram-baud").addEventListener("change", () => resetCat());
   function resetUpgradeState() {
     state.upgradePlan = null;
+    state.upgradeMenuBusDefaultMask = null;
     state.upgradeSelectedMenus = new Set();
     state.upgradeMenuStatuses = {};
     state.upgradeVerifiedCode = "";
@@ -5856,10 +5858,15 @@ function initFlashUi() {
         return;
       }
 
-      const reads = requiredLiveReads(cat.buildInfo);
+      const activePreset = DISTRIBUTION_PRESETS.find((preset) => preset.id === state.selectedPresetId);
+      const settingsProfile = activePreset?.settingsProfile;
+      const reads = requiredLiveReads(cat.buildInfo, settingsProfile);
       const { liveButtons, availableBanks } = reads.needsButtons
         ? await readFkLayoutSnapshot(cat)
         : { liveButtons: null, availableBanks: new Set() };
+      const menuBusDefaultMask = reads.needsMenuBusDefaultMask
+        ? await cat.readMenuBusDefaultMask()
+        : null;
       const liveMenus = {};
       for (const menuId of reads.menus) {
         liveMenus[menuId] = await cat.readMenu(menuId);
@@ -5873,9 +5880,12 @@ function initFlashUi() {
         liveMenus,
         liveButtons,
         availableBanks,
+        menuBusDefaultMask,
+        settingsProfile,
       });
 
       state.upgradePlan = plan;
+      state.upgradeMenuBusDefaultMask = menuBusDefaultMask;
       state.upgradeVerifiedCode = liveCode;
       state.upgradeSelectedMenus = new Set(
         plan.menuUpdates.filter(item => item.defaultSelected).map(item => item.menu)
@@ -5923,6 +5933,9 @@ function initFlashUi() {
     renderUpgradePanel(true);
 
     try {
+      const keepAcceptDefaults = state.upgradeMenuBusDefaultMask
+        ? chosen.filter(item => item.keepAcceptDefaults).map(item => item.menu)
+        : [];
       const fresh = await cat.reviewMenus(desired);
       assertMenuBaselineUnchanged(reviewedBaseline, fresh);
       await cat.applyMenus(
@@ -5933,7 +5946,8 @@ function initFlashUi() {
         },
         (id, status) => {
           state.upgradeMenuStatuses[id] = status;
-        }
+        },
+        keepAcceptDefaults.length ? { keepAcceptDefaults } : undefined,
       );
       for (const item of chosen) {
         if (!state.upgradeMenuStatuses[item.menu]) state.upgradeMenuStatuses[item.menu] = "Verified";

@@ -11,6 +11,7 @@ const sample = read(`${fixtures}/${vectors.exchange.preset}`);
 const { actions, describe, setBinding, destinations, offered, panelStep } = await import(
   new URL("../site/.check/preset_model.js", import.meta.url).href
 );
+const { MENU_BUS_ITEMS } = await import(new URL("../site/.check/menu_bus_data.js", import.meta.url).href);
 const { readPreset, serializePreset } = await import(new URL("../site/.check/preset_file.js", import.meta.url).href);
 const { VersionError } = await import(new URL("../site/.check/preset_json.js", import.meta.url).href);
 const schemaV1 = "https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json";
@@ -96,8 +97,10 @@ test("the picker resolves all stock IDs, rejects four Favorites and never offers
       eligible++;
     }
   }
-  assert.equal(seen.size, 159 + 43 + 9);
-  assert.equal(eligible, 159 + 39);
+  assert.equal(seen.size, 159 + MENU_BUS_ITEMS.length + 43 + 9);
+  assert.equal(eligible, 159 + MENU_BUS_ITEMS.length + 39);
+  assert.equal(describe({ type: "menu", id: "19-05" }).label, "BAND KEY");
+  assert.match(panelStep(destination("FAV,A"), { type: "menu", id: "19-05" }), /19-05 \(BAND KEY\).*live control/);
   for (const id of ["QTUNE", "SWEEP"]) assert.match(describe({ type: "tool", id }).label, /can transmit/);
   const plot = { ...cw, configuration: { pages: { P1B: { type: "tool", id: "PLOT" } } } };
   assert.deepEqual(roundTrip(plot), { $schema: schemaV1, ...plot });
@@ -156,7 +159,7 @@ test("panel choices are narrower than the files we preserve", () => {
     assert.equal(offered("plain", action), fn);
     assert.equal(offered("modes", action), fn);
     assert.equal(offered("pages", action), fn || type === "menu");
-    assert.equal(offered("multi", action), fn ? adjustable.includes(id) : type === "menu" && !/^(17|18)-/.test(id), id);
+    assert.equal(offered("multi", action), fn ? adjustable.includes(id) : type === "menu" && !/^(17|18|19)-/.test(id), id);
     assert.equal(offered("multi", action, false, "SHIFT"), (fn || type === "menu") && !action.excluded, id);
   }
   for (const [target, type, id] of [["KEYS,A", "menu", "16-03"], ["MODEKEYS,CWC", "menu", "11-07"],

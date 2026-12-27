@@ -9,11 +9,13 @@ import { PRESET_MAX_BYTES, VersionError } from "./preset_json.js";
 import { assigned, buttonConfiguration, editorKeys, keyOf, panelStep, setBinding, withButtons } from "./preset_model.js";
 import { actionText, setupGrid } from "./preset_grid.js";
 import {
+  menuBusItem,
   menuDisplayOptions,
   menuRegistry,
   storedMenuDefinition,
   validStoredMenuPresetValue,
 } from "./preset_menu_registry.js";
+import { RECOMMENDED_SETTINGS_PROFILE, buildProfileMenuPreset } from "./preset_profiles.js";
 import { searchActions } from "./preset_search.js";
 import {
   UPGRADE_HANDOFFS,
@@ -36,6 +38,7 @@ let busy = false, connected = false, shownLayout = layout.value, lastDowngradeWa
 let pendingUpgradeHandoff = parseUpgradeQuery(globalThis.location?.search || "");
 let upgradeBannerDismissed = false;
 let upgradeMenuChecks = null; // null | Record<string, string | number | null>
+let upgradeMenuBusDefaultMask = null; // null | Uint8Array
 let upgradeApplyNotice = "";
 const bindingAt = ({ bank, slot }) => buttonConfiguration(draft)[bank]?.[slot];
 const original = key => current && bindingFor(key.id, current[key.id]);
@@ -540,6 +543,24 @@ const recommendedDefaults = Object.freeze({
 $("preset-recommended").addEventListener("click", () => {
   load(recommendedDefaults, "Example", "Recommended Open Firmware defaults · All 19 shortcuts (per-mode Page 1, universal Page 2, Hold F, and F + turn MULTI).");
 });
+$("preset-recommended-menus").addEventListener("click", () => {
+  const modIds = connected ? (radio?.installedModIds ?? []) : null;
+  const preset = buildProfileMenuPreset(RECOMMENDED_SETTINGS_PROFILE, {
+    name: "Recommended Menu defaults",
+    modIds,
+  });
+  if (!preset) {
+    status("", "No Recommended Menu defaults apply to the connected radio’s installed mods.");
+    return;
+  }
+  const count = Object.keys(preset.configuration.menuSettings).length;
+  load(
+    preset,
+    "Example",
+    `Recommended Menu defaults · ${count} portable Menu ${count === 1 ? "setting" : "settings"} (${modIds ? "filtered to this radio’s installed mods" : "all Recommended mods, including Group 19 MODS"}).`,
+    menuFilter,
+  );
+});
 function showExample() {
   load(example, "Example", "Example · Only F+B changes. Menu 16-03 opens HF CW power without changing the watts.");
 }
@@ -689,7 +710,12 @@ function menuEditor(row) {
   input.autocomplete = "off";
   input.setAttribute("aria-label", `${caption.textContent} for Menu ${id}: ${label}`);
   input.setAttribute("aria-describedby", hint.id);
-  const modHint = Object.hasOwn(extendedMenuHints, id) ? extendedMenuHints[id] : "";
+  const busItem = menuBusItem(id);
+  const modHint = Object.hasOwn(extendedMenuHints, id)
+    ? extendedMenuHints[id]
+    : busItem
+      ? `Requires ${busItem.modId} with Menu Bus when writing to a radio.`
+      : "";
   let requirement;
   if (numberInput) {
     input.type = "number";
@@ -733,7 +759,11 @@ function menuEditor(row) {
 
 function renderMenus() {
   const included = menuSettings(draft);
-  const pool = menuOnlyIncluded.checked ? menuActions.filter(row => Object.hasOwn(included, row.id)) : menuActions;
+  const installedSet = connected ? new Set(radio?.installedModIds ?? []) : null;
+  const scoped = installedSet
+    ? menuActions.filter(row => !row.menuBus || installedSet.has(row.modId) || Object.hasOwn(included, row.id))
+    : menuActions;
+  const pool = menuOnlyIncluded.checked ? scoped.filter(row => Object.hasOwn(included, row.id)) : scoped;
   const results = searchActions(pool, menuFilter.value);
   $("menu-count").textContent = `${results.length} ${results.length === 1 ? "match" : "matches"}`;
   menuResults.replaceChildren();
@@ -918,6 +948,7 @@ function syncUpgradeBanner() {
     liveMenus: upgradeMenuChecks,
     liveButtons: current,
     availableBanks: current ? availableBanks : null,
+    menuBusDefaultMask: upgradeMenuBusDefaultMask,
   });
   const reads = requiredLiveReads(radio?.buildInfo || null);
   const canCheckMenus = reads.menus.length > 0 && upgradeMenuChecks === null;
@@ -990,7 +1021,7 @@ function syncUpgradeBanner() {
         assertMenuBaselineUnchanged(reviewedBaseline, fresh);
         await radio.cat.applyMenus(reviewedBaseline, desired, () => {
           if (!connected || radio.disconnected) throw new Error("Disconnected.");
-        }, () => {});
+        }, () => {}, menuItem.keepAcceptDefaults && upgradeMenuBusDefaultMask ? { keepAcceptDefaults: [menuItem.menu] } : undefined);
         if (upgradeMenuChecks) upgradeMenuChecks[menuItem.menu] = menuItem.targetValue;
         menuValues.set(menuItem.menu, menuItem.targetValue);
         return `Verified Menu ${menuItem.menu} = ${menuItem.targetValue}.`;
@@ -1008,11 +1039,13 @@ function syncUpgradeBanner() {
     btn.addEventListener("click", () => {
       if (busy || !connected || !radio) return;
       run("Checking recommended Menu defaults…", async () => {
+        const mask = reads.needsMenuBusDefaultMask ? await radio.cat.readMenuBusDefaultMask() : null;
         const checked = {};
         for (const menuId of reads.menus) {
           checked[menuId] = await radio.cat.readMenu(menuId);
           menuValues.set(menuId, checked[menuId]);
         }
+        upgradeMenuBusDefaultMask = mask;
         upgradeMenuChecks = checked;
         const nextPlan = planSettingsUpgrade({
           beforeBuild: null,
@@ -1020,6 +1053,7 @@ function syncUpgradeBanner() {
           liveMenus: checked,
           liveButtons: current,
           availableBanks: current ? availableBanks : null,
+          menuBusDefaultMask: mask,
         });
         return nextPlan.menuUpdates.length
           ? `Found ${nextPlan.menuUpdates.length} recommended Menu ${nextPlan.menuUpdates.length === 1 ? "upgrade" : "upgrades"}.`
@@ -1113,10 +1147,14 @@ async function run(progress, action, { statusNode = message, focusTo } = {}) {
       connected = false;
       menuValues.clear();
       upgradeMenuChecks = null;
+      upgradeMenuBusDefaultMask = null;
       upgradeBannerDismissed = false;
       clearMenuReview();
       menuReviewStatus.textContent = "";
-      if (wasConnected) message.textContent = "Disconnected.";
+      if (wasConnected) {
+        message.textContent = "Disconnected.";
+        renderMenus();
+      }
     }
     busy = false;
     render();
@@ -1162,10 +1200,14 @@ connect.addEventListener("click", () => {
     setOptions(false);
     connected = true;
     upgradeMenuChecks = null;
+    upgradeMenuBusDefaultMask = null;
     upgradeBannerDismissed = false;
     if (radio.versions) rememberNewerRadioVersions(radio.versions);
     menuStatus.textContent = "";
-    if (!snapshot) return "Connected. No writes sent.";
+    if (!snapshot) {
+      renderMenus();
+      return "Connected. No writes sent.";
+    }
     if (pendingUpgradeHandoff) {
       const handoff = pendingUpgradeHandoff;
       pendingUpgradeHandoff = null;
