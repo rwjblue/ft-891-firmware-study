@@ -1,12 +1,39 @@
-<section id="guided-bar" class="panel guided-bar" aria-label="Guided feature demonstrations and hands-on missions">
+<section id="guided-bar" class="panel guided-bar" aria-label="Guided feature demonstrations, hands-on missions, and live preset settings">
   <div class="guided-head">
     <div class="guided-head-left">
-      <div class="guided-tabs" role="tablist" aria-label="Demos or hands-on missions">
-        <button type="button" class="guided-tab active" data-guided-tab="demos" role="tab" aria-selected="true">
+      <div class="guided-tabs" role="tablist" aria-label="Demos, hands-on missions, or live preset settings">
+        <button
+          type="button"
+          id="tab-guided-demos"
+          class="guided-tab active"
+          data-guided-tab="demos"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-demos"
+        >
           Watch Demos
         </button>
-        <button type="button" class="guided-tab" data-guided-tab="missions" role="tab" aria-selected="false">
+        <button
+          type="button"
+          id="tab-guided-missions"
+          class="guided-tab"
+          data-guided-tab="missions"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-missions"
+        >
           Try It Yourself <span id="mission-count-badge" class="mission-badge">0/8</span>
+        </button>
+        <button
+          type="button"
+          id="tab-guided-settings"
+          class="guided-tab"
+          data-guided-tab="settings"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-preset-settings"
+        >
+          Preset Settings (19-xx) <span id="preset-settings-badge" class="mission-badge hidden"></span>
         </button>
       </div>
       <span id="guided-subtitle" class="muted small">One-click animated demos — watch the buttons and knobs move as each mod runs:</span>
@@ -15,7 +42,7 @@
   </div>
 
   <!-- Panel 1: 1-Click Animated Demos -->
-  <div id="panel-demos">
+  <div id="panel-demos" role="tabpanel" aria-labelledby="tab-guided-demos">
     <div class="guided-actions">
       <button type="button" class="btn btn-demo" data-demo="shift-preview" disabled>
         1. Hold [F] Shift Preview
@@ -54,8 +81,27 @@
   </div>
 
   <!-- Panel 2: Interactive Hands-On Mini-Missions -->
-  <div id="panel-missions" class="hidden">
+  <div id="panel-missions" class="hidden" role="tabpanel" aria-labelledby="tab-guided-missions">
     <div id="missions-grid" class="missions-grid"></div>
     <div id="missions-status" class="status-line"></div>
+  </div>
+
+  <!-- Panel 3: Live Preset Settings (Menu 19-xx & Settings Profile) -->
+  <div id="panel-preset-settings" class="hidden" role="tabpanel" aria-labelledby="tab-guided-settings">
+    <div class="sim-settings-toolbar">
+      <div id="preset-settings-summary" class="status-line">
+        Toggle live Menu 19-xx and preset settings directly on the Patched radio over virtual CAT.
+      </div>
+      <div class="sim-settings-actions">
+        <button type="button" id="btn-sim-apply-recommended" class="btn btn-tiny" disabled>
+          Apply Preset Defaults
+        </button>
+        <button type="button" id="btn-sim-reset-defaults" class="btn btn-tiny" disabled>
+          Reset to firmware defaults
+        </button>
+      </div>
+    </div>
+    <div id="preset-settings-groups" class="sim-settings-groups"></div>
+    <div id="preset-settings-status" class="status-line" role="status"></div>
   </div>
 </section>

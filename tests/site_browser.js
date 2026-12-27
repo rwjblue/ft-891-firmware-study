@@ -131,6 +131,7 @@
     await open("simulator.html?preset=recommended");
     await until(() => $("#status-global").textContent.includes("ready"), "prebuilt override setup");
     const install = $("#link-sim-to-flasher");
+    check(install.search === "?preset=recommended", "named preset passes ?preset=recommended to Flasher");
     const installHref = install.href;
     const quickPack = $("#select-quick-pack");
     const prebuilt = $("#status-prebuilt");
@@ -278,6 +279,28 @@
       frame.width = String(width);
       await until(() => win().innerWidth === width, `single-mode viewport: ${width}`);
       check(frame.contentDocument.documentElement.scrollWidth <= width, `single-mode overflow: ${width}`);
+    }
+
+    // Verify 3rd Preset Settings (19-xx) tab renders active controls and stays responsive across widths.
+    await open("simulator.html?preset=recommended");
+    await until(() => $("#status-global").textContent.includes("ready"), "recommended preset settings setup");
+    $("#onboarding-stage").classList.add("hidden");
+    $("#live-workbench").classList.remove("hidden");
+    const settingsTab = $("#tab-guided-settings");
+    const settingsPanel = $("#panel-preset-settings");
+    check(settingsTab && settingsTab.getAttribute("role") === "tab" &&
+      settingsTab.getAttribute("aria-controls") === "panel-preset-settings" &&
+      settingsPanel?.getAttribute("role") === "tabpanel", "Preset Settings tab ARIA contract");
+    settingsTab.click();
+    check(settingsTab.getAttribute("aria-selected") === "true" && !settingsPanel.classList.contains("hidden") &&
+      $("#panel-demos").classList.contains("hidden") &&
+      Boolean(settingsPanel.querySelector('[data-menu-id="19-05"] .sim-setting-pill')) &&
+      Boolean(settingsPanel.querySelector('[data-menu-id="14-01"] select.sim-setting-select')) &&
+      Boolean($("#btn-sim-reset-defaults")), "Preset Settings renders active 19-xx and profile controls");
+    for (const width of [1280, 390, 320]) {
+      frame.width = String(width);
+      await until(() => win().innerWidth === width, `preset-settings viewport: ${width}`);
+      check(frame.contentDocument.documentElement.scrollWidth <= width, `preset-settings overflow: ${width}`);
     }
   };
   const coldVisit = async (page, files) => {

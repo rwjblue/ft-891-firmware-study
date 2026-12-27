@@ -6,9 +6,19 @@
  * Clean-room MIT implementation.
  */
 
-import { PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
+import { ACTIVE_PRESETS, PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
 import { shiftPreview } from "./controls_meta.js";
 import { DSP_INT5_BUDGET_CYCLES } from "./c674x_wasm_jit.js";
+import { MENU_BUS_ITEMS } from "./menu_bus_data.js";
+import {
+  decodeMenuReply,
+  encodeMenuSet,
+  menuBusDefaultValue,
+  menuBusItem,
+  menuDefinition,
+  menuDisplayOptions,
+} from "./preset_menu_values.js";
+import { RECOMMENDED_SETTINGS_PROFILE, resolveSettingsProfile } from "./preset_profiles.js";
 
 export {
   RUNTIME_HELPERS_URL,
@@ -425,4 +435,359 @@ export function formatDspRtTelemetry(rt, jitStatus = null) {
     });
   }
   return tiles;
+}
+
+/* ── Live Simulator Preset Settings (Menu 19-xx & Settings Profile) ────── */
+
+const SIM_STOCK_MENU_META = Object.freeze({
+  "11-07": Object.freeze({
+    title: "SSB BFO",
+    defaultValue: "AUTO",
+    summary: "SSB sideband mode (AUTO lets Mode & Sideband Select remember USB/LSB per band and VFO).",
+  }),
+  "14-01": Object.freeze({
+    title: "QUICK DIAL",
+    defaultValue: "5 kHz",
+    summary: "Quick Dial tuning step size (AUTO uses 1 kHz in SSB and 500 Hz in CW/RTTY/DATA).",
+  }),
+  "14-02": Object.freeze({
+    title: "SSB DIAL STEP",
+    defaultValue: "10 Hz",
+    summary: "Main VFO tuning step on SSB (10 Hz / 1 kHz snaps [FAST] to clean 1 kHz steps).",
+  }),
+  "14-03": Object.freeze({
+    title: "RTTY/PSK STEP",
+    defaultValue: "10 Hz",
+    summary: "Main VFO tuning step on RTTY/PSK (10 Hz / 1 kHz snaps [FAST] to clean 1 kHz steps).",
+  }),
+  "14-05": Object.freeze({
+    title: "CW/DATA STEP",
+    defaultValue: "5 Hz",
+    summary: "Main VFO tuning step on CW/RTTY/DATA (10 Hz / 1 kHz snaps [FAST] to clean 1 kHz steps).",
+  }),
+});
+
+function toModIdSet(modIds) {
+  if (modIds instanceof Set) return modIds;
+  return new Set(Array.isArray(modIds) ? modIds : modIds || []);
+}
+
+export function getSimPresetById(presetId) {
+  if (typeof presetId !== "string" || !presetId) return null;
+  return ACTIVE_PRESETS.find((p) => p.id === presetId) ?? null;
+}
+
+/**
+ * Compute the Flasher handoff href from Simulator: carries `?preset=<id>`
+ * whenever on an unmodified named preset so `flash.html` preserves both the
+ * mod stack and its declarative `settingsProfile`.
+ */
+export function simulatorFlasherHref(
+  {
+    selectedPresetId = "",
+    extraPatchJsonFiles = [],
+    selectionError = "",
+    prebuiltMain = null,
+    prebuiltPanel = null,
+    prebuiltDsp = null,
+  } = {},
+  baseFlashHref = ""
+) {
+  const blocked = Boolean(selectionError || prebuiltMain || prebuiltPanel || prebuiltDsp);
+  if (blocked) return "";
+  if (extraPatchJsonFiles.length === 0) {
+    const preset = getSimPresetById(selectedPresetId);
+    if (preset) {
+      return `./flash.html?preset=${encodeURIComponent(preset.id)}`;
+    }
+  }
+  return baseFlashHref;
+}
+
+/**
+ * Resolve fresh-boot auto-apply CAT commands (`defaultSelected === true` and
+ * non-migration-only) for a named preset's `settingsProfile` filtered to
+ * `installedPatchIds`. Returns `[]` for stock, custom, or profile-less packs.
+ */
+export function getAutoApplyProfileCommands(presetId, installedPatchIds) {
+  const preset = getSimPresetById(presetId);
+  const profile = preset?.settingsProfile ? resolveSettingsProfile(preset.settingsProfile) : null;
+  const installed = toModIdSet(installedPatchIds);
+  if (!profile || !installed.size) return [];
+
+  const seen = new Set();
+  const commands = [];
+  for (const rule of profile.menuRules) {
+    if (!rule.defaultSelected || rule.whenMigratingFromMod) continue;
+    if (!installed.has(rule.modId) || seen.has(rule.menu)) continue;
+    const cmd = encodeMenuSet(rule.menu, rule.targetValue, installed);
+    if (!cmd) continue;
+    seen.add(rule.menu);
+    const bus = menuBusItem(rule.menu);
+    const meta = SIM_STOCK_MENU_META[rule.menu];
+    commands.push({
+      menu: rule.menu,
+      modId: rule.modId,
+      title: bus?.title ?? meta?.title ?? rule.title,
+      value: rule.targetValue,
+      cmd,
+      readCmd: `EX${rule.menu.replace("-", "")};`,
+    });
+  }
+  return commands;
+}
+
+function buildSettingOptions(menuId, def, busItem) {
+  if (!def?.value) return [];
+  if (def.value.type === "enum") {
+    const labels = menuDisplayOptions(def.value);
+    const descByLabel = new Map((busItem?.options ?? []).map((opt) => [opt.label, opt.description || ""]));
+    return labels.map((label) => ({
+      value: label,
+      label,
+      description: descByLabel.get(label) || "",
+    }));
+  }
+  if (def.value.type === "integer") {
+    const { min, max, step = 1, unit = "", allowed } = def.value;
+    const values = Array.isArray(allowed)
+      ? [...allowed]
+      : Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);
+    return values.map((num) => ({
+      value: num,
+      label: unit ? `${num} ${unit}` : String(num),
+      description: "",
+    }));
+  }
+  return [];
+}
+
+function makeSimSettingItem({
+  menu,
+  modId,
+  group,
+  installed,
+  rule = null,
+  busItem = null,
+  liveValues = null,
+  isNamedProfile = false,
+}) {
+  const def = menuDefinition(menu, installed);
+  if (!def) return null;
+  const options = buildSettingOptions(menu, def, busItem);
+  if (!options.length) return null;
+
+  const stockMeta = SIM_STOCK_MENU_META[menu];
+  const defaultValue = busItem
+    ? menuBusDefaultValue(menu)
+    : (stockMeta?.defaultValue ?? options[0].value);
+  const recommendedValue = rule ? rule.targetValue : null;
+  const fallbackValue =
+    group === "recommended" && isNamedProfile && recommendedValue !== null
+      ? recommendedValue
+      : defaultValue;
+  const currentValue = liveValues?.has(menu) ? liveValues.get(menu) : fallbackValue;
+  const modName = PATCH_BY_ID[modId]?.shortName ?? modId;
+
+  return {
+    menu,
+    modId,
+    modName,
+    group,
+    title: busItem?.title ?? stockMeta?.title ?? rule?.title ?? `Menu ${menu}`,
+    summary: busItem?.summary ?? stockMeta?.summary ?? rule?.detail ?? "",
+    readCmd: def.read.command,
+    options,
+    controlKind: options.length <= 3 ? "segmented" : "select",
+    defaultValue,
+    recommendedValue,
+    currentValue,
+    isModified: currentValue !== defaultValue,
+    hintText:
+      group === "recommended" && recommendedValue !== null
+        ? `Preset: ${recommendedValue}`
+        : group === "optional" && recommendedValue !== null
+          ? `Optional: ${recommendedValue}`
+          : "",
+  };
+}
+
+/**
+ * Build the grouped live settings model for the simulator's `Preset Settings (19-xx)` tab.
+ * Includes only controls whose owning mod is in `installedPatchIds`.
+ */
+export function buildSimPresetSettingsModel(installedPatchIds, presetId = null, liveValues = null) {
+  const installed = toModIdSet(installedPatchIds);
+  const preset = getSimPresetById(presetId);
+  const isNamedProfile = Boolean(preset?.settingsProfile);
+  const profile = isNamedProfile
+    ? resolveSettingsProfile(preset.settingsProfile)
+    : RECOMMENDED_SETTINGS_PROFILE;
+
+  const seen = new Set();
+  const recommended = [];
+  const optional = [];
+  const menuBus = [];
+
+  if (profile && installed.size) {
+    for (const rule of profile.menuRules) {
+      if (!installed.has(rule.modId) || seen.has(rule.menu)) continue;
+      if (rule.whenMigratingFromMod && !installed.has(rule.whenMigratingFromMod)) continue;
+      const busItem = menuBusItem(rule.menu) ?? null;
+      const group = rule.defaultSelected && !rule.whenMigratingFromMod ? "recommended" : "optional";
+      const item = makeSimSettingItem({
+        menu: rule.menu,
+        modId: rule.modId,
+        group,
+        installed,
+        rule,
+        busItem,
+        liveValues,
+        isNamedProfile,
+      });
+      if (!item) continue;
+      seen.add(rule.menu);
+      if (group === "recommended") recommended.push(item);
+      else optional.push(item);
+    }
+  }
+
+  for (const busItem of MENU_BUS_ITEMS) {
+    if (busItem.readOnly || busItem.kind === "callback") continue;
+    if (!installed.has(busItem.modId) || seen.has(busItem.menu)) continue;
+    const item = makeSimSettingItem({
+      menu: busItem.menu,
+      modId: busItem.modId,
+      group: "menu-bus",
+      installed,
+      busItem,
+      liveValues,
+      isNamedProfile,
+    });
+    if (!item) continue;
+    seen.add(busItem.menu);
+    menuBus.push(item);
+  }
+
+  const groups = [
+    {
+      id: "recommended",
+      title: isNamedProfile ? "Preset defaults" : "Recommended defaults",
+      subtitle: isNamedProfile
+        ? "Applied automatically on fresh preset boot"
+        : "Recommended settings for your selected mods",
+      items: recommended,
+    },
+    {
+      id: "optional",
+      title: "Optional toggles",
+      subtitle: "Off or stock by default — toggle live to compare behavior",
+      items: optional,
+    },
+    {
+      id: "menu-bus",
+      title: "Active Menu 19-xx (MODS)",
+      subtitle: "Live firmware settings for your installed mods",
+      items: menuBus,
+    },
+  ].filter((g) => g.items.length > 0);
+
+  return {
+    presetId: preset?.id ?? null,
+    presetLabel: preset ? preset.shortLabel.replace(/^★\s*/, "") : null,
+    isNamedProfile,
+    autoApplyCount: isNamedProfile ? recommended.length : 0,
+    groups,
+    allItems: [...recommended, ...optional, ...menuBus],
+  };
+}
+
+/**
+ * Build real `EX` CAT commands to restore all active controls in the simulator's
+ * `Preset Settings (19-xx)` tab to their firmware defaults.
+ */
+export function buildResetFirmwareDefaultsCommands(installedPatchIds, presetId = null) {
+  const installed = toModIdSet(installedPatchIds);
+  if (!installed.size) return [];
+  const model = buildSimPresetSettingsModel(installed, presetId);
+  const commands = [];
+  for (const item of model.allItems) {
+    const cmd = encodeMenuSet(item.menu, item.defaultValue, installed);
+    if (!cmd) continue;
+    commands.push({
+      menu: item.menu,
+      title: item.title,
+      value: item.defaultValue,
+      cmd,
+      readCmd: item.readCmd,
+    });
+  }
+  return commands;
+}
+
+/**
+ * Incrementally parse `;`-delimited CAT replies from Patched slot 1 and decode
+ * any `EX` menu responses matching the installed mod set.
+ */
+export function parsePatchedCatMenuReplies(buffer, chunk, installedPatchIds) {
+  const combined = String(buffer || "") + String(chunk || "");
+  const parts = combined.split(";");
+  const remainder = (parts.pop() ?? "").slice(-128);
+  const installed = toModIdSet(installedPatchIds);
+  const updates = [];
+
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const frame = `${trimmed};`;
+    const match = /^EX(\d{2})(\d{2})[^;]+;$/.exec(frame);
+    if (!match) continue;
+    const menu = `${match[1]}-${match[2]}`;
+    const value = decodeMenuReply(menu, frame, installed);
+    if (value !== null) {
+      updates.push({ menu, value, raw: frame });
+    }
+  }
+  return { remainder, updates };
+}
+
+/**
+ * Append a normalized CAT command onto an ordered FIFO queue for Patched slot 1.
+ * When `dedupe` is true (used for read-only sync probes), skips queueing if an
+ * identical read probe is already pending.
+ */
+export function enqueuePatchedCatCommand(
+  queue,
+  rawCmd,
+  { log = true, spacingMs = 55, notBeforeMs = 0, dedupe = false } = {}
+) {
+  let cmd = String(rawCmd || "").trim();
+  if (!cmd) return false;
+  if (!cmd.endsWith(";")) cmd += ";";
+  if (dedupe && queue.some((item) => item.cmd === cmd && item.log === log)) {
+    return false;
+  }
+  queue.push({ cmd, log: Boolean(log), spacingMs, notBeforeMs });
+  return true;
+}
+
+/**
+ * Pop at most one due command from the front of the Patched slot 1 CAT queue,
+ * preserving strict FIFO order and inter-command spacing even when browser
+ * frames are delayed and multiple queued commands become overdue at once.
+ */
+export function dequeueDuePatchedCatCommand(queue, nowMs, nextAllowedAtMs = 0) {
+  if (!Array.isArray(queue) || queue.length === 0) {
+    return { entry: null, nextAllowedAtMs };
+  }
+  if (nowMs < nextAllowedAtMs) {
+    return { entry: null, nextAllowedAtMs };
+  }
+  const head = queue[0];
+  if (nowMs < (head.notBeforeMs || 0)) {
+    return { entry: null, nextAllowedAtMs };
+  }
+  queue.shift();
+  const spacing = Number.isFinite(head.spacingMs) && head.spacingMs >= 0 ? head.spacingMs : 55;
+  return { entry: head, nextAllowedAtMs: nowMs + spacing };
 }

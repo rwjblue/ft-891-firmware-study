@@ -1,0 +1,22 @@
+date = "2026-12-27"
+title = "Live Browser Simulator: Preset Settings (19-xx) Tab & Preset Handoff"
+surface = "simulator"
+summary = "Preview and toggle live Menu Group 19 and preset settings directly beneath the virtual FT-891 faceplate, with automatic preset defaults on fresh boot and direct preset handoff to the Web Flasher."
+covers = [
+  "ft-891-firmware-study:2026-12-27/simulator-preset-settings-tab.toml",
+]
+links = ["./simulator.html", "./flash.html"]
+
+[[items]]
+section = "Added"
+text = "Added a live Preset Settings (19-xx) tab alongside Watch Demos and Try It Yourself in the browser simulator so you can flip active Menu 19-xx and preset controls over real virtual CAT and test the virtual front panel immediately."
+mods = []
+technical = "Adds #tab-guided-settings and #panel-preset-settings in site/src/components/simulator/Activities.astro; renders segmented and dropdown controls dynamically from MENU_BUS_ITEMS and preset_profiles.js in site/web/sim_helpers.js and site/web/app.js with live EX CAT readback sync."
+links = ["./simulator.html"]
+
+[[items]]
+section = "Added"
+text = "Named simulator presets now automatically apply their recommended Menu defaults (such as 14-01 QUICK DIAL AUTO and 11-07 SSB BFO AUTO) right after fresh boot, include a Reset to firmware defaults action, and pass ?preset=<id> when opening the Web Flasher."
+mods = []
+technical = "Schedules paced EX writes on slot 1 after fresh bootRecipe() (leaving Power Cycle FRAM persistence intact), syncs Bench Tools' Apply Preset Defaults button, and updates #link-sim-to-flasher via simulatorFlasherHref()."
+links = ["./simulator.html", "./flash.html"]
