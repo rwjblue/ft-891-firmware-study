@@ -2,6 +2,18 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-27
+
+### Changed
+
+- Distribution 22 updates bundled mods from ft-891-patches@cd44d21f with field-verification promotions and UX improvements: promotes eco-dim (1.0.0, -90 mA measured), scope-auto-level (1.0.0), band-filters (1.1.0), data-wide-default (1.0.0), band-key (1.0.0), cw-decode (1.0.0), and shared buses (menu-bus, lifecycle-bus, swr-meter) to Radio tested; updates voice-memory-repeat (1.2.0) with standalone Menu 19-18 VMR DELAY and Menu 19-19 VMR REPEATS (INF default) plus live top-right PLAY banner countdown; moves band-badge (1.1.0) to a centered top-center toast on all RX band changes; updates badge-bus (1.1.0), swr-hold (1.1.0), and s-meter-hold (1.1.0) to prefer the right column with plain non-inverted text and a single-row S-meter readout; and fixes swr-sweep (0.8.0) + tx-bus (0.8.1) to plot 3.0–9.9:1 SWR points and display centered [BACK] fault notices. [ft-891-patches#350](https://github.com/rwjblue/ft-891-patches/pull/350) [ft-891-patches#351](https://github.com/rwjblue/ft-891-patches/pull/351) [ft-891-patches#352](https://github.com/rwjblue/ft-891-patches/pull/352) [ft-891-patches#353](https://github.com/rwjblue/ft-891-patches/pull/353) [ft-891-patches#354](https://github.com/rwjblue/ft-891-patches/pull/354) [ft-891-patches#356](https://github.com/rwjblue/ft-891-patches/pull/356)
+
+## 2026-12-26
+
+### Added
+
+- Distribution 21 enrolls four new optional simulator-tested mods from ft-891-patches@ee132517: CAT RX Queue Sync (cat-queue-sync 0.1.0, MAIN 01-10 CAT interrupt-race fix), CW Auto Hang Delay (cw-hang 0.1.0, Menu 19-16 CW HANG), Rolling Average Meter / Ghost Meter (meter-avg 0.1.0, MAIN + PANEL, Menu 19-17 METER AVG on Display Bus 0.4.0 slot 4), and Progressive Main VFO Dial Acceleration (vfo-accel 0.1.0, Menu 19-15 VFO ACCEL). Recommended remains unchanged (MAIN + PANEL only, zero DSP). [ft-891-patches#340](https://github.com/rwjblue/ft-891-patches/pull/340) [ft-891-patches#341](https://github.com/rwjblue/ft-891-patches/pull/341) [ft-891-patches#342](https://github.com/rwjblue/ft-891-patches/pull/342) [ft-891-patches#344](https://github.com/rwjblue/ft-891-patches/pull/344)
+
 ## 2026-12-25
 
 ### Added
