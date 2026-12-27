@@ -140,16 +140,17 @@ test("buildMenuReference covers all 159 stock menus plus Group 19 MODS with buil
   assert.equal(group19.id, "19");
   assert.deepEqual(
     group19.items.map((i: { id: string }) => i.id),
-    ["19-02", "19-03", "19-05", "19-06", "19-07", "19-11", "19-12", "19-14"]
+    ["19-02", "19-03", "19-05", "19-06", "19-07", "19-11", "19-12", "19-14", "19-18", "19-19"]
   );
   const bandKey = group19.items.find((item: { id: string }) => item.id === "19-05");
   assert.equal(bandKey.defaultLabel, "PICKER");
   assert.equal(bandKey.cat, "EX1905");
 
   const recNotes = buildMenuAnnotations(RECOMMENDED_PATCH_IDS);
-  for (const id of ["04-01", "04-04", "05-04", "05-18", "11-07", "14-01", "14-02", "14-03", "14-05", "16-01", "16-06", "18-01"]) {
+  for (const id of ["04-01", "05-04", "05-18", "11-07", "14-01", "14-02", "14-03", "14-05", "16-01", "16-06", "18-01"]) {
     assert.ok(recNotes.has(id), `Expected Recommended annotation on Menu ${id}`);
   }
+  assert.equal(recNotes.has("04-04"), false, "voice-memory-repeat 1.2.0 uses Menus 19-18/19-19 instead of stock 04-04");
   assert.equal(recNotes.has("08-05"), false, "data-wide-default changes WDH, not Menu 08-05 DATA RX low cut");
 
   const stockNotes = buildMenuAnnotations([]);
@@ -381,6 +382,7 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   assert.match(JSON.stringify(buildManualBook(["cw-hang"])), /19-16.*CW HANG.*EX1916/);
   assert.match(JSON.stringify(buildManualBook(["meter-avg"])), /19-17.*METER AVG.*EX1917/);
   assert.match(JSON.stringify(buildManualBook(["vfo-accel"])), /19-15.*VFO ACCEL.*EX1915/);
+  assert.match(JSON.stringify(buildManualBook(["voice-memory-repeat"])), /19-18.*VMR DELAY.*EX1918.*19-19.*VMR REPEATS.*EX1919/);
 
   // Distribution 21 opt-in mods integrate cleanly into chapter playbooks, controls, and stock menu annotations
   const dist21Book = buildManualBook(["vfo-accel", "cw-hang", "meter-avg", "cat-queue-sync"]);

@@ -10,7 +10,9 @@
     "ifshift_preserve"
   ],
   "testing": {
-    "status": "cpu"
+    "status": "bench",
+    "tested_version": "1.1",
+    "note": "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): per-band filter/DSP retention confirmed in field use."
   },
   "allocations": {
     "main_ram": [

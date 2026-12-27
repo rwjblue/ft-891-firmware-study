@@ -28,7 +28,7 @@ mode = "setup-and-use"
 modeBadge = "Default OFF · Menu 19-04 / CAT EX1904"
 group = "Power & Battery"
 tips = [
-  "Simulator tested only — bench current measurements and physical hardware verification are pending.",
+  "Radio tested (1.0.0) on a physical FT-891 (2026-12-26): confirmed Stage 1 dim (0.96 A → 0.90 A) and Stage 2 true 0% backlight off (0.87 A, -90 mA total with IPO ON), with LCD readable in both full sunlight and shade.",
   "Two-stage curve: after T idle, LCD (02-03) and Key (02-02) dim to min(user, 1) with zero key-swallow; after 2×T, both drop to true 0% PWM off (with patched PANEL; stock PANEL safely renders level 1 with zero ROM underflow). TX/BUSY LED (02-04) always shines at your configured level during TX.",
   "Stage 2 dark swallows the first press of a front-panel action key (A/B/C, F, BAND, etc.) so shortcuts cannot misfire blindly; PTT, CW key, PWR/LOCK, mic keys, VFO, MULTI, and RF/SQL pass through immediately.",
   "Saved stock Menu 02-01–02-04 settings are never overwritten by auto-dim; power-on always starts awake, and Menu 02-01 LCD Contrast stays strictly 1..15. Manual 00 is also enabled in Menus 02-02–02-04 and CAT DA/EX.",

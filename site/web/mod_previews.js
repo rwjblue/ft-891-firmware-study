@@ -622,6 +622,38 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
       )
     );
   }
+  if (scene.topCenter) {
+    const acc = scene.topCenterAccent ? ACCENT_COLORS[scene.topCenterAccent] : ACCENT_COLORS.cyan;
+    svg.setAttribute("aria-label", `${titleLabel} FT-891 LCD preview: ${scene.topCenter}`);
+    svg.appendChild(
+      svgEl(doc, "rect", {
+        x: 122,
+        y: 13,
+        width: 76,
+        height: 16,
+        rx: 3,
+        fill: acc.bg,
+        stroke: acc.fg,
+        "stroke-width": 1.1,
+      })
+    );
+    svg.appendChild(
+      svgEl(
+        doc,
+        "text",
+        {
+          x: 160,
+          y: 24.5,
+          "text-anchor": "middle",
+          fill: acc.fg,
+          "font-family": "JetBrains Mono, monospace",
+          "font-size": 9.5,
+          "font-weight": 700,
+        },
+        scene.topCenter
+      )
+    );
+  }
   if (scene.topRight) {
     const acc = scene.topRightAccent ? ACCENT_COLORS[scene.topRightAccent] : null;
     if (acc) {
@@ -734,12 +766,12 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
 
   if (scene.sideBadge) {
     svg.setAttribute("aria-label", titleLabel + " FT-891 LCD preview: " + scene.sideBadge.join(" over "));
+    const baseY = scene.sideBadge.length === 1 ? 42 : 36;
     scene.sideBadge.forEach((row, i) => {
-      const y = 29 + i * 13;
-      svg.appendChild(svgEl(doc, "rect", { x: 17, y, width: 28, height: 12, rx: 2, fill: "#fbbf24" }));
+      const y = baseY + i * 12;
       svg.appendChild(svgEl(doc, "text", {
-        x: 31, y: y + 9.5, "text-anchor": "middle", fill: "#07131e",
-        "font-family": "JetBrains Mono, monospace", "font-size": 10, "font-weight": 700,
+        x: 288, y, "text-anchor": "middle", fill: "#7dd3fc",
+        "font-family": "JetBrains Mono, monospace", "font-size": 9.8, "font-weight": 700,
       }, row));
     });
   }

@@ -1,10 +1,12 @@
 {
   "id": "lifecycle-bus",
   "name": "FT-891 MAIN Lifecycle Bus",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "note": "Opt-in normal-loop initialization, slow tick and deferred cancellation notifications. No key, TX or panel hooks.",
   "testing": {
-    "status": "cpu"
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): live init/tick/cancel dispatch exercised by eco-dim, band-badge, cw-decode, and voice-memory-repeat."
   },
   "allocations": {
     "main_ram": [

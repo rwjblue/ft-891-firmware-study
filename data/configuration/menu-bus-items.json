@@ -1,5 +1,5 @@
 {
-  "revision": "ee132517d12b2dfc34f40037d6d89b3a5d86cd69",
+  "revision": "cd44d21fb4c88bd998bee36df2dc3e2b38bb55e0",
   "items": [
     {
       "menu": "19-01",
@@ -234,27 +234,33 @@
         },
         {
           "value": 1,
-          "label": "800Hz"
+          "label": "800Hz",
+          "description": "800 Hz DATA default width."
         },
         {
           "value": 2,
-          "label": "1200Hz"
+          "label": "1200Hz",
+          "description": "1200 Hz DATA default width."
         },
         {
           "value": 3,
-          "label": "1400Hz"
+          "label": "1400Hz",
+          "description": "1400 Hz DATA default width."
         },
         {
           "value": 4,
-          "label": "1700Hz"
+          "label": "1700Hz",
+          "description": "1700 Hz DATA default width."
         },
         {
           "value": 5,
-          "label": "2000Hz"
+          "label": "2000Hz",
+          "description": "2000 Hz DATA default width."
         },
         {
           "value": 6,
-          "label": "2400Hz"
+          "label": "2400Hz",
+          "description": "2400 Hz DATA default width."
         },
         {
           "value": 7,
@@ -365,11 +371,13 @@
       "options": [
         {
           "value": 0,
-          "label": "OFF"
+          "label": "OFF",
+          "description": "Disable the CW send decoder and keep the normal display (default)."
         },
         {
           "value": 1,
-          "label": "SEND"
+          "label": "SEND",
+          "description": "Scroll your live sent CW characters across the sub-frequency row."
         },
         {
           "value": 2,
@@ -420,31 +428,38 @@
       "options": [
         {
           "value": 0,
-          "label": "2s"
+          "label": "2s",
+          "description": "Fixed 2-second CW carrier (ignores low SWR)."
         },
         {
           "value": 1,
-          "label": "3s"
+          "label": "3s",
+          "description": "Fixed 3-second CW carrier (ignores low SWR)."
         },
         {
           "value": 2,
-          "label": "5s"
+          "label": "5s",
+          "description": "Fixed 5-second CW carrier (ignores low SWR)."
         },
         {
           "value": 3,
-          "label": "10s"
+          "label": "10s",
+          "description": "Fixed 10-second CW carrier (ignores low SWR)."
         },
         {
           "value": 4,
-          "label": "15s"
+          "label": "15s",
+          "description": "Fixed 15-second CW carrier (ignores low SWR)."
         },
         {
           "value": 5,
-          "label": "20s"
+          "label": "20s",
+          "description": "Fixed 20-second CW carrier (ignores low SWR)."
         },
         {
           "value": 6,
-          "label": "AUTO"
+          "label": "AUTO",
+          "description": "Stop early on steady low SWR (<= 1.5:1) or time out after 10 seconds (default)."
         }
       ]
     },
@@ -545,11 +560,13 @@
       "options": [
         {
           "value": 0,
-          "label": "OFF"
+          "label": "OFF",
+          "description": "Stock 1x physical main-dial tuning (default)."
         },
         {
           "value": 1,
-          "label": "ON"
+          "label": "ON",
+          "description": "Enable progressive 1x/2x/4x physical main-dial acceleration in simplex plain-VFO SSB/CW RX."
         }
       ]
     },
@@ -613,6 +630,179 @@
           "value": 2,
           "label": "RX+PO",
           "description": "Show 1-second rolling average on RX S-meter and primary TX PO."
+        }
+      ]
+    },
+    {
+      "menu": "19-18",
+      "slot": 17,
+      "cat": "EX1918",
+      "catWidth": 2,
+      "modId": "voice-memory-repeat",
+      "path": "patches/voice-memory-repeat/patch.toml",
+      "title": "VMR DELAY",
+      "kind": "enum",
+      "default": 6,
+      "min": 0,
+      "max": 15,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "RX listening-gap delay between SSB voice-memory CQ repeats.",
+      "options": [
+        {
+          "value": 0,
+          "label": "1s",
+          "description": "Wait 1 second on RX between voice-memory repeats."
+        },
+        {
+          "value": 1,
+          "label": "2s",
+          "description": "Wait 2 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 2,
+          "label": "3s",
+          "description": "Wait 3 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 3,
+          "label": "4s",
+          "description": "Wait 4 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 4,
+          "label": "5s",
+          "description": "Wait 5 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 5,
+          "label": "8s",
+          "description": "Wait 8 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 6,
+          "label": "10s",
+          "description": "Wait 10 seconds on RX between voice-memory repeats (default)."
+        },
+        {
+          "value": 7,
+          "label": "15s",
+          "description": "Wait 15 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 8,
+          "label": "20s",
+          "description": "Wait 20 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 9,
+          "label": "30s",
+          "description": "Wait 30 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 10,
+          "label": "45s",
+          "description": "Wait 45 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 11,
+          "label": "60s",
+          "description": "Wait 60 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 12,
+          "label": "90s",
+          "description": "Wait 90 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 13,
+          "label": "2m",
+          "description": "Wait 2 minutes (120 s) on RX between voice-memory repeats."
+        },
+        {
+          "value": 14,
+          "label": "3m",
+          "description": "Wait 3 minutes (180 s) on RX between voice-memory repeats."
+        },
+        {
+          "value": 15,
+          "label": "5m",
+          "description": "Wait 5 minutes (300 s) on RX between voice-memory repeats."
+        }
+      ]
+    },
+    {
+      "menu": "19-19",
+      "slot": 18,
+      "cat": "EX1919",
+      "catWidth": 2,
+      "modId": "voice-memory-repeat",
+      "path": "patches/voice-memory-repeat/patch.toml",
+      "title": "VMR REPEATS",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 10,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Number of SSB voice-memory CQ repeats after the initial play (INF repeats indefinitely until cancelled).",
+      "options": [
+        {
+          "value": 0,
+          "label": "INF",
+          "description": "Repeat indefinitely until cancelled (default)."
+        },
+        {
+          "value": 1,
+          "label": "1",
+          "description": "Repeat 1 time after initial play (2 plays total)."
+        },
+        {
+          "value": 2,
+          "label": "2",
+          "description": "Repeat 2 times after initial play (3 plays total)."
+        },
+        {
+          "value": 3,
+          "label": "3",
+          "description": "Repeat 3 times after initial play (4 plays total)."
+        },
+        {
+          "value": 4,
+          "label": "4",
+          "description": "Repeat 4 times after initial play (5 plays total)."
+        },
+        {
+          "value": 5,
+          "label": "5",
+          "description": "Repeat 5 times after initial play (6 plays total)."
+        },
+        {
+          "value": 6,
+          "label": "6",
+          "description": "Repeat 6 times after initial play (7 plays total)."
+        },
+        {
+          "value": 7,
+          "label": "7",
+          "description": "Repeat 7 times after initial play (8 plays total)."
+        },
+        {
+          "value": 8,
+          "label": "8",
+          "description": "Repeat 8 times after initial play (9 plays total)."
+        },
+        {
+          "value": 9,
+          "label": "9",
+          "description": "Repeat 9 times after initial play (10 plays total)."
+        },
+        {
+          "value": 10,
+          "label": "10",
+          "description": "Repeat 10 times after initial play (11 plays total)."
         }
       ]
     }

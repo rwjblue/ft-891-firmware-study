@@ -1,11 +1,12 @@
 {
   "id": "swr-meter",
   "name": "FT-891 SWR sample math (MAIN)",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "note": "Unhooked arithmetic for detector pairs. No acquisition, TX, tuning, settings changes or FRAM.",
   "testing": {
-    "status": "cpu",
-    "note": "CPU and RadioSim tests only. No stock entry point."
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): exercised live by swr-hold and swr-sweep."
   },
   "allocations": {
     "main_ram": [],

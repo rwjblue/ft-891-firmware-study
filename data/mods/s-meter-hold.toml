@@ -1,5 +1,5 @@
 [preview]
-caption = "When you key up to reply, see the peak signal from your last five seconds of listening (default 5 s TX display; configurable OFF / 3s–10s in Menu 19-09 SMETER HOLD / CAT EX1909)."
+caption = "When you key up to reply, see the peak signal from your last five seconds of listening as a single plain non-inverted row (S0–S9 or +10–+60) in the right badge column (default 5 s TX display; configurable OFF / 3s–10s in Menu 19-09 SMETER HOLD / CAT EX1909)."
 
 [preview.stock]
 topLeft = "USB  TX"
@@ -18,7 +18,7 @@ meterLabel = "PO"
 meterPercent = 55
 subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
-sideBadge = ["S9", "+10"]
+sideBadge = ["+10"]
 
 [guide]
 mode = "always-on"
@@ -26,17 +26,18 @@ modeBadge = "Default 5 s · Menu 19-09 / CAT EX1909"
 group = "Display & Metering"
 tips = [
   "This is a memory aid, not an automatic signal report. Retuning, changing mode or VFO, or leaving the operating screen starts a new 5 s listening window.",
-  "Stock labels and warnings take priority. If there’s no room, the reading stays hidden and the timer keeps running.",
+  "Renders a single plain non-inverted row (S0–S9 or +10–+60, no PK header row) preferring the right column (R2, or R3 below NAR and above FST) so it coexists cleanly with NAR and FST. Stock labels and warnings take priority.",
+  "1.0.0 was radio tested on a physical FT-891; 1.1.0 (single-row plain text in the right column) is simulator tested.",
 ]
 
 [guide.panel]
 lcdZone = "meters"
-lcdLabel = "S9 / +10 · 19-09"
-caption = "Look for the frozen reading while transmitting (customize TX display time in Menu 19-09). Unkeying clears it."
+lcdLabel = "+10 / S7 · 19-09"
+caption = "Look for the single-row frozen peak reading in the right badge column while transmitting (customize TX display time in Menu 19-09). Unkeying clears it."
 
 [[guide.use]]
 keys = "Start TX"
-text = "When you transmit, look for the peak signal from your last five seconds of listening (default 5 s display). PK over S7 means a peak of S7. S9 over +10 means 10 dB over S9. With one free row you see S7 or +10."
+text = "When you transmit, look for the peak signal from your last five seconds of listening as a single plain row (S0–S9 or +10–+60, no PK header row) in the right badge column (R2, or R3 below NAR; default 5 s display)."
 
 [[guide.setup]]
 keys = "Menu 19-09 SMETER HOLD (CAT EX1909)"

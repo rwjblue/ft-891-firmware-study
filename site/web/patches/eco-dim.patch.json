@@ -1,16 +1,17 @@
 {
   "id": "eco-dim",
   "name": "FT-891 Eco Backlight Dimming (MAIN + PANEL)",
-  "version": "0.3.0",
-  "note": "Adds two-stage inactivity auto-dim (Stage 1 dim to min(user,1) at T, Stage 2 true 0% backlight off at 2*T via safe byte-170 wire encoding), smart wake matrix with Stage 2 first-key swallow on front-panel action keys, and manual 00 support for Menus 02-02..02-04 and CAT DA/EX (02-01 LCD Contrast stays 1..15). Configure via Menu 19-04 / CAT EX1904 (OFF, 15s, 30s, 60s, 3m; persisted in FRAM 0x5b66..0x5b69). Safe across mixed MAIN/PANEL flashes (stock PANEL safely renders level 1 with zero ROM underflow). Requires key-bus, lifecycle-bus, and menu-bus. Simulator tested only.",
+  "version": "1.0.0",
+  "note": "Adds two-stage inactivity auto-dim (Stage 1 dim to min(user,1) at T, Stage 2 true 0% backlight off at 2*T via safe byte-170 wire encoding), smart wake matrix with Stage 2 first-key swallow on front-panel action keys, and manual 00 support for Menus 02-02..02-04 and CAT DA/EX (02-01 LCD Contrast stays 1..15). Configure via Menu 19-04 / CAT EX1904 (OFF, 15s, 30s, 60s, 3m; persisted in FRAM 0x5b66..0x5b69). Safe across mixed MAIN/PANEL flashes (stock PANEL safely renders level 1 with zero ROM underflow). Requires key-bus, lifecycle-bus, and menu-bus.",
   "requires": [
     "key-bus",
     "lifecycle-bus",
     "menu-bus"
   ],
   "testing": {
-    "status": "cpu",
-    "note": "Simulator-verified in host C, H8SX CPU sim, and dual-MCU RadioSim (auto-dim progression, FRAM persistence across power cycles, Menu 19-04 / CAT EX1904 configuration & wake, CAT/S-meter immunity, Stage 2 first-key swallow vs Stage 1 pass-through, encoder/PWR/PTT/CW wake matrix, HI-SWR/TOT/APO alarm wake, manual 00 in Menus 02-02..02-04 & CAT DA/EX with 02-01 guard, and full mixed-flash MAIN/PANEL matrix)."
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): 19-04 = 15 SEC confirmed both Stage 1 (15 s dim, 0.96 A -> 0.90 A) and Stage 2 (30 s true 0% backlight off, 0.87 A, -90 mA total with IPO ON); LCD remained readable in full sunlight and shade."
   },
   "allocations": {
     "main_ram": [

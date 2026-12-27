@@ -6,7 +6,7 @@
   "testing": {
     "status": "bench",
     "tested_version": "1.0",
-    "note": "Verified on physical FT-891 (Dist 16 07JGVFACYR, 2026-12-23, video-confirmed by Vilen): all 4 (ATT, IPO) states produced distinct S-meter steps on 20 m USB (AMP S7 -> True IPO S3 -> ATT S3 -> IPO+ATT S1). Qualitative 4-state S-meter/GPIO behavior verified on real hardware; quantitative MDS/IMD RF bench measurements remain optional follow-up."
+    "note": "Verified on physical FT-891 (Dist 16 07JGVFACYR, 2026-12-23, video-confirmed by Vilen: all 4 (ATT, IPO) states produced distinct S-meter steps on 20 m USB; Dist 20 09KJQ1GK3M, 2026-12-26: acoustic RL1001 check confirmed silent IPO toggle vs audible ATT relay click). Quantitative MDS/IMD RF bench measurements remain optional follow-up."
   },
   "allocations": {
     "main_ram": [],

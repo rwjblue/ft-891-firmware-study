@@ -346,7 +346,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
       gestures.push({
         trigger: `Hold [${letter}] (~1 s) on bound CH1–CH5 (USB/LSB simplex)`,
         effect:
-          "Starts repeating voice-memory CQ playback (up to 5 repeats) when CH1–CH5 is bound to a plain soft key, F-LIST PB is ON, Menu 04-04 is non-zero, and the radio is on idle USB/LSB simplex RX. F-LIST and Shift favorites stay one-shot; tap PTT or any key to stop immediately.",
+          "Starts repeating voice-memory CQ playback using Menu 19-18 VMR DELAY (1s–5m, default 10s) and Menu 19-19 VMR REPEATS (INF default, or 1–10) when CH1–CH5 is bound to a plain soft key, F-LIST PB is ON, and the radio is on idle USB/LSB simplex RX, showing RPT TX and live countdown in the top-right PLAY banner. F-LIST and Shift favorites stay one-shot; tap PTT or any key to stop immediately.",
         modIds: ["voice-memory-repeat"],
       });
     }
@@ -730,11 +730,11 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
       gestures: [
         {
           trigger: "Tap [BAND]",
-          effect: hasBandUp
-            ? (hasBandKey ? "PICKER (default) opens Band Select. Turn the main dial to choose a band. UP-DN steps up one band (blocked during TX)." : "Steps up one amateur band immediately (blocked during TX).") +
-              (hasBandBadge ? " Momentary Band Badge flashes the active meter band (for example 20M) in a free side badge for ~2 s on RX." : "") +
-              (hasBandFilters ? " Per-Band Filter & DSP Memory preserves your WIDTH, SHIFT, DNR, Notch, APF, and Clarifier for each band (configurable in Menu 19-06)." : hasIfShift ? " Preserves SSB IF Shift and Width per band." : "")
-            : "Opens the band picker; turn the Main Dial or tap a band, then confirm.",
+          effect: (hasBandUp
+            ? (hasBandKey ? "PICKER (default) opens Band Select. Turn the main dial to choose a band. UP-DN steps up one band (blocked during TX)." : "Steps up one amateur band immediately (blocked during TX).")
+            : "Opens the band picker; turn the Main Dial or tap a band, then confirm.") +
+            (hasBandBadge ? " Momentary Band Badge flashes the active meter band (for example 20M) in a centered top-center toast for ~2 s on RX." : "") +
+            (hasBandFilters ? " Per-Band Filter & DSP Memory preserves your WIDTH, SHIFT, DNR, Notch, APF, and Clarifier for each band (configurable in Menu 19-06)." : hasIfShift ? " Preserves SSB IF Shift and Width per band." : ""),
           modIds: modsList(set, ["band-key", "bandupdown", "band-badge", "band-filters", "ifshift_preserve"]),
         },
         ...(hasBandUp
@@ -743,7 +743,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
                 trigger: "Hold [FAST] + tap [BAND]",
                 effect:
                   (hasBandKey ? "In UP-DN only: " : "") + "Steps down one amateur band immediately (blocked during TX)." +
-                  (hasBandBadge ? " Momentary Band Badge briefly shows the active meter band on RX." : ""),
+                  (hasBandBadge ? " Momentary Band Badge briefly shows the active meter band in a centered top-center toast on RX." : ""),
                 modIds: modsList(set, ["band-key", "bandupdown", "band-badge"]),
               },
             ]
@@ -1002,11 +1002,10 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   };
 
   for (const dimId of ["02-02", "02-03", "02-04"]) {
-    add(dimId, "eco-dim", "Allows manual 00 (true 0% PWM off with patched PANEL) alongside Menu 19-04 ECO DIM inactivity auto-dimming.");
+    add(dimId, "eco-dim", `Extends lower bound from 01 to 00 in Menu and CAT EX${dimId.replace("-", "")} / DA for manual true 0% PWM off with patched PANEL (safely renders level 1 on stock PANEL; 02-01 Contrast stays 01..15), alongside Menu 19-04 ECO DIM.`);
   }
   add("02-05", "meter-avg", "Kept intact alongside Menu 19-17 METER AVG (CAT EX1917); the 1-second rolling average marker automatically yields whenever it touches stock peak-hold.");
   add("04-01", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]).");
-  add("04-04", "voice-memory-repeat", "Also sets the pause interval (seconds) between repeating SSB voice-memory CQ calls.");
   add("05-04", "swr-tone", "Controls volume of the falling-pitch SWR Audio Tone (enabled via Menu 19-02; 0 mutes it even when MONI is off).");
   add("05-18", "clar-xit", "Preserved untouched by Clarifier long-press temporary XIT—your saved mode stays intact across power cycles.");
   add("07-09", "cw-hang", "When Menu 19-16 CW HANG (CAT EX1916) is AUTO, live electronic-keyer paddles in simplex CW/CW-R automatically scale semi-break-in hang to 8 dit times (max 1500 ms) without overwriting your saved 07-09 setting.");
@@ -1014,10 +1013,10 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   add("11-07", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]); note 11-07 is global rather than per-VFO.");
   add("14-01", "smart-quick-dial", "Expanded with mode-aware AUTO (default: 500 Hz CW/DATA/RTTY, 1 kHz SSB) plus 1, 5, and 10 kHz; CAT EX14010–EX14016.");
   add("14-01", "quickdial_fine", "Expanded with 1, 5, and 10 kHz steps (default 10 kHz) alongside stock 50/100/500 kHz; CAT EX14010–EX14015.");
-  add("14-02", "vfo-dial-steps", "Expanded with 50Hz, 100Hz, and 10Hz/1kHz (grid-snapped FAST); CAT EX14020–EX14025.");
+  add("14-02", "vfo-dial-steps", "Expanded with 50Hz (500 Hz FAST), 100Hz (1 kHz FAST), and 10Hz/1kHz (grid-snapped FAST; Clarifier capped at <= 10 Hz); CAT EX14020–EX14025.");
   add("14-02", "vfo-accel", "Used as the 1× base step when Menu 19-15 VFO ACCEL (CAT EX1915) is ON; brisk physical SSB dial spins scale to 2×/4× while slow turns keep this exact fine step.");
-  add("14-03", "vfo-dial-steps", "Expanded with 50Hz and 10Hz/1kHz alongside stock 10Hz/100Hz; CAT EX14030–EX14033.");
-  add("14-05", "vfo-dial-steps", "Expanded with 50Hz, 100Hz, and 10Hz/1kHz (grid-snapped FAST); CAT EX14050–EX14055.");
+  add("14-03", "vfo-dial-steps", "Expanded with 50Hz (500 Hz FAST) and 10Hz/1kHz (1 kHz FAST) alongside stock 10Hz/100Hz while preserving stock CAT EX1403 indices (0=10Hz, 1=100Hz, 2=50Hz, 3=10Hz/1kHz).");
+  add("14-05", "vfo-dial-steps", "Expanded with 50Hz (500 Hz FAST), 100Hz (1 kHz FAST), and 10Hz/1kHz (grid-snapped FAST; Clarifier capped at <= 10 Hz); CAT EX14050–EX14055.");
   add("14-05", "vfo-accel", "Used as the 1× base step in CW when Menu 19-15 VFO ACCEL (CAT EX1915) is ON; brisk physical CW dial spins scale to 2×/4× while slow turns keep this exact fine step.");
   for (const pwrId of ["16-01", "16-02", "16-03", "16-04", "16-05", "16-06"]) {
     add(pwrId, "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]).");
@@ -1026,7 +1025,7 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   add("16-01", "us-60m-vfo", "Clamped to <= 9 W on the US 60 m contiguous sub-band without overwriting your saved value.");
   add("16-03", "us-60m-vfo", "Clamped to <= 9 W on the US 60 m contiguous sub-band without overwriting your saved value.");
   add("16-15", "atas-tune", "Used alongside Menu 19-01 ATAS TARGET (CAT EX1901) SWR stop thresholds when set to ATAS.");
-  add("18-01", "voltmeter", "Patched MAIN builds show your encoded build code here (for example 0CC-… or VS2…) instead of V01-10; decode it in My Firmware.");
+  add("18-01", "voltmeter", "Patched MAIN builds show a read-only 10-character encoded build identity code (DDD-MMMMMM, e.g. 0CC-… or VS2…) here instead of V01-10 (also exposed via read-only CAT VS;); decode it in My Firmware.");
 
   // If any MAIN-touching mod is active (even without voltmeter), note 18-01 build code.
   if (!notes.has("18-01") && set.size > 0) {
@@ -1035,7 +1034,7 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
       notes.set("18-01", [{
         modId: anyMain,
         modName: "Build Code",
-        text: "Patched MAIN builds display your encoded build code here instead of V01-10; paste it into My Firmware (decoder.html) to identify installed features.",
+        text: "Patched MAIN builds display a read-only 10-character encoded build identity code (DDD-MMMMMM) here instead of V01-10 (also exposed via read-only CAT VS;); paste it into My Firmware (decoder.html) to identify installed features.",
       }]);
     }
   }
@@ -1171,7 +1170,7 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
       modNotes.push("Tap [C] on Scope (or toggle Menu 19-03 SCOPE AUTO LVL) for AUT noise-floor auto-scaling.");
     }
     if (/^MESSAGE[1-5]$/.test(action.id) && set.has("voice-memory-repeat")) {
-      modNotes.push("Bind to a plain [A]/[B]/[C] soft key (with PB ON, Menu 04-04 non-zero, USB/LSB simplex) and hold ~1 s to start repeating CQ playback (F-LIST stays stock one-shot).");
+      modNotes.push("Bind to a plain [A]/[B]/[C] soft key (with PB ON, USB/LSB simplex) and hold ~1 s to start repeating CQ playback using Menu 19-18 VMR DELAY and Menu 19-19 VMR REPEATS (F-LIST stays stock one-shot).");
     }
     stockFunctions.push({
       id: action.id,

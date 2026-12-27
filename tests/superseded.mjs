@@ -29,7 +29,7 @@ assert.equal(PATCH_BY_ID[superseded].supersededBy, supersededTarget);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[supersededTarget], new Set()), []);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[supersededTarget], new Set([superseded])), [superseded]);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[replacement], new Set()), []);
-assert.deepEqual([patchEvidence(retired, "3.1").status, PATCH_BY_ID[replacement].status], ["bench", "cpu"]);
+assert.deepEqual([patchEvidence(retired, "3.1").status, PATCH_BY_ID[replacement].status], ["bench", "bench"]);
 assert.match(formatCheatSheetText([superseded]).replace(/\s+/g, " "), /Superseded by Hybrid Soft Keys/);
 assert.match(formatCheatSheetText([replacement]).replace(/\s+/g, " "), /XIT.*19-06.*Service Alignment/);
 

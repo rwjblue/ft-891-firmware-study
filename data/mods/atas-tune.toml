@@ -31,6 +31,7 @@ mode = "setup-and-use"
 modeBadge = "Menu 19-01 / CAT EX1901 · ATAS-120A"
 group = "Controls & Shortcuts"
 tips = [
+  "Simulator tested — partial physical ATAS-120A run (2026-12-26) converged cleanly across all bands above 40 m (30 m MIN DIP -> 1.5:1) and confirmed pulsed fine-tuning with zero false overcurrent trips; 40 m sharp-dip comparison against stock remains open.",
   "Configured exclusively via Menu 19-01 ATAS TARGET (CAT EX1901) — no Key Bus dependency or front-panel chord required.",
   "Leaves stock ATAS overcurrent protection, 10 W TX cap, cooldown, and manual UP/DOWN completely untouched.",
 ]

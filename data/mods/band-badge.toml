@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Momentary Band Badge (band-badge).
 
 [preview]
-caption = "Briefly shows the active meter band (160, 80M–10M, 6M, MW, GEN) in an unoccupied side badge for ~2 seconds after changing bands on RX, then clears automatically."
+caption = "Briefly shows the active meter band (160M, 80M–10M, 6M, MW, GEN) in a centered top-center toast for ~2 seconds after every band change on RX, then clears automatically."
 
 [preview.stock]
 topLeft = "USB  RX"
@@ -10,33 +10,34 @@ freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 45
 subLine = "VFO-B  7.032.00"
-softKeys = ["WDH", "SFT", "DNF"]
+softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
 topLeft = "USB  RX"
+topCenter = "20M"
+topCenterAccent = "cyan"
 topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 45
 subLine = "VFO-B  7.032.00"
-softKeys = ["WDH", "SFT", "DNF"]
-pageBadge = "20M"
+softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]
 mode = "always-on"
-modeBadge = "Automatic · ~2 s after band change"
+modeBadge = "Automatic · ~2 s top-center toast on all RX band changes"
 group = "Display & Metering"
 tips = [
-  "Designed as a companion to one-press Band Up/Down ([BAND] / [FAST]+[BAND]), which skips the stock BAND SELECT grid. Changing bands through stock BAND SELECT suppresses the badge so it is never redundant.",
-  "Clears immediately on TX, Menu, Scan, Spectrum Scope, Memory, HOME, or QMB, and yields to stock indicators, Voltmeter, P1/P2, and higher-priority side badges.",
-  "MAIN 01-10 only (4 B volatile RAM, no FRAM, no PANEL changes). Simulator tested only.",
+  "Shows on all VFO receive band changes — stock BAND SELECT (PICKER), band-key UP-DN, bandupdown, VFO boundary tuning, and CAT — without occupying any side-badge slot.",
+  "Clears immediately on TX, Menu, F-LIST, Mode Select, Scan, Spectrum Scope, Memory, HOME, or QMB, and yields to stock alerts, Menu Favorites toasts, and Quick Tune notices.",
+  "MAIN 01-10 only (4 B volatile RAM, no FRAM, no PANEL changes; requires Lifecycle Bus and Display Bus 0.6+, no Badge Bus). 1.0.0 was radio tested; 1.1.0 (centered toast on all RX band changes) is simulator tested.",
 ]
 
 [guide.panel]
-lcdZone = "meters"
+lcdZone = "banner"
 lcdLabel = "20M (~2 s)"
-caption = "Tune across a band edge or step bands directly (Band Key Mode: choose UP-DN in Menu 19-05). The badge appears for ~2 seconds. Choosing a band in the picker suppresses the badge."
+caption = "Change bands via stock BAND SELECT, UP-DN stepping (Menu 19-05), VFO boundary crossing, or CAT. A centered top-center toast shows the meter band for ~2 seconds."
 
 [[guide.use]]
 keys = "Change band on RX"
-text = "Shows the active band label (160, 80M, 60M, 40M, 30M, 20M, 17M, 15M, 12M, 10M, 6M, MW, or GEN) in an unoccupied side badge for ~2 seconds, then clears automatically. Rapid band taps refresh the label and timer immediately."
+text = "Shows the active band label (160M, 80M, 60M, 40M, 30M, 20M, 17M, 15M, 12M, 10M, 6M, MW, or GEN) in a centered top-center toast (matching Quick Tune's STABLE banner) for ~2 seconds on all RX band changes, then clears automatically. Rapid band changes refresh the label and timer immediately."

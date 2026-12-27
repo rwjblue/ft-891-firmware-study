@@ -88,9 +88,15 @@
     "2026-12-25/cat-dvs-upload-write-port-fix.toml": 19,
     "2026-12-25/cessb-write-port-fix.toml": 19,
     "2026-12-25/upstream-891flash-keyhook-eq.toml": 18,
+    "2026-12-26/badge-ux.toml": 22,
+    "2026-12-26/band-badge-centered-toast.toml": 22,
     "2026-12-26/cat-queue-sync.toml": 21,
     "2026-12-26/cw-hang.toml": 21,
     "2026-12-26/meter-avg.toml": 21,
-    "2026-12-26/vfo-accel.toml": 21
+    "2026-12-26/radio-tested-promotions.toml": 22,
+    "2026-12-26/swr-sweep-high-swr-plot.toml": 22,
+    "2026-12-26/vfo-accel.toml": 21,
+    "2026-12-26/voice-memory-repeat-delay-indefinite.toml": 22,
+    "2026-12-26/voice-memory-repeat-play-banner.toml": 22
   }
 }

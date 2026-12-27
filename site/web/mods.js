@@ -1340,7 +1340,7 @@ function initModsPage() {
     if (sheet.modIds.includes("voice-memory-repeat")) {
       quickSteps.push([
         "Repeat SSB voice CQ with CH1–CH5",
-        "With CH1–CH5 bound to [A]/[B]/[C], F-LIST PB on, and Menu 04-04 set, tap for stock one-shot or long-hold (~1 s) on USB/LSB simplex to repeat up to 5 times; any key or knob cancels immediately.",
+        "With CH1–CH5 bound to [A]/[B]/[C] and F-LIST PB on, tap for stock one-shot or long-hold (~1 s) on USB/LSB simplex to repeat using Menu 19-18 delay (default 10s) and Menu 19-19 repeats (default INF, or 1–10) with a live top-right PLAY countdown; any key or knob cancels immediately.",
       ]);
     }
     if (sheet.modIds.includes("scope-auto-level")) {
@@ -1358,7 +1358,7 @@ function initModsPage() {
     if (sheet.modIds.includes("band-badge")) {
       quickSteps.push([
         "Momentary Band Badge on band changes",
-        "Step bands with [BAND] or [FAST]+[BAND] (or tune across a band edge) to see the active meter band (160, 80M–10M, 6M, MW, GEN) in a free side badge for ~2 seconds.",
+        "Change bands via stock BAND SELECT, [BAND] / [FAST]+[BAND], VFO boundary tuning, or CAT to see the active meter band (160M, 80M–10M, 6M, MW, GEN) in a centered top-center toast for ~2 seconds.",
       ]);
     }
     if (sheet.modIds.includes("eco-dim")) {

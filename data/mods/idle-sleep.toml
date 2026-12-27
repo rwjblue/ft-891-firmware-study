@@ -28,7 +28,7 @@ mode = "always-on"
 modeBadge = "Automatic · No controls"
 group = "Power & Battery"
 tips = [
-  "Simulator tested only — host C, H8SX CPU sim, and dual-MCU acceptance verified (including SCKCR clock scaling, MSTPCR gating, and FC-50 tuner attach/tune/detach); physical bench current measurement is pending.",
+  "Simulator tested — partial physical field run (2026-12-26) confirmed snappy rapid Main VFO and MULTI tuning at 22.12 MHz with zero lag or UART glitches; stock A/B RX current diff and soft [PWR]-off standby (~19 mA) checks remain pending.",
   "Reduces post-boot clocks to SCKCR = 0x0112 (Iphi = Pphi = 22.12 MHz, Bphi = 11.06 MHz) with zero change to peripheral baud rates, 1 ms ticks, PWMs, or WDT, and stops unused MAIN 8-bit timers (TMR0..7) plus idle SCI6 (cleanly re-enabled on FC-50 tuner init).",
   "Skips CPU Sleep automatically during active TX, band scope sweeps, queued or mid-frame CAT commands, pending PANEL/MAIN ACKs, unread UART RX bytes, or pending 1 ms ticks.",
   "MAIN (01-10) and PANEL (01-01) halves have zero wire-protocol coupling and are safe to flash independently or in either order. Restores PANEL SSBY = 1 on power-loss IRQ0 before Software Standby power-off.",

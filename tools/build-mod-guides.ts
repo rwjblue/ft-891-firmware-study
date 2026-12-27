@@ -28,7 +28,7 @@ const VALID_CONTROLS = new Set([
 ]);
 
 const SCENE_STRING_KEYS = new Set([
-  "topLeft", "topRight", "topRightAccent", "freq", "freqAccent",
+  "topLeft", "topCenter", "topCenterAccent", "topRight", "topRightAccent", "freq", "freqAccent",
   "meterLabel", "meterAccent", "secondMeterLabel", "secondMeterAccent",
   "subLine", "subAccent", "banner", "bannerAccent", "softKeyAccent",
   "pageBadge", "clarTag",
@@ -97,9 +97,9 @@ function compileScene(raw: unknown, label: string): RecordObj {
       if (typeof val !== "boolean") throw new Error(`${label}.${key}: expected boolean`);
       out[key] = val;
     } else if (key === "sideBadge") {
-      if (!Array.isArray(val) || val.length !== 2 ||
+      if (!Array.isArray(val) || val.length < 1 || val.length > 2 ||
           !val.every(row => typeof row === "string" && /^[A-Z0-9+.]{2,3}$/.test(row))) {
-        throw new Error(`${label}.sideBadge: expected two short status labels`);
+        throw new Error(`${label}.sideBadge: expected one or two short status labels`);
       }
       out.sideBadge = val;
     } else if (key === "softKeys") {
