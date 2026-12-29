@@ -1,0 +1,7 @@
+audience = "operator"
+section = "Fixed"
+summary = "Install & Backup programming entry diagrams now match the radio's actual display and key holds: PANEL shows a blank unlit LCD with the orange TX/BUSY light, DSP shows centered DSP WRITE MODE without the 14.230.00 operating frequency, and both highlight PWR/LOCK as a hold alongside the modifier keys."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/flash.html",
+]

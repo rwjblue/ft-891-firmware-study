@@ -1,0 +1,15 @@
+date = "2026-12-29"
+title = "Install & Backup: Accurate PANEL and DSP Entry Diagrams"
+surface = "install"
+summary = "Updated the Web Flasher's front-panel programming entry diagrams so PANEL shows a blank display with the orange TX/BUSY light, DSP shows centered DSP WRITE MODE without an operating frequency, and PWR/LOCK is styled as a hold."
+covers = [
+  "ft-891-firmware-study:2026-12-29/flash-entry-diagrams.toml",
+]
+links = ["./flash.html"]
+
+[[items]]
+section = "Fixed"
+text = "Corrected the PANEL and DSP programming entry diagrams on Install & Backup: PANEL now renders a dark, blank LCD next to the lit orange TX/BUSY indicator, DSP renders centered DSP WRITE MODE without the 14.230.00 operating frequency, and both highlight PWR/LOCK as an amber hold key to match Step 4."
+mods = []
+technical = "Adds lcdZone = 'blank' and lcdZone = 'screen' modes to renderFrontPanelSvg() in site/web/mod_previews.js and extracts boardEntryPanelSpec() in site/web/flash_ui.js with action: 'hold' for PWR on both PANEL and DSP."
+links = ["./flash.html"]
