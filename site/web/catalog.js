@@ -17,7 +17,7 @@ export const FLASH_891_PATCHES_REF = "46e21b6ca06e83b1aa4d4e8ce61d06b3344e7c89";
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches`;
 export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_PATCHES_REF}`;
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
-export const FLASH_891_ENGINE_REF = "46e21b6ca06e83b1aa4d4e8ce61d06b3344e7c89";
+export const FLASH_891_ENGINE_REF = "9498fd82f1a048c7fdee9bcf0e831f3f64fe4779";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
 export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/0de8705962cb5561f7fd6840fb302dde6eed6d02";
 
@@ -2171,29 +2171,62 @@ function expandInternalDependencies(ids) {
   return expanded;
 }
 
-function toggleCatalogChoice(choices, item, enable, notes) {
+function toggleCatalogChoice(choices, item, enable, notes, patchById = PATCH_BY_ID) {
   if (enable) {
+    const enabled = [item];
+    const enabledIds = new Set([item.id]);
     choices.add(item.id);
-    for (const req of item.requires) {
-      if (!isPlumbingPatch(PATCH_BY_ID[req]) && !choices.has(req)) {
-        choices.add(req);
-        notes.push(`Also enabled required ${PATCH_BY_ID[req].shortName}`);
+    for (let i = 0; i < enabled.length; i++) {
+      const current = enabled[i];
+      for (const req of current.requires) {
+        const reqItem = patchById[req];
+        if (!reqItem || isPlumbingPatch(reqItem)) continue;
+        if (!choices.has(req)) {
+          choices.add(req);
+          notes.push(`Also enabled required ${reqItem.shortName}`);
+        }
+        if (!enabledIds.has(req)) {
+          enabledIds.add(req);
+          enabled.push(reqItem);
+        }
       }
     }
-    for (const id of choices) {
-      const other = PATCH_BY_ID[id];
-      if (item.conflicts.includes(id) || other.conflicts.includes(item.id)) {
+    const removed = [];
+    for (const id of [...choices]) {
+      if (enabledIds.has(id)) continue;
+      const other = patchById[id];
+      if (!other) continue;
+      if (enabled.some((entry) => entry.conflicts.includes(id) || other.conflicts.includes(entry.id))) {
         choices.delete(id);
+        removed.push(other);
         notes.push(`Swapped out ${other.shortName}`);
       }
     }
+    // Cascade-disable any remaining choice whose required dependency was swapped out.
+    for (let i = 0; i < removed.length; i++) {
+      const gone = removed[i];
+      for (const id of [...choices]) {
+        if (enabledIds.has(id)) continue;
+        const other = patchById[id];
+        if (other?.requires.includes(gone.id)) {
+          choices.delete(id);
+          removed.push(other);
+          notes.push(`Also disabled ${other.shortName} (requires ${gone.shortName})`);
+        }
+      }
+    }
   } else {
+    const removed = [item];
     choices.delete(item.id);
-    for (const id of choices) {
-      const other = PATCH_BY_ID[id];
-      if (other.requires.includes(item.id)) {
-        choices.delete(id);
-        notes.push(`Also disabled ${other.shortName} (requires ${item.shortName})`);
+    for (let i = 0; i < removed.length; i++) {
+      const gone = removed[i];
+      for (const id of [...choices]) {
+        const other = patchById[id];
+        if (other?.requires.includes(gone.id)) {
+          choices.delete(id);
+          removed.push(other);
+          notes.push(`Also disabled ${other.shortName} (requires ${gone.shortName})`);
+        }
       }
     }
   }
@@ -2204,17 +2237,35 @@ export function togglePatchSelection(
   currentIds,
   toggleId,
   enable,
-  { includeNonSimulatable = false } = {}
+  { includeNonSimulatable = false, patchById = PATCH_BY_ID } = {}
 ) {
-  const item = PATCH_BY_ID[toggleId];
-  if (!Object.hasOwn(PATCH_BY_ID, toggleId) || isPlumbingPatch(item) ||
+  const item = patchById[toggleId];
+  if (!Object.hasOwn(patchById, toggleId) || isPlumbingPatch(item) ||
       (!includeNonSimulatable && !item.simulatable)) {
     return { nextIds: new Set(currentIds), notes: [] };
   }
-  const choices = new Set(catalogChoiceIds(currentIds));
+  const choices = new Set(
+    patchById === PATCH_BY_ID
+      ? catalogChoiceIds(currentIds)
+      : [...currentIds].filter((id) => Object.hasOwn(patchById, id) && !isPlumbingPatch(patchById[id]))
+  );
   const notes = [];
-  toggleCatalogChoice(choices, item, enable, notes);
-  return { nextIds: expandInternalDependencies(choices), notes };
+  toggleCatalogChoice(choices, item, enable, notes, patchById);
+  if (patchById === PATCH_BY_ID) {
+    return { nextIds: expandInternalDependencies(choices), notes };
+  }
+  const expanded = new Set();
+  const visited = new Set();
+  function visit(id) {
+    if (visited.has(id)) return;
+    visited.add(id);
+    for (const req of patchById[id].requires) {
+      if (patchById[req] && isPlumbingPatch(patchById[req])) visit(req);
+    }
+    expanded.add(id);
+  }
+  for (const id of choices) visit(id);
+  return { nextIds: expanded, notes };
 }
 
 /**

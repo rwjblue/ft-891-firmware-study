@@ -1568,7 +1568,7 @@ export function panelMapSummary(report, passed) {
     "Stop here. Save diagnostics before leaving. Any later attempt requires a new page and fresh physical entry.";
 }
 
-export const PANEL_ENGINE_SHA256 = "7a813be858268f2c82dabdb53b28bd9357962a5707dfd91d88859d42d7934f56";
+export const PANEL_ENGINE_SHA256 = "495dd62bd23684957f19806e1102ba1ceea5ba16feb1de02277108a49e30ff9a";
 export const PANEL_TRANSPORT_SHA256 = "bae0d6208e89d52342cd09937b29c32d2fb4b624905d8d87f7c21449fcae44d2";
 
 // All ordinary PANEL jobs have the same contract, including after a MAIN

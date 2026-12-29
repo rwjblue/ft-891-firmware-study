@@ -1,0 +1,15 @@
+date = "2026-12-29"
+title = "Install & Backup: Guard RX Audio EQ v2.0 DSP Images Against Downgrades"
+surface = "install"
+summary = "Updated the pinned WebSerial flasher engine so radios with factory DSP newer than V02-05 block both RX Audio EQ v1.0 and v2.0 DSP images, while published firmware stays on Distribution 23."
+covers = [
+  "ft-891-firmware-study:2026-12-29/flash-eq-dsp-downgrade-guard.toml",
+]
+links = ["./flash.html", "https://github.com/fventuri/891flash/pull/27"]
+
+[[items]]
+section = "Changed"
+text = "Updated the Web Flasher's WebSerial engine so its V02-05 DSP downgrade guard recognizes and refuses both RX Audio EQ v1.0 and upcoming v2.0 DSP images on radios with newer factory DSP (such as V02-08). Published firmware builds remain on Distribution 23."
+mods = []
+technical = "Pins data/891flash-web.toml, FLASH_891_ENGINE_REF, and PANEL_ENGINE_SHA256 to rwjblue/891flash@9498fd8 without changing FLASH_891_PATCHES_REF; also prepares transitive requirement conflict handling in catalog.js and dual-offset bandupdown recognition in patcher.js."
+links = ["./flash.html", "https://github.com/fventuri/891flash/pull/27"]
