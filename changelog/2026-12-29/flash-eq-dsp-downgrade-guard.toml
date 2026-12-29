@@ -1,0 +1,8 @@
+audience = "operator"
+section = "Changed"
+summary = "Updated the Web Flasher engine (`rwjblue/891flash@9498fd8`) so its V02-05 DSP downgrade guard recognizes and blocks both `ft891_eq` v1.0 and upcoming v2.0 DSP images on late-production radios with newer factory DSP (such as `V02-08`), even if `--image-version` is overridden. Published firmware packages remain on Distribution 23."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/flash.html",
+  "https://github.com/fventuri/891flash/pull/27",
+]

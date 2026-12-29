@@ -284,6 +284,34 @@ describe("DSP dat-l2 patcher and legacy dat lifting", () => {
     ]);
   });
 
+  it("identifies unlabelled bandupdown v2.0 and v3.0 without misidentifying keyhook-chain v1.2", () => {
+    const keyhookV12 = {
+      id: "keyhook-chain",
+      name: "FT-891 Front-Panel Key-Hook Chain",
+      targets: { main: { regions: [{ offset: "0xce82", hex: "5a02f480" }, { offset: "0x2f480", hex: "5e00d014" }] } },
+    };
+    const bandKey = { id: "band-key", conflicts: ["bandupdown"], targets: { main: { regions: [] } } };
+    const bandupdownV2 = {
+      name: "Custom bandupdown v2 build",
+      requires: ["keyhook-chain"],
+      targets: { main: { regions: [{ offset: "0x2f7f0", hex: "0002f480" }, { offset: "0x2f480", hex: "5470" }] } },
+    };
+    const bandupdownV3 = {
+      name: "Custom bandupdown v3 build",
+      requires: ["keyhook-chain"],
+      targets: { main: { regions: [{ offset: "0x2f7f0", hex: "0002f380" }, { offset: "0x2f380", hex: "5470" }] } },
+    };
+
+    // Both v2.0 (0x2f480) and v3.0 (0x2f380) are recognized as bandupdown and rejected alongside band-key.
+    assert.throws(() => validatePatchStackMetadata([keyhookV12, bandupdownV2, bandKey]), /conflict/i);
+    assert.throws(() => validatePatchStackMetadata([keyhookV12, bandupdownV3, bandKey]), /conflict/i);
+
+    // keyhook-chain v1.2 (0x2f480 + 0xce82, no 0x2f7f0) is NOT misidentified as bandupdown.
+    validatePatchStackMetadata([keyhookV12, bandKey]);
+    validatePatchStackMetadata([keyhookV12, bandupdownV2]);
+    validatePatchStackMetadata([keyhookV12, bandupdownV3]);
+  });
+
   it("claims unchanged bytes within explicit legacy write spans when checking L2 collisions", async () => {
     const stockDsp = makeSyntheticStockDsp();
     const stockL2 = decodeToL2Map(stockDsp);

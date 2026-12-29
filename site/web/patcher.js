@@ -123,13 +123,13 @@ function parseAllocSpan(raw, where) {
 // The pinned upstream patches predate machine-readable IDs. Recognize
 // unlabelled uploads by name or a pair of MAIN offsets, not the filename.
 const UPSTREAM_PATCHES = [
-  ["modekeys", "FT-891 Per-Mode Soft Keys", 0x15ee, 0x2f600],
-  ["ifshift_preserve", "FT-891 IF-SHIFT/WIDTH preserve across band change", 0x3202, 0x323c],
-  ["voltmeter", "FT-891 Live Supply-Voltage Mod", 0x22282, 0x2f130],
-  ["bandupdown", "FT-891 Band Up/Down (one-press [BAND]/[FAST]+[BAND])", 0x2f7f0, 0x2f480],
-  ["quickdial_fine", "FT-891 QUICK DIAL Fine Steps", 0x1075e, 0x112e8],
-  ["waitdefer", "FT-891 WAIT Defer (FC-50 scanning)", 0x242de, 0x2f2e0],
-  ["scope", "FT-891 DSP-FFT Scope (ZS CAT)", 0x192db, 0x1ef57],
+  ["modekeys", "FT-891 Per-Mode Soft Keys", [[0x15ee, 0x2f600]]],
+  ["ifshift_preserve", "FT-891 IF-SHIFT/WIDTH preserve across band change", [[0x3202, 0x323c]]],
+  ["voltmeter", "FT-891 Live Supply-Voltage Mod", [[0x22282, 0x2f130]]],
+  ["bandupdown", "FT-891 Band Up/Down (one-press [BAND]/[FAST]+[BAND])", [[0x2f7f0, 0x2f480], [0x2f7f0, 0x2f380]]],
+  ["quickdial_fine", "FT-891 QUICK DIAL Fine Steps", [[0x1075e, 0x112e8]]],
+  ["waitdefer", "FT-891 WAIT Defer (FC-50 scanning)", [[0x242de, 0x2f2e0]]],
+  ["scope", "FT-891 DSP-FFT Scope (ZS CAT)", [[0x192db, 0x1ef57]]],
 ];
 
 const idKey = (id) => id.trim().replaceAll("_", "-");
@@ -146,9 +146,9 @@ function identifyPatch(patch, idx) {
   const declaredConflicts = Array.isArray(patch.conflicts)
     ? new Set(patch.conflicts.filter((c) => typeof c === "string").map(idKey))
     : null;
-  const matches = UPSTREAM_PATCHES.filter(([id, name, a, b]) => {
+  const matches = UPSTREAM_PATCHES.filter(([id, name, offsetPairs]) => {
     if (name === patch.name?.trim()) return true;
-    if (!(offsets.has(a) && offsets.has(b))) return false;
+    if (!offsetPairs.some(([a, b]) => offsets.has(a) && offsets.has(b))) return false;
     // A labelled successor hooking the same stock call sites (for example band-filters
     // replacing retired ifshift_preserve) explicitly declares conflicts with that upstream ID.
     if (patch.id && declaredConflicts?.has(idKey(id))) return false;

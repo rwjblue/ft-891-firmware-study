@@ -150,3 +150,37 @@ assert.match(parseFlashPageQuery("?code=0CC-00044G").queryError, /conflicts/);
 assert.deepEqual(recipeLinks(manifestReport({ schemaVersion: 1, mods: [retired, replacement] })), {});
 assert.deepEqual(recipeLinks(parseVersionInput("0CC-000210")), {});
 assert.match(parseFlashPageQuery("?code=0CC-000210").queryError, /IF-SHIFT Preserve \(retired\)/);
+
+// Transitive requirement conflicts: enabling an item whose required dependency conflicts with
+// an already-selected choice (e.g. eq -> requires bandupdown -> conflicts band-key) swaps out
+// the conflicting choice and cascade-disables anything that depended on the swapped-out choice.
+{
+  const syntheticCatalog = {
+    "keyhook-chain": { id: "keyhook-chain", shortName: "Key-Hook Chain", internal: true, simulatable: true, requires: [], conflicts: [] },
+    "bandupdown": { id: "bandupdown", shortName: "Band Up/Down", simulatable: true, requires: ["keyhook-chain"], conflicts: ["band-key"] },
+    "band-key": { id: "band-key", shortName: "Band Key Mode", simulatable: true, requires: [], conflicts: ["bandupdown"] },
+    "band-key-addon": { id: "band-key-addon", shortName: "Band Key Add-on", simulatable: true, requires: ["band-key"], conflicts: [] },
+    "eq": { id: "eq", shortName: "RX Audio EQ", simulatable: false, requires: ["keyhook-chain", "bandupdown"], conflicts: ["scope"] },
+    "scope": { id: "scope", shortName: "DSP Scope", simulatable: false, requires: [], conflicts: ["eq"] },
+  };
+  const res = togglePatchSelection(
+    new Set(["band-key", "band-key-addon"]),
+    "eq",
+    true,
+    { includeNonSimulatable: true, patchById: syntheticCatalog },
+  );
+  assert.deepEqual(res.nextIds, new Set(["keyhook-chain", "bandupdown", "eq"]));
+  assert.ok(res.notes.some((n) => /Also enabled required Band Up\/Down/.test(n)));
+  assert.ok(res.notes.some((n) => /Swapped out Band Key Mode/.test(n)));
+  assert.ok(res.notes.some((n) => /Also disabled Band Key Add-on/.test(n)));
+
+  // Disabling bandupdown transitively disables eq too.
+  const disabled = togglePatchSelection(
+    res.nextIds,
+    "bandupdown",
+    false,
+    { includeNonSimulatable: true, patchById: syntheticCatalog },
+  );
+  assert.deepEqual(disabled.nextIds, new Set());
+  assert.ok(disabled.notes.some((n) => /Also disabled RX Audio EQ/.test(n)));
+}
