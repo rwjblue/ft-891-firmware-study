@@ -143,22 +143,36 @@ export function renderFrontPanelSvg(
   }));
 
   // LCD bezel & glass
+  const isBlankLcd = spec.lcdZone === "blank";
+  const isScreenLcd = spec.lcdZone === "screen";
+  const hasLcdHighlight = Boolean(spec.lcdZone) && !isBlankLcd;
   svg.appendChild(svgEl(doc, "rect", {
     x: 86, y: 60, width: 186, height: 58, rx: 5,
-    fill: "#071826",
-    stroke: spec.lcdZone ? "#38bdf8" : "#223b54",
-    "stroke-width": spec.lcdZone ? 1.8 : 1.2,
+    fill: isBlankLcd ? "#050b12" : "#071826",
+    stroke: hasLcdHighlight ? "#38bdf8" : isBlankLcd ? "#1e293b" : "#223b54",
+    "stroke-width": hasLcdHighlight ? 1.8 : 1.2,
   }));
-  // Subtle frequency inside LCD
-  svg.appendChild(svgEl(doc, "text", {
-    x: 179, y: 90, "text-anchor": "middle",
-    fill: spec.lcdZone === "filter" ? "#38bdf8" : "rgba(186, 230, 253, 0.72)",
-    "font-family": "JetBrains Mono, monospace", "font-size": 13.5, "font-weight": 700,
-    "letter-spacing": "0.6",
-  }, spec.lcdZone === "filter" && spec.lcdLabel === "7.032.50" ? "7.032.50" : "14.230.00"));
+  // Subtle frequency inside LCD (omitted for blank or message-only screen modes)
+  if (!isBlankLcd && !isScreenLcd) {
+    svg.appendChild(svgEl(doc, "text", {
+      x: 179, y: 90, "text-anchor": "middle",
+      fill: spec.lcdZone === "filter" ? "#38bdf8" : "rgba(186, 230, 253, 0.72)",
+      "font-family": "JetBrains Mono, monospace", "font-size": 13.5, "font-weight": 700,
+      "letter-spacing": "0.6",
+    }, spec.lcdZone === "filter" && spec.lcdLabel === "7.032.50" ? "7.032.50" : "14.230.00"));
+  }
 
   // Highlighted LCD zone callouts
-  if (spec.lcdZone === "top-right") {
+  if (isScreenLcd) {
+    if (spec.lcdLabel) {
+      svg.appendChild(svgEl(doc, "text", {
+        x: 179, y: 93, "text-anchor": "middle",
+        fill: "#7dd3fc",
+        "font-family": "JetBrains Mono, monospace", "font-size": 11.5, "font-weight": 700,
+        "letter-spacing": "0.5",
+      }, spec.lcdLabel));
+    }
+  } else if (spec.lcdZone === "top-right") {
     svg.appendChild(svgEl(doc, "rect", {
       x: 218, y: 64, width: 48, height: 14, rx: 3, fill: "#38bdf8",
     }));
@@ -345,7 +359,7 @@ export function renderFrontPanelSvg(
       }, hasPushTurn ? (mixedF ? "Tap F: MODS · Push / Turn MULTI" : "Tap / Push / Turn")
         : controls.some(c => c.action === "turn") ? "Tap / Turn" : "Tap"));
     }
-  } else if (spec.lcdZone) {
+  } else if (hasLcdHighlight) {
     svg.appendChild(svgEl(doc, "circle", { cx: 16, cy: 172, r: 3.5, fill: "#38bdf8" }));
     svg.appendChild(svgEl(doc, "text", {
       x: 23, y: 175, fill: "var(--muted)",

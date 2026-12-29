@@ -205,6 +205,32 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
   };
 }
 
+export function boardEntryPanelSpec(target) {
+  if (target === "panel") {
+    return {
+      ledAccent: true,
+      lcdZone: "blank",
+      controls: [
+        { id: "band", action: "hold" },
+        { id: "fast", action: "hold" },
+        { id: "pwr", action: "hold" },
+      ],
+    };
+  }
+  if (target === "dsp") {
+    return {
+      lcdZone: "screen",
+      lcdLabel: "DSP WRITE MODE",
+      controls: [
+        { id: "f", action: "hold" },
+        { id: "c", action: "hold" },
+        { id: "pwr", action: "hold" },
+      ],
+    };
+  }
+  return null;
+}
+
 export function supportsDryRun(target) {
   return target === "main";
 }
@@ -3508,27 +3534,7 @@ function initFlashUi() {
           cap.textContent = key;
           pills.append(pills.childElementCount ? "+" : "Hold", cap);
         }
-        const entrySpec =
-          state.target === "panel"
-            ? {
-                ledAccent: true,
-                controls: [
-                  { id: "band", action: "hold" },
-                  { id: "fast", action: "hold" },
-                  { id: "pwr", action: "tap" },
-                ],
-              }
-            : state.target === "dsp"
-              ? {
-                  lcdZone: "banner",
-                  lcdLabel: "DSP WRITE MODE",
-                  controls: [
-                    { id: "f", action: "hold" },
-                    { id: "c", action: "hold" },
-                    { id: "pwr", action: "tap" },
-                  ],
-                }
-              : null;
+        const entrySpec = boardEntryPanelSpec(state.target);
         chord.appendChild(pills);
         if (entrySpec) {
           const fpWrap = document.createElement("div");

@@ -173,6 +173,7 @@ import {
   describeIncompatibleSelectionAction,
   removeIncompatibleMods,
   boardSetup,
+  boardEntryPanelSpec,
   canReuseHeldSession,
   setupCatState,
   supportsDryRun,
@@ -247,6 +248,7 @@ import {
   buildMasterPanelSpec,
   buildOperatorCheatSheet,
   formatCheatSheetText,
+  renderFrontPanelSvg,
 } from "./mod_previews.js";
 import { majorMinor, operatorEvidence, patchEvidence } from "./patch_evidence.js";
 import { buildOperatorManualPdf, manualPdfFilename, sanitizePdfText } from "./manual_pdf.js";
@@ -4455,6 +4457,92 @@ async function testFlashUiGateAndHelpers() {
   assert.match(panelSetup.steps[3], /blank.*orange/);
   assert.deepEqual(boardSetup("dsp").keys, ["F", "C", "PWR/LOCK"]);
   assert.match(boardSetup("dsp").steps[3], /DSP WRITE MODE/);
+  {
+    const mockSvgDoc = () => {
+      const create = (tag) => ({
+        tag,
+        attrs: {},
+        children: [],
+        textContent: "",
+        setAttribute(k, v) { this.attrs[k] = v; },
+        appendChild(child) { this.children.push(child); return child; },
+      });
+      return { createElementNS: (_ns, tag) => create(tag) };
+    };
+    const walkSvg = (node, out = []) => {
+      out.push(node);
+      for (const child of node.children) walkSvg(child, out);
+      return out;
+    };
+    const svgTexts = (svg) => walkSvg(svg).filter((n) => n.tag === "text").map((n) => n.textContent);
+    const buttonRect = (svg, x, y) =>
+      walkSvg(svg).find((n) => n.tag === "rect" && n.attrs.x === String(x) && n.attrs.y === String(y));
+
+    assert.equal(boardEntryPanelSpec("main"), null);
+
+    // PANEL programming entry: blank unlit LCD, illuminated orange TX/BUSY LED, BAND/FAST/PWR all hold
+    const panelSpec = boardEntryPanelSpec("panel");
+    assert.equal(panelSpec.lcdZone, "blank");
+    assert.equal(panelSpec.ledAccent, true);
+    assert.deepEqual(panelSpec.controls, [
+      { id: "band", action: "hold" },
+      { id: "fast", action: "hold" },
+      { id: "pwr", action: "hold" },
+    ]);
+    const panelSvg = renderFrontPanelSvg(mockSvgDoc(), panelSpec);
+    const panelTexts = svgTexts(panelSvg);
+    assert.ok(!panelTexts.includes("14.230.00"), "PANEL entry diagram must not render 14.230.00");
+    assert.ok(panelTexts.includes("Hold"), "PANEL entry diagram must show Hold legend");
+    assert.ok(!panelTexts.includes("Tap"), "PANEL entry diagram must not show Tap legend");
+    assert.ok(!panelTexts.includes("Automatic display / behavior"));
+    const panelLcd = buttonRect(panelSvg, 86, 60);
+    assert.equal(panelLcd.attrs.fill, "#050b12");
+    assert.notEqual(panelLcd.attrs.stroke, "#38bdf8");
+    const panelLed = buttonRect(panelSvg, 74, 70);
+    assert.equal(panelLed.attrs.fill, "#f59e0b");
+    for (const [x, y] of [[218, 22], [256, 22], [314, 20]]) {
+      assert.equal(buttonRect(panelSvg, x, y).attrs.fill, "#f59e0b");
+    }
+
+    // Blank LCD with no controls must not emit fallback "Automatic display / behavior" legend
+    const blankOnlyTexts = svgTexts(renderFrontPanelSvg(mockSvgDoc(), { lcdZone: "blank" }));
+    assert.ok(!blankOnlyTexts.includes("14.230.00"));
+    assert.ok(!blankOnlyTexts.includes("Automatic display / behavior"));
+
+    // DSP programming entry: centered DSP WRITE MODE without 14.230.00, F/C/PWR all hold
+    const dspSpec = boardEntryPanelSpec("dsp");
+    assert.equal(dspSpec.lcdZone, "screen");
+    assert.equal(dspSpec.lcdLabel, "DSP WRITE MODE");
+    assert.deepEqual(dspSpec.controls, [
+      { id: "f", action: "hold" },
+      { id: "c", action: "hold" },
+      { id: "pwr", action: "hold" },
+    ]);
+    const dspSvg = renderFrontPanelSvg(mockSvgDoc(), dspSpec);
+    const dspTexts = svgTexts(dspSvg);
+    assert.ok(dspTexts.includes("DSP WRITE MODE"), "DSP entry diagram must render DSP WRITE MODE");
+    assert.ok(!dspTexts.includes("14.230.00"), "DSP entry diagram must not render 14.230.00");
+    assert.ok(dspTexts.includes("Hold"), "DSP entry diagram must show Hold legend");
+    assert.ok(!dspTexts.includes("Tap"), "DSP entry diagram must not show Tap legend");
+    const dspLcd = buttonRect(dspSvg, 86, 60);
+    assert.equal(dspLcd.attrs.stroke, "#38bdf8");
+    const dspLabelNode = walkSvg(dspSvg).find((n) => n.tag === "text" && n.textContent === "DSP WRITE MODE");
+    assert.equal(dspLabelNode.attrs.x, "179");
+    assert.equal(dspLabelNode.attrs["text-anchor"], "middle");
+    for (const [x, y] of [[88, 128], [198, 128], [314, 20]]) {
+      assert.equal(buttonRect(dspSvg, x, y).attrs.fill, "#f59e0b");
+    }
+
+    // Existing mod/manual front-panel diagrams remain unchanged
+    const bannerTexts = svgTexts(renderFrontPanelSvg(mockSvgDoc(), { lcdZone: "banner", lcdLabel: "MODS" }));
+    assert.ok(bannerTexts.includes("14.230.00"));
+    assert.ok(bannerTexts.includes("MODS"));
+    assert.ok(bannerTexts.includes("Automatic display / behavior"));
+    const filterTexts = svgTexts(renderFrontPanelSvg(mockSvgDoc(), { lcdZone: "filter", lcdLabel: "7.032.50" }));
+    assert.ok(filterTexts.includes("7.032.50"));
+    const defaultTexts = svgTexts(renderFrontPanelSvg(mockSvgDoc(), {}));
+    assert.ok(defaultTexts.includes("14.230.00"));
+  }
   assert.equal(boardSetup("main", { returnFromMain: true }).pgm, "right");
   assert.ok(resolveFlashButtonState({ hasPort: true, returningToNormal: true }).disabled);
   for (const board of ["main", "panel", "dsp"]) {
