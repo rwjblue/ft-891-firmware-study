@@ -2,6 +2,16 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-29
+
+### Changed
+
+- Updated the Web Flasher engine (`rwjblue/891flash@9498fd8`) so its V02-05 DSP downgrade guard recognizes and blocks both `ft891_eq` v1.0 and upcoming v2.0 DSP images on late-production radios with newer factory DSP (such as `V02-08`), even if `--image-version` is overridden. Published firmware packages remain on Distribution 23. <https://ft891.n1rwj.com/flash.html> [891flash#27](https://github.com/fventuri/891flash/pull/27)
+
+### Fixed
+
+- Install & Backup programming entry diagrams now match the radio's actual display and key holds: PANEL shows a blank unlit LCD with the orange TX/BUSY light, DSP shows centered DSP WRITE MODE without the 14.230.00 operating frequency, and both highlight PWR/LOCK as a hold alongside the modifier keys. <https://ft891.n1rwj.com/flash.html>
+
 ## 2026-12-27
 
 ### Added
