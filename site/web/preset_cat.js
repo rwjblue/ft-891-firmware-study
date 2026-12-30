@@ -1,4 +1,4 @@
-import { parseVerReply } from "./fram_backup.js";
+import { openSerialPortWithRetry, parseVerReply } from "./fram_backup.js";
 import {
   decodeMenuReply,
   encodeMenuBusResetDefault,
@@ -360,7 +360,10 @@ export class PresetCat {
     this.port = port;
     this.unplug = () => this.fail(new Error("USB disconnected."));
     port.addEventListener("disconnect", this.unplug);
-    this.opening = Promise.resolve(port.open({ baudRate, dataBits: 8, stopBits: 2, parity: "none", flowControl: "none" }));
+    const openOpts = { baudRate, dataBits: 8, stopBits: 2, parity: "none", flowControl: "none" };
+    this.opening = openSerialPortWithRetry(port, () => port.open(openOpts), {
+      shouldAbort: () => Boolean(this.stopped),
+    });
     await this.opening;
     if (this.stopped) throw this.stopped;
     this.reader = port.readable.getReader();

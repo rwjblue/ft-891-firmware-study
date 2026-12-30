@@ -98,6 +98,10 @@ import {
   captureVerifiedFramBackup,
   clearNewerRadioNotice,
   compareBoardVersion,
+  formatSerialOpenError,
+  isRetryableSerialOpenError,
+  isSerialOpenError,
+  openSerialPortWithRetry,
   readNewerRadioNotice,
   rememberNewerRadioVersions,
   verifyCatAndInspect,
@@ -129,6 +133,10 @@ export {
   DSP_DAT_MAX_SIZE,
   computeDspDatBudget,
   dspPatchDatOverhead,
+  formatSerialOpenError,
+  isRetryableSerialOpenError,
+  isSerialOpenError,
+  openSerialPortWithRetry,
 };
 export const LAST_FLASHED_STORAGE_KEY = "ft891-last-flashed";
 
@@ -200,8 +208,8 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
     pgm, keys, steps,
     title: `${target.toUpperCase()} programming setup`,
     check: target === "dsp"
-      ? "Stop if the display doesn’t match or if this radio shipped with factory DSP firmware newer than V02-05 (such as V02-08). Standard MAIN + PANEL mods never require touching DSP. Use the same Enhanced USB port — disconnecting USB clears the CAT check."
-      : "Stop if the display doesn’t match. Use the same Enhanced USB port — disconnecting USB clears the CAT check.",
+      ? "Stop if the display doesn’t match or if this radio shipped with factory DSP firmware newer than V02-05 (such as V02-08). Standard MAIN + PANEL mods never require touching DSP. Keep the Enhanced USB port connected — if USB disconnects, reconnect and re-select the Enhanced port (your verified versions and board progress stay saved)."
+      : "Stop if the display doesn’t match. Keep the Enhanced USB port connected — if USB disconnects, reconnect and re-select the Enhanced port (your verified versions and board progress stay saved).",
   };
 }
 
@@ -249,26 +257,43 @@ export function canReuseHeldSession(held, current, now = Date.now()) {
     now < held.expiresAt;
 }
 
-export function setupCatState({ verified, skipCat = false, dryRun, target = "main", labMode = false, blocked, returning }) {
+export function setupCatState({
+  verified,
+  sessionVerified = false,
+  hasPort = true,
+  skipCat = false,
+  dryRun,
+  target = "main",
+  labMode = false,
+  blocked,
+  returning,
+}) {
   const allowDry = supportsDryRun(target);
   const effectiveDry = allowDry && Boolean(dryRun);
-  const needsCat = !effectiveDry && !verified && !returning;
+  const effectiveVerified = Boolean(verified || sessionVerified);
+  const needsCat = !effectiveDry && !effectiveVerified && !returning;
   const allowSkipCat = target !== "dsp" || Boolean(labMode);
   const effectiveSkip = allowSkipCat && Boolean(skipCat);
   return {
     showGuide: !blocked && (!needsCat || effectiveSkip),
     showStatus: !blocked && !returning,
     showPrerequisite: !blocked && needsCat,
+    showVerifyButton: !effectiveVerified,
+    showResetSession: effectiveVerified,
     allowSkipCat,
     message: verified
       ? "CAT verified on this port. Keep this tab open and USB connected."
-      : effectiveSkip
-        ? "CAT not verified — skipping the CAT check for this attempt."
-        : target === "dsp" && !labMode
-          ? "CAT verification required — Connect & Verify in normal mode so this installer can read Menu 18-02 DSP VERSION before flashing DSP."
-          : allowDry
-            ? "CAT not verified yet — Connect & Verify in normal mode first (optional for MAIN Dry Run)."
-            : "CAT not verified yet — Connect & Verify in normal mode before flashing.",
+      : sessionVerified
+        ? hasPort
+          ? "Using verified radio info from this session — no need to return to normal mode. Confirm you selected the Enhanced USB port."
+          : "Using verified radio info from this session. Reconnect USB and select the Enhanced port to continue."
+        : effectiveSkip
+          ? "CAT not verified — skipping the CAT check for this attempt."
+          : target === "dsp" && !labMode
+            ? "CAT verification required — Connect & Verify in normal mode so this installer can read Menu 18-02 DSP VERSION before flashing DSP."
+            : allowDry
+              ? "CAT not verified yet — Connect & Verify in normal mode first (optional for MAIN Dry Run)."
+              : "CAT not verified yet — Connect & Verify in normal mode before flashing.",
   };
 }
 
@@ -1437,8 +1462,18 @@ function observeInitialSync(port, target, progress, { resumedSession = false } =
   const inquiries = [0x20, 0x27, 0x25, 0x26];
   let inquiry = 0;
   let sent = false;
+  let openFailed = false;
   const transport = {
-    open: baud => port.open(baud),
+    async open(baud) {
+      try {
+        return await port.open(baud);
+      } catch (err) {
+        if (!sent && isSerialOpenError(err)) {
+          openFailed = true;
+        }
+        throw err;
+      }
+    },
     clearInput: () => port.clearInput(),
     assertNoInput: () => port.assertNoInput(),
     reopen: baud => port.reopen(baud),
@@ -1477,11 +1512,65 @@ function observeInitialSync(port, target, progress, { resumedSession = false } =
       return reply;
     },
   };
-  return { transport, failure: err => !sent && (target === "panel" || resumedMain)
+  return { transport, failure: err => !sent && openFailed && isSerialOpenError(err)
+    ? formatSerialOpenError(err, { target }).summary
+    : !sent && (target === "panel" || resumedMain)
     ? (resumedMain ? "Open MAIN session stopped before selection. " : "PANEL preflight stopped. ") + (err?.message || "Check setup.")
     : phase === "inquiries" && inquiry > 0
     ? "Bootloader inspection stopped before selection. " + (err?.message || "Check the reply and setup.")
     : failure };
+}
+
+/**
+ * Wrap a serial transport's initial `open()` call with a single guarded
+ * close-and-retry on pre-write `InvalidStateError` / `NetworkError`.
+ * Never wraps `reopen()` and never retries once any byte has been sent.
+ */
+export function wrapTransportOpenWithRetry(
+  transport,
+  port,
+  {
+    settleMs = 300,
+    signal = null,
+    shouldAbort = null,
+    onRetry = null,
+    onOpenError = null,
+    sleep,
+  } = {}
+) {
+  if (!transport || typeof transport.open !== "function") return transport;
+  const origOpen = transport.open.bind(transport);
+  const origSend = typeof transport.send === "function" ? transport.send.bind(transport) : null;
+  let bytesSent = false;
+  if (origSend) {
+    transport.send = (...args) => {
+      bytesSent = true;
+      return origSend(...args);
+    };
+  }
+  transport.open = async (...args) => {
+    try {
+      return await openSerialPortWithRetry(port, () => origOpen(...args), {
+        settleMs,
+        signal,
+        shouldAbort,
+        hasStartedWrite: () => bytesSent,
+        onCloseBeforeRetry: () => transport.close?.(),
+        onRetry,
+        ...(sleep ? { sleep } : {}),
+      });
+    } catch (err) {
+      if (!bytesSent && isSerialOpenError(err)) {
+        try {
+          onOpenError?.(err);
+        } catch {
+          /* ignore */
+        }
+      }
+      throw err;
+    }
+  };
+  return transport;
 }
 
 export async function runGuardedFlash(port, record, writer, storage = null, progress = null) {
@@ -1635,6 +1724,7 @@ export function resolveFlashButtonState({
   dryRun = true,
   liveConfirm = false,
   verifiedPort = false,
+  sessionVerified = false,
   skipCat = false,
   labMode = false,
   downgradeBlocked = false,
@@ -1745,7 +1835,8 @@ export function resolveFlashButtonState({
       reason: hasPort ? "" : "Select a CAT serial port first",
     };
   }
-  if (target === "dsp" && !verifiedPort && !labMode) {
+  const effectiveVerified = Boolean(verifiedPort || sessionVerified);
+  if (target === "dsp" && !effectiveVerified && !labMode) {
     return {
       disabled: true,
       isLiveWrite: true,
@@ -1754,7 +1845,7 @@ export function resolveFlashButtonState({
         "Run Step 2 Connect & Verify in normal mode so this installer can read Menu 18-02 DSP VERSION (Lab Mode ?lab=1 is required to bypass CAT for DSP recovery).",
     };
   }
-  if (!verifiedPort && !skipCat) {
+  if (!effectiveVerified && !skipCat) {
     return {
       disabled: true,
       isLiveWrite: true,
@@ -2146,11 +2237,130 @@ export function verifiedCatPort(verified, port, baud) {
 
 // Neither USB metadata nor a restored checkbox identifies a connection. Bind
 // both write choices to the actual handle and prepared image, not just a name.
-export function matchesWriteIntent(intent, { port, baud, target, image, verifiedPort }) {
+export function matchesWriteIntent(intent, { port, baud, target, image, verifiedPort, sessionVerified = false }) {
+  const effectiveVerified = Boolean(verifiedPort || sessionVerified);
   return Boolean(intent && port && port.connected !== false && image?.sha256 &&
     intent.port === port && intent.baud === baud && intent.target === target &&
     intent.image === image && intent.sha256 === image.sha256 &&
-    (intent.skipCat ? !verifiedPort : verifiedPort));
+    (intent.skipCat ? !effectiveVerified : effectiveVerified));
+}
+
+export function extractPortFingerprint(port) {
+  if (!port || typeof port.getInfo !== "function") return null;
+  try {
+    const info = port.getInfo() || {};
+    const usbVendorId = Number.isFinite(info.usbVendorId) ? info.usbVendorId : null;
+    const usbProductId = Number.isFinite(info.usbProductId) ? info.usbProductId : null;
+    if (usbVendorId === null && usbProductId === null) return null;
+    return { usbVendorId, usbProductId };
+  } catch {
+    return null;
+  }
+}
+
+export function portFingerprintsConflict(prevFp, nextFp) {
+  if (!prevFp || !nextFp) return false;
+  if (
+    !Number.isFinite(prevFp.usbVendorId) ||
+    !Number.isFinite(prevFp.usbProductId) ||
+    !Number.isFinite(nextFp.usbVendorId) ||
+    !Number.isFinite(nextFp.usbProductId)
+  ) {
+    return false;
+  }
+  return prevFp.usbVendorId !== nextFp.usbVendorId || prevFp.usbProductId !== nextFp.usbProductId;
+}
+
+export function hasSessionRadioVerification(radioVersions) {
+  if (!radioVersions || typeof radioVersions !== "object") return false;
+  return Boolean(
+    radioVersions.idReply === "ID0650;" ||
+      Number.isFinite(radioVersions.inspectedAt)
+  );
+}
+
+export function hasSessionRadioData(session) {
+  if (!session || typeof session !== "object") return false;
+  if (session.radioVersions) return true;
+  if (session.selectedBackup) return true;
+  for (const b of BOARD_ORDER) {
+    if (session.boardWriteStatus?.[b] || session.boardDryRunStatus?.[b]) return true;
+  }
+  return false;
+}
+
+export function resetRadioSessionState(session) {
+  session.verifiedCat = null;
+  session.writeIntent = null;
+  session.forceStockReinstallBoard = "";
+  session.radioVersions = null;
+  session.boardWriteStatus = { main: null, panel: null, dsp: null };
+  session.boardDryRunStatus = { main: null, panel: null, dsp: null };
+  session.lastCompletedBoard = "";
+  session.lastCompletedKind = "";
+  session.selectedBackup = null;
+  session.selectedBackupId = "";
+  session.preFlashUpgradeContext = null;
+  session.lastVerifiedDevice = null;
+  session.sessionDisconnected = false;
+  return session;
+}
+
+/**
+ * Apply a USB disconnect (`nextPort === null`, `reason === "disconnect"`) or
+ * serial port selection (`reason === "select"`) to the in-memory radio session.
+ *
+ * Transient USB disconnects and same-VID/PID re-selections preserve verified
+ * `radioVersions`, `boardWriteStatus`, `boardDryRunStatus`, `selectedBackup`,
+ * and `preFlashUpgradeContext` (keeping downgrade blocks intact!) while always
+ * clearing handle-bound `verifiedCat` and `writeIntent`. Selecting a different
+ * USB VID/PID resets the radio session as a different device.
+ */
+export function applyPortTransition(session, nextPort, { reason = "select" } = {}) {
+  if (nextPort === session.port) {
+    return {
+      changed: false,
+      preservedSession: hasSessionRadioData(session),
+      resetDevice: false,
+    };
+  }
+  const prevFp = session.lastVerifiedDevice || extractPortFingerprint(session.port);
+  const nextFp = extractPortFingerprint(nextPort);
+  const hadSession = hasSessionRadioData(session);
+
+  if (reason === "disconnect" || !nextPort) {
+    session.port = null;
+    session.verifiedCat = null;
+    session.writeIntent = null;
+    session.forceStockReinstallBoard = "";
+    session.sessionDisconnected = hadSession;
+    return {
+      changed: true,
+      preservedSession: hadSession,
+      resetDevice: false,
+    };
+  }
+
+  if (portFingerprintsConflict(prevFp, nextFp)) {
+    resetRadioSessionState(session);
+    session.port = nextPort;
+    return {
+      changed: true,
+      preservedSession: false,
+      resetDevice: true,
+    };
+  }
+
+  session.port = nextPort;
+  session.verifiedCat = null;
+  session.writeIntent = null;
+  session.forceStockReinstallBoard = "";
+  session.sessionDisconnected = false;
+  return {
+    changed: true,
+    preservedSession: hadSession,
+    resetDevice: false,
+  };
 }
 
 function downloadBlob(bytes, filename, mime = "application/octet-stream") {
@@ -2206,6 +2416,9 @@ function initFlashUi() {
     failedSyncTarget: "",
     lastPlan: null,
     radioVersions: null,
+    lastVerifiedDevice: null,
+    sessionDisconnected: false,
+    serialOpenError: null,
     preFlashUpgradeContext: null,
     upgradeRadio: null,
     upgradeBusy: false,
@@ -3026,9 +3239,21 @@ function initFlashUi() {
       return;
     }
     bar.classList.remove("hidden");
+    const head = document.createElement("div");
+    head.className = "flash-radio-snapshot-head";
     const title = document.createElement("div");
     title.className = "small muted flash-eyebrow";
-    title.textContent = "Detected Radio Versions (used to plan which boards need flashing)";
+    title.textContent = state.sessionDisconnected
+      ? "Detected Radio Versions (preserved across USB disconnect)"
+      : "Detected Radio Versions (used to plan which boards need flashing)";
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.id = "btn-snapshot-reset-session";
+    resetBtn.className = "btn btn-ghost btn-sm";
+    resetBtn.textContent = "Different radio / Reset session";
+    resetBtn.disabled = Boolean(state.activeOp || state.serialBusy);
+    resetBtn.addEventListener("click", resetRadioSession);
+    head.append(title, resetBtn);
     const pills = document.createElement("div");
     pills.className = "flash-fw-pills";
     let mainText = rv.boardStates?.main?.writtenThisSession
@@ -3092,7 +3317,7 @@ function initFlashUi() {
       sp.textContent = it.text;
       pills.appendChild(sp);
     }
-    bar.append(title, pills);
+    bar.append(head, pills);
 
     const incompatAction =
       state.mode === "patched"
@@ -3198,7 +3423,7 @@ function initFlashUi() {
         panel: Boolean(state.stockPanel),
         dsp: Boolean(state.stockDsp),
       },
-      catVerified: catVerified(),
+      catVerified: catVerified() || hasSessionRadioVerification(state.radioVersions),
       hasBackup: Boolean(state.selectedBackup?.bytes && state.selectedBackup?.pass2Bytes),
       boardWriteStatus: state.boardWriteStatus,
       boardDryRunStatus: state.boardDryRunStatus,
@@ -3262,7 +3487,7 @@ function initFlashUi() {
       journey.allStockLoaded &&
       !journey.allBoardsFlashed &&
       plan.requiredBoards.length > 0 &&
-      (catVerified() || Boolean(state.selectedBackup?.bytes));
+      (catVerified() || hasSessionRadioVerification(state.radioVersions) || Boolean(state.selectedBackup?.bytes));
     $("step2-next-bar").classList.toggle("hidden", !showStep2Next);
     if (showStep2Next) {
       const nextBoard = journey.firstPendingBoard || plan.requiredBoards[0];
@@ -3512,9 +3737,13 @@ function initFlashUi() {
       returnFromMain: state.returningToNormal && state.target === "main",
     });
     if (state.target !== state.failedSyncTarget || !setup) state.failedSyncTarget = "";
+    if (!setup || (state.serialOpenError?.target && state.serialOpenError.target !== state.target)) {
+      state.serialOpenError = null;
+    }
     $("sync-failure").classList.toggle("hidden", !state.failedSyncTarget);
     $("sync-target").textContent = state.failedSyncTarget.toUpperCase();
     $("main-sync-note").classList.toggle("hidden", state.failedSyncTarget !== "main");
+    renderSerialOpenError();
     const guide = $("board-setup");
     if (setup) {
       guide.dataset.pgm = setup.pgm;
@@ -3915,8 +4144,13 @@ function initFlashUi() {
   function writeTarget() {
     const image = state.prepared?.boards?.[state.target];
     return {
-      port: state.port, baud: Number($("fram-baud").value), verifiedPort: catVerified(),
-      target: state.target, image, sha256: image?.sha256,
+      port: state.port,
+      baud: Number($("fram-baud").value),
+      verifiedPort: catVerified(),
+      sessionVerified: hasSessionRadioVerification(state.radioVersions),
+      target: state.target,
+      image,
+      sha256: image?.sha256,
     };
   }
 
@@ -3960,6 +4194,7 @@ function initFlashUi() {
     const intent = state.activeOp ? null : state.writeIntent;
     return {
       target: current.target, dryRun, verifiedPort: current.verifiedPort,
+      sessionVerified: current.sessionVerified,
       hasPort: Boolean(current.port && current.port.connected !== false),
       hasPreparedBoard: Boolean(current.sha256),
       labMode,
@@ -3994,11 +4229,12 @@ function initFlashUi() {
     $("panel-verification")?.classList.toggle("hidden", !panelRelevant);
     const inputs = flashInputs();
     const {
-      dryRun, verifiedPort: verified, skipCat, labMode, allowSkipCat, hasPort, hasPreparedBoard,
+      dryRun, verifiedPort: verified, sessionVerified, skipCat, labMode, allowSkipCat, hasPort, hasPreparedBoard,
       hasUncertainWrite, heldSessionActive, downgradeBlocked, dspBudgetExceeded, dspBudgetSelectionBlocked, selectionBlocked,
       planUnneeded, unneededBlocked, canForceStockReinstall, forceStockReinstall,
       downgradeReason, planAction, planModifiedByStack, boardVersionInspected, boardVersionConfirmed, dspVersionInspected, installedVersion,
     } = inputs;
+    const effectiveVerified = Boolean(verified || sessionVerified);
     syncSelectedBoardArtifactUi();
     renderBundleSummaryHint();
     const hardBlocked = downgradeBlocked || selectionBlocked || dspBudgetExceeded;
@@ -4136,12 +4372,15 @@ function initFlashUi() {
         : "Late-production FT-891 radios ship with factory DSP firmware newer than V02-05 (such as DSP V02-08, not publicly downloadable from Yaesu). Flashing V02-05 onto a factory V02-06+ radio locks up the front panel and RX/TX until Yaesu Technical Support restores the factory DSP version. Standard MAIN + PANEL mods never touch DSP — run Step 2 Connect & Verify in normal mode first so this installer can read Menu 18-02 DSP VERSION.";
     }
 
-    const cat = setupCatState({ verified, skipCat, dryRun, target: state.target, labMode,
+    const cat = setupCatState({ verified, sessionVerified, hasPort, skipCat, dryRun, target: state.target, labMode,
       blocked: locked || hasUncertainWrite || boardBlocked, returning: state.returningToNormal });
     $("setup-cat").classList.toggle("hidden", !cat.showStatus);
     $("setup-cat-state").textContent = cat.message;
-    $("setup-verify").classList.toggle("hidden", verified);
-    $("setup-cat-alternative").classList.toggle("hidden", verified || !dryRun);
+    $("setup-verify").classList.toggle("hidden", !cat.showVerifyButton);
+    const hasSessionToReset = Boolean(cat.showResetSession || hasSessionRadioData(state));
+    $("btn-reset-session").classList.toggle("hidden", !hasSessionToReset);
+    $("btn-reset-session").disabled = locked || state.serialBusy;
+    $("setup-cat-alternative").classList.toggle("hidden", effectiveVerified || !dryRun);
     $("cat-required").classList.toggle("hidden", !cat.showPrerequisite);
     $("cat-required-heading").textContent = state.target === "dsp"
       ? labMode
@@ -4189,7 +4428,7 @@ function initFlashUi() {
     $("dry-disconnect")?.classList.toggle("hidden", !heldSessionActive);
     $("dry-show-setup")?.classList.toggle("hidden", heldSessionActive);
     const showBoardVersionGate =
-      !boardBlocked && !dryRun && !boardVersionInspected && cat.showStatus && (verified || (allowSkipCat && skipCat));
+      hasPort && !boardBlocked && !dryRun && !boardVersionInspected && cat.showStatus && (effectiveVerified || (allowSkipCat && skipCat));
     const allowManualBoardConfirm = state.target !== "dsp" || labMode;
     $("board-version-gate").classList.toggle("hidden", !showBoardVersionGate);
     if (showBoardVersionGate) {
@@ -4224,7 +4463,7 @@ function initFlashUi() {
     $("chk-confirm-board-version").disabled =
       state.serialBusy || !showBoardVersionGate || !allowManualBoardConfirm || !hasPreparedBoard;
     const versionOk = boardVersionInspected || (allowManualBoardConfirm && boardVersionConfirmed);
-    const showConfirmation = !boardBlocked && !dryRun && cat.showStatus && (verified || (allowSkipCat && skipCat)) && versionOk;
+    const showConfirmation = hasPort && !boardBlocked && !dryRun && cat.showStatus && (effectiveVerified || (allowSkipCat && skipCat)) && versionOk;
     $("live-write-danger").classList.toggle("hidden", !showConfirmation);
     if ($("live-write-heading")) {
       $("live-write-heading").textContent = heldSessionActive && state.target === "main"
@@ -4249,6 +4488,9 @@ function initFlashUi() {
     updateFramRestoreControls({ locked, verified });
     $("btn-clear-log").disabled = locked;
     $("btn-dismiss-uncertain").disabled = locked;
+    $("btn-reselect-port-error").disabled = !hasWebSerial || locked || state.serialBusy;
+    if (state.radioVersions) renderRadioSnapshotBar(state.lastPlan || currentFlashingPlan());
+    renderSerialOpenError();
     for (const t of BOARD_ORDER) {
       $(`target-${t}`).disabled = locked;
     }
@@ -4525,7 +4767,10 @@ function initFlashUi() {
       if (port !== state.port) return;
       resetCat(`Checking normal-mode CAT at ${baud} bps…`);
       $("btn-fram-verify").textContent = "Verifying…";
-      const transport = new WebSerialCatTransport(port);
+      const transport = new WebSerialCatTransport(port, {
+        onOpenRetry: () =>
+          appendLog("CAT serial port busy or already open — closing stale handle and retrying once…", "dim"),
+      });
       const { verified, radioVersions } = await verifyCatAndInspect(transport, baud);
       if (state.port !== port || port.connected === false || Number($("fram-baud").value) !== baud) return;
       if (!verified) {
@@ -4534,6 +4779,12 @@ function initFlashUi() {
         return;
       }
       state.verifiedCat = { port, baud };
+      state.sessionDisconnected = false;
+      state.serialOpenError = null;
+      const fp = extractPortFingerprint(port);
+      if (fp) {
+        state.lastVerifiedDevice = { ...fp, verifiedAt: Date.now() };
+      }
       if (radioVersions) {
         state.radioVersions = mergeRadioVersionsSnapshot(state.radioVersions, radioVersions);
         rememberNewerRadioVersions(state.radioVersions?.ver);
@@ -4543,9 +4794,15 @@ function initFlashUi() {
       }
       $("cat-verification").textContent = "Ready to back up. Keep the radio idle during capture.";
       renderJourneyRoadmap();
-    } catch {
+    } catch (err) {
       if (port !== state.port) return;
-      $("cat-verification").textContent = "Couldn’t check CAT. Close other CAT programs, check Menu 05-06 CAT RATE and select Enhanced instead of Standard.";
+      if (isSerialOpenError(err)) {
+        const formatted = formatSerialOpenError(err, { target: "cat" });
+        $("cat-verification").textContent = formatted.summary;
+        for (const line of formatted.logLines) appendLog(line, "err");
+      } else {
+        $("cat-verification").textContent = "Couldn’t check CAT. Close other CAT programs, check Menu 05-06 CAT RATE and select Enhanced instead of Standard.";
+      }
       $("btn-fram-verify").textContent = "Retry";
     } finally {
       state.serialBusy = false;
@@ -4553,20 +4810,40 @@ function initFlashUi() {
     }
   }
 
-  function setSelectedPort(nextPort) {
-    if (nextPort !== state.port) {
-      if (state.heldSession) void releaseHeldSession("port-changed");
-      state.port = nextPort;
-      resetCat();
-      state.selectedBackupId = "";
-      state.selectedBackup = null;
+  function resetRadioSession() {
+    if (state.activeOp || state.serialBusy) return;
+    if (state.heldSession) void releaseHeldSession("session-reset");
+    void closeUpgradeRadio();
+    resetUpgradeState();
+    resetRadioSessionState(state);
+    state.serialOpenError = null;
+    state.failedSyncTarget = "";
+    resetCat("Session reset for a different radio. Connect & Verify in normal mode to read the new radio’s versions.");
+    appendLog("Radio session reset — detected versions and board progress cleared.", "dim");
+    renderFramBackups();
+    renderNewerRadioStickyBanner();
+    renderModList();
+    renderRadioSnapshotBar();
+    renderPreparedArtifact();
+    renderPortStatus();
+  }
+
+  function setSelectedPort(nextPort, { reason = "select" } = {}) {
+    state.serialOpenError = null;
+    const transition = applyPortTransition(state, nextPort, { reason });
+    if (transition.changed) {
+      if (state.heldSession) void releaseHeldSession(reason === "disconnect" ? "disconnect" : "port-changed");
+      const message = reason === "disconnect"
+        ? transition.preservedSession
+          ? "USB disconnected — your detected radio versions and completed board progress are preserved. Reconnect USB and select the Enhanced port to continue."
+          : "USB disconnected. Reconnect USB and select the Enhanced port to continue."
+        : transition.resetDevice
+          ? "Different USB device detected — previous radio versions and board progress cleared. Verify CAT in normal mode for this radio."
+          : transition.preservedSession
+            ? "Port selected — using verified radio info from this session. Confirm you picked the Enhanced port (or verify CAT in normal mode for a backup)."
+            : undefined;
+      resetCat(message);
       renderFramBackups();
-      // Reset device-scoped inspection, completions, and live confirmations whenever the port changes.
-      state.radioVersions = null;
-      state.boardWriteStatus = { main: null, panel: null, dsp: null };
-      state.boardDryRunStatus = { main: null, panel: null, dsp: null };
-      state.lastCompletedBoard = "";
-      state.lastCompletedKind = "";
       renderNewerRadioStickyBanner();
       renderModList();
       renderRadioSnapshotBar();
@@ -5217,11 +5494,35 @@ function initFlashUi() {
 
   // ── Serial Port & Flashing Execution ───────────────────────────────────────
 
+  function renderSerialOpenError() {
+    const box = $("serial-open-error");
+    const info = state.serialOpenError;
+    const show = Boolean(info && !state.activeOp);
+    box.classList.toggle("hidden", !show);
+    if (!show) return;
+    $("serial-open-error-heading").textContent = info.headline;
+    const tipsEl = $("serial-open-error-tips");
+    tipsEl.replaceChildren(
+      ...(info.tips || []).map((tip) => {
+        const li = document.createElement("li");
+        li.textContent = tip;
+        return li;
+      })
+    );
+    $("serial-open-error-detail").textContent = info.detail ? `Browser detail: ${info.detail}` : "";
+  }
+
   function renderPortStatus() {
     const el = $("port-status");
     if (!state.port) {
-      el.textContent = "Connect the radio’s Enhanced USB CAT port (CP210x), then select it.";
-      el.className = "small muted";
+      if (state.sessionDisconnected && hasSessionRadioData(state)) {
+        el.textContent =
+          "USB disconnected — your detected radio versions and completed board progress are preserved. Reconnect USB and select the Enhanced port to continue.";
+        el.className = "small flash-warn-text";
+      } else {
+        el.textContent = "Connect the radio’s Enhanced USB CAT port (CP210x), then select it.";
+        el.className = "small muted";
+      }
       updateActionControls();
       return;
     }
@@ -5309,17 +5610,24 @@ function initFlashUi() {
     state.activeOp = Object.freeze({ target: "panel", dryRun: true, mapOnly: true });
     state.serialBusy = true;
     state.lastDiagnostics = null;
+    state.serialOpenError = null;
     state.writeIntent = null;
     renderFlashingPlan();
     setProgress(null, "Checking PANEL map…");
     let passed = false;
+    let serialOpenErr = null;
     try {
       const engine = await loadFlasherEngine();
       requirePanelEngine(engine, engineAssets());
       await withWriteLock(async () => {
         if (state.port !== port || state.target !== "panel" || localStorage.getItem(UNCERTAIN_WRITE_STORAGE_KEY) !== null)
           throw new Error("Port changed or recovery pending. No commands sent.");
-        const transport = new engine.WebSerialTransport(port);
+        const transport = wrapTransportOpenWithRetry(new engine.WebSerialTransport(port), port, {
+          shouldAbort: () => state.port !== port,
+          onRetry: () =>
+            appendLog("Serial port open failed before any commands were sent — closing stale handle and retrying once…", "dim"),
+          onOpenError: (err) => { serialOpenErr = err; },
+        });
         try {
           const report = await engine.inspectPanelMap(transport, { ui: buildSafeFlashUi(appendLog, null, data => {
             state.lastDiagnostics = { ...data, engineRef: FLASH_891_ENGINE_REF, catalogRef: FLASH_891_PATCHES_REF,
@@ -5333,7 +5641,14 @@ function initFlashUi() {
       });
       passed = state.port === port;
     } catch (err) {
-      appendLog(`Map check stopped: ${err.message}`, "err");
+      const openErr = serialOpenErr || (isSerialOpenError(err) ? err : null);
+      if (openErr) {
+        const formatted = formatSerialOpenError(openErr, { target: "panel" });
+        state.serialOpenError = { ...formatted, target: "panel" };
+        for (const line of formatted.logLines) appendLog(line, "err");
+      } else {
+        appendLog(`Map check stopped: ${err.message}`, "err");
+      }
     } finally {
       state.mapStopped = true;
       state.activeOp = null;
@@ -5353,9 +5668,10 @@ function initFlashUi() {
     const inputs = flashInputs();
     if (inputs.downgradeBlocked || inputs.dspBudgetExceeded || inputs.selectionBlocked || inputs.unneededBlocked) return;
     if (resolveFlashButtonState(inputs).disabled) return;
-    const { target, dryRun, verifiedPort, skipCat, labMode, boardVersionInspected, boardVersionConfirmed, forceStockReinstall } = inputs;
+    const { target, dryRun, verifiedPort, sessionVerified, skipCat, labMode, boardVersionInspected, boardVersionConfirmed, forceStockReinstall } = inputs;
+    const effectiveVerified = Boolean(verifiedPort || sessionVerified);
     if (dryRun && !supportsDryRun(target)) return;
-    if (!dryRun && target === "dsp" && !labMode && (!verifiedPort || !boardVersionInspected)) return;
+    if (!dryRun && target === "dsp" && !labMode && (!effectiveVerified || !boardVersionInspected)) return;
     if (!dryRun && !boardVersionInspected && !boardVersionConfirmed) return;
     const currentTarget = writeTarget();
     const intent = state.writeIntent;
@@ -5394,6 +5710,7 @@ function initFlashUi() {
     state.busy = true;
     state.serialBusy = true;
     state.activeOp = activeOp;
+    state.serialOpenError = null;
     state.lastCompletedBoard = "";
     state.lastCompletedKind = "";
     const required = requiredBoards.includes(target);
@@ -5407,7 +5724,13 @@ function initFlashUi() {
     else $("uncertain-write-inline-stop").scrollIntoView({ block: "start", behavior: "instant" });
 
     if (!dryRun) {
-      appendLog(verifiedPort ? "Normal-mode CAT verified." : "Normal-mode CAT explicitly skipped for this attempt.");
+      appendLog(
+        verifiedPort
+          ? "Normal-mode CAT verified."
+          : sessionVerified
+            ? "Using radio versions verified over CAT earlier in this session."
+            : "Normal-mode CAT explicitly skipped for this attempt."
+      );
       if (!boardVersionInspected && boardVersionConfirmed) {
         appendLog(`${target.toUpperCase()} installed version explicitly confirmed by operator (CAT version not read).`, "dim");
       }
@@ -5415,6 +5738,13 @@ function initFlashUi() {
     let transport = null;
     let heldLockRelease = null;
     let claimedSession = null;
+    let serialOpenErr = null;
+    const openRetryOpts = {
+      shouldAbort: () => state.port !== portSnapshot || state.activeOp !== activeOp,
+      onRetry: () =>
+        appendLog("Serial port open failed before any commands were sent — closing stale handle and retrying once…", "dim"),
+      onOpenError: (err) => { serialOpenErr = err; },
+    };
     try {
       const engine = await loadFlasherEngine();
       const writeBoard = selectFlashWriter(engine, { target, dryRun, requiredBoards }, engineAssets());
@@ -5464,7 +5794,7 @@ function initFlashUi() {
         }
         const labNow = isLabModeEnabled();
         const versionInspectedNow = Boolean(liveStep?.versionInspected);
-        const dspLabOk = target !== "dsp" || (verifiedPort && versionInspectedNow) || labNow;
+        const dspLabOk = target !== "dsp" || (effectiveVerified && versionInspectedNow) || labNow;
         const versionOk = versionInspectedNow || Boolean(intent?.boardVersionConfirmed);
         const authorized = dryRun || (intent?.confirmed && dspLabOk && versionOk && intent === state.writeIntent &&
           matchesWriteIntent(intent, writeTarget()));
@@ -5535,7 +5865,7 @@ function initFlashUi() {
       } else if (useOpenMainSession) {
         heldLockRelease = navigator.locks ? await acquireRadioLock() : () => {};
         assertAuthorized();
-        transport = new engine.WebSerialTransport(activeOp.port);
+        transport = wrapTransportOpenWithRetry(new engine.WebSerialTransport(activeOp.port), portSnapshot, openRetryOpts);
         let openedSession = null;
         syncFailure = await runGuardedFlash(transport, record, async connection => {
           state.boardDryRunStatus[target] = null;
@@ -5563,7 +5893,7 @@ function initFlashUi() {
           heldLockRelease = null;
         }
       } else {
-        transport = new engine.WebSerialTransport(activeOp.port);
+        transport = wrapTransportOpenWithRetry(new engine.WebSerialTransport(activeOp.port), portSnapshot, openRetryOpts);
         const writer = async connection => {
           if (!dryRun) {
             state.boardWriteStatus[target] = null;
@@ -5618,9 +5948,17 @@ function initFlashUi() {
 
       if (syncFailure) {
         $("chk-dry-run").checked = true;
-        state.failedSyncTarget = state.lastDiagnostics?.phase === "relay-policy" ? "" : target;
-        setProgress(0, "Connection failed · no write");
-        appendLog(`ERROR — ${syncFailure} No erase or write command was sent.`, "err");
+        if (serialOpenErr) {
+          const formatted = formatSerialOpenError(serialOpenErr, { target });
+          state.serialOpenError = { ...formatted, target };
+          state.failedSyncTarget = "";
+          setProgress(0, "Could not open serial port · no write");
+          for (const line of formatted.logLines) appendLog(line, "err");
+        } else {
+          state.failedSyncTarget = state.lastDiagnostics?.phase === "relay-policy" ? "" : target;
+          setProgress(0, "Connection failed · no write");
+          appendLog(`ERROR — ${syncFailure} No erase or write command was sent.`, "err");
+        }
         return;
       }
       if (!dryRun) {
@@ -5666,8 +6004,16 @@ function initFlashUi() {
       }
       $("chk-dry-run").checked = true;
       const uncertain = Boolean(readUncertainWrite());
-      setProgress(0, uncertain ? "Stopped · write uncertain" : "Connection failed");
-      appendLog(`ERROR — ${err.message || err}`, "err");
+      const openErr = serialOpenErr || (!uncertain && isSerialOpenError(err) ? err : null);
+      if (openErr) {
+        const formatted = formatSerialOpenError(openErr, { target });
+        state.serialOpenError = { ...formatted, target };
+        setProgress(0, "Could not open serial port · no write");
+        for (const line of formatted.logLines) appendLog(line, "err");
+      } else {
+        setProgress(0, uncertain ? "Stopped · write uncertain" : "Connection failed");
+        appendLog(`ERROR — ${err.message || err}`, "err");
+      }
     } finally {
       if (claimedSession) {
         try { await claimedSession.close("completed"); } catch { /* ignore */ }
@@ -5693,6 +6039,9 @@ function initFlashUi() {
       if (!$("flash-result").classList.contains("hidden")) {
         $("flash-result").focus({ preventScroll: true });
         $("flash-result").scrollIntoView({ block: "start", behavior: "instant" });
+      } else if (state.serialOpenError) {
+        $("serial-open-error").focus({ preventScroll: true });
+        $("serial-open-error").scrollIntoView({ block: "start" });
       } else if (state.failedSyncTarget) {
         $("sync-failure").focus({ preventScroll: true });
         $("sync-failure").scrollIntoView({ block: "start" });
@@ -5721,11 +6070,12 @@ function initFlashUi() {
     });
   }
   $("btn-fram-verify").addEventListener("click", verifyBackupPort);
+  $("btn-reset-session").addEventListener("click", resetRadioSession);
+  $("btn-reselect-port-error").addEventListener("click", pickNewPort);
   if (hasWebSerial) {
     navigator.serial.addEventListener("disconnect", (event) => {
       if (event.target !== state.port) return;
-      setSelectedPort(null);
-      resetCat("USB disconnected. CAT verification and write choices cleared.");
+      setSelectedPort(null, { reason: "disconnect" });
     });
   }
   $("fram-baud").addEventListener("change", () => resetCat());
@@ -5990,9 +6340,15 @@ function initFlashUi() {
       renderJourneyRoadmap();
     } catch (err) {
       await closeUpgradeRadio();
-      state.upgradeErrorText = err?.name === "NotFoundError"
-        ? "Port selection cancelled."
-        : (err?.message || String(err));
+      if (err?.name === "NotFoundError") {
+        state.upgradeErrorText = "Port selection cancelled.";
+      } else if (isSerialOpenError(err)) {
+        const formatted = formatSerialOpenError(err, { target: "upgrade" });
+        state.upgradeErrorText = formatted.summary;
+        for (const line of formatted.logLines) appendLog(line, "err");
+      } else {
+        state.upgradeErrorText = err?.message || String(err);
+      }
       state.upgradeStatusText = "";
     } finally {
       state.upgradeBusy = false;
@@ -6136,7 +6492,14 @@ function initFlashUi() {
     $("chk-skip-cat").checked = false;
     $("chk-confirm-board-version").checked = false;
     $("chk-confirm-erase").checked = false;
-    setSelectedPort(null);
+    resetRadioSessionState(state);
+    state.port = null;
+    state.serialOpenError = null;
+    resetCat();
+    renderFramBackups();
+    renderModList();
+    renderRadioSnapshotBar();
+    renderPortStatus();
     renderUncertainWriteBanner();
     renderNewerRadioStickyBanner();
     renderFlashingPlan();
@@ -6511,12 +6874,14 @@ function initFlashUi() {
     if (state.activeOp) return;
     state.writeIntent = null;
     state.failedSyncTarget = "";
+    state.serialOpenError = null;
     $("sync-failure").classList.add("hidden");
+    $("serial-open-error").classList.add("hidden");
     renderFlashingPlan();
   });
   function showSetup() {
     if (state.activeOp || readUncertainWrite()) return;
-    const guide = catVerified() ? $("board-setup") : $("setup-cat");
+    const guide = (catVerified() || hasSessionRadioVerification(state.radioVersions)) ? $("board-setup") : $("setup-cat");
     guide.focus({ preventScroll: true });
     guide.scrollIntoView({ block: "start", behavior: "instant" });
   }
@@ -6587,9 +6952,10 @@ function initFlashUi() {
   });
   $("chk-confirm-board-version").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
-    const { verifiedPort, skipCat, labMode, downgradeBlocked, dspBudgetExceeded, selectionBlocked, unneededBlocked } = flashInputs();
+    const { verifiedPort, sessionVerified, skipCat, labMode, downgradeBlocked, dspBudgetExceeded, selectionBlocked, unneededBlocked } = flashInputs();
+    const effectiveVerified = Boolean(verifiedPort || sessionVerified);
     const manualAllowed = state.target !== "dsp" || labMode;
-    if (manualAllowed && !downgradeBlocked && !dspBudgetExceeded && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat)) {
+    if (manualAllowed && !downgradeBlocked && !dspBudgetExceeded && !selectionBlocked && !unneededBlocked && (effectiveVerified || skipCat)) {
       // Unchecking board version confirmation also clears erase confirmation.
       state.writeIntent = {
         ...writeTarget(),
@@ -6603,11 +6969,12 @@ function initFlashUi() {
   $("chk-confirm-erase").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
     const {
-      verifiedPort, skipCat, labMode, downgradeBlocked, dspBudgetExceeded, selectionBlocked, unneededBlocked,
+      verifiedPort, sessionVerified, skipCat, labMode, downgradeBlocked, dspBudgetExceeded, selectionBlocked, unneededBlocked,
       boardVersionInspected, boardVersionConfirmed,
     } = flashInputs();
+    const effectiveVerified = Boolean(verifiedPort || sessionVerified);
     const versionOk = boardVersionInspected || (boardVersionConfirmed && (state.target !== "dsp" || labMode));
-    if (!downgradeBlocked && !dspBudgetExceeded && !selectionBlocked && !unneededBlocked && (verifiedPort || skipCat) && versionOk) {
+    if (!downgradeBlocked && !dspBudgetExceeded && !selectionBlocked && !unneededBlocked && (effectiveVerified || skipCat) && versionOk) {
       state.writeIntent = { ...writeTarget(), skipCat, boardVersionConfirmed, confirmed: target.checked };
     }
     updateActionControls();
@@ -6642,9 +7009,11 @@ function initFlashUi() {
   $("btn-clear-log").addEventListener("click", () => {
     if (state.activeOp) return;
     state.lastDiagnostics = null;
+    state.serialOpenError = null;
     updateActionControls();
     state.failedSyncTarget = "";
     $("sync-failure").classList.add("hidden");
+    $("serial-open-error").classList.add("hidden");
     $("flash-log").textContent = "";
     setProgress(0, "Idle");
   });

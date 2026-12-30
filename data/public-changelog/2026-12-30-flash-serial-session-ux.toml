@@ -1,0 +1,22 @@
+date = "2026-12-30"
+title = "Install & Backup: USB Disconnect Recovery & Serial Port Error Guidance"
+surface = "install"
+summary = "Preserves verified radio versions, downgrade blocks, and completed board progress across transient USB disconnects and same-bridge port re-selections, and adds automatic close-and-retry plus actionable macOS/Windows recovery tips when Chrome cannot open a serial port."
+covers = [
+  "ft-891-firmware-study:2026-12-30/flash-serial-session-ux.toml",
+]
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/819"]
+
+[[items]]
+section = "Fixed"
+text = "Transient USB disconnects and same-radio port re-selections between MAIN and PANEL no longer wipe detected firmware versions, downgrade guards, or completed board progress, so operators stay in programming mode instead of being pushed back to Step 2 normal-mode CAT verification. A dedicated 'Different radio / Reset session' button clears session state when switching to another FT-891."
+mods = []
+technical = "Tracks the verified USB bridge VID/PID in site/web/flash_ui.js (applyPortTransition / resetRadioSessionState), keeps handle-bound CAT and erase-confirmation invariants strict, and preserves #675 downgrade blocks across reconnects."
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/819"]
+
+[[items]]
+section = "Fixed"
+text = "Added a single guarded pre-write close-and-retry when WebSerial fails to open a busy or stale port, along with actionable macOS/Windows recovery guidance (competing CAT apps, Enhanced vs Standard CP2105 picker entries, duplicate macOS Silicon Labs vs Apple CP210x drivers) and a quick 'Re-select serial port' button."
+mods = []
+technical = "Adds openSerialPortWithRetry() and formatSerialOpenError() in site/web/fram_backup.js, wired across CAT verification, MAIN/PANEL/DSP flashing, PANEL map inspection, and post-flash setup without retrying after any command byte is sent."
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/819", "https://www.youtube.com/watch?v=Ql-PccvRrgU"]

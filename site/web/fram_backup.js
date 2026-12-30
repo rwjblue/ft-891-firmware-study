@@ -457,15 +457,195 @@ export async function captureVerifiedFramBackup(
   }
 }
 
+const DEFAULT_SERIAL_OPEN_SETTLE_MS = 300;
+
+function detectSerialPlatform(platform) {
+  if (typeof platform === "string" && platform.trim()) {
+    const p = platform.trim().toLowerCase();
+    if (p.includes("mac") || p.includes("darwin")) return "macos";
+    if (p.includes("win")) return "windows";
+    if (p.includes("linux")) return "linux";
+    return p;
+  }
+  const raw =
+    globalThis.navigator?.userAgentData?.platform ||
+    globalThis.navigator?.platform ||
+    globalThis.navigator?.userAgent ||
+    "";
+  if (/mac|darwin/i.test(raw)) return "macos";
+  if (/win/i.test(raw)) return "windows";
+  if (/linux/i.test(raw)) return "linux";
+  return "generic";
+}
+
+function rawErrorDetail(err) {
+  if (!err) return "Failed to open serial port.";
+  const name = typeof err?.name === "string" ? err.name.trim() : "";
+  const msg = typeof err?.message === "string" ? err.message.trim() : String(err).trim();
+  if (name && msg && !msg.startsWith(`${name}:`)) return `${name}: ${msg}`;
+  return msg || name || "Failed to open serial port.";
+}
+
+/**
+ * Returns true when an error came from a transient/stale `SerialPort.open()`
+ * failure that is safe to close-and-retry once BEFORE any command is sent.
+ */
+export function isRetryableSerialOpenError(err) {
+  if (!err) return false;
+  const name = String(err?.name || "");
+  if (name === "NotFoundError" || name === "SecurityError" || name === "AbortError") {
+    return false;
+  }
+  if (name === "InvalidStateError" || name === "NetworkError") return true;
+  const msg = String(err?.message || err || "");
+  return /failed to execute ['"]open['"] on ['"]serialport['"]|failed to open serial port|port is already open/i.test(
+    msg
+  );
+}
+
+/**
+ * Returns true when an error represents a `SerialPort.open()` failure.
+ */
+export function isSerialOpenError(err) {
+  if (!err) return false;
+  if (isRetryableSerialOpenError(err)) return true;
+  const name = String(err?.name || "");
+  const msg = String(err?.message || err || "");
+  return (
+    name === "OpenError" ||
+    /failed to execute ['"]open['"] on ['"]serialport['"]|failed to open serial port/i.test(msg)
+  );
+}
+
+/**
+ * Attempt `openFn()` and, on a pre-write `InvalidStateError` or `NetworkError`,
+ * safely close any stale handle, wait briefly, and retry once.
+ * Never retries after a write has started or if aborted/disconnected.
+ */
+export async function openSerialPortWithRetry(
+  port,
+  openFn,
+  {
+    settleMs = DEFAULT_SERIAL_OPEN_SETTLE_MS,
+    signal = null,
+    shouldAbort = null,
+    hasStartedWrite = null,
+    onCloseBeforeRetry = null,
+    onRetry = null,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  } = {}
+) {
+  const aborted = () => Boolean(signal?.aborted || shouldAbort?.() || port?.connected === false);
+  try {
+    return await openFn();
+  } catch (firstErr) {
+    if (!isRetryableSerialOpenError(firstErr) || aborted() || Boolean(hasStartedWrite?.())) {
+      throw firstErr;
+    }
+    try {
+      onRetry?.(firstErr);
+    } catch {
+      /* logging must never block recovery */
+    }
+    try {
+      await onCloseBeforeRetry?.();
+    } catch {
+      /* ignore transport cleanup errors before retry */
+    }
+    try {
+      if (typeof port?.close === "function") {
+        await port.close();
+      }
+    } catch {
+      /* ignore stale-handle close errors before retry */
+    }
+    if (aborted() || Boolean(hasStartedWrite?.())) {
+      throw firstErr;
+    }
+    if (settleMs > 0) {
+      await sleep(settleMs);
+    }
+    if (aborted() || Boolean(hasStartedWrite?.())) {
+      throw firstErr;
+    }
+    return await openFn();
+  }
+}
+
+/**
+ * Format a `SerialPort.open()` error into actionable recovery guidance for
+ * operators (preserving the raw browser error detail for diagnostics).
+ */
+export function formatSerialOpenError(err, { platform, target = "" } = {}) {
+  const resolvedPlatform = detectSerialPlatform(platform);
+  const detail = rawErrorDetail(err);
+  const isAlreadyOpen =
+    err?.name === "InvalidStateError" || /already open/i.test(detail);
+  const cleanTarget = String(target || "").trim().toLowerCase();
+  const boardLabel =
+    cleanTarget === "main" || cleanTarget === "panel" || cleanTarget === "dsp"
+      ? cleanTarget.toUpperCase()
+      : "";
+  const headline = boardLabel
+    ? `Could not open the serial port for ${boardLabel} — no erase or write was sent.`
+    : cleanTarget === "cat" || cleanTarget === "upgrade"
+      ? "Could not open the serial port for CAT verification."
+      : "Could not open the serial port — no commands were sent.";
+
+  const tips = [];
+  if (isAlreadyOpen) {
+    tips.push(
+      "This serial handle was already open in Chrome and a single close-and-retry did not clear it — unplug/replug USB or click Re-select serial port."
+    );
+  }
+  tips.push(
+    "Close any other CAT or logging program that may hold the port (WSJT-X, FLRig, Hamlib/rigctld, JS8Call, or another browser tab)."
+  );
+  tips.push(
+    "Confirm you picked the FT-891’s Enhanced USB port (not the Standard port). Chrome’s picker can truncate long CP2105 names — click Re-select serial port to try the other Enhanced entry."
+  );
+  if (resolvedPlatform === "macos") {
+    tips.push(
+      "macOS tip: if Chrome lists duplicate CP2105 entries (Silicon Labs cu.SLAB_USBtoUART* alongside Apple’s built-in cu.usbserial-*), re-select the other entry or unplug/replug USB. If the conflict persists, uninstall the legacy Silicon Labs VCP driver so only Apple’s built-in CP210x driver remains."
+    );
+  } else if (resolvedPlatform === "windows") {
+    tips.push(
+      "Windows tip: confirm the Enhanced COM port number in Device Manager → Ports (COM & LPT), then unplug/replug USB if the COM handle stayed busy."
+    );
+  } else {
+    tips.push(
+      "Unplug and replug the USB-B cable, then click Re-select serial port to bind a fresh handle."
+    );
+  }
+
+  const summary = `${headline} ${tips.join(" ")} (${detail})`;
+  const logLines = [
+    `ERROR — ${headline}`,
+    ...tips.map((tip) => `  • ${tip}`),
+    `  Browser detail: ${detail}`,
+  ];
+  return {
+    isSerialOpenError: isSerialOpenError(err),
+    platform: resolvedPlatform,
+    headline,
+    tips,
+    detail,
+    summary,
+    logLines,
+  };
+}
+
 /**
  * Minimal 8-N-2 WebSerial transport for stock FT-891 CAT mode (cat_sci4_init
  * configures SCI4 8-N-2, io_smr_4 = 0x08; used by read-only FRAM backup and
  * CAT version queries like VS; / VERAH065H;).
  */
 export class WebSerialCatTransport {
-  constructor(port, { stopBits = 2 } = {}) {
+  constructor(port, { stopBits = 2, onOpenRetry = null, signal = null } = {}) {
     this.port = port;
     this.stopBits = stopBits;
+    this.onOpenRetry = onOpenRetry;
+    this.signal = signal;
     this._reader = null;
     this._writer = null;
     this._pumping = false;
@@ -474,13 +654,22 @@ export class WebSerialCatTransport {
   }
 
   async open(baud = 38400) {
-    await this.port.open({
-      baudRate: baud,
-      dataBits: 8,
-      stopBits: this.stopBits,
-      parity: "none",
-      flowControl: "none",
-    });
+    await openSerialPortWithRetry(
+      this.port,
+      () =>
+        this.port.open({
+          baudRate: baud,
+          dataBits: 8,
+          stopBits: this.stopBits,
+          parity: "none",
+          flowControl: "none",
+        }),
+      {
+        signal: this.signal,
+        onCloseBeforeRetry: () => this.close(),
+        onRetry: this.onOpenRetry,
+      }
+    );
     this.buf = new Uint8Array(0);
     this._waiter = null;
     this._writer = this.port.writable.getWriter();

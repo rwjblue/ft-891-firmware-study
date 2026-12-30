@@ -92,8 +92,11 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
   </div>
 
   <div id="setup-cat" tabindex="-1" class="flash-alert flash-alert-info hidden">
-    <strong id="setup-cat-state" role="status"></strong>
-    <button type="button" id="setup-verify" class="btn btn-secondary btn-sm">Connect &amp; Verify ↑</button>
+    <div class="flash-cat-head">
+      <strong id="setup-cat-state" role="status"></strong>
+      <button type="button" id="setup-verify" class="btn btn-secondary btn-sm">Connect &amp; Verify ↑</button>
+      <button type="button" id="btn-reset-session" class="btn btn-ghost btn-sm hidden">Different radio / Reset session</button>
+    </div>
     <div class="small" id="setup-cat-alternative">Already in programming mode? Select your Enhanced port below — you can skip CAT verification when Dry Run is off.</div>
   </div>
   <!-- Rear view, not a view through the front of the radio. -->
@@ -101,6 +104,14 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     <strong>Couldn’t connect to <span id="sync-target"></span> — no erase or write was sent.</strong>
     <span id="main-sync-note">Try cycling the external power supply off and on to re-enter MAIN programming mode cleanly. </span>
     Double-check the setup below and confirm you selected the Enhanced USB port.
+  </div>
+  <div id="serial-open-error" class="flash-alert flash-alert-warn hidden" role="alert" tabindex="-1">
+    <strong id="serial-open-error-heading">Could not open the serial port — no erase or write was sent.</strong>
+    <ul id="serial-open-error-tips" class="small flash-open-error-tips"></ul>
+    <div id="serial-open-error-detail" class="small muted mono"></div>
+    <div class="flash-inline-controls flash-open-error-actions">
+      <button type="button" id="btn-reselect-port-error" class="btn btn-primary btn-sm">Re-select serial port…</button>
+    </div>
   </div>
   <section id="board-setup" tabindex="-1" class="flash-setup hidden" aria-labelledby="setup-title">
     <h3 id="setup-title"></h3>
