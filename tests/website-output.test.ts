@@ -181,6 +181,10 @@ function checkPages(root: string) {
     flash,
     /id="fw-card"[\s\S]*id="link-yaesu-firmware"[\s\S]*href="https:\/\/www\.yaesu\.com\/product-detail\.aspx\?Model=FT-891&(?:amp;)?CatName=HF%20Transceivers%2FAmplifiers"[\s\S]*target="_blank"[\s\S]*rel="noopener"[\s\S]*id="fw-dropzone"/,
   );
+  assert.match(
+    flash,
+    /id="connect-card"[\s\S]*id="verify-setup-card"[^>]*class="panel flash-section flash-verify-card"[\s\S]*id="verify-setup-heading">4\. Verify &amp; finish setup<\/h2>[\s\S]*id="result-upgrade-panel"[^>]*class="flash-upgrade-panel"[\s\S]*id="btn-upgrade-check"/,
+  );
   assert.doesNotMatch(flash, /role="tablist"|id="decode-input"|chk-embed|embed-build-version|embed build code/i);
   assert.doesNotMatch(read(root, "flash_ui.js"), /innerHTML|enable-experimental-flashing/);
   for (const file of ["decoder.html", "decoder.js"]) {

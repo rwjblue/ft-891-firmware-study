@@ -1,0 +1,58 @@
+<section id="verify-setup-card" class="panel flash-section flash-verify-card" tabindex="-1" aria-labelledby="verify-setup-heading">
+  <div class="flash-section-head">
+    <div>
+      <div class="flash-head-actions">
+        <h2 id="verify-setup-heading">4. Verify &amp; finish setup</h2>
+        <span id="verify-setup-status-badge" class="fw-pill">After flashing</span>
+        <span id="result-upgrade-verified-badge" class="fw-pill ok hidden"></span>
+      </div>
+      <p id="verify-setup-lead" class="small muted flash-sub-tight">
+        Already flashed your radio, or coming back after a restart? Flip <code>PGM</code> back <strong>RIGHT</strong>, power on in normal mode, and verify your build code (<code>VS;</code>) below — or finish Step 3 above first.
+      </p>
+    </div>
+  </div>
+
+  <ol id="verify-setup-checklist" class="flash-verify-checklist small">
+    <li><strong>Power off &amp; restore cables:</strong> Turn off DC power, confirm rear <code>PGM</code> switch is <strong>RIGHT</strong> (normal), and reconnect your antenna or dummy load.</li>
+    <li><strong>Boot normally:</strong> Reconnect DC, turn on your supply, and hold <code>PWR/LOCK</code> to boot into normal RX.</li>
+    <li><strong>Confirm firmware:</strong> Check Menu <code>18-01</code>–<code>18-03</code> on the radio, or connect over Enhanced USB CAT below to verify your build code and run optional Quick Setup.</li>
+  </ol>
+
+  <div id="result-upgrade-panel" class="flash-upgrade-panel">
+    <div class="flash-upgrade-head">
+      <div class="flash-head-actions">
+        <h3 id="result-upgrade-title">Verify &amp; Quick Setup over USB CAT</h3>
+      </div>
+      <p id="result-upgrade-intro" class="small muted">
+        After flipping <code>PGM</code> back to RIGHT and powering on in normal mode, connect over Enhanced USB CAT to verify your new build code and apply recommended quick setup.
+      </p>
+    </div>
+    <div class="flash-upgrade-controls">
+      <button type="button" id="btn-upgrade-check" class="btn btn-primary btn-sm">Verify &amp; Check Settings</button>
+      <button type="button" id="btn-upgrade-apply" class="btn btn-primary btn-sm hidden" disabled>Apply Selected Settings</button>
+      <button type="button" id="btn-upgrade-disconnect" class="btn btn-ghost btn-sm hidden">Disconnect CAT</button>
+    </div>
+    <p id="result-upgrade-status" class="small" role="status"></p>
+    <div id="result-upgrade-error" class="flash-alert flash-alert-danger hidden" role="alert"></div>
+    <div id="result-upgrade-plan" class="flash-upgrade-plan hidden"></div>
+    <p id="result-upgrade-offline-hint" class="small muted flash-upgrade-offline-hint">
+      <strong>Skipping USB CAT or flashing offline?</strong> Everything works safely out of the box using firmware defaults. You can verify your build or run quick setup anytime later in
+      <a id="result-upgrade-presets-link" href="./presets.html?preset=recommended">Shortcuts &amp; Settings (Presets) →</a>
+      — or adjust Menu <code>19-xx</code> directly on the radio (hold <code>[F]</code> past <code>18-03</code>).
+    </p>
+  </div>
+
+  <div id="result-complete-links" class="flash-result-links hidden">
+    <button type="button" id="result-btn-download-bundle" class="btn btn-primary btn-sm">Download Complete Archive (.zip)</button>
+    <button type="button" id="result-btn-manual-pdf" class="btn btn-secondary btn-sm">Download Operator Manual (.pdf)</button>
+    <a id="result-link-manual" href="./features.html#controls-guide" class="btn btn-secondary btn-sm">Open Operator Manual →</a>
+    <a id="result-link-decoder" href="./decoder.html" class="btn btn-ghost btn-sm">Open My Firmware →</a>
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm"
+      data-feedback-email=""
+      data-feedback-topic="build-report"
+      title="Opens your email client pre-filled with your build code, flashed boards, and diagnostics summary"
+    >Share build report (email)</button>
+  </div>
+</section>

@@ -561,6 +561,38 @@ test("settings_setup_ui helpers summarize pre-flash peek and adaptive Step 4 hea
 });
 
 test("computeJourneyStages promotes Verify & Setup final stage and marks it done after CAT verify/apply", () => {
+  const preFlash = computeJourneyStages({
+    plan: { requiredBoards: ["main", "panel"] },
+    stockLoaded: { main: false, panel: false },
+  });
+  const preVerify = preFlash.stages.find((s: { id: string }) => s.id === "verify");
+  assert.equal(preVerify.num, "4");
+  assert.equal(preVerify.title, "Verify & Setup");
+  assert.equal(preVerify.status, "pending");
+  assert.equal(preVerify.badge, "Step 4");
+  assert.equal(preVerify.scrollTarget, "verify-setup-card");
+
+  // Returning user verifies/applies settings on a fresh tab without re-flashing
+  const returningVerified = computeJourneyStages({
+    plan: { requiredBoards: ["main", "panel"] },
+    stockLoaded: { main: false, panel: false },
+    postFlashVerified: true,
+  });
+  const retVerifyStage = returningVerified.stages.find((s: { id: string }) => s.id === "verify");
+  assert.equal(retVerifyStage.status, "done");
+  assert.equal(retVerifyStage.badge, "Verified ✓");
+  assert.equal(retVerifyStage.scrollTarget, "verify-setup-card");
+  assert.match(returningVerified.summary, /Firmware verified over USB CAT/);
+
+  const returningApplied = computeJourneyStages({
+    plan: { requiredBoards: ["main", "panel"] },
+    stockLoaded: { main: false, panel: false },
+    postFlashVerified: true,
+    postFlashSetupApplied: true,
+  });
+  assert.equal(returningApplied.stages.find((s: { id: string }) => s.id === "verify").badge, "Setup ✓");
+  assert.match(returningApplied.summary, /quick setup settings applied/);
+
   const flashedArgs = {
     plan: { requiredBoards: ["main", "panel"] },
     stockLoaded: { main: true, panel: true },
@@ -574,10 +606,11 @@ test("computeJourneyStages promotes Verify & Setup final stage and marks it done
   };
   const beforeVerify = computeJourneyStages(flashedArgs);
   const stageBefore = beforeVerify.stages.find((s: { id: string }) => s.id === "verify");
+  assert.equal(stageBefore.num, "4");
   assert.equal(stageBefore.title, "Verify & Setup");
   assert.equal(stageBefore.status, "current");
   assert.equal(stageBefore.badge, "Ready");
-  assert.equal(stageBefore.scrollTarget, "result-upgrade-panel");
+  assert.equal(stageBefore.scrollTarget, "verify-setup-card");
 
   const verified = computeJourneyStages({ ...flashedArgs, postFlashVerified: true });
   const stageVerified = verified.stages.find((s: { id: string }) => s.id === "verify");
@@ -588,4 +621,41 @@ test("computeJourneyStages promotes Verify & Setup final stage and marks it done
   const stageApplied = applied.stages.find((s: { id: string }) => s.id === "verify");
   assert.equal(stageApplied.status, "done");
   assert.equal(stageApplied.badge, "Setup ✓");
+});
+
+test("computeJourneyStages aligns rail numbering with page section headings for 0, 1, 2, and 3 boards", () => {
+  const nums = (requiredBoards: string[]) =>
+    computeJourneyStages({ plan: { requiredBoards } }).stages.map((s: { id: string; num: string; scrollTarget: string }) => ({
+      id: s.id,
+      num: s.num,
+      scrollTarget: s.scrollTarget,
+    }));
+
+  assert.deepEqual(nums([]), [
+    { id: "firmware", num: "1", scrollTarget: "fw-card" },
+    { id: "backup", num: "2", scrollTarget: "fram-backup-card" },
+    { id: "boards-none", num: "3", scrollTarget: "connect-card" },
+    { id: "verify", num: "4", scrollTarget: "verify-setup-card" },
+  ]);
+  assert.deepEqual(nums(["main"]), [
+    { id: "firmware", num: "1", scrollTarget: "fw-card" },
+    { id: "backup", num: "2", scrollTarget: "fram-backup-card" },
+    { id: "board-main", num: "3", scrollTarget: "connect-card" },
+    { id: "verify", num: "4", scrollTarget: "verify-setup-card" },
+  ]);
+  assert.deepEqual(nums(["main", "panel"]), [
+    { id: "firmware", num: "1", scrollTarget: "fw-card" },
+    { id: "backup", num: "2", scrollTarget: "fram-backup-card" },
+    { id: "board-main", num: "3a", scrollTarget: "connect-card" },
+    { id: "board-panel", num: "3b", scrollTarget: "connect-card" },
+    { id: "verify", num: "4", scrollTarget: "verify-setup-card" },
+  ]);
+  assert.deepEqual(nums(["main", "panel", "dsp"]), [
+    { id: "firmware", num: "1", scrollTarget: "fw-card" },
+    { id: "backup", num: "2", scrollTarget: "fram-backup-card" },
+    { id: "board-main", num: "3a", scrollTarget: "connect-card" },
+    { id: "board-panel", num: "3b", scrollTarget: "connect-card" },
+    { id: "board-dsp", num: "3c", scrollTarget: "connect-card" },
+    { id: "verify", num: "4", scrollTarget: "verify-setup-card" },
+  ]);
 });

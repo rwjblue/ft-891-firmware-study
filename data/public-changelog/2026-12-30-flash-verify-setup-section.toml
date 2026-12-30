@@ -1,0 +1,22 @@
+date = "2026-12-30"
+title = "Install & Backup: Always-Visible Step 4 Verify & Setup Section"
+surface = "install"
+summary = "Promotes Verify & Finish Setup out of the hidden completion alert into a dedicated Step 4 section on flash.html, wires the walkthrough rail directly to it in every state, and aligns walkthrough rail numbering with the four page sections."
+covers = [
+  "ft-891-firmware-study:2026-12-30/flash-verify-setup-section.toml",
+]
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/820"]
+
+[[items]]
+section = "Fixed"
+text = "Clicking Verify & Setup in the sticky walkthrough rail now always scrolls directly to a dedicated, always-visible Step 4 section (Verify & finish setup) with the return-to-normal checklist and Enhanced USB CAT verification/Quick Setup controls — even before flashing in the current tab, after reloading, or when returning later to verify a flashed radio."
+mods = []
+technical = "Extracts Verify & Finish Setup into site/src/components/flash/VerifySetup.astro (#verify-setup-card), updates computeJourneyStages() so the verify stage always targets verify-setup-card, highlights Step 4 as the active next step after flashing completes, and supports both Open Firmware Quick Setup and Restore Stock CAT verification."
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/820", "https://www.youtube.com/watch?v=Ql-PccvRrgU"]
+
+[[items]]
+section = "Changed"
+text = "Aligned the sticky walkthrough rail numbering with the four page section headings (1, 2, 3a/3b, 4) so multi-board builds no longer show '5 Verify & Setup' next to Steps 1–4 on the page."
+mods = []
+technical = "Numbers multi-board flash sub-steps as 3a/3b/3c in computeJourneyStages() so Verify & Setup is consistently Step 4 across 0-, 1-, 2-, and 3-board plans."
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/820"]

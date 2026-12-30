@@ -5,6 +5,7 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 import PageScripts from "../components/PageScripts.astro";
 import Backup from "../components/flash/Backup.astro";
 import BoardPlan from "../components/flash/BoardPlan.astro";
+import VerifySetup from "../components/flash/VerifySetup.astro";
 
 const latestDistHref = siteBuild.distributionId ? `./changelog.html#${siteBuild.distributionId}` : "./changelog.html";
 
@@ -236,6 +237,7 @@ const page = {
 
         <Backup />
         <BoardPlan />
+        <VerifySetup />
       </div>
     </div>
   </main>

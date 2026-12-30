@@ -1,0 +1,9 @@
+audience = "operator"
+section = "Fixed"
+summary = "Web Flasher now includes a dedicated, always-visible Step 4 (Verify & finish setup) section below Step 3 so clicking Verify & Setup in the top walkthrough rail always scrolls straight to the post-flash checklist and Enhanced USB CAT verification/Quick Setup controls — both before flashing, after reloading, and after all boards finish. Walkthrough rail numbers now align 1:1 with page section headings (1, 2, 3a/3b, 4)."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/flash.html",
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/820",
+  "https://www.youtube.com/watch?v=Ql-PccvRrgU",
+]

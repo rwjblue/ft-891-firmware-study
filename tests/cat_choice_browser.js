@@ -472,8 +472,34 @@
     check(document.getElementById("result-upgrade-presets-link")?.getAttribute("href") === "./presets.html?preset=recommended",
       "default Recommended offline/skip reassurance link missing ?preset=recommended");
 
-    u$("flash-result").classList.remove("hidden");
-    u$("result-upgrade-panel").classList.remove("hidden");
+    // 0b. #820: Dedicated Step 4 Verify & Setup section is always visible and actionable on a fresh load
+    //     without flashing in this tab, and the sticky walkthrough rail numbers align (1, 2, 3a, 3b, 4).
+    check(u$("flash-result").classList.contains("hidden"),
+      "fresh tab should keep #flash-result hidden before any board is flashed");
+    check(uVisible(u$("verify-setup-card")) && uVisible(u$("result-upgrade-panel")) && uVisible(u$("btn-upgrade-check")) && !u$("btn-upgrade-check").disabled,
+      "Step 4 #verify-setup-card and #btn-upgrade-check should be visible and enabled on a fresh load");
+    const defaultRailNums = [...document.querySelectorAll("#flash-journey-rail .flash-journey-num")].map(el => el.textContent.trim());
+    check(JSON.stringify(defaultRailNums) === JSON.stringify(["1", "2", "3a", "3b", "4"]),
+      `default Recommended walkthrough rail numbering should match 1, 2, 3a, 3b, 4, saw: ${JSON.stringify(defaultRailNums)}`);
+    const railNums = [...u$("flash-journey-rail").querySelectorAll(".flash-journey-num")].map(el => el.textContent.trim());
+    check(JSON.stringify(railNums) === JSON.stringify(["1", "2", "3", "4"]),
+      `single-board walkthrough rail numbering should match 1, 2, 3, 4, saw: ${JSON.stringify(railNums)}`);
+    const verifyRailBtn = u$("flash-journey-rail").querySelector('button[data-stage-id="verify"]');
+    check(Boolean(verifyRailBtn), "missing Verify & Setup rail button");
+    let scrolledTargetId = "";
+    const origVerifyScroll = u$("verify-setup-card").scrollIntoView.bind(u$("verify-setup-card"));
+    const origConnectScroll = u$("connect-card").scrollIntoView.bind(u$("connect-card"));
+    u$("verify-setup-card").scrollIntoView = (...args) => { scrolledTargetId = "verify-setup-card"; return origVerifyScroll(...args); };
+    u$("connect-card").scrollIntoView = (...args) => { scrolledTargetId = "connect-card"; return origConnectScroll(...args); };
+    verifyRailBtn.click();
+    check(scrolledTargetId === "verify-setup-card",
+      `clicking Verify & Setup rail node should scroll to #verify-setup-card, saw: ${scrolledTargetId}`);
+    check(uWin.document.activeElement === u$("verify-setup-card"),
+      "clicking Verify & Setup rail node should focus #verify-setup-card");
+    check(u$("verify-setup-card").classList.contains("flash-section-pulse"),
+      "clicking Verify & Setup rail node should pulse-highlight #verify-setup-card");
+    u$("verify-setup-card").scrollIntoView = origVerifyScroll;
+    u$("connect-card").scrollIntoView = origConnectScroll;
 
     // 1. Build-code mismatch (stock VS; -> ?;) fails closed with zero EX writes.
     const mismatchMenu = { "14-01": "2", "11-07": "0" };
@@ -536,6 +562,10 @@
       u$("result-upgrade-plan").textContent.includes("✓ 12 slots verified") &&
       u$("btn-upgrade-apply").classList.contains("hidden"),
       "applied menus and button bundle not marked verified in UI");
+    check(uVisible(u$("result-complete-links")),
+      "verified build should reveal #result-complete-links on Step 4 card");
+    check(u$("flash-journey-rail").querySelector('button[data-stage-id="verify"]')?.closest("li")?.classList.contains("is-done"),
+      "Verify & Setup rail stage should mark itself done after returning-user verification/setup");
     check(activeUpgradePort.opens === 1 && activeUpgradePort.closes === 1, "clean apply left port open");
 
     // 4. When menuUpdates is empty (already AUTO) but an optional button bundle remains, CAT port stays open!
@@ -551,6 +581,25 @@
       "port closed prematurely when optional button bundle remained");
     u$("btn-upgrade-disconnect").click();
     await uUntil(() => activeUpgradePort.closes === 1, "manual Disconnect CAT did not close port");
+
+    // 4b. Restore Stock mode Step 4 verification over CAT: rejects Open Firmware VS; and verifies stock radio cleanly.
+    u$("flash-mode-stock").click();
+    check(u$("btn-upgrade-check").textContent.includes("Verify Stock Firmware"),
+      `stock mode should label Step 4 button Verify Stock Firmware, saw: ${u$("btn-upgrade-check").textContent}`);
+    activeUpgradePort = makeUpgradePort(validVsReply, {});
+    u$("btn-upgrade-check").click();
+    await uUntil(() => uVisible(u$("result-upgrade-error")) && /still reports Open Firmware build code/.test(u$("result-upgrade-error").textContent),
+      "stock mode verify did not reject radio still reporting Open Firmware build code");
+    activeUpgradePort = makeUpgradePort("VS2026-12-30,dead,ZZZZ-UNKNOWN;", {});
+    u$("btn-upgrade-check").click();
+    await uUntil(() => uVisible(u$("result-upgrade-error")) && /unrecognized VS; reply/.test(u$("result-upgrade-error").textContent),
+      "stock mode verify did not reject undecodable Open Firmware VS; reply");
+    activeUpgradePort = makeUpgradePort("?;", {});
+    u$("btn-upgrade-check").click();
+    await uUntil(() => /Verified stock firmware over CAT/.test(u$("result-upgrade-status").textContent),
+      "stock mode verify did not confirm stock radio over CAT");
+    check(u$("result-upgrade-verified-badge").textContent.includes("Stock V01-10"),
+      `stock mode verify badge missing Stock V01-10: ${u$("result-upgrade-verified-badge").textContent}`);
 
     // 5. #819: SerialPort.open() close-and-retry recovery, MAIN->PANEL disconnect/reconnect state preservation,
     //    actionable SerialPort.open() failure UI, and explicit "Different radio / Reset session" control.
