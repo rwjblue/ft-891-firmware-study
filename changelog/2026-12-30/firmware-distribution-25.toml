@@ -1,0 +1,8 @@
+audience = "operator"
+section = "Changed"
+summary = "Distribution 25 demotes Smart ATAS-120A Tuning (atas-tune 0.4.0) out of the default Recommended preset back to optional with a Known issue warning after K8MRD's 2026-12-30 physical ATAS-120A review (Dist 23 build 0B0GHAKHKE) showed early tuning aborts around 2.8–3.0:1 SWR on 20 m and 40 m and repeated 60 s ATAS recalibrations. Smart ATAS Tune remains selectable in Customize while reworked and awaiting physical hardware re-verification; CAT ATAS-120A Tune stays in Recommended."
+mods = ["atas-tune"]
+links = [
+  "https://www.youtube.com/watch?v=Ql-PccvRrgU",
+]
+distributionRevision = 25

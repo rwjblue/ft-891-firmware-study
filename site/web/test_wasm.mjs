@@ -1038,7 +1038,7 @@ async function testCatalogAndBundledPatches() {
   const proven = HISTORICAL_PRESETS.find((p) => p.id === "franco-proven");
   assert.deepEqual(proven.patchIds, ["voltmeter", "modekeys", "ifshift_preserve"]);
   assert.equal(patchEvidence("ifshift_preserve", "3.1").status, "bench");
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 32);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 31);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "cpu");
   assert.equal(band.statusLabel, "Simulator tested");
@@ -1430,7 +1430,7 @@ function testControlsMetaAndKeyboard() {
   assert.match(fc50Patched.patched, /WAIT/);
   assert.equal(getControlInfo("fc50", empty).modEnhanced, false);
   const recWithAtas = new Set([...rec, "atas-tune"]);
-  assert.equal(getControlInfo("atas", rec).sublabel, "SOFT LAND");
+  assert.equal(getControlInfo("atas", rec).sublabel, "40m–6m WHIP");
   assert.equal(getControlInfo("atas", recWithAtas).sublabel, "SOFT LAND");
   assert.match(getControlInfo("atas", recWithAtas).patched, /Menu 19-01/);
   assert.equal(getControlInfo("atas", empty).sublabel, "40m–6m WHIP");
@@ -1836,7 +1836,8 @@ function testSimHelpersMissionsAndSignals() {
 
   // Mission filtering by active mod pack
   const rec = new Set(DISTRIBUTION_PRESETS[0].patchIds);
-  assert.equal(getActiveMissions(rec).length, 8);
+  assert.equal(getActiveMissions(rec).length, 7);
+  assert.equal(getActiveMissions(new Set([...rec, "atas-tune"])).length, 8);
   assert.equal(getActiveMissions(new Set()).length, 0);
   assert.equal(getActiveMissions(new Set(["dual-tx-meter"])).length, 1);
 
@@ -3097,12 +3098,13 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(fromStock.missingCustomPatch, false);
   assert.equal(fromStock.selectedIds.size, 0);
 
-  // Mod classification & evidence grouping keeps untested mods distinct from simulator-tested mods
-  const classified = classifySelectedMods(["true-ipo", "atas-tune", "scope"]);
+  // Mod classification & evidence grouping keeps untested, known-issue, and simulator-tested mods distinct
+  const classified = classifySelectedMods(["true-ipo", "quick-tune", "atas-tune", "scope"]);
   assert.deepEqual(classified.radioTested.map((m) => m.id), ["true-ipo"]);
-  assert.deepEqual(classified.simTested.map((m) => m.id), ["atas-tune"]);
+  assert.deepEqual(classified.simTested.map((m) => m.id), ["quick-tune"]);
+  assert.deepEqual(classified.issues.map((m) => m.id), ["atas-tune"]);
   assert.deepEqual(classified.untested.map((m) => m.id), ["scope"]);
-  assert.deepEqual(classified.labMods.map((m) => m.id), ["atas-tune", "scope"]);
+  assert.deepEqual(classified.labMods.map((m) => m.id), ["quick-tune", "atas-tune", "scope"]);
 
   const evidenceGroups = groupFlashModsByEvidence(PATCH_CATALOG);
   const groupById = new Map(evidenceGroups.map((g) => [g.id, g]));
@@ -5529,7 +5531,7 @@ function testModsRecommendation() {
   const expected = [
     "voltmeter", "waitdefer", "key-bus", "menu-favorites",
     "shift-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
-    "data-wide-default", "quick-tune", "atas-tune", "cat-atas-tune", "mode-select",
+    "data-wide-default", "quick-tune", "cat-atas-tune", "mode-select",
     "swr-hold", "s-meter-hold", "swr-sweep", "voice-memory-repeat",
     "dynamic-power", "smart-quick-dial", "vfo-dial-steps", "clar-xit",
     "scope-auto-level", "swr-tone", "band-badge", "eco-dim", "band-key",

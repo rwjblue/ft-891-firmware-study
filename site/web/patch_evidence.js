@@ -206,8 +206,8 @@ const LOCAL_TESTED = [
   {
     id: "atas-tune",
     version: "0.4",
-    status: "cpu",
-    note: "Partial physical ATAS-120A run (Dist 20 09KJQ1GK3M, 2026-12-26): converged cleanly across all bands above 40 m (30 m MIN DIP -> 1.5:1) and confirmed pulsed fine-tuning on real motor with zero false overcurrent trips; 40 m sharp-dip comparison vs stock remains open.",
+    status: "issue",
+    note: "Known physical ATAS-120A issue (Dist 23 build 0B0GHAKHKE, 2026-12-30, K8MRD review): aborted early around 2.8-3.0:1 SWR on 20 m and 40 m and triggered repeated 60 s ATAS recalibrations. Demoted from Recommended until fixed and re-verified on physical ATAS-120A hardware.",
   },
   { id: "badge-bus", version: "1.1", status: "cpu" },
   { id: "band-badge", version: "1.1", status: "cpu" },
