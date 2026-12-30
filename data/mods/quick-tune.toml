@@ -20,10 +20,11 @@ softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]
 mode = "setup-and-use"
-modeBadge = "5–10 W ceiling · AUTO or 2–20 s"
+modeBadge = "5–10 W ceiling · AUTO (30 s) or 2–30 s"
 group = "Controls & Shortcuts"
 tips = [
   "Check the transmit frequency first, especially in split. Simulator tested only. Use a rated 50 Ω dummy load and check your tuner’s limits before raising power.",
+  "External automatic tuners that need more than 5 W to sense RF reliably can use Menu 19-11 at 8–10 W (within the tuner’s input rating); Quick Tune 2.6.0 tolerates transient stock Hi-SWR while external ATUs hunt, while hardware SWR/PLL fault alarms still abort.",
 ]
 
 [guide.panel]
@@ -41,7 +42,7 @@ text = "Hold F for Menu. Turn MULTI to the row, push to edit, turn to choose 5�
 
 [[guide.setup]]
 keys = "19-12 QTUNE TIME · EX1912"
-text = "AUTO (default) stops at 10 s or earlier on steady low indicated SWR. After the first half second it needs at least half a second at 1.5:1 or less, varying by at most 0.1. For manual tuning, choose a fixed 2, 3, 5, 10, 15 or 20 s to ignore dips. A saved fixed time stays fixed. Press CLAR while editing to reset, then MULTI to save."
+text = "AUTO (default) stops at 30 s or earlier on steady low indicated SWR. After the first half second it needs at least half a second at 1.5:1 or less, varying by at most 0.1, and tolerates transient stock Hi-SWR while external ATUs step relays (hardware SWR/PLL fault alarms still abort). For manual tuning, choose a fixed 2, 3, 5, 10, 15, 20, 25 or 30 s to ignore dips. A saved fixed time stays fixed. Press CLAR while editing to reset, then MULTI to save."
 
 [[guide.use]]
 keys = "F → MODS → QTUNE"

@@ -48,6 +48,7 @@ import {
   ONE_SHOT_F_TARGETS,
   ONE_SHOT_FAST_TARGETS,
   getControlInfo,
+  modeHelperStrategy,
   shiftHint,
   shiftPreview,
   mapKeyboardEvent,
@@ -1254,6 +1255,14 @@ function updateFaceplateLegends() {
         subEl.classList.toggle("empty", !info.sublabel);
       }
       el.classList.toggle("mod-enhanced", Boolean(info.modEnhanced));
+      if (el.tagName === "BUTTON" && cid === "mode") {
+        // In side-by-side Compare mode the shared Mode button still drives Stock (slot 0),
+        // so only disable the button when Patched alone has no front-panel mode path.
+        const disabled = Boolean(info.disabled) && !(scope === "shared" && state.viewMode === "both");
+        el.disabled = disabled;
+        el.setAttribute("aria-disabled", String(disabled));
+        el.title = info.disabled ? (info.gesture || "") : "";
+      }
     }
   }
   if (state.inspectedControlId) {
@@ -2097,12 +2106,44 @@ function buildControlsForScope(scope, rootEl) {
     return grp;
   };
 
+  const modeBtn = createKeyButton(scope, {
+    id: "mode",
+    keyId: null,
+    label: "Mode",
+    extraClass: "fp-btn-quick",
+  });
+  modeBtn.addEventListener("pointerenter", () => showInspector("mode"));
+  modeBtn.addEventListener("focus", () => showInspector("mode"));
+  modeBtn.addEventListener("click", () => {
+    showInspector("mode");
+    if (!state.running || state.booting) return;
+    let unavailableNoted = false;
+    for (const s of targetSlots(scope)) {
+      const slotPatches = s === 0 ? new Set() : (state.bootedPatchIds || displayedPatchIds());
+      const strategy = modeHelperStrategy(slotPatches);
+      if (strategy === "hold-band") {
+        const nowMs = getSlotSimMs(s);
+        state.slots[s].scheduledReleases.push({ keyId: KEY_IDS.BAND, releaseAtMs: nowMs + 1200 });
+        syncKeyState(s, KEY_IDS.BAND);
+      } else if (strategy === "mods-mode") {
+        openModsModeHelper();
+      } else if (!unavailableNoted) {
+        unavailableNoted = true;
+        setGuidedNote(
+          "Band Up/Down v3.0 suppresses long-press [BAND] without MODS → MODE. Use CAT Console MD0<mode>; (e.g. MD02; for USB) or add Mode & Sideband Select + a MODS tool.",
+          "err"
+        );
+      }
+    }
+    refreshButtonHighlights();
+  });
+
   helperRail.append(
     railTag,
     makeHelperGroup("Chords", [holdFBtn, holdFastBtn]),
     makeHelperGroup("Macros", [
       makeQuickHold("menu", "Menu", KEY_IDS.F, 2100),
-      makeQuickHold("mode", "Mode", KEY_IDS.BAND, 1200),
+      modeBtn,
     ]),
     makeHelperGroup("Mic", [pttBtn])
   );
@@ -4699,6 +4740,38 @@ function modIsOpen(tool) {
   return tool === "PROFL" && snap.proflState === 2;
 }
 
+function openModsModeHelper() {
+  const slot = state.slots[1];
+  if (!slot) return;
+  const later = (ms, run) => slot.scheduledActions.push({ atMs: getSlotSimMs(1) + ms, run });
+  const press = (keyId, durationMs) => {
+    slot.scheduledReleases.push({ keyId, releaseAtMs: getSlotSimMs(1) + durationMs });
+    syncKeyState(1, keyId);
+    refreshButtonHighlights();
+  };
+  let pages = 0;
+  let turns = 0;
+  const seek = () => {
+    if (!state.running || state.booting) return;
+    const current = state.slotSnaps[1]?.modsTool ?? null;
+    if (current === "MODE") {
+      press(KEY_IDS.MULTI_PUSH, 110);
+      setGuidedNote("Opened MODE SELECT via MODS → MODE (Band Up/Down v3.0). Turn VFO/MULTI and click MULTI to choose.", "ok");
+    } else if (current && turns++ < 8) {
+      postWorker({ type: "turn-multi", slot: 1, delta: 1 });
+      rotateKnobVisual("shared", "multi", 1);
+      later(330, seek);
+    } else if (!current && !turns && pages++ < 8 && !(state.slotSnaps[1]?.proflState)) {
+      press(KEY_IDS.F, 100);
+      later(370, seek);
+    } else {
+      setGuidedNote("Return to idle receive and click Mode again to open MODS → MODE.", "err");
+    }
+  };
+  setGuidedNote("Band Up/Down v3.0 suppresses long-press [BAND]; opening MODS → MODE…", "ok");
+  seek();
+}
+
 // Drive only the simulated patched radio. Never assume the starting
 // F-LIST page, the installed tools, or the remembered highlight.
 function demoGridTool(tool, press) {
@@ -4726,7 +4799,7 @@ function demoGridTool(tool, press) {
     if (!modIsOpen(tool)) return stop();
     setGuidedNote(tool === "PROFL"
       ? "PROFL is open. Turn MULTI to choose a slot. Tap to load, hold about a second to save or tap F to go back."
-      : "QTUNE started on one press. Watch SWR and the countdown. Press MULTI again to stop. AUTO ends on steady low indicated SWR or at 10 s; fixed times ignore dips.", "ok");
+      : "QTUNE started on one press. Watch SWR and the countdown. Press MULTI again to stop. AUTO ends on steady low indicated SWR or at 30 s; fixed times ignore dips.", "ok");
   };
   setGuidedNote("Tapping F to MODS and selecting " + tool + " with MULTI…", "ok");
   seek();

@@ -14,9 +14,21 @@ const UPSTREAM_TESTED = [
   { id: "voltmeter", version: "1.0", status: "bench" },
   {
     id: "keyhook-chain",
+    version: "1.2",
+    status: "cpu",
+    note: "Relocated 3-slot head (0x2F480, clear of modekeys 1.1 and bandupdown 3.0) verified offline via verify.sh and in dual-MCU RadioSim with bandupdown 3.0 + key-bus + mode-select; physical radio retest pending.",
+  },
+  {
+    id: "keyhook-chain",
     version: "1.1",
     status: "cpu",
     note: "Relocated head (0x2F380, clear of modekeys 1.1) verified offline via verify.sh and in dual-MCU RadioSim with bandupdown 2.0 + key-bus; physical radio retest pending.",
+  },
+  {
+    id: "bandupdown",
+    version: "3.0",
+    status: "cpu",
+    note: "Silent-band rewrite verified in dual-MCU RadioSim on relocated keyhook-chain 1.2 (coexists with key-bus and mode-select); upstream verified on hardware with upstream keyhook-chain, physical retest with relocated keyhook-chain 1.2 pending.",
   },
   {
     id: "bandupdown",
@@ -45,6 +57,12 @@ const UPSTREAM_TESTED = [
   { id: "scope", version: "1.1", status: "untested" },
   {
     id: "eq",
+    version: "2.0",
+    status: "bench",
+    note: "Verified on physical FT-891 (DSP V02-05) by Franco Venturi (K4VZ) with upstream keyhook-chain 1.1 (including power-cycle persistence and CAT <-> panel preset cross-recall); physical retest stacked with relocated keyhook-chain 1.2 and ft-891-patches DSP mods pending. Strictly DSP 02-05 (CS4270) only.",
+  },
+  {
+    id: "eq",
     version: "1.0",
     status: "bench",
     note: "Verified on physical FT-891 (DSP V02-05) by Franco Venturi (K4VZ) with keyhook-chain 1.0; physical retest stacked with relocated keyhook-chain 1.1 and ft-891-patches DSP mods pending. Strictly DSP 02-05 (CS4270) only.",
@@ -53,6 +71,8 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "quick-tune", version: "2.5", status: "cpu" },
+  { id: "tx-bus", version: "0.8", status: "cpu" },
   {
     id: "cw-decode",
     version: "1.0",
@@ -282,7 +302,7 @@ const LOCAL_TESTED = [
   { id: "mode-select", version: "1.1", status: "cpu" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "1.2", status: "cpu" },
-  { id: "quick-tune", version: "2.5", status: "cpu" },
+  { id: "quick-tune", version: "2.6", status: "cpu" },
   { id: "s-meter-hold", version: "1.1", status: "cpu" },
   {
     id: "scope-auto-level",
@@ -342,7 +362,7 @@ const LOCAL_TESTED = [
     status: "bench",
     note: "Verified on physical FT-891 (Dist 16 07JGVFACYR, 2026-12-23, video-confirmed by Vilen: all 4 (ATT, IPO) states produced distinct S-meter steps on 20 m USB; Dist 20 09KJQ1GK3M, 2026-12-26: acoustic RL1001 check confirmed silent IPO toggle vs audible ATT relay click). Quantitative MDS/IMD RF bench measurements remain optional follow-up.",
   },
-  { id: "tx-bus", version: "0.8", status: "cpu" },
+  { id: "tx-bus", version: "0.9", status: "cpu" },
   {
     id: "us-60m-vfo",
     version: "0.1",

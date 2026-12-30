@@ -1,0 +1,40 @@
+date = "2026-12-30"
+title = "Distribution 24: 3-Band Parametric RX EQ (v2.0), External-ATU Quick Tune (30 s AUTO), and Idle-Sleep Quiet-RX Fast Paths"
+surface = "firmware"
+distributionRevision = 24
+summary = "Upgrades optional RX Audio Equalizer to v2.0 with a new 3-band parametric EQ alongside the 16-band graphic EQ, extends Quick Tune for cold external-ATU hunts (30 s AUTO ceiling, 25s/30s fixed options, and transient stock Hi-SWR tolerance), and trims idle MAIN loop overhead so optional CPU Idle Sleep engages cleanly with the full Recommended pack."
+covers = [
+  "ft-891-firmware-study:2026-12-30/firmware-distribution-24.toml",
+  "ft-891-patches:2026-12-30/quick-tune-atu-auto-30s.toml",
+  "ft-891-patches:2026-12-29/idle-rx-main-loop-fast-paths.toml",
+  "ft-891-patches:2026-12-29/upstream-891flash-eq-v2.toml",
+]
+links = ["./features.html", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Changed"
+text = "Quick Tune external-ATU improvements (included in Recommended; simulator tested only; transmits — check frequency and use a rated 50 Ω dummy load / check tuner power limits): raises the Menu 19-12 AUTO timeout ceiling from 10 s to 30 s, adds fixed 25s and 30s options, and stops aborting on transient stock Hi-SWR while an external ATU hunts (while keeping hardware SWR/PLL fault alarms, front-panel/dial/PTT cancels, stock Hi-SWR display priority, and AUTO STABLE gating enforced). Existing saved fixed times migrate automatically; setting Menu 19-11 to 8–10 W can help external ATUs that need more RF to sense reliably."
+mods = ["quick-tune"]
+technical = "quick-tune 2.6.0 + tx-bus 0.9.0 (2–30 s duration range; unifies swr_display_flags abort guard to bit 6 hardware fault alarm 0x40 while allowing transient stock bit-4 Hi-SWR; Menu 19-12 EX19120–EX19128 with AUTO=8; FRAM migration 0xa6 -> 0xa7 preserving legacy 0..5 fixed indices and remapping legacy AUTO 6 -> 8)."
+links = ["./features.html?mod=quick-tune", "https://github.com/rwjblue/ft-891-patches/issues/369", "https://github.com/rwjblue/ft-891-patches/pull/370"]
+
+[[items]]
+section = "Changed"
+text = "RX Audio Equalizer v2.0 (optional, DSP 02-05 / CS4270 only — never flash onto factory V02-06 or V02-08 radios): adds a 3-band parametric receive EQ ([FAST]+[V/M], with AF=gain, main dial=frequency, MULTI=Q/band, and 10 unified CAT/panel FRAM presets) alongside the 16-band graphic EQ ([FAST]+[A/B], 10 presets), plus [BAND]+[A/B] and [BAND]+[V/M] quick-recall chords. Now requires Band Up/Down 3.0 (automatically swaps out Band Key Mode when enabled) and conflicts with DSP-FFT Panadapter; upstream verified on physical DSP 02-05 hardware with upstream Key-Hook Chain (stacked retest with relocated Key-Hook Chain 1.2 and ft-891-patches DSP mods pending)."
+mods = ["eq"]
+technical = "Upstream ft891_eq 2.0 (rwjblue/891flash@9498fd8; MAIN + PANEL + DSP 02-05, 144,920 B .dat / +20,660 B overhead, bitIndex 42; ZE4/ZE5/ZE6 parametric CAT + shared 10x12 B FRAM store at 0x5F00; in-kernel DSP biquad stability guard; requires bandupdown 3.0 + keyhook-chain 1.2)."
+links = ["./features.html?mod=eq", "https://github.com/rwjblue/ft-891-patches/pull/365", "https://github.com/fventuri/891flash/pull/20"]
+
+[[items]]
+section = "Changed"
+text = "Band Up/Down v3.0 & Key-Hook Chain v1.2 (Band Up/Down is superseded by Band Key Mode unless installing RX Audio EQ v2.0; simulator tested on relocated Key-Hook Chain 1.2): Band Up/Down moves to a silent-band release rewrite so [BAND]+[A/B] and [BAND]+[V/M] chords trigger EQ quick-recall without stepping bands (holding [BAND] no longer opens MODE SELECT in v3.0 — use MODS → MODE with Mode & Sideband Select, or CAT MD0<mode>; such as MD02; for USB), and Key-Hook Chain v1.2 expands to 3 slots relocated clear of Per-Mode Soft Keys 1.1."
+mods = ["bandupdown", "keyhook-chain"]
+technical = "Upstream bandupdown 3.0 (0x2F380..0x2F454, silent-band hold on slot 0) + relocated keyhook-chain 1.2 (118 B 3-slot head at 0x2F480..0x2F4F6, 12 B handler table at 0x2F7F0..0x2F7FC; verified in dual-MCU RadioSim with key-bus and mode-select)."
+links = ["./features.html?mod=bandupdown", "https://github.com/rwjblue/ft-891-patches/pull/365", "https://github.com/fventuri/891flash/pull/26", "https://github.com/fventuri/891flash/pull/27"]
+
+[[items]]
+section = "Fixed"
+text = "Idle-Sleep quiet-RX fast paths (CPU Idle Sleep is optional; Smart CW Break-In Delay, Hybrid Soft Keys, and SWR Audio Pitch Cue are included in Recommended; simulator tested): trims idle receive loop overhead across those three mods so optional CPU Idle Sleep reliably enters CPU SLEEP on the full Recommended pack without changing any operating behavior."
+mods = ["idle-sleep", "smart-cw-bkin", "softkey-pages", "swr-tone"]
+technical = "Quiet-RX fast paths in smart-cw-bkin (_scb_keyer_hook, _scb_tx_poll_hook), softkey-pages (_skp_mode_poll), and swr-tone (_st_tick) cut Dist 23 Recommended Pack overhead from +916 to +306 instructions/pass (~610 saved) inside the 321-instruction 22.12 MHz idle-sleep headroom."
+links = ["./features.html?mod=idle-sleep", "https://github.com/rwjblue/ft-891-patches/pull/366"]

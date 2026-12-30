@@ -1,7 +1,7 @@
-# Operator manual & LCD preview specification for 16-Band RX Audio Equalizer (eq).
+# Operator manual & LCD preview specification for RX Audio Equalizer (eq v2.0).
 
 [preview]
-caption = "Receive-only 16-band graphic audio equalizer for confirmed DSP 02-05 (CS4270) units with an on-radio bipolar fader overlay ([FAST]+[A/B]), 10 FRAM presets, and ZE; CAT control."
+caption = "Receive-only 16-band graphic ([FAST]+[A/B]) and 3-band parametric ([FAST]+[V/M]) audio equalizer for confirmed DSP 02-05 (CS4270) units with 2×10 FRAM presets, [BAND]+ quick recall, and ZE;/ZE4–6; CAT control."
 
 [preview.stock]
 topLeft = "USB  VFO-A"
@@ -29,27 +29,28 @@ group = "Tuning & Filters"
 tips = [
   "Strictly for confirmed DSP 02-05 (CS4270) hardware — check Menu 18-02 first and never flash onto factory V02-06 or V02-08 radios.",
   "Receive audio only (bypassed by default on power-on); the transmit audio path is completely untouched.",
-  "Requires Key-Hook Chain (included automatically) and conflicts with DSP-FFT Panadapter (scope); stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit.",
+  "Requires Band Up/Down 3.0 (swaps out Band Key Mode) and Key-Hook Chain 1.2 (included automatically), and conflicts with DSP-FFT Panadapter (scope); stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit.",
 ]
 
 [guide.panel]
 lcdZone = "banner"
-lcdLabel = "16-BAND EQ"
-caption = "Press [FAST]+[A/B] on RX to open the 16-band bipolar EQ screen, turn MULTI to select a band, turn AF/VOLUME to adjust gain, and tap [A]/[B] to save or recall presets."
+lcdLabel = "GRAPHIC / PEQ"
+caption = "Press [FAST]+[A/B] for 16-band graphic EQ or [FAST]+[V/M] for 3-band parametric EQ (AF=gain, DIAL=freq, MULTI=Q/band), tap [A]/[B] to save/recall presets, or press [BAND]+[A/B] / [BAND]+[V/M] to quick-recall."
 chord = ["fast", "ab"]
 controls = [
   { id = "fast", action = "hold", label = "HOLD" },
-  { id = "ab", action = "tap", label = "TAP" },
+  { id = "ab", action = "tap", label = "GRAPHIC" },
+  { id = "vm", action = "tap", label = "PARAMETRIC" },
 ]
 
 [[guide.use]]
 keys = "Hold [FAST] + tap [A/B]"
-text = "Toggles the on-radio 16-band RX audio equalizer screen on the SCP display."
+text = "Toggles the on-radio 16-band graphic RX audio equalizer on the SCP display (MULTI selects band, AF/VOLUME adjusts gain, [A]/[B] SAV/RCL across 10 FRAM presets)."
 
 [[guide.use]]
-keys = "Turn MULTI / AF (VOLUME)"
-text = "Inside the EQ overlay, MULTI moves the selected band cursor and AF/VOLUME adjusts the selected band fader around 0 dB."
+keys = "Hold [FAST] + tap [V/M]"
+text = "Toggles the on-radio 3-band RBJ parametric RX equalizer (AF/VOLUME adjusts gain, main DIAL sets center frequency, MULTI adjusts Q, press MULTI to cycle bands, [A]/[B] SAV/RCL across 10 unified FRAM presets, [C] exits)."
 
 [[guide.use]]
-keys = "Tap [A] (SAV) / [B] (RCL) or CAT ZE;"
-text = "Saves or recalls any of 10 FRAM EQ presets from the front panel, or drives mode, 16 band gains, and presets over USB CAT via the ZE; command."
+keys = "[BAND]+[A/B] / [BAND]+[V/M] or CAT ZE;"
+text = "Quick-recalls the next graphic or parametric preset without stepping bands (via Band Up/Down 3.0's silent-band hold), or drives mode, 16 graphic bands, 3 parametric bands (ZE4/5/6), and shared FRAM presets over USB CAT."

@@ -1,0 +1,20 @@
+audience = "operator"
+section = "Changed"
+summary = "Distribution 24 updates bundled and upstream mods from ft-891-patches@5df0c719 and rwjblue/891flash@9498fd8: upgrades RX Audio Equalizer to 2.0 (16-band graphic + 3-band parametric RX EQ, FAST+V/M UI, 2x10 FRAM presets, ZE4/5/6 CAT; requires Band Up/Down 3.0 and swaps out Band Key Mode), upgrades Band Up/Down to 3.0 (silent-band rewrite) and Key-Hook Chain to 1.2 (relocated 3-slot head), raises Quick Tune (2.6.0 / TX Bus 0.9.0) Menu 19-12 AUTO ceiling to 30 s with new 25s/30s fixed options and transient stock Hi-SWR tolerance for external ATUs, and adds quiet-RX fast paths to smart-cw-bkin, softkey-pages, and swr-tone so idle-sleep enters CPU SLEEP cleanly on the full Recommended pack."
+mods = [
+  "bandupdown",
+  "eq",
+  "idle-sleep",
+  "keyhook-chain",
+  "quick-tune",
+  "smart-cw-bkin",
+  "softkey-pages",
+  "swr-tone",
+  "tx-bus",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/365",
+  "https://github.com/rwjblue/ft-891-patches/pull/366",
+  "https://github.com/rwjblue/ft-891-patches/pull/370",
+]
+distributionRevision = 24

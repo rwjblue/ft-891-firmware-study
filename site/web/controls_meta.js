@@ -59,6 +59,29 @@ export function shiftHint(ids) {
  * Compute dynamic operator labels and Stock vs. Patched inspector copy
  * for any front-panel key or rotary knob given the currently active mod pack.
  */
+const MODS_PAGE_PROVIDERS = Object.freeze([
+  "function-pages",
+  "cw-decode",
+  "dynamic-power",
+  "profiles",
+  "quick-tune",
+  "swr-sweep",
+]);
+
+/**
+ * Determine how the simulator's Mode helper shortcut should behave for a patch set.
+ * - "hold-band": Stock / Band Key Mode (1.2 s [BAND/MODE] hold opens MODE SELECT).
+ * - "mods-mode": Band Up/Down v3.0 + Mode & Sideband Select + a MODS page provider
+ *   (long-press [BAND] is suppressed, so open MODE SELECT via [F] -> MODS -> MODE).
+ * - "unavailable": Band Up/Down v3.0 without MODS -> MODE (no front-panel hold gesture;
+ *   change modes via CAT MD0<mode>; such as MD02; for USB).
+ */
+export function modeHelperStrategy(patchIds = new Set()) {
+  if (!hasPatch(patchIds, "bandupdown")) return "hold-band";
+  const hasModsPage = MODS_PAGE_PROVIDERS.some((id) => hasPatch(patchIds, id));
+  return hasPatch(patchIds, "mode-select") && hasModsPage ? "mods-mode" : "unavailable";
+}
+
 export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasKeyBus = hasPatch(selectedPatchIds, "key-bus");
   const hasMenuFav = hasPatch(selectedPatchIds, "menu-favorites");
@@ -206,7 +229,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           if (hasBandKey) {
             notes.push("Tap for Band Select (PICKER, default). Choose UP-DN in Menu 19-05 BAND KEY for Band Up with [BAND] and Band Down with [FAST]+[BAND] (blocked during TX). Hold [BAND] for MODE SELECT in either mode.");
           } else if (hasBandUp) {
-            notes.push("Tap for Band Up · [FAST]+[BAND] for Band Down (both blocked during TX) · Hold [BAND] alone for MODE SELECT.");
+            notes.push("Tap for Band Up · [FAST]+[BAND] for Band Down (decided on release, blocked during TX) · [BAND]+[A/B] or [V/M] skips stepping for EQ quick-recall chords (holding [BAND] no longer opens MODE SELECT in v3.0).");
           }
           if (hasPicker) notes.push(pickerHelp);
           if (hasBandFilters) {
@@ -215,7 +238,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           return notes.length > 0 ? notes.join(" ") : "Same as Stock.";
         })(),
         gesture: (hasBandUp
-          ? "Tap BAND (D) for Band Up · FAST + BAND (S+D) for Band Down · Hold BAND for MODE SELECT"
+          ? "Tap BAND (D) for Band Up · FAST + BAND (S+D) for Band Down · BAND + A/B or V/M for EQ chords"
           : "Tap BAND to choose a band or hold it to choose a mode") +
           (hasPicker ? ", then turn the VFO dial or MULTI." : ", then turn the main dial."),
         modEnhanced: hasBandKey || hasBandUp || hasBandFilters || hasPicker,
@@ -365,7 +388,43 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         modEnhanced: hasKeyBus,
       };
 
-    case "mode":
+    case "mode": {
+      const modeStrategy = modeHelperStrategy(selectedPatchIds);
+      const softKeyModeNote = hasSoftPages
+        ? " Hybrid Soft Keys switches Page 1 [A]/[B]/[C] labels for the new mode."
+        : hasModeKeys
+        ? " Per-Mode Soft Keys swaps your [A]/[B]/[C] labels for the new mode."
+        : "";
+      if (modeStrategy === "mods-mode") {
+        return {
+          id: "mode",
+          keyId: null,
+          label: "Mode",
+          keycap: "",
+          sublabel: "MODS>MODE",
+          shiftSublabel: "",
+          disabled: false,
+          stock: "Convenience shortcut: holds [BAND/MODE] for 1.2s to open the Mode picker (SSB/CW/RTTY/DATA/AM/FM).",
+          patched: "Band Up/Down v3.0 suppresses long-press [BAND] for silent EQ chords, so clicking Mode opens [F] → MODS → MODE for Mode & Sideband Select (LSB / AUTO / USB)." + softKeyModeNote,
+          gesture: "Click Mode (navigates to MODS → MODE), then turn the VFO dial or MULTI and click MULTI to choose (F or PTT cancels).",
+          modEnhanced: true,
+        };
+      }
+      if (modeStrategy === "unavailable") {
+        return {
+          id: "mode",
+          keyId: null,
+          label: "Mode",
+          keycap: "",
+          sublabel: "CAT MD0x",
+          shiftSublabel: "",
+          disabled: true,
+          stock: "Convenience shortcut: holds [BAND/MODE] for 1.2s to open the Mode picker (SSB/CW/RTTY/DATA/AM/FM).",
+          patched: "Unavailable on the front panel under Band Up/Down v3.0 without MODS → MODE: v3.0 suppresses long-press [BAND] for silent EQ chords. Change modes in the CAT Console with MD0<mode>; (e.g. MD01; LSB, MD02; USB, MD03; CW-U, MD0C; DATA-U), or add Mode & Sideband Select with a MODS tool (e.g. Profiles or Quick Tune)." + softKeyModeNote,
+          gesture: "Use the CAT Console (MD0<mode>;, e.g. MD02; for USB), or add Mode & Sideband Select + a MODS tool for MODS → MODE.",
+          modEnhanced: true,
+        };
+      }
       return {
         id: "mode",
         keyId: KEY_IDS.BAND,
@@ -373,12 +432,13 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keycap: "",
         sublabel: "HOLD BAND",
         shiftSublabel: "",
+        disabled: false,
         stock: "Convenience shortcut: holds [BAND/MODE] for 1.2s to open the Mode picker (SSB/CW/RTTY/DATA/AM/FM).",
-        patched: (hasPicker ? pickerHelp : "Holds [BAND/MODE] for 1.2s to open the Mode picker.") +
-          (hasSoftPages ? " Hybrid Soft Keys switches Page 1 [A]/[B]/[C] labels for the new mode." : hasModeKeys ? " Per-Mode Soft Keys swaps your [A]/[B]/[C] labels for the new mode." : ""),
+        patched: (hasPicker ? pickerHelp : "Holds [BAND/MODE] for 1.2s to open the Mode picker.") + softKeyModeNote,
         gesture: hasPicker ? "Click Mode, then use the VFO dial or MULTI. Click MULTI or press BAND to choose (F or PTT cancels)." : "Click Mode, then turn the main dial to select a mode.",
         modEnhanced: hasPicker || hasModeKeys || hasSoftPages,
       };
+    }
 
     case "ptt":
       return {
@@ -451,7 +511,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           if (hasProfiles) {
             notes.push("MODS → PROFL: push and release, turn to a slot, tap to load or hold ~1 s to save.");
           }
-          if (hasQuickTune) notes.push("MODS → QTUNE: one push immediately requests a carrier (19-11: 5–10 W ceiling; 19-12: AUTO or 2–20 s). Watch SWR and the countdown. Push again to stop.");
+          if (hasQuickTune) notes.push("MODS → QTUNE: one push immediately requests a carrier (19-11: 5–10 W ceiling; 19-12: AUTO up to 30 s or fixed 2–30 s). Watch SWR and the countdown. Push again to stop.");
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",
