@@ -1199,10 +1199,9 @@ export function computeJourneyStages({
   const firstPendingBoard = requiredBoards.find((b) => !writeDone(b)) || "";
 
   const stages = [];
-  let num = 1;
   stages.push({
     id: "firmware",
-    num: num++,
+    num: "1",
     title: "Stock Firmware",
     hint: "Dec 2022 ZIP",
     status: allStockLoaded ? "done" : "current",
@@ -1211,7 +1210,7 @@ export function computeJourneyStages({
   });
   stages.push({
     id: "backup",
-    num: num++,
+    num: "2",
     title: "Backup & CAT",
     hint: "PGM RIGHT · normal",
     status: hasBackup ? "done" : catVerified ? "done" : allStockLoaded && !allBoardsFlashed ? "current" : "pending",
@@ -1236,7 +1235,7 @@ export function computeJourneyStages({
   if (requiredBoards.length === 0) {
     stages.push({
       id: "boards-none",
-      num: num++,
+      num: "3",
       title: "Flash Boards",
       hint: downgradeConflictBoards.length
         ? "Downgrade blocked"
@@ -1248,14 +1247,15 @@ export function computeJourneyStages({
       scrollTarget: "connect-card",
     });
   } else {
-    for (const board of requiredBoards) {
+    const multiBoard = requiredBoards.length > 1;
+    requiredBoards.forEach((board, idx) => {
       const done = writeDone(board);
       const dry = dryDone(board);
       const isNext = allStockLoaded && !done && (board === firstPendingBoard || board === activeTarget);
       stages.push({
         id: `board-${board}`,
         board,
-        num: num++,
+        num: multiBoard ? `3${String.fromCharCode(97 + idx)}` : "3",
         title: `Flash ${board.toUpperCase()}`,
         hint: BOARD_STAGE_HINTS[board] || "",
         status: done ? "done" : isNext ? "current" : "pending",
@@ -1263,12 +1263,12 @@ export function computeJourneyStages({
         badge: done ? "Flashed ✓" : dry ? "Dry Run ✓" : board === activeTarget ? "Selected" : "Next",
         scrollTarget: "connect-card",
       });
-    }
+    });
   }
 
   stages.push({
     id: "verify",
-    num: num++,
+    num: "4",
     title: "Verify & Setup",
     hint: "PGM RIGHT · USB CAT",
     status: postFlashVerified ? "done" : allBoardsFlashed ? "current" : "pending",
@@ -1278,25 +1278,29 @@ export function computeJourneyStages({
         ? "Verified ✓"
         : allBoardsFlashed
           ? "Ready"
-          : "Final",
-    scrollTarget: allBoardsFlashed ? "result-upgrade-panel" : "connect-card",
+          : "Step 4",
+    scrollTarget: "verify-setup-card",
   });
 
   let summary = "";
-  if (!allStockLoaded) {
-    summary = "Step 1: Load Yaesu’s December 2022 ZIP below to prepare your firmware images.";
+  if (postFlashSetupApplied) {
+    summary = allBoardsFlashed
+      ? "All required boards flashed, build code verified, and quick setup settings applied over USB CAT."
+      : "Build code verified and quick setup settings applied over USB CAT.";
+  } else if (postFlashVerified) {
+    summary = allBoardsFlashed
+      ? "All required boards flashed and build code verified over USB CAT — review optional settings below or disconnect."
+      : "Firmware verified over USB CAT — review optional settings in Step 4 below or disconnect.";
+  } else if (!allStockLoaded) {
+    summary = "Step 1: Load Yaesu’s December 2022 ZIP below (or jump to Step 4 if already flashed).";
   } else if (requiredBoards.length === 0) {
     summary = downgradeConflictBoards.length
       ? `Downgrade blocked for ${downgradeConflictBoards.map((b) => b.toUpperCase()).join(", ")} — remove incompatible mods targeting newer factory firmware.`
       : budgetConflictBoards.length
         ? `DSP image exceeds the ${formatByteCount(DSP_DAT_MAX_SIZE)} B 3-sector NOR limit — drop a DSP mod above to fit.`
         : "Your selection requires no board writes — pick mods above or switch to Stock Only to restore.";
-  } else if (allBoardsFlashed && postFlashSetupApplied) {
-    summary = "All required boards flashed, build code verified, and quick setup settings applied over USB CAT.";
-  } else if (allBoardsFlashed && postFlashVerified) {
-    summary = "All required boards flashed and build code verified over USB CAT — review optional settings below or disconnect.";
   } else if (allBoardsFlashed) {
-    summary = "All required boards flashed — turn power off, confirm rear PGM is RIGHT, boot normally, and verify over USB CAT or check Menu 18-01.";
+    summary = "All required boards flashed — turn power off, confirm rear PGM is RIGHT, boot normally, and verify in Step 4 below or check Menu 18-01.";
   } else if (!catVerified && !hasBackup) {
     const seq = requiredBoards.map((b) => b.toUpperCase()).join(" → ");
     summary = `Next: Back up radio settings (FRAM) & check CAT in normal mode (or jump straight to Step 3 to flash ${seq}).`;
@@ -3442,6 +3446,7 @@ function initFlashUi() {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "flash-journey-node";
+      btn.dataset.stageId = stage.id;
       btn.disabled = Boolean(state.activeOp);
       if (stage.status === "current") btn.setAttribute("aria-current", "step");
 
@@ -3472,8 +3477,12 @@ function initFlashUi() {
           state.manualTargetOverride = true;
           renderPreparedArtifact();
         }
-        const el = $(stage.scrollTarget);
-        el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        if (stage.id === "verify") {
+          scrollToVerifySetup();
+        } else {
+          const el = $(stage.scrollTarget);
+          el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        }
       });
       li.appendChild(btn);
       rail.appendChild(li);
@@ -3657,13 +3666,13 @@ function initFlashUi() {
     resultEl.classList.toggle("flash-result-handoff", Boolean(result?.next));
     resultEl.classList.toggle("flash-result-complete", Boolean(result?.allDone));
     const nextBtn = $("btn-next-board");
+    const continueVerifyBtn = $("btn-continue-verify");
     const stepsEl = $("result-transition-steps");
-    const completeLinksEl = $("result-complete-links");
     nextBtn.classList.add("hidden");
     delete nextBtn.dataset.nextBoard;
+    continueVerifyBtn?.classList.add("hidden");
     stepsEl.classList.add("hidden");
     stepsEl.replaceChildren();
-    completeLinksEl.classList.add("hidden");
     if (result) {
       $("result-title").textContent = result.title;
       $("result-checks").textContent = result.checks;
@@ -3693,15 +3702,9 @@ function initFlashUi() {
             : `Continue to ${result.next.toUpperCase()} →`;
         nextBtn.dataset.nextBoard = result.next;
         nextBtn.classList.remove("hidden");
-      } else if (result.allDone && !state.buildCodeError) {
-        const manualQuery = currentSelectionLinks().mods.query;
-        $("result-link-manual").href = manualQuery ? `./manual.html?${manualQuery}` : "./manual.html";
-        $("result-link-decoder").href = decoderHref({
-          code: state.buildInfo?.extendedCode || state.buildInfo?.code,
-        });
-        completeLinksEl.classList.remove("hidden");
+      } else if (result.allDone) {
+        continueVerifyBtn?.classList.remove("hidden");
       }
-      renderUpgradePanel(Boolean(result.allDone && !state.buildCodeError && state.mode === "patched"));
       msgEl.textContent = result.transition;
       banner.classList.remove("hidden");
     } else if (
@@ -3710,7 +3713,6 @@ function initFlashUi() {
       state.lastCompletedKind === "dry-run" &&
       dryRunStatusFor(state.lastCompletedBoard) === "dry-run"
     ) {
-      renderUpgradePanel(false);
       msgEl.textContent =
         `Dry Run handshake passed for ${state.lastCompletedBoard.toUpperCase()}. No firmware was written or verified.` +
         (state.lastCompletedBoard === "main"
@@ -3719,10 +3721,10 @@ function initFlashUi() {
       nextBtn.classList.add("hidden");
       banner.classList.remove("hidden");
     } else {
-      renderUpgradePanel(false);
       banner.classList.add("hidden");
     }
 
+    renderUpgradePanel();
     renderJourneyRoadmap(plan);
 
     const activeStep = plan.steps.find((s) => s.board === state.target);
@@ -4503,6 +4505,7 @@ function initFlashUi() {
     btn.title = btnState.reason || "";
     btn.classList.toggle("btn-danger", btnState.isLiveWrite && !btnState.disabled);
     btn.classList.toggle("btn-primary", !btnState.isLiveWrite || btnState.disabled);
+    renderUpgradePanel();
   }
 
   // ── Firmware File Loading ──────────────────────────────────────────────────
@@ -6105,31 +6108,94 @@ function initFlashUi() {
     }
   }
 
-  function renderUpgradePanel(visible) {
+  function scrollToVerifySetup({ pulse = true } = {}) {
+    const card = $("verify-setup-card");
+    if (!card) return;
+    card.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    card.focus?.({ preventScroll: true });
+    if (pulse) {
+      card.classList.remove("flash-section-pulse");
+      void card.offsetWidth;
+      card.classList.add("flash-section-pulse");
+    }
+  }
+
+  function renderUpgradePanel() {
+    const card = $("verify-setup-card");
     const panel = $("result-upgrade-panel");
     if (!panel) return;
-    panel.classList.toggle("hidden", !visible);
-    if (!visible) return;
+    panel.classList.remove("hidden");
 
+    const planForState = state.lastPlan || currentFlashingPlan();
+    const completedResult = flashResult(state, planForState.requiredBoards, readUncertainWrite());
+    const allBoardsFlashed = Boolean(completedResult?.allDone);
+    const isStock = state.mode === "stock";
+    const isVerified = Boolean(state.upgradeVerifiedCode);
+
+    if (card) {
+      card.classList.toggle("is-active-next", allBoardsFlashed && !isVerified);
+      card.classList.toggle("is-verified", isVerified);
+    }
+
+    const statusBadge = $("verify-setup-status-badge");
+    const leadEl = $("verify-setup-lead");
     const titleEl = $("result-upgrade-title");
     const badgeEl = $("result-upgrade-verified-badge");
     const introEl = $("result-upgrade-intro");
     const presetsLink = $("result-upgrade-presets-link");
+    const completeLinksEl = $("result-complete-links");
     const preset = activePresetMeta();
     const presetLabel = preset?.shortLabel || "Recommended";
 
     if (presetsLink) presetsLink.href = presetsReturnHref();
+    if (statusBadge) {
+      statusBadge.classList.toggle("hidden", isVerified);
+      if (allBoardsFlashed) {
+        statusBadge.textContent = "Next step";
+        statusBadge.className = "fw-pill ok";
+      } else if (isStock) {
+        statusBadge.textContent = "Stock restore";
+        statusBadge.className = "fw-pill";
+      } else {
+        statusBadge.textContent = "After flashing";
+        statusBadge.className = "fw-pill";
+      }
+    }
+    if (leadEl) {
+      if (isVerified) {
+        leadEl.textContent = state.upgradeAppliedCount > 0
+          ? "Firmware verified and quick setup settings applied over Enhanced USB CAT."
+          : "Firmware verified over Enhanced USB CAT.";
+      } else if (allBoardsFlashed) {
+        leadEl.textContent =
+          "All required boards are flashed — follow the return-to-normal checklist below, then verify your firmware over Enhanced USB CAT or Menu 18-01.";
+      } else if (isStock) {
+        leadEl.textContent =
+          "Already restored stock firmware, or coming back after a restart? Flip PGM back RIGHT, power on in normal mode, and verify stock versions below — or finish Step 3 above first.";
+      } else {
+        leadEl.textContent =
+          "Already flashed your radio, or coming back after a restart? Flip PGM back RIGHT, power on in normal mode, and click Verify & Check Settings below to confirm your build code (VS;) and run optional Quick Setup — or finish Step 3 above first.";
+      }
+    }
+
     if (titleEl) {
-      titleEl.textContent = state.upgradePlan
-        ? describeQuickSetupHeading(state.upgradePlan.mode, presetLabel, "flash")
-        : "Step 4 · Verify & Finish Setup";
+      if (isStock) {
+        titleEl.textContent = "Verify Stock Firmware over USB CAT";
+      } else {
+        titleEl.textContent = state.upgradePlan
+          ? describeQuickSetupHeading(state.upgradePlan.mode, presetLabel, "flash")
+          : "Verify & Quick Setup over USB CAT";
+      }
     }
     if (badgeEl) {
       badgeEl.textContent = state.upgradeVerifiedCode ? `Verified: ${state.upgradeVerifiedCode}` : "";
       badgeEl.classList.toggle("hidden", !state.upgradeVerifiedCode);
     }
     if (introEl) {
-      if (state.upgradePlan?.mode === "fresh") {
+      if (isStock) {
+        introEl.textContent =
+          "After flipping PGM back to RIGHT and powering on in normal mode, connect over Enhanced USB CAT to confirm your radio reports stock Yaesu firmware versions (and no custom VS; build code).";
+      } else if (state.upgradePlan?.mode === "fresh") {
         introEl.textContent = `Your radio is running FT-891 Open Firmware. Review and apply the ${presetLabel} quick setup below in one click — or skip to keep firmware defaults as-is.`;
       } else if (state.upgradePlan?.mode === "upgrade") {
         introEl.textContent = "Upgraded cleanly. Your existing customizations were kept intact — review only what is migrating or newly available in this build.";
@@ -6151,25 +6217,46 @@ function initFlashUi() {
 
     const radioOpen = Boolean(state.upgradeRadio && !state.upgradeRadio.stopped);
     const busyAny = Boolean(state.upgradeBusy || state.busy || state.serialBusy || state.framBusy || state.restoreBusy);
-    checkBtn.disabled = !canUsb || busyAny;
+    const selectionBlockedForCheck = !isStock && Boolean(state.buildCodeError);
+    checkBtn.disabled = !canUsb || busyAny || selectionBlockedForCheck;
     checkBtn.textContent = state.upgradeBusy
       ? "Checking radio…"
-      : state.upgradePlan
-        ? "Re-check"
-        : "Verify & Check Settings";
+      : isStock
+        ? isVerified
+          ? "Re-verify"
+          : "Verify Stock Firmware"
+        : state.upgradePlan
+          ? "Re-check"
+          : "Verify & Check Settings";
     disconnectBtn.classList.toggle("hidden", !radioOpen);
     disconnectBtn.disabled = state.upgradeBusy;
 
     if (!canUsb) {
       statusEl.textContent = "USB CAT verification requires Chrome, Edge, or Firefox 151+ with WebSerial and Web Locks.";
+    } else if (selectionBlockedForCheck) {
+      statusEl.textContent = "Fix the mod selection error above before verifying a build code over CAT.";
     } else {
       statusEl.textContent = state.upgradeStatusText || "";
     }
     errorEl.textContent = state.upgradeErrorText || "";
     errorEl.classList.toggle("hidden", !state.upgradeErrorText);
 
+    if (completeLinksEl) {
+      const showCompleteLinks = Boolean((allBoardsFlashed || isVerified) && !state.buildCodeError);
+      if (showCompleteLinks) {
+        const manualQuery = currentSelectionLinks().mods.query;
+        $("result-link-manual").href = manualQuery ? `./manual.html?${manualQuery}` : "./manual.html";
+        $("result-link-decoder").href = decoderHref({
+          code: isStock
+            ? ""
+            : state.upgradeVerifiedCode || state.buildInfo?.extendedCode || state.buildInfo?.code,
+        });
+      }
+      completeLinksEl.classList.toggle("hidden", !showCompleteLinks);
+    }
+
     const plan = state.upgradePlan;
-    if (!plan) {
+    if (!plan || isStock) {
       planWrap.classList.add("hidden");
       applyBtn.classList.add("hidden");
       applyBtn.disabled = true;
@@ -6190,17 +6277,17 @@ function initFlashUi() {
       onToggleMenu(menuId, checked) {
         if (checked) state.upgradeSelectedMenus.add(menuId);
         else state.upgradeSelectedMenus.delete(menuId);
-        renderUpgradePanel(true);
+        renderUpgradePanel();
       },
       onToggleBundle(bundleKey, checked) {
         if (checked) state.upgradeSelectedBundles.add(bundleKey);
         else state.upgradeSelectedBundles.delete(bundleKey);
-        renderUpgradePanel(true);
+        renderUpgradePanel();
       },
       onToggleOverride(menuId, checked) {
         if (checked) state.upgradeSelectedOverrides.add(menuId);
         else state.upgradeSelectedOverrides.delete(menuId);
-        renderUpgradePanel(true);
+        renderUpgradePanel();
       },
       onNavigatePresets() {
         void closeUpgradeRadio();
@@ -6231,12 +6318,13 @@ function initFlashUi() {
 
   async function runPostFlashUpgradeCheck() {
     if (state.upgradeBusy || state.busy || state.serialBusy || state.framBusy || state.restoreBusy) return;
+    if (state.mode === "patched" && state.buildCodeError) return;
     await closeUpgradeRadio();
     resetUpgradeState();
     state.upgradeBusy = true;
     state.serialBusy = true;
     state.upgradeStatusText = "Select the Enhanced USB CAT port to verify your flashed radio…";
-    renderUpgradePanel(true);
+    renderUpgradePanel();
 
     const baud = Number($("fram-baud")?.value) || 38400;
     const cat = new PresetCat((err) => {
@@ -6245,19 +6333,51 @@ function initFlashUi() {
         if (err?.message && !state.upgradeErrorText) {
           state.upgradeErrorText = err.message;
         }
-        renderUpgradePanel(true);
+        renderUpgradePanel();
       }
     });
     state.upgradeRadio = cat;
 
     try {
       await cat.connect(baud);
+      const liveCode = (cat.buildInfo?.decoded?.canonicalCode || "").toUpperCase();
+      const rawVsReply = typeof cat.vsReply === "string" ? cat.vsReply.trim() : "";
+
+      if (state.mode === "stock") {
+        await closeUpgradeRadio();
+        if (liveCode) {
+          state.upgradeErrorText =
+            `Radio still reports Open Firmware build code ${liveCode} instead of stock Yaesu firmware. ` +
+            "Confirm the stock MAIN image finished flashing.";
+          state.upgradeStatusText = "";
+          return;
+        }
+        if (rawVsReply) {
+          state.upgradeErrorText =
+            `Radio returned an unrecognized VS; reply (${rawVsReply}) instead of stock Yaesu firmware. ` +
+            "Confirm the stock MAIN image finished flashing.";
+          state.upgradeStatusText = "";
+          return;
+        }
+        const ver = cat.versions || {};
+        const verParts = [
+          ver.main ? `MAIN ${ver.main}` : "",
+          ver.panel ? `PANEL ${ver.panel}` : "",
+          ver.dsp ? `DSP ${ver.dsp}` : "",
+        ].filter(Boolean);
+        state.upgradeVerifiedCode = ver.main ? `Stock V${ver.main}` : "Stock";
+        state.upgradeStatusText = verParts.length
+          ? `Verified stock firmware over CAT (${verParts.join(", ")}).`
+          : "Verified stock firmware over CAT (no custom VS; build code reported).";
+        renderJourneyRoadmap();
+        return;
+      }
+
       const expectedCode = (
         state.prepared?.boards?.main?.embeddedBuildVersion?.code ||
         state.buildInfo?.code ||
         ""
       ).toUpperCase();
-      const liveCode = (cat.buildInfo?.decoded?.canonicalCode || "").toUpperCase();
 
       if (expectedCode && !liveCode) {
         await closeUpgradeRadio();
@@ -6271,7 +6391,7 @@ function initFlashUi() {
         await closeUpgradeRadio();
         state.upgradeErrorText =
           `Build code mismatch: expected ${expectedCode}, radio reported ${liveCode}. ` +
-          "No settings were changed. Confirm the new MAIN image finished flashing.";
+          "No settings were changed. Confirm the new MAIN image finished flashing, or open Shortcuts & Settings (Presets) to configure the installed build.";
         state.upgradeStatusText = "";
         return;
       }
@@ -6353,7 +6473,7 @@ function initFlashUi() {
     } finally {
       state.upgradeBusy = false;
       state.serialBusy = false;
-      renderUpgradePanel(true);
+      renderUpgradePanel();
     }
   }
 
@@ -6399,7 +6519,7 @@ function initFlashUi() {
     state.serialBusy = true;
     state.upgradeErrorText = "";
     state.upgradeStatusText = `Applying and verifying ${totalCount} ${totalCount === 1 ? "setting" : "settings"} over CAT…`;
-    renderUpgradePanel(true);
+    renderUpgradePanel();
 
     try {
       const checkConnected = () => {
@@ -6473,7 +6593,7 @@ function initFlashUi() {
     } finally {
       state.upgradeBusy = false;
       state.serialBusy = false;
-      renderUpgradePanel(true);
+      renderUpgradePanel();
     }
   }
 
@@ -6493,6 +6613,7 @@ function initFlashUi() {
     $("chk-confirm-board-version").checked = false;
     $("chk-confirm-erase").checked = false;
     resetRadioSessionState(state);
+    resetUpgradeState();
     state.port = null;
     state.serialOpenError = null;
     resetCat();
@@ -6590,6 +6711,8 @@ function initFlashUi() {
 
   $("flash-mode-stock").addEventListener("click", () => {
     if (state.activeOp) return;
+    void closeUpgradeRadio();
+    resetUpgradeState();
     state.mode = "stock";
     state.forceStockReinstallBoard = "";
     state.customUploadError = "";
@@ -6598,6 +6721,8 @@ function initFlashUi() {
   });
   $("flash-mode-patched").addEventListener("click", () => {
     if (state.activeOp) return;
+    void closeUpgradeRadio();
+    resetUpgradeState();
     state.mode = "patched";
     state.forceStockReinstallBoard = "";
     state.selectionNote = "";
@@ -6790,12 +6915,15 @@ function initFlashUi() {
   $("result-btn-download-bundle").addEventListener("click", downloadBundleZip);
   $("btn-download-manual-pdf").addEventListener("click", downloadOperatorManualPdf);
   $("result-btn-manual-pdf").addEventListener("click", downloadOperatorManualPdf);
+  $("btn-continue-verify")?.addEventListener("click", () => {
+    scrollToVerifySetup();
+  });
   $("btn-upgrade-check")?.addEventListener("click", runPostFlashUpgradeCheck);
   $("btn-upgrade-apply")?.addEventListener("click", runPostFlashUpgradeApply);
   $("btn-upgrade-disconnect")?.addEventListener("click", async () => {
     await closeUpgradeRadio();
     state.upgradeStatusText = "CAT disconnected.";
-    renderUpgradePanel(true);
+    renderUpgradePanel();
   });
 
   $("btn-download-bin").addEventListener("click", () => {

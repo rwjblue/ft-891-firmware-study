@@ -7430,9 +7430,10 @@ ul.mod-guide-list {
 }
 
 .flash-journey-num {
-  width: 21px;
-  height: 21px;
-  flex: 0 0 21px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  flex: 0 0 auto;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
@@ -7581,10 +7582,79 @@ ul.mod-guide-list {
   color: var(--emerald);
 }
 
+.flash-verify-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.flash-verify-card:focus {
+  outline: none;
+}
+
+.flash-verify-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.flash-verify-card.is-active-next {
+  border-color: color-mix(in srgb, var(--emerald) 65%, var(--border));
+  background: color-mix(in srgb, var(--emerald) 7%, var(--panel));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--emerald) 28%, transparent);
+}
+
+.flash-verify-card.is-verified {
+  border-color: color-mix(in srgb, var(--emerald) 55%, var(--border));
+}
+
+@keyframes flash-section-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.flash-section-pulse {
+  animation: flash-section-pulse 1.1s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flash-section-pulse {
+    animation: none;
+  }
+}
+
+.flash-verify-checklist {
+  margin: 0;
+  padding: 12px 14px 12px 2rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.45;
+}
+
+.flash-verify-checklist code {
+  white-space: nowrap;
+}
+
 .flash-upgrade-panel {
-  margin-top: 14px;
+  margin-top: 2px;
   padding-top: 14px;
-  border-top: 1px solid color-mix(in srgb, var(--emerald) 35%, var(--border));
+  border-top: 1px solid var(--border);
+}
+
+.flash-verify-card.is-active-next .flash-upgrade-panel,
+.flash-verify-card.is-verified .flash-upgrade-panel {
+  border-top-color: color-mix(in srgb, var(--emerald) 35%, var(--border));
 }
 
 .flash-upgrade-offline-hint {
@@ -7766,6 +7836,7 @@ ul.mod-guide-list {
   border-top: 1px solid var(--border);
 }
 
+.flash-upgrade-head h3,
 .flash-upgrade-head h4 {
   margin: 0 0 4px;
   font-size: 0.98rem;
@@ -7861,6 +7932,10 @@ ul.mod-guide-list {
   border-top: 1px dashed var(--border);
 }
 
+.flash-section {
+  scroll-margin-top: 130px;
+}
+
 @media (min-width: 1024px) {
   .flash-journey {
     position: sticky;
@@ -7877,7 +7952,7 @@ ul.mod-guide-list {
   }
 
   .flash-section {
-    scroll-margin-top: 210px;
+    scroll-margin-top: 215px;
   }
 }
 
