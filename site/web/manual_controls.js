@@ -1048,6 +1048,7 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   add("16-01", "us-60m-vfo", "Clamped to <= 9 W on the US 60 m contiguous sub-band without overwriting your saved value.");
   add("16-03", "us-60m-vfo", "Clamped to <= 9 W on the US 60 m contiguous sub-band without overwriting your saved value.");
   add("16-15", "atas-tune", "Used alongside Menu 19-01 ATAS TARGET (CAT EX1901) SWR stop thresholds when set to ATAS.");
+  add("16-15", "cat-atas-tune", "When set to ATAS, lets CAT AC002;/AC012;/AC000;/AC; commands (Hamlib, flrig) start, stop, and poll an ATAS-120A tune cycle.");
   add("18-01", "voltmeter", "Patched MAIN builds show a read-only 10-character encoded build identity code (DDD-MMMMMM, e.g. 0CC-… or VS2…) here instead of V01-10 (also exposed via read-only CAT VS;); decode it in My Firmware.");
 
   // If any MAIN-touching mod is active (even without voltmeter), note 18-01 build code.

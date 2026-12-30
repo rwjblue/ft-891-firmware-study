@@ -1,0 +1,16 @@
+date = "2026-12-30"
+title = "Distribution 25: Smart ATAS-120A Tuning Moved Back to Optional"
+surface = "firmware"
+distributionRevision = 25
+summary = "Demotes Smart ATAS-120A Tuning out of the default Recommended preset back to optional with a Known issue warning while a physical ATAS-120A early-abort issue is reworked and re-verified on hardware."
+covers = [
+  "ft-891-firmware-study:2026-12-30/firmware-distribution-25.toml",
+]
+links = ["./features.html?mod=atas-tune", "./flash.html"]
+
+[[items]]
+section = "Changed"
+text = "Smart ATAS-120A Tuning moved from Recommended to Optional with a Known issue warning: a physical ATAS-120A review on 20 m and 40 m hit early aborts near 2.8–3.0:1 SWR and triggered repeated 60 s ATAS recalibrations. Reflashing Recommended now restores stock ATAS tuning while keeping CAT ATAS-120A Tune included; Smart ATAS Tune remains selectable under Customize while fixed and re-verified on hardware."
+mods = ["atas-tune"]
+technical = "atas-tune 0.4.0 (bitIndex 16 preserved) removed from RECOMMENDED_PATCH_IDS and marked status=\"issue\" in patch_evidence.js following K8MRD's 2026-12-30 hardware test on Dist 23 build 0B0GHAKHKE."
+links = ["./features.html?mod=atas-tune", "https://www.youtube.com/watch?v=Ql-PccvRrgU"]

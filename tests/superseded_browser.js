@@ -56,7 +56,7 @@
 
     await load("./flash.html", ".flash-mod-checkbox:checked");
     fresh("#mods-card");
-    check(selection() === "atas-tune,band-badge,band-filters,band-key,cat-atas-tune,cat-queue-sync,clar-xit,ctcss-lpf-sync,data-wide-default,dual-tx-meter,dynamic-power,eco-dim,menu-favorites,mode-select,profiles,quick-tune,s-meter-hold,scope-auto-level,scope-band-switch,shift-multi,smart-cw-bkin,smart-quick-dial,softkey-pages,swr-hold,swr-sweep,swr-tone,true-ipo,vfo-dial-steps,voice-memory-repeat,voltmeter,waitdefer", "bare Flash default");
+    check(selection() === "band-badge,band-filters,band-key,cat-atas-tune,cat-queue-sync,clar-xit,ctcss-lpf-sync,data-wide-default,dual-tx-meter,dynamic-power,eco-dim,menu-favorites,mode-select,profiles,quick-tune,s-meter-hold,scope-auto-level,scope-band-switch,shift-multi,smart-cw-bkin,smart-quick-dial,softkey-pages,swr-hold,swr-sweep,swr-tone,true-ipo,vfo-dial-steps,voice-memory-repeat,voltmeter,waitdefer", "bare Flash default");
     await load("./simulator.html", "#patch-checklist input");
     fresh("#setup-workbench");
     check(!$("#select-quick-pack option[value=franco-proven]") && input(replacement).checked && input(current).checked, "quick packs");

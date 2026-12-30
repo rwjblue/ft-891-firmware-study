@@ -140,7 +140,7 @@ test("buildMenuReference covers all 159 stock menus plus Group 19 MODS with buil
   assert.equal(group19.id, "19");
   assert.deepEqual(
     group19.items.map((i: { id: string }) => i.id),
-    ["19-01", "19-02", "19-03", "19-04", "19-05", "19-06", "19-07", "19-08", "19-09", "19-11", "19-12", "19-14", "19-18", "19-19"]
+    ["19-02", "19-03", "19-04", "19-05", "19-06", "19-07", "19-08", "19-09", "19-11", "19-12", "19-14", "19-18", "19-19"]
   );
   const bandKey = group19.items.find((item: { id: string }) => item.id === "19-05");
   assert.equal(bandKey.defaultLabel, "PICKER");

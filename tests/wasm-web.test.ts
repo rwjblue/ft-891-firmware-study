@@ -75,7 +75,6 @@ test("renamed mods resolve old links and notes, not immutable v2 identifiers", a
     added: ["Band Up/Down", "Fine Quick Dial"],
     omitted: [
       "WAIT Defer",
-      "Smart ATAS Tune",
       "CAT ATAS Tune",
       "SWR Hold",
       "S-Meter Hold",

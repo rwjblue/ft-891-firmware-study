@@ -120,7 +120,6 @@ assert.deepEqual(compareRecommended({ modIds: RECOMMENDED_PATCH_IDS.filter(id =>
 assert.deepEqual(compare(recommendedCustom), match); // custom files aren't catalog mods
 const newSinceDist5 = [
   "WAIT Defer",
-  "Smart ATAS Tune",
   "CAT ATAS Tune",
   "SWR Hold",
   "S-Meter Hold",
@@ -148,12 +147,12 @@ assert.deepEqual(compare("0CG-00HVWQ"), {
   omitted: ["WAIT Defer", "Hybrid Soft Keys", ...newSinceDist5.slice(1)],
 });
 assert.deepEqual(compare("0CB-003ZWF+F3CA"), {
-  added: ["Band Up/Down", "Fine Quick Dial"],
-  omitted: ["CAT ATAS Tune", "Mode & Sideband Select", ...newSinceDist5.slice(3)],
+  added: ["Band Up/Down", "Fine Quick Dial", "Smart ATAS Tune"],
+  omitted: ["CAT ATAS Tune", "Mode & Sideband Select", ...newSinceDist5.slice(2)],
 });
 const empty = compare("0CG-000000");
 assert.deepEqual(empty.added, []);
-assert.equal(empty.omitted.length, 31);
+assert.equal(empty.omitted.length, 30);
 assert.ok(empty.omitted.includes("Voltmeter") && !empty.omitted.includes("[F]-Shift Layer"));
 assert.deepEqual(compare("0CF-004040"), { added: ["Manual SWR Plot (retired)"], omitted: empty.omitted });
 assert.deepEqual(compare("0CB-000010"), { added: ["IF-SHIFT Preserve (retired)"], omitted: empty.omitted });
