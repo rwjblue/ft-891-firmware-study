@@ -1,0 +1,7 @@
+audience = "operator"
+section = "Changed"
+summary = "Install & Backup Step 1 now surfaces Yaesu’s official FT-891 Files tab download link as a prominent callout and action button above the local firmware dropzone before stock files are loaded, then compacts to a quieter link bar once stock firmware is ready."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/flash.html",
+]

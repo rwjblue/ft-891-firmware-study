@@ -5188,6 +5188,69 @@ select {
   border-top: 2px solid rgba(56, 189, 248, 0.45);
 }
 
+.flash-fw-source-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.flash-fw-source-copy {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flash-fw-source-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.flash-fw-source-steps {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.flash-fw-yaesu-btn {
+  flex: 0 1 auto;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+#fw-card:has(#fw-dropzone.hidden) .flash-fw-source-callout {
+  padding: 8px 12px;
+  background: var(--bg-alt);
+  border-color: var(--border);
+}
+
+#fw-card:has(#fw-dropzone.hidden) .flash-fw-source-title {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+#fw-card:has(#fw-dropzone.hidden) .flash-fw-source-steps {
+  display: none;
+}
+
+#fw-card:has(#fw-dropzone.hidden) .flash-fw-yaesu-btn {
+  background: var(--panel-2);
+  color: var(--accent);
+  border-color: var(--border);
+  box-shadow: none;
+  font-weight: 600;
+}
+
 .flash-board-hero {
   background: linear-gradient(135deg, var(--panel), var(--panel-2));
 }

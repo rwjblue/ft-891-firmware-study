@@ -357,6 +357,37 @@
         const bounds = author.getBoundingClientRect();
         check(author.offsetHeight && bounds.left >= 0 && bounds.right <= width, `byline at ${width}`);
       }
+      if (page === "flash.html") {
+        const fwCard = $("#fw-card");
+        const yaesuLink = fwCard?.querySelector("#link-yaesu-firmware");
+        const dropzone = fwCard?.querySelector("#fw-dropzone");
+        const steps = fwCard?.querySelector(".flash-fw-source-steps");
+        check(
+          yaesuLink && dropzone &&
+          yaesuLink.getAttribute("href") === "https://www.yaesu.com/product-detail.aspx?Model=FT-891&CatName=HF%20Transceivers%2FAmplifiers" &&
+          yaesuLink.getAttribute("target") === "_blank" &&
+          yaesuLink.getAttribute("rel") === "noopener",
+          `flash Step 1 Yaesu link attributes at ${width}`,
+        );
+        const linkBox = yaesuLink.getBoundingClientRect();
+        const dzBox = dropzone.getBoundingClientRect();
+        check(
+          yaesuLink.offsetHeight > 0 && steps?.offsetHeight > 0 &&
+          linkBox.left >= 0 && linkBox.right <= width &&
+          linkBox.bottom <= dzBox.top + 1,
+          `flash Step 1 Yaesu link visible above dropzone at ${width}`,
+        );
+        // Verify de-emphasized loaded state keeps the official link accessible when core stock files hide the dropzone.
+        dropzone.classList.add("hidden");
+        try {
+          check(
+            yaesuLink.offsetHeight > 0 && steps?.offsetHeight === 0,
+            `flash Step 1 Yaesu callout compacts when dropzone hidden at ${width}`,
+          );
+        } finally {
+          dropzone.classList.remove("hidden");
+        }
+      }
     }
   };
 
