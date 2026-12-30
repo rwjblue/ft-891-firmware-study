@@ -4470,7 +4470,7 @@ async function testFlashUiGateAndHelpers() {
   const mainSetup = boardSetup("main");
   assert.equal(mainSetup.pgm, "left");
   assert.match(mainSetup.steps[0], /off.*unplug DC.*except the Enhanced USB/);
-  assert.match(mainSetup.check, /disconnecting USB clears the CAT check/i);
+  assert.match(mainSetup.check, /verified versions and board progress stay saved/i);
   assert.match(mainSetup.steps[3], /Do not press.*PWR/);
   const panelSetup = boardSetup("panel");
   assert.equal(panelSetup.pgm, "right");

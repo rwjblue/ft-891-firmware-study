@@ -5596,7 +5596,10 @@ select {
   display: block;
 }
 
-#sync-failure, #setup-cat, #board-setup, #uncertain-write-inline-stop, #dry-next { scroll-margin-top: 7rem; }
+#sync-failure, #serial-open-error, #setup-cat, #board-setup, #uncertain-write-inline-stop, #dry-next { scroll-margin-top: 7rem; }
+.flash-open-error-tips { margin: 8px 0 6px; padding-left: 1.3em; }
+.flash-open-error-tips li + li { margin-top: 4px; }
+.flash-open-error-actions { margin-top: 8px; }
 #flash-result { scroll-margin-top: 7rem; border: 2px solid var(--accent); }
 #result-title { margin: 0 0 6px; font-size: 1rem; }
 #result-action { display: block; margin-top: 8px; }
@@ -5668,6 +5671,15 @@ select {
   border-radius: var(--radius-sm);
   background: rgba(56, 189, 248, 0.08);
   border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.flash-radio-snapshot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .flash-snapshot-conflict {

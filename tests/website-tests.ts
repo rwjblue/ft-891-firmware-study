@@ -20,6 +20,7 @@ import "./manual.test.ts";
 import "./menu-bus-items.test.ts";
 import "./selection-links.test.ts";
 import "./fram-restore.test.ts";
+import "./flash-serial-ux.test.ts";
 import "./preset-backup.test.ts";
 import "./preset-file.test.ts";
 import "./preset-menu-registry.test.ts";

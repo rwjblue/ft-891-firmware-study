@@ -1,0 +1,9 @@
+audience = "operator"
+section = "Fixed"
+summary = "Web Flasher now preserves detected radio versions, downgrade blocks, and completed board progress across transient USB disconnects and same-bridge port re-selections between MAIN and PANEL (with an explicit 'Different radio / Reset session' button), adds a single pre-write close-and-retry on SerialPort.open() errors, and surfaces actionable macOS/Windows CP2105 port recovery guidance with a quick Re-select serial port action."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/flash.html",
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/819",
+  "https://www.youtube.com/watch?v=Ql-PccvRrgU",
+]

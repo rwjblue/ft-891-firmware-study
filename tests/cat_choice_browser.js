@@ -552,7 +552,221 @@
     u$("btn-upgrade-disconnect").click();
     await uUntil(() => activeUpgradePort.closes === 1, "manual Disconnect CAT did not close port");
 
-    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, sticky newer-radio warning, downgrade blocking, unneeded-board blocking, Menu 18-01/18-02 gates, Lab-Mode DSP Skip CAT lock, image check, and post-flash settings upgrade panel passed";
+    // 5. #819: SerialPort.open() close-and-retry recovery, MAIN->PANEL disconnect/reconnect state preservation,
+    //    actionable SerialPort.open() failure UI, and explicit "Different radio / Reset session" control.
+    const sessionUrl = "./flash.html?preset=stock&target=main";
+    await new Promise(resolve => { frame.onload = resolve; frame.src = sessionUrl; });
+    const sWin = frame.contentWindow, s$ = id => sWin.document.getElementById(id);
+    const sVisible = el => el.getClientRects().length > 0;
+    const sUntil = async (pred, label, maxSteps = 800) => {
+      for (let i = 0; i < maxSteps; i++) {
+        if (pred()) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error(`${label} | log=${(s$("flash-log")?.textContent || "").slice(-400)}`);
+    };
+    const sStorage = new Map();
+    Object.defineProperty(sWin, "localStorage", { value: {
+      getItem: key => sStorage.get(key) ?? null,
+      setItem: (key, value) => sStorage.set(key, value),
+      removeItem: key => sStorage.delete(key),
+    } });
+    await sUntil(() => sWin.performance.getEntriesByType("resource").some(e => e.name.endsWith("/meta.json")),
+      "session test: missing engine metadata");
+
+    // Load synthetic stock MAIN (with a valid reset vector 0x00000100) + PANEL so Restore Stock updates both MAIN + PANEL
+    // when the simulated radio reports older firmware (VER MV01-09 DSP02-05 LCD01-00;).
+    const sScript = sWin.document.createElement("script");
+    sScript.type = "module";
+    sScript.textContent = `
+      import { STOCK_FINGERPRINTS, FLASH_SIZE, sha256Hex } from './patcher.js';
+      const mainBytes = new Uint8Array(FLASH_SIZE);
+      new DataView(mainBytes.buffer).setUint32(0, 0x7c8);
+      STOCK_FINGERPRINTS.main.sha256 = await sha256Hex(mainBytes);
+      const panelBytes = new Uint8Array(FLASH_SIZE);
+      new DataView(panelBytes.buffer).setUint32(0, 0x10f6);
+      STOCK_FINGERPRINTS.panel.sha256 = await sha256Hex(panelBytes);
+      const files = new DataTransfer();
+      files.items.add(new File([mainBytes], 'synthetic-main.bin'));
+      files.items.add(new File([panelBytes], 'synthetic-panel.bin'));
+      const input = document.getElementById('fw-file-input');
+      input.files = files.files;
+      input.dispatchEvent(new Event('change'));
+    `;
+    sWin.document.body.append(sScript);
+    await sUntil(() => !s$("btn-download-bin").disabled, "session test: synthetic images not prepared");
+
+    // 5a. CAT verify with first SerialPort.open() throwing NetworkError -> single close-and-retry succeeds transparently.
+    const packet = (...b) => sWin.Uint8Array.of(...b, (-b.reduce((a, v) => a + v, 0)) & 0xff);
+    const makeCatRetryPort = (failFirst = 1) => {
+      const p = Object.assign(new sWin.EventTarget(), {
+        opens: 0,
+        closes: 0,
+        getInfo: () => ({ usbVendorId: 0x10c4, usbProductId: 0xea70 }),
+        open() {
+          p.opens++;
+          if (p.opens <= failFirst) {
+            throw new sWin.DOMException("Failed to execute 'open' on 'SerialPort': Failed to open serial port.", "NetworkError");
+          }
+          p.readable = new sWin.ReadableStream({ start: c => { p.input = c; } });
+          p.writable = new sWin.WritableStream({ write: bytes => {
+            const cmd = new TextDecoder().decode(bytes);
+            if (cmd === "ID;") p.input.enqueue(new sWin.TextEncoder().encode("ID0650;"));
+            else if (cmd === "VERAH065H;") p.input.enqueue(new sWin.TextEncoder().encode("VER MV01-09 DSP02-05 LCD01-00;"));
+            else if (cmd === "VS;") p.input.enqueue(new sWin.TextEncoder().encode("?;"));
+          } });
+        },
+        close() { p.closes++; },
+      });
+      return p;
+    };
+    const makeMainFlashPort = () => {
+      const flashMem = new Uint8Array(393216);
+      const modelReply = packet(0x30, 15, 1, 13, ...new TextEncoder().encode("4C03R5F61653R"));
+      const unitReply = packet(0x37, 2, 0, 128);
+      const matReply = packet(0x35, 9, 1, 0, 0, 0, 0, 0, 5, 255, 255);
+      const ranges = new Uint8Array(112), rv = new DataView(ranges.buffer);
+      let start = 0;
+      for (const [i, length] of [...Array(8).fill(4096), 32768, ...Array(5).fill(65536)].entries()) {
+        rv.setUint32(i * 8, start);
+        start += length;
+        rv.setUint32(i * 8 + 4, start - 1);
+      }
+      const mapReply = packet(0x36, 0, 113, 14, ...ranges);
+      const statusOk = packet(0x5f, 2, 0, 0);
+      const p = Object.assign(new sWin.EventTarget(), {
+        getInfo: () => ({ usbVendorId: 0x10c4, usbProductId: 0xea70 }),
+        open() {
+          p.readable = new sWin.ReadableStream({ start: c => { p.input = c; } });
+          p.writable = new sWin.WritableStream({ write: bytes => {
+            const cmd = bytes[0];
+            if (cmd === 0x00) p.input.enqueue(sWin.Uint8Array.of(0x00));
+            else if (cmd === 0x55) p.input.enqueue(sWin.Uint8Array.of(0xe6));
+            else if (cmd === 0x20) p.input.enqueue(modelReply);
+            else if (cmd === 0x27) p.input.enqueue(unitReply);
+            else if (cmd === 0x25) p.input.enqueue(matReply);
+            else if (cmd === 0x26) p.input.enqueue(mapReply);
+            else if (cmd === 0x4f) p.input.enqueue(statusOk);
+            else if (cmd === 0x50) {
+              const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+              const addr = dv.getUint32(1);
+              if (addr !== 0xffffffff) flashMem.set(bytes.subarray(5, 133), addr);
+              p.input.enqueue(sWin.Uint8Array.of(0x06));
+            } else if (cmd === 0x4b) {
+              let raw = 0;
+              for (let i = 0; i < flashMem.length; i++) raw = (raw + flashMem[i]) >>> 0;
+              const sum = (raw + 0x01fe0000) >>> 0;
+              p.input.enqueue(packet(0x5b, 4, (sum >>> 24) & 0xff, (sum >>> 16) & 0xff, (sum >>> 8) & 0xff, sum & 0xff));
+            } else if (cmd === 0x52) {
+              const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+              const addr = dv.getUint32(3);
+              const size = dv.getUint32(7);
+              const resp = new sWin.Uint8Array(1 + 4 + size + 1);
+              resp[0] = 0x52;
+              new DataView(resp.buffer).setUint32(1, size);
+              resp.set(flashMem.subarray(addr, addr + size), 5);
+              let s = 0;
+              for (let i = 0; i < resp.length - 1; i++) s = (s + resp[i]) & 0xff;
+              resp[resp.length - 1] = (-s) & 0xff;
+              p.input.enqueue(resp);
+            } else {
+              p.input.enqueue(sWin.Uint8Array.of(0x06));
+            }
+          } });
+        },
+        close() {},
+      });
+      return p;
+    };
+    const makeAlwaysFailOpenPort = () => {
+      const p = Object.assign(new sWin.EventTarget(), {
+        opens: 0,
+        closes: 0,
+        getInfo: () => ({ usbVendorId: 0x10c4, usbProductId: 0xea70 }),
+        open() {
+          p.opens++;
+          throw new sWin.DOMException("Failed to execute 'open' on 'SerialPort': Failed to open serial port.", "NetworkError");
+        },
+        close() { p.closes++; },
+      });
+      return p;
+    };
+
+    let sNextPort = makeCatRetryPort(1);
+    let sPicks = 0;
+    sWin.navigator.serial.requestPort = async () => { sPicks++; return sNextPort; };
+    s$("btn-fram-verify").click();
+    await sUntil(() => sVisible(s$("cat-verified")) && sVisible(s$("radio-snapshot-bar")),
+      "session test: CAT verify did not recover after transient open NetworkError");
+    check(sNextPort.opens === 2 && sNextPort.closes >= 1, "CAT verify did not perform single close-and-retry");
+    check(s$("flash-log").textContent.includes("retrying once"), "missing retry note in flash log");
+
+    // 5b. Flash MAIN using simulated bootloader (same CP2105 VID/PID re-selection keeps verified session).
+    sNextPort = makeMainFlashPort();
+    const picksBeforeMain = sPicks;
+    s$("btn-select-port").click();
+    await sUntil(() => sPicks > picksBeforeMain && !s$("btn-select-port").disabled, "session test: MAIN port select failed");
+    s$("chk-dry-run").click();
+    check(!sVisible(s$("cat-required")) && !sVisible(s$("board-version-gate")),
+      "same-VID/PID re-select wrongly re-triggered CAT required or board version gate");
+    check(sVisible(s$("live-write-danger")), "MAIN live erase box not visible after same-VID/PID re-select");
+    s$("chk-confirm-erase").click();
+    check(!s$("btn-run-flash").disabled, "MAIN flash button stayed disabled");
+    s$("btn-run-flash").click();
+    await sUntil(() => s$("target-badge-main").textContent === "Flashed ✓" && sVisible(s$("btn-next-board")),
+      "session test: simulated MAIN live flash did not complete");
+
+    // 5c. Continue to PANEL -> USB disconnect -> same-VID/PID CP2105 reconnect preserves MAIN progress & radio versions.
+    s$("btn-next-board").click();
+    await sUntil(() => s$("target-panel").classList.contains("active"), "did not switch to PANEL");
+    const discEvt = new sWin.Event("disconnect");
+    Object.defineProperty(discEvt, "target", { value: sNextPort });
+    sWin.navigator.serial.dispatchEvent(discEvt);
+    check(s$("target-badge-main").textContent === "Flashed ✓" && s$("target-main").classList.contains("is-done"),
+      "USB disconnect wiped MAIN flashed progress");
+    check(sVisible(s$("radio-snapshot-bar")), "USB disconnect wiped radio snapshot bar");
+    check(!sVisible(s$("cat-required")) && !sVisible(s$("board-version-gate")),
+      "USB disconnect between MAIN and PANEL pushed user back to normal-mode CAT / version gate");
+    check(/preserved/i.test(s$("port-status").textContent), "port status missing preserved disconnect note");
+    check(/Using verified radio info from this session/i.test(s$("setup-cat-state").textContent),
+      "setup-cat missing verified session notice");
+
+    // 5d. Re-select a CP2105 port whose open() fails twice -> actionable recovery notice + no uncertain-write lock.
+    const failingPort = makeAlwaysFailOpenPort();
+    sNextPort = failingPort;
+    const picksBeforePanel = sPicks;
+    s$("btn-select-port").click();
+    await sUntil(() => sPicks > picksBeforePanel && !s$("btn-select-port").disabled && sVisible(s$("live-write-danger")),
+      "PANEL erase box not shown after same-VID/PID reconnect");
+    s$("chk-confirm-erase").click();
+    s$("btn-run-flash").click();
+    await sUntil(() => sVisible(s$("serial-open-error")), "repeated open NetworkError did not show #serial-open-error");
+    check(failingPort.opens === 2 && failingPort.closes >= 1, "PANEL open failure did not retry exactly once");
+    check(s$("uncertain-write-banner").classList.contains("hidden"),
+      "pre-write SerialPort.open() failure wrongly left uncertain-write warning armed");
+    check(/Enhanced USB port/.test(s$("serial-open-error").textContent) &&
+      /WSJT-X/.test(s$("serial-open-error").textContent) &&
+      /NetworkError/.test(s$("serial-open-error-detail").textContent),
+      "serial-open-error missing actionable recovery guidance or original detail");
+
+    // Clicking Re-select serial port inside #serial-open-error binds fresh CP2105 handle, clears notice, keeps MAIN Flashed ✓.
+    sNextPort = makeMainFlashPort();
+    const picksBeforeRecover = sPicks;
+    s$("btn-reselect-port-error").click();
+    await sUntil(() => sPicks > picksBeforeRecover && !s$("btn-select-port").disabled && !sVisible(s$("serial-open-error")),
+      "Re-select serial port did not clear #serial-open-error");
+    check(s$("target-badge-main").textContent === "Flashed ✓" && sVisible(s$("radio-snapshot-bar")),
+      "Re-selecting port after open error lost MAIN progress or radio versions");
+
+    // 5e. Explicit "Different radio / Reset session" clears radioVersions, boardWriteStatus, and verified state cleanly.
+    check(sVisible(s$("btn-reset-session")), "Different radio / Reset session button not visible");
+    s$("btn-reset-session").click();
+    await sUntil(() => !sVisible(s$("radio-snapshot-bar")) && sVisible(s$("cat-required")),
+      "Different radio / Reset session did not clear session state");
+    check(s$("target-badge-main").textContent !== "Flashed ✓" && !s$("target-main").classList.contains("is-done"),
+      "Different radio / Reset session did not clear MAIN flashed badge");
+
+    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, sticky newer-radio warning, downgrade blocking, unneeded-board blocking, Menu 18-01/18-02 gates, Lab-Mode DSP Skip CAT lock, image check, post-flash settings upgrade panel, disconnect session preservation, SerialPort.open() retry/recovery, and reset-session all passed";
   } finally {
     localStorage.removeItem("ft891-newer-factory-radio");
     frame.remove();
