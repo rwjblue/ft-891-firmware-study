@@ -2,27 +2,19 @@
 
 [preview]
 caption = "8-byte MAIN 01-10 bug fix (0 B RAM/FRAM): latches updated RX BPF and 1st-LO VCO shift-register bits when built-in Band Scope sweeps cross 1.7, 9.9, 13.9, 20.9, or 33.0 MHz."
+patchedLabel = "With this mod (no LCD change)"
 
 [preview.stock]
-topLeft = "14.000.00  SCOPE"
-topRight = "BPF STALE"
-freq = "14.000.00"
-meterLabel = "S"
-meterPercent = 35
-subLine = "Sweep crosses 13.9 MHz without RF latch"
-softKeys = ["SPAN", "SWP", "LV2"]
+topLeft = "14.000.00  CW-U"
+topRight = "100k"
+spectrum = true
+softKeys = ["SPN", "SWP", "LV2"]
 
 [preview.patched]
-topLeft = "14.000.00  SCOPE"
-topRight = "RF SYNC"
-topRightAccent = "cyan"
-freq = "14.000.00"
-meterLabel = "S"
-meterPercent = 35
-subLine = "BPF & VCO latched across 1.7–33 MHz"
-subAccent = "cyan"
-softKeys = ["SPAN", "SWP", "LV2"]
+topLeft = "14.000.00  CW-U"
+topRight = "100k"
 spectrum = true
+softKeys = ["SPN", "SWP", "LV2"]
 
 [guide]
 mode = "always-on"

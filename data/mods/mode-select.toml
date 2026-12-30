@@ -9,7 +9,7 @@ val = "AUTO"
 selected = true
 
 [preview.patched]
-topLeft = "SSB BFO  PER BAND"
+topLeft = "SSB SIDEBAND"
 grid = ["LSB", "AUTO", "USB"]
 selectedCell = "AUTO"
 

@@ -34,7 +34,7 @@ const SCENE_STRING_KEYS = new Set([
   "pageBadge", "clarTag",
 ]);
 const SCENE_KEYS = new Set([
-  ...SCENE_STRING_KEYS, "meterPercent", "meterAvgPercent", "meterPeakPercent", "secondMeterPercent", "softKeys", "spectrum", "swrSweep", "menuRows",
+  ...SCENE_STRING_KEYS, "meterPercent", "meterAvgPercent", "meterPeakPercent", "secondMeterPercent", "softKeys", "selectedSoftKey", "spectrum", "eqBars", "swrSweep", "menuRows",
   "grid", "selectedCell", "sideBadge",
 ]);
 const MENU_ROW_KEYS = new Set(["num", "label", "val", "selected", "accent"]);
@@ -97,9 +97,17 @@ function compileScene(raw: unknown, label: string): RecordObj {
       out.meterPeakFrac = asPercent(val, `${label}.meterPeakPercent`);
     } else if (key === "secondMeterPercent") {
       out.secondMeterFrac = asPercent(val, `${label}.secondMeterPercent`);
-    } else if (key === "spectrum" || key === "swrSweep") {
+    } else if (key === "spectrum" || key === "eqBars" || key === "swrSweep") {
       if (typeof val !== "boolean") throw new Error(`${label}.${key}: expected boolean`);
       out[key] = val;
+    } else if (key === "selectedSoftKey") {
+      if (typeof val !== "number" || !Number.isInteger(val) || val < 0 || val > 2) {
+        throw new Error(`${label}.selectedSoftKey: expected integer 0..2`);
+      }
+      if (!Array.isArray(src.softKeys) || typeof src.softKeys[val] !== "string" || !src.softKeys[val].trim()) {
+        throw new Error(`${label}.selectedSoftKey: requires non-empty softKeys[${val}]`);
+      }
+      out.selectedSoftKey = val;
     } else if (key === "sideBadge") {
       if (!Array.isArray(val) || val.length < 1 || val.length > 2 ||
           !val.every(row => typeof row === "string" && /^[A-Z0-9+.]{2,3}$/.test(row))) {
@@ -144,6 +152,15 @@ function compileScene(raw: unknown, label: string): RecordObj {
         return compiled;
       });
     }
+  }
+  if (out.spectrum && out.eqBars) {
+    throw new Error(`${label}: cannot combine spectrum and eqBars`);
+  }
+  if ((out.spectrum || out.eqBars) && (out.meterLabel || out.secondMeterLabel || out.freq || out.banner)) {
+    throw new Error(`${label}: cannot combine spectrum or eqBars with freq, banner, or meter bars`);
+  }
+  if (out.banner && out.freq && (out.meterLabel || out.secondMeterLabel)) {
+    throw new Error(`${label}: cannot combine banner and freq with meter bars`);
   }
   return out;
 }

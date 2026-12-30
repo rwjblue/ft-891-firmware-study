@@ -5,22 +5,21 @@ caption = "Hold [CLAR] (~1 s) on RX to turn Clarifier ON directly in temporary T
 
 [preview.stock]
 topLeft = "CW-U  VFO-A"
-topRight = "05-18 RX"
+topRight = ""
 freq = "14.025.00"
 meterLabel = "S"
 meterPercent = 40
-subLine = "CLAR RX +0000Hz · XIT needs 05-18"
+subLine = "CLAR RX +0150Hz"
 softKeys = ["WDH", "SFT", "DNR"]
 clarTag = "CLA"
 
 [preview.patched]
 topLeft = "CW-U  VFO-A"
-topRight = "TEMP XIT"
-topRightAccent = "cyan"
+topRight = ""
 freq = "14.025.00"
 meterLabel = "S"
 meterPercent = 40
-subLine = "CLAR TX +0150Hz · 05-18 untouched"
+subLine = "CLAR TX +0150Hz"
 subAccent = "cyan"
 softKeys = ["WDH", "SFT", "DNR"]
 clarTag = "CLA"

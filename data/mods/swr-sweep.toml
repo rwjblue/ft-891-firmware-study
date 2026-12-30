@@ -4,7 +4,7 @@ caption = "Example: LOW marks 1.2 at 14.130 MHz. The cursor reads 1.9 at 14.200 
 
 [preview.stock]
 topLeft = "USB  TX"
-topRight = "VFO-A"
+topRight = ""
 freq = "14.200.00"
 meterLabel = "SWR"
 meterPercent = 35

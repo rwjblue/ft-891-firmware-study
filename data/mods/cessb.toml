@@ -5,25 +5,21 @@ caption = "DSP 02-05 (CS4270 codec) ONLY — Weaver-folded CESSB SSB speech proc
 
 [preview.stock]
 topLeft = "USB  TX"
-topRight = "PROC 50"
+topRight = ""
 freq = "14.230.00"
 meterLabel = "PO"
-meterPercent = 32
-subLine = "Stock pre-filter PROC · ~2.4–3.1 dB spikes"
+meterPercent = 35
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "USB  TX"
-topRight = "CESSB ON"
-topRightAccent = "emerald"
-freq = "14.230.00"
-meterLabel = "PO"
-meterPercent = 64
-subLine = "19-13 CESSB: ON · flat envelope"
-subAccent = "emerald"
-banner = "19-13 CESSB: ON"
-bannerAccent = "emerald"
-softKeys = ["WDH", "SFT", "DNR"]
+
+[[preview.patched.menuRows]]
+num = "19-13"
+label = "CESSB"
+val = "ON"
+selected = true
+accent = "emerald"
 
 [guide]
 mode = "setup-and-use"

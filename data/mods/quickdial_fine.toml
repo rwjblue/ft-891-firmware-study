@@ -12,9 +12,9 @@ val = "50kHz"
 selected = true
 
 [[preview.stock.menuRows]]
-num = "14-01"
-label = "OPTIONS"
-val = "50/100/500"
+num = "14-02"
+label = "SSB DIAL"
+val = "10Hz"
 
 [preview.patched]
 
@@ -26,9 +26,9 @@ selected = true
 accent = "cyan"
 
 [[preview.patched.menuRows]]
-num = "14-01"
-label = "OPTIONS"
-val = "1/5/10/50+"
+num = "14-02"
+label = "SSB DIAL"
+val = "10Hz"
 
 [guide]
 mode = "setup-and-use"

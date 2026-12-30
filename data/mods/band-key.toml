@@ -5,21 +5,17 @@ caption = "Tap [BAND] to open Band Select by default. Prefer one-press stepping?
 
 [preview.stock]
 topLeft = "BAND SELECT"
-topRight = "POPUP"
-banner = "7MHz  10MHz  14MHz"
-subLine = "Fixed Band Select popup"
-softKeys = ["", "", ""]
+grid = ["7M", "10M", "14M", "18M"]
+selectedCell = "14M"
 
 [preview.patched]
-topLeft = "19-05 MODS"
-topRight = "PICKER"
-topRightAccent = "cyan"
-freq = "14.230.00"
-meterLabel = "S"
-meterPercent = 40
-subLine = "19-05 BAND KEY: PICKER / UP-DN"
-subAccent = "cyan"
-softKeys = ["WDH", "SFT", "DNR"]
+
+[[preview.patched.menuRows]]
+num = "19-05"
+label = "BAND KEY"
+val = "PICKER"
+selected = true
+accent = "cyan"
 
 [guide]
 mode = "controls"

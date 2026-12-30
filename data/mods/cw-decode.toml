@@ -5,16 +5,16 @@ caption = "Displays your live CW sending (paddles or straight key, including sid
 
 [preview.stock]
 topLeft = "CW  BK-OFF"
-topRight = "20 WPM"
+topRight = ""
 freq = "7.030.00"
 meterLabel = "S"
 meterPercent = 25
-subLine = "No sent-CW readout on screen"
+subLine = "VFO-B  14.060.00"
 softKeys = ["SPD", "ZIN", "APF"]
 
 [preview.patched]
 topLeft = "CW  BK-OFF"
-topRight = "20 WPM"
+topRight = ""
 freq = "7.030.00"
 meterLabel = "S"
 meterPercent = 25

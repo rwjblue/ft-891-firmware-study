@@ -5,12 +5,12 @@ caption = "MAIN + DSP panadapter stream over USB CAT: PC app arms with ZS301;, p
 patchedLabel = "PC Panadapter Output (not radio LCD)"
 
 [preview.stock]
-topLeft = "USB  CAT"
-topRight = "STOCK"
+topLeft = "USB  VFO-A"
+topRight = ""
 freq = "14.074.00"
 meterLabel = "S"
 meterPercent = 50
-subLine = "No USB FFT stream to PC apps"
+subLine = "VFO-B  7.074.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]

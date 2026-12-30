@@ -2,25 +2,24 @@
 
 [preview]
 caption = "DSP 02-05 (CS4270 codec) ONLY — throttles SPI1 S-meter polling to 250 Hz, gates DNR/DNF off when disabled, and puts the TMS320C6746 DSP into MEGPD idle sleep (~70.9% active-RX sleep in emulator)."
+patchedLabel = "With this mod (no LCD change)"
 
 [preview.stock]
-topLeft = "DSP 02-05  RX"
-topRight = "CS4270"
+topLeft = "USB  VFO-A"
+topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "DSP busy-spins 100% · 48 kHz SPI1"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "DSP 02-05  RX"
-topRight = "MEGPD IDLE"
-topRightAccent = "emerald"
+topLeft = "USB  VFO-A"
+topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "250 Hz SPI1 · DNR/DNF gated · IDLE"
-subAccent = "emerald"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]

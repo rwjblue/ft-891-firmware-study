@@ -4,24 +4,31 @@
 caption = "Configure two-stage inactivity backlight auto-dim and true 0% PWM off in Menu 19-04 ECO DIM (CAT EX1904: OFF / 15 SEC / 30 SEC / 60 SEC / 3 MIN; default OFF), plus manual 00 in Menus 02-02–02-04."
 
 [preview.stock]
-topLeft = "USB  RX"
-topRight = "BL: 05"
-freq = "14.230.00"
-meterLabel = "S"
-meterPercent = 35
-subLine = "Backlight always on (min 01)"
-softKeys = ["WDH", "SFT", "DNR"]
+
+[[preview.stock.menuRows]]
+num = "02-02"
+label = "KEY BACKLIT"
+val = "01"
+selected = true
+
+[[preview.stock.menuRows]]
+num = "02-03"
+label = "LCD DIMMER"
+val = "01"
 
 [preview.patched]
-topLeft = "19-04 MODS"
-topRight = "30 SEC"
-topRightAccent = "cyan"
-freq = "14.230.00"
-meterLabel = "S"
-meterPercent = 35
-subLine = "19-04 ECO DIM: 30s dim / 60s off"
-subAccent = "cyan"
-softKeys = ["WDH", "SFT", "DNR"]
+
+[[preview.patched.menuRows]]
+num = "02-02"
+label = "KEY BACKLIT"
+val = "00"
+
+[[preview.patched.menuRows]]
+num = "19-04"
+label = "ECO DIM"
+val = "30 SEC"
+selected = true
+accent = "cyan"
 
 [guide]
 mode = "setup-and-use"

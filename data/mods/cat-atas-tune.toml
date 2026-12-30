@@ -2,27 +2,24 @@
 
 [preview]
 caption = "With Menu 16-15 TUNER SELECT = ATAS, Hamlib and flrig Tune buttons (AC002;/AC012;) start the stock ATAS-120A tune cycle over CAT, AC000; stops it, and AC; reports status."
+patchedLabel = "With this mod (no LCD change)"
 
 [preview.stock]
-topLeft = "CAT  AC002;"
-topRight = "REPLY ?;"
-topRightAccent = "amber"
+topLeft = "USB  VFO-A"
+topRight = ""
 freq = "14.200.00"
 meterLabel = "S"
 meterPercent = 30
-subLine = "Stock rejects CAT AC when 16-15=ATAS"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "CAT  AC002;"
-topRight = "AC002;"
-topRightAccent = "cyan"
+topLeft = "USB  TX"
+topRight = ""
 freq = "14.200.00"
 meterLabel = "SWR"
 meterPercent = 28
-meterAccent = "cyan"
-subLine = "Hamlib / flrig Tune starts ATAS"
-subAccent = "cyan"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]

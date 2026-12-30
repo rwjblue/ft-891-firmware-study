@@ -4,26 +4,17 @@
 caption = "Adds AUT as a 4th [C] softkey mode on the built-in LCD band scope (LV1 -> LV2 -> LV3 -> AUT -> LV1) plus Menu 19-03 SCOPE AUTO LVL (CAT EX1903), tracking each sweep's noise floor and stretching real signals across all 25 bar pixels while clamping quiet bands."
 
 [preview.stock]
-topLeft = "7.074.00  SCOPE"
-topRight = "LV3"
-freq = "7.074.00"
-meterLabel = "S"
-meterPercent = 45
-subLine = "Fixed LV1 / LV2 / LV3 shift"
-softKeys = ["SPAN", "SWP", "LV3"]
+topLeft = "7.074.00  USB"
+topRight = "100k"
+spectrum = true
+softKeys = ["SPN", "SWP", "LV3"]
 
 [preview.patched]
-topLeft = "7.074.00  SCOPE"
-topRight = "AUTO LVL"
-topRightAccent = "cyan"
-freq = "7.074.00"
-meterLabel = "S"
-meterPercent = 45
-subLine = "p25 floor + p98 peak · 25 px stretch"
-subAccent = "cyan"
-softKeys = ["SPAN", "SWP", "AUT"]
-softKeyAccent = "cyan"
+topLeft = "7.074.00  USB"
+topRight = "100k"
 spectrum = true
+softKeys = ["SPN", "SWP", "AUT"]
+selectedSoftKey = 2
 
 [guide]
 mode = "always-on"

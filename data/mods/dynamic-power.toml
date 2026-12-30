@@ -4,25 +4,27 @@
 caption = "One band- and mode-aware TX power shortcut (MODS → PWR, TOOL:PWR) that resolves the active transmit VFO's stock power register (16-01..16-06) at runtime — including cross-band or cross-mode Split."
 
 [preview.stock]
-topLeft = "CW-U  VFO-A"
-topRight = "6 MENUS"
-freq = "7.032.00"
-meterLabel = "S"
-meterPercent = 35
-subLine = "Fixed 16-01 edits HF SSB, not CW"
-softKeys = ["SFT", "SCP", "NB"]
+
+[[preview.stock.menuRows]]
+num = "16-01"
+label = "HF SSB PWR"
+val = "50W"
+
+[[preview.stock.menuRows]]
+num = "16-03"
+label = "HF PWR"
+val = "35W"
+selected = true
 
 [preview.patched]
 topLeft = "CW-U  VFO-A"
-topRight = "16-03"
-topRightAccent = "cyan"
+topRight = ""
 freq = "7.032.00"
 banner = "AUTO:HF OTHER"
 bannerAccent = "cyan"
 subLine = "35W"
 subAccent = "cyan"
 softKeys = ["PWR", "SCP", "NB"]
-softKeyAccent = "cyan"
 
 [guide]
 mode = "setup-and-use"

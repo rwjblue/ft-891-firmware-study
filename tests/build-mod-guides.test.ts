@@ -35,6 +35,9 @@ test("data/mods/*.toml covers the radio catalog and matches emitted JS", () => {
   const voltPatched = compiled.previews.voltmeter.patched as Record<string, unknown>;
   const dualPatched = compiled.previews["dual-tx-meter"].patched as Record<string, unknown>;
   const avgPatched = compiled.previews["meter-avg"].patched as Record<string, unknown>;
+  const scopeAutoPatched = compiled.previews["scope-auto-level"].patched as Record<string, unknown>;
+  const eqPatched = compiled.previews.eq.patched as Record<string, unknown>;
+  const us60mPatched = compiled.previews["us-60m-vfo"].patched as Record<string, unknown>;
   const favPanel = compiled.guides["menu-favorites"].panel as Record<string, unknown>;
   const voltPanel = compiled.guides.voltmeter.panel as Record<string, unknown>;
   assert.equal(voltPatched.meterFrac, 0.45);
@@ -43,6 +46,10 @@ test("data/mods/*.toml covers the radio catalog and matches emitted JS", () => {
   assert.equal(avgPatched.meterPeakFrac, 0.88);
   assert.equal(avgPatched.topRight, "");
   assert.equal(avgPatched.subLine, "VFO-B  7.032.00");
+  assert.equal(scopeAutoPatched.selectedSoftKey, 2);
+  assert.equal(scopeAutoPatched.spectrum, true);
+  assert.equal(eqPatched.eqBars, true);
+  assert.deepEqual(us60mPatched.sideBadge, ["60M", "9W"]);
   assert.deepEqual(favPanel.chord, ["f", "b"]);
   assert.deepEqual(voltPanel.controls, []);
 });
@@ -80,6 +87,26 @@ test("build-mod-guides rejects missing, orphaned, symlinked, or malformed mod TO
   const voltKeyPath = join(badKeyDir, "voltmeter.toml");
   writeFileSync(voltKeyPath, readFileSync(voltKeyPath, "utf8") + "\n[extra]\nfoo = 1\n");
   assert.throws(() => loadModGuides(badKeyDir, catalogJs), /unexpected key 'extra'/);
+
+  const badSoftKeyDir = copyModsFixture(t);
+  const scopeAutoPath = join(badSoftKeyDir, "scope-auto-level.toml");
+  writeFileSync(scopeAutoPath, readFileSync(scopeAutoPath, "utf8").replace("selectedSoftKey = 2", "selectedSoftKey = 3"));
+  assert.throws(() => loadModGuides(badSoftKeyDir, catalogJs), /selectedSoftKey: expected integer 0\.\.2/);
+
+  const emptySoftKeyDir = copyModsFixture(t);
+  const eqPath = join(emptySoftKeyDir, "eq.toml");
+  writeFileSync(eqPath, readFileSync(eqPath, "utf8").replace('softKeys = ["SAV", "RCL", ""]', 'softKeys = ["SAV", "RCL", ""]\nselectedSoftKey = 2'));
+  assert.throws(() => loadModGuides(emptySoftKeyDir, catalogJs), /requires non-empty softKeys\[2\]/);
+
+  const overlapSpectrumDir = copyModsFixture(t);
+  const scopePath = join(overlapSpectrumDir, "scope-auto-level.toml");
+  writeFileSync(scopePath, readFileSync(scopePath, "utf8").replace("selectedSoftKey = 2", 'selectedSoftKey = 2\nmeterLabel = "S"'));
+  assert.throws(() => loadModGuides(overlapSpectrumDir, catalogJs), /cannot combine spectrum or eqBars/);
+
+  const overlapBannerDir = copyModsFixture(t);
+  const shiftPath = join(overlapBannerDir, "shift-multi.toml");
+  writeFileSync(shiftPath, readFileSync(shiftPath, "utf8").replace('banner = "AUTO:HF SSB"', 'banner = "AUTO:HF SSB"\nmeterLabel = "S"'));
+  assert.throws(() => loadModGuides(overlapBannerDir, catalogJs), /cannot combine banner and freq with meter bars/);
 });
 
 test("build-mod-guides CLI supports --out and --check", t => {

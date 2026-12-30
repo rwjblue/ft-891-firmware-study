@@ -4,24 +4,21 @@
 caption = "Sets DATA-U and DATA-L default normal IF width to 3000 Hz (configurable 500–3000 Hz live in Menu 19-07 DATA WIDTH / CAT EX1907). NAR stays 300 Hz and manual WDH still covers 50–3000 Hz."
 
 [preview.stock]
-topLeft = "DATA-U  DEFAULT"
-topRight = "500Hz"
-topRightAccent = "amber"
+topLeft = "DATA-U  VFO-A"
+topRight = ""
 freq = "14.074.00"
-meterLabel = "S"
-meterPercent = 50
-subLine = "Default WDH: 500Hz"
-subAccent = "amber"
+banner = "WIDTH"
+bannerAccent = "amber"
+subLine = "500Hz"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "DATA-U  DEFAULT"
-topRight = "3000Hz"
-topRightAccent = "cyan"
+topLeft = "DATA-U  VFO-A"
+topRight = ""
 freq = "14.074.00"
-meterLabel = "S"
-meterPercent = 50
-subLine = "19-07 DATA WIDTH: 3000Hz (NAR 300Hz)"
+banner = "WIDTH"
+bannerAccent = "cyan"
+subLine = "3000Hz"
 subAccent = "cyan"
 softKeys = ["WDH", "SFT", "DNR"]
 

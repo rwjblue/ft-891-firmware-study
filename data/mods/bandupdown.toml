@@ -5,15 +5,12 @@ caption = "Tap [BAND] to step up, hold [FAST] + tap [BAND] to step down (decided
 
 [preview.stock]
 topLeft = "BAND SELECT"
-topRight = "POPUP"
-banner = "7MHz  10MHz  14MHz"
-subLine = "Stock band popup (main dial/keys)"
-softKeys = ["", "", ""]
+grid = ["7M", "10M", "14M", "18M"]
+selectedCell = "14M"
 
 [preview.patched]
 topLeft = "USB  VFO-A"
-topRight = "20m"
-topRightAccent = "cyan"
+topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 40

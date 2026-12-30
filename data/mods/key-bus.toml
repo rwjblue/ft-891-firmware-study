@@ -17,11 +17,12 @@ label = "AGC MID DLY"
 val = "700ms"
 
 [preview.patched]
-topLeft = "USB  [F]-SHIFT"
-topRight = "2.0s→MENU"
-topRightAccent = "cyan"
+topLeft = "USB  VFO-A"
+topRight = ""
 freq = "14.230.00"
-subLine = "MLT:HF SSB PWR (with Shift MULTI)"
+meterLabel = "S"
+meterPercent = 40
+subLine = "MLT:HF SSB PWR"
 subAccent = "cyan"
 softKeys = ["DNR", "IPO", "WDH"]
 softKeyAccent = "cyan"

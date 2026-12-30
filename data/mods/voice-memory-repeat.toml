@@ -5,11 +5,11 @@ caption = "Assign CH1–CH5 to [A]/[B]/[C] with F-LIST PB on. Short-press plays 
 
 [preview.stock]
 topLeft = "USB  VFO-A"
-topRight = "1-SHOT"
+topRight = ""
 freq = "14.285.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "Manual re-tap needed for each CQ"
+subLine = "VFO-B  7.032.00"
 softKeys = ["CH1", "SFT", "DNR"]
 
 [preview.patched]
@@ -19,10 +19,8 @@ topRightAccent = "cyan"
 freq = "14.285.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "19-18: 5s · 19-19: INF · Hold CH1"
-subAccent = "cyan"
+subLine = "VFO-B  7.032.00"
 softKeys = ["CH1", "SFT", "DNR"]
-softKeyAccent = "cyan"
 
 [guide]
 mode = "setup-and-use"

@@ -2,25 +2,24 @@
 
 [preview]
 caption = "2-byte MAIN 01-10 mod (0 B cave/RAM/FRAM): makes IPO-only silently bypass RFAMP1 (PD6=0, PD7=0) without engaging the 12 dB RL1001 attenuator relay, giving all four (ATT, IPO) combinations distinct hardware paths."
+patchedLabel = "With this mod (no LCD change)"
 
 [preview.stock]
 topLeft = "USB  IPO"
-topRight = "RL1001 ON"
+topRight = ""
 freq = "14.200.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "Stock IPO = 12 dB ATT + RFAMP1 ON (1,1)"
+subLine = "VFO-B  7.032.00"
 softKeys = ["IPO", "ATT", "WDH"]
 
 [preview.patched]
 topLeft = "USB  IPO"
-topRight = "TRUE IPO"
-topRightAccent = "cyan"
+topRight = ""
 freq = "14.200.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "IPO-only = 0 dB + RFAMP1 OFF (0,0)"
-subAccent = "cyan"
+subLine = "VFO-B  7.032.00"
 softKeys = ["IPO", "ATT", "WDH"]
 
 [guide]
