@@ -820,16 +820,61 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
         "stroke-width": 1,
       })
     );
+    const barWidth = Math.max(8, Math.round(252 * (scene.meterFrac || 0.3)));
     svg.appendChild(
       svgEl(doc, "rect", {
         x: 47,
         y: 59,
-        width: Math.max(8, Math.round(252 * (scene.meterFrac || 0.3))),
+        width: barWidth,
         height: 5,
         rx: 1,
         fill: barColor,
       })
     );
+    if (typeof scene.meterPeakFrac === "number" && scene.meterPeakFrac > 0) {
+      const peakW = 5;
+      const peakX = 47 + Math.min(252 - peakW, Math.max(0, Math.round(252 * scene.meterPeakFrac) - peakW));
+      svg.appendChild(
+        svgEl(doc, "rect", {
+          x: peakX,
+          y: 59,
+          width: peakW,
+          height: 5,
+          rx: 0.6,
+          fill: barColor,
+        })
+      );
+    }
+    if (typeof scene.meterAvgFrac === "number" && scene.meterAvgFrac >= 0) {
+      const avgW = 5;
+      const avgX = 47 + Math.min(252 - avgW, Math.max(0, Math.round(252 * scene.meterAvgFrac) - avgW));
+      const barEnd = 47 + barWidth;
+      const overlapStart = Math.max(avgX, 47);
+      const overlapEnd = Math.min(avgX + avgW, barEnd);
+      if (overlapEnd > overlapStart) {
+        svg.appendChild(
+          svgEl(doc, "rect", {
+            x: overlapStart,
+            y: 60,
+            width: overlapEnd - overlapStart,
+            height: 3,
+            fill: "#061522",
+          })
+        );
+      }
+      if (avgX + avgW > barEnd) {
+        const tickStart = Math.max(avgX, barEnd);
+        svg.appendChild(
+          svgEl(doc, "rect", {
+            x: tickStart,
+            y: 60,
+            width: avgX + avgW - tickStart,
+            height: 3,
+            fill: barColor,
+          })
+        );
+      }
+    }
   }
 
   if (scene.secondMeterLabel) {

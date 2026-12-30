@@ -34,7 +34,7 @@ const SCENE_STRING_KEYS = new Set([
   "pageBadge", "clarTag",
 ]);
 const SCENE_KEYS = new Set([
-  ...SCENE_STRING_KEYS, "meterPercent", "secondMeterPercent", "softKeys", "spectrum", "swrSweep", "menuRows",
+  ...SCENE_STRING_KEYS, "meterPercent", "meterAvgPercent", "meterPeakPercent", "secondMeterPercent", "softKeys", "spectrum", "swrSweep", "menuRows",
   "grid", "selectedCell", "sideBadge",
 ]);
 const MENU_ROW_KEYS = new Set(["num", "label", "val", "selected", "accent"]);
@@ -91,6 +91,10 @@ function compileScene(raw: unknown, label: string): RecordObj {
       out[key] = s;
     } else if (key === "meterPercent") {
       out.meterFrac = asPercent(val, `${label}.meterPercent`);
+    } else if (key === "meterAvgPercent") {
+      out.meterAvgFrac = asPercent(val, `${label}.meterAvgPercent`);
+    } else if (key === "meterPeakPercent") {
+      out.meterPeakFrac = asPercent(val, `${label}.meterPeakPercent`);
     } else if (key === "secondMeterPercent") {
       out.secondMeterFrac = asPercent(val, `${label}.secondMeterPercent`);
     } else if (key === "spectrum" || key === "swrSweep") {
