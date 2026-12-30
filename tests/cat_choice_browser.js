@@ -234,12 +234,10 @@
     await choose();
     run.click();
     await until(() => !dry.disabled, "attempt stuck");
-    check(/reset vector/.test($("flash-log").textContent), "image check did not stop the attempt");
+    check(/reset vector/.test($("flash-log").textContent) && /No erase or write command was sent/.test($("flash-log").textContent), "image check did not stop the attempt cleanly");
     check(opens === catOpens && dry.checked && !skip.checked && !erase.checked, "extra open or stale choices");
-    const stop = $("uncertain-write-banner");
-    check(!stop.classList.contains("hidden") && run.disabled, "missing recovery stop");
-    $("btn-dismiss-uncertain").click();
-    await until(() => stop.classList.contains("hidden"), "test stop not dismissed");
+    check($("uncertain-write-banner").classList.contains("hidden"), "pre-send MAIN preflight error wrongly left uncertain-write warning armed");
+    check(visible($("sync-failure")), "pre-send MAIN preflight error did not show safe no-write #sync-failure");
     dry.click();
     check(run.disabled && !skip.checked && !skip.disabled, "retry armed or unavailable");
     // Without any DSP mod or detected DSP update, DSP must be blocked as unneeded by default.
@@ -252,8 +250,8 @@
     check(skip.disabled && boardConfirm.disabled && erase.disabled && run.disabled && /No Flash Needed \(DSP\)/.test(run.textContent), "unneeded DSP controls not disabled");
     check(visible($("force-stock-reinstall-wrap")) && !forceStock.checked && !forceStock.disabled, "Restore Stock DSP missing explicit reinstall opt-in");
     forceStock.click();
-    check(visible($("dsp-safety-banner")) && visible($("cat-required")) && !visible($("skip-cat-wrap")) && !visible($("board-version-gate")) && !visible($("live-write-danger")) && run.disabled,
-      "Restore Stock DSP opt-in bypassed CAT/Lab-Mode DSP gates");
+    check(visible($("dsp-safety-banner")) && visible($("cat-required")) && visible($("skip-cat-wrap")) && !visible($("board-version-gate")) && !visible($("live-write-danger")) && run.disabled,
+      "Restore Stock DSP opt-in bypassed CAT/Menu 18-02/erase gates");
     forceStock.click();
     check(!visible($("dsp-safety-banner")) && !visible($("cat-required")) && run.disabled, "unchecking Restore Stock DSP opt-in did not re-block DSP");
     // Adding a DSP mod (offline synthetic DSP custom patch in Open Firmware mode) unlocks the gated uninspected DSP flow
@@ -275,25 +273,32 @@
     $("target-dsp").click();
     await until(() => !$("btn-download-bin").disabled && !visible($("board-unneeded-banner")) && visible($("dsp-safety-banner")),
       "DSP mod did not enable gated DSP flow");
-    // Outside Lab Mode, DSP forbids Skip CAT entirely.
-    check(visible($("cat-required")) && /Required: verify CAT in normal mode before flashing DSP/.test($("cat-required-heading").textContent), "DSP CAT heading did not require CAT outside Lab Mode");
-    check(!visible($("skip-cat-wrap")) && skip.disabled && !skip.checked, "DSP exposed Skip CAT outside Lab Mode");
-    check(!visible($("board-version-gate")) && !visible($("live-write-danger")) && run.disabled && /CAT Verification Required \(DSP\)/.test(run.textContent), "uninspected DSP outside Lab Mode not blocked");
-    // Enabling Lab Mode reveals the Skip CAT recovery path, still gated on Menu 18-02 confirmation + erase confirmation.
-    win.document.documentElement.setAttribute("data-ft891-lab", "1");
-    win.dispatchEvent(new win.CustomEvent("ft891:lab-mode-change", { detail: { enabled: true } }));
-    check(visible($("skip-cat-wrap")) && !skip.disabled && !skip.checked && run.disabled, "Lab Mode did not reveal DSP Skip CAT");
+    // Outside Lab Mode (when no newer factory DSP notice is present), DSP strongly recommends CAT
+    // and allows explicit Skip CAT + Menu 18-02 <= V02-05 confirmation + erase confirmation with a direct recovery guide link.
+    check(visible($("cat-required")) && /Strongly recommended: verify CAT in normal mode before flashing DSP/.test($("cat-required-heading").textContent), "DSP CAT heading missing strong recommendation");
+    check(visible($("skip-cat-wrap")) && !skip.disabled && !skip.checked && run.disabled, "uninspected DSP missing Skip CAT outside Lab Mode");
+    check(!visible($("board-version-gate")) && !visible($("live-write-danger")) && run.disabled, "uninspected DSP exposed version or erase box before Skip CAT");
     skip.click();
-    check(visible($("board-version-gate")) && /18-02 DSP/.test($("board-version-gate").textContent) && !boardConfirm.checked && !visible($("live-write-danger")) && run.disabled, "DSP skip-CAT did not gate on Menu 18-02 confirmation");
+    check(visible($("board-version-gate")) && /18-02 DSP VERSION/.test($("board-version-confirm-label").textContent) && !boardConfirm.checked && !visible($("live-write-danger")) && run.disabled,
+      "DSP skip-CAT did not gate on Menu 18-02 confirmation");
+    check(visible($("board-version-guide-link")) && $("board-version-guide-link").getAttribute("href") === "./recovery.html#do-not-downgrade-newer-factory-dsp-firmware",
+      "DSP Menu 18-02 gate missing direct link to rev-5 recovery guide");
     boardConfirm.click();
     check(visible($("live-write-danger")) && !erase.checked && run.disabled, "DSP version confirmation supplied erase confirmation");
     erase.click();
-    check(!run.disabled, "confirmed Lab-Mode uninspected DSP attempt unavailable");
+    check(!run.disabled && /Erase & Flash DSP/.test(run.textContent), "confirmed manual Menu 18-02 DSP attempt unavailable");
     boardConfirm.click();
     check(!boardConfirm.checked && !erase.checked && !visible($("live-write-danger")) && run.disabled, "unchecking DSP version confirmation retained erase confirmation");
-    win.document.documentElement.removeAttribute("data-ft891-lab");
-    win.dispatchEvent(new win.CustomEvent("ft891:lab-mode-change", { detail: { enabled: false } }));
-    check(!visible($("skip-cat-wrap")) && !skip.checked && skip.disabled && run.disabled, "disabling Lab Mode did not re-lock DSP Skip CAT");
+    // When this browser has an undismissed sticky newer-factory DSP notice (V02-08), manual DSP Skip CAT is locked
+    // outside Lab Mode until the user explicitly dismisses "I'm connecting a different radio".
+    storage.set("ft891-newer-factory-radio", JSON.stringify({ boards: { dsp: "02-08" }, seenAt: Date.now() }));
+    win.dispatchEvent(new win.StorageEvent("storage", { key: "ft891-newer-factory-radio" }));
+    check(visible($("newer-radio-sticky-banner")), "sticky newer-factory DSP banner did not show");
+    check(!visible($("skip-cat-wrap")) && skip.disabled && !skip.checked && run.disabled && /CAT Verification Required \(DSP\)/.test(run.textContent),
+      "undismissed sticky DSP V02-08 notice did not lock manual DSP Skip CAT");
+    $("btn-dismiss-newer-radio").click();
+    check(!visible($("newer-radio-sticky-banner")) && visible($("skip-cat-wrap")) && !skip.disabled,
+      "dismissing sticky newer-radio reminder did not re-enable manual DSP Skip CAT");
     // On this DSP-only custom build in Open Firmware mode, untouched PANEL is blocked as unneeded with NO override.
     $("target-panel").click();
     check(visible($("board-unneeded-banner")) && /No Flash Needed \(PANEL\)/.test(run.textContent),
@@ -815,7 +820,147 @@
     check(s$("target-badge-main").textContent !== "Flashed ✓" && !s$("target-main").classList.contains("is-done"),
       "Different radio / Reset session did not clear MAIN flashed badge");
 
-    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, sticky newer-radio warning, downgrade blocking, unneeded-board blocking, Menu 18-01/18-02 gates, Lab-Mode DSP Skip CAT lock, image check, post-flash settings upgrade panel, disconnect session preservation, SerialPort.open() retry/recovery, and reset-session all passed";
+    // 5f. #826: Verified DSP V02-05 session survives pre-write port.open() error, dspSync (0x07) failure,
+    //     and pre-send (!sent) DSP preflight error without wiping radioVersions or trapping the user in a CAT-verify loop.
+    const dScript = sWin.document.createElement("script");
+    dScript.type = "module";
+    dScript.textContent = `
+      import { STOCK_FINGERPRINTS, sha256Hex } from './patcher.js';
+      const dspBytes = new Uint8Array(STOCK_FINGERPRINTS.dsp.size);
+      // Build a minimal valid TI boot-table DSP .dat so parseDSP() passes and reaches dspSync (0x07):
+      // [totalLen, byteSum(raw[8..]), entry=0x11815000, secSize, secAddr=0x11815000, ...zeros..., terminator=0].
+      const dv = new DataView(dspBytes.buffer);
+      const secSize = dspBytes.length - 24;
+      dv.setUint32(0, dspBytes.length, true);
+      dv.setUint32(8, 0x11815000, true);
+      dv.setUint32(12, secSize, true);
+      dv.setUint32(16, 0x11815000, true);
+      dv.setUint32(dspBytes.length - 4, 0, true);
+      let sum = 0;
+      for (let i = 8; i < dspBytes.length; i++) sum = (sum + dspBytes[i]) >>> 0;
+      dv.setUint32(4, sum, true);
+      STOCK_FINGERPRINTS.dsp.sha256 = await sha256Hex(dspBytes);
+      const files = new DataTransfer();
+      files.items.add(new File([dspBytes], 'synthetic-dsp.dat'));
+      const input = document.getElementById('fw-file-input');
+      input.files = files.files;
+      input.dispatchEvent(new Event('change'));
+    `;
+    sWin.document.body.append(dScript);
+    await sUntil(() => s$("fw-pill-dsp").classList.contains("ok"), "DSP retry test: synthetic DSP not loaded");
+    // Verify CAT returning DSP V02-05, switch to Open Firmware + synthetic DSP patch so DSP is required.
+    const makeDspCatPort = () => {
+      const p = Object.assign(new sWin.EventTarget(), {
+        getInfo: () => ({ usbVendorId: 0x10c4, usbProductId: 0xea70 }),
+        open() {
+          p.readable = new sWin.ReadableStream({ start: c => { p.input = c; } });
+          p.writable = new sWin.WritableStream({ write: bytes => {
+            const cmd = new TextDecoder().decode(bytes);
+            if (cmd === "ID;") p.input.enqueue(new sWin.TextEncoder().encode("ID0650;"));
+            else if (cmd === "VERAH065H;") p.input.enqueue(new sWin.TextEncoder().encode("VER MV01-10 DSP02-05 LCD01-01;"));
+            else if (cmd === "VS;") p.input.enqueue(new sWin.TextEncoder().encode("?;"));
+          } });
+        },
+        close() {},
+      });
+      return p;
+    };
+    const makeDspBadSyncPort = () => {
+      const p = Object.assign(new sWin.EventTarget(), {
+        syncs: 0,
+        getInfo: () => ({ usbVendorId: 0x10c4, usbProductId: 0xea70 }),
+        open() {
+          p.readable = new sWin.ReadableStream({ start: c => { p.input = c; } });
+          p.writable = new sWin.WritableStream({ write: bytes => {
+            if (bytes.length === 1 && bytes[0] === 0x07) {
+              p.syncs++;
+              p.input.enqueue(sWin.Uint8Array.of(0x15));
+            }
+          } });
+        },
+        close() {},
+      });
+      return p;
+    };
+    sNextPort = makeDspCatPort();
+    s$("btn-fram-change-port").click();
+    await sUntil(() => sVisible(s$("cat-verified")) && /DSP: V02-05/.test(s$("radio-snapshot-bar").textContent),
+      "DSP retry test: CAT verify did not record DSP V02-05");
+    s$("flash-mode-patched").click();
+    for (const box of [...sWin.document.querySelectorAll(".flash-mod-checkbox:checked")]) box.click();
+    const dspRetryPatch = JSON.stringify({
+      id: "synthetic-dsp-retry",
+      name: "Synthetic DSP Retry",
+      targets: { dsp: { format: "dat-l2", sections: [{ address: "0x11834000", hex: "01000000" }] } },
+    });
+    const dspRetryFiles = new sWin.DataTransfer();
+    dspRetryFiles.items.add(new sWin.File([dspRetryPatch], "synthetic-dsp-retry.patch.json", { type: "application/json" }));
+    s$("custom-patch-input").files = dspRetryFiles.files;
+    s$("custom-patch-input").dispatchEvent(new sWin.Event("change"));
+    await sUntil(() => s$("target-badge-dsp").textContent === "Selected" || s$("target-badge-dsp").textContent === "Required",
+      "DSP retry test: custom DSP patch did not enter plan");
+    s$("target-dsp").click();
+    await sUntil(() => !s$("btn-download-bin").disabled && sVisible(s$("live-write-danger")),
+      "DSP retry test: DSP live write box not ready");
+
+    // 5f-1. Pre-write SerialPort.open() failure on DSP keeps DSP V02-05 verified (no CAT loop, no uncertain-write lock).
+    const dspFailOpen = makeAlwaysFailOpenPort();
+    sNextPort = dspFailOpen;
+    const picksBeforeDspOpen = sPicks;
+    s$("btn-select-port").click();
+    await sUntil(() => sPicks > picksBeforeDspOpen && !s$("btn-select-port").disabled && sVisible(s$("live-write-danger")),
+      "DSP retry test: live write box not ready after selecting DSP open-fail port");
+    s$("chk-confirm-erase").click();
+    s$("btn-run-flash").click();
+    await sUntil(() => sVisible(s$("serial-open-error")), "DSP retry test: open failure did not show #serial-open-error");
+    check(s$("uncertain-write-banner").classList.contains("hidden"), "DSP open failure wrongly left uncertain-write lock");
+    check(/DSP: V02-05/.test(s$("radio-snapshot-bar").textContent), "DSP open failure wiped verified DSP V02-05 from radioVersions");
+    check(!sVisible(s$("cat-required")) && !sVisible(s$("board-version-gate")) && sVisible(s$("live-write-danger")),
+      "DSP open failure pushed user back into CAT-verification or version-gate loop");
+
+    // 5f-2. DSP 0x07 sync failure keeps DSP V02-05 verified and surfaces DSP-specific troubleshooting in #sync-failure.
+    const dspBadSync = makeDspBadSyncPort();
+    sNextPort = dspBadSync;
+    const picksBeforeDspSync = sPicks;
+    s$("btn-select-port").click();
+    await sUntil(() => sPicks > picksBeforeDspSync && !s$("btn-select-port").disabled && sVisible(s$("live-write-danger")),
+      "DSP retry test: live write box not ready after selecting DSP sync-fail port");
+    s$("chk-confirm-erase").click();
+    s$("btn-run-flash").click();
+    await sUntil(() => sVisible(s$("sync-failure")), "DSP retry test: 0x07 sync failure did not show #sync-failure");
+    check(dspBadSync.syncs === 3, `expected 3 DSP 0x07 sync attempts, saw ${dspBadSync.syncs}`);
+    check(s$("uncertain-write-banner").classList.contains("hidden"), "DSP sync failure wrongly left uncertain-write lock");
+    check(/DSP: V02-05/.test(s$("radio-snapshot-bar").textContent), "DSP sync failure wiped verified DSP V02-05 from radioVersions");
+    check(!sVisible(s$("cat-required")) && !sVisible(s$("board-version-gate")) && sVisible(s$("live-write-danger")),
+      "DSP sync failure pushed user back into CAT-verification or version-gate loop");
+    check(sVisible(s$("dsp-sync-note")) && !sVisible(s$("main-sync-note")), "DSP sync failure did not show DSP-specific sync note");
+    check(/steady.*DSP WRITE MODE.*PGM RIGHT.*F \+ C \+ PWR\/LOCK.*DSP V02-05/.test(s$("dsp-sync-note").textContent),
+      `unexpected DSP sync note text: ${s$("dsp-sync-note").textContent}`);
+
+    // 5f-3. Pre-send (!sent) DSP preflight error (corrupt checksum failing prepareImage before 0x07) stays safe no-write.
+    s$("custom-patch-list").querySelector(".flash-chip-remove")?.click();
+    const badChecksumPatch = JSON.stringify({
+      id: "synthetic-dsp-bad-checksum",
+      name: "Synthetic DSP Bad Checksum",
+      targets: { dsp: { format: "dat", regions: [{ offset: 20, expect: "00", hex: "ff" }] } },
+    });
+    const badCsFiles = new sWin.DataTransfer();
+    badCsFiles.items.add(new sWin.File([badChecksumPatch], "synthetic-dsp-bad-cs.patch.json", { type: "application/json" }));
+    s$("custom-patch-input").files = badCsFiles.files;
+    s$("custom-patch-input").dispatchEvent(new sWin.Event("change"));
+    await sUntil(() => !s$("btn-download-bin").disabled && sVisible(s$("live-write-danger")),
+      "DSP preflight test: bad-checksum DSP patch not prepared");
+    const syncsBeforePreflight = dspBadSync.syncs;
+    s$("chk-confirm-erase").click();
+    s$("btn-run-flash").click();
+    await sUntil(() => /DSP preflight stopped/.test(s$("flash-log").textContent),
+      "DSP preflight test: pre-send validation error not classified as safe no-write");
+    check(dspBadSync.syncs === syncsBeforePreflight, "DSP preflight validation error sent serial bytes");
+    check(s$("uncertain-write-banner").classList.contains("hidden"), "DSP pre-send preflight error wrongly left uncertain-write lock");
+    check(/DSP: V02-05/.test(s$("radio-snapshot-bar").textContent) && sVisible(s$("live-write-danger")),
+      "DSP pre-send preflight error wiped verified DSP V02-05");
+
+    return "CAT verification, port change, cancellation, retry, baud change, disconnect, reload, sticky newer-radio warning, downgrade blocking, unneeded-board blocking, Menu 18-01/18-02 gates, manual DSP Skip CAT + sticky lock, image check, post-flash settings upgrade panel, disconnect session preservation, SerialPort.open() retry/recovery, DSP retry loop preservation, and reset-session all passed";
   } finally {
     localStorage.removeItem("ft891-newer-factory-radio");
     frame.remove();

@@ -266,11 +266,17 @@ test("session-verified PANEL continuation avoids normal-mode CAT nag while keepi
   );
 });
 
-test("boardSetup copy reflects preserved session state on USB disconnect", () => {
+test("boardSetup copy reflects preserved session state on USB disconnect and scopes dry-run copy to MAIN", () => {
   for (const board of ["main", "panel", "dsp"]) {
     const setup = boardSetup(board);
     assert.doesNotMatch(setup.check, /disconnecting USB clears the CAT check/i);
     assert.match(setup.check, /verified versions and board progress stay saved/i);
+    if (board === "main") {
+      assert.match(setup.steps[1], /connect USB-B for a dry run\./);
+    } else {
+      assert.doesNotMatch(setup.steps[1], /dry run/i);
+      assert.match(setup.steps[1], /connect USB-B\./);
+    }
   }
 });
 
@@ -435,4 +441,164 @@ test("wrapTransportOpenWithRetry and runGuardedFlash clear uncertain-write lock 
   assert.ok(reportedOpenErr instanceof Error);
   assert.match(failure, /Could not open the serial port for MAIN/);
   assert.equal(readUncertainWrite(storage), null);
+});
+
+test("runGuardedFlash classifies pre-send DSP/MAIN errors and DSP sync timeouts as safe no-write without leaving uncertain-write lock", async () => {
+  const mem = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, v); },
+    removeItem: (k: string) => { mem.delete(k); },
+  };
+  const makeNoopPort = () => ({
+    async open() {},
+    async close() {},
+    send() {},
+    clearInput() {},
+    assertNoInput() {},
+    reopen() {},
+    drainTail() {},
+    async readExactly() { return null; },
+  });
+
+  // Pre-send DSP error (e.g. prepareImage validation throwing before 0x07 is sent)
+  const dspPreflight = await runGuardedFlash(
+    makeNoopPort(),
+    { id: "dsp-preflight-1", target: "dsp", dryRun: false, sha256: "d".repeat(64), startedAt: Date.now() },
+    async () => {
+      throw new Error("DSP checksum mismatch in prepareImage");
+    },
+    storage
+  );
+  assert.match(dspPreflight, /DSP preflight stopped.*DSP checksum mismatch/);
+  assert.equal(readUncertainWrite(storage), null);
+
+  // Pre-send MAIN error (e.g. invalid reset vector before any byte hits the wire)
+  const mainPreflight = await runGuardedFlash(
+    makeNoopPort(),
+    { id: "main-preflight-1", target: "main", dryRun: false, sha256: "e".repeat(64), startedAt: Date.now() },
+    async () => {
+      throw new Error("invalid reset vector");
+    },
+    storage
+  );
+  assert.match(mainPreflight, /MAIN preflight stopped.*invalid reset vector/);
+  assert.equal(readUncertainWrite(storage), null);
+
+  // DSP 0x07 sync timeout (3 failed replies) returns safe no-write syncFailure
+  const dspSyncFail = await runGuardedFlash(
+    makeNoopPort(),
+    { id: "dsp-sync-1", target: "dsp", dryRun: false, sha256: "f".repeat(64), startedAt: Date.now() },
+    async (conn: { send: (b: number[]) => Promise<void>; readExactly: (n: number, t: number) => Promise<Uint8Array | null> }) => {
+      for (let i = 0; i < 3; i++) {
+        await conn.send([0x07]);
+        await conn.readExactly(1, 3000);
+      }
+      throw new Error("DSP sync failed");
+    },
+    storage
+  );
+  assert.match(dspSyncFail, /No valid DSP sync reply/);
+  assert.equal(readUncertainWrite(storage), null);
+});
+
+test("uninspected DSP allows explicit Menu 18-02 confirmation outside Lab Mode while preserving sticky newer-DSP and hard downgrade blocks", () => {
+  // Without sticky newer DSP notice: DSP allows Skip CAT + Menu 18-02 <= V02-05 confirmation outside Lab Mode
+  const catState = setupCatState({
+    verified: false,
+    skipCat: false,
+    dryRun: false,
+    target: "dsp",
+    labMode: false,
+  });
+  assert.equal(catState.allowSkipCat, true);
+  assert.equal(catState.showGuide, false);
+  assert.match(catState.message, /strongly recommended for DSP/i);
+
+  const skippedCat = setupCatState({
+    verified: false,
+    skipCat: true,
+    dryRun: false,
+    target: "dsp",
+    labMode: false,
+  });
+  assert.equal(skippedCat.allowSkipCat, true);
+  assert.equal(skippedCat.showGuide, true);
+
+  // Missing Menu 18-02 confirmation keeps Erase & Flash DSP disabled
+  const needVersion = resolveFlashButtonState({
+    target: "dsp",
+    hasPort: true,
+    hasPreparedBoard: true,
+    dryRun: false,
+    liveConfirm: true,
+    verifiedPort: false,
+    skipCat: true,
+    labMode: false,
+    boardVersionInspected: false,
+    boardVersionConfirmed: false,
+  });
+  assert.equal(needVersion.disabled, true);
+  assert.match(needVersion.label, /Confirm DSP Version First/);
+
+  // Checking BOTH Skip CAT + Menu 18-02 confirmation + live erase confirm enables Erase & Flash DSP
+  const readyManual = resolveFlashButtonState({
+    target: "dsp",
+    hasPort: true,
+    hasPreparedBoard: true,
+    dryRun: false,
+    liveConfirm: true,
+    verifiedPort: false,
+    skipCat: true,
+    labMode: false,
+    boardVersionInspected: false,
+    boardVersionConfirmed: true,
+  });
+  assert.equal(readyManual.disabled, false);
+  assert.equal(readyManual.label, "Erase & Flash DSP");
+
+  // Undismissed sticky newer-factory DSP (V02-08) blocks manual bypass outside Lab Mode
+  const stickyCat = setupCatState({
+    verified: false,
+    skipCat: true,
+    dryRun: false,
+    target: "dsp",
+    labMode: false,
+    stickyNewerDspVersion: "02-08",
+  });
+  assert.equal(stickyCat.allowSkipCat, false);
+  assert.equal(stickyCat.showGuide, false);
+
+  const stickyBtn = resolveFlashButtonState({
+    target: "dsp",
+    hasPort: true,
+    hasPreparedBoard: true,
+    dryRun: false,
+    liveConfirm: true,
+    verifiedPort: false,
+    skipCat: true,
+    labMode: false,
+    stickyNewerDspVersion: "02-08",
+    boardVersionInspected: false,
+    boardVersionConfirmed: true,
+  });
+  assert.equal(stickyBtn.disabled, true);
+  assert.match(stickyBtn.label, /CAT Verification Required \(DSP\)/);
+
+  // CAT-detected factory DSP V02-06 / V02-08 downgrade block remains 100% unbypassable even in Lab Mode
+  const hardBlocked = resolveFlashButtonState({
+    target: "dsp",
+    hasPort: true,
+    hasPreparedBoard: true,
+    dryRun: false,
+    liveConfirm: true,
+    verifiedPort: true,
+    skipCat: true,
+    labMode: true,
+    boardVersionInspected: true,
+    boardVersionConfirmed: true,
+    downgradeBlocked: true,
+  });
+  assert.equal(hardBlocked.disabled, true);
+  assert.match(hardBlocked.label, /Downgrade Prevented \(DSP\)/);
 });

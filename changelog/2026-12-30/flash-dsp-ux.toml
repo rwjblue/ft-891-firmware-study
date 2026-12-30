@@ -1,0 +1,10 @@
+audience = "operator"
+section = "Fixed"
+summary = "Web Flasher now keeps verified board versions and board progress intact after pre-write serial open or sync failures (ending the DSP WRITE MODE CAT-verify retry loop), classifies zero-byte preflight errors on MAIN and DSP as safe no-write without arming a sticky uncertain-write lock, allows explicit manual Menu 18-02 <= V02-05 confirmation for radios already in DSP WRITE MODE while keeping detected V02-06+/V02-08 downgrades strictly hard-blocked, and clarifies DSP sync troubleshooting and recovery guidance."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/flash.html",
+  "https://ft891.n1rwj.com/recovery.html#do-not-downgrade-newer-factory-dsp-firmware",
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/826",
+  "https://www.youtube.com/watch?v=Ql-PccvRrgU",
+]

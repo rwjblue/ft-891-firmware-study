@@ -56,29 +56,37 @@ each have their own built-in loader. What differs is how the PC reaches it.
 
 ### Do not downgrade newer factory DSP firmware
 
-Late-production FT-891 radios ship with a revised DSP board ([`EDSP-UNIT` rev 5](hardware.md#dsp-unit-hardware-revisions)) and factory DSP firmware newer than `V02-05` (such as factory **DSP `V02-08`** on 2026 Lot 20 units), which is newer than Yaesu’s latest public December 2022 download (`AH065_V0205.dat`, DSP `V02-05`).
+Late-production FT-891 radios ship with a revised DSP board ([`EDSP-UNIT` rev 5](hardware.md#dsp-unit-hardware-revisions)) and factory DSP firmware newer than `V02-05` (such as factory **DSP `V02-06`** or **`V02-08`** on 2026 Lot 20 units), which is newer than Yaesu’s latest public December 2022 download (`AH065_V0205.dat`, DSP `V02-05`).
 
-- **Why `V02-05` is incompatible with `V02-06`–`V02-08+` boards:** Earlier DSP boards (`DSP V02-05`) use a Cirrus Logic `CS4270` audio codec, whereas `EDSP-UNIT` rev 5 replaces it with a TI `TLV320AIC3204` (plus a Macronix `MX29GL640EBXEI-70G` NOR flash) on the same `TMS320C6746` processor. `DSP V02-05` never configures the `TLV320AIC3204`, so codec audio clocks stay off and DSP startup stalls before answering MAIN’s UART0 handshake (see [EDSP-UNIT rev 5 analysis](dsp.md#edsp-unit-rev-5-hardware-revision-tlv320aic3204-and-mx29gl640ebxei-70g)).
-- **Never flash DSP `V02-05` onto a factory `V02-06+` radio (e.g., `V02-08`)** — neither via this Web Flasher nor via Yaesu’s December 2022 updater.
+- **How to check your radio before flashing DSP:** With the radio powered on in normal mode, **long-press `F`** to open the Menu list and scroll to **`18-02 DSP VERSION`** (or run Step 2 **Connect & Verify** in the Web Flasher over Enhanced USB CAT).
+- **Which radios are safe vs. affected:**
+  - **Safe for `V02-05` DSP mods or updates:** Menu `18-02` reports **`V02-05` or older** (earlier `EDSP-UNIT` boards with the Cirrus Logic `CS4270` audio codec).
+  - **Do NOT flash `V02-05` DSP:** Menu `18-02` reports **`V02-06`, `V02-08`, or newer** (late-production `EDSP-UNIT` rev 5 boards that replace the `CS4270` with a TI `TLV320AIC3204` codec and Macronix `MX29GL640EBXEI-70G` NOR flash on the same `TMS320C6746` processor). `DSP V02-05` never configures the `TLV320AIC3204`, so codec audio clocks stay off and DSP startup stalls before answering MAIN’s UART0 handshake (see [EDSP-UNIT rev 5 analysis](dsp.md#edsp-unit-rev-5-hardware-revision-tlv320aic3204-and-mx29gl640ebxei-70g)). Never flash `V02-05` onto a factory `V02-06+` radio — neither via this Web Flasher nor via Yaesu’s December 2022 updater.
 - **What happens if downgraded:** The radio boots to the operating screen with front-panel buttons, VFO dial, S-meter, and RX/TX locked (waiting on the DSP startup handshake). Re-flashing Yaesu’s December 2022 package reproduces the exact same locked state because it also writes DSP `V02-05`.
-- **Recovery:** `DSP WRITE MODE` (`F + C + PWR/LOCK`) remains reachable, so recovery requires obtaining the newer factory DSP image (e.g., **DSP `V02-08`**) directly from Yaesu Technical Support.
-- **What stays safe:** Standard **MAIN + PANEL** mods never touch DSP, and operator confirmation shows that **MAIN-only builds flash and run normally alongside untouched factory `DSP V02-08`**. The Web Flasher disables flashing on any board that has no mod, update, or revert to apply, omits unneeded and downgrade-blocked boards from offline ZIP downloads, reads board versions during Step 2 **Connect & Verify**, and hard-blocks any board (`MAIN`, `PANEL`, or `DSP`) where the radio reports a newer version than the loaded image. **My Firmware** (`decoder.html`) and **Button Presets** (`presets.html`) also warn when a connected radio reports newer factory firmware, and remember that warning in this browser across reloads.
+- **Why MAIN + PANEL mods stay completely safe:** Standard **MAIN + PANEL** mods never touch DSP, and operator confirmation shows that **MAIN + PANEL builds flash and run normally alongside untouched factory `DSP V02-08`**. The Web Flasher disables flashing on any board that has no mod, update, or revert to apply, omits unneeded and downgrade-blocked boards from offline ZIP downloads, reads board versions during Step 2 **Connect & Verify**, and hard-blocks any board (`MAIN`, `PANEL`, or `DSP`) where the radio reports a newer version than the loaded image. **My Firmware** (`decoder.html`) and **Button Presets** (`presets.html`) also warn when a connected radio reports newer factory firmware, and remember that warning in this browser across reloads.
+- **How to recover if accidentally downgraded:** `DSP WRITE MODE` (`F + C + PWR/LOCK` with rear `PGM` RIGHT) remains reachable, so recovery does not require hardware repair — contact **Yaesu Technical Support** with your radio’s serial number and lot to request the matching factory DSP `.dat` image (e.g., **DSP `V02-08`**), then flash that factory image in `DSP WRITE MODE`.
 
 ### What the Web Flasher checks
 
 The Web Flasher starts in **Dry Run**. For a write, use **Connect & Verify**
 in normal mode before setup so the installer checks both the port and installed
 board versions (`VERAH065H;`). Any board where the radio reports a newer version
-than the loaded image (`MAIN`, `PANEL`, or `DSP`) is hard-blocked from live
-flashing and single-board/ZIP download. Live **DSP** writes require a live CAT
-version read outside Lab Mode (`?lab=1`) so DSP cannot be downgraded blindly.
-Uninspected `MAIN` and `PANEL` writes (and Lab-Mode `DSP` recovery) require an
-explicit confirmation that Menu `18-01 MAIN`, `18-03 LCD`, or `18-02 DSP` was
-at or below the bundled stock version. Keep the same tab, USB connection
-and CAT rate. If the page reloaded in programming mode, [skipping CAT for one
-attempt](bench-playbook.md#what-survives-a-web-flasher-reload) does not
-verify the port or resume an interrupted write. Check the physical radio,
-board and image digest before confirming each attempt.
+than the loaded image (`MAIN`, `PANEL`, or `DSP`, such as factory `DSP V02-06`
+or `V02-08`) is **hard-blocked** from live flashing and single-board/ZIP
+download and cannot be bypassed. If this browser previously saw a newer factory
+DSP and has not yet verified the current radio over CAT, normal-mode CAT
+verification remains required unless you explicitly dismiss the newer-radio
+reminder for a different radio. When a radio is already in programming mode
+(including `DSP WRITE MODE`) and no newer factory DSP was detected, uninspected
+writes require explicitly skipping CAT and confirming that Menu `18-01 MAIN`,
+`18-03 LCD`, or `18-02 DSP` is at or below the bundled December 2022 base
+version (`V01-10` / `V01-01` / `V02-05`). Keep the same tab, USB connection and
+CAT rate. If a pre-write port open or sync attempt fails before any erase or
+write bytes are sent, your verified board versions stay saved so you can retry
+without leaving programming mode. If the page reloaded in programming mode,
+[skipping CAT for one attempt](bench-playbook.md#what-survives-a-web-flasher-reload)
+does not verify the port or resume an interrupted write. Check the physical
+radio, board and image digest before confirming each attempt.
 
 **MAIN** requires the erase map, the expected
 checksum and a byte-for-byte readback. The [experimental hosted PANEL path](panel-relay.md#interim-hosted-policy)
