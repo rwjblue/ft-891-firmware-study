@@ -5,21 +5,20 @@ caption = "Keeps separate [A]/[B]/[C] soft-key sets for SSB, CW, DATA/RTTY, and 
 
 [preview.stock]
 topLeft = "CW-U  VFO-A"
-topRight = "SHARED"
+topRight = ""
 freq = "7.032.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "Same 3 keys in SSB, CW & DATA"
+subLine = "VFO-B  14.230.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
 topLeft = "CW-U  VFO-A"
-topRight = "CW SET"
-topRightAccent = "cyan"
+topRight = ""
 freq = "7.032.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "Example CW set · SSB keeps its own"
+subLine = "VFO-B  14.230.00"
 softKeys = ["SPD", "ZIN", "KYR"]
 softKeyAccent = "cyan"
 

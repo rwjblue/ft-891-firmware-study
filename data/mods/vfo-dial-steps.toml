@@ -12,9 +12,9 @@ val = "10Hz"
 selected = true
 
 [[preview.stock.menuRows]]
-num = "14-02"
-label = "FAST MAX"
-val = "100Hz"
+num = "14-05"
+label = "CW DIAL"
+val = "10Hz"
 
 [preview.patched]
 
@@ -26,9 +26,9 @@ selected = true
 accent = "cyan"
 
 [[preview.patched.menuRows]]
-num = "14-02"
-label = "FAST MAX"
-val = "1kHz GRID"
+num = "14-05"
+label = "CW DIAL"
+val = "10Hz/1kHz"
 accent = "cyan"
 
 [guide]

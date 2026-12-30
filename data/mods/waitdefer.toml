@@ -4,22 +4,23 @@
 caption = "With an FC-50 attached, keeps the VFO frequency readable while you turn the dial. WAIT can return once you stop tuning."
 
 [preview.stock]
-topLeft = "CW-U  TUNER"
-topRight = "FC-50"
+topLeft = "CW-U  TUN"
+topRight = ""
 banner = "WAIT"
 bannerAccent = "amber"
-subLine = "Frequency hidden while turning VFO"
+meterLabel = "S"
+meterPercent = 35
+subLine = "VFO-B  14.060.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "CW-U  TUNER"
-topRight = "FC-50"
+topLeft = "CW-U  TUN"
+topRight = ""
 freq = "7.032.50"
 freqAccent = "cyan"
 meterLabel = "S"
 meterPercent = 35
-subLine = "WAIT deferred while dial moves"
-subAccent = "cyan"
+subLine = "VFO-B  14.060.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]

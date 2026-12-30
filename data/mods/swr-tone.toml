@@ -4,26 +4,22 @@
 caption = "Opt-in falling-pitch local audio cue (480 Hz at 1.0:1 up to 1040 Hz at 4.0:1+) shared across Quick Tune and SWR Sweep. Toggle ON/OFF in Menu 19-02 SWR TONE (CAT EX1902; default OFF)."
 
 [preview.stock]
-topLeft = "USB  TX"
-topRight = "QTUNE 8s"
-freq = "14.230.00"
+topLeft = "CW-U  TX"
+topRight = ""
+freq = "14.060.00"
 meterLabel = "SWR"
 meterPercent = 35
-subLine = "Visual SWR meter only"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "USB  TX"
-topRight = "TONE ON"
-topRightAccent = "cyan"
-freq = "14.230.00"
-meterLabel = "SWR"
-meterPercent = 35
-subLine = "480 Hz (1.0:1) .. 1040 Hz (4.0:1+)"
-subAccent = "cyan"
-banner = "19-02 SWR TONE: ON"
-bannerAccent = "cyan"
-softKeys = ["WDH", "SFT", "DNR"]
+
+[[preview.patched.menuRows]]
+num = "19-02"
+label = "SWR TONE"
+val = "ON"
+selected = true
+accent = "cyan"
 
 [guide]
 mode = "setup-and-use"

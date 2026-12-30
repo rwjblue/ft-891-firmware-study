@@ -727,14 +727,57 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
         "stroke-linejoin": "round",
       })
     );
+  } else if (scene.eqBars) {
+    svg.appendChild(
+      svgEl(doc, "rect", {
+        x: 18,
+        y: 31,
+        width: 284,
+        height: 37,
+        rx: 2,
+        fill: "#051420",
+        stroke: "#1d4f73",
+        "stroke-width": 1,
+      })
+    );
+    const midY = 49.5;
+    svg.appendChild(
+      svgEl(doc, "line", {
+        x1: 22,
+        y1: midY,
+        x2: 298,
+        y2: midY,
+        stroke: "#1d4f73",
+        "stroke-width": 1,
+        "stroke-dasharray": "2 2",
+      })
+    );
+    const levels = [
+      -0.65, -0.45, -0.2, 0.1, 0.25, 0.15, -0.15, -0.25,
+      0.1, 0.35, 0.6, 0.75, 0.65, 0.3, -0.2, -0.55,
+    ];
+    levels.forEach((lvl, i) => {
+      const h = Math.max(2, Math.round(Math.abs(lvl) * 14));
+      const y = lvl >= 0 ? midY - h : midY;
+      svg.appendChild(
+        svgEl(doc, "rect", {
+          x: 27 + i * 17,
+          y,
+          width: 11,
+          height: h,
+          rx: 1,
+          fill: i === 11 ? "#67e8f9" : "#38bdf8",
+        })
+      );
+    });
   } else if (scene.banner && !scene.freq) {
     const acc = scene.bannerAccent ? ACCENT_COLORS[scene.bannerAccent] : ACCENT_COLORS.cyan;
     svg.appendChild(
       svgEl(doc, "rect", {
         x: 24,
-        y: 35,
+        y: 34,
         width: 272,
-        height: 24,
+        height: 21,
         rx: 4,
         fill: acc.bg,
         stroke: acc.fg,
@@ -747,7 +790,7 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
         "text",
         {
           x: 160,
-          y: 51,
+          y: 48.5,
           "text-anchor": "middle",
           fill: acc.fg,
           "font-family": "JetBrains Mono, monospace",
@@ -790,7 +833,7 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     });
   }
 
-  if (scene.meterLabel) {
+  if (scene.meterLabel && !scene.spectrum && !scene.eqBars && !(scene.banner && scene.freq)) {
     const acc = scene.meterAccent ? ACCENT_COLORS[scene.meterAccent] : null;
     const barColor = acc ? acc.fg : "#7dd3fc";
     svg.appendChild(
@@ -877,7 +920,7 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     }
   }
 
-  if (scene.secondMeterLabel) {
+  if (scene.secondMeterLabel && !scene.spectrum && !scene.eqBars) {
     const acc = scene.secondMeterAccent ? ACCENT_COLORS[scene.secondMeterAccent] : ACCENT_COLORS.amber;
     svg.appendChild(
       svgEl(
@@ -975,6 +1018,7 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
           "font-family": "JetBrains Mono, monospace",
           "font-size": 8.6,
           "font-weight": acc ? 700 : 400,
+          style: "white-space: pre",
         },
         scene.subLine
       )
@@ -993,12 +1037,16 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
   }
 
   if (Array.isArray(scene.softKeys) && scene.softKeys.some(Boolean)) {
-    const acc = scene.softKeyAccent ? ACCENT_COLORS[scene.softKeyAccent] : null;
+    const hasSelectedSoftKey = Number.isInteger(scene.selectedSoftKey);
+    const defaultAcc = scene.softKeyAccent ? ACCENT_COLORS[scene.softKeyAccent] : null;
     const xs = [20, 108, 196];
     const nonEmptyCount = scene.softKeys.filter(Boolean).length;
     const singleWidth = scene.clarTag ? 250 : 280;
     scene.softKeys.forEach((label, i) => {
       if (!label) return;
+      const keyAcc = hasSelectedSoftKey
+        ? (i === scene.selectedSoftKey ? (defaultAcc || ACCENT_COLORS.cyan) : null)
+        : defaultAcc;
       const w = nonEmptyCount === 1 ? singleWidth : 76;
       const x = nonEmptyCount === 1 ? 20 : xs[i];
       svg.appendChild(
@@ -1008,8 +1056,8 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
           width: w,
           height: 13,
           rx: 2,
-          fill: acc ? acc.fg : "#10324e",
-          stroke: acc ? acc.fg : "#24557a",
+          fill: keyAcc ? keyAcc.fg : "#10324e",
+          stroke: keyAcc ? keyAcc.fg : "#24557a",
           "stroke-width": 0.8,
         })
       );
@@ -1021,7 +1069,7 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
             x: x + w / 2,
             y: 94.5,
             "text-anchor": "middle",
-            fill: acc ? acc.textOnFill : "#bae6fd",
+            fill: keyAcc ? keyAcc.textOnFill : "#bae6fd",
             "font-family": "JetBrains Mono, monospace",
             "font-size": 8.2,
             "font-weight": 700,

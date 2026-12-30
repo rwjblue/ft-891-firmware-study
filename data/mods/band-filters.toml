@@ -4,25 +4,22 @@
 caption = "Preserves per-band filters (WDH, SFT, DNR, CW APF) and Clarifier across band hops, VFO swaps, and memory recalls. Switch ALL / SFT+WDH / OFF live in Menu 19-06 BAND FILTERS (CAT EX1906)."
 
 [preview.stock]
-topLeft = "CW-U 40→20→40"
-topRight = "RESET"
+topLeft = "CW-U  VFO-A"
+topRight = ""
 freq = "7.032.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "WDH 500 · DNR OFF · APF OFF"
-subAccent = "amber"
+subLine = "VFO-B  14.060.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "CW-U 40→20→40"
-topRight = "KEPT"
-topRightAccent = "cyan"
-freq = "7.032.00"
-meterLabel = "S"
-meterPercent = 35
-subLine = "19-06: ALL · WDH 400 · DNR 3 · APF"
-subAccent = "cyan"
-softKeys = ["WDH", "SFT", "DNR"]
+
+[[preview.patched.menuRows]]
+num = "19-06"
+label = "BAND FILTERS"
+val = "ALL"
+selected = true
+accent = "cyan"
 
 [guide]
 mode = "always-on"

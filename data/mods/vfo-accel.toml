@@ -9,12 +9,12 @@ caption = "Opt-in Menu 19-15 (VFO ACCEL / CAT EX1915, default OFF): accelerates 
 num = "14-02"
 label = "SSB DIAL"
 val = "10Hz"
+selected = true
 
 [[preview.stock.menuRows]]
-num = "19-15"
-label = "VFO ACCEL"
-val = "OFF"
-selected = true
+num = "14-03"
+label = "AM DIAL"
+val = "10Hz"
 
 [preview.patched]
 
@@ -23,12 +23,6 @@ num = "19-15"
 label = "VFO ACCEL"
 val = "ON"
 selected = true
-accent = "cyan"
-
-[[preview.patched.menuRows]]
-num = "FAST SPIN"
-label = "SSB / CW RX"
-val = "1x / 2x / 4x"
 accent = "cyan"
 
 [guide]

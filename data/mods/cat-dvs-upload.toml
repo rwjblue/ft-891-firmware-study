@@ -1,19 +1,20 @@
 [preview]
 caption = "Illustration of the PC workflow, not a new panel screen. The companion tool transfers WAV audio over USB CAT."
+patchedLabel = "PC USB CAT workflow (not radio LCD)"
 
 [preview.stock]
-topLeft = "DVS"
-topRight = "CH1"
-freq = "14.200.00"
+topLeft = "USB  VFO-A"
+topRight = ""
+freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 30
-subLine = "Record with the hand mic"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
 topLeft = "USB CAT"
 topRight = "CH1"
-freq = "14.200.00"
+freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 30
 subLine = "PC: back up or load WAV"

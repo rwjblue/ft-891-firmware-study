@@ -2,25 +2,24 @@
 
 [preview]
 caption = "104-byte MAIN 01-10 reliability fix (0 B RAM/FRAM): copies each queued CAT command before atomically advancing head/count under SCI4 masking, eliminating back-to-back ?;?; desyncs."
+patchedLabel = "With this mod (no LCD change)"
 
 [preview.stock]
-topLeft = "USB  CAT"
-topRight = "RACE"
+topLeft = "USB  VFO-A"
+topRight = ""
 freq = "14.200.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "Back-to-back CAT -> ?;?; desync"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "USB  CAT"
-topRight = "SYNC"
-topRightAccent = "cyan"
+topLeft = "USB  VFO-A"
+topRight = ""
 freq = "14.200.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "Copy-first + atomic SCI4 dequeue"
-subAccent = "cyan"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]

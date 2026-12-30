@@ -5,7 +5,7 @@ caption = "Page 1 switches automatically between SSB, CW, DATA/RTTY, and FM/AM; 
 
 [preview.stock]
 topLeft = "USB  VFO-A"
-topRight = "3 KEYS"
+topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 45
@@ -15,12 +15,11 @@ softKeys = ["WDH", "SFT", "DNR"]
 [preview.patched]
 topLeft = "USB  VFO-A"
 pageBadge = "P1"
-topRight = "15 KEYS"
-topRightAccent = "cyan"
+topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 45
-subLine = "Per-mode P1 · Universal P2"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNF"]
 softKeyAccent = "cyan"
 clarTag = "CLA"

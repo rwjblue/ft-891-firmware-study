@@ -5,17 +5,16 @@ caption = "Hold [F] + turn MULTI for rotary settings (default Dynamic TX Power, 
 
 [preview.stock]
 topLeft = "USB  VFO-A"
-topRight = "STOCK"
+topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 40
-subLine = "Changing TX power needs Menu 16-01"
+subLine = "VFO-B  7.032.00"
 softKeys = ["TNR", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "USB  [F]+MULTI"
-topRight = "16-01"
-topRightAccent = "cyan"
+topLeft = "USB  VFO-A"
+topRight = ""
 freq = "14.230.00"
 banner = "AUTO:HF SSB"
 bannerAccent = "cyan"

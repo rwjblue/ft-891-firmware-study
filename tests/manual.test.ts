@@ -569,3 +569,45 @@ test("Operating Manual documents Band Up/Down v3.0 silent-band mode selection ac
   const bandCtrlKey = withBandKey.controls.find((c: { id: string }) => c.id === "band");
   assert.ok(bandCtrlKey.gestures.some((g: { trigger: string }) => g.trigger === "Hold [BAND] (~1 s)"));
 });
+
+test("renderSingleLcdSvg supports selectedSoftKey, eqBars, and overlap guards", () => {
+  type MockNode = { tag: string; attrs: Record<string, string>; textContent: string; children: MockNode[] };
+  const scopeSvg = renderSingleLcdSvg(mockSvgDoc(), {
+    topLeft: "7.074.00  USB",
+    topRight: "100k",
+    spectrum: true,
+    meterLabel: "S",
+    meterFrac: 0.5,
+    softKeys: ["SPN", "SWP", "AUT"],
+    selectedSoftKey: 2,
+  }, "Scope Auto Level", true) as unknown as MockNode;
+  const softKeyRects = scopeSvg.children.filter((n) => n.tag === "rect" && n.attrs.y === "85");
+  assert.equal(softKeyRects.length, 3);
+  assert.equal(softKeyRects[0].attrs.fill, "#10324e");
+  assert.equal(softKeyRects[1].attrs.fill, "#10324e");
+  assert.equal(softKeyRects[2].attrs.fill, "#38bdf8");
+  assert.equal(collectSvgText(scopeSvg).includes("S"), false, "spectrum suppresses overlapping meter bar");
+
+  const eqSvg = renderSingleLcdSvg(mockSvgDoc(), {
+    topLeft: "14.230.00",
+    topRight: "MEM 1",
+    eqBars: true,
+    subLine: "100Hz                                  3600Hz",
+    softKeys: ["SAV", "RCL", ""],
+  }, "RX EQ", true) as unknown as MockNode;
+  const eqRects = eqSvg.children.filter((n) => n.tag === "rect" && n.attrs.width === "11");
+  assert.equal(eqRects.length, 16);
+  assert.ok(eqSvg.children.some((n) => n.tag === "line" && n.attrs.y1 === "49.5"));
+
+  const bannerSvg = renderSingleLcdSvg(mockSvgDoc(), {
+    topLeft: "USB  VFO-A",
+    topRight: "",
+    freq: "14.230.00",
+    banner: "AUTO:HF SSB",
+    bannerAccent: "cyan",
+    meterLabel: "S",
+    meterFrac: 0.4,
+    subLine: "49W",
+  }, "Shift MULTI", true) as unknown as MockNode;
+  assert.equal(collectSvgText(bannerSvg).includes("S"), false, "banner+freq suppresses overlapping meter bar");
+});

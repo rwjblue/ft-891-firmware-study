@@ -4,12 +4,12 @@ caption = "QTUNE is highlighted here, next to optional PROFL. Highlighting alone
 patchedLabel = "MODS · before transmission"
 
 [preview.stock]
-topLeft = "USB"
-topRight = "MANUAL"
+topLeft = "USB  VFO-A"
+topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 40
-subLine = "Select mode and power separately"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]

@@ -5,22 +5,19 @@ caption = "Receive-only 16-band graphic ([FAST]+[A/B]) and 3-band parametric ([F
 
 [preview.stock]
 topLeft = "USB  VFO-A"
-topRight = "STOCK"
+topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 45
-subLine = "IF Contour / Shift / Width only"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "RX EQ  P1"
-topRight = "16-BAND"
-topRightAccent = "cyan"
-spectrum = true
-subLine = "MULTI: band · AF: gain · A/B: SAV/RCL"
-subAccent = "cyan"
+topLeft = "14.230.00"
+topRight = "MEM 1"
+eqBars = true
+subLine = "100Hz                                  3600Hz"
 softKeys = ["SAV", "RCL", ""]
-softKeyAccent = "cyan"
 
 [guide]
 mode = "controls"

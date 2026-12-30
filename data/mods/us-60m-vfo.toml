@@ -5,23 +5,22 @@ caption = "Enables simplex VFO TX on unmodified US FT-891s across the 2026 FCC 6
 
 [preview.stock]
 topLeft = "CW-U  VFO-A"
-topRight = "TX INHIB"
+topRight = ""
 freq = "5.357.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "60 m VFO TX blocked · M-503 uncapped"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
 topLeft = "CW-U  VFO-A"
-topRight = "60M 9W"
-topRightAccent = "cyan"
+topRight = ""
 freq = "5.357.00"
 meterLabel = "S"
 meterPercent = 35
-subLine = "VFO TX allowed · clamped <= 9 W"
-subAccent = "cyan"
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
+sideBadge = ["60M", "9W"]
 
 [guide]
 mode = "always-on"
