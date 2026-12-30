@@ -104,6 +104,11 @@
     "2026-12-27/vmr-delay-default-5s.toml": 23,
     "2026-12-29/idle-rx-main-loop-fast-paths.toml": 24,
     "2026-12-29/upstream-891flash-eq-v2.toml": 24,
-    "2026-12-30/quick-tune-atu-auto-30s.toml": 24
+    "2026-12-30/atas-tune-jitter-recal-fix.toml": 26,
+    "2026-12-30/idle-rx-main-loop-fast-paths.toml": 26,
+    "2026-12-30/key-bus-stock-f-hold.toml": 26,
+    "2026-12-30/quick-tune-atu-auto-30s.toml": 24,
+    "2026-12-30/swr-sweep-markers-and-tuner-indicator.toml": 26,
+    "2026-12-30/voice-memory-repeat-delay-pb-feedback.toml": 26
   }
 }

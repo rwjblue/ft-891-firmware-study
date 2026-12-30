@@ -4944,10 +4944,10 @@ async function runGuidedDemo(demoId) {
       atasChk.checked = true;
       applyMetersToActiveSlots();
     }
-    sendCatCommand("EX19011;");
+    sendCatCommand("EX19012;");
     sendCatCommand("EX1901;");
     setGuidedNote(
-      "Attached Virtual ATAS-120A and sent EX19011; / EX1901; (Menu 19-01 ATAS TARGET): Patched updates the persisted SWR stop threshold to <=1.8 (check Bench Tools CAT log), while Stock replies ?;!",
+      "Attached Virtual ATAS-120A and sent EX19012; / EX1901; (Menu 19-01 ATAS TARGET): Patched updates the persisted SWR stop threshold to <=1.8 (check Bench Tools CAT log), while Stock replies ?;!",
       "ok"
     );
   } else if (demoId === "fc50-waitdefer") {

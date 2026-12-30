@@ -1,0 +1,23 @@
+audience = "operator"
+section = "Changed"
+summary = "Distribution 26 updates bundled mods from ft-891-patches@5a5fd2b3: reworks optional Smart ATAS-120A Tuning to 0.5.0 (fixing 0.4.0's jitter false-reversal early aborts and forced 60 s recalibrations and reordering Menu 19-01 monotonically with automatic FRAM migration; remains optional and simulator tested pending physical 20 m / 40 m ATAS-120A bench re-verification), expands Voice-Memory CQ Repeat (1.4.0) Menu 19-18 VMR DELAY to 19 presets (adding 6s, 7s, and 9s) with a brief PB OFF top-right banner on PB-off refusal, pairs SWR Sweep (0.8.1 / swr-replay 0.5.0) plot markers with ▲LOW and inverted [▼CUR] readouts plus live header tuner status (ATAS, TNR OFF, TNR BYP/IN, TNR ?), preserves stock 1.0 s [F] Menu hold in Key Bus (1.1.2) when no [F]-Shift mod is installed, and adds quiet-RX main-loop fast paths to s-meter-hold, swr-hold, tx-bus, lifecycle-bus, and idle-sleep."
+mods = [
+  "atas-tune",
+  "idle-sleep",
+  "key-bus",
+  "lifecycle-bus",
+  "s-meter-hold",
+  "swr-hold",
+  "swr-replay",
+  "swr-sweep",
+  "tx-bus",
+  "voice-memory-repeat",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/377",
+  "https://github.com/rwjblue/ft-891-patches/pull/379",
+  "https://github.com/rwjblue/ft-891-patches/pull/380",
+  "https://github.com/rwjblue/ft-891-patches/pull/381",
+  "https://github.com/rwjblue/ft-891-patches/pull/382",
+]
+distributionRevision = 26

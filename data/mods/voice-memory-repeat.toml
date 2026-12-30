@@ -27,9 +27,9 @@ mode = "setup-and-use"
 modeBadge = "Long-hold CH1–CH5 · Menu 19-18 / 19-19 · Transmits"
 group = "Controls & Shortcuts"
 tips = [
-  "Check the frequency first and remain at the controls. 1.0.0 was radio tested on a physical FT-891; 1.3.0 (Menu 19-18 default 5s, Menu 19-19, and top-right PLAY banner) is simulator tested.",
+  "Check the frequency first and remain at the controls. 1.0.0 was radio tested on a physical FT-891; 1.4.0 (19-preset Menu 19-18 VMR DELAY with 6s/7s/9s, Menu 19-19, and top-right PLAY / PB OFF banner) is simulator tested.",
   "Menu 19-19 VMR REPEATS defaults to INF (repeat indefinitely until cancelled) or 1–10 repeats after the initial play, with a 25 s per-play DSP watchdog; never arms on boot or restart. Stock CW Menu 04-04 BEACON INTERVAL is completely unaffected.",
-  "Status shows in the top-right PLAY banner (RPT TX and live per-second countdown RPT 1s–RPT59s, R 1:00–R 5:00), automatically coexisting with Voltmeter (1.1+) and yielding to stock TOT/APO/REC overlays. F-LIST and Shift favorites ([F]+[A]/[B]/[C]) stay one-shot only.",
+  "Status shows in the top-right PLAY banner (RPT TX, live per-second countdown RPT 1s–RPT59s / R 1:00–R 5:00, and a brief ~1.5 s PB OFF notice if long-held while F-LIST PB is off), automatically coexisting with Voltmeter (1.1+) and yielding to stock TOT/APO/REC overlays. F-LIST and Shift favorites ([F]+[A]/[B]/[C]) stay one-shot only.",
 ]
 
 [guide.panel]
@@ -54,8 +54,8 @@ text = "Tap any key (including the arming key or MULTI), turn MULTI or the VFO d
 
 [[guide.setup]]
 keys = "Assign CH1–CH5 to [A]/[B]/[C] & enable PB"
-text = "Enable Menu 05-11 (REC SETTING) if needed, open F-LIST → MESSAGE, and hold [A], [B], or [C] on CH1–CH5 (works on stock keys, Soft-key pages P1/P2, and modekeys). Turn F-LIST PB on for transmit playback (long-hold refuses with an error tone and zero RF if PB is off)."
+text = "Enable Menu 05-11 (REC SETTING) if needed, open F-LIST → MESSAGE, and hold [A], [B], or [C] on CH1–CH5 (works on stock keys, Soft-key pages P1/P2, and modekeys). Turn F-LIST PB on for transmit playback (long-hold with PB off sounds an error tone and flashes PB OFF in the top-right banner for ~1.5 s with zero RF)."
 
 [[guide.setup]]
 keys = "Menu 19-18 VMR DELAY & 19-19 VMR REPEATS (CAT EX1918 / EX1919)"
-text = "Choose your RX listening gap in Menu 19-18 (16 presets: 1s, 2s, 3s, 4s, 5s [default], 8s, 10s, 15s, 20s, 30s, 45s, 60s, 90s, 2m, 3m, 5m) and repeat count in Menu 19-19 (INF [default] or 1–10 repeats). Stock CW Menu 04-04 is not used."
+text = "Choose your RX listening gap in Menu 19-18 (19 presets: 1s, 2s, 3s, 4s, 5s [default], 6s, 7s, 8s, 9s, 10s, 15s, 20s, 30s, 45s, 60s, 90s, 2m, 3m, 5m) and repeat count in Menu 19-19 (INF [default] or 1–10 repeats). Stock CW Menu 04-04 is not used."

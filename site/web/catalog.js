@@ -19,7 +19,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "9498fd82f1a048c7fdee9bcf0e831f3f64fe4779";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/5df0c71985e7d92ba1648b3a9ea34466eb0e78b3";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/5a5fd2b3c875eced1f29922cabf0c41205dc04e4";
 
 export const STOCK_DSP_DAT_SIZE = 124260;
 export const FT891_SCOPE_DAT_SIZE = 127988;
@@ -237,7 +237,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "key-bus",
     bitIndex: 7,
-    version: "1.1.1",
+    version: "1.1.2",
     addedDate: "2026-12-10",
     name: "[F]-Shift shortcuts",
     shortName: "[F]-Shift Layer",
@@ -254,13 +254,13 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Base layer for front-panel shortcuts",
     summary: "Hold [F] to preview and trigger shortcuts added by companion mods.",
     stock: "Tap [F] opens F-LIST; hold [F] (~1 s) opens the numbered Menu.",
-    solution: "Tap [F] still opens F-LIST. Hold [F] (0.25–2 s) previews Shift shortcuts; hold ~2 s opens Menu.",
+    solution: "Tap [F] still opens F-LIST. When any [F]-Shift mod is installed, hold [F] (0.25–2 s) previews Shift shortcuts and hold ~2 s opens Menu; when no Shift mod is installed, stock 1.0 s [F] Menu hold and < 1.0 s F-LIST release timing are preserved.",
     gesture: "Hold [F] to see your Shift shortcuts; release [F] without pressing another key to cancel.",
     demoId: "shift-preview",
     source: {
       type: "local",
       url: "./patches/key-bus.patch.json",
-      sha256: "773a18cb03ffb627964ba2360588d015aa01a873309fed8902859e2970e75522",
+      sha256: "9014a528f1674c64895a13f42ae48c4c405edf0da691ad847e56cc96cfd2eb74",
     },
   },
   {
@@ -490,7 +490,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "atas-tune",
     bitIndex: 16,
-    version: "0.4.0",
+    version: "0.5.0",
     addedDate: "2026-12-11",
     name: "ATAS-120A tuning",
     shortName: "Smart ATAS Tune",
@@ -501,19 +501,19 @@ export const PATCH_CATALOG = Object.freeze([
     category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: false,
-    recommendedNote: "Optional (known physical ATAS-120A issue under rework — early abort around 2.8–3.0:1 and forced 60 s recalibrations reported on 20 m and 40 m).",
+    recommendedNote: "Optional (v0.5.0 simulator-tested fix for v0.4.0's early-abort and 60 s recalibration issue — awaiting physical 20 m / 40 m ATAS-120A bench re-verification).",
     requires: [],
     conflicts: [],
-    footprint: "Main · < 2.8:1 capture · pulsed 40 m landing · Menu 19-01 / CAT EX1901",
+    footprint: "Main · < 2.8:1 capture · jitter-smoothed adaptive pulses · Menu 19-01 / CAT EX1901",
     summary: "Slows the ATAS-120A near resonance and lets you pick the SWR target in Menu 19-01 ATAS TARGET (CAT EX1901).",
     stock: "The ATAS-120A motor can overshoot narrow SWR dips, especially on 40 m.",
-    solution: "Slows to pulsed steps near a match, backs up on overshoot, and saves your preferred target SWR (<=1.5, <=1.8, <=2.0, MIN DIP, or <=1.3) via Menu 19-01 ATAS TARGET / CAT EX1901 without needing Key Bus.",
+    solution: "Slows to jitter-smoothed adaptive pulsed steps near a match, backs up with reversal hysteresis on overshoot, preserves tuned-valid calibration across non-convergent fine tunes, and saves your preferred target SWR (<=1.3, <=1.5 default, <=1.8, <=2.0, or MIN DIP) via Menu 19-01 ATAS TARGET / CAT EX1901 without needing Key Bus.",
     gesture: "Set Menu 16-15 TUNER SELECT to ATAS, and choose your stop target in Menu 19-01 ATAS TARGET (CAT EX1901).",
     demoId: "atas-tune",
     source: {
       type: "local",
       url: "./patches/atas-tune.patch.json",
-      sha256: "8ff8ae2b10bdf470d6384adb3f3812b6a6e8f0fbd689779e851ed79343f2928a",
+      sha256: "77ba8add5f0dd4f71c37676fb1c4dba4d83ae54f61f377ec5779aed971d1d85e",
     },
   },
   {
@@ -594,7 +594,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/swr-hold.patch.json",
-      sha256: "88dbbf63ddb226ec90d0897c60f265735b1f77adff8afb51be5d27479e05da8f",
+      sha256: "b440e8ca2574029e4bb0af9b55520a020719da371fbf77609aa50b87803e2394",
     },
   },
   {
@@ -621,13 +621,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/s-meter-hold.patch.json",
-      sha256: "1322707661b0bc6e7ab1927f213c05954dd29bb4075adc4fa3de5be19e2e8f8c",
+      sha256: "3fa2d864101ea3be9b3b18a5a92e1f5215209ac83cdc71cba2c2123149d71bd0",
     },
   },
   {
     id: "swr-sweep",
     bitIndex: 18,
-    version: "0.8.0",
+    version: "0.8.1",
     addedDate: "2026-12-15",
     name: "SWR Sweep",
     shortName: "SWR Sweep",
@@ -644,18 +644,18 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "MAIN + PANEL · 41 points · 1 relay cycle/pass · 1–5 kHz steps · no saved graphs",
     summary: "Auto-transmits on 41 frequencies (1 relay cycle/pass, RF-gate blanked). Shielded bench only, never on air.",
     stock: "The stock meter shows SWR at the current transmit frequency.",
-    solution: "SWEEP holds the TX/RX relay closed across each in-band pass while blanking the RF carrier gate between steps (1 relay cycle instead of 41), plots 1.0–9.9:1 on auto-scaled 1–3, 1–5, or 1–11 graphs (clamping valid > 9.9 readings to 9.9 instead of aborting at >= 3.0:1 or stock >= 5.0:1 HI-SWR), shows centered [BACK] fault notices (DETECTOR CLIP, PLL UNLOCKED, CHECK SWR CAL, SWEEP ABORTED) on genuine safety stops, marks the lowest valid reading, and returns to the starting frequency. Update MAIN and PANEL together.",
+    solution: "SWEEP holds the TX/RX relay closed across each in-band pass while blanking the RF carrier gate between steps (1 relay cycle instead of 41), plots 1.0–9.9:1 on auto-scaled 1–3, 1–5, or 1–11 graphs (clamping valid > 9.9 readings to 9.9 instead of aborting at >= 3.0:1 or stock >= 5.0:1 HI-SWR), pairs bottom-row ▲LOW and inverted [▼CUR] readouts with matching plot markers, reports live tuner status in the header (ATAS, TNR OFF, TNR BYP/TNR IN, or TNR ?), shows centered [BACK] fault notices (DETECTOR CLIP, PLL UNLOCKED, CHECK SWR CAL, SWEEP ABORTED) on genuine safety stops, and returns to the starting frequency. Update MAIN and PANEL together.",
     gesture: "F → MODS → SWEEP. Press MULTI for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect. Tap F to exit. An assigned SWEEP key requests one pass only.",
     source: {
       type: "local",
       url: "./patches/swr-sweep.patch.json",
-      sha256: "2547940291d0777e32b121a70c125f620a42358748494adb7936f1f9fa933023",
+      sha256: "358e1976fd084c508d8cfe8c8d1908cdb9647c277641e2c44f1db18fe8578e8e",
     },
   },
   {
     id: "voice-memory-repeat",
     bitIndex: 23,
-    version: "1.3.0",
+    version: "1.4.0",
     addedDate: "2026-12-18",
     name: "SSB Voice-Memory CQ Repeat",
     shortName: "Voice CQ Repeat",
@@ -671,12 +671,12 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "MAIN · 26 B volatile RAM · 4 B FRAM · Menu 19-18 / 19-19 · Display Bus",
     summary: "Long-hold a CH1–CH5 soft key on SSB simplex (PB on) to repeat voice CQ via Menu 19-18 / 19-19.",
     stock: "Tapping a CH1–CH5 soft key plays the recorded voice memory once with no repeat timer.",
-    solution: "Short press stays one-shot; long hold (~1 s) repeats using Menu 19-18 VMR DELAY (1s–5m, default 5s) and Menu 19-19 VMR REPEATS (INF default or 1–10), displaying RPT TX and live per-second countdown (RPT 1s–RPT59s, R 1:00–R 5:00) in the top-right PLAY banner (coexisting with Voltmeter) and canceling immediately on any key, knob, PTT, mode, or frequency change. Stock CW Menu 04-04 is unaffected.",
+    solution: "Short press stays one-shot; long hold (~1 s) repeats using Menu 19-18 VMR DELAY (19 presets: 1s–10s in 1 s steps plus 15s–5m, default 5s) and Menu 19-19 VMR REPEATS (INF default or 1–10), displaying RPT TX and live per-second countdown (RPT 1s–RPT59s, R 1:00–R 5:00) in the top-right PLAY banner (coexisting with Voltmeter, plus a brief PB OFF banner if long-held with F-LIST PB off) and canceling immediately on any key, knob, PTT, mode, or frequency change. Stock CW Menu 04-04 is unaffected.",
     gesture: "Assign CH1–CH5 to [A]/[B]/[C], turn F-LIST PB on, optionally adjust Menu 19-18 / 19-19, then long-hold (~1 s) to repeat or tap any control to stop.",
     source: {
       type: "local",
       url: "./patches/voice-memory-repeat.patch.json",
-      sha256: "4f5764ad40fa8a6d68f47f1eda69f8786bd2c4a92fc85f06279b6ceeca8d0d21",
+      sha256: "208e8d13a3a93e4c27511db060d2e5be151bc7c40f065377c325be9f5e3fd2ac",
     },
   },
   {
@@ -923,7 +923,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/idle-sleep.patch.json",
-      sha256: "21e23e872ef838beb55590d7dd0145eb75d4cea66aeccfd97c413340733ebd5f",
+      sha256: "8794fc54b264e0f0d72389d00467b23d9893f62e9db5ca43ad01a7ce732f05bd",
     },
   },
   {
@@ -1722,7 +1722,7 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "recommended",
     modId: "voice-memory-repeat",
     gesture: "Long-hold CH1–CH5 on [A]/[B]/[C] (~1 s) · Menu 19-18 / 19-19",
-    summary: "Repeat a recorded SSB voice CQ using F-LIST PB, Menu 19-18 VMR DELAY (1s–5m, default 5s), and Menu 19-19 VMR REPEATS (INF default or 1–10), with a live top-right PLAY banner countdown and instant cancel on any control. 1.0.0 radio tested; 1.3.0 simulator tested; transmits.",
+    summary: "Repeat a recorded SSB voice CQ using F-LIST PB, Menu 19-18 VMR DELAY (1s–10s in 1 s steps plus 15s–5m, default 5s), and Menu 19-19 VMR REPEATS (INF default or 1–10), with a live top-right PLAY banner countdown (and brief PB OFF reminder if PB is off) and instant cancel on any control. 1.0.0 radio tested; 1.4.0 simulator tested; transmits.",
     howTo: "Assign CH1–CH5 to [A], [B], or [C], turn F-LIST PB on, optionally adjust Menu 19-18 VMR DELAY (EX1918) and Menu 19-19 VMR REPEATS (EX1919), then long-hold (~1 s) on USB/LSB simplex. Short press stays one-shot; stock Menu 04-04 is unaffected.",
     keywords: ["voice", "cq", "repeat", "dvs", "ch1", "ch2", "ch3", "ch4", "ch5", "vmr", "19-18", "19-19", "ex1918", "ex1919", "inf", "delay", "play", "ssb", "parrot", "keyer"],
   },
@@ -1989,8 +1989,8 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "optional",
     modId: "atas-tune",
     gesture: "Menu 19-01 ATAS TARGET (CAT EX1901) · requires 16-15 = ATAS",
-    summary: "Optional (known physical ATAS-120A issue under rework): slows ATAS-120A motor steps near resonance, backs up on overshoot, and saves your target SWR in Menu 19-01. Demoted from Recommended after a physical radio report of early aborts around 2.8–3.0:1 and repeated 60 s recalibrations on 20 m and 40 m.",
-    howTo: "Enable under Customize only if testing ATAS-120A fixes (set Menu 16-15 TUNER SELECT to ATAS and Menu 19-01 ATAS TARGET / CAT EX1901). Until reworked and re-verified on hardware, use stock ATAS tuning (with CAT ATAS-120A Tune).",
+    summary: "Optional (v0.5.0 simulator tested; awaiting physical 20 m / 40 m ATAS-120A bench re-verification): slows ATAS-120A motor steps near resonance with jitter smoothing and reversal hysteresis, preserves tuned calibration on fine-tune non-convergence, and saves your monotonic target SWR in Menu 19-01.",
+    howTo: "Enable under Customize (remains optional until physical 20 m / 40 m ATAS-120A bench re-verification completes): set Menu 16-15 TUNER SELECT to ATAS and pick your stop target in Menu 19-01 ATAS TARGET (CAT EX1901: <=1.3, <=1.5 default, <=1.8, <=2.0, or MIN DIP).",
     keywords: ["atas", "atas-120", "atas-120a", "screwdriver", "mobile", "tuner", "antenna", "19-01", "ex1901"],
   },
   {
@@ -2494,12 +2494,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "swr-replay",
-    version: "0.4.0",
+    version: "0.5.0",
     shortName: "SWEEP renderer",
     source: {
       type: "local",
       url: "./patches/swr-replay.patch.json",
-      sha256: "4812bc9f851270b69a2c1fedb8066d9020edf035885b0daf43b7b97c30e1f53e",
+      sha256: "3ed576777d4d0b9199a0e1a29a52d0e40be8b5ffc01a69de96898bd4d2c2bfe3",
     },
   },
   {
@@ -2509,7 +2509,7 @@ export const GRID_PROVIDERS = [
     source: {
       type: "local",
       url: "./patches/tx-bus.patch.json",
-      sha256: "bb4d039d5013f09c8cbbf6556198e5e41d44895823cf6c7bf1249dd40fcd3efb",
+      sha256: "0035d2cbe4c1283e423006bcbf7edb8d8f37c9a60d3b8dd1509e2a574496961b",
     },
   },
   {
@@ -2529,7 +2529,7 @@ export const GRID_PROVIDERS = [
     source: {
       type: "local",
       url: "./patches/lifecycle-bus.patch.json",
-      sha256: "cb14935edcf0998c3e2d20b97d0e6222779c4e468be8a3744f579f8b38cebe8b",
+      sha256: "d2b7d38baab891f070c7e42526c868a22ac2c06abbb98d05cbde5b4c32c8e5b9",
     },
   },
   {

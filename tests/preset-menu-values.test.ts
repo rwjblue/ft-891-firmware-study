@@ -286,6 +286,9 @@ test("Menu 19-xx (MENU_BUS_ITEMS) codecs scope to owning modId, round-trip wire 
   }
 
   // Spot-check exact CAT frames & formatting for enum, bool, 2-digit enum, and 2-digit int
+  assert.equal(encodeMenuSet("19-01", "<=1.3", ["atas-tune"]), "EX19010;");
+  assert.equal(encodeMenuSet("19-01", "<=1.5", ["atas-tune"]), "EX19011;");
+  assert.equal(encodeMenuSet("19-01", "MIN DIP", ["atas-tune"]), "EX19014;");
   assert.equal(encodeMenuSet("19-02", "ON", ["swr-tone"]), "EX19021;");
   assert.equal(encodeMenuSet("19-04", "60 SEC", ["eco-dim"]), "EX19043;");
   assert.equal(encodeMenuSet("19-05", "UP-DN", ["band-key"]), "EX19051;");
@@ -293,7 +296,8 @@ test("Menu 19-xx (MENU_BUS_ITEMS) codecs scope to owning modId, round-trip wire 
   assert.equal(encodeMenuSet("19-11", 10, ["quick-tune"]), "EX191110;");
   assert.equal(encodeMenuSet("19-11", 4, ["quick-tune"]), null);
   assert.equal(encodeMenuSet("19-11", 11, ["quick-tune"]), null);
-  assert.equal(encodeMenuSet("19-18", "10s", ["voice-memory-repeat"]), "EX191806;");
+  assert.equal(encodeMenuSet("19-18", "6s", ["voice-memory-repeat"]), "EX191805;");
+  assert.equal(encodeMenuSet("19-18", "10s", ["voice-memory-repeat"]), "EX191809;");
   assert.equal(encodeMenuSet("19-19", "INF", ["voice-memory-repeat"]), "EX191900;");
   assert.equal(encodeMenuSet("19-19", "10", ["voice-memory-repeat"]), "EX191910;");
 

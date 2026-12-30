@@ -1,0 +1,49 @@
+date = "2026-12-30"
+title = "Distribution 26: Smart ATAS Tune v0.5.0 Fix, Voice CQ Repeat Delays, SWR Sweep Markers & Tuner Status"
+surface = "firmware"
+distributionRevision = 26
+summary = "Ships a simulator-tested rework of optional Smart ATAS-120A Tuning (staying optional until re-verified on physical 20 m / 40 m hardware), adds 6s/7s/9s delays and a PB OFF reminder to Voice-Memory CQ Repeat, upgrades SWR Sweep plot markers and live tuner status, restores stock 1.0 s [F] Menu hold when no Shift mods are installed, and extends Idle Sleep quiet-RX fast paths."
+covers = [
+  "ft-891-firmware-study:2026-12-30/firmware-distribution-26.toml",
+  "ft-891-patches:2026-12-30/atas-tune-jitter-recal-fix.toml",
+  "ft-891-patches:2026-12-30/idle-rx-main-loop-fast-paths.toml",
+  "ft-891-patches:2026-12-30/key-bus-stock-f-hold.toml",
+  "ft-891-patches:2026-12-30/swr-sweep-markers-and-tuner-indicator.toml",
+  "ft-891-patches:2026-12-30/voice-memory-repeat-delay-pb-feedback.toml",
+]
+links = ["./features.html", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Fixed"
+text = "Smart ATAS-120A Tuning v0.5.0 rework (remains optional, out of Recommended; simulator tested — awaiting physical 20 m / 40 m ATAS-120A bench re-verification): fixes v0.4.0's premature false-reversal aborts near 2.7–3.0:1 SWR and forced 60-second retract recalibrations using longer settling, jitter smoothing, adaptive pulses, and calibration preservation on fine-tune non-convergence, while keeping all stock hard-fault aborts intact. Menu 19-01 ATAS TARGET now scrolls monotonically (<=1.3, <=1.5 default, <=1.8, <=2.0, MIN DIP) and automatically migrates existing saved targets."
+mods = ["atas-tune"]
+technical = "atas-tune 0.5.0 (100 ms settle with 2-tick 5 W ADC jitter smoothing; 60/80 ms approach pulses > 2.2:1 and 40/50 ms fine pulses up to 60 steps / 10 reverse retries with reversal hysteresis and deadband/up-slope recovery; preserves atas_persisted_flags bit 6 0x40 and restores direction bit 7 on State 6 non-convergence; Menu 19-01 / EX19010–EX19014 with 0xA7 -> 0xA8 FRAM migration)."
+links = ["./features.html?mod=atas-tune", "https://github.com/rwjblue/ft-891-patches/issues/373", "https://github.com/rwjblue/ft-891-patches/pull/381"]
+
+[[items]]
+section = "Changed"
+text = "Voice-Memory CQ Repeat v1.4.0 (included in Recommended; simulator tested; transmits — check frequency first): expands Menu 19-18 VMR DELAY to cover every 1-second step from 1s to 10s (adding 6s, 7s, and 9s while keeping 5s default and migrating saved settings on boot), and flashes a brief ~1.5 s PB OFF notice in the top-right banner alongside the error tone when you long-hold CH1–CH5 with F-LIST PB off so it is immediately clear why repeat did not key TX."
+mods = ["voice-memory-repeat"]
+technical = "voice-memory-repeat 1.4.0 (19 presets on Menu 19-18 / EX191800–EX191818 with v1 -> v2 FRAM migration at 0x5ecc..0x5ecf; ~1.5 s Display Bus slot-5 PB OFF notice preserving zero-RF safety)."
+links = ["./features.html?mod=voice-memory-repeat", "https://github.com/rwjblue/ft-891-patches/issues/372", "https://github.com/rwjblue/ft-891-patches/pull/380"]
+
+[[items]]
+section = "Changed"
+text = "SWR Sweep plot markers & live tuner status (included in Recommended; experimental bench tool — transmits automatically, simulator tested only, use a rated shielded dummy load and never on air): pairs bottom-row readouts with matching triangle glyphs (▲LOW for the lower minimum marker and inverted [▼CUR] for the upper cursor marker) and displays live tuner path status in the header (ATAS when Menu 16-15 = ATAS, TNR OFF for OFF/LAMP, TNR BYP/TNR IN for a detected FC-50, and TNR ? only when external tuner state is unverified)."
+mods = ["swr-sweep"]
+technical = "swr-replay 0.5.0 (PANEL renderer paired ▲LOW / ▲MIN and inverted [▼CUR] markers) + swr-sweep 0.8.1 (live tuner-path header status from Menu 16-15 and FC-50 status flags)."
+links = ["./features.html?mod=swr-sweep", "https://github.com/rwjblue/ft-891-patches/issues/375", "https://github.com/rwjblue/ft-891-patches/pull/379"]
+
+[[items]]
+section = "Fixed"
+text = "Key Bus stock [F] hold timing without Shift mods (shared shortcut layer; simulator tested): custom builds that include Key Bus without any [F]-Shift mod now keep stock 1.0 s [F] Menu long-hold and < 1.0 s F-LIST release timing automatically, while builds with Menu Favorites, Soft-Key Pages, or Shift MULTI keep the 2.0 s hold and 250 ms Shift preview."
+mods = ["key-bus"]
+technical = "key-bus 1.1.2 checks installed f_chord / f_preview handler slots before enabling 2.0 s Menu hold and 250 ms Shift preview."
+links = ["https://github.com/rwjblue/ft-891-patches/issues/376", "https://github.com/rwjblue/ft-891-patches/pull/377"]
+
+[[items]]
+section = "Fixed"
+text = "Idle-Sleep quiet-RX fast paths (CPU Idle Sleep is optional; S-Meter Hold and SWR Hold are included in Recommended; simulator tested): trims idle receive loop work across the metering and shared bus layers so optional CPU Idle Sleep enters MAIN CPU SLEEP reliably with sustained headroom alongside the full Recommended Pack and Eco Backlight Dimming."
+mods = ["idle-sleep", "s-meter-hold", "swr-hold"]
+technical = "Quiet-RX main-loop fast paths in s-meter-hold, swr-hold, tx-bus, lifecycle-bus, and idle-sleep preserve sustained 22.12 MHz MAIN CPU SLEEP headroom on the full Recommended + eco-dim + idle-sleep stack."
+links = ["./features.html?mod=idle-sleep", "https://github.com/rwjblue/ft-891-patches/pull/382"]

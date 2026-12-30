@@ -557,7 +557,7 @@ export function buildOperatingChapters(
             ? [
                 {
                   title: "ATAS-120A mobile whip tuning (Menu 19-01 / CAT EX1901)",
-                  detail: "Set Menu 16-15 to ATAS and pick your persisted SWR stop threshold (<=1.5, <=1.8, <=2.0, MIN DIP, or <=1.3) in Menu 19-01 ATAS TARGET (CAT EX1901) before starting a tune.",
+                  detail: "Set Menu 16-15 to ATAS and pick your persisted SWR stop threshold (<=1.3, <=1.5 default, <=1.8, <=2.0, or MIN DIP) in Menu 19-01 ATAS TARGET (CAT EX1901) before starting a tune.",
                   modIds: ["atas-tune"],
                 },
               ]
