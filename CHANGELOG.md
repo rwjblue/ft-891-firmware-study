@@ -2,6 +2,14 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-30
+
+### Changed
+
+- Distribution 24 updates bundled and upstream mods from ft-891-patches@5df0c719 and rwjblue/891flash@9498fd8: upgrades RX Audio Equalizer to 2.0 (16-band graphic + 3-band parametric RX EQ, FAST+V/M UI, 2x10 FRAM presets, ZE4/5/6 CAT; requires Band Up/Down 3.0 and swaps out Band Key Mode), upgrades Band Up/Down to 3.0 (silent-band rewrite) and Key-Hook Chain to 1.2 (relocated 3-slot head), raises Quick Tune (2.6.0 / TX Bus 0.9.0) Menu 19-12 AUTO ceiling to 30 s with new 25s/30s fixed options and transient stock Hi-SWR tolerance for external ATUs, and adds quiet-RX fast paths to smart-cw-bkin, softkey-pages, and swr-tone so idle-sleep enters CPU SLEEP cleanly on the full Recommended pack. [ft-891-patches#365](https://github.com/rwjblue/ft-891-patches/pull/365) [ft-891-patches#366](https://github.com/rwjblue/ft-891-patches/pull/366) [ft-891-patches#370](https://github.com/rwjblue/ft-891-patches/pull/370)
+- Distribution 25 demotes Smart ATAS-120A Tuning (atas-tune 0.4.0) out of the default Recommended preset back to optional with a Known issue warning after K8MRD's 2026-12-30 physical ATAS-120A review (Dist 23 build 0B0GHAKHKE) showed early tuning aborts around 2.8–3.0:1 SWR on 20 m and 40 m and repeated 60 s ATAS recalibrations. Smart ATAS Tune remains selectable in Customize while reworked and awaiting physical hardware re-verification; CAT ATAS-120A Tune stays in Recommended. <https://www.youtube.com/watch?v=Ql-PccvRrgU>
+- Install & Backup Step 1 now surfaces Yaesu’s official FT-891 Files tab download link as a prominent callout and action button above the local firmware dropzone before stock files are loaded, then compacts to a quieter link bar once stock firmware is ready. <https://ft891.n1rwj.com/flash.html>
+
 ## 2026-12-29
 
 ### Changed

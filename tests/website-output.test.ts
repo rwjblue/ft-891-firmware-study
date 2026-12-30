@@ -177,6 +177,10 @@ function checkPages(root: string) {
   assert.match(flash, /id="btn-panel-map"/);
   assert.match(flash, /Franco Venturi/);
   assert.match(flash, /\.\/recovery\.html#if-programming-fails/);
+  assert.match(
+    flash,
+    /id="fw-card"[\s\S]*id="link-yaesu-firmware"[\s\S]*href="https:\/\/www\.yaesu\.com\/product-detail\.aspx\?Model=FT-891&(?:amp;)?CatName=HF%20Transceivers%2FAmplifiers"[\s\S]*target="_blank"[\s\S]*rel="noopener"[\s\S]*id="fw-dropzone"/,
+  );
   assert.doesNotMatch(flash, /role="tablist"|id="decode-input"|chk-embed|embed-build-version|embed build code/i);
   assert.doesNotMatch(read(root, "flash_ui.js"), /innerHTML|enable-experimental-flashing/);
   for (const file of ["decoder.html", "decoder.js"]) {

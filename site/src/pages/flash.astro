@@ -186,6 +186,23 @@ const page = {
             </div>
           </div>
 
+          <div id="fw-yaesu-callout" class="flash-fw-source-callout">
+            <div class="flash-fw-source-copy">
+              <div class="flash-fw-source-title">Official Yaesu December 2022 firmware archive</div>
+              <p class="small muted flash-fw-source-steps">
+                <strong>1)</strong> Open Yaesu’s FT-891 <strong>Files</strong> tab and download <code>FT-891_Firmware_Update_2022_12.zip</code> (includes MAIN, PANEL, and DSP <code>.dat</code>).
+                <strong>2)</strong> Drop the ZIP below or click <strong>Choose Local Firmware</strong>.
+              </p>
+            </div>
+            <a
+              id="link-yaesu-firmware"
+              class="btn btn-primary btn-sm flash-fw-yaesu-btn"
+              href="https://www.yaesu.com/product-detail.aspx?Model=FT-891&CatName=HF%20Transceivers%2FAmplifiers"
+              target="_blank"
+              rel="noopener"
+            >Download official ZIP from Yaesu ↗</a>
+          </div>
+
           <div id="fw-dropzone" class="flash-dropzone" tabindex="0" role="button" aria-label="Choose or drop local Yaesu FT-891 firmware ZIP or files">
             <div class="flash-dropzone-row">
               <svg class="flash-upload-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -203,14 +220,6 @@ const page = {
             <span id="fw-pill-main" class="fw-pill">MAIN 01-10: not loaded</span>
             <span id="fw-pill-panel" class="fw-pill">PANEL 01-01: not loaded</span>
             <span id="fw-pill-dsp" class="fw-pill">DSP 02-05: not loaded</span>
-          </div>
-          <div class="small muted">
-            Need the official Dec 2022 archive (or missing DSP <code>.dat</code>)?
-            <a
-              href="https://www.yaesu.com/product-detail.aspx?Model=FT-891&CatName=HF%20Transceivers%2FAmplifiers"
-              target="_blank"
-              rel="noopener"
-            >Yaesu FT-891 Files tab ↗</a>
           </div>
           <div class="flash-alert flash-alert-warn small">
             <strong>Newer factory DSP notice (V02-06+, e.g. V02-08):</strong> Late-production FT-891 radios ship with factory DSP firmware newer than <code>V02-05</code> (such as <strong>DSP V02-08</strong>, not included in Yaesu’s December 2022 ZIP). Never flash <code>DSP V02-05</code> onto a factory <code>V02-06+</code> radio (via this installer or Yaesu’s updater). Standard MAIN + PANEL mods never touch DSP, and this installer disables unneeded boards and blocks detected board downgrades automatically.

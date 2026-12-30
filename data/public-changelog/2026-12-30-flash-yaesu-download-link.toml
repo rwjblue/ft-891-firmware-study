@@ -1,0 +1,15 @@
+date = "2026-12-30"
+title = "Install & Backup: Prominent Official Yaesu Firmware Download Link"
+surface = "install"
+summary = "Moved the official Yaesu FT-891 Files tab download link into a prominent callout and action button at the top of Step 1 before stock files are loaded."
+covers = [
+  "ft-891-firmware-study:2026-12-30/flash-yaesu-download-link.toml",
+]
+links = ["./flash.html"]
+
+[[items]]
+section = "Changed"
+text = "Install & Backup Step 1 now puts Yaesu’s official FT-891 Files tab download link in a prominent callout with a two-step prompt and action button above the local firmware dropzone, then compacts to a quieter link bar once stock firmware is loaded."
+mods = []
+technical = "Adds #fw-yaesu-callout and #link-yaesu-firmware above #fw-dropzone in site/src/pages/flash.astro and compacts the callout via #fw-card:has(#fw-dropzone.hidden) in site/web/style.css while preserving the exact official Yaesu URL with target=\"_blank\" rel=\"noopener\"."
+links = ["./flash.html"]
