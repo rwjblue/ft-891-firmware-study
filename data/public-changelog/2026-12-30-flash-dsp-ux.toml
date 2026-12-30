@@ -1,0 +1,26 @@
+date = "2026-12-30"
+title = "Install & Backup: DSP Retry Loop Fix & Manual Menu 18-02 Confirmation"
+surface = "install"
+summary = "Fixes the DSP WRITE MODE CAT-verification retry loop when a pre-write port open or sync fails, prevents false uncertain-write locks on zero-byte preflight errors, adds explicit manual Menu 18-02 <= V02-05 confirmation with rev-5 DSP guidance, and sharpens DSP troubleshooting."
+covers = [
+  "ft-891-firmware-study:2026-12-30/flash-dsp-ux.toml",
+]
+links = [
+  "./flash.html",
+  "./recovery.html#do-not-downgrade-newer-factory-dsp-firmware",
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/826",
+]
+
+[[items]]
+section = "Fixed"
+text = "Failed pre-write serial port opens and DSP sync timeouts no longer wipe your verified board versions or board progress, so you can retry directly in DSP WRITE MODE without rebooting into normal mode to re-verify CAT. Zero-byte preflight errors on MAIN and DSP now also report a safe no-write stop instead of leaving a sticky Uncertain Write Warning."
+mods = []
+technical = "Snapshots and restores radioVersions, boardWriteStatus[target], and preFlashUpgradeContext in executeFlash() on non-empty syncFailure, and classifies any !sent preflight error in observeInitialSync() as safe no-write."
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-firmware-study/issues/826", "https://www.youtube.com/watch?v=Ql-PccvRrgU"]
+
+[[items]]
+section = "Changed"
+text = "Operators already in DSP WRITE MODE on a confirmed V02-05 or older radio can now skip normal-mode CAT by explicitly confirming Menu 18-02 DSP VERSION (with a direct link to the rev-5 DSP compatibility guide), while detected V02-06+ / V02-08 downgrades remain 100% hard-blocked and browsers that previously saw a newer factory DSP still require CAT verification unless explicitly dismissed for a different radio."
+mods = []
+technical = "Updates setupCatState(), resolveFlashButtonState(), flashInputs(), updateActionControls(), assertAuthorized(), BoardPlan.astro, and docs/recovery.md; fixes PANEL/DSP dry-run wording in boardSetup() and adds DSP-specific steady-vs-blinking DSP WRITE MODE guidance to #sync-failure."
+links = ["./recovery.html#do-not-downgrade-newer-factory-dsp-firmware", "https://github.com/rwjblue/ft-891-firmware-study/issues/826"]

@@ -2862,7 +2862,7 @@ async function testFlashUiGateAndHelpers() {
       ...ready,
       verifiedPort: false,
       skipCat: true,
-      labMode: target === "dsp",
+      labMode: false,
       boardVersionInspected: false,
       boardVersionConfirmed: true,
     };
@@ -2875,32 +2875,45 @@ async function testFlashUiGateAndHelpers() {
       }
     }
   }
-  // Outside Lab Mode, DSP live writes require a verified CAT port AND an inspected DSP version (Skip CAT / manual confirmation cannot bypass).
+  // Detected DSP downgrade hard block is 100% unbypassable even in Lab Mode with all checkboxes set.
   {
-    const dspNoCat = resolveFlashButtonState({
+    const dspHardBlocked = resolveFlashButtonState({
       target: "dsp", hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true,
-      verifiedPort: false, skipCat: true, labMode: false, boardVersionInspected: false, boardVersionConfirmed: true,
+      verifiedPort: true, skipCat: true, labMode: true, boardVersionInspected: true, boardVersionConfirmed: true,
+      downgradeBlocked: true, downgradeReason: "Radio reports factory DSP V02-08",
     });
-    assert.equal(dspNoCat.disabled, true);
-    assert.match(dspNoCat.label, /CAT Verification Required \(DSP\)/);
-    assert.match(dspNoCat.reason, /lab=1/);
-    const dspUninspected = resolveFlashButtonState({
-      target: "dsp", hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true,
-      verifiedPort: true, labMode: false, boardVersionInspected: false, boardVersionConfirmed: true,
-    });
-    assert.equal(dspUninspected.disabled, true);
-    assert.match(dspUninspected.label, /DSP Version Not Verified Over CAT/);
-    assert.match(dspUninspected.reason, /lab=1/);
+    assert.equal(dspHardBlocked.disabled, true);
+    assert.match(dspHardBlocked.label, /Downgrade Prevented \(DSP\)/);
   }
-  // Uninspected MAIN, PANEL, and Lab-Mode DSP writes must stay disabled until the board version is CAT-inspected or explicitly confirmed.
+  // When this browser previously detected a newer factory DSP (sticky notice undismissed),
+  // DSP live writes require CAT verification outside Lab Mode until verified or dismissed.
+  {
+    const dspStickyNoCat = resolveFlashButtonState({
+      target: "dsp", hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true,
+      verifiedPort: false, skipCat: true, labMode: false, stickyNewerDspVersion: "02-08",
+      boardVersionInspected: false, boardVersionConfirmed: true,
+    });
+    assert.equal(dspStickyNoCat.disabled, true);
+    assert.match(dspStickyNoCat.label, /CAT Verification Required \(DSP\)/);
+    assert.match(dspStickyNoCat.reason, /V02-08/);
+    const dspStickyUninspected = resolveFlashButtonState({
+      target: "dsp", hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true,
+      verifiedPort: true, labMode: false, stickyNewerDspVersion: "02-08",
+      boardVersionInspected: false, boardVersionConfirmed: true,
+    });
+    assert.equal(dspStickyUninspected.disabled, true);
+    assert.match(dspStickyUninspected.label, /DSP Version Not Verified Over CAT/);
+    assert.match(dspStickyUninspected.reason, /V02-08/);
+  }
+  // Uninspected MAIN, PANEL, and DSP writes stay disabled until the board version is CAT-inspected or explicitly confirmed (Menu 18-01..18-03).
   for (const [target, menuPattern] of [
     ["main", /18-01 MAIN VERSION.*V01-10/],
     ["panel", /18-03 LCD VERSION.*V01-01/],
     ["dsp", /18-02 DSP VERSION.*V02-05/],
   ]) {
     for (const base of [
-      { target, hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true, verifiedPort: true, labMode: target === "dsp" },
-      { target, hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true, verifiedPort: false, skipCat: true, labMode: target === "dsp" },
+      { target, hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true, verifiedPort: true, labMode: false },
+      { target, hasPort: true, hasPreparedBoard: true, dryRun: false, liveConfirm: true, verifiedPort: false, skipCat: true, labMode: false },
     ]) {
       const gated = resolveFlashButtonState({ ...base, boardVersionInspected: false, boardVersionConfirmed: false });
       assert.equal(gated.disabled, true);
@@ -3627,9 +3640,20 @@ async function testFlashUiGateAndHelpers() {
     await t.readExactly(1, 500);
   }, fakeStorage), "");
   assert.equal(readUncertainWrite(fakeStorage), null);
+  // Pre-send (!sent) preflight exceptions on any board (main, panel, dsp) clear the recovery warning safely.
+  assert.match(await runGuardedFlash(port, attempt, async () => {
+    throw new Error("bad MAIN image");
+  }, fakeStorage), /MAIN preflight stopped.*bad MAIN image/);
+  assert.equal(readUncertainWrite(fakeStorage), null);
+  assert.match(await runGuardedFlash(port, { ...attempt, target: "dsp" }, async () => {
+    throw new Error("bad DSP dat");
+  }, fakeStorage), /DSP preflight stopped.*bad DSP dat/);
+  assert.equal(readUncertainWrite(fakeStorage), null);
   for (const phase of ["unknown", "selection", "erase", "write"]) {
     await assert.rejects(runGuardedFlash(port, attempt, async t => {
-      if (phase !== "unknown") {
+      if (phase === "unknown") {
+        await t.send([0x99]);
+      } else {
         await inspect(t);
         assert.deepEqual(readUncertainWrite(fakeStorage), attempt);
         await t.send(phase === "selection" ? [0x10, 4] : [0x40]);
@@ -4470,14 +4494,20 @@ async function testFlashUiGateAndHelpers() {
   const mainSetup = boardSetup("main");
   assert.equal(mainSetup.pgm, "left");
   assert.match(mainSetup.steps[0], /off.*unplug DC.*except the Enhanced USB/);
+  assert.match(mainSetup.steps[1], /connect USB-B for a dry run\./);
   assert.match(mainSetup.check, /verified versions and board progress stay saved/i);
   assert.match(mainSetup.steps[3], /Do not press.*PWR/);
   const panelSetup = boardSetup("panel");
   assert.equal(panelSetup.pgm, "right");
+  assert.doesNotMatch(panelSetup.steps[1], /dry run/i);
+  assert.match(panelSetup.steps[1], /connect USB-B\./);
   assert.deepEqual(panelSetup.keys, ["BAND", "FAST", "PWR/LOCK"]);
   assert.match(panelSetup.steps[3], /blank.*orange/);
-  assert.deepEqual(boardSetup("dsp").keys, ["F", "C", "PWR/LOCK"]);
-  assert.match(boardSetup("dsp").steps[3], /DSP WRITE MODE/);
+  const dspSetup = boardSetup("dsp");
+  assert.doesNotMatch(dspSetup.steps[1], /dry run/i);
+  assert.match(dspSetup.steps[1], /connect USB-B\./);
+  assert.deepEqual(dspSetup.keys, ["F", "C", "PWR/LOCK"]);
+  assert.match(dspSetup.steps[3], /DSP WRITE MODE/);
   {
     const mockSvgDoc = () => {
       const create = (tag) => ({
@@ -4574,18 +4604,25 @@ async function testFlashUiGateAndHelpers() {
     const nonDry = setupCatState({ dryRun: true, verified: false, target: board });
     assert.equal(nonDry.showGuide, false);
     assert.equal(nonDry.showPrerequisite, true);
-    assert.equal(nonDry.allowSkipCat, board !== "dsp");
+    assert.equal(nonDry.allowSkipCat, true);
     assert.doesNotMatch(nonDry.message, /Dry Run/);
   }
-  // DSP outside Lab Mode forbids Skip CAT; Lab Mode restores Skip CAT for recovery.
+  // DSP allows manual Skip CAT outside Lab Mode unless this browser has an undismissed sticky newer-factory DSP notice.
   {
-    const dspNoLab = setupCatState({ dryRun: false, verified: false, skipCat: true, target: "dsp", labMode: false });
-    assert.equal(dspNoLab.allowSkipCat, false);
-    assert.equal(dspNoLab.showGuide, false);
-    assert.match(dspNoLab.message, /CAT verification required/);
-    const dspLab = setupCatState({ dryRun: false, verified: false, skipCat: true, target: "dsp", labMode: true });
-    assert.equal(dspLab.allowSkipCat, true);
-    assert.equal(dspLab.showGuide, true);
+    const dspNoSticky = setupCatState({ dryRun: false, verified: false, skipCat: true, target: "dsp", labMode: false });
+    assert.equal(dspNoSticky.allowSkipCat, true);
+    assert.equal(dspNoSticky.showGuide, true);
+    const dspStickyNoLab = setupCatState({
+      dryRun: false, verified: false, skipCat: true, target: "dsp", labMode: false, stickyNewerDspVersion: "02-08",
+    });
+    assert.equal(dspStickyNoLab.allowSkipCat, false);
+    assert.equal(dspStickyNoLab.showGuide, false);
+    assert.match(dspStickyNoLab.message, /CAT verification required.*DSP V02-08/);
+    const dspStickyLab = setupCatState({
+      dryRun: false, verified: false, skipCat: true, target: "dsp", labMode: true, stickyNewerDspVersion: "02-08",
+    });
+    assert.equal(dspStickyLab.allowSkipCat, true);
+    assert.equal(dspStickyLab.showGuide, true);
   }
   assert.match(describeBoardTransition("main", "panel", false), /PGM switch back RIGHT.*Select PANEL/i);
   assert.equal(dryRunContinuation("panel"), "");
