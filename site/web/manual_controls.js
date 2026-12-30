@@ -118,7 +118,10 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
     hasDynamicPower && "PWR",
   ].filter(Boolean);
   const hasBandKey = has(set, "band-key");
-  const hasBandUp = hasBandKey || has(set, "bandupdown");
+  const hasBandUpDown = has(set, "bandupdown");
+  const hasBandUp = hasBandKey || hasBandUpDown;
+  const hasModeSelect = has(set, "mode-select");
+  const hasModsModeTool = hasModeSelect && (hasModsPage || has(set, "cw-decode") || has(set, "function-pages"));
   const hasSmartQDial = has(set, "smart-quick-dial");
   const hasFineQDial = has(set, "quickdial_fine");
   const hasClarXit = has(set, "clar-xit");
@@ -195,7 +198,8 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
       action: hasBandKey ? "Band Down (UP-DN only)" : "One-Press Band Down",
       detail: hasBandKey
         ? "Set Menu 19-05 BAND KEY to UP-DN first. Tap [BAND] to step up or hold [FAST] and tap [BAND] repeatedly to step down (blocked during TX). PICKER is the default."
-        : "Steps down one amateur band (blocked during TX). Plain tap [BAND] steps up; hold [BAND] alone opens MODE SELECT.",
+        : "Steps down one amateur band on release (blocked during TX). Plain tap [BAND] steps up; [BAND]+[A/B] or [V/M] skips stepping for EQ chords (holding [BAND] no longer opens MODE SELECT in v3.0 — use " +
+          (hasModsModeTool ? "MODS → MODE or CAT MD0<mode>;, e.g. MD02; for USB)." : "CAT MD0<mode>;, e.g. MD02; for USB, or add Mode & Sideband Select with a MODS tool for MODS → MODE)."),
       modIds: modsList(set, ["band-key", "bandupdown"]),
     });
   }
@@ -254,9 +258,11 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
   const hasModsPage = hasProfiles || hasQuickTune || hasSweep || hasDynamicPower;
   const canBindMods = hasSoftPages && hasModsPage;
   const hasBandKey = has(set, "band-key");
-  const hasBandUp = hasBandKey || has(set, "bandupdown");
+  const hasBandUpDown = has(set, "bandupdown");
+  const hasBandUp = hasBandKey || hasBandUpDown;
   const hasBandBadge = has(set, "band-badge");
   const hasModeSelect = has(set, "mode-select");
+  const hasModsModeTool = hasModeSelect && (hasModsPage || has(set, "cw-decode") || has(set, "function-pages"));
   const hasBandFilters = has(set, "band-filters");
   const hasIfShift = has(set, "ifshift_preserve");
   const hasSmartQDial = has(set, "smart-quick-dial");
@@ -718,12 +724,12 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
       zone: "top-edge",
       label: "[BAND] Band / Mode",
       shortLabel: "BAND",
-      role: hasBandKey ? "Band Picker or Stepping · Hold Mode" : hasBandUp && hasModeSelect ? "Band Up · Hold Mode & USB/LSB" : hasBandUp ? "One-Press Band Up · Hold Mode" : "Band & Mode Picker",
+      role: hasBandKey ? "Band Picker or Stepping · Hold Mode" : hasBandUpDown ? "One-Press Band Up/Down (Silent Hold)" : "Band & Mode Picker",
       summary: hasBandKey
         ? "Tap for Band Select (PICKER, default) or choose UP-DN in Menu 19-05 for one-press stepping. Hold [BAND] for MODE SELECT."
-        : hasBandUp
-        ? "Tap to step up one band, hold [FAST] + tap [BAND] to step down, or hold [BAND] alone to open MODE SELECT" +
-          (hasModeSelect ? " (with direct LSB / AUTO / USB selection)." : ".")
+        : hasBandUpDown
+        ? "Tap to step up one band or hold [FAST] + tap [BAND] to step down (decided on release; [BAND]+[A/B] or [V/M] skips stepping for EQ chords). Holding [BAND] is suppressed in v3.0 — switch modes via " +
+          (hasModsModeTool ? "MODS → MODE (or a bound MODE hotkey) or CAT MD0<mode>; (e.g. MD02; for USB)." : "CAT MD0<mode>; (e.g. MD02; for USB; or add Mode & Sideband Select with a MODS tool for MODS → MODE).")
         : "Tap to select a band with the main dial; hold ~1 s to open MODE SELECT" +
           (hasModeSelect ? " (including direct LSB / AUTO / USB choice)." : "."),
       stockSummary: "Tap opens the band-select popup (turn Main Dial to pick a band); hold ~1 s opens MODE SELECT.",
@@ -731,7 +737,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
         {
           trigger: "Tap [BAND]",
           effect: (hasBandUp
-            ? (hasBandKey ? "PICKER (default) opens Band Select. Turn the main dial to choose a band. UP-DN steps up one band (blocked during TX)." : "Steps up one amateur band immediately (blocked during TX).")
+            ? (hasBandKey ? "PICKER (default) opens Band Select. Turn the main dial to choose a band. UP-DN steps up one band (blocked during TX)." : "Steps up one amateur band on release (blocked during TX).")
             : "Opens the band picker; turn the Main Dial or tap a band, then confirm.") +
             (hasBandBadge ? " Momentary Band Badge flashes the active meter band (for example 20M) in a centered top-center toast for ~2 s on RX." : "") +
             (hasBandFilters ? " Per-Band Filter & DSP Memory preserves your WIDTH, SHIFT, DNR, Notch, APF, and Clarifier for each band (configurable in Menu 19-06)." : hasIfShift ? " Preserves SSB IF Shift and Width per band." : ""),
@@ -742,19 +748,36 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
               {
                 trigger: "Hold [FAST] + tap [BAND]",
                 effect:
-                  (hasBandKey ? "In UP-DN only: " : "") + "Steps down one amateur band immediately (blocked during TX)." +
+                  (hasBandKey ? "In UP-DN only: " : "") + "Steps down one amateur band" + (hasBandUpDown ? " on release" : " immediately") + " (blocked during TX)." +
                   (hasBandBadge ? " Momentary Band Badge briefly shows the active meter band in a centered top-center toast on RX." : ""),
                 modIds: modsList(set, ["band-key", "bandupdown", "band-badge"]),
               },
             ]
           : []),
-        {
-          trigger: "Hold [BAND] (~1 s)",
-          effect: hasModeSelect
-            ? "Opens MODE SELECT (nothing times out; press [F] or PTT to cancel). Turn MAIN DIAL or MULTI, then click MULTI or press [BAND] to choose. Choosing SSB opens LSB / AUTO / USB—click MULTI or press [BAND] to confirm; saves per band and VFO with Menu 11-07 on AUTO."
-            : "Opens MODE SELECT (SSB, CW, RTTY, DATA, AM, FM). Turn MAIN DIAL to pick a mode and confirm.",
-          modIds: hasModeSelect ? ["mode-select"] : [],
-        },
+        ...(hasBandUpDown
+          ? [
+              {
+                trigger: "[BAND] + [A/B] or [V/M]",
+                effect: "Suppresses band stepping while holding [BAND] so companion Key-Hook Chain chords (such as RX Audio EQ v2.0 preset quick-recall) act cleanly without changing bands.",
+                modIds: ["bandupdown"],
+              },
+              {
+                trigger: hasModsModeTool ? "[F] → MODS → MODE (or CAT MD0<mode>;)" : "CAT MD0<mode>; (or add Mode & Sideband Select + a MODS tool)",
+                effect: hasModsModeTool
+                  ? "Band Up/Down v3.0 suppresses long-press [BAND]. Open MODE SELECT from MODS → MODE (or a bound MODE hotkey; nothing times out; press [F] or PTT to cancel). Turn MAIN DIAL or MULTI and click MULTI to choose; picking SSB opens LSB / AUTO / USB saved per band and VFO with Menu 11-07 on AUTO."
+                  : "Band Up/Down v3.0 suppresses long-press [BAND] to keep chord holds silent. Switch operating modes via CAT MD0<mode>; (for example MD01; LSB, MD02; USB, MD03; CW-U, MD0C; DATA-U) or add Mode & Sideband Select with a MODS tool (e.g. Profiles or Quick Tune) to open MODE SELECT from MODS → MODE.",
+                modIds: modsList(set, ["bandupdown", "mode-select"]),
+              },
+            ]
+          : [
+              {
+                trigger: "Hold [BAND] (~1 s)",
+                effect: hasModeSelect
+                  ? "Opens MODE SELECT (nothing times out; press [F] or PTT to cancel). Turn MAIN DIAL or MULTI, then click MULTI or press [BAND] to choose. Choosing SSB opens LSB / AUTO / USB—click MULTI or press [BAND] to confirm; saves per band and VFO with Menu 11-07 on AUTO."
+                  : "Opens MODE SELECT (SSB, CW, RTTY, DATA, AM, FM). Turn MAIN DIAL to pick a mode and confirm.",
+                modIds: hasModeSelect ? ["mode-select"] : [],
+              },
+            ]),
       ],
       tips: [
         ...(hasBandKey ? ["Switch Menu 19-05 BAND KEY without reflashing: PICKER (CAT EX19050;) or UP-DN (EX19051;). Saved choices survive upgrades. Press [CLAR] while editing to restore PICKER, then click MULTI to save."] : []),
@@ -1009,7 +1032,7 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   add("05-04", "swr-tone", "Controls volume of the falling-pitch SWR Audio Tone (enabled via Menu 19-02; 0 mutes it even when MONI is off).");
   add("05-18", "clar-xit", "Preserved untouched by Clarifier long-press temporary XIT—your saved mode stays intact across power cycles.");
   add("07-09", "smart-cw-bkin", "Expanded with six speed-tracking AUTO dit-length presets (AUTO 4d, 7d, 8d [default], 10d, 14d, 21d; clamped 120–1500 ms with live ms display like A8d 480ms at current WPM) ahead of stock 30msec–3000msec fixed delays for live electronic-keyer paddles in simplex CW/CW-R (CAT EX07090004;–0021;; [CLAR] resets to AUTO 8d; CAT SDxxxx; switches to FIXED).");
-  add("11-07", "mode-select", "Kept automatically at AUTO when you pick per-band/VFO LSB or USB inside Hold [BAND] → MODE SELECT.");
+  add("11-07", "mode-select", "Kept automatically at AUTO when you pick per-band/VFO LSB or USB inside MODE SELECT" + (has(set, "bandupdown") ? " (MODS → MODE)." : " (Hold [BAND] or MODS → MODE)."));
   add("11-07", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]); note 11-07 is global rather than per-VFO.");
   add("14-01", "smart-quick-dial", "Expanded with mode-aware AUTO (default: 500 Hz CW/DATA/RTTY, 1 kHz SSB) plus 1, 5, and 10 kHz; CAT EX14010–EX14016.");
   add("14-01", "quickdial_fine", "Expanded with 1, 5, and 10 kHz steps (default 10 kHz) alongside stock 50/100/500 kHz; CAT EX14010–EX14015.");
@@ -1207,7 +1230,7 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
       shortCode: "QTUNE",
       name: "Quick Tune (CW carrier)",
       category: "MODS Page",
-      description: "Requests a CW carrier immediately. Check 19-11 (5–10 W ceiling) and 19-12 (AUTO or fixed 2–20 s) first. AUTO stops on steady low indicated SWR or at 10 s.",
+      description: "Requests a CW carrier immediately. Check 19-11 (5–10 W ceiling) and 19-12 (AUTO or fixed 2–30 s) first. AUTO stops on steady low indicated SWR or at 30 s and tolerates transient stock Hi-SWR for external ATUs.",
       modId: "quick-tune",
       transmits: true,
     });

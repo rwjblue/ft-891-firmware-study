@@ -118,6 +118,7 @@ import {
   ONE_SHOT_F_TARGETS,
   ONE_SHOT_FAST_TARGETS,
   getControlInfo,
+  modeHelperStrategy,
   mapKeyboardEvent,
 } from "./controls_meta.js";
 import {
@@ -1041,12 +1042,13 @@ async function testCatalogAndBundledPatches() {
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "cpu");
   assert.equal(band.statusLabel, "Simulator tested");
-  assert.equal(band.version, "2.0");
-  assert.match(band.gesture, /MODE SELECT/);
+  assert.equal(band.version, "3.0");
+  assert.match(band.gesture, /band down/i);
   const eq = PATCH_CATALOG.find((p) => p.id === "eq");
   assert.equal(eq.status, "bench");
   assert.equal(eq.statusLabel, "Radio tested");
-  assert.equal(eq.version, "1.0");
+  assert.equal(eq.version, "2.0");
+  assert.deepEqual(eq.requires, ["bandupdown"]);
   assert.deepEqual(eq.conflicts, ["scope"]);
   assert.equal(GRID_PROVIDERS.some((p) => p.id === "keyhook-chain" && p.source.type === "remote"), true);
   assert.match(FLASH_891_PATCHES_REF, /^[0-9a-f]{40}$/);
@@ -1372,6 +1374,18 @@ function testControlsMetaAndKeyboard() {
   const legacyBand = getControlInfo("band", new Set(["bandupdown"]));
   assert.equal(legacyBand.sublabel, "↑ / FAST+↓");
   assert.equal(legacyBand.fastSublabel, "BAND ↓");
+  assert.equal(modeHelperStrategy(empty), "hold-band");
+  assert.equal(modeHelperStrategy(rec), "hold-band");
+  assert.equal(modeHelperStrategy(new Set(["bandupdown"])), "unavailable");
+  assert.equal(modeHelperStrategy(new Set(["bandupdown", "mode-select", "key-bus"])), "unavailable");
+  assert.equal(modeHelperStrategy(new Set(["bandupdown", "mode-select", "profiles", "key-bus"])), "mods-mode");
+  const modeUnavailable = getControlInfo("mode", new Set(["bandupdown"]));
+  assert.equal(modeUnavailable.disabled, true);
+  assert.match(modeUnavailable.patched, /MD0<mode>;/);
+  const modeViaMods = getControlInfo("mode", new Set(["bandupdown", "mode-select", "profiles", "key-bus"]));
+  assert.equal(modeViaMods.disabled, false);
+  assert.equal(modeViaMods.sublabel, "MODS>MODE");
+  assert.match(modeViaMods.patched, /MODS → MODE/);
   assert.match(bandPatched.patched, /Band Up/);
   assert.match(bandPatched.patched, /MODE SELECT/);
   for (const control of ["band", "mode", "multi", "vfo"]) {
@@ -3152,13 +3166,16 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence("key-bus", "2.0.0").status, "untested");
 
   const bandupdown = cpuGroup.items.find((m) => m.id === "bandupdown");
-  assert.equal(bandupdown.version, "2.0");
+  assert.equal(bandupdown.version, "3.0");
   assert.equal(bandupdown.statusLabel, "Simulator tested");
+  assert.equal(patchEvidence("bandupdown", "2.0").status, "cpu");
   assert.equal(patchEvidence("bandupdown", "1.1").status, "bench");
   const eqMod = benchGroup.items.find((m) => m.id === "eq");
-  assert.equal(eqMod.version, "1.0");
+  assert.equal(eqMod.version, "2.0");
   assert.equal(eqMod.statusLabel, "Radio tested");
   assert.equal(patchEvidence(eqMod.id, eqMod.version).status, "bench");
+  assert.equal(patchEvidence("eq", "1.0").status, "bench");
+  assert.equal(patchEvidence("keyhook-chain", "1.2").status, "cpu");
   assert.equal(patchEvidence("keyhook-chain", "1.1").status, "cpu");
   const voltmeter = cpuGroup.items.find((m) => m.id === "voltmeter");
   assert.equal(voltmeter.version, "1.1");
@@ -3166,7 +3183,9 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence("voltmeter", "1.0").status, "bench");
 
   const quickTune = cpuGroup.items.find((m) => m.id === "quick-tune");
-  assert.equal(quickTune.version, "2.5.0");
+  assert.equal(quickTune.version, "2.6.0");
+  assert.equal(patchEvidence("quick-tune", "2.5").status, "cpu");
+  assert.equal(patchEvidence("tx-bus", "0.8").status, "cpu");
   assert.equal(patchEvidence("quick-tune", "2.3").status, "cpu");
   assert.equal(patchEvidence("quick-tune", "2.2").status, "cpu");
   assert.equal(patchEvidence("quick-tune", "2.1").status, "cpu");
@@ -4032,13 +4051,13 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(fourWay.exceeded, false);
 
     const soloEq = computeDspDatBudget(["eq"]);
-    assert.equal(soloEq.usedBytes, 144628);
-    assert.equal(soloEq.remainingBytes, 51980);
+    assert.equal(soloEq.usedBytes, 144920);
+    assert.equal(soloEq.remainingBytes, 51688);
     assert.equal(soloEq.exceeded, false);
 
     const fourWayEq = computeDspDatBudget(["eq", "dsp-idle", "cat-dvs-upload", "cessb"]);
-    assert.equal(fourWayEq.usedBytes, 147660);
-    assert.equal(fourWayEq.remainingBytes, 48948);
+    assert.equal(fourWayEq.usedBytes, 147952);
+    assert.equal(fourWayEq.remainingBytes, 48656);
     assert.equal(fourWayEq.exceeded, false);
 
     // Exact ceiling boundary (196,608 B fits; +4 B exceeds)

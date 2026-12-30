@@ -183,9 +183,9 @@ test("buildMenuReference and buildManualBook append build-filtered Group 19 MODS
   const tune = buildMenuReference(["quick-tune"], { menuBusEnabled: true }).at(-1);
   assert.deepEqual(tune.items.map((row: { id: string; catSyntax: string }) => [row.id, row.catSyntax]), [
     ["19-11", "EX1911; / EX191105;–EX191110;"],
-    ["19-12", "EX1912; / EX19120;–EX19126;"],
+    ["19-12", "EX1912; / EX19120;–EX19128;"],
   ]);
-  assert.match(tune.items[1].valueText, /2s.*20s.*AUTO/);
+  assert.match(tune.items[1].valueText, /2s.*30s.*AUTO/);
 
   const dist21Menus = buildMenuReference(["vfo-accel", "smart-cw-bkin", "meter-avg"], { menuBusEnabled: true }).at(-1);
   assert.deepEqual(
@@ -528,4 +528,44 @@ test("manual_cockpit parses v1 and v2 presets, builds control overrides and menu
   assert.equal(modCockpit.menuValueById.get("02-03"), "0");
   assert.equal(modCockpit.menuValueById.get("14-01"), "AUTO");
   assert.equal(modCockpit.menuValueById.get("14-02"), "10 Hz / 1 kHz");
+});
+
+test("Operating Manual documents Band Up/Down v3.0 silent-band mode selection accurately", () => {
+  const withModeSelect = buildManualBook(["eq", "bandupdown", "mode-select", "profiles", "key-bus"]);
+  const bandCtrlWith = withModeSelect.controls.find((c: { id: string }) => c.id === "band");
+  assert.ok(bandCtrlWith);
+  assert.doesNotMatch(bandCtrlWith.summary, /hold \[BAND\] alone/i);
+  assert.match(bandCtrlWith.summary, /MODS → MODE/);
+  assert.ok(
+    !bandCtrlWith.gestures.some((g: { trigger: string }) => /Hold \[BAND\]/i.test(g.trigger)),
+    "bandupdown v3.0 should not list Hold [BAND] as a MODE SELECT gesture"
+  );
+  assert.ok(bandCtrlWith.gestures.some((g: { trigger: string }) => g.trigger.includes("MODS → MODE")));
+
+  const bandsSectionWith = withModeSelect.chapters
+    .flatMap((ch: { sections?: Array<{ id: string; intro: string; steps: Array<{ detail: string }> }> }) => ch.sections ?? [])
+    .find((s: { id: string }) => s.id === "basic-bands-modes");
+  assert.ok(bandsSectionWith);
+  assert.doesNotMatch(bandsSectionWith.intro, /holding \[BAND\] opens MODE SELECT/i);
+  assert.match(bandsSectionWith.steps[1].detail, /MODS → MODE/);
+  assert.doesNotMatch(bandsSectionWith.steps[1].detail, /^Hold \[BAND\]/);
+
+  // Without a function-pages provider (MODS page), mode-select cannot expose MODS -> MODE.
+  const withoutModsPage = buildManualBook(["eq", "bandupdown", "mode-select", "key-bus"]);
+  const bandCtrlNoMods = withoutModsPage.controls.find((c: { id: string }) => c.id === "band");
+  assert.ok(bandCtrlNoMods);
+  assert.match(bandCtrlNoMods.summary, /CAT MD0<mode>;/);
+  assert.doesNotMatch(bandCtrlNoMods.summary, /switch modes via MODS → MODE/);
+
+  const soloBandUpDown = buildManualBook(["bandupdown"]);
+  const bandCtrlSolo = soloBandUpDown.controls.find((c: { id: string }) => c.id === "band");
+  assert.ok(bandCtrlSolo);
+  assert.match(bandCtrlSolo.summary, /CAT MD0<mode>;/);
+  assert.doesNotMatch(bandCtrlSolo.summary, /CAT MD0;/);
+  assert.ok(!bandCtrlSolo.gestures.some((g: { trigger: string }) => /Hold \[BAND\]/i.test(g.trigger)));
+
+  // Stock and Band Key Mode still keep Hold [BAND] (~1 s) for MODE SELECT.
+  const withBandKey = buildManualBook(["band-key", "mode-select", "key-bus"]);
+  const bandCtrlKey = withBandKey.controls.find((c: { id: string }) => c.id === "band");
+  assert.ok(bandCtrlKey.gestures.some((g: { trigger: string }) => g.trigger === "Hold [BAND] (~1 s)"));
 });

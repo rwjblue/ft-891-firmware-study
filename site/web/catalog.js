@@ -13,13 +13,13 @@ import { RECOMMENDED_SETTINGS_PROFILE } from "./preset_profiles.js";
 import { sha256Hex } from "./sha256.js";
 
 // Upstream 891flash community patch pin — synced one-way from rwjblue/ft-891-patches/data/891flash.toml.
-export const FLASH_891_PATCHES_REF = "46e21b6ca06e83b1aa4d4e8ce61d06b3344e7c89";
+export const FLASH_891_PATCHES_REF = "9498fd82f1a048c7fdee9bcf0e831f3f64fe4779";
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_PATCHES_REF}/patches`;
 export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_PATCHES_REF}`;
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "9498fd82f1a048c7fdee9bcf0e831f3f64fe4779";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/0de8705962cb5561f7fd6840fb302dde6eed6d02";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/5df0c71985e7d92ba1648b3a9ea34466eb0e78b3";
 
 export const STOCK_DSP_DAT_SIZE = 124260;
 export const FT891_SCOPE_DAT_SIZE = 127988;
@@ -58,7 +58,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "bandupdown",
     bitIndex: 1,
-    version: "2.0",
+    version: "3.0",
     addedDate: "2026-11-24",
     name: "One-Press Band Up / Down",
     shortName: "Band Up/Down",
@@ -70,19 +70,19 @@ export const PATCH_CATALOG = Object.freeze([
     simulatable: true,
     inRecommended: false,
     supersededBy: "band-key",
-    supersessionReason: "Band Key Mode adds a runtime PICKER / UP-DN toggle in Menu 19-05 (CAT EX1905) and runs on Key Bus so [FAST] and [BAND] cleanly respect Eco Dim wake and menus.",
+    supersessionReason: "Band Key Mode adds a runtime PICKER / UP-DN toggle in Menu 19-05 (CAT EX1905), keeps long-press [BAND] MODE SELECT, and runs on Key Bus so [FAST] and [BAND] cleanly respect Eco Dim wake and menus.",
     requires: [],
     conflicts: ["band-key"],
-    footprint: "Main · One-press band stepping (via Key-Hook Chain)",
-    summary: "Tap [BAND] to step up, [FAST]+[BAND] to step down, or hold [BAND] for MODE SELECT.",
+    footprint: "Main · One-press band stepping + silent-band chord window (via Key-Hook Chain 1.2)",
+    summary: "Tap [BAND] to step up or [FAST]+[BAND] to step down, with silent-band hold for EQ quick-recall chords.",
     stock: "Tap [BAND] and turn the main dial to pick a band; hold [BAND] to pick a mode.",
-    solution: "One-press band stepping in both directions, while keeping long-press MODE SELECT intact. Version 2.0 registers on Key-Hook Chain (included automatically) so it coexists with RX Audio EQ.",
-    gesture: "Tap [BAND] for band up, hold [FAST] + tap [BAND] for band down, or hold [BAND] alone for MODE SELECT.",
+    solution: "One-press band stepping on release in both directions (locked out during TX). Version 3.0 uses a silent-band hold on Key-Hook Chain 1.2 (included automatically) so [BAND]+[A/B] and [BAND]+[V/M] chords work cleanly with RX Audio EQ v2.0 without stepping bands; holding [BAND] no longer opens MODE SELECT (use MODS → MODE with Mode & Sideband Select, or CAT MD0<mode>; such as MD02; for USB).",
+    gesture: "Tap [BAND] for band up or hold [FAST] + tap [BAND] for band down (decided on release; [BAND]+[A/B] or [V/M] skips stepping for EQ chords).",
     demoId: "band-up",
     source: {
       type: "remote",
       url: `${FLASH_891_RAW_BASE}/ft891_bandupdown.patch.json`,
-      sha256: "27df82fce36411c4294b8b670d37de61711b3720253ea7b65f01357aaecfd0ca",
+      sha256: "123eae86c8700b36e6c9a61737ebb7198019793d878ff17698910e839343ac93",
     },
   },
   {
@@ -204,11 +204,11 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "eq",
     bitIndex: 42,
-    version: "1.0",
+    version: "2.0",
     dspDatFormat: "dat",
-    dspDatOverhead: 20368,
+    dspDatOverhead: 20660,
     addedDate: "2026-12-25",
-    name: "16-Band RX Audio Equalizer (DSP 02-05)",
+    name: "RX Audio Equalizer (16-Band Graphic + 3-Band Parametric, DSP 02-05)",
     shortName: "RX Audio EQ (02-05)",
     author: "Franco Venturi (K4VZ)",
     repo: "fventuri/891flash",
@@ -217,19 +217,19 @@ export const PATCH_CATALOG = Object.freeze([
     category: "Tuning & Filters",
     simulatable: false,
     inRecommended: false,
-    recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios). Conflicts with Panadapter.",
-    requires: [],
+    recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios). Requires Band Up/Down 3.0 (swaps out Band Key Mode) and conflicts with Panadapter.",
+    requires: ["bandupdown"],
     conflicts: ["scope"],
-    footprint: "Main + Panel + DSP 02-05 · 16-band graphic RX EQ · ZE; CAT + 10 FRAM presets",
-    summary: "16-band receive-only graphic EQ with on-radio faders, 10 FRAM presets, and ZE; CAT (DSP 02-05 only).",
-    stock: "Receive audio shaping is limited to IF contour, shift, width, and notch rather than a multi-band graphic equalizer.",
-    solution: "Adds a 16-band constant-Q receive audio equalizer in DSP 02-05 (bypassed by default; TX path untouched) with 10 FRAM presets, an on-radio bipolar fader overlay on the SCP screen ([FAST]+[A/B]), and the ZE; CAT protocol. Coexists with Band Up/Down 2.0 via Key-Hook Chain and stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit; conflicts with DSP-FFT Panadapter.",
-    gesture: "Verify Menu 18-02 shows 02-05 first. Press [FAST]+[A/B] on RX to open the 16-band EQ screen (MULTI selects band, AF/VOLUME adjusts gain, [A]/[B] SAV/RCL), or control via ZE; CAT.",
-    hardwareWarning: "DSP 02-05 (CS4270 codec) hardware only — incompatible with late-production V02-06 and rev-5 V02-08 radios (downgrading DSP locks the radio). Verify Menu 18-02 shows 02-05 before flashing; upstream tested eq 1.0 on hardware with keyhook-chain 1.0 (retest with relocated keyhook-chain 1.1 pending).",
+    footprint: "Main + Panel + DSP 02-05 · 16-band graphic + 3-band parametric RX EQ · ZE; CAT + 2×10 FRAM presets",
+    summary: "16-band graphic + 3-band parametric RX EQ with on-radio UI, 2×10 presets, and ZE; CAT (DSP 02-05 only).",
+    stock: "Receive audio shaping is limited to IF contour, shift, width, and notch rather than a multi-band graphic or parametric equalizer.",
+    solution: "Adds two receive-only EQ engines in DSP 02-05 (bypassed by default; TX path untouched): a 16-band constant-Q graphic EQ ([FAST]+[A/B], 10 FRAM presets) and a 3-band RBJ parametric EQ with an in-kernel stability guard ([FAST]+[V/M], 10 unified FRAM presets), plus [BAND]+[A/B] and [BAND]+[V/M] quick-recall chords and ZE;/ZE4–6; CAT control. Requires Band Up/Down 3.0 (silent-band hold enables [BAND]+ chords; swaps out Band Key Mode) and Key-Hook Chain 1.2 (included automatically). Stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit; conflicts with DSP-FFT Panadapter.",
+    gesture: "Verify Menu 18-02 shows 02-05 first. Press [FAST]+[A/B] for 16-band graphic EQ (MULTI=band, AF=gain, [A]/[B]=SAV/RCL) or [FAST]+[V/M] for 3-band parametric EQ (AF=gain, DIAL=freq, MULTI=Q, push MULTI=band); [BAND]+[A/B] or [BAND]+[V/M] cycles presets, or control via ZE; CAT.",
+    hardwareWarning: "DSP 02-05 (CS4270 codec) hardware only — incompatible with late-production V02-06 and rev-5 V02-08 radios (downgrading DSP locks the radio). Verify Menu 18-02 shows 02-05 before flashing; upstream tested eq 2.0 on hardware with upstream keyhook-chain 1.1 (retest stacked with relocated keyhook-chain 1.2 and ft-891-patches DSP mods pending).",
     source: {
       type: "remote",
       url: `${FLASH_891_RAW_BASE}/ft891_eq.patch.json`,
-      sha256: "abe96740006c7585748b6a921df58f5547d3a3dbc3884f12324479fbb0aa5bc3",
+      sha256: "ecdefac42c579481487960f6e8d0c7fc77971ee446b0b2d1e70923a34ad78954",
     },
   },
 
@@ -401,7 +401,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "794bd526c71915acd4548fc7769eaa1e77f24679d14c723a1740205822065a22",
+      sha256: "f2da5e553e8e500a54221aaf677b33e497d5c5125576accfe8747873295d06e2",
     },
   },
   {
@@ -462,7 +462,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "quick-tune",
     bitIndex: 15,
-    version: "2.5.0",
+    version: "2.6.0",
     addedDate: "2026-12-11",
     name: "Quick Tune · adjustable CW carrier",
     shortName: "Quick Tune",
@@ -475,16 +475,16 @@ export const PATCH_CATALOG = Object.freeze([
     inRecommended: true,
     requires: ["key-bus"],
     conflicts: [],
-    footprint: "Main · 5–10 W ceiling · AUTO or 2–20 s · simulator tested only",
+    footprint: "Main · 5–10 W ceiling · AUTO (30 s) or 2–30 s · simulator tested only",
     summary: "Press MULTI on QTUNE or a bound QTUNE key on receive to start a CW carrier immediately.",
     stock: "Tuning a manual tuner normally takes several mode and power changes.",
-    solution: "Set a ceiling in Menu 19-11 (default 5 W). Lower power limits still apply. Menu 19-12 defaults to AUTO: stop on steady low indicated SWR or after 10 seconds. Choose a fixed time for manual tuning.",
+    solution: "Set a ceiling in Menu 19-11 (default 5 W; 8–10 W helps some external ATUs sense RF reliably). Lower power limits still apply. Menu 19-12 defaults to AUTO: stop on steady low indicated SWR or after 30 seconds, tolerating transient stock Hi-SWR while external ATUs hunt (hardware SWR/PLL fault alarms still abort). Choose a fixed 2–30 s time for manual tuning.",
     gesture: "Check the transmit frequency first. Tap F to MODS, turn to QTUNE and press MULTI once. An assigned QTUNE key also starts immediately. No confirmation. Press again to stop.",
     demoId: "quick-tune",
     source: {
       type: "local",
       url: "./patches/quick-tune.patch.json",
-      sha256: "60f9cd4d066cbb4e636e0f65a1ff094f3b95686632f24199a42018a609b0a6eb",
+      sha256: "f136f78965aee293bba5d41cb6e035cd4dc79ec5c1bc45240d49db66b88b8a55",
     },
   },
   {
@@ -867,7 +867,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/swr-tone.patch.json",
-      sha256: "64e0bdc6301d33cf9066438599f55302b678d288ae38e5b5a0c9b2f44d3639ee",
+      sha256: "2a6013724e24b07d00176a26ee15a90b5d37f12deba3487129a71c900302d32b",
     },
   },
   {
@@ -1231,7 +1231,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/smart-cw-bkin.patch.json",
-      sha256: "cb12a3c16b99255ded1548ff1137b7a26046f014d62a3dd4ff65eb3ffb183d15",
+      sha256: "714b77d6eb40386f2ec5b38fd39fcef107d6c41f47f5fa3656a84cb38296b1d2",
     },
   },
   {
@@ -1832,7 +1832,7 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "recommended",
     modId: "quick-tune",
     gesture: "Tap [F] → MODS → QTUNE",
-    summary: "Set the power ceiling (19-11) and duration (19-12). Defaults: 5 W and AUTO, which stops on steady low indicated SWR or at 10 seconds. Simulator tested only.",
+    summary: "Set the power ceiling (19-11, 5–10 W) and duration (19-12, AUTO up to 30 s or fixed 2–30 s). Tolerates transient stock Hi-SWR for external ATUs; stops on steady low SWR or timeout. Simulator tested only.",
     howTo: "Check the transmit frequency first. Tap [F] to MODS, turn MULTI to QTUNE and press once to start. Watch the countdown. Press again to stop. Mode and power settings stay unchanged.",
     keywords: ["tune", "tuner", "quick tune", "qtune", "carrier", "swr", "5w", "5 w", "19-11", "19-12", "ex1911", "ex1912", "cw", "manual tuner", "antenna"],
   },
@@ -2083,14 +2083,14 @@ export const FEATURE_CATALOG = Object.freeze([
   },
   {
     id: "rx-audio-eq",
-    title: "16-Band RX Audio Equalizer (DSP 02-05 Only)",
+    title: "RX Audio Equalizer (16-Band Graphic + 3-Band Parametric, DSP 02-05 Only)",
     taskGroup: "Tuning, Filters & Digital",
     tier: "optional",
     modId: "eq",
-    gesture: "[FAST]+[A/B] on RX · ZE; CAT · DSP 02-05 only",
-    summary: "Optional 16-band receive-only graphic audio equalizer for confirmed DSP 02-05 (CS4270) radios with an on-radio fader screen, 10 FRAM presets, and ZE; CAT control. Conflicts with DSP-FFT Panadapter.",
-    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (Tuning & Filters), then press [FAST]+[A/B] on RX to adjust the 16 bands with MULTI and AF/VOLUME or drive it over USB CAT via ZE;.",
-    keywords: ["eq", "equalizer", "rx audio", "graphic eq", "16-band", "ze", "fader", "dsp", "02-05", "cs4270", "presets", "audio"],
+    gesture: "[FAST]+[A/B] graphic · [FAST]+[V/M] parametric · ZE; CAT · DSP 02-05 only",
+    summary: "Optional receive-only 16-band graphic + 3-band parametric equalizer for confirmed DSP 02-05 (CS4270) radios with on-radio panels, 2×10 FRAM presets, [BAND]+ quick recall, and ZE;/ZE4–6; CAT. Requires Band Up/Down 3.0 (swaps out Band Key Mode) and conflicts with Panadapter.",
+    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (Tuning & Filters — auto-enables Band Up/Down 3.0 and swaps out Band Key Mode), then press [FAST]+[A/B] for graphic EQ or [FAST]+[V/M] for 3-band parametric EQ, or control over USB CAT via ZE;.",
+    keywords: ["eq", "equalizer", "rx audio", "graphic eq", "parametric eq", "peq", "3-band", "16-band", "ze", "ze4", "ze5", "ze6", "fader", "dsp", "02-05", "cs4270", "presets", "audio"],
   },
   {
     id: "dsp-panadapter",
@@ -2504,12 +2504,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "tx-bus",
-    version: "0.8.1",
+    version: "0.9.0",
     shortName: "TX Bus",
     source: {
       type: "local",
       url: "./patches/tx-bus.patch.json",
-      sha256: "cbc3f231eed94f9adff8de9e7eb98691881bcb887a8c13b7dbe57351dc0c7fb7",
+      sha256: "bb4d039d5013f09c8cbbf6556198e5e41d44895823cf6c7bf1249dd40fcd3efb",
     },
   },
   {
@@ -2554,12 +2554,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "keyhook-chain",
-    version: "1.1",
+    version: "1.2",
     shortName: "Key-Hook Chain",
     source: {
       type: "remote",
       url: `${FLASH_891_RAW_BASE}/ft891_keyhook_chain.patch.json`,
-      sha256: "4ca56ddc25b1af2ff9227fb5f87c3376acc55be413125c43cbff2b5ed8b1c7dc",
+      sha256: "aece2ec01daedae8b20d761657291bcc3c4ce5df78c366c05ff23862ae445f10",
     },
   },
 ];

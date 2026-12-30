@@ -318,7 +318,7 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
         const notice = () => String.fromCharCode(...Array.from({ length: 10 },
           (_, i) => w.wasm_read_panel_ram(1, 0xff29f3 + i))).trim();
         assert.equal(w.wasm_read_main_ram(1, 0xff9034), 3);
-        assert.equal(notice(), "AUTO 10s");
+        assert.equal(notice(), "AUTO 30s");
         tap(KEY_IDS.MULTI_PUSH);
         assert.equal(w.wasm_read_main_ram(1, 0xff9034), 0);
         assert.equal(notice(), "CANCEL");

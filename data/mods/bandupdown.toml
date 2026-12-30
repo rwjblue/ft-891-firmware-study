@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for One-Press Band Up / Down (bandupdown).
 
 [preview]
-caption = "Tap [BAND] to step up, hold [FAST] + tap [BAND] to step down (disabled during TX), or hold [BAND] alone for MODE SELECT."
+caption = "Tap [BAND] to step up, hold [FAST] + tap [BAND] to step down (decided on release; disabled during TX), or hold [BAND]+[A/B] / [V/M] for EQ quick-recall chords."
 
 [preview.stock]
 topLeft = "BAND SELECT"
@@ -26,11 +26,12 @@ modeBadge = "Ready to use · Fixed shortcuts"
 group = "Controls & Shortcuts"
 tips = [
   "Both one-press band shortcuts are locked out while transmitting.",
-  "Version 2.0 runs on Key-Hook Chain (included automatically) so it coexists with 16-Band RX Audio EQ.",
+  "Version 3.0 uses a silent-band hold on Key-Hook Chain 1.2 (included automatically) so RX Audio EQ v2.0's [BAND]+[A/B] and [BAND]+[V/M] quick-recall chords fire without stepping bands.",
+  "In v3.0, holding [BAND] no longer opens MODE SELECT — use MODS → MODE (with Mode & Sideband Select) or CAT MD0<mode>; (e.g. MD02; for USB) instead.",
 ]
 
 [guide.panel]
-caption = "Top-edge controls: tap BAND to step up, hold FAST + tap BAND to step down, or hold BAND alone for MODE SELECT."
+caption = "Top-edge controls: tap BAND to step up, hold FAST + tap BAND to step down (decided on release), or combine BAND + A/B or V/M for EQ preset quick recall."
 chord = ["fast", "band"]
 controls = [
   { id = "fast", action = "hold", label = "HOLD" },
@@ -39,12 +40,12 @@ controls = [
 
 [[guide.use]]
 keys = "Tap [BAND]"
-text = "Steps up one amateur band immediately (wrapping at the top)."
+text = "Steps up one amateur band on release (wrapping at the top)."
 
 [[guide.use]]
 keys = "Hold [FAST] + tap [BAND]"
-text = "Steps down one band immediately."
+text = "Steps down one band on release."
 
 [[guide.use]]
-keys = "Hold [BAND] (~1 s)"
-text = "Opens MODE SELECT. Release and turn the main dial. With Mode & Sideband Select you can also turn MULTI and choose LSB, AUTO or USB under SSB."
+keys = "[BAND] + [A/B] or [V/M]"
+text = "Suppresses band stepping so companion Key-Hook Chain handlers (such as RX Audio EQ v2.0 quick-recall chords) can act cleanly."

@@ -1282,10 +1282,20 @@ function initModsPage() {
         `Look at the upper right for live DC voltage (e.g. 13.8 V), or hold [F] (${sheet.modIds.includes("key-bus") ? "~2 s" : "~1 s"}) → Menu 18-01 MAIN to confirm your build code.`,
       ]);
     }
+    const hasBandUpDown = sheet.modIds.includes("bandupdown");
+    const hasModsModeTool =
+      sheet.modIds.includes("mode-select") &&
+      ["function-pages", "cw-decode", "dynamic-power", "profiles", "quick-tune", "swr-sweep"].some((id) =>
+        sheet.modIds.includes(id)
+      );
     if (sheet.modIds.includes("mode-select")) {
       quickSteps.push([
         "Choose USB or LSB in MODE SELECT",
-        "Hold BAND and choose SSB. Turn the VFO dial (4× faster than stock) or MULTI. From AUTO turn left for LSB or right for USB, then click MULTI or press BAND (F or PTT cancels). Lists stay open until you choose; saves per band and VFO and restores Menu 11-07 to AUTO.",
+        hasBandUpDown
+          ? hasModsModeTool
+            ? "Band Up/Down v3.0 suppresses long-press [BAND]; open MODS → MODE (or a bound MODE hotkey) and choose SSB. Turn the VFO dial (4× faster than stock) or MULTI. From AUTO turn left for LSB or right for USB, then click MULTI (F or PTT cancels). Lists stay open until you choose; saves per band and VFO and restores Menu 11-07 to AUTO."
+            : "Band Up/Down v3.0 suppresses long-press [BAND] without a MODS page; switch modes over CAT with MD0<mode>; (e.g. MD01; LSB, MD02; USB), or add a MODS tool (e.g. Profiles or Quick Tune) to launch Mode & Sideband Select from MODS → MODE."
+          : "Hold BAND and choose SSB. Turn the VFO dial (4× faster than stock) or MULTI. From AUTO turn left for LSB or right for USB, then click MULTI or press BAND (F or PTT cancels). Lists stay open until you choose; saves per band and VFO and restores Menu 11-07 to AUTO.",
       ]);
     }
     if (sheet.modIds.includes("menu-favorites")) {
@@ -1317,8 +1327,10 @@ function initModsPage() {
     if (sheet.modIds.includes("band-key") || sheet.modIds.includes("bandupdown") || sheet.modIds.includes("shift-multi")) {
       const bandNote = sheet.modIds.includes("band-key")
         ? "Tap [BAND] for Band Select (PICKER, default). Choose UP-DN in Menu 19-05 for [BAND] up and [FAST]+[BAND] down. Hold [BAND] for MODE SELECT in either mode."
-        : sheet.modIds.includes("bandupdown")
-          ? "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT)."
+        : hasBandUpDown
+          ? hasModsModeTool
+            ? "Tap [BAND] up or [FAST]+[BAND] down on release ([BAND]+[A/B] or [V/M] skips stepping for EQ chords; open MODS → MODE or use CAT MD0<mode>; to switch modes)."
+            : "Tap [BAND] up or [FAST]+[BAND] down on release ([BAND]+[A/B] or [V/M] skips stepping for EQ chords; use CAT MD0<mode>; such as MD02; for USB, or add Mode & Sideband Select + a MODS tool for MODS → MODE)."
           : "Tap [BAND] for Band Select or hold it for MODE SELECT.";
       quickSteps.push([
         "Band selection & Shift MULTI",

@@ -1,5 +1,5 @@
 {
-  "revision": "0de8705962cb5561f7fd6840fb302dde6eed6d02",
+  "revision": "5df0c71985e7d92ba1648b3a9ea34466eb0e78b3",
   "items": [
     {
       "menu": "19-01",
@@ -418,13 +418,13 @@
       "path": "patches/quick-tune/patch.toml",
       "title": "QTUNE TIME",
       "kind": "enum",
-      "default": 6,
+      "default": 8,
       "min": 0,
-      "max": 6,
+      "max": 8,
       "step": 1,
       "readOnly": false,
       "vfoRefresh": false,
-      "summary": "AUTO stops on steady low indicated SWR or after 10 seconds. Fixed times ignore low readings. Press again to cancel.",
+      "summary": "AUTO stops on steady low indicated SWR or after 30 seconds. Fixed times ignore low readings. Press again to cancel.",
       "options": [
         {
           "value": 0,
@@ -458,8 +458,18 @@
         },
         {
           "value": 6,
+          "label": "25s",
+          "description": "Fixed 25-second CW carrier (ignores low SWR)."
+        },
+        {
+          "value": 7,
+          "label": "30s",
+          "description": "Fixed 30-second CW carrier (ignores low SWR)."
+        },
+        {
+          "value": 8,
           "label": "AUTO",
-          "description": "Stop early on steady low SWR (<= 1.5:1) or time out after 10 seconds (default)."
+          "description": "Stop early on steady low SWR (<= 1.5:1) or time out after 30 seconds (default)."
         }
       ]
     },

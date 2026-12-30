@@ -51,7 +51,8 @@ export function buildOperatingChapters(
 
   const hasVolt = has(set, "voltmeter");
   const hasBandKey = has(set, "band-key");
-  const hasBandUp = hasBandKey || has(set, "bandupdown");
+  const hasBandUpDown = has(set, "bandupdown");
+  const hasBandUp = hasBandKey || hasBandUpDown;
   const hasKeyBus = has(set, "key-bus");
   const hasFav = has(set, "menu-favorites");
   const hasShiftMulti = has(set, "shift-multi");
@@ -87,6 +88,12 @@ export function buildOperatingChapters(
   const hasWaitDefer = has(set, "waitdefer");
   const hasScopeFft = has(set, "scope");
   const hasModsGrid = hasQuickTune || hasDynPower || hasProfiles || hasSweep;
+  const hasModsModeTool = hasModeSelect && (hasModsGrid || has(set, "cw-decode") || has(set, "function-pages"));
+  const openModeSelect = hasBandUpDown
+    ? hasModsModeTool
+      ? "Open MODS → MODE"
+      : "Set mode via CAT (MD0<mode>;, e.g. MD01;/MD02; SSB, MD0C; DATA-U)"
+    : "Hold [BAND]";
 
   const holdMenu = hasKeyBus ? "~2 s" : "~1 s";
   const page2Tools = [
@@ -170,25 +177,30 @@ export function buildOperatingChapters(
         modIds: activeMods(set, ["band-key", "bandupdown", "mode-select", "us-60m-vfo"]),
         intro: hasBandKey
           ? "Tap [BAND] for Band Select by default. Menu 19-05 BAND KEY lets you switch to one-press stepping without reflashing."
-          : hasBandUp
-          ? "Band hops take a single press, and holding [BAND] opens MODE SELECT for clean per-band mode and sideband choices."
+          : hasBandUpDown
+          ? "Band hops take a single press with a silent-band chord window; switch modes via " +
+            (hasModsModeTool ? "MODS → MODE (or a bound MODE hotkey) or CAT MD0<mode>; (e.g. MD02; for USB)." : "CAT MD0<mode>; (e.g. MD02; for USB; or add Mode & Sideband Select with a MODS tool for MODS → MODE).")
           : "Tap [BAND] to choose an amateur band with the Main Dial, or hold [BAND] (~1 s) to switch operating mode.",
         steps: [
           {
             title: hasBandKey ? "Choose PICKER or UP-DN" : "Step bands up and down",
             detail: hasBandKey
               ? "In PICKER (default), tap [BAND] and turn the main dial to choose a band. In UP-DN, tap [BAND] to step up or hold [FAST] and tap [BAND] to step down (blocked during TX). Set either mode in Menu 19-05 or send EX19050; for PICKER or EX19051; for UP-DN."
-              : hasBandUp
-                ? "Tap [BAND] to step up one band, or hold [FAST] + tap [BAND] to step down one band (both safely blocked while transmitting)."
+              : hasBandUpDown
+                ? "Tap [BAND] to step up one band or hold [FAST] + tap [BAND] to step down on release (blocked while transmitting); [BAND]+[A/B] or [V/M] skips stepping for EQ quick-recall chords."
                 : "Tap [BAND], turn MAIN DIAL to pick your target band, and confirm.",
             modIds: activeMods(set, ["band-key", "bandupdown"]),
           },
           {
             title: "Pick operating mode and USB / LSB",
-            detail: hasModeSelect
+            detail: hasBandUpDown
+              ? hasModsModeTool
+                ? "Band Up/Down v3.0 suppresses long-press [BAND]; open MODE SELECT via [F] → MODS → MODE (or a bound MODE hotkey; nothing times out; press [F] or PTT to cancel). Turn either knob and click MULTI to choose. Picking SSB opens the LSB / AUTO / USB sub-choice—turn left for LSB or right for USB, then click MULTI to confirm. Your choice saves per band and VFO while keeping global Menu 11-07 on AUTO."
+                : "Band Up/Down v3.0 suppresses long-press [BAND] to keep chord holds silent. Switch operating modes over CAT with MD0<mode>; (for example MD01; LSB, MD02; USB, MD03; CW-U, MD0C; DATA-U) or add Mode & Sideband Select with a MODS tool (e.g. Profiles or Quick Tune) to open MODE SELECT from [F] → MODS → MODE. To override default sideband on stock firmware, adjust Menu 11-07 SSB BFO."
+              : hasModeSelect
               ? "Hold [BAND] (~1 s) for MODE SELECT (nothing times out; press [F] or PTT to cancel). Turn either knob and click MULTI or press [BAND] to choose. Picking SSB opens the LSB / AUTO / USB sub-choice—turn left for LSB or right for USB, then click MULTI or press [BAND] to confirm. Your choice saves per band and VFO while keeping global Menu 11-07 on AUTO."
               : "Hold [BAND] (~1 s) for MODE SELECT and choose SSB, CW, RTTY, DATA, AM, or FM. To override default sideband on stock firmware, adjust Menu 11-07 SSB BFO.",
-            modIds: activeMods(set, ["mode-select"]),
+            modIds: activeMods(set, hasBandUpDown ? ["bandupdown", "mode-select"] : ["mode-select"]),
           },
           ...(hasUs60m
             ? [
@@ -505,7 +517,7 @@ export function buildOperatingChapters(
                     (hasSoftPages
                       ? "Tap [F] to the MODS page and select QTUNE (or press a bound QTUNE soft key). "
                       : "Tap [F] to the MODS page and select QTUNE. ") +
-                    "Pressing the tool requests a CW carrier immediately. First check Menu 19-11 (5–10 W ceiling, default 5 W) and 19-12 (AUTO by default or fixed 2, 3, 5, 10, 15 or 20 s). Lower power limits still apply. AUTO stops on steady low indicated SWR or at 10 s. Choose fixed time to tune through a dip. Press MULTI again to cancel. STABLE does not confirm a match or a return to receive.",
+                    "Pressing the tool requests a CW carrier immediately. First check Menu 19-11 (5–10 W ceiling, default 5 W; 8–10 W helps some external ATUs sense RF reliably) and 19-12 (AUTO by default or fixed 2, 3, 5, 10, 15, 20, 25 or 30 s). Lower power limits still apply. AUTO stops on steady low indicated SWR or at 30 s and tolerates transient stock Hi-SWR while external ATUs hunt (hardware SWR/PLL fault alarms still abort). Choose fixed time to tune through a dip. Press MULTI again to cancel. STABLE does not confirm a match or a return to receive.",
                   modIds: activeMods(set, ["quick-tune", "softkey-pages"]),
                 },
               ]
@@ -573,8 +585,8 @@ export function buildOperatingChapters(
           {
             title: "Select SSB & sideband",
             detail: hasModeSelect
-              ? "Hold [BAND] → SSB and pick AUTO (LSB below 10 MHz except 60 m, USB 10 MHz and up), or explicitly choose LSB/USB per band without altering Menu 11-07."
-              : "Hold [BAND] → SSB (stock AUTO uses LSB below 10 MHz and USB at 10 MHz and above; override globally in Menu 11-07 if needed).",
+              ? `${openModeSelect} → SSB and pick AUTO (LSB below 10 MHz except 60 m, USB 10 MHz and up), or explicitly choose LSB/USB per band without altering Menu 11-07.`
+              : `${openModeSelect} → SSB (stock AUTO uses LSB below 10 MHz and USB at 10 MHz and above; override globally in Menu 11-07 if needed).`,
             modIds: activeMods(set, ["mode-select"]),
           },
           {
@@ -634,8 +646,8 @@ export function buildOperatingChapters(
           {
             title: "Use DATA-U with 3000 Hz passband",
             detail: hasDataWide
-              ? "Hold [BAND] → DATA. With DATA Mode 3000 Hz Default Width active, receive WIDTH starts at the full 3000 Hz waterfall window automatically instead of stock 500 Hz."
-              : "Hold [BAND] → DATA, then tap [F] → WDH and widen receive width from stock 500 Hz up to 3000 Hz so WSJT-X / JS8Call sees the full passband.",
+              ? `${openModeSelect} → DATA. With DATA Mode 3000 Hz Default Width active, receive WIDTH starts at the full 3000 Hz waterfall window automatically instead of stock 500 Hz.`
+              : `${openModeSelect} → DATA, then tap [F] → WDH and widen receive width from stock 500 Hz up to 3000 Hz so WSJT-X / JS8Call sees the full passband.`,
             modIds: activeMods(set, ["data-wide-default"]),
           },
           {
