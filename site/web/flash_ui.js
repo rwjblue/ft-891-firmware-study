@@ -196,7 +196,7 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
         "Move the rear PGM switch back RIGHT (normal).",
         "For another board, select it above and follow its steps. For normal operation, restore normal cabling (including antenna or load) with power off. Reconnect DC, turn the supply on and hold PWR/LOCK.",
       ],
-      check: "Check the versions in Menu 18-01 through 18-03 after normal startup.",
+      check: "After normal startup, check Menu 18-01 MAIN for your 10-character Open Firmware build code (or stock V01-10) — 18-02 DSP and 18-03 LCD (PANEL) intentionally continue to show stock base versions (e.g. V02-05 / V01-01) even after flashing.",
     };
   }
   steps.push(main
@@ -1089,7 +1089,7 @@ export function resolveBoardRunStatus(runEntry, currentSha256 = "") {
  */
 export function describeBoardTransition(prevBoard, nextBoard, allDone = false) {
   const next = allDone
-    ? "With power off, restore cables and antenna or load. Reconnect DC, turn on the supply and hold PWR/LOCK. Check versions in Menu 18-01 through 18-03."
+    ? "With power off, restore cables and antenna or load. Reconnect DC, turn on the supply and hold PWR/LOCK. Check Menu 18-01 MAIN for your Open Firmware build code (18-02 DSP and 18-03 LCD intentionally continue to show stock base versions such as V02-05 / V01-01 even after flashing)."
     : prevBoard === "panel" && nextBoard === "main"
       ? "MAIN wasn’t verified in this tab. If its recorded digest matches your build, leave MAIN installed."
       : nextBoard ? `Select ${nextBoard.toUpperCase()} and follow its setup steps.` : "";
@@ -1142,8 +1142,8 @@ export function describeTransitionSteps(prevBoard, nextBoard, allDone = false, b
       "With power off, confirm rear PGM is RIGHT and reconnect your antenna or dummy load.",
       "Reconnect DC, turn on the supply, and hold PWR/LOCK to boot into normal RX.",
       buildCode
-        ? `Hold [F] to open Menu 18-01 MAIN and confirm build code ${buildCode}.`
-        : "Hold [F] to check firmware versions in Menu 18-01 through 18-03.",
+        ? `Hold [F] to open Menu 18-01 MAIN and confirm build code ${buildCode} — only 18-01 shows the custom build code; 18-02 DSP and 18-03 LCD (PANEL) intentionally continue to show stock base versions (e.g. V02-05 / V01-01) even after flashing.`
+        : "Hold [F] to check Menu 18-01 MAIN (shows your Open Firmware build code if MAIN is patched, or stock V01-10) — 18-02 DSP and 18-03 LCD (PANEL) intentionally continue to show stock base versions (e.g. V02-05 / V01-01) even after flashing.",
     ];
   }
   if (!nextBoard || (prevBoard === "panel" && nextBoard === "main")) return [];
@@ -2183,7 +2183,7 @@ export function flashBuildPreview({ modIds, custom, patchesMain, prepared, query
       display: `${buildInfo.code} (v${buildInfo.version})`,
       code: buildInfo.extendedCode || buildInfo.code,
       label: patchesMain
-        ? "Shown in Menu 18-01 MAIN and CAT VS; after flashing."
+        ? "Shown in Menu 18-01 MAIN and CAT VS; after flashing (18-02 DSP and 18-03 LCD keep stock base versions)."
         : "Selection code only (no patched MAIN selected).",
       error: "",
     };
