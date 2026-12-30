@@ -1,26 +1,27 @@
 # Operator manual & LCD preview specification for Rolling Average Meter (meter-avg).
 
 [preview]
-caption = "Opt-in Menu 19-17 (METER AVG / CAT EX1917, default OFF): overlays a subtle 1-second rolling average marker on the live S-meter (and optional primary TX PO meter) while yielding to peak-hold."
+caption = "Opt-in Menu 19-17 (METER AVG / CAT EX1917, default OFF): adds a centered 2×3 px 1-second rolling average marker directly on the live S-meter (and optional primary TX PO bar) without adding badges or touching VFO-B—shown here alongside stock 02-05 PEAK HOLD (average lower as a cutout notch inside the live bar, peak higher to the right; drops to a shorter 3-px tick when the live bar falls below average)."
 
 [preview.stock]
 topLeft = "USB  RX"
 topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
-meterPercent = 65
+meterPercent = 78
+meterPeakPercent = 88
 subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
 topLeft = "USB  RX"
-topRight = "AVG"
-topRightAccent = "cyan"
+topRight = ""
 freq = "14.230.00"
 meterLabel = "S"
-meterPercent = 65
-subLine = "1 s rolling avg notch + tick (19-17)"
-subAccent = "cyan"
+meterPercent = 78
+meterAvgPercent = 48
+meterPeakPercent = 88
+subLine = "VFO-B  7.032.00"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]

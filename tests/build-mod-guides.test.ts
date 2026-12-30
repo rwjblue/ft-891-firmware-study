@@ -34,10 +34,15 @@ test("data/mods/*.toml covers the radio catalog and matches emitted JS", () => {
   assert.deepEqual(compiled.previews["swr-sweep"].patched, { swrSweep: true });
   const voltPatched = compiled.previews.voltmeter.patched as Record<string, unknown>;
   const dualPatched = compiled.previews["dual-tx-meter"].patched as Record<string, unknown>;
+  const avgPatched = compiled.previews["meter-avg"].patched as Record<string, unknown>;
   const favPanel = compiled.guides["menu-favorites"].panel as Record<string, unknown>;
   const voltPanel = compiled.guides.voltmeter.panel as Record<string, unknown>;
   assert.equal(voltPatched.meterFrac, 0.45);
   assert.equal(dualPatched.secondMeterFrac, 0.25);
+  assert.equal(avgPatched.meterAvgFrac, 0.48);
+  assert.equal(avgPatched.meterPeakFrac, 0.88);
+  assert.equal(avgPatched.topRight, "");
+  assert.equal(avgPatched.subLine, "VFO-B  7.032.00");
   assert.deepEqual(favPanel.chord, ["f", "b"]);
   assert.deepEqual(voltPanel.controls, []);
 });
