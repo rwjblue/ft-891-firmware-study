@@ -71,6 +71,14 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  {
+    id: "atas-tune",
+    version: "0.4",
+    status: "issue",
+    note: "Known physical ATAS-120A issue (Dist 23 build 0B0GHAKHKE, 2026-12-30, K8MRD review): aborted early around 2.8-3.0:1 SWR on 20 m and 40 m and triggered repeated 60 s ATAS recalibrations. Demoted from Recommended until fixed and re-verified on physical ATAS-120A hardware.",
+  },
+  { id: "swr-replay", version: "0.4", status: "cpu", note: "PANEL CPU and RadioSim only." },
+  { id: "voice-memory-repeat", version: "1.3", status: "cpu" },
   { id: "quick-tune", version: "2.5", status: "cpu" },
   { id: "tx-bus", version: "0.8", status: "cpu" },
   {
@@ -205,9 +213,9 @@ const LOCAL_HISTORICAL = [
 const LOCAL_TESTED = [
   {
     id: "atas-tune",
-    version: "0.4",
-    status: "issue",
-    note: "Known physical ATAS-120A issue (Dist 23 build 0B0GHAKHKE, 2026-12-30, K8MRD review): aborted early around 2.8-3.0:1 SWR on 20 m and 40 m and triggered repeated 60 s ATAS recalibrations. Demoted from Recommended until fixed and re-verified on physical ATAS-120A hardware.",
+    version: "0.5",
+    status: "cpu",
+    note: "Simulator tested for v0.5.0 (jitter immunity, stiction/deadband, 20 m & 40 m narrow dips, bit-6 recalibration preservation, and legacy 0xA7 FRAM migration); awaiting physical FT-891 + ATAS-120A 20 m / 40 m bench re-verification after Dist 23 v0.4.0 field failure (#373).",
   },
   { id: "badge-bus", version: "1.1", status: "cpu" },
   { id: "band-badge", version: "1.1", status: "cpu" },
@@ -340,7 +348,7 @@ const LOCAL_TESTED = [
   },
   {
     id: "swr-replay",
-    version: "0.4",
+    version: "0.5",
     status: "cpu",
     note: "PANEL CPU and RadioSim only.",
   },
@@ -381,7 +389,7 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Simulator-verified in dual-MCU RadioSim (menu scroll/labels/reset, normal & FAST grid-snapped VFO tuning, Clarifier cap, CAT EX1402/1403/1405, power-cycle persistence, factory reset, Operating Profiles save/recall, and stacking with quickdial_fine + UPSTREAM_RECOMMENDED).",
   },
-  { id: "voice-memory-repeat", version: "1.3", status: "cpu" },
+  { id: "voice-memory-repeat", version: "1.4", status: "cpu" },
 ];
 // local-evidence:end
 

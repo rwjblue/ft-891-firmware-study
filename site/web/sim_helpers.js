@@ -216,7 +216,7 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   {
     id: "atas-tune",
     title: "Set ATAS SWR Target (Menu 19-01)",
-    instruction: "Click Menu (hold [F] ~2 s) and scroll to 19-01 ATAS TARGET (or send EX19011; in the CAT console) to change your persisted SWR stop threshold (<=1.5 / <=1.8 / <=2.0 / MIN DIP / <=1.3).",
+    instruction: "Click Menu (hold [F] ~2 s) and scroll to 19-01 ATAS TARGET (or send EX19012; in the CAT console) to change your persisted SWR stop threshold (<=1.3 / <=1.5 / <=1.8 / <=2.0 / MIN DIP).",
     spotlightControls: ["menu", "multi"],
     inspectControl: "atas",
     demoId: "atas-tune",

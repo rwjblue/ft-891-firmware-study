@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for [F]-Shift shortcuts (key-bus).
 
 [preview]
-caption = "Tap [F] still opens F-LIST. Hold [F] (0.25–2 s) previews Shift labels from companion mods; release to cancel, or keep holding (~2 s) for Menu."
+caption = "Tap [F] still opens F-LIST. When any [F]-Shift mod is installed, hold [F] (0.25–2 s) previews Shift labels and hold ~2 s opens Menu; without Shift mods, stock 1.0 s [F] Menu hold is preserved."
 
 [preview.stock]
 
@@ -50,5 +50,5 @@ keys = "Hold [F] (0.25–2 s)"
 text = "Previews all installed Shift labels on screen. Release [F] alone to cancel."
 
 [[guide.use]]
-keys = "Hold [F] (~2 s)"
-text = "Opens the numbered Menu (extended from stock ~1 s to give room for Shift chords)."
+keys = "Hold [F] (~2 s with Shift mods; stock ~1 s without)"
+text = "Opens the numbered Menu (extended to ~2 s only when a [F]-Shift mod is installed so there is room for Shift chords; preserves stock ~1 s Menu hold when no Shift mod is present)."

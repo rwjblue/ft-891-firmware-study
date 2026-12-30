@@ -1,5 +1,5 @@
 {
-  "revision": "5df0c71985e7d92ba1648b3a9ea34466eb0e78b3",
+  "revision": "5a5fd2b3c875eced1f29922cabf0c41205dc04e4",
   "items": [
     {
       "menu": "19-01",
@@ -10,7 +10,7 @@
       "path": "patches/atas-tune/patch.toml",
       "title": "ATAS TARGET",
       "kind": "enum",
-      "default": 0,
+      "default": 1,
       "min": 0,
       "max": 4,
       "step": 1,
@@ -20,28 +20,28 @@
       "options": [
         {
           "value": 0,
+          "label": "<=1.3",
+          "description": "Tight 1.3:1 stop target for resonant setups."
+        },
+        {
+          "value": 1,
           "label": "<=1.5",
           "description": "Stop once SWR reaches 1.5:1 or lower (default)."
         },
         {
-          "value": 1,
+          "value": 2,
           "label": "<=1.8",
           "description": "Stop once SWR reaches 1.8:1 or lower."
         },
         {
-          "value": 2,
+          "value": 3,
           "label": "<=2.0",
           "description": "Stop once SWR reaches 2.0:1 or lower."
         },
         {
-          "value": 3,
+          "value": 4,
           "label": "MIN DIP",
           "description": "Search for the lowest achievable SWR dip."
-        },
-        {
-          "value": 4,
-          "label": "<=1.3",
-          "description": "Tight 1.3:1 stop target for resonant setups."
         }
       ]
     },
@@ -625,7 +625,7 @@
       "kind": "enum",
       "default": 4,
       "min": 0,
-      "max": 15,
+      "max": 18,
       "step": 1,
       "readOnly": false,
       "vfoRefresh": false,
@@ -658,56 +658,71 @@
         },
         {
           "value": 5,
+          "label": "6s",
+          "description": "Wait 6 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 6,
+          "label": "7s",
+          "description": "Wait 7 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 7,
           "label": "8s",
           "description": "Wait 8 seconds on RX between voice-memory repeats."
         },
         {
-          "value": 6,
+          "value": 8,
+          "label": "9s",
+          "description": "Wait 9 seconds on RX between voice-memory repeats."
+        },
+        {
+          "value": 9,
           "label": "10s",
           "description": "Wait 10 seconds on RX between voice-memory repeats."
         },
         {
-          "value": 7,
+          "value": 10,
           "label": "15s",
           "description": "Wait 15 seconds on RX between voice-memory repeats."
         },
         {
-          "value": 8,
+          "value": 11,
           "label": "20s",
           "description": "Wait 20 seconds on RX between voice-memory repeats."
         },
         {
-          "value": 9,
+          "value": 12,
           "label": "30s",
           "description": "Wait 30 seconds on RX between voice-memory repeats."
         },
         {
-          "value": 10,
+          "value": 13,
           "label": "45s",
           "description": "Wait 45 seconds on RX between voice-memory repeats."
         },
         {
-          "value": 11,
+          "value": 14,
           "label": "60s",
           "description": "Wait 60 seconds on RX between voice-memory repeats."
         },
         {
-          "value": 12,
+          "value": 15,
           "label": "90s",
           "description": "Wait 90 seconds on RX between voice-memory repeats."
         },
         {
-          "value": 13,
+          "value": 16,
           "label": "2m",
           "description": "Wait 2 minutes (120 s) on RX between voice-memory repeats."
         },
         {
-          "value": 14,
+          "value": 17,
           "label": "3m",
           "description": "Wait 3 minutes (180 s) on RX between voice-memory repeats."
         },
         {
-          "value": 15,
+          "value": 18,
           "label": "5m",
           "description": "Wait 5 minutes (300 s) on RX between voice-memory repeats."
         }

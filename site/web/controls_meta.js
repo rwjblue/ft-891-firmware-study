@@ -587,7 +587,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "",
         stock: "Models the ATAS-120A leadscrew whip (0–500 mm) driven by MAIN RF DAC ch10 (UP/DOWN/STOP) with sharp 40 m vs. broad 20 m SWR valleys and mechanical coast-down inertia.",
         patched: hasAtasTune
-          ? "Smart ATAS Tune widens capture to < 2.8:1, pulses 20 ms on 40 m with 1-tap reverse step-back (landing at 1.2:1–1.5:1 instead of stock 3.1:1 overshoot), and configures SWR targets in Menu 19-01 ATAS TARGET (CAT EX1901)."
+          ? "Smart ATAS Tune widens capture to < 2.8:1, drives jitter-smoothed adaptive pulsed steps (60/80 ms approach, 40/50 ms fine landing) with reversal hysteresis, preserves calibrated status on fine-tune non-convergence, and configures SWR targets in Menu 19-01 ATAS TARGET (CAT EX1901)."
           : "Select Menu 16-15 ATAS (EX16152;), then open [F] -> TNR to watch live whip extension and dynamic TX SWR in Bench & Developer Tools.",
         gesture: hasAtasTune
           ? "Check Virtual ATAS-120A + click Demo 10 (or edit Menu 19-01 / CAT EX1901) to set SWR targets; send EX16152; + [F] -> TNR to tune."

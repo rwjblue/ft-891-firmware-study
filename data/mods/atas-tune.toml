@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for ATAS-120A tuning (atas-tune).
 
 [preview]
-caption = "Requires Menu 16-15 TUNER SELECT = ATAS. Set your persisted SWR stop target in Menu 19-01 ATAS TARGET (CAT EX1901: <=1.5 / <=1.8 / <=2.0 / MIN DIP / <=1.3) with pulsed fine-tuning near resonance."
+caption = "Requires Menu 16-15 TUNER SELECT = ATAS. Set your persisted SWR stop target in Menu 19-01 ATAS TARGET (CAT EX1901: <=1.3 / <=1.5 / <=1.8 / <=2.0 / MIN DIP) with jitter-smoothed pulsed fine-tuning near resonance."
 
 [preview.stock]
 
@@ -30,7 +30,7 @@ mode = "setup-and-use"
 modeBadge = "Menu 19-01 / CAT EX1901 · ATAS-120A"
 group = "Controls & Shortcuts"
 tips = [
-  "Known physical ATAS-120A issue (under rework): in K8MRD's 2026-12-30 review (Dist 23 build 0B0GHAKHKE), tuning aborted early around 2.8-3.0:1 SWR on 20 m and 40 m and triggered repeated 60 s ATAS recalibrations. Currently optional (demoted from Recommended) until fixed and re-verified on hardware.",
+  "Optional (simulator tested for v0.5.0; awaiting physical 20 m / 40 m ATAS-120A bench re-verification): v0.5.0 fixes v0.4.0's 5 W ADC jitter false-reversal aborts near 2.8–3.0:1 and forced 60 s ATAS recalibrations, and migrates saved Menu 19-01 FRAM settings automatically. Stays out of Recommended until re-verified on physical ATAS-120A hardware.",
   "Configured exclusively via Menu 19-01 ATAS TARGET (CAT EX1901) — no Key Bus dependency or front-panel chord required.",
   "Leaves stock ATAS overcurrent protection, 10 W TX cap, cooldown, and manual UP/DOWN completely untouched.",
 ]
@@ -46,7 +46,7 @@ controls = [
 
 [[guide.use]]
 keys = "Tune ATAS normally"
-text = "Automatically slows to pulsed fine-tune steps below 2.8:1 SWR and backs up if it passes the minimum on 40 m."
+text = "Automatically slows to jitter-smoothed adaptive pulsed steps below 2.8:1 SWR, backs up with reversal hysteresis if it passes the dip on 40 m, and preserves calibrated status instead of forcing a 60 s retract if fine-tuning cannot converge."
 
 [[guide.setup]]
 keys = "Menu 16-15 TUNER SELECT"
@@ -54,4 +54,4 @@ text = "Set 16-15 to ATAS."
 
 [[guide.setup]]
 keys = "Menu 19-01 ATAS TARGET (CAT EX1901)"
-text = "Choose and save your target SWR: <=1.5 (default, EX19010;), <=1.8 (EX19011;), <=2.0 (EX19012;), MIN DIP (EX19013;), or <=1.3 (EX19014;)."
+text = "Choose and save your target SWR in monotonic order: <=1.3 (EX19010;), <=1.5 (default, EX19011;), <=1.8 (EX19012;), <=2.0 (EX19013;), or MIN DIP (EX19014;)."

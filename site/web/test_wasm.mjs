@@ -3114,8 +3114,8 @@ async function testFlashUiGateAndHelpers() {
   // Mod classification & evidence grouping keeps untested, known-issue, and simulator-tested mods distinct
   const classified = classifySelectedMods(["true-ipo", "quick-tune", "atas-tune", "scope"]);
   assert.deepEqual(classified.radioTested.map((m) => m.id), ["true-ipo"]);
-  assert.deepEqual(classified.simTested.map((m) => m.id), ["quick-tune"]);
-  assert.deepEqual(classified.issues.map((m) => m.id), ["atas-tune"]);
+  assert.deepEqual(classified.simTested.map((m) => m.id), ["quick-tune", "atas-tune"]);
+  assert.deepEqual(classified.issues.map((m) => m.id), []);
   assert.deepEqual(classified.untested.map((m) => m.id), ["scope"]);
   assert.deepEqual(classified.labMods.map((m) => m.id), ["quick-tune", "atas-tune", "scope"]);
 
@@ -3163,6 +3163,12 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence("voice-memory-repeat", "1.0.0").status, "bench");
   assert.equal(patchEvidence("s-meter-hold", "1.0.0").status, "bench");
   assert.equal(patchEvidence("voice-memory-repeat", "1.2.0").status, "cpu");
+  assert.equal(patchEvidence("voice-memory-repeat", "1.3.0").status, "cpu");
+  assert.equal(patchEvidence("voice-memory-repeat", "1.4.0").status, "cpu");
+  assert.equal(patchEvidence("atas-tune", "0.4.0").status, "issue");
+  assert.equal(patchEvidence("atas-tune", "0.5.0").status, "cpu");
+  assert.equal(patchEvidence("swr-replay", "0.4.0").status, "cpu");
+  assert.equal(patchEvidence("swr-replay", "0.5.0").status, "cpu");
   assert.equal(patchEvidence("s-meter-hold", "1.1.0").status, "cpu");
   assert.ok(cpuGroup.items.some((m) => m.id === "shift-multi"));
   assert.ok(benchGroup.items.some((m) => m.id === "data-wide-default"));
@@ -3176,7 +3182,7 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence("key-bus", "1.0.0").status, "bench");
   assert.equal(patchEvidence("key-bus", "1.0.3").status, "bench");
   assert.equal(patchEvidence("key-bus", "1.1.0").status, "cpu");
-  assert.ok(cpuGroup.items.some((m) => m.id === "key-bus" && m.version === "1.1.1"));
+  assert.ok(cpuGroup.items.some((m) => m.id === "key-bus" && m.version === "1.1.2"));
   assert.equal(patchEvidence("key-bus", "1.2.0").status, "untested");
   assert.equal(patchEvidence("key-bus", "2.0.0").status, "untested");
 
