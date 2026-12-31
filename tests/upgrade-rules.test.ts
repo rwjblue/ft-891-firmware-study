@@ -22,6 +22,10 @@ import {
   buildProfileMenuSettings,
 } from "../site/web/preset_profiles.js";
 import {
+  formatFkErrorMessage,
+  parseFkErrorCode,
+} from "../site/web/preset_cat.js";
+import {
   describeQuickSetupHeading,
   summarizePresetSettingsPeek,
 } from "../site/web/settings_setup_ui.js";
@@ -277,6 +281,99 @@ test("readFkLayoutSnapshot reads hybrid FK layout read-only and tolerates stock 
   const hybrid = await readFkLayoutSnapshot(hybridCat);
   assert.deepEqual(hybrid.liveButtons, slots);
   assert.deepEqual([...hybrid.availableBanks].sort(), ["favorites", "modes", "multi", "pages"]);
+});
+
+test("parseFkErrorCode and formatFkErrorMessage handle all FK01E codes and reject unknown codes", () => {
+  const codes = ["BUSY", "SAVE", "VERSION", "FORMAT", "RESOURCE", "SLOT", "CURSOR", "VALUE"] as const;
+  for (const code of codes) {
+    assert.equal(parseFkErrorCode(`FK01E,${code};`), code);
+    const msg = formatFkErrorMessage(code);
+    assert.match(msg, new RegExp(`FK01E,${code}`));
+    const targeted = formatFkErrorMessage(code, "Hold [F] + A");
+    assert.match(targeted, new RegExp(`FK01E,${code}`));
+    assert.match(targeted, /Hold \[F\] \+ A/);
+  }
+  assert.match(formatFkErrorMessage("BUSY"), /Radio is busy.*Exit Menu, F-LIST, Scope.*idle receive/i);
+  assert.match(formatFkErrorMessage("BUSY", "SSB · A"), /Radio is busy while accessing SSB · A.*Exit Menu/i);
+  for (const bad of ["FK01E,UNKNOWN;", "FK01E,BUSY", "FK02E,BUSY;", "FK01C,00,END;", "?;", ""]) {
+    assert.equal(parseFkErrorCode(bad), null);
+  }
+});
+
+test("readFkLayoutSnapshot reports FK01E,BUSY and other FK01E errors cleanly instead of Malformed", async () => {
+  const makeCat = (responder: (cmd: string) => string) => ({
+    run: <T>(fn: () => Promise<T>) => fn(),
+    request: async (cmd: string) => responder(cmd),
+  });
+
+  // 1. FK01E,BUSY; on initial discovery (FK01C,00;) — e.g. Menu still open after checking 18-01
+  await assert.rejects(
+    () => readFkLayoutSnapshot(makeCat(cmd => cmd === "FK01C,00;" ? "FK01E,BUSY;" : "")),
+    (err: Error) => {
+      assert.match(err.message, /Radio is busy \(FK01E,BUSY\)/);
+      assert.match(err.message, /Exit Menu, F-LIST, Scope/);
+      assert.doesNotMatch(err.message, /Malformed/);
+      return true;
+    },
+  );
+
+  // 2. FK01E,BUSY; mid-discovery (FK01C,01;)
+  await assert.rejects(
+    () => readFkLayoutSnapshot(makeCat(cmd => (
+      cmd === "FK01C,00;" ? "FK01C,00,FAV,007,01;" : "FK01E,BUSY;"
+    ))),
+    /Radio is busy \(FK01E,BUSY\).*Exit Menu/,
+  );
+
+  // 3. Other FK01E,<CODE>; replies during discovery report the specific code
+  for (const code of ["SAVE", "RESOURCE", "SLOT", "CURSOR", "VALUE", "FORMAT", "VERSION"]) {
+    await assert.rejects(
+      () => readFkLayoutSnapshot(makeCat(() => `FK01E,${code};`)),
+      (err: Error) => {
+        assert.match(err.message, new RegExp(`FK01E,${code}`));
+        assert.doesNotMatch(err.message, /Malformed|Unexpected/);
+        return true;
+      },
+    );
+  }
+
+  // 4. FK01E,BUSY; and other FK01E,<CODE>; during slot reads (FK01R)
+  const favCaps: Record<string, string> = {
+    "FK01C,00;": "FK01C,00,FAV,007,01;",
+    "FK01C,01;": "FK01C,01,END;",
+  };
+  await assert.rejects(
+    () => readFkLayoutSnapshot(makeCat(cmd => favCaps[cmd] ?? "FK01E,BUSY;")),
+    /Radio is busy while accessing Hold \[F\] \+ A \(FK01E,BUSY\).*Exit Menu/,
+  );
+  await assert.rejects(
+    () => readFkLayoutSnapshot(makeCat(cmd => (
+      favCaps[cmd] ?? (cmd === "FK01R,FAV,A;" ? "FK01V,FAV,A,FUNC:15;" : "FK01E,SLOT;")
+    ))),
+    /Hold \[F\] \+ B.*FK01E,SLOT/,
+  );
+  await assert.rejects(
+    () => readFkLayoutSnapshot(makeCat(cmd => favCaps[cmd] ?? "?;")),
+    /CAT rejected reading Hold \[F\] \+ A/,
+  );
+
+  // 5. Truly malformed / unknown FK01E / non-FK replies still fail cleanly
+  await assert.rejects(
+    () => readFkLayoutSnapshot(makeCat(() => "FK01E,UNKNOWN;")),
+    /Malformed FK discovery reply/,
+  );
+  await assert.rejects(
+    () => readFkLayoutSnapshot(makeCat(() => "FK01C,00,FAV,000,01;")),
+    /Malformed FK discovery reply/,
+  );
+  await assert.rejects(
+    () => readFkLayoutSnapshot(makeCat(() => "ID0650;")),
+    /Unexpected FK discovery reply/,
+  );
+  await assert.rejects(
+    () => readFkLayoutSnapshot(makeCat(cmd => favCaps[cmd] ?? "FK01E,UNKNOWN;")),
+    /Unexpected FK read reply for Hold \[F\] \+ A/,
+  );
 });
 
 test("describePostFlashUpgradeIntro tailors flash.html Step 4 copy to the flashed mod selection", () => {
@@ -542,6 +639,120 @@ test("applyFkBundle verifies baseline, probes FK01Q, writes FK01W, and verifies 
   assert.equal(result.current["PAGES,P2A"], baseline["PAGES,P2A"]);
   assert.equal(sent.filter(c => c.startsWith("FK01Q")).length, 12);
   assert.equal(sent.filter(c => c.startsWith("FK01W")).length, 12);
+});
+
+test("applyFkBundle reports FK01E,BUSY and other FK01E errors cleanly across FK01R, FK01Q, and FK01W", async () => {
+  const baseline = uniformButtons();
+  const bundle = BUTTON_BUNDLES["per-mode-p1"];
+  const makeCat = (override: (cmd: string, normal: string) => string) => {
+    const live = { ...baseline };
+    const sent: string[] = [];
+    const cat = {
+      run: <T>(fn: () => Promise<T>) => fn(),
+      requireIdleReceive: async () => { sent.push("IDLE"); },
+      request: async (cmd: string) => {
+        sent.push(cmd);
+        const [op, res, slot, val] = cmd.slice(0, -1).split(",");
+        const id = `${res},${slot}`;
+        let normal = "";
+        if (op === "FK01R") normal = `FK01V,${id},${live[id]};`;
+        else if (op === "FK01Q") normal = `${cmd.slice(0, -1)},Y;`;
+        else if (op === "FK01W") normal = `FK01V,${id},${val};`;
+        const reply = override(cmd, normal);
+        if (op === "FK01W" && reply === normal) live[id] = val;
+        return reply;
+      },
+    };
+    return { cat, sent };
+  };
+
+  // 1. FK01E,BUSY; on pre-write baseline read (FK01R)
+  {
+    const { cat, sent } = makeCat((cmd, normal) => cmd === "FK01R,MODEKEYS,SSBA;" ? "FK01E,BUSY;" : normal);
+    await assert.rejects(
+      () => applyFkBundle(cat, bundle, baseline),
+      /Radio is busy while accessing SSB · A \(FK01E,BUSY\).*Exit Menu/,
+    );
+    assert.equal(sent.some(c => c.startsWith("FK01W")), false);
+  }
+
+  // 2. FK01E,BUSY; and FK01E,RESOURCE; on preflight probe (FK01Q)
+  {
+    const { cat, sent } = makeCat((cmd, normal) => cmd === "FK01Q,MODEKEYS,CWA,FUNC:30;" ? "FK01E,BUSY;" : normal);
+    await assert.rejects(
+      () => applyFkBundle(cat, bundle, baseline),
+      /Radio is busy while accessing CW · A \(FK01E,BUSY\).*Exit Menu.*No writes sent/,
+    );
+    assert.equal(sent.some(c => c.startsWith("FK01W")), false);
+  }
+  {
+    const { cat, sent } = makeCat((cmd, normal) => cmd === "FK01Q,MODEKEYS,CWA,FUNC:30;" ? "FK01E,RESOURCE;" : normal);
+    await assert.rejects(
+      () => applyFkBundle(cat, bundle, baseline),
+      /CW · A.*FK01E,RESOURCE.*No writes sent/,
+    );
+    assert.equal(sent.some(c => c.startsWith("FK01W")), false);
+  }
+
+  // 3. FK01E,BUSY; on write (FK01W) marks slot Rejected and gives actionable busy message
+  {
+    const states: Record<string, string> = {};
+    const { cat } = makeCat((cmd, normal) => cmd === "FK01W,MODEKEYS,SSBA,FUNC:10;" ? "FK01E,BUSY;" : normal);
+    await assert.rejects(
+      () => applyFkBundle(cat, bundle, baseline, { onSlotState: (id, s) => { states[id] = s; } }),
+      /Radio is busy while accessing SSB · A \(FK01E,BUSY\).*Exit Menu/,
+    );
+    assert.equal(states["MODEKEYS,SSBA"], "Rejected");
+  }
+
+  // 4. FK01E,SAVE; on write (FK01W) leaves slot Unconfirmed (never Rejected)
+  {
+    const states: Record<string, string> = {};
+    const { cat } = makeCat((cmd, normal) => cmd === "FK01W,MODEKEYS,SSBA,FUNC:10;" ? "FK01E,SAVE;" : normal);
+    await assert.rejects(
+      () => applyFkBundle(cat, bundle, baseline, { onSlotState: (id, s) => { states[id] = s; } }),
+      /could not confirm saving SSB · A \(FK01E,SAVE\)/,
+    );
+    assert.equal(states["MODEKEYS,SSBA"], "Unconfirmed");
+  }
+
+  // 5. FK01E,VALUE; on write (FK01W) marks slot Rejected and reports code
+  {
+    const states: Record<string, string> = {};
+    const { cat } = makeCat((cmd, normal) => cmd === "FK01W,MODEKEYS,SSBA,FUNC:10;" ? "FK01E,VALUE;" : normal);
+    await assert.rejects(
+      () => applyFkBundle(cat, bundle, baseline, { onSlotState: (id, s) => { states[id] = s; } }),
+      /SSB · A \(FK01E,VALUE\)/,
+    );
+    assert.equal(states["MODEKEYS,SSBA"], "Rejected");
+  }
+
+  // 6. FK01E,BUSY; on post-write read-back (FK01R) leaves slot Unconfirmed
+  {
+    const states: Record<string, string> = {};
+    let wrote = false;
+    const { cat } = makeCat((cmd, normal) => {
+      if (cmd === "FK01W,MODEKEYS,SSBA,FUNC:10;") { wrote = true; return normal; }
+      if (wrote && cmd === "FK01R,MODEKEYS,SSBA;") return "FK01E,BUSY;";
+      return normal;
+    });
+    await assert.rejects(
+      () => applyFkBundle(cat, bundle, baseline, { onSlotState: (id, s) => { states[id] = s; } }),
+      /Radio is busy while accessing SSB · A \(FK01E,BUSY\)/,
+    );
+    assert.equal(states["MODEKEYS,SSBA"], "Unconfirmed");
+  }
+
+  // 7. Unknown FK01E code falls back cleanly to Unexpected reply (and leaves write Unconfirmed)
+  {
+    const states: Record<string, string> = {};
+    const { cat } = makeCat((cmd, normal) => cmd === "FK01W,MODEKEYS,SSBA,FUNC:10;" ? "FK01E,UNKNOWN;" : normal);
+    await assert.rejects(
+      () => applyFkBundle(cat, bundle, baseline, { onSlotState: (id, s) => { states[id] = s; } }),
+      /Unexpected FK write reply for SSB · A/,
+    );
+    assert.equal(states["MODEKEYS,SSBA"], "Unconfirmed");
+  }
 });
 
 test("settings_setup_ui helpers summarize pre-flash peek and adaptive Step 4 headings", () => {

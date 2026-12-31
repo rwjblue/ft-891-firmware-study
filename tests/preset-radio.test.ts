@@ -1136,3 +1136,64 @@ test("PresetCat supports Menu 19-xx read/write/double-readback, EX1900 bitmap, a
   await assert.rejects(legacyPeer.radio.cat.reviewMenus({ "19-05": "UP-DN" }), /requires band-key/);
   await legacyPeer.radio.close();
 });
+
+test("PresetRadio formats FK01E,BUSY and other FK01E replies with actionable messages across C/A/R/Q/W", async t => {
+  // 1. FK01E,BUSY; on FK01C,00; and FK01C,01;
+  for (const targetCmd of ["FK01C,00;", "FK01C,01;", "FK01R,FAV,A;"]) {
+    await t.test(`connect ${targetCmd}`, async t => {
+      const { radio, state, locked } = peer(t);
+      state.reply = (cmd, normal) => cmd === targetCmd ? "FK01E,BUSY;" : normal;
+      await assert.rejects(
+        radio.connect(4800),
+        /Radio is busy \(FK01E,BUSY\).*Exit Menu, F-LIST, Scope.*idle receive/,
+      );
+      assert(radio.disconnected && !locked());
+    });
+  }
+
+  // 2. FK01E,BUSY; on browse (FK01A) and preview (FK01Q)
+  await t.test("browse FK01A busy", async t => {
+    const { radio, state, locked } = peer(t);
+    await radio.connect(4800);
+    state.reply = (cmd, normal) => cmd.startsWith("FK01A") ? "FK01E,BUSY;" : normal;
+    await assert.rejects(
+      radio.browse(destination("FAV,A")),
+      /Radio is busy \(FK01E,BUSY\).*Exit Menu/,
+    );
+    assert(radio.disconnected && !locked());
+  });
+
+  await t.test("preview FK01Q busy", async t => {
+    const { radio, state, writes, locked } = peer(t);
+    await radio.connect(4800);
+    state.reply = (cmd, normal) => cmd.startsWith("FK01Q") ? "FK01E,BUSY;" : normal;
+    await assert.rejects(
+      radio.preview(sample),
+      /Radio is busy \(FK01E,BUSY\).*Exit Menu/,
+    );
+    assert(radio.disconnected && !locked());
+    assert.deepEqual(writes(), []);
+  });
+
+  // 3. FK01E,BUSY; on write (FK01W) reports actionable busy message and marks slot Rejected
+  await t.test("apply FK01W busy marks Rejected", async t => {
+    const { radio, state, locked } = peer(t);
+    await radio.connect(4800);
+    const plan = await radio.preview(sample);
+    state.reply = (cmd, normal) => cmd.startsWith("FK01W") ? "FK01E,BUSY;" : normal;
+    await assert.rejects(
+      radio.apply(plan),
+      /Radio is busy \(FK01E,BUSY\).*Exit Menu.*Rejected: F\+B/,
+    );
+    assert(radio.disconnected && !locked());
+  });
+
+  // 4. Other FK01E codes report the exact code cleanly
+  for (const code of ["RESOURCE", "SLOT", "CURSOR", "FORMAT", "VERSION"]) {
+    await t.test(`connect FK01E,${code}`, async t => {
+      const { radio, state } = peer(t);
+      state.reply = (cmd, normal) => cmd === "FK01C,00;" ? `FK01E,${code};` : normal;
+      await assert.rejects(radio.connect(4800), new RegExp(`FK01E,${code}`));
+    });
+  }
+});

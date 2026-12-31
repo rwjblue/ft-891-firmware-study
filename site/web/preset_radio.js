@@ -1,4 +1,4 @@
-import { PresetCat } from "./preset_cat.js";
+import { PresetCat, formatFkErrorMessage, parseFkErrorCode } from "./preset_cat.js";
 import { registry } from "./preset_data.js";
 import { menuSettings, readPreset } from "./preset_file.js";
 import { formatMenuValue, menuRegistry } from "./preset_menu_registry.js";
@@ -41,11 +41,10 @@ async function fk(cat, command) {
     if (command === "C,00") return null; // Stock CAT has no FK extension.
     throw new Error("CAT rejected the request (?;).");
   }
-  if (!frame.startsWith("FK01")) throw invalid();
-  if (frame === "FK01E,SAVE;") throw new Error("Radio could not confirm the save.");
-  if (/^FK01E,(VERSION|FORMAT|RESOURCE|SLOT|CURSOR|VALUE|BUSY);$/.test(frame)) {
-    throw new Rejected(`Radio rejected the request: ${frame.slice(6, -1)}. Check idle receive and firmware support.`);
-  }
+  if (!frame.startsWith("FK01") || !frame.endsWith(";")) throw invalid();
+  const errorCode = parseFkErrorCode(frame);
+  if (errorCode === "SAVE") throw new Error(formatFkErrorMessage("SAVE"));
+  if (errorCode) throw new Rejected(formatFkErrorMessage(errorCode));
   return frame.slice(4, -1);
 }
 
