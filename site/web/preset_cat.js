@@ -19,6 +19,61 @@ import { parseVersionVsReply } from "./version_report.js";
 // Keep these rows off the wire even if menuValues accidentally includes them.
 const excludedMenus = new Set(["05-06", "05-07", "05-08", "05-17", "17-01", "18-01", "18-02", "18-03"]);
 const defaultSetQuietMs = 500; // A bounded observation window, not an acknowledgment or a USB timing guarantee.
+const FK01_ERROR_FRAME_RE = /^FK01E,(VERSION|FORMAT|RESOURCE|SLOT|CURSOR|VALUE|BUSY|SAVE);$/;
+
+/**
+ * Parse a recognized FK v1 error frame (`FK01E,<CODE>;`) and return its code,
+ * or `null` for non-error frames or unrecognized codes (which callers must
+ * treat as malformed per the FK v1 protocol).
+ * @param {string} frame
+ * @returns {"VERSION" | "FORMAT" | "RESOURCE" | "SLOT" | "CURSOR" | "VALUE" | "BUSY" | "SAVE" | null}
+ */
+export function parseFkErrorCode(frame) {
+  if (typeof frame !== "string") return null;
+  const match = FK01_ERROR_FRAME_RE.exec(frame);
+  return match
+    ? /** @type {"VERSION" | "FORMAT" | "RESOURCE" | "SLOT" | "CURSOR" | "VALUE" | "BUSY" | "SAVE"} */ (match[1])
+    : null;
+}
+
+/**
+ * Format an operator-friendly error message for a recognized FK v1 error code,
+ * always preserving the exact wire error code (`FK01E,<CODE>`).
+ * @param {"VERSION" | "FORMAT" | "RESOURCE" | "SLOT" | "CURSOR" | "VALUE" | "BUSY" | "SAVE"} code
+ * @param {string} [targetLabel]
+ * @returns {string}
+ */
+export function formatFkErrorMessage(code, targetLabel = "") {
+  const target = targetLabel ? ` for ${targetLabel}` : "";
+  switch (code) {
+    case "BUSY":
+      return targetLabel
+        ? `Radio is busy while accessing ${targetLabel} (FK01E,BUSY). Exit Menu, F-LIST, Scope, or any popup to return to the normal idle receive screen, then try again.`
+        : "Radio is busy (FK01E,BUSY). Exit Menu, F-LIST, Scope, or any popup to return to the normal idle receive screen, then try again.";
+    case "SAVE":
+      return targetLabel
+        ? `Radio could not confirm saving ${targetLabel} (FK01E,SAVE).`
+        : "Radio could not confirm the save (FK01E,SAVE).";
+    case "VERSION":
+      return `Radio reported an unsupported FK protocol version${target} (FK01E,VERSION). Check firmware compatibility.`;
+    case "FORMAT":
+      return `Radio rejected the FK request format${target} (FK01E,FORMAT).`;
+    case "RESOURCE":
+      return targetLabel
+        ? `Radio does not support ${targetLabel}’s shortcut bank (FK01E,RESOURCE). Check the installed firmware.`
+        : "Radio does not support that shortcut bank (FK01E,RESOURCE). Check the installed firmware.";
+    case "SLOT":
+      return targetLabel
+        ? `Radio does not support shortcut slot ${targetLabel} (FK01E,SLOT). Check the installed firmware.`
+        : "Radio does not support that shortcut slot (FK01E,SLOT). Check the installed firmware.";
+    case "CURSOR":
+      return `Radio shortcut list cursor out of range${target} (FK01E,CURSOR). Reconnect and try again.`;
+    case "VALUE":
+      return targetLabel
+        ? `Radio rejected ${targetLabel} (FK01E,VALUE). That shortcut assignment is not allowed on this firmware.`
+        : "Radio rejected that shortcut assignment (FK01E,VALUE).";
+  }
+}
 
 function menuReadCommand(id, modIds) {
   if (typeof id !== "string" || id.length !== 5 || !/^\d{2}-\d{2}$/.test(id)) throw new Error("Invalid menu number.");

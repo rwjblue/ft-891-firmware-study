@@ -1,6 +1,7 @@
 // Declarative post-flash and standalone settings upgrade planner.
 // Pure, DOM-free module shared by flash.html and presets.html.
 import { MENU_BUS_ITEMS } from "./menu_bus_data.js";
+import { formatFkErrorMessage, parseFkErrorCode } from "./preset_cat.js";
 import {
   MENU_BUS_DEFAULT_MASK_BYTES,
   MENU_BUS_MOD_IDS,
@@ -362,6 +363,8 @@ export async function readFkLayoutSnapshot(cat) {
         if (index === 0) return { liveButtons: null, availableBanks: new Set() };
         throw new Error("CAT rejected FK discovery.");
       }
+      const fkError = parseFkErrorCode(frame);
+      if (fkError) throw new Error(formatFkErrorMessage(fkError));
       if (!frame.startsWith("FK01") || !frame.endsWith(";")) throw new Error("Unexpected FK discovery reply.");
       const reply = frame.slice(4, -1);
       if (reply === `C,${cursor},END`) break;
@@ -376,12 +379,16 @@ export async function readFkLayoutSnapshot(cat) {
     if (!available.length) return { liveButtons: null, availableBanks };
     const liveButtons = {};
     for (const { id } of available) {
+      const label = FK_SLOT_LABELS[id] || id;
       const frame = await cat.request(`FK01R,${id};`);
+      if (frame === "?;") throw new Error(`CAT rejected reading ${label}.`);
+      const fkError = parseFkErrorCode(frame);
+      if (fkError) throw new Error(formatFkErrorMessage(fkError, label));
       const prefix = `FK01V,${id},`;
-      if (!frame.startsWith(prefix) || !frame.endsWith(";")) throw new Error(`Unexpected FK read reply for ${id}.`);
+      if (!frame.startsWith(prefix) || !frame.endsWith(";")) throw new Error(`Unexpected FK read reply for ${label}.`);
       const value = frame.slice(prefix.length, -1);
       if (!/^(MENU:\d{4}|FUNC:\d{2}|(?:PAGE|TOOL):[A-Z][A-Z0-9]{0,17})$/.test(value)) {
-        throw new Error(`Malformed FK value for ${id}.`);
+        throw new Error(`Malformed FK value for ${label}.`);
       }
       liveButtons[id] = value;
     }
@@ -435,14 +442,22 @@ export async function applyFkBundle(cat, bundle, baseline, { onSlotState, checkC
   }
 
   const readFkSlot = async (id) => {
+    const label = FK_SLOT_LABELS[id] || id;
     const frame = await cat.request(`FK01R,${id};`);
+    if (frame === "?;") {
+      throw new Error(`CAT rejected reading ${label}.`);
+    }
+    const fkError = parseFkErrorCode(frame);
+    if (fkError) {
+      throw new Error(formatFkErrorMessage(fkError, label));
+    }
     const prefix = `FK01V,${id},`;
     if (!frame.startsWith(prefix) || !frame.endsWith(";")) {
-      throw new Error(`Unexpected FK read reply for ${FK_SLOT_LABELS[id] || id}.`);
+      throw new Error(`Unexpected FK read reply for ${label}.`);
     }
     const value = frame.slice(prefix.length, -1);
     if (!/^(MENU:\d{4}|FUNC:\d{2}|(?:PAGE|TOOL):[A-Z][A-Z0-9]{0,17})$/.test(value)) {
-      throw new Error(`Malformed FK value for ${FK_SLOT_LABELS[id] || id}.`);
+      throw new Error(`Malformed FK value for ${label}.`);
     }
     return value;
   };
@@ -463,34 +478,47 @@ export async function applyFkBundle(cat, bundle, baseline, { onSlotState, checkC
     }
     // 2. Preflight probe every changed slot before sending any write.
     for (const [id, desired] of changed) {
+      const label = FK_SLOT_LABELS[id] || id;
       const query = `FK01Q,${id},${desired}`;
       const reply = await cat.request(`${query};`);
+      if (reply === "?;") {
+        throw new Error(`CAT rejected probing ${label}. No writes sent.`);
+      }
+      const probeError = parseFkErrorCode(reply);
+      if (probeError) {
+        throw new Error(`${formatFkErrorMessage(probeError, label)} No writes sent.`);
+      }
       if (reply === `${query},N;`) {
-        throw new Error(`${FK_SLOT_LABELS[id] || id} cannot accept ${formatFkWireValue(desired)}. No writes sent.`);
+        throw new Error(`${label} cannot accept ${formatFkWireValue(desired)}. No writes sent.`);
       }
       if (reply !== `${query},Y;`) {
-        throw new Error(`Unexpected FK probe reply for ${FK_SLOT_LABELS[id] || id}. No writes sent.`);
+        throw new Error(`Unexpected FK probe reply for ${label}. No writes sent.`);
       }
     }
     // 3. Write and independently read-back verify each changed slot.
     for (const [id, desired] of changed) {
+      const label = FK_SLOT_LABELS[id] || id;
       checkConnected?.();
       onSlotState?.(id, "Unconfirmed");
       const target = `${id},${desired}`;
       const writeReply = await cat.request(`FK01W,${target};`);
-      if (writeReply === "FK01E,SAVE;") {
-        throw new Error(`Radio could not confirm saving ${FK_SLOT_LABELS[id] || id}.`);
+      if (writeReply === "?;") {
+        throw new Error(`CAT rejected writing ${label}.`);
       }
-      if (/^FK01E,(VERSION|FORMAT|RESOURCE|SLOT|CURSOR|VALUE|BUSY);$/.test(writeReply)) {
+      const writeError = parseFkErrorCode(writeReply);
+      if (writeError === "SAVE") {
+        throw new Error(formatFkErrorMessage("SAVE", label));
+      }
+      if (writeError) {
         onSlotState?.(id, "Rejected");
-        throw new Error(`Radio rejected ${FK_SLOT_LABELS[id] || id}: ${writeReply.slice(6, -1)}.`);
+        throw new Error(formatFkErrorMessage(writeError, label));
       }
       if (writeReply !== `FK01V,${target};`) {
-        throw new Error(`Unexpected FK write reply for ${FK_SLOT_LABELS[id] || id}.`);
+        throw new Error(`Unexpected FK write reply for ${label}.`);
       }
       const confirmed = await readFkSlot(id);
       if (confirmed !== desired) {
-        throw new Error(`Verification failed for ${FK_SLOT_LABELS[id] || id}.`);
+        throw new Error(`Verification failed for ${label}.`);
       }
       updated[id] = confirmed;
       verified.push(id);
