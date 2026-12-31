@@ -5,6 +5,8 @@ const {
   applyPortTransition,
   boardSetup,
   computeFlashingPlan,
+  describeBoardTransition,
+  describeTransitionSteps,
   extractPortFingerprint,
   formatSerialOpenError,
   hasSessionRadioData,
@@ -278,6 +280,31 @@ test("boardSetup copy reflects preserved session state on USB disconnect and sco
       assert.match(setup.steps[1], /connect USB-B\./);
     }
   }
+});
+
+test("post-flash version guidance clarifies Menu 18-01 build code vs stock 18-02/18-03 base versions", () => {
+  const returnFromMain = boardSetup("main", { returnFromMain: true });
+  assert.equal(returnFromMain.pgm, "right");
+  assert.match(returnFromMain.check, /Menu 18-01 MAIN/);
+  assert.match(returnFromMain.check, /18-02 DSP and 18-03 LCD.*V02-05 \/ V01-01/);
+  assert.doesNotMatch(returnFromMain.check, /18-01 through 18-03/);
+
+  const panelDone = describeBoardTransition("panel", null, true);
+  assert.match(panelDone, /Menu 18-01 MAIN/);
+  assert.match(panelDone, /18-02 DSP and 18-03 LCD.*V02-05 \/ V01-01/);
+  assert.doesNotMatch(panelDone, /18-01 through 18-03/);
+
+  const stepsWithCode = describeTransitionSteps("panel", null, true, "0CC-000QW3");
+  assert.equal(stepsWithCode.length, 4);
+  assert.match(stepsWithCode[3], /Menu 18-01 MAIN.*0CC-000QW3/);
+  assert.match(stepsWithCode[3], /only 18-01 shows the custom build code/i);
+  assert.match(stepsWithCode[3], /18-02 DSP and 18-03 LCD.*V02-05 \/ V01-01/);
+
+  const stepsWithoutCode = describeTransitionSteps("panel", null, true, "");
+  assert.equal(stepsWithoutCode.length, 4);
+  assert.match(stepsWithoutCode[3], /Menu 18-01 MAIN/);
+  assert.match(stepsWithoutCode[3], /18-02 DSP and 18-03 LCD.*V02-05 \/ V01-01/);
+  assert.doesNotMatch(stepsWithoutCode[3], /18-01 through 18-03|confirm build code/);
 });
 
 test("formatSerialOpenError produces actionable macOS, Windows, and generic guidance preserving original detail", () => {

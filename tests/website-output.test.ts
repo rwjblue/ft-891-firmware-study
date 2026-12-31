@@ -185,6 +185,14 @@ function checkPages(root: string) {
     flash,
     /id="connect-card"[\s\S]*id="verify-setup-card"[^>]*class="panel flash-section flash-verify-card"[\s\S]*id="verify-setup-heading">4\. Verify &amp; finish setup<\/h2>[\s\S]*id="result-upgrade-panel"[^>]*class="flash-upgrade-panel"[\s\S]*id="btn-upgrade-check"/,
   );
+  assert.match(
+    flash,
+    /id="verify-setup-checklist"[\s\S]*18-01 MAIN[\s\S]*18-02 DSP[\s\S]*18-03 LCD[\s\S]*V02-05[\s\S]*V01-01/,
+  );
+  assert.match(
+    read(root, "decoder.html"),
+    /18-02 DSP<\/code> and <code>18-03 LCD<\/code> \(PANEL\) keep showing stock base versions/,
+  );
   assert.doesNotMatch(flash, /role="tablist"|id="decode-input"|chk-embed|embed-build-version|embed build code/i);
   assert.doesNotMatch(read(root, "flash_ui.js"), /innerHTML|enable-experimental-flashing/);
   for (const file of ["decoder.html", "decoder.js"]) {

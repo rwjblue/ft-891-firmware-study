@@ -4600,7 +4600,10 @@ async function testFlashUiGateAndHelpers() {
     const defaultTexts = svgTexts(renderFrontPanelSvg(mockSvgDoc(), {}));
     assert.ok(defaultTexts.includes("14.230.00"));
   }
-  assert.equal(boardSetup("main", { returnFromMain: true }).pgm, "right");
+  const returnSetup = boardSetup("main", { returnFromMain: true });
+  assert.equal(returnSetup.pgm, "right");
+  assert.match(returnSetup.check, /Menu 18-01 MAIN/);
+  assert.match(returnSetup.check, /18-02 DSP and 18-03 LCD.*stock base versions/i);
   assert.ok(resolveFlashButtonState({ hasPort: true, returningToNormal: true }).disabled);
   for (const board of ["main", "panel", "dsp"]) {
     assert.equal(boardSetup(board, { activeOp: {} }), null);
@@ -4635,7 +4638,9 @@ async function testFlashUiGateAndHelpers() {
   const panelDone = describeBoardTransition("panel", "main", false);
   assert.match(panelDone, /MAIN wasn’t verified/);
   assert.doesNotMatch(panelDone, /Select MAIN|plan complete/i);
-  assert.match(describeBoardTransition("panel", null, true), /Check versions in Menu/);
+  const allDoneTransition = describeBoardTransition("panel", null, true);
+  assert.match(allDoneTransition, /Check Menu 18-01 MAIN/);
+  assert.match(allDoneTransition, /18-02 DSP and 18-03 LCD.*stock base versions/i);
   assert.match(describeBoardTransition("main", null, true), /PGM switch back RIGHT/i);
 
   // Ordered physical transition steps and end-to-end journey roadmap
@@ -4647,9 +4652,11 @@ async function testFlashUiGateAndHelpers() {
   const allDoneSteps = describeTransitionSteps("panel", null, true, "0CC-000QW3");
   assert.equal(allDoneSteps.length, 4);
   assert.match(allDoneSteps[3], /Menu 18-01 MAIN.*0CC-000QW3/);
+  assert.match(allDoneSteps[3], /18-02 DSP and 18-03 LCD.*stock base versions/i);
   const panelOnlyDoneSteps = describeTransitionSteps("panel", null, true, "");
-  assert.match(panelOnlyDoneSteps[3], /Menu 18-01 through 18-03/);
-  assert.doesNotMatch(panelOnlyDoneSteps[3], /build code/);
+  assert.match(panelOnlyDoneSteps[3], /Menu 18-01 MAIN/);
+  assert.match(panelOnlyDoneSteps[3], /18-02 DSP and 18-03 LCD.*stock base versions/i);
+  assert.doesNotMatch(panelOnlyDoneSteps[3], /confirm build code/);
 
   // Completed stock restore drops out of plan.requiredBoards, but journey stays complete
   const journeyStockRestoreDone = computeJourneyStages({
