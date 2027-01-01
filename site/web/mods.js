@@ -1290,12 +1290,12 @@ function initModsPage() {
       );
     if (sheet.modIds.includes("mode-select")) {
       quickSteps.push([
-        "Choose USB or LSB in MODE SELECT",
+        hasBandUpDown ? "Choose USB or LSB in MODE SELECT" : "Faster BAND / MODE SELECT & per-band USB/LSB",
         hasBandUpDown
           ? hasModsModeTool
-            ? "Band Up/Down v3.0 suppresses long-press [BAND]; open MODS → MODE (or a bound MODE hotkey) and choose SSB. Turn the VFO dial (4× faster than stock) or MULTI. From AUTO turn left for LSB or right for USB, then click MULTI (F or PTT cancels). Lists stay open until you choose; saves per band and VFO and restores Menu 11-07 to AUTO."
+            ? "Band Up/Down v3.0 suppresses long-press [BAND]; open MODS → MODE (or a bound MODE hotkey) and choose SSB. Turn the VFO dial (4× faster: 16 counts/cell vs. stock 64) or MULTI. From AUTO turn left for LSB or right for USB, then click MULTI (F or PTT cancels). Lists stay open (no 0.5 s auto-select); saves per band and VFO and restores Menu 11-07 to AUTO."
             : "Band Up/Down v3.0 suppresses long-press [BAND] without a MODS page; switch modes over CAT with MD0<mode>; (e.g. MD01; LSB, MD02; USB), or add a MODS tool (e.g. Profiles or Quick Tune) to launch Mode & Sideband Select from MODS → MODE."
-          : "Hold BAND and choose SSB. Turn the VFO dial (4× faster than stock) or MULTI. From AUTO turn left for LSB or right for USB, then click MULTI or press BAND (F or PTT cancels). Lists stay open until you choose; saves per band and VFO and restores Menu 11-07 to AUTO.",
+          : "Both BAND SELECT (tap BAND) and MODE SELECT (hold BAND) scroll 4× faster on the VFO dial (16 counts/cell vs. stock 64) and no longer auto-select after 0.5 s — turn VFO or MULTI, then click MULTI or press BAND to confirm (F or PTT cancels). In MODE SELECT → SSB, turn left for LSB or right for USB (saved per band and VFO with Menu 11-07 restored to AUTO).",
       ]);
     }
     if (sheet.modIds.includes("menu-favorites")) {

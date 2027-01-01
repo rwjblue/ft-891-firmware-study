@@ -50,6 +50,7 @@ const existingCpuEvidence = {
 
 const powerNote = "This is a stored setting, not active, tuner-limited or measured power. The maximum depends on the radio variant.";
 const notes = {
+  "02-05": "Controls the peak-hold tick on the live RX/TX meter bar (separate from Menu 19-09 SMETER HOLD, which shows a pre-TX peak S-meter reminder badge while transmitting).",
   "04-01": "Changing the keyer type clears its iambic state; the value does not tell you whether the keyer is enabled.",
   "04-04": "0 turns the beacon timer off. After 240 s, settings advance in 30 s steps.",
   "05-14": "0 turns the transmit timeout off.",
@@ -101,9 +102,12 @@ for (const action of actions) {
   if (busItem) {
     const definition = menuBusValues[id];
     const defaultText = formatMenuBusDefault(busItem);
-    const busNote = busItem.readOnly
+    const baseBusNote = busItem.readOnly
       ? `Read-only Group 19 MODS item (${busItem.modId}).`
       : `Requires ${busItem.modId} with Menu Bus (Group 19 MODS). Default: ${defaultText}.`;
+    const busNote = id === "19-09"
+      ? `${baseBusNote} TX-only reminder badge shown while transmitting; separate from stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar.`
+      : baseBusNote;
     rows[id] = Object.freeze({
       id, label, ...actionInfo(action), tags: Object.freeze(actionSearchTags(action)),
       menuBus: true,

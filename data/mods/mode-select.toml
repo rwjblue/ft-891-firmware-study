@@ -1,5 +1,5 @@
 [preview]
-caption = "Hold BAND and choose SSB to pick LSB, AUTO, or USB per band and VFO (with Menu 11-07 on AUTO). Confirming any choice clears a fixed 11-07 override; tuning across 5/5.5/10 MHz no longer flips sidebands."
+caption = "Updates both BAND SELECT and MODE SELECT: the VFO dial scrolls 4× faster (16 counts/cell vs. stock 64) and neither auto-selects after 0.5 s — click MULTI or press BAND to confirm (F or PTT cancels). Choosing SSB picks LSB, AUTO, or USB per band and VFO (with Menu 11-07 on AUTO); confirming clears a fixed 11-07 override."
 
 [preview.stock]
 [[preview.stock.menuRows]]
@@ -23,7 +23,7 @@ tips = [
 ]
 
 [guide.panel]
-caption = "Hold BAND and release. Turn the VFO dial or MULTI, then click MULTI or press BAND to choose (F or PTT cancels). Lists stay open until you choose."
+caption = "Applies to both BAND SELECT (tap BAND) and MODE SELECT (hold BAND): VFO dial scrolls 4× faster (16 vs. stock 64 counts/cell) and stops auto-selecting after 0.5 s. Turn VFO or MULTI, then click MULTI or press BAND to confirm (F or PTT cancels)."
 controls = [
   { id = "band", action = "hold", label = "1. HOLD" },
   { id = "vfo", action = "turn", label = "2. TURN" },
@@ -32,7 +32,7 @@ controls = [
 
 [[guide.use]]
 keys = "Hold [BAND] → MODE SELECT (or MODS → MODE)"
-text = "Release BAND (or open MODS → MODE / a bound MODE shortcut). Turn the VFO dial (4× faster than stock) or MULTI. Click MULTI or press BAND to choose; press F or PTT to cancel. Nothing times out. Only SSB opens a second screen."
+text = "Release BAND (or open MODS → MODE / a bound MODE shortcut). Turn the VFO dial (4× faster: 16 counts/cell vs. stock 64) or MULTI. Click MULTI or press BAND to confirm; press F or PTT to cancel. No 0.5 s auto-select — lists stay open until you choose or cancel. Only SSB opens a second screen."
 
 [[guide.use]]
 keys = "SSB → LSB / AUTO / USB"
@@ -43,5 +43,5 @@ keys = "Already in SSB"
 text = "Hold BAND, release and click MULTI twice to restore AUTO. Press F or PTT at any point to close without changing your saved sideband."
 
 [[guide.use]]
-keys = "BAND SELECT"
-text = "Turn either knob (VFO dial moves 4× faster than stock), then click MULTI or press BAND again to accept (F or PTT cancels). With Band Key Mode, choose PICKER (default) in Menu 19-05. UP-DN or the older Band Up/Down mod steps up instead."
+keys = "Tap [BAND] → BAND SELECT"
+text = "Unlike stock, BAND SELECT scrolls 4× faster on the VFO dial (16 counts/cell vs. stock 64) and no longer auto-selects after 0.5 s: turn VFO or MULTI, then click MULTI or press BAND to confirm (F or PTT cancels). With Band Key Mode, choose PICKER (default) in Menu 19-05; UP-DN or the older Band Up/Down mod steps bands directly instead."

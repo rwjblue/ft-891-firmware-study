@@ -603,8 +603,8 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
         ...(hasModeSelect
           ? [
               {
-                trigger: "Turn MAIN DIAL inside MODE SELECT",
-                effect: "Selects operating mode—and inside the SSB submenu turns left for LSB or right for USB (starting on AUTO).",
+                trigger: "Turn MAIN DIAL inside BAND SELECT or MODE SELECT",
+                effect: "Scrolls 4× faster than stock (16 counts/cell vs. 64) with no 0.5 s auto-select—click MULTI or press [BAND] to confirm ([F] or PTT cancels). Inside MODE SELECT → SSB, turns left for LSB or right for USB (starting on AUTO).",
                 modIds: ["mode-select"],
               },
             ]
@@ -745,11 +745,17 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
         {
           trigger: "Tap [BAND]",
           effect: (hasBandUp
-            ? (hasBandKey ? "PICKER (default) opens Band Select. Turn the main dial to choose a band. UP-DN steps up one band (blocked during TX)." : "Steps up one amateur band on release (blocked during TX).")
-            : "Opens the band picker; turn the Main Dial or tap a band, then confirm.") +
+            ? (hasBandKey
+                ? "PICKER (default) opens Band Select. Turn VFO or MULTI to choose a band" +
+                  (hasModeSelect ? " (with Mode & Sideband Select installed, VFO scrolls 4× faster — 16 counts/cell vs. stock 64 — and BAND SELECT no longer auto-selects after 0.5 s; click MULTI or press [BAND] to confirm, or [F]/PTT to cancel)" : "") +
+                  ". UP-DN steps up one band (blocked during TX)."
+                : "Steps up one amateur band on release (blocked during TX).")
+            : hasModeSelect
+              ? "Opens BAND SELECT; VFO scrolls 4× faster (16 counts/cell vs. stock 64) and no longer auto-selects after 0.5 s—turn VFO or MULTI, then click MULTI or press [BAND] to confirm ([F] or PTT cancels)."
+              : "Opens the band picker; turn the Main Dial or tap a band, then confirm.") +
             (hasBandBadge ? " Momentary Band Badge flashes the active meter band (for example 20M) in a centered top-center toast for ~2 s on RX." : "") +
             (hasBandFilters ? " Per-Band Filter & DSP Memory preserves your WIDTH, SHIFT, DNR, Notch, APF, and Clarifier for each band (configurable in Menu 19-06)." : hasIfShift ? " Preserves SSB IF Shift and Width per band." : ""),
-          modIds: modsList(set, ["band-key", "bandupdown", "band-badge", "band-filters", "ifshift_preserve"]),
+          modIds: modsList(set, hasBandUpDown ? ["band-key", "bandupdown", "band-badge", "band-filters", "ifshift_preserve"] : ["band-key", "mode-select", "band-badge", "band-filters", "ifshift_preserve"]),
         },
         ...(hasBandUp
           ? [
@@ -781,7 +787,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
               {
                 trigger: "Hold [BAND] (~1 s)",
                 effect: hasModeSelect
-                  ? "Opens MODE SELECT (nothing times out; press [F] or PTT to cancel). Turn MAIN DIAL or MULTI, then click MULTI or press [BAND] to choose. Choosing SSB opens LSB / AUTO / USB—click MULTI or press [BAND] to confirm; saves per band and VFO with Menu 11-07 on AUTO."
+                  ? "Opens MODE SELECT (no 0.5 s auto-select; press [F] or PTT to cancel). Turn MAIN DIAL (4× faster: 16 counts/cell vs. stock 64) or MULTI, then click MULTI or press [BAND] to confirm. Choosing SSB opens LSB / AUTO / USB—click MULTI or press [BAND] to confirm; saves per band and VFO with Menu 11-07 on AUTO."
                   : "Opens MODE SELECT (SSB, CW, RTTY, DATA, AM, FM). Turn MAIN DIAL to pick a mode and confirm.",
                 modIds: hasModeSelect ? ["mode-select"] : [],
               },
@@ -1035,6 +1041,7 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   for (const dimId of ["02-02", "02-03", "02-04"]) {
     add(dimId, "eco-dim", `Extends lower bound from 01 to 00 in Menu and CAT EX${dimId.replace("-", "")} / DA for manual true 0% PWM off with patched PANEL (safely renders level 1 on stock PANEL; 02-01 Contrast stays 01..15), alongside Menu 19-04 ECO DIM.`);
   }
+  add("02-05", "s-meter-hold", "Controls the peak-hold tick on the live RX/TX meter bar; separate from Menu 19-09 SMETER HOLD (CAT EX1909), which displays a pre-TX peak S-meter reminder badge while transmitting.");
   add("02-05", "meter-avg", "Kept intact alongside Menu 19-17 METER AVG (CAT EX1917); the 1-second rolling average marker automatically yields whenever it touches stock peak-hold.");
   add("04-01", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]).");
   add("05-04", "swr-tone", "Controls volume of the falling-pitch SWR Audio Tone (enabled via Menu 19-02; 0 mutes it even when MONI is off).");

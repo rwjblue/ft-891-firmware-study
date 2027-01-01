@@ -270,7 +270,7 @@ export function buildManualBook(
           ? "two live TX meters render simultaneously (for example PO + SWR or ALC + PO), restoring VFO-B cleanly when you unkey"
           : "displays the single TX meter selected in F-LIST → MTR") +
         (hasSMeterHold
-          ? "; during the first 5 s of TX (configurable OFF / 3s–10s in Menu 19-09), S-Meter Hold shows the peak S-meter reading from your last 5 s of RX as a single plain row (S0–S9 or +10–+60) in the right badge column (cleared on unkey)"
+          ? "; during TX only (first 5 s by default; configurable OFF / 3s–10s in Menu 19-09 SMETER HOLD, separate from stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar), S-Meter Hold shows the peak S-meter reading from your last 5 s of RX as a single plain row (S0–S9 or +10–+60) in the right badge column (cleared on unkey)"
           : "") +
         (hasSwrHold
           ? (hasSMeterHold

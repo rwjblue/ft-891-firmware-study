@@ -99,7 +99,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasBandKey = hasPatch(selectedPatchIds, "band-key");
   const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
   const hasPicker = hasPatch(selectedPatchIds, "mode-select");
-  const pickerHelp = "Choose SSB for LSB / AUTO / USB. Turn either knob (VFO dial moves 4× faster), then click MULTI or press BAND to choose (F or PTT cancels). Lists stay open until you choose. AUTO starts selected. Saves per band and VFO and restores Menu 11-07 to AUTO.";
+  const pickerHelp = "Affects both BAND SELECT and MODE SELECT: VFO dial scrolls 4× faster (16 counts/cell vs. stock 64) and stops auto-selecting after 0.5 s — turn VFO or MULTI, then click MULTI or press BAND to confirm (F or PTT cancels). In MODE SELECT, choose SSB for LSB / AUTO / USB (AUTO starts selected; saves per band and VFO and restores Menu 11-07 to AUTO).";
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
   const hasSmartQuickDial = hasPatch(selectedPatchIds, "smart-quick-dial");
   const hasQuickDial = hasPatch(selectedPatchIds, "quickdial_fine");
@@ -111,6 +111,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasUs60m = hasPatch(selectedPatchIds, "us-60m-vfo");
   const hasWaitDefer = hasPatch(selectedPatchIds, "waitdefer");
   const hasDualTx = hasPatch(selectedPatchIds, "dual-tx-meter");
+  const hasSMeterHold = hasPatch(selectedPatchIds, "s-meter-hold");
   const hasVolt = hasPatch(selectedPatchIds, "voltmeter");
 
   switch (controlId) {
@@ -456,13 +457,16 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           if (hasDualTx) {
             notes.push("Draws two live TX meters at once (PO + SWR, ALC + PO, etc.) and restores VFO-B on unkey.");
           }
+          if (hasSMeterHold) {
+            notes.push("S-Meter Hold displays your last 5 s RX peak S-meter as a single-row badge in the right column while transmitting (Menu 19-09, separate from stock 02-05 meter bar PEAK HOLD).");
+          }
           if (hasVolt) {
             notes.push("Top-right battery voltage stays visible under TX load.");
           }
           return notes.length > 0 ? notes.join(" ") : "Same as Stock TX keying.";
         })(),
         gesture: "Click PTT TX to toggle transmit, or hold Spacebar for push-to-talk.",
-        modEnhanced: hasDualTx || hasVolt,
+        modEnhanced: hasDualTx || hasSMeterHold || hasVolt,
       };
 
     case "vfo":
@@ -476,7 +480,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         stock: "Tunes operating frequency (Quick Dial uses coarse 50/100/500 kHz steps).",
         patched: (() => {
           const notes = [];
-          if (hasPicker) notes.push("Turn to choose a mode, sideband or band in an open picker (4× faster than stock). Click MULTI or press BAND to choose (F or PTT cancels).");
+          if (hasPicker) notes.push("In BAND SELECT or MODE SELECT, scrolls 4× faster (16 counts/cell vs. stock 64) with no 0.5 s auto-select — click MULTI or press BAND to confirm (F or PTT cancels).");
           if (hasSmartQuickDial) notes.push("Smart Quick Dial adds mode-aware AUTO (500 Hz CW/DATA, 1 kHz SSB) plus 1/5/10 kHz steps in Menu 14-01 and keeps VFO-A Quick Dial sticky while you fine-tune with the Main VFO.");
           else if (hasQuickDial) notes.push("Fine Quick Dial adds 1 / 5 / 10 kHz steps in Menu 14-01.");
           if (hasVfoSteps) notes.push("VFO Dial Steps adds 50Hz, 100Hz, and 10Hz/1kHz options in Menu 14-02/14-03/14-05 (500 Hz / 1 kHz grid-snapped with [FAST]).");
