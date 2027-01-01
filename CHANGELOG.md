@@ -2,6 +2,12 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-31
+
+### Changed
+
+- Distribution 27 updates bundled mods from ft-891-patches@469183e3: enrolls two new optional MAIN-only RF-transmitting mods under Customize — Standalone WSPR-2 Beacon & Band Hopper (`wspr-beacon` 0.1.0, Menus 19-20..19-26, CAT BM/BMC/BMB/DT1) and Standalone SOTAmāt FT8 Self-Spotter (`sotamat` 0.1.0, Menus 19-27..19-30, CAT SF) — both 0 B DSP/PANEL flash and simulator tested only (dummy-load + SDR bench verification required before on-air use); updates Voice-Memory CQ Repeat to `1.5.0` adding press-and-hold repeat directly from Yaesu FH-2 remote keypad buttons `1`–`5` with cross-surface cancellation and stock FH-2 pass-through; and upgrades shared `key-bus` (`1.2.0`), `tx-bus` (`0.11.0`), and `display-bus` (`0.8.0`) buses alongside `menu-favorites` and `softkey-pages` MODS tool metadata. [ft-891-patches#371](https://github.com/rwjblue/ft-891-patches/pull/371) [ft-891-patches#386](https://github.com/rwjblue/ft-891-patches/pull/386) [ft-891-patches#390](https://github.com/rwjblue/ft-891-patches/pull/390)
+
 ## 2026-12-30
 
 ### Changed
