@@ -18,7 +18,7 @@ function peer(t: TestContext, timeout = 1200, setQuietMs = 10) {
   const keys: Record<string, string> = { "FAV,A": "MENU:0401", "FAV,B": exchange.before[1].split(",")[3].slice(0, -1), "FAV,C": "MENU:1107" };
   const commands: string[] = [];
   const failures: Error[] = [];
-  const queries: Record<string, string> = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;", "VERAH065H;": "VER MV01-10 DSP02-05 LCD01-01;", "VS;": "?;", "TS;": "TS0;", "BY;": "BY00;" };
+  const queries: Record<string, string> = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;", "VERAH065H;": "VER MV01-10 DSP02-05 LCD01-01;", "VS;": "?;", "TS;": "TS0;" };
   const menu: Record<string, string> = { "04-01": "3", "07-07": "0", "11-07": "2", "16-03": "050" };
   const state = {
     opens: 0, closes: 0, choices: 0, resources: [...exchange.resources], menu, jumper: "JP08910018FFE7;",
@@ -354,7 +354,7 @@ test("a menu read shares the FK session lock and is interrupted by USB disconnec
 
 const menuPreset = { ...sample, $schema: "https://ft891.n1rwj.com/schemas/ft-891-preset-v2.json", protocolVersion: 2,
   configuration: { buttons: sample.configuration, menuSettings: { "11-07": "USB", "16-03": 10, "04-01": "BUG", "07-07": "USB" } } };
-const menuGuards = ["ID;", "AI;", "TS;", "BY;", "TX;"];
+const menuGuards = ["ID;", "AI;", "TS;", "TX;"];
 const menuSets = (commands: string[]) => commands.filter(command => /^EX\d{4}[^;]+;$/.test(command));
 const onlyMenu = (id: string, value: string | number) => ({ ...menuPreset, configuration: { menuSettings: { [id]: value } } });
 
@@ -389,7 +389,7 @@ test("Menu apply uses the production Web Serial path: review, exact confirmation
   for (const set of expected) {
     const start = commands.indexOf(set);
     const read = set.slice(0, 6) + ";";
-    assert.deepEqual(commands.slice(start + 1, start + 10), [...menuGuards, read, "ID;", read, "ID;"]);
+    assert.deepEqual(commands.slice(start + 1, start + 1 + menuGuards.length + 4), [...menuGuards, read, "ID;", read, "ID;"]);
   }
   const match = await radio.reviewMenus(menuPreset);
   assert.deepEqual(match.changed, []);
@@ -474,14 +474,32 @@ test("Menu power preflight and confirmation use a fixed verified variant Read on
   assert.deepEqual(menuSets(commands), []);
 });
 
-test("Menu review fails closed on identity, AI, transmit, TX Watch, busy and invalid readings", async t => {
-  for (const [query, fault] of [["ID;", "ID0000;"], ["AI;", "AI1;"], ["TS;", "TS1;"], ["TX;", "TX2;"],
-    ["BY;", "BY10;"], ["EX1107;", "EX11073;"], ["EX1107;", "EX07072;"], ["EX1107;", "EX1107;"], ["EX1107;", "?;"]]) {
+test("Menu review and apply succeed with open squelch (BY10;) without querying BY;", async t => {
+  const { radio, state, commands } = peer(t);
+  state.reply = (command, reply) => command === "BY;" ? "BY10;" : reply;
+  await radio.connect(4800, []);
+  const plan = await radio.reviewMenus(menuPreset);
+  assert.deepEqual(plan.changed, ["04-01", "11-07", "16-03"]);
+  assert.match(await radio.applyMenus(plan, () => menuPreset, () => true), /Verified: 04-01.*11-07.*16-03/);
+  assert(!commands.includes("BY;"), "Menu review/apply must not gate on BY; open-squelch status");
+});
+
+test("Menu review fails closed on identity, AI, transmit, TX Watch and invalid readings", async t => {
+  for (const [query, fault, reason] of [
+    ["ID;", "ID0000;", /FT-891/],
+    ["AI;", "AI1;", /CAT Auto Information \(AI\) is on.*power-cycle/],
+    ["TS;", "TS1;", /TX Watch \(TXW\) is on.*Turn off TX Watch/],
+    ["TX;", "TX2;", /Radio is transmitting.*Release PTT or turn off MOX.*idle receive/],
+    ["EX1107;", "EX11073;", /Unexpected Menu 11-07/],
+    ["EX1107;", "EX07072;", /Unexpected Menu 11-07/],
+    ["EX1107;", "EX1107;", /Unexpected Menu 11-07/],
+    ["EX1107;", "?;", /Unexpected Menu 11-07/],
+  ] as const) {
     await t.test(fault, async t => {
       const { radio, state, commands, locked } = peer(t);
       await radio.connect(4800, []);
       state.reply = (command, reply) => command === query ? fault : reply;
-      await assert.rejects(radio.reviewMenus(menuPreset));
+      await assert.rejects(radio.reviewMenus(menuPreset), reason);
       assert.equal(commands.at(-1), query);
       assert.deepEqual(menuSets(commands), []);
       assert(!locked());
@@ -490,7 +508,7 @@ test("Menu review fails closed on identity, AI, transmit, TX Watch, busy and inv
 });
 
 test("Menu confirmation rejects a changed baseline including no-op rows, draft, session or receive conditions", async t => {
-  for (const fault of ["conflict", "now matches", "matching row changed", "busy", "AI", "edited", "invalidated", "disconnect", "old session"]) await t.test(fault, async t => {
+  for (const fault of ["conflict", "now matches", "matching row changed", "txw", "tx", "AI", "edited", "invalidated", "disconnect", "old session"]) await t.test(fault, async t => {
     const { radio, state, commands, port } = peer(t);
     let preset = menuPreset;
     await radio.connect(4800, []);
@@ -504,7 +522,8 @@ test("Menu confirmation rejects a changed baseline including no-op rows, draft, 
     if (fault === "conflict" || fault === "now matches") state.menu["11-07"] = fault === "conflict" ? "1" : "0";
     if (fault === "matching row changed") state.menu["07-07"] = "1";
     state.reply = (cmd, reply) => {
-      if (cmd === "BY;" && fault === "busy") return "BY10;";
+      if (cmd === "TS;" && fault === "txw") return "TS1;";
+      if (cmd === "TX;" && fault === "tx") return "TX2;";
       if (cmd === "AI;" && fault === "AI") return "AI1;";
       if (cmd === "EX1107;") {
         if (fault === "edited") preset = { ...menuPreset, name: "Changed after review" };
@@ -520,7 +539,7 @@ test("Menu confirmation rejects a changed baseline including no-op rows, draft, 
 });
 
 test("Menu transaction stops after a partial batch on rejections, silence without saving, extra bytes, echo, timeout or disconnect", async t => {
-  for (const fault of ["rejection", "echo", "late echo at fence", "late echo at read", "partial bytes", "extra reply", "mismatch", "busy", "timeout", "disconnect", "write error", "next baseline"]) {
+  for (const fault of ["rejection", "echo", "late echo at fence", "late echo at read", "partial bytes", "extra reply", "mismatch", "txw", "timeout", "disconnect", "write error", "next baseline"]) {
     await t.test(fault, async t => {
       const { radio, state, commands, port, locked } = peer(t, 300);
       await radio.connect(4800, []);
@@ -539,7 +558,7 @@ test("Menu transaction stops after a partial batch on rejections, silence withou
           if (fault === "write error") throw new Error("USB write failed");
         }
         if (attempted && cmd === "ID;" && fault === "late echo at fence") return second;
-        if (attempted && cmd === "BY;" && fault === "busy") return "BY10;";
+        if (attempted && cmd === "TS;" && fault === "txw") return "TS1;";
         if (attempted && cmd === "EX1107;") {
           if (fault === "extra reply") return reply + reply;
           if (fault === "timeout") return null;

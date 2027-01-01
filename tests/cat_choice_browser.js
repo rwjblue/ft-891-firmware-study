@@ -398,7 +398,7 @@
       "FK01C,03,MULTI,002,04;",
       "FK01C,04,END;",
     ];
-    const makeUpgradePort = (vsReply, menuState) => {
+    const makeUpgradePort = (vsReply, menuState, { onCommand } = {}) => {
       const port = Object.assign(new uWin.EventTarget(), {
         opens: 0,
         closes: 0,
@@ -418,7 +418,7 @@
               else if (cmd === "VERAH065H;") reply = "VER MV01-10 DSP02-05 LCD01-01;";
               else if (cmd === "VS;") reply = vsReply;
               else if (cmd === "TS;") reply = "TS0;";
-              else if (cmd === "BY;") reply = "BY00;";
+              else if (cmd === "BY;") reply = "BY10;";
               else if (cmd.startsWith("FK01C,")) reply = fkCaps[Number(cmd.slice(6, 8))] || "";
               else if (cmd.startsWith("FK01R,")) {
                 const slotId = cmd.slice(6, -1);
@@ -448,6 +448,10 @@
                 } else {
                   reply = `EX${ex[1]}${ex[2]}${menuState[id]};`;
                 }
+              }
+              if (onCommand) {
+                const override = onCommand(cmd, reply);
+                if (override !== undefined) reply = override;
               }
               if (reply) port.controller.enqueue(new uWin.TextEncoder().encode(reply));
             },
@@ -540,11 +544,59 @@
     u$("btn-upgrade-apply").click();
     await uUntil(() => uVisible(u$("result-upgrade-error")) && /Menu 14-01 changed on the radio since checking/.test(u$("result-upgrade-error").textContent),
       "baseline mismatch did not block apply");
+    const baselineErr = u$("result-upgrade-error").textContent;
+    check(baselineErr.includes("No settings were changed.") && !baselineErr.includes("No automatic retry or rollback"),
+      `preflight baseline error should reassure no settings changed without rollback warning, saw: ${baselineErr}`);
     check(!activeUpgradePort.commands.includes("EX14016;") && !activeUpgradePort.commands.includes("EX11072;"),
       "baseline mismatch still sent EX write");
     check(activeUpgradePort.opens === 1 && activeUpgradePort.closes === 1, "baseline mismatch left port open");
+    check(uVisible(u$("btn-upgrade-check")) && !u$("btn-upgrade-check").disabled && u$("btn-upgrade-check").textContent === "Re-check",
+      "baseline mismatch should leave Re-check cleanly clickable");
 
-    // 3. Re-check, opt into the inline Per-Mode Page 1 button bundle, and apply menus + FK01 bundle on ONE open CAT session!
+    // 2b. CAT preflight guard failure (TS1; TX Watch on) reports actionable guidance + no-change copy without rollback text,
+    //     closes port cleanly, and allows Re-check -> Apply recovery.
+    const txwMenu = { "14-01": "2", "11-07": "0" };
+    activeUpgradePort = makeUpgradePort(validVsReply, txwMenu, {
+      onCommand: (cmd) => cmd === "TS;" ? "TS1;" : undefined,
+    });
+    u$("btn-upgrade-check").click();
+    await uUntil(() => uVisible(u$("result-upgrade-plan")) && !u$("btn-upgrade-apply").disabled,
+      "TXW preflight test: check did not render plan");
+    u$("btn-upgrade-apply").click();
+    await uUntil(() => uVisible(u$("result-upgrade-error")) && /TX Watch \(TXW\) is on/.test(u$("result-upgrade-error").textContent),
+      "TXW preflight failure did not surface actionable TX Watch guidance");
+    const txwErr = u$("result-upgrade-error").textContent;
+    check(txwErr.includes("No settings were changed.") && txwErr.includes("Click Re-check to try again.") &&
+      !txwErr.includes("No automatic retry or rollback"),
+      `TXW preflight error copy unexpected: ${txwErr}`);
+    check(!activeUpgradePort.commands.includes("EX14016;") && !activeUpgradePort.commands.includes("EX11072;"),
+      "TXW preflight failure still sent EX write");
+    check(activeUpgradePort.opens === 1 && activeUpgradePort.closes === 1, "TXW preflight failure left port open");
+    check(uVisible(u$("btn-upgrade-check")) && !u$("btn-upgrade-check").disabled && u$("btn-upgrade-check").textContent === "Re-check",
+      "TXW preflight failure should leave Re-check enabled");
+
+    // 2c. Mid-write failure (after first EX write starts, read-back disagrees) DOES include rollback warning.
+    const midWriteMenu = { "14-01": "2", "11-07": "0" };
+    let sawExWrite = false;
+    activeUpgradePort = makeUpgradePort(validVsReply, midWriteMenu, {
+      onCommand: (cmd) => {
+        if (cmd === "EX14016;") { sawExWrite = true; midWriteMenu["14-01"] = "2"; return ""; }
+        if (sawExWrite && cmd === "EX1401;") return "EX14012;";
+        return undefined;
+      },
+    });
+    u$("btn-upgrade-check").click();
+    await uUntil(() => uVisible(u$("result-upgrade-plan")) && !u$("btn-upgrade-apply").disabled,
+      "mid-write test: check did not render plan");
+    u$("btn-upgrade-apply").click();
+    await uUntil(() => uVisible(u$("result-upgrade-error")) && /Menu 14-01 read-back did not match/.test(u$("result-upgrade-error").textContent),
+      "mid-write read-back mismatch did not fail");
+    const midWriteErr = u$("result-upgrade-error").textContent;
+    check(midWriteErr.includes("No automatic retry or rollback. Re-check settings before trying again."),
+      `mid-write failure must include rollback warning, saw: ${midWriteErr}`);
+
+    // 3. Re-check, opt into the inline Per-Mode Page 1 button bundle, and apply menus + FK01 bundle on ONE open CAT session
+    //    even with open squelch (BY10;) and without querying BY;!
     const applyMenu = { "14-01": "2", "11-07": "0" };
     activeUpgradePort = makeUpgradePort(validVsReply, applyMenu);
     u$("btn-upgrade-check").click();
@@ -556,6 +608,8 @@
     u$("btn-upgrade-apply").click();
     await uUntil(() => u$("result-upgrade-status").textContent.includes("Applied and verified 3 settings"),
       "unified menu + FK01 bundle apply did not complete verification");
+    check(!activeUpgradePort.commands.includes("BY;"),
+      "Step 4 apply must not query BY; (open squelch BY10; is normal on HF)");
     check(activeUpgradePort.commands.includes("EX14016;") && activeUpgradePort.commands.includes("EX11072;"),
       "apply did not send expected EX14016; and EX11072; writes");
     check(activeUpgradePort.commands.includes("FK01Q,MODEKEYS,CWA,FUNC:30;") &&
@@ -586,6 +640,27 @@
       "port closed prematurely when optional button bundle remained");
     u$("btn-upgrade-disconnect").click();
     await uUntil(() => activeUpgradePort.closes === 1, "manual Disconnect CAT did not close port");
+
+    // 4a. FK bundle preflight rejection (FK01E,BUSY on FK01Q probe) avoids rollback copy and clears "Applying…" status.
+    activeUpgradePort = makeUpgradePort(validVsReply, alreadyAutoMenu, {
+      onCommand: (cmd) => cmd.startsWith("FK01Q,") ? "FK01E,BUSY;" : undefined,
+    });
+    u$("btn-upgrade-check").click();
+    await uUntil(() => uVisible(u$("btn-upgrade-disconnect")) &&
+      Boolean(u$("result-upgrade-plan").querySelector('input[data-setup-bundle="per-mode-p1"]:not(:disabled)')),
+      "bundle preflight test: check did not enable optional bundle");
+    u$("result-upgrade-plan").querySelector('input[data-setup-bundle="per-mode-p1"]').click();
+    await uUntil(() => !u$("btn-upgrade-apply").disabled, "bundle preflight test: apply button did not enable");
+    u$("btn-upgrade-apply").click();
+    await uUntil(() => uVisible(u$("result-upgrade-error")) && /FK01E,BUSY/.test(u$("result-upgrade-error").textContent),
+      "bundle preflight FK01E,BUSY did not surface error");
+    const bundleErr = u$("result-upgrade-error").textContent;
+    check(bundleErr.includes("No settings were changed.") && !bundleErr.includes("No automatic retry or rollback"),
+      `bundle preflight error should not show rollback warning, saw: ${bundleErr}`);
+    check(!u$("result-upgrade-plan").textContent.includes("Applying…"),
+      "bundle preflight failure left stale Applying… status in plan");
+    check(!activeUpgradePort.commands.some(c => c.startsWith("FK01W,")),
+      "bundle preflight failure still sent FK01W write");
 
     // 4b. Restore Stock mode Step 4 verification over CAT: rejects Open Firmware VS; and verifies stock radio cleanly.
     u$("flash-mode-stock").click();

@@ -6562,6 +6562,7 @@ function initFlashUi() {
     state.upgradeStatusText = `Applying and verifying ${totalCount} ${totalCount === 1 ? "setting" : "settings"} over CAT…`;
     renderUpgradePanel();
 
+    let writeAttempted = false;
     try {
       const checkConnected = () => {
         if (state.upgradeRadio !== cat || cat.stopped) throw new Error("CAT disconnected.");
@@ -6592,6 +6593,7 @@ function initFlashUi() {
           desired,
           checkConnected,
           (id, status) => {
+            writeAttempted = true;
             state.upgradeMenuStatuses[id] = status;
           },
           keepAcceptDefaults.length ? { keepAcceptDefaults } : undefined,
@@ -6604,8 +6606,10 @@ function initFlashUi() {
       for (const item of maskResetsOnly) {
         checkConnected();
         const expectedValue = item.overrideTarget ?? item.defaultValue ?? item.currentValue;
-        state.upgradeMenuStatuses[item.menu] = "Uncertain";
-        state.upgradeMenuBusDefaultMask = await cat.resetMenuBusAcceptDefault(item.menu);
+        state.upgradeMenuBusDefaultMask = await cat.resetMenuBusAcceptDefault(item.menu, (status) => {
+          writeAttempted = true;
+          state.upgradeMenuStatuses[item.menu] = status;
+        });
         const readback = await cat.readMenu(item.menu);
         if (readback !== expectedValue) {
           throw new Error(`Menu ${item.menu} read-back did not match expected default (${expectedValue}, got ${readback}).`);
@@ -6615,10 +6619,26 @@ function initFlashUi() {
 
       for (const bundle of chosenBundles) {
         checkConnected();
+        let bundleWriteAttempted = false;
         state.upgradeBundleStatuses[bundle.id] = "Applying…";
-        const result = await applyFkBundle(cat, bundle, state.upgradeLiveButtons, { checkConnected });
-        state.upgradeLiveButtons = result.current;
-        state.upgradeBundleStatuses[bundle.id] = "Verified";
+        try {
+          const result = await applyFkBundle(cat, bundle, state.upgradeLiveButtons, {
+            checkConnected,
+            onSlotState: () => {
+              bundleWriteAttempted = true;
+              writeAttempted = true;
+            },
+          });
+          state.upgradeLiveButtons = result.current;
+          state.upgradeBundleStatuses[bundle.id] = "Verified";
+        } catch (bundleErr) {
+          if (bundleWriteAttempted) {
+            state.upgradeBundleStatuses[bundle.id] = "Uncertain";
+          } else {
+            delete state.upgradeBundleStatuses[bundle.id];
+          }
+          throw bundleErr;
+        }
       }
 
       state.upgradeAppliedCount += totalCount;
@@ -6628,8 +6648,16 @@ function initFlashUi() {
       renderJourneyRoadmap();
     } catch (err) {
       await closeUpgradeRadio();
-      state.upgradeErrorText =
-        `${err?.message || String(err)} No automatic retry or rollback. Re-check settings before trying again.`;
+      const rawMsg = err?.message || String(err);
+      if (writeAttempted) {
+        state.upgradeErrorText =
+          `${rawMsg} No automatic retry or rollback. Re-check settings before trying again.`;
+      } else {
+        const parts = [rawMsg];
+        if (!/no settings were changed/i.test(rawMsg)) parts.push("No settings were changed.");
+        if (!/\bre-?check\b/i.test(rawMsg)) parts.push("Click Re-check to try again.");
+        state.upgradeErrorText = parts.join(" ");
+      }
       state.upgradeStatusText = "";
     } finally {
       state.upgradeBusy = false;
