@@ -64,6 +64,7 @@ const page = {
           </div>
         </div>
         <div id="preset-panel"></div>
+        <div id="layout-layers" class="preset-layer-bar" role="group" aria-label="Button layers" hidden></div>
         <p class="small muted" id="layout-help"></p>
         <div id="layout-keys" tabindex="-1" aria-label="Edit shortcuts" role="group"></div>
         <p id="layout-required" hidden>Choose at least one shortcut or include a <a href="#menu-settings">Menu setting</a> before saving or exporting.</p>
@@ -145,6 +146,7 @@ const page = {
           <h2 id="layout-label"></h2>
           <button class="btn btn-ghost" id="picker-close">Cancel</button>
         </div>
+        <p id="layout-gesture" class="small muted"></p>
         <p id="layout-readout"></p>
         <label for="layout-filter" class="small">Find a shortcut</label>
         <input type="search" id="layout-filter" class="flash-text-input" placeholder="Try cw pwr, bandwidth, 16-03…" autocomplete="off" autofocus />

@@ -82,8 +82,74 @@
 #presets #preset-radio { gap: 8px; padding-block: 14px; }
 #usb-options, #radio-review { display: grid; gap: 12px; }
 #presets #preset-panel { width: min(100%, 550px); margin-inline: auto; }
+.preset-layer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: min(100%, 660px);
+  margin-inline: auto;
+}
+#presets .preset-layer-pill {
+  appearance: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex: 1 1 8.5rem;
+  min-width: 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  line-height: 1.2;
+  cursor: pointer;
+}
+#presets .preset-layer-pill:hover { border-color: var(--accent); background: var(--panel-3); }
+#presets .preset-layer-pill.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel-2));
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+#presets .preset-layer-pill.is-shift {
+  border-color: color-mix(in srgb, var(--amber) 45%, var(--border));
+}
+#presets .preset-layer-pill.is-shift:hover {
+  border-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 12%, var(--panel-2));
+}
+#presets .preset-layer-pill.is-shift.active {
+  border-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 18%, var(--panel-2));
+  box-shadow: inset 0 0 0 1px var(--amber);
+}
+.preset-layer-title { font-weight: 700; font-size: .88rem; color: var(--accent); }
+.preset-layer-pill.is-shift .preset-layer-title { color: var(--amber); }
+.preset-layer-gesture { font-family: var(--font-mono); font-size: .75rem; color: var(--muted); }
 #layout-help { text-align: center; }
 #layout-keys { display: grid; gap: 8px; }
+.grid-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+.grid-section-head strong { font-size: .92rem; color: var(--accent); }
+.grid-section-head.is-shift {
+  margin-top: 8px;
+  border-color: color-mix(in srgb, var(--amber) 35%, var(--border));
+  border-left-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 10%, var(--panel-2));
+}
+.grid-section-head.is-shift strong { color: var(--amber); }
 .grid-head, .key-row, .dial-row {
   display: grid;
   grid-template-columns: 7.5rem repeat(3, minmax(0, 1fr));
@@ -91,9 +157,11 @@
   align-items: stretch;
 }
 .grid-head { text-align: center; font: bold 1.1rem var(--font-mono); }
-.dial-row { grid-template-columns: 7.5rem minmax(0, 1fr); padding-top: 8px; }
-#layout-keys strong { align-self: center; }
-#layout-keys small { display: block; font-weight: 500; }
+.dial-row { grid-template-columns: 7.5rem minmax(0, 1fr); padding-top: 4px; }
+#layout-keys .key-row > strong, #layout-keys .dial-row > strong { align-self: center; }
+#layout-keys .is-shift > strong { color: var(--amber); }
+#layout-keys .is-shift > strong small { color: var(--muted); }
+#layout-keys small { display: block; font-weight: 500; color: var(--muted); }
 #layout-keys button, #picker-results button {
   font: inherit;
   font-size: .93rem;
@@ -164,10 +232,11 @@
   #presets .container { padding-inline: 12px; gap: 12px; }
   #presets .panel { padding: 14px; }
   #presets h1 { font-size: 1.65rem; }
+  #presets .preset-layer-pill { flex: 1 1 7.5rem; padding: 6px 8px; }
   #presets .grid-head { display: none; }
   .key-row, .dial-row { gap: 5px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dial-row { grid-template-columns: minmax(0, 1fr); }
-  #layout-keys > div > strong:first-child { grid-column: 1 / -1; font-size: .91rem; }
+  #layout-keys > :is(.key-row, .dial-row) > strong:first-child { grid-column: 1 / -1; font-size: .91rem; }
   #layout-keys strong small { display: inline; margin-left: .5rem; }
   #layout-keys button { padding: 6px 2px; font-size: .81rem; }
   #layout-keys button strong { font-size: .93rem; }
@@ -314,6 +383,7 @@
   border-radius: 6px;
 }
 @media (forced-colors: active) {
+  #presets .preset-layer-pill.active { outline: 2px solid Highlight; }
   .preset-panel-pages [aria-current="true"] { outline: 2px solid Highlight; }
   .preset-panel-control[aria-disabled="true"] .preset-panel-face { color: GrayText; }
   .preset-panel-control:is([aria-pressed="true"], [data-held]) .preset-panel-face { border: 2px solid Highlight; }

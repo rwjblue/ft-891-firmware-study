@@ -388,6 +388,7 @@
     };
     await connect();
     layout(width, 3);
+    check($("layout-layers").hidden && $("layout-help").textContent.includes("Shift Favorites"), "single-layer FAV radio hides layer bar and explains Hold [F]");
     check(!writes().length && requests === 1 && $("radio-apply").disabled && $("radio-preview").disabled, "no automatic writes or example");
     check(!commands.some(cmd => /^(FK01A|EX)/.test(cmd)) && $("layout-options").hidden, "no eager walks, menu reads or layout choices");
     check(cell("FAV,B").textContent.includes("16-01") && !cell("KEYS,A"), "reported shortcuts populate directly");
@@ -723,13 +724,29 @@
       check(!$("layout-steps").children.length && $("layout-group").value === "hybrid", "blank Hybrid Recommended by default");
       check(page() === "Page 1" && panel("CLAR").tabIndex === 0, "offline Hybrid starts on Page 1");
       const modeBadge = () => $("preset-panel").querySelector(".preset-panel-caption:not([hidden])")?.textContent;
+      const layerPill = id => $("layout-layers").querySelector(`[data-layer="${id}"]`);
+      check(!$("layout-layers").hidden && layerPill("page1")?.getAttribute("aria-pressed") === "true" &&
+        Boolean(layerPill("page2")) && Boolean(layerPill("favorites")) && Boolean(layerPill("multi")), "Hybrid shows Page 1, Page 2, Shift Favorites, and Shift MULTI pills");
+      check($("layout-help").textContent.includes("Page 1 (SSB)") && $("layout-help").textContent.includes("Hold [F]"), "Page 1 helper distinguishes plain tap from Hold [F]");
       check(modeBadge() === "SSB", "Hybrid Page 1 LCD shows active mode badge");
       cell("MODEKEYS,CWB").focus();
       check(modeBadge() === "CW" && $("preset-panel").querySelector(".preset-panel-lcd").scrollWidth <= $("preset-panel").querySelector(".preset-panel-lcd").clientWidth, "Hybrid CW mode badge fits LCD");
+      layerPill("page2").click();
+      check(page() === "Page 2" && previewed() === "PAGES,P2B" && layerPill("page2").getAttribute("aria-pressed") === "true" && $("layout-help").textContent.includes("F + CLAR"), "Page 2 pill switches preview keeping letter");
+      layerPill("favorites").click();
+      check(previewed() === "FAV,B" && layerPill("favorites").getAttribute("aria-pressed") === "true" && panel("F").hasAttribute("data-held") && $("layout-help").textContent.includes("Shift Favorites"), "Shift Favorites pill activates F HELD preview");
+      panel("B").click();
+      check($("shortcut-picker").open && $("layout-label").textContent.includes("F+B") && $("layout-gesture").textContent.includes("hold [F]"), "Shift Favorites pill routes panel B to F+B with Hold [F] gesture cue");
+      click("picker-close");
+      layerPill("page1").click();
+      check(page() === "Page 1" && previewed() === "MODEKEYS,CWB" && modeBadge() === "CW" && layerPill("page1").getAttribute("aria-pressed") === "true", "Page 1 pill returns to active Page 1 mode");
+      panel("B").click();
+      check($("shortcut-picker").open && $("layout-label").textContent.includes("CW · B") && $("layout-gesture").textContent.includes("not Hold [F]"), "plain cell picker clarifies plain tap vs Hold [F]");
+      click("picker-close");
       panel("CLAR").click();
-      check(page() === "Page 2" && previewed() === "PAGES,P2B" && !modeBadge(), "CLAR switches to Page 2");
+      check(page() === "Page 2" && previewed() === "PAGES,P2B" && !modeBadge() && layerPill("page2").getAttribute("aria-pressed") === "true", "CLAR switches to Page 2 and syncs pill");
       panel("CLAR").click();
-      check(page() === "Page 1" && previewed() === "MODEKEYS,CWB" && modeBadge() === "CW", "CLAR returns to active Page 1 mode");
+      check(page() === "Page 1" && previewed() === "MODEKEYS,CWB" && modeBadge() === "CW" && layerPill("page1").getAttribute("aria-pressed") === "true", "CLAR returns to active Page 1 mode and syncs pill");
       cell("MODEKEYS,SSBA").focus();
       panel("CLAR").click();
       check(page() === "Page 2" && previewed() === "PAGES,P2A", "CLAR switches to Page 2 keeping letter");
@@ -748,7 +765,7 @@
       panel("B").focus();
       check(previewed() === "PAGES,P2B", "panel focus previews the active page");
       panel("F").click();
-      check(frame.contentDocument.activeElement === cell("FAV,A"), "panel jumps to shared F row");
+      check(frame.contentDocument.activeElement === cell("FAV,A") && layerPill("favorites").getAttribute("aria-pressed") === "true", "panel jumps to shared F row and syncs Shift Favorites pill");
       panel("B").dispatchEvent(new PointerEvent("pointerenter"));
       check(previewed() === "FAV,B", "shifted preview");
       panel("B").focus();

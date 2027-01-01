@@ -1,0 +1,22 @@
+date = "2027-01-01"
+title = "Presets & Quick Setup: Separate Plain Soft Keys from Hold [F] Shift Favorites"
+surface = "presets"
+summary = "Makes the Hold [F] Shift Favorites layer (F+A/B/C) unmistakable alongside Page 1 and Page 2 plain-tap soft keys in Shortcuts & Settings (Presets) and Web Flasher Quick Setup."
+covers = [
+  "ft-891-firmware-study:2027-01-01/presets-shift-favorites-clarity.toml",
+]
+links = ["./presets.html", "./flash.html"]
+
+[[items]]
+section = "Changed"
+text = "Shortcuts & Settings (Presets) now adds synchronized layer switcher pills right below the front panel (Page 1, Page 2, Shift Favorites, and Shift MULTI), groups the button grid into Plain soft keys (Tap A/B/C) vs an amber Shift layer (Hold [F] + key), updates the helper caption for the active layer, and shows the exact radio gesture inside the shortcut picker so plain taps aren't mistaken for Hold [F] favorites."
+mods = []
+technical = "Adds #layout-layers switcher pills, grouped .grid-section-head sections, and #layout-gesture dialog copy in site/src/pages/presets.astro, site/web/preset_grid.js, site/web/preset_panel.js, and site/web/presets.css."
+links = ["./presets.html"]
+
+[[items]]
+section = "Changed"
+text = "Web Flasher Step 4 Quick Setup and the pre-flash settings preview now distinguish plain-tap Page 1 / Page 2 soft keys from Hold [F] Shift Favorites (DNR / IPO / WDH) across bundle summaries, footer links, and offline guidance."
+mods = []
+technical = "Updates summarizePresetSettingsPeek(), renderSettingsSetupPlan(), BUTTON_BUNDLES copy, and VerifySetup.astro."
+links = ["./flash.html", "./presets.html"]

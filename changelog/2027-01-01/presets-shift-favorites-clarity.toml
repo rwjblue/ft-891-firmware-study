@@ -1,0 +1,8 @@
+audience = "operator"
+section = "Changed"
+summary = "Shortcuts & Settings (Presets) and Web Flasher Quick Setup now separate plain-tap soft keys (Page 1 / Page 2 via F+CLAR) from Hold [F] Shift Favorites (F+A/B/C) with synchronized layer switcher pills, an amber Shift layer section, and per-slot radio gesture reminders."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/presets.html",
+  "https://ft891.n1rwj.com/flash.html",
+]
