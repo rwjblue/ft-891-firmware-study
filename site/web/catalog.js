@@ -19,7 +19,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "9498fd82f1a048c7fdee9bcf0e831f3f64fe4779";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/469183e3dcd4531fa6bc282d337d734c4fd8e27a";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/18caa1eee827091a6b3273e1bd77fe021bf94f73";
 
 export const STOCK_DSP_DAT_SIZE = 124260;
 export const FT891_SCOPE_DAT_SIZE = 127988;
@@ -1294,7 +1294,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "wspr-beacon",
     bitIndex: 47,
-    version: "0.1.0",
+    version: "0.1.1",
     addedDate: "2026-12-31",
     name: "Standalone WSPR-2 Beacon & Band Hopper",
     shortName: "WSPR Beacon",
@@ -1317,13 +1317,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/wspr-beacon.patch.json",
-      sha256: "647741f230220c1e86ef7ee6b20f1aa3fb2ce9aef6d9ca9124dfce6c5035dd77",
+      sha256: "0568ed468fc278c1797ed80926bd5f7f2bfb0a6b7176c6223a50b2344d5bcc99",
     },
   },
   {
     id: "sotamat",
     bitIndex: 48,
-    version: "0.1.0",
+    version: "0.1.1",
     addedDate: "2026-12-31",
     name: "Standalone SOTAmāt FT8 Self-Spotter",
     shortName: "SOTAmāt FT8 Spotter",
@@ -1346,7 +1346,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/sotamat.patch.json",
-      sha256: "95e2a37f578c1ace195f2bfc9c96ab0d9ab2033cd0d0c066f6153c1dd84ae761",
+      sha256: "84b2935d67e7a7855ba97c7be5c3cb62a8e06526d22c707ced58775c16baf5cd",
     },
   },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));

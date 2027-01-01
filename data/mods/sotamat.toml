@@ -32,7 +32,8 @@ group = "Tuning & Filters"
 tips = [
   "Transmits automatic 12.64-second FT8 Free Text RF bursts — simulator tested only (verified against WSJT-X ft8code vectors, jt9 -8 WAV decode, isolated H8SX CPU sim, and dual-MCU RadioSim). Complete dummy-load + SDR decode and spectral verification before on-air use.",
   "100% MAIN-only (0 B DSP or PANEL flash) using the radio's 28-bit AD9834 DDS2 and exact 160 ms TPU0 symbols, so it works on every FT-891 hardware revision including late-production V02-06/V02-08 DSP units.",
-  "Sustained >= 3.0:1 SWR (500 ms) protection and instant abort on any key or dial turn keep transmissions safe; after the final burst completes, your exact pre-spot QSO frequency, mode, 11-07 BFO, and Clarifier are restored with zero FRAM wear.",
+  "During active FT8 carrier TX, the LCD intentionally shows CWU while keying the direct DDS2 carrier (temporarily forcing RAM Menus 07-07 CW BFO and 11-07 SSB BFO to USB so it never shows CWL); after the final burst completes or on abort, your exact pre-spot QSO frequency, mode, 07-07/11-07 BFO settings, and Clarifier are restored with zero FRAM wear.",
+  "Sustained >= 3.0:1 SWR (500 ms) protection and instant abort on any key or dial turn keep transmissions safe.",
 ]
 
 [guide.panel]

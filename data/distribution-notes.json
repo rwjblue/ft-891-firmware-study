@@ -112,6 +112,7 @@
     "2026-12-30/voice-memory-repeat-delay-pb-feedback.toml": 26,
     "2026-12-30/wspr-beacon.toml": 27,
     "2026-12-31/sotamat.toml": 27,
-    "2026-12-31/voice-memory-repeat-fh2.toml": 27
+    "2026-12-31/voice-memory-repeat-fh2.toml": 27,
+    "2027-01-01/sotamat-wspr-dds2-polarity-and-cw-bfo.toml": 28
   }
 }

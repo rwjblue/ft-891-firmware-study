@@ -33,6 +33,7 @@ tips = [
   "Transmits automatic 110.6-second WSPR-2 RF beacon cycles — simulator tested only (verified with WSJT-X wsprd audio decode, isolated H8SX CPU sim, and dual-MCU RadioSim). Complete dummy-load + SDR decode, power, and spectral verification before on-air use.",
   "100% MAIN-only (0 B DSP or PANEL flash) using the radio's 28-bit AD9834 DDS2 and 1 ms TPU0 Bresenham timing, so it works on every FT-891 hardware revision including late-production V02-06/V02-08 DSP units.",
   "Sustained >= 3.0:1 SWR, Menu 05-10 TX TOT, and ATAS guards protect the finals; multi-band hopping can either abort or skip high-SWR bands via Menu 19-25 WSPR HOP.",
+  "During active WSPR-2 carrier TX, the LCD intentionally shows CWU while keying the direct DDS2 carrier (temporarily forcing RAM Menus 07-07 CW BFO and 11-07 SSB BFO to USB so it never shows CWL); on exit or abort, your exact prior VFO, mode, 07-07/11-07 BFO settings, and Clarifier are restored.",
 ]
 
 [guide.panel]
@@ -55,7 +56,7 @@ text = "Synchronizes the internal UTC clock to an even :00 minute boundary (turn
 
 [[guide.use]]
 keys = "Tap [B] (TUN) · [F] (SET) · [C] (OFF)"
-text = "Tap [B] for a pre-flight FC-50 or inline ATU SWR check, open [SET] for on-radio Callsign/Grid/11-Band checkboxes/Clock/Power/Duty/Tune editing, or tap [C] (OFF) / PTT / VFO dial to stop and restore your exact prior VFO, mode, 11-07 BFO, and Clarifier."
+text = "Tap [B] for a pre-flight FC-50 or inline ATU SWR check, open [SET] for on-radio Callsign/Grid/11-Band checkboxes/Clock/Power/Duty/Tune editing, or tap [C] (OFF) / PTT / VFO dial to stop and restore your exact prior VFO, mode, 07-07/11-07 BFO, and Clarifier."
 
 [[guide.setup]]
 keys = "Callsign, Grid & 11-Band list (front panel [SET] or CAT)"
