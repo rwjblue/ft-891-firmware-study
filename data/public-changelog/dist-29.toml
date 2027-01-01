@@ -1,0 +1,25 @@
+date = "2027-01-01"
+title = "Distribution 29: Spectral DNR (NR2) & TX S-Meter Hold Label"
+surface = "firmware"
+distributionRevision = 29
+summary = "Adds optional Spectral DNR / NR2 (0.1.0, strictly DSP 02-05 / CS4270 only, out of Recommended, simulator tested only) with a live Menu 19-16 SPECTRAL/YAESU A/B toggle and boot-time twiddle reconstruction so all five DSP mods stack under 128 KiB, plus updates TX S-Meter Hold (1.1.1) to label Menu 19-09 as TX SMETER HOLD."
+covers = [
+  "ft-891-firmware-study:2027-01-01/firmware-distribution-29.toml",
+  "ft-891-patches:2027-01-01/spectral-dnr.toml",
+  "ft-891-patches:2027-01-01/s-meter-hold-tx-menu-label.toml",
+]
+links = ["./features.html", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Added"
+text = "Spectral DNR / NR2 (optional under Customize, out of Recommended; strictly DSP 02-05 / CS4270 codec radios only — never flash onto V02-06 or rev-5 V02-08 radios; simulator tested only, physical radio bench check pending): replaces Yaesu's leaky-LMS DNR in USB/LSB with a clean-room spectral noise reduction engine controlled by your normal DNR 1–15 level. Switch Menu 19-16 DNR TYPE (CAT EX1916) between SPECTRAL (default) and YAESU at any time for instant bit-exact stock A/B comparison without reflashing; DNR OFF and CW/AM/FM/RTTY/DATA always remain bit-exact stock."
+mods = ["spectral-dnr"]
+technical = "spectral-dnr 0.1.0 (bit 49, MAIN + DSP, requires menu-bus, mixed-flash safe over DSP opcode 0x48): 128-point STFT Gerkmann-Hendriks MMSE-SPP + Ephraim-Malah MMSE-LSA using 5.2% less DSP CPU than stock DNR in C674x emulation. Uses audited dat-l2 trim_sections (patchApplication 891flash-json-stack-v2) to omit 6,144 B of stock FFT twiddle tables and reconstruct them at boot (0.42 ms, maxErr 7.3e-7), yielding -2,872 B net DSP .dat overhead so Panadapter, dsp-idle, cat-dvs-upload, cessb, and spectral-dnr all stack simultaneously under 128 KiB (128,148 B <= 131,072 B)."
+links = ["./features.html?mod=spectral-dnr", "https://github.com/rwjblue/ft-891-patches/issues/333", "https://github.com/rwjblue/ft-891-patches/pull/396"]
+
+[[items]]
+section = "Changed"
+text = "Pre-TX S-Meter Peak Reminder Menu 19-09 label: renamed from SMETER HOLD to TX SMETER HOLD so it is unmistakably distinct from stock RX Menu 02-05 PEAK HOLD on the live meter bar (simulator tested only)."
+mods = ["s-meter-hold"]
+technical = "s-meter-hold 1.1.1 updates MENU_BUS_DESC and Menu 19-09 (CAT EX1909) label to TX SMETER HOLD with zero code-size change."
+links = ["./features.html?mod=s-meter-hold", "https://github.com/rwjblue/ft-891-patches/pull/395", "https://www.youtube.com/watch?v=fiRJge2XL5c"]

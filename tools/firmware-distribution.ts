@@ -58,7 +58,7 @@ const rules = {
   namedLinkConflicts: "last-choice-wins",
   internal: "expand-after-conflicts; explicit-in-links-only-if-required",
   stackOrder: "shared-dependencies-first-depth-first-for-catalog-and-custom, catalog-order, custom-order, automatic-main-if-main-targeted",
-  patchApplication: "891flash-json-stack-v1",
+  patchApplication: "891flash-json-stack-v2",
   embeddedBuildCode: EMBEDDED_BUILD_CODE_FORMAT,
 } as const;
 

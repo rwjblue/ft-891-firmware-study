@@ -19,7 +19,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "9498fd82f1a048c7fdee9bcf0e831f3f64fe4779";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/18caa1eee827091a6b3273e1bd77fe021bf94f73";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/d742627d4191d0e409bf2caaa7c5f3445af63796";
 
 export const STOCK_DSP_DAT_SIZE = 124260;
 export const FT891_SCOPE_DAT_SIZE = 127988;
@@ -600,7 +600,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "s-meter-hold",
     bitIndex: 21,
-    version: "1.1.0",
+    version: "1.1.1",
     addedDate: "2026-12-16",
     name: "S-Meter Hold",
     shortName: "S-Meter Hold",
@@ -616,12 +616,12 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "MAIN · 68 B RAM · 2 B FRAM · Menu 19-09 / CAT EX1909",
     summary: "TX-only reminder badge: shows your last 5 s RX peak S-meter during TX (19-09; not stock 02-05 bar peak).",
     stock: "When you key up to reply, the transmit meter replaces the S-meter bar (stock Menu 02-05 PEAK HOLD holds peaks on the live RX/TX meter bar, not a pre-TX S-meter reminder).",
-    solution: "Shown only during TX (unkeying clears it): displays the peak S-meter reading from your last 5 s of RX as a single plain non-inverted row (S0–S9 or +10–+60, no PK header row) preferring the right side-badge column (R2, or R3 below NAR and above FST) so it coexists cleanly with NAR and FST. Configure TX display duration (OFF, 3s, 5s default, 10s) in Menu 19-09 SMETER HOLD (CAT EX1909) — separate from stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar.",
-    gesture: "Shown only while transmitting: look for the single-row frozen pre-TX peak in the right badge column (unkeying clears it). Menu 19-09 SMETER HOLD (CAT EX1909) sets TX badge duration — separate from stock Menu 02-05 meter bar PEAK HOLD.",
+    solution: "Shown only during TX (unkeying clears it): displays the peak S-meter reading from your last 5 s of RX as a single plain non-inverted row (S0–S9 or +10–+60, no PK header row) preferring the right side-badge column (R2, or R3 below NAR and above FST) so it coexists cleanly with NAR and FST. Configure TX display duration (OFF, 3s, 5s default, 10s) in Menu 19-09 TX SMETER HOLD (CAT EX1909) — separate from stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar.",
+    gesture: "Shown only while transmitting: look for the single-row frozen pre-TX peak in the right badge column (unkeying clears it). Menu 19-09 TX SMETER HOLD (CAT EX1909) sets TX badge duration — separate from stock Menu 02-05 meter bar PEAK HOLD.",
     source: {
       type: "local",
       url: "./patches/s-meter-hold.patch.json",
-      sha256: "3fa2d864101ea3be9b3b18a5a92e1f5215209ac83cdc71cba2c2123149d71bd0",
+      sha256: "77920c775a5dd6b79caaadc65fc228e3e7bb6ea818fba7c3ae99bf4ff48458b2",
     },
   },
   {
@@ -1349,6 +1349,36 @@ export const PATCH_CATALOG = Object.freeze([
       sha256: "84b2935d67e7a7855ba97c7be5c3cb62a8e06526d22c707ced58775c16baf5cd",
     },
   },
+  {
+    id: "spectral-dnr",
+    bitIndex: 49,
+    version: "0.1.0",
+    dspDatOverhead: -2872,
+    addedDate: "2027-01-01",
+    name: "Spectral Digital Noise Reduction / NR2 (DSP 02-05)",
+    shortName: "Spectral DNR (DSP 02-05)",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/spectral-dnr/README.md`,
+    boards: ["Main", "DSP"],
+    category: "Tuning & Filters",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios). Simulator tested only.",
+    requires: [],
+    conflicts: [],
+    footprint: "MAIN 01-10 + DSP 02-05 only · 3,264 B DSP cave (−6,144 B boot-rebuilt FFT twiddles = −2,872 B net .dat) · Menu 19-16 / CAT EX1916",
+    summary: "NR2-class Spectral DNR for SSB (DSP 02-05 only) with live Menu 19-16 SPECTRAL/YAESU toggle.",
+    stock: "Stock FT-891 leaky-LMS DNR leaves watery, resonant artifacts on broadband HF band noise at higher levels.",
+    solution: "Replaces stock leaky-LMS DNR in USB/LSB when DNR is ON (1..15) and Menu 19-16 DNR TYPE is SPECTRAL (default) with a clean-room 128-point STFT Gerkmann-Hendriks MMSE-SPP + Ephraim-Malah MMSE-LSA engine (using 5.2% less DSP CPU than stock DNR in emulation). Set 19-16 to YAESU (CAT EX19160;) to switch instantaneously over mixed-flash-safe DSP opcode 0x48 to bit-exact stock leaky-LMS DNR; DNR OFF and CW/AM/FM/RTTY/DATA stay bit-exact stock. Reconstructs the 6,144 B stock FFT twiddle prefix at boot so all five DSP mods (Panadapter, dsp-idle, cat-dvs-upload, cessb, and spectral-dnr) stack under the 128 KiB DSP NOR ceiling.",
+    gesture: "Check Menu 18-02 shows 02-05 first. Enable DNR (3–15) in USB/LSB; toggle Menu 19-16 DNR TYPE SPECTRAL ↔ YAESU (EX19161; / EX19160;) live while listening.",
+    hardwareWarning: "DSP 02-05 (CS4270 codec) hardware only — incompatible with late-production V02-06 and rev-5 V02-08 radios (downgrading DSP locks the radio). Verify Menu 18-02 shows 02-05 before flashing; simulator tested only (physical radio bench verification pending).",
+    source: {
+      type: "local",
+      url: "./patches/spectral-dnr.patch.json",
+      sha256: "6d6dcd5eba4d61ef8b9b552f6d3bfe9cc9ec985948b775128036b1541b33543f",
+    },
+  },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
 
 export const PATCH_BY_ID = Object.freeze(
@@ -1443,8 +1473,73 @@ export function visibleConflicts(mod, selectedIds) {
   return mod.conflicts.filter(id => isDiscoverable(PATCH_BY_ID[id]) || selectedIds.has(id));
 }
 
+const STOCK_DSP_0205_SECTIONS = Object.freeze([
+  [0x11802000, 0x11802200],
+  [0x11802200, 0x11817400],
+  [0x1181d090, 0x1181eb58],
+  [0x1181eb60, 0x1181ebe4],
+  [0x1181ebe4, 0x1181ec44],
+  [0x11817400, 0x1181aa0c],
+  [0x1181aa10, 0x1181d090],
+  [0x11833448, 0x11834d24],
+]);
+
+function parseTrimAddress(raw) {
+  if (typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0) return raw;
+  if (typeof raw === "string") {
+    const t = raw.trim();
+    const n = /^0x[0-9a-fA-F]+$/.test(t) ? Number.parseInt(t.slice(2), 16) : /^\d+$/.test(t) ? Number.parseInt(t, 10) : NaN;
+    if (Number.isSafeInteger(n) && n >= 0) return n;
+  }
+  return null;
+}
+
+function estimateDspTrimSavings(trims) {
+  if (!Array.isArray(trims) || trims.length === 0) return 0;
+  const parsed = [];
+  for (const row of trims) {
+    if (!row || typeof row !== "object") continue;
+    const addr = parseTrimAddress(row.address);
+    const size = row.size;
+    if (addr === null || !Number.isInteger(size) || size <= 0 || (addr & 3) !== 0 || (size & 3) !== 0) {
+      continue;
+    }
+    parsed.push({ start: addr, end: addr + size, size });
+  }
+  if (parsed.length === 0) return 0;
+  let saved = 0;
+  const bySec = new Map();
+  for (const t of parsed) {
+    const secIdx = STOCK_DSP_0205_SECTIONS.findIndex(([lo, hi]) => lo <= t.start && t.end <= hi);
+    if (secIdx < 0) {
+      // Unknown/synthetic stock layout: conservative lower bound (interior split adds 8 B header).
+      saved += Math.max(0, t.size - 8);
+      continue;
+    }
+    if (!bySec.has(secIdx)) bySec.set(secIdx, []);
+    bySec.get(secIdx).push(t);
+  }
+  for (const [secIdx, spans] of bySec.entries()) {
+    const [secLo, secHi] = STOCK_DSP_0205_SECTIONS[secIdx];
+    spans.sort((a, b) => a.start - b.start);
+    let remainingPieces = 0;
+    let cursor = secLo;
+    let trimmedBytes = 0;
+    for (const s of spans) {
+      if (s.start > cursor) remainingPieces += 1;
+      trimmedBytes += s.size;
+      cursor = s.end;
+    }
+    if (cursor < secHi) remainingPieces += 1;
+    // Original section had 1 header (8 B); remainingPieces headers cost remainingPieces * 8 B.
+    saved += trimmedBytes + (1 - remainingPieces) * 8;
+  }
+  return saved;
+}
+
 /**
- * Compute exact `.dat` boot-table byte overhead added by a parsed `.patch.json`
+ * Compute exact `.dat` boot-table byte overhead (or net negative savings when
+ * `trim_sections` reclaims more than `sections` adds) for a parsed `.patch.json`
  * targeting DSP, matching `patcher.js` (`serializeDspBootTable`) and `891flash`
  * (`composeDSP` / `serializeDSP`). Returns `null` if the patch does not target DSP.
  */
@@ -1465,6 +1560,7 @@ export function dspPatchDatOverhead(doc) {
       if (!clean.length || clean.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(clean)) continue;
       overhead += 8 + clean.length / 2;
     }
+    overhead -= estimateDspTrimSavings(target.trim_sections);
     return overhead;
   }
   if (fmt === "dat") {
@@ -1495,7 +1591,7 @@ export function computeDspDatBudget(selectedIds = [], customPatches = [], catalo
     if (!boards.includes("dsp")) continue;
     if (mod.id === "scope") hasScope = true;
     const format = mod.dspDatFormat || (mod.id === "scope" ? "dat" : "dat-l2");
-    const overheadBytes = Number.isInteger(mod.dspDatOverhead) && mod.dspDatOverhead >= 0
+    const overheadBytes = Number.isInteger(mod.dspDatOverhead)
       ? mod.dspDatOverhead
       : mod.id === "scope"
         ? FT891_SCOPE_DAT_SIZE - STOCK_DSP_DAT_SIZE
@@ -1969,7 +2065,7 @@ export const FEATURE_CATALOG = Object.freeze([
     modId: "s-meter-hold",
     gesture: "TX-only peak badge · Menu 19-09 (OFF / 3s–10s)",
     summary: "TX-only signal-report reminder: when you key up to reply, shows the peak S-meter reading from your last 5 s of listening as a single plain row (S0–S9 or +10–+60) in the right badge column (default 5 s; Menu 19-09). Separate from stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar.",
-    howTo: "Appears only while transmitting (unkeying clears it): check the single-row frozen pre-TX peak reading in the right badge column (R2, or R3 below NAR). Menu 19-09 SMETER HOLD (CAT EX1909) sets TX badge duration (OFF, 3s, 5s, 10s) and does not affect stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar.",
+    howTo: "Appears only while transmitting (unkeying clears it): check the single-row frozen pre-TX peak reading in the right badge column (R2, or R3 below NAR). Menu 19-09 TX SMETER HOLD (CAT EX1909) sets TX badge duration (OFF, 3s, 5s, 10s) and does not affect stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar.",
     keywords: ["s-meter", "smeter", "hold", "peak", "rx", "tx", "transmit", "signal", "report", "s9", "19-09", "ex1909", "02-05", "peak hold", "badge"],
   },
   {
@@ -2114,8 +2210,19 @@ export const FEATURE_CATALOG = Object.freeze([
     modId: "cessb",
     gesture: "PROC ON in USB/LSB · Menu 19-13 CESSB (EX1913)",
     summary: "Optional SSB speech processor for confirmed DSP 02-05 (CS4270) radios only: replaces stock pre-filter PROC with Weaver-folded CESSB and includes a live Menu 19-13 A/B toggle against stock PROC. Never flash on V02-06/V02-08; simulator tested only.",
-    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (stacks with dsp-idle, DVS over USB CAT, and Panadapter under 128 KiB). Turn PROC ON (30–80) in USB/LSB and toggle Menu 19-13 ON ↔ OFF (or bind 19-13 to a shortcut) to A/B test into a dummy load.",
+    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (stacks with dsp-idle, DVS over USB CAT, Panadapter, and Spectral DNR under 128 KiB). Turn PROC ON (30–80) in USB/LSB and toggle Menu 19-13 ON ↔ OFF (or bind 19-13 to a shortcut) to A/B test into a dummy load.",
     keywords: ["cessb", "ssb", "speech processor", "proc", "envelope", "talk power", "papr", "weaver", "w9gr", "dsp", "02-05", "cs4270", "19-13", "ex1913", "comp"],
+  },
+  {
+    id: "spectral-dnr",
+    title: "Spectral Digital Noise Reduction / NR2 (DSP 02-05 Only)",
+    taskGroup: "Tuning, Filters & Digital",
+    tier: "optional",
+    modId: "spectral-dnr",
+    gesture: "DNR 1–15 in USB/LSB · Menu 19-16 DNR TYPE (EX1916)",
+    summary: "Optional NR2-class MMSE-LSA spectral noise reduction for confirmed DSP 02-05 (CS4270) radios only: replaces stock watery leaky-LMS DNR in USB/LSB with flat, non-watery STFT suppression and a live Menu 19-16 SPECTRAL ↔ YAESU A/B toggle. Never flash on V02-06/V02-08; simulator tested only.",
+    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (rebuilds the 6,144 B FFT twiddles at boot so all 5 DSP mods stack under 128 KiB). Enable DNR (3–15) in USB/LSB and toggle Menu 19-16 DNR TYPE SPECTRAL ↔ YAESU (EX19161; / EX19160;) live while listening.",
+    keywords: ["spectral", "dnr", "nr2", "noise reduction", "mmse", "lsa", "stft", "watery", "ssb", "dsp", "02-05", "cs4270", "19-16", "ex1916"],
   },
   {
     id: "meter-avg",

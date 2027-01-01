@@ -50,7 +50,7 @@ const existingCpuEvidence = {
 
 const powerNote = "This is a stored setting, not active, tuner-limited or measured power. The maximum depends on the radio variant.";
 const notes = {
-  "02-05": "Controls the peak-hold tick on the live RX/TX meter bar (separate from Menu 19-09 SMETER HOLD, which shows a pre-TX peak S-meter reminder badge while transmitting).",
+  "02-05": "Controls the peak-hold tick on the live RX/TX meter bar (separate from Menu 19-09 TX SMETER HOLD, which shows a pre-TX peak S-meter reminder badge while transmitting).",
   "04-01": "Changing the keyer type clears its iambic state; the value does not tell you whether the keyer is enabled.",
   "04-04": "0 turns the beacon timer off. After 240 s, settings advance in 30 s steps.",
   "05-14": "0 turns the transmit timeout off.",

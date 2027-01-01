@@ -609,13 +609,13 @@ test("Operating Manual documents Band Up/Down v3.0 silent-band mode selection ac
   // S-Meter Hold distinguishes Menu 19-09 TX badge from stock Menu 02-05 live RX/TX meter bar PEAK HOLD.
   const smeterNotes = buildMenuAnnotations(["s-meter-hold"]);
   assert.ok(smeterNotes.get("02-05")?.some((n: { modId: string; text: string }) =>
-    n.modId === "s-meter-hold" && /19-09 SMETER HOLD/.test(n.text) && /while transmitting/.test(n.text)));
+    n.modId === "s-meter-hold" && /19-09 TX SMETER HOLD/.test(n.text) && /while transmitting/.test(n.text)));
   const metersSection = withBandKey.chapters
     .flatMap((ch: { sections?: Array<{ id: string; steps: Array<{ detail: string }> }> }) => ch.sections ?? [])
     .find((s: { id: string }) => s.id === "ant-meters");
   assert.ok(metersSection);
   assert.ok(metersSection.steps.some((s: { detail: string }) =>
-    /TX-only/.test(s.detail) && /02-05 PEAK HOLD/.test(s.detail) && /19-09 SMETER HOLD/.test(s.detail)));
+    /TX-only/.test(s.detail) && /02-05 PEAK HOLD/.test(s.detail) && /19-09 TX SMETER HOLD/.test(s.detail)));
 });
 
 test("renderSingleLcdSvg supports selectedSoftKey, eqBars, and overlap guards", () => {

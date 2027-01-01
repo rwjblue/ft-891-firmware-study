@@ -87,6 +87,7 @@ export const BUNDLED_PATCH_IDS: readonly string[] = [
   "smart-quick-dial",
   "softkey-pages",
   "sotamat",
+  "spectral-dnr",
   "swr-hold",
   "swr-meter",
   "swr-replay",
@@ -529,8 +530,82 @@ export function syncPatchEvidence(
   return true;
 }
 
+const STOCK_DSP_0205_SECTIONS: readonly (readonly [number, number])[] = [
+  [0x11802000, 0x11802200],
+  [0x11802200, 0x11817400],
+  [0x1181d090, 0x1181eb58],
+  [0x1181eb60, 0x1181ebe4],
+  [0x1181ebe4, 0x1181ec44],
+  [0x11817400, 0x1181aa0c],
+  [0x1181aa10, 0x1181d090],
+  [0x11833448, 0x11834d24],
+];
+
+function parseTrimAddr(raw: unknown): number | null {
+  if (typeof raw === "number" && Number.isSafeInteger(raw) && raw >= 0) return raw;
+  if (typeof raw === "string") {
+    const t = raw.trim();
+    const n = /^0x[0-9a-fA-F]+$/.test(t)
+      ? Number.parseInt(t.slice(2), 16)
+      : /^\d+$/.test(t)
+        ? Number.parseInt(t, 10)
+        : NaN;
+    if (Number.isSafeInteger(n) && n >= 0) return n;
+  }
+  return null;
+}
+
+function estimateDspTrimSavings(trims: unknown): number {
+  if (!Array.isArray(trims) || trims.length === 0) return 0;
+  const parsed: Array<{ start: number; end: number; size: number }> = [];
+  for (const row of trims) {
+    if (!isPlainObject(row)) continue;
+    const addr = parseTrimAddr(row.address);
+    const size = row.size;
+    if (
+      addr === null ||
+      typeof size !== "number" ||
+      !Number.isSafeInteger(size) ||
+      size <= 0 ||
+      (addr & 3) !== 0 ||
+      (size & 3) !== 0
+    ) {
+      continue;
+    }
+    parsed.push({ start: addr, end: addr + size, size });
+  }
+  if (parsed.length === 0) return 0;
+  let saved = 0;
+  const bySec = new Map<number, Array<{ start: number; end: number; size: number }>>();
+  for (const t of parsed) {
+    const secIdx = STOCK_DSP_0205_SECTIONS.findIndex(([lo, hi]) => lo <= t.start && t.end <= hi);
+    if (secIdx < 0) {
+      saved += Math.max(0, t.size - 8);
+      continue;
+    }
+    const list = bySec.get(secIdx) ?? [];
+    list.push(t);
+    bySec.set(secIdx, list);
+  }
+  for (const [secIdx, spans] of bySec.entries()) {
+    const [secLo, secHi] = STOCK_DSP_0205_SECTIONS[secIdx];
+    spans.sort((a, b) => a.start - b.start);
+    let remainingPieces = 0;
+    let cursor = secLo;
+    let trimmedBytes = 0;
+    for (const s of spans) {
+      if (s.start > cursor) remainingPieces += 1;
+      trimmedBytes += s.size;
+      cursor = s.end;
+    }
+    if (cursor < secHi) remainingPieces += 1;
+    saved += trimmedBytes + (1 - remainingPieces) * 8;
+  }
+  return saved;
+}
+
 export function computeDspDatOverhead(doc: PatchDoc): number | null {
-  // Compute exact `.dat` byte overhead for a patch targeting DSP, or null if not a DSP patch.
+  // Compute exact `.dat` byte overhead (or net negative savings with trim_sections) for a patch targeting DSP, or null if not a DSP patch.
   const targets = doc.targets;
   if (!isPlainObject(targets)) {
     return null;
@@ -559,6 +634,7 @@ export function computeDspDatOverhead(doc: PatchDoc): number | null {
       }
       overhead += 8 + dataHex.length / 2;
     }
+    overhead -= estimateDspTrimSavings(dsp.trim_sections);
     return overhead;
   }
   if (fmt === "dat") {
@@ -604,7 +680,7 @@ export function syncCatalogMetadata(
     const pattern = new RegExp(
       `(id:\\s*"${escapedId}",\\n(?:\\s*bitIndex: \\d+,\\n)?)` +
         `(?:\\s*aliases: \\[[^\\n]*\\],\\n)?(\\s*version:\\s*")[^"]*(",\\n)` +
-        `(?:\\s*dspDatOverhead:\\s*\\d+,\\n)?` +
+        `(?:\\s*dspDatOverhead:\\s*-?\\d+,\\n)?` +
         `(.*?url:\\s*"\\./patches/${escapedId}\\.patch\\.json",\\n\\s*sha256:\\s*")[0-9a-f]{64}`,
       "s",
     );

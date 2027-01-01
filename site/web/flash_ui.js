@@ -3093,8 +3093,9 @@ function initFlashUi() {
         }
 
         const metaParts = [(item.boards || []).join("+")];
-        if (modTouchesBoard(item, "dsp") && Number.isInteger(item.dspDatOverhead) && item.dspDatOverhead > 0) {
-          metaParts.push(`+${formatByteCount(item.dspDatOverhead)} B DSP`);
+        if (modTouchesBoard(item, "dsp") && Number.isInteger(item.dspDatOverhead) && item.dspDatOverhead !== 0) {
+          const sign = item.dspDatOverhead > 0 ? "+" : "−";
+          metaParts.push(`${sign}${formatByteCount(Math.abs(item.dspDatOverhead))} B DSP`);
         }
         if (blockedItemBoards.length) {
           metaParts.push(
@@ -3189,8 +3190,8 @@ function initFlashUi() {
       chip.className = "flash-custom-chip";
       const dspOverhead = dspPatchDatOverhead(entry?.doc);
       const overheadLabel =
-        dspOverhead !== null && dspOverhead > 0
-          ? ` (+${formatByteCount(dspOverhead)} B DSP) `
+        dspOverhead !== null && dspOverhead !== 0
+          ? ` (${dspOverhead > 0 ? "+" : "−"}${formatByteCount(Math.abs(dspOverhead))} B DSP) `
           : " ";
       chip.textContent = entry.name + overheadLabel;
       const rm = document.createElement("button");

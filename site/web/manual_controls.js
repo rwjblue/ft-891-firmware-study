@@ -1041,7 +1041,7 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   for (const dimId of ["02-02", "02-03", "02-04"]) {
     add(dimId, "eco-dim", `Extends lower bound from 01 to 00 in Menu and CAT EX${dimId.replace("-", "")} / DA for manual true 0% PWM off with patched PANEL (safely renders level 1 on stock PANEL; 02-01 Contrast stays 01..15), alongside Menu 19-04 ECO DIM.`);
   }
-  add("02-05", "s-meter-hold", "Controls the peak-hold tick on the live RX/TX meter bar; separate from Menu 19-09 SMETER HOLD (CAT EX1909), which displays a pre-TX peak S-meter reminder badge while transmitting.");
+  add("02-05", "s-meter-hold", "Controls the peak-hold tick on the live RX/TX meter bar; separate from Menu 19-09 TX SMETER HOLD (CAT EX1909), which displays a pre-TX peak S-meter reminder badge while transmitting.");
   add("02-05", "meter-avg", "Kept intact alongside Menu 19-17 METER AVG (CAT EX1917); the 1-second rolling average marker automatically yields whenever it touches stock peak-hold.");
   add("04-01", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]).");
   add("05-04", "swr-tone", "Controls volume of the falling-pitch SWR Audio Tone (enabled via Menu 19-02; 0 mutes it even when MONI is off).");
@@ -1201,6 +1201,9 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
       modNotes.push("Saved per band across band hops and VFO swaps (switch ALL / SFT+WDH / OFF in Menu 19-06 BAND FILTERS).");
     } else if ((action.id === "WIDTH" || action.id === "SHIFT") && set.has("ifshift_preserve")) {
       modNotes.push("SSB Shift and Width preserved per band.");
+    }
+    if (action.id === "DNR" && set.has("spectral-dnr")) {
+      modNotes.push("Uses clean-room 128-point STFT MMSE-SPP / MMSE-LSA Spectral DNR (NR2) in USB/LSB when Menu 19-16 DNR TYPE is SPECTRAL (default); set 19-16 to YAESU (CAT EX19160;) for instant bit-exact stock leaky-LMS A/B comparison (CW/AM/FM/RTTY/DATA always use stock DNR).");
     }
     if (action.id === "METER" && set.has("dual-tx-meter")) {
       modNotes.push("Displays two simultaneous TX meter bars while transmitting.");

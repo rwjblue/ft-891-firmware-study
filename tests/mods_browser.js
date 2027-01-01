@@ -117,6 +117,10 @@
         const guide = $("#modal-mod-guide").textContent;
         check(guide.includes("18-02") && guide.includes("02-05") && guide.includes("19-13"), "CESSB DSP warning and live A/B toggle");
       }
+      if (id === "spectral-dnr") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(guide.includes("18-02") && guide.includes("02-05") && guide.includes("19-16") && guide.includes("EX1916"), "Spectral DNR DSP warning and live A/B toggle");
+      }
       if (id === "true-ipo") {
         const guide = $("#modal-mod-guide").textContent;
         check(guide.includes("RL1001") && guide.includes("VFO-A") && guide.includes("VFO-B"), "True IPO RFAMP1 bypass and VFO A/B comparison");

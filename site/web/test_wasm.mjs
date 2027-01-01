@@ -2167,6 +2167,7 @@ function testBuildVersionSpecAndDecoder() {
     "vfo-accel": 46,
     "wspr-beacon": 47,
     sotamat: 48,
+    "spectral-dnr": 49,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -4037,6 +4038,7 @@ async function testFlashUiGateAndHelpers() {
       ["dsp-idle", 296],
       ["cat-dvs-upload", 1096],
       ["cessb", 1640],
+      ["spectral-dnr", -2872],
     ]) {
       const doc = JSON.parse(fs.readFileSync(path.join(__dirname, "patches", `${id}.patch.json`), "utf8"));
       assert.equal(dspPatchDatOverhead(doc), expectedOverhead);
@@ -4078,6 +4080,7 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(computeDspDatBudget(["dsp-idle"]).usedBytes, 124556);
     assert.equal(computeDspDatBudget(["cat-dvs-upload"]).usedBytes, 125356);
     assert.equal(computeDspDatBudget(["cessb"]).usedBytes, 125900);
+    assert.equal(computeDspDatBudget(["spectral-dnr"]).usedBytes, 121388);
     const soloScope = computeDspDatBudget(["scope"]);
     assert.equal(soloScope.hasScope, true);
     assert.equal(soloScope.baseBytes, 127988);
@@ -4103,6 +4106,11 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(fourWay.usedBytes, 131020);
     assert.equal(fourWay.remainingBytes, 65588);
     assert.equal(fourWay.exceeded, false);
+
+    const fiveWay = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload", "cessb", "spectral-dnr"]);
+    assert.equal(fiveWay.usedBytes, 128148);
+    assert.equal(fiveWay.remainingBytes, 68460);
+    assert.equal(fiveWay.exceeded, false);
 
     const soloEq = computeDspDatBudget(["eq"]);
     assert.equal(soloEq.usedBytes, 144920);
@@ -5954,7 +5962,7 @@ function testModsPackBuilderAndPreviews() {
   assert.match(holdGuide, /highest valid SWR from that transmission.*default 10 s/);
   assert.match(holdGuide, /19-08 SWR HOLD \(EX1908\)/);
   assert.match(holdGuide, /peak signal from your last five seconds of listening.*single plain row.*default 5 s display/);
-  assert.match(holdGuide, /19-09 SMETER HOLD \(EX1909\)/);
+  assert.match(holdGuide, /19-09 TX SMETER HOLD \(EX1909\)/);
   assert.match(holdGuide, /02-05 PEAK HOLD.*live RX\/TX meter bar/);
   const holdPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(holds));
   assert.match(holdPdf, /Default 10 s - Menu 19-08 \/ CAT EX1908 - Simulator tested/);
