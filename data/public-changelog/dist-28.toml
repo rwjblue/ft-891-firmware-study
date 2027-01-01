@@ -1,0 +1,24 @@
+date = "2027-01-01"
+title = "Distribution 28: SOTAmāt & WSPR Beacon Tone Polarity and CW BFO Fix"
+surface = "firmware"
+distributionRevision = 28
+summary = "Fixes inverted FSK RF tone stepping and Menu 07-07 CW BFO display/restore in both optional Standalone SOTAmāt FT8 Self-Spotter (0.1.1) and Standalone WSPR-2 Beacon & Band Hopper (0.1.1). Anyone testing v0.1.0 from Distribution 27 should update before dummy-load SDR decode checks."
+covers = [
+  "ft-891-firmware-study:2027-01-01/firmware-distribution-28.toml",
+  "ft-891-patches:2027-01-01/sotamat-wspr-dds2-polarity-and-cw-bfo.toml",
+]
+links = ["./features.html", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Fixed"
+text = "Standalone SOTAmāt FT8 Self-Spotter & WSPR-2 Beacon FSK tone polarity (optional under Customize, out of Recommended; MAIN-only with 0 B DSP/PANEL flash; transmits RF automatically — simulator tested only, verify into a rated 50 Ω dummy load + SDR before on-air use): fixes inverted RF tone stepping across the FT-891's high-side 1st TX mixer so FT8 (+6.25 Hz) and WSPR-2 (+1.4648 Hz) tones step upward in RF as standard decoders expect. Re-flash before dummy-load SDR decode testing if you built v0.1.0 from Distribution 27."
+mods = ["sotamat", "wspr-beacon"]
+technical = "sotamat 0.1.1 and wspr-beacon 0.1.1 subtract AD9834 DDS2 tone deltas from DDS2_BASE (DDS2_BASE - delta) for upright RF stepping across the FT-891 high-side 1st TX mixer."
+links = ["./features.html?mod=sotamat", "./features.html?mod=wspr-beacon", "https://github.com/rwjblue/ft-891-patches/issues/393", "https://github.com/rwjblue/ft-891-patches/pull/394"]
+
+[[items]]
+section = "Fixed"
+text = "Consistent CWU carrier TX display & Menu 07-07 CW BFO restore (Standalone SOTAmāt FT8 Self-Spotter & WSPR-2 Beacon): both mods intentionally key a direct CW-path RF carrier during transmission and now temporarily force RAM Menu 07-07 (CW BFO) to USB alongside Menu 11-07 (SSB BFO) so the LCD consistently shows CWU instead of CWL when 07-07 is set to LSB or AUTO below 10 MHz, restoring your exact 07-07 and 11-07 BFO settings on completion, exit, or abort."
+mods = ["sotamat", "wspr-beacon"]
+technical = "sotamat 0.1.1 and wspr-beacon 0.1.1 snapshot, force to USB, and restore RAM Menu 07-07 CW BFO while preserving Menu 07-10 CW wave shape across completion, abort, and external retune/VFO swap."
+links = ["./features.html?mod=sotamat", "./features.html?mod=wspr-beacon", "https://github.com/rwjblue/ft-891-patches/issues/392", "https://github.com/rwjblue/ft-891-patches/pull/394"]

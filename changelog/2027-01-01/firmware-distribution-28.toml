@@ -1,0 +1,13 @@
+audience = "operator"
+section = "Fixed"
+summary = "Distribution 28 updates bundled mods from ft-891-patches@18caa1ee: fixes AD9834 DDS2 FSK tone polarity in optional Standalone SOTAmāt FT8 Self-Spotter (`sotamat` `0.1.1`) and Standalone WSPR-2 Beacon & Band Hopper (`wspr-beacon` `0.1.1`) so FT8 (+6.25 Hz) and WSPR-2 (+1.4648 Hz) tones step upward in RF across the FT-891's high-side 1st TX mixer instead of transmitting inverted FSK, and saves/forces/restores RAM Menu `07-07` (`CW BFO`) to `USB` alongside `11-07` (`SSB BFO`) so the LCD consistently displays `CWU` (never `CWL`) during standalone carrier TX regardless of `07-07` setting; both mods remain optional under Customize (0 B DSP/PANEL flash) and simulator tested only pending dummy-load + SDR hardware verification."
+mods = [
+  "sotamat",
+  "wspr-beacon",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/394",
+  "https://github.com/rwjblue/ft-891-patches/issues/393",
+  "https://github.com/rwjblue/ft-891-patches/issues/392",
+]
+distributionRevision = 28
