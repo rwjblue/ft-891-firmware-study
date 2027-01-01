@@ -1,5 +1,5 @@
 {
-  "revision": "835450816baf744b2dc0fdcc0d0d9a111d6e64b9",
+  "revision": "469183e3dcd4531fa6bc282d337d734c4fd8e27a",
   "actions": [
     {
       "path": "patches/cw-decode/patch.toml",
@@ -51,6 +51,13 @@
       "assignable": true
     },
     {
+      "path": "patches/sotamat/patch.toml",
+      "type": "tool",
+      "id": "SMAT",
+      "label": "SMAT",
+      "assignable": true
+    },
+    {
       "path": "patches/swr-plot/patch.toml",
       "type": "tool",
       "id": "PLOT",
@@ -62,6 +69,13 @@
       "type": "tool",
       "id": "SWEEP",
       "label": "SWEEP",
+      "assignable": true
+    },
+    {
+      "path": "patches/wspr-beacon/patch.toml",
+      "type": "tool",
+      "id": "WSPR",
+      "label": "WSPR",
       "assignable": true
     }
   ]

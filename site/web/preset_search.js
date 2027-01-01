@@ -265,6 +265,8 @@ named("tool", "MODS", {
   ECO: ["Toggles Eco backlight dimming between dark and awake, or opens the timeout picker in MODS.", "eco", "dim", "backlight", "dark", "battery", "power"],
   CWDEC: ["Toggles live CW send decoding on the sub-frequency row (Menu 19-10).", "cw decode", "morse decode", "cw send", "sidetone practice"],
   MODE: ["Opens Mode & Sideband Select (including per-band USB/LSB picker for SSB).", "mode select", "sideband", "usb lsb", "ssb bfo"],
+  WSPR: ["Launches the standalone WSPR-2 beacon and band hopper (Menus 19-20..19-26). Can transmit RF automatically.", "wspr", "beacon", "band hopping", "propagation", "qrp"],
+  SMAT: ["Launches the standalone SOTAmāt FT8 self-spotter (Menus 19-27..19-30). Can transmit RF automatically.", "sotamat", "sota", "pota", "ft8", "self-spot", "spotter"],
 });
 
 function metadataFor(action) {

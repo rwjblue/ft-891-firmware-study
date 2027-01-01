@@ -71,6 +71,10 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "voice-memory-repeat", version: "1.4", status: "cpu" },
+  { id: "key-bus", version: "1.1", status: "cpu" },
+  { id: "tx-bus", version: "0.9", status: "cpu" },
+  { id: "display-bus", version: "0.6", status: "cpu" },
   {
     id: "atas-tune",
     version: "0.4",
@@ -270,7 +274,7 @@ const LOCAL_TESTED = [
     status: "bench",
     note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): wide DATA default filter width confirmed on hardware.",
   },
-  { id: "display-bus", version: "0.6", status: "cpu" },
+  { id: "display-bus", version: "0.8", status: "cpu" },
   {
     id: "dsp-idle",
     version: "0.2",
@@ -292,7 +296,7 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim acceptance tests; partial physical field run (Dist 20 09KJQ1GK3M, 2026-12-26) confirmed snappy rapid VFO/MULTI tuning at 22.12 MHz with zero lag/glitches. Stock A/B RX current diff and soft [PWR]-off standby (~19 mA) checks pending.",
   },
-  { id: "key-bus", version: "1.1", status: "cpu" },
+  { id: "key-bus", version: "1.2", status: "cpu" },
   {
     id: "lifecycle-bus",
     version: "1.0",
@@ -339,6 +343,12 @@ const LOCAL_TESTED = [
     note: "Simulator-verified in dual-MCU RadioSim (Menu 14-01, CAT EX1401, CW/SSB/RTTY/DATA grid snapping, Sticky Quick Dial, soft-key exit, Memory->MT focus clearing, and stacking); awaiting physical radio check.",
   },
   { id: "softkey-pages", version: "2.4", status: "cpu" },
+  {
+    id: "sotamat",
+    version: "0.1",
+    status: "cpu",
+    note: "Prototype verified in host C99 (plus WSJT-X ft8code vectors & jt9 -8 WAV decode), isolated H8SX CPU sim, and dual-MCU RadioSim acceptance tests; physical dummy-load + SDR bench check pending.",
+  },
   { id: "swr-hold", version: "1.1", status: "cpu" },
   {
     id: "swr-meter",
@@ -370,7 +380,7 @@ const LOCAL_TESTED = [
     status: "bench",
     note: "Verified on physical FT-891 (Dist 16 07JGVFACYR, 2026-12-23, video-confirmed by Vilen: all 4 (ATT, IPO) states produced distinct S-meter steps on 20 m USB; Dist 20 09KJQ1GK3M, 2026-12-26: acoustic RL1001 check confirmed silent IPO toggle vs audible ATT relay click). Quantitative MDS/IMD RF bench measurements remain optional follow-up.",
   },
-  { id: "tx-bus", version: "0.9", status: "cpu" },
+  { id: "tx-bus", version: "0.11", status: "cpu" },
   {
     id: "us-60m-vfo",
     version: "0.1",
@@ -389,7 +399,18 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Simulator-verified in dual-MCU RadioSim (menu scroll/labels/reset, normal & FAST grid-snapped VFO tuning, Clarifier cap, CAT EX1402/1403/1405, power-cycle persistence, factory reset, Operating Profiles save/recall, and stacking with quickdial_fine + UPSTREAM_RECOMMENDED).",
   },
-  { id: "voice-memory-repeat", version: "1.4", status: "cpu" },
+  {
+    id: "voice-memory-repeat",
+    version: "1.5",
+    status: "cpu",
+    note: "1.0.0 verified on physical FT-891 (Dist 15 072NWC6KEF, 2026-12-23, Nallo_pro; Dist 20 09KJQ1GK3M, 2026-12-26). 1.2.0 adds Menu 19-18 VMR DELAY / CAT EX1918 (1s..5m) and Menu 19-19 VMR REPEATS / CAT EX1919 (INF default, or 1..10) persisted in one 4 B FRAM record, decouples from stock 04-04, keeps the 25 s per-play DSP watchdog and all safety triggers, and displays a live per-second countdown (RPT 1s..RPT59s, R 1:00..R 5:00) in the top-right PLAY banner (Display Bus slot 5). 1.3.0 changes the default Menu 19-18 VMR DELAY from 10s to 5s. 1.4.0 expands Menu 19-18 VMR DELAY to 19 presets adding 6s, 7s, and 9s via an in-place 4 B v2 FRAM record with v1 cold-boot migration, and shows a brief ~1.5 s PB OFF top-right banner on PB-off long-hold refusal while preserving zero-RF safety. 1.5.0 adds press-and-hold repeat on FH-2 remote keypad buttons 1..5 (with 32-key hold masking, cross-surface cancel, and direct-frequency-entry/MEM-record/CW pass-through); verified in host C, H8SX CPU sim, and dual-MCU RadioSim with real AN5 REM ADC ladder simulation (needs physical FH-2 bench verification).",
+  },
+  {
+    id: "wspr-beacon",
+    version: "0.1",
+    status: "cpu",
+    note: "Prototype verified in host C99 (plus WSJT-X wsprd WAV decode), isolated H8SX CPU sim, and dual-MCU RadioSim acceptance tests; physical dummy-load + SDR bench check pending.",
+  },
 ];
 // local-evidence:end
 

@@ -201,6 +201,24 @@ test("buildMenuReference and buildManualBook append build-filtered Group 19 MODS
     ]
   );
 
+  const dist27Menus = buildMenuReference(["wspr-beacon", "sotamat"], { menuBusEnabled: true }).at(-1);
+  assert.deepEqual(
+    dist27Menus.items.map((row: { id: string; cat: string; modId: string }) => [row.id, row.cat, row.modId]),
+    [
+      ["19-20", "EX1920", "wspr-beacon"],
+      ["19-21", "EX1921", "wspr-beacon"],
+      ["19-22", "EX1922", "wspr-beacon"],
+      ["19-23", "EX1923", "wspr-beacon"],
+      ["19-24", "EX1924", "wspr-beacon"],
+      ["19-25", "EX1925", "wspr-beacon"],
+      ["19-26", "EX1926", "wspr-beacon"],
+      ["19-27", "EX1927", "sotamat"],
+      ["19-28", "EX1928", "sotamat"],
+      ["19-29", "EX1929", "sotamat"],
+      ["19-30", "EX1930", "sotamat"],
+    ]
+  );
+
   // Book heading and CAT chapter dynamically reflect Group 19 items
   const book = buildManualBook(["atas-tune", "eco-dim"], { menuBusEnabled: true });
   const refCh = book.chapters.find((c: { id: string }) => c.id === "reference");
@@ -382,6 +400,15 @@ test("buildManualBook and buildOperatingLcdScene produce coherent Recommended, S
   assert.match(JSON.stringify(buildManualBook(["meter-avg"])), /19-17.*METER AVG.*EX1917/);
   assert.match(JSON.stringify(buildManualBook(["vfo-accel"])), /19-15.*VFO ACCEL.*EX1915/);
   assert.match(JSON.stringify(buildManualBook(["voice-memory-repeat"])), /19-18.*VMR DELAY.*EX1918.*19-19.*VMR REPEATS.*EX1919/);
+  assert.match(JSON.stringify(buildManualBook(["voice-memory-repeat"])), /FH-2/);
+  const wsprBookText = JSON.stringify(buildManualBook(["wspr-beacon"]));
+  assert.match(wsprBookText, /BM; \/ BMC/);
+  assert.match(wsprBookText, /19-20.*WSPR PWR.*EX1920/);
+  assert.match(wsprBookText, /19-26.*WSPR TUNE.*EX1926/);
+  const smatBookText = JSON.stringify(buildManualBook(["sotamat"]));
+  assert.match(smatBookText, /SF; \/ SF1/);
+  assert.match(smatBookText, /19-27.*SMAT PWR.*EX1927/);
+  assert.match(smatBookText, /19-30.*SMAT TUNE.*EX1930/);
 
   // Distribution 21–23 mods integrate cleanly into chapter playbooks, controls, and stock menu annotations
   const dist21Book = buildManualBook(["vfo-accel", "smart-cw-bkin", "meter-avg", "cat-queue-sync"]);

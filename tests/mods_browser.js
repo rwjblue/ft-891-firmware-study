@@ -148,6 +148,18 @@
         const guide = $("#modal-mod-guide").textContent;
         check(guide.includes("19-10") && guide.includes("CWDEC"), "CW Send Decoder controls");
       }
+      if (id === "wspr-beacon") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(guide.includes("19-20") && guide.includes("WSPR") && guide.includes("dummy-load"), "WSPR Beacon controls");
+      }
+      if (id === "sotamat") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(guide.includes("19-27") && guide.includes("SMAT") && guide.includes("dummy-load"), "SOTAmāt FT8 Spotter controls");
+      }
+      if (id === "voice-memory-repeat") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(guide.includes("FH-2") && guide.includes("19-18") && guide.includes("19-19"), "Voice CQ Repeat FH-2 controls");
+      }
       if (id === "mode-select") {
         const grid = $("#modal-mod-preview .is-patched svg").getAttribute("aria-label");
         check(grid.includes("LSB, AUTO (selected), USB"), "sideband picker preview");

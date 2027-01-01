@@ -110,12 +110,16 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
   const hasQuickTune = has(set, "quick-tune");
   const hasSweep = has(set, "swr-sweep");
   const hasDynamicPower = has(set, "dynamic-power");
-  const hasModsPage = hasProfiles || hasQuickTune || hasSweep || hasDynamicPower;
+  const hasWspr = has(set, "wspr-beacon");
+  const hasSotamat = has(set, "sotamat");
+  const hasModsPage = hasProfiles || hasQuickTune || hasSweep || hasDynamicPower || hasWspr || hasSotamat;
   const grammarModTools = [
     hasProfiles && "PROFL",
     hasQuickTune && "QTUNE",
     hasSweep && "SWEEP",
     hasDynamicPower && "PWR",
+    hasWspr && "WSPR",
+    hasSotamat && "SMAT",
   ].filter(Boolean);
   const hasBandKey = has(set, "band-key");
   const hasBandUpDown = has(set, "bandupdown");
@@ -255,7 +259,9 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
   const hasQuickTune = has(set, "quick-tune");
   const hasSweep = has(set, "swr-sweep");
   const hasDynamicPower = has(set, "dynamic-power");
-  const hasModsPage = hasProfiles || hasQuickTune || hasSweep || hasDynamicPower;
+  const hasWspr = has(set, "wspr-beacon");
+  const hasSotamat = has(set, "sotamat");
+  const hasModsPage = hasProfiles || hasQuickTune || hasSweep || hasDynamicPower || hasWspr || hasSotamat;
   const canBindMods = hasSoftPages && hasModsPage;
   const hasBandKey = has(set, "band-key");
   const hasBandUpDown = has(set, "bandupdown");
@@ -285,6 +291,8 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
     hasQuickTune && "QTUNE",
     hasSweep && "SWEEP",
     hasDynamicPower && "PWR",
+    hasWspr && "WSPR",
+    hasSotamat && "SMAT",
   ].filter(Boolean);
 
   const softKeyCard = (letter, id, favDefault, favDesc, extraNote) => {
@@ -350,9 +358,9 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
 
     if (hasVoiceRepeat) {
       gestures.push({
-        trigger: `Hold [${letter}] (~1 s) on bound CH1–CH5 (USB/LSB simplex)`,
+        trigger: `Hold [${letter}] (~1 s) on bound CH1–CH5 (or FH-2 1–5) on USB/LSB simplex`,
         effect:
-          "Starts repeating voice-memory CQ playback using Menu 19-18 VMR DELAY (1s–5m, default 5s) and Menu 19-19 VMR REPEATS (INF default, or 1–10) when CH1–CH5 is bound to a plain soft key, F-LIST PB is ON, and the radio is on idle USB/LSB simplex RX, showing RPT TX and live countdown in the top-right PLAY banner. F-LIST and Shift favorites stay one-shot; tap PTT or any key to stop immediately.",
+          "Starts repeating voice-memory CQ playback using Menu 19-18 VMR DELAY (1s–5m, default 5s) and Menu 19-19 VMR REPEATS (INF default, or 1–10) when F-LIST PB is ON and the radio is on idle USB/LSB simplex RX (works on plain [A]/[B]/[C] soft keys bound to CH1–CH5 and directly on FH-2 keypad buttons 1–5), showing RPT TX and live countdown in the top-right PLAY banner. F-LIST, FH-2 MEM recording, direct frequency entry, and Shift favorites stay stock; tap PTT or any front-panel/FH-2 key to stop immediately.",
         modIds: ["voice-memory-repeat"],
       });
     }
@@ -1194,7 +1202,7 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
       modNotes.push("Tap [C] on Scope (or toggle Menu 19-03 SCOPE AUTO LVL) for AUT noise-floor auto-scaling.");
     }
     if (/^MESSAGE[1-5]$/.test(action.id) && set.has("voice-memory-repeat")) {
-      modNotes.push("Bind to a plain [A]/[B]/[C] soft key (with PB ON, USB/LSB simplex) and hold ~1 s to start repeating CQ playback using Menu 19-18 VMR DELAY and Menu 19-19 VMR REPEATS (F-LIST stays stock one-shot).");
+      modNotes.push("Hold ~1 s on FH-2 keypad buttons 1–5 directly or on CH1–CH5 bound to a plain [A]/[B]/[C] soft key (with PB ON, USB/LSB simplex) to start repeating CQ playback using Menu 19-18 VMR DELAY and Menu 19-19 VMR REPEATS (F-LIST and FH-2 MEM/direct-entry stay stock).");
     }
     stockFunctions.push({
       id: action.id,
@@ -1257,6 +1265,28 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
       description: "Opens the exact Menu 16-01..16-06 power limit for your active band and mode—bindable directly to [A]/[B]/[C].",
       modId: "dynamic-power",
       transmits: false,
+    });
+  }
+  if (set.has("wspr-beacon")) {
+    modsTools.push({
+      id: "WSPR",
+      shortCode: "WSPR",
+      name: "WSPR-2 Beacon & Band Hopper",
+      category: "MODS Page",
+      description: "MAIN-only standalone WSPR-2 beacon with 11-band hopping, on-radio Callsign/Grid/Clock/[SET] editors, quiet-gap FC-50/ATU auto-tuning, Menus 19-20..19-26, and CAT BM/BMC/BMB/DT1. Transmits RF automatically — simulator tested only.",
+      modId: "wspr-beacon",
+      transmits: true,
+    });
+  }
+  if (set.has("sotamat")) {
+    modsTools.push({
+      id: "SMAT",
+      shortCode: "SMAT",
+      name: "SOTAmāt FT8 Self-Spotter",
+      category: "MODS Page",
+      description: "MAIN-only standalone SOTAmāt FT8 self-spotter for off-grid SOTA/POTA activations (1–4 bursts on 15 s UTC slots, 80 m–6 m, Menus 19-27..19-30, CAT SF) with automatic QSO VFO restoration. Transmits RF automatically — simulator tested only.",
+      modId: "sotamat",
+      transmits: true,
     });
   }
 

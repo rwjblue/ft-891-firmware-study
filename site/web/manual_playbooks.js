@@ -87,7 +87,9 @@ export function buildOperatingChapters(
   const hasSwrTone = has(set, "swr-tone");
   const hasWaitDefer = has(set, "waitdefer");
   const hasScopeFft = has(set, "scope");
-  const hasModsGrid = hasQuickTune || hasDynPower || hasProfiles || hasSweep;
+  const hasWspr = has(set, "wspr-beacon");
+  const hasSotamat = has(set, "sotamat");
+  const hasModsGrid = hasQuickTune || hasDynPower || hasProfiles || hasSweep || hasWspr || hasSotamat;
   const hasModsModeTool = hasModeSelect && (hasModsGrid || has(set, "cw-decode") || has(set, "function-pages"));
   const openModeSelect = hasBandUpDown
     ? hasModsModeTool
@@ -595,9 +597,9 @@ export function buildOperatingChapters(
             modIds: [],
           },
           {
-            title: "Record & repeat voice CQ calls (CH1–CH5)",
+            title: "Record & repeat voice CQ calls (CH1–CH5 / FH-2 1–5)",
             detail: hasVoiceRepeat
-              ? "Enable Menu 05-11 (Voice Recording), tap [F] → MEM + CH1 to record a short CQ call, turn F-LIST PB ON for transmit playback, optionally adjust Menu 19-18 VMR DELAY (default 5s) and Menu 19-19 VMR REPEATS (default INF or 1–10), and assign CH1 to a plain [A]/[B]/[C] soft key (F-LIST stays one-shot; stock Menu 04-04 is unaffected). On idle USB/LSB simplex RX, hold that CH1 soft key (~1 s) to repeat with a live top-right PLAY banner countdown; tap PTT or any key immediately when a station answers."
+              ? "Enable Menu 05-11 (Voice Recording), tap [F] → MEM + CH1 to record a short CQ call, turn F-LIST PB ON for transmit playback, optionally adjust Menu 19-18 VMR DELAY (default 5s) and Menu 19-19 VMR REPEATS (default INF or 1–10), and either hold FH-2 keypad buttons 1–5 directly or assign CH1–CH5 to a plain [A]/[B]/[C] soft key (F-LIST, FH-2 MEM recording, direct frequency entry, and stock Menu 04-04 stay 100% stock). On idle USB/LSB simplex RX, hold ~1 s to repeat with a live top-right PLAY banner countdown; tap PTT or any front-panel/FH-2 key immediately when a station answers."
               : "Enable Menu 05-11, tap [F] → MEM + CH1 to record a voice message, enable F-LIST PB for transmit playback, and tap CH1 to play it back over the air.",
             modIds: activeMods(set, ["voice-memory-repeat"]),
           },
@@ -1018,7 +1020,7 @@ export function buildOperatingChapters(
         title: "CAT Commands & Open Firmware Extensions",
         modIds: [
           ...new Set([
-            ...activeMods(set, ["voltmeter", "menu-favorites", "smart-cw-bkin", "smart-quick-dial", "quickdial_fine", "vfo-dial-steps", "scope", "cat-atas-tune", "cat-dvs-upload"]),
+            ...activeMods(set, ["voltmeter", "menu-favorites", "smart-cw-bkin", "smart-quick-dial", "quickdial_fine", "vfo-dial-steps", "scope", "cat-atas-tune", "cat-dvs-upload", "wspr-beacon", "sotamat"]),
             ...activeCustomMenus.map((i) => i.modId),
           ]),
         ],
@@ -1062,6 +1064,12 @@ export function buildOperatingChapters(
               : []),
             ...(hasCatAtas
               ? [["AC / ATAS CAT", "Triggers and monitors ATAS-120A tuning directly over CAT.", "CAT ATAS Tune"]]
+              : []),
+            ...(hasWspr
+              ? [["BM; / BMC / BMB / DT1", "Controls and configures standalone WSPR-2 Beacon (arm/disarm, callsign + grid, custom 11-band mask, UTC time sync). Transmits RF automatically — simulator tested only.", "WSPR Beacon"]]
+              : []),
+            ...(hasSotamat
+              ? [["SF; / SF1 / SF0 / SFS / SFT / SFC / SFM / SFP / SFX", "Controls and configures standalone SOTAmāt FT8 self-spotter (start/abort bursts, UTC sync/time, callsign, active & 4 favorite suffixes, custom Free Text override). Transmits RF automatically — simulator tested only.", "SOTAmāt FT8 Spotter"]]
               : []),
             ...(hasScopeFft
               ? [["ZS301; / ZS7; / ZS300;", "Arms DSP-FFT panadapter stream, polls 512-bin (±24 kHz) spectrum frames (~5–6 fps at 38400 bps), and disarms cleanly.", "Panadapter (DSP-FFT)"]]

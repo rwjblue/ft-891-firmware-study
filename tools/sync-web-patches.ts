@@ -86,6 +86,7 @@ export const BUNDLED_PATCH_IDS: readonly string[] = [
   "smart-cw-bkin",
   "smart-quick-dial",
   "softkey-pages",
+  "sotamat",
   "swr-hold",
   "swr-meter",
   "swr-replay",
@@ -97,6 +98,7 @@ export const BUNDLED_PATCH_IDS: readonly string[] = [
   "vfo-accel",
   "vfo-dial-steps",
   "voice-memory-repeat",
+  "wspr-beacon",
 ];
 
 export const DSP_L2_BASE = 0x11800000;

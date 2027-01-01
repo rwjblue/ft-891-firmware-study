@@ -41,10 +41,12 @@ const TX_CAPABLE_MOD_IDS = new Set([
   "atas-tune",
   "cat-atas-tune",
   "quick-tune",
+  "sotamat",
   "swr-sweep",
   "tx-bus",
   "us-60m-vfo",
   "voice-memory-repeat",
+  "wspr-beacon",
 ]);
 
 const PROVIDER_DISPLAY_LABELS: Readonly<Record<string, string>> = {

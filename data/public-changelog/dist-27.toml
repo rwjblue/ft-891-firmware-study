@@ -1,0 +1,33 @@
+date = "2026-12-31"
+title = "Distribution 27: Standalone WSPR-2 Beacon, SOTAmāt FT8 Self-Spotter & FH-2 Voice CQ Repeat"
+surface = "firmware"
+distributionRevision = 27
+summary = "Enrolls two new optional MAIN-only RF modes under Customize — Standalone WSPR-2 Beacon and Standalone SOTAmāt FT8 Self-Spotter (0 B DSP/PANEL flash, works on every FT-891 hardware revision) — and adds FH-2 remote keypad 1–5 press-and-hold repeat to Voice-Memory CQ Repeat."
+covers = [
+  "ft-891-firmware-study:2026-12-31/firmware-distribution-27.toml",
+  "ft-891-patches:2026-12-30/wspr-beacon.toml",
+  "ft-891-patches:2026-12-31/sotamat.toml",
+  "ft-891-patches:2026-12-31/voice-memory-repeat-fh2.toml",
+]
+links = ["./features.html", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Added"
+text = "Standalone WSPR-2 Beacon & Band Hopper (optional under Customize, out of Recommended; MAIN-only with 0 B DSP/PANEL flash so it works on every FT-891 hardware revision; transmits RF automatically — simulator tested only, verify into a rated 50 Ω dummy load + SDR before on-air use): sits on standard WSPR USB dial frequencies while waiting so live signals stay audible, guides first-time Callsign/Grid/11-Band setup right on the front panel, supports optional quiet-gap (:52–:58) FC-50 or inline ATU pre-TX tuning, enforces sustained >= 3.0:1 SWR + TX TOT + ATAS guards, and restores your exact VFO, mode, BFO, and Clarifier on exit."
+mods = ["wspr-beacon"]
+technical = "wspr-beacon 0.1.0 (bit 47; 28-bit AD9834 DDS2 4-FSK + 1 ms TPU0 Bresenham timing; Menus 19-20..19-26 / EX1920..EX1926; CAT BM/BMC/BMB/DT1; TOOL:WSPR 0xa9; 32 B FRAM; key-bus 1.2.0 modal_key_ext, tx-bus 0.11.0 Owner 3 + 0x0304 pre-tune burst, display-bus 0.8.0)."
+links = ["./features.html?mod=wspr-beacon", "https://github.com/rwjblue/ft-891-patches/issues/367", "https://github.com/rwjblue/ft-891-patches/pull/371"]
+
+[[items]]
+section = "Added"
+text = "Standalone SOTAmāt FT8 Self-Spotter (optional under Customize, out of Recommended; MAIN-only with 0 B DSP/PANEL flash so it works on every FT-891 hardware revision; transmits RF automatically — simulator tested only, verify into a rated 50 Ω dummy load + SDR before on-air use): sends 1–4 standalone 12.64 s FT8 Free Text self-spot bursts on 15-second UTC slots across 80 m–6 m without phone audio cables or a Digirig, includes guided Callsign/Suffix editors, 4 favorite suffixes, optional FC-50/ATU pre-spot tuning, and sustained >= 3.0:1 SWR protection, then automatically restores your exact QSO frequency, mode, BFO, and Clarifier."
+mods = ["sotamat"]
+technical = "sotamat 0.1.0 (bit 48; 28-bit AD9834 DDS2 8-FSK + exact 160 ms TPU0 symbols; Menus 19-27..19-30 / EX1927..EX1930; CAT SF/SF1/SF0/SFS/SFT/SFC/SFM/SFP/SFX; TOOL:SMAT 0xaa; 40 B FRAM; display-bus 0.8.0 extended slot table coexisting cleanly with wspr-beacon and us-60m-vfo)."
+links = ["./features.html?mod=sotamat", "https://github.com/rwjblue/ft-891-patches/pull/386"]
+
+[[items]]
+section = "Changed"
+text = "Voice-Memory CQ Repeat v1.5.0 (included in Recommended; simulator tested with AN5 REM ADC ladder simulation — physical FH-2 bench verification pending; transmits — check frequency first): adds press-and-hold SSB voice CQ repeat directly from Yaesu FH-2 remote keypad buttons 1–5 without needing CH1–CH5 bound to front-panel [A]/[B]/[C], with clean cross-surface cancellation between FH-2 and [A]/[B]/[C] while keeping short-tap one-shot, FH-2 MEM recording, direct frequency entry, and CW memory keyer playback 100% stock."
+mods = ["voice-memory-repeat"]
+technical = "voice-memory-repeat 1.5.0 (32-key hold masking for FH-2 buttons 1–5, cross-surface stop on the same channel, ~1.5 s PB OFF banner held visible while key stays down, and full stock pass-through for MEM/ENT/CW)."
+links = ["./features.html?mod=voice-memory-repeat", "https://github.com/rwjblue/ft-891-patches/issues/388", "https://github.com/rwjblue/ft-891-patches/pull/390"]

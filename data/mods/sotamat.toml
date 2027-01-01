@@ -1,0 +1,66 @@
+# Operator manual & LCD preview specification for Standalone SOTAmāt FT8 Self-Spotter (sotamat).
+
+[preview]
+patchedLabel = "SOTAmāt · FT8 self-spotter"
+caption = "Opens on the band's standard FT8 USB dial (for example 14.074.000 USB), sends 1–4 standalone 12.64 s FT8 Free Text bursts on 15-second UTC slots, and automatically restores your exact QSO frequency, mode, BFO, and Clarifier when complete."
+
+[preview.stock]
+topLeft = "USB  VFO-A"
+topRight = ""
+freq = "14.285.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  VFO-A"
+topRight = "SMAT :15"
+topRightAccent = "cyan"
+freq = "14.074.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "SM N1RWJ/1FDG · 3x"
+subAccent = "cyan"
+softKeys = [":15", "MSG", "OFF"]
+selectedSoftKey = 0
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Automatic RF TX · MAIN-only · Menus 19-27..19-30"
+group = "Tuning & Filters"
+tips = [
+  "Transmits automatic 12.64-second FT8 Free Text RF bursts — simulator tested only (verified against WSJT-X ft8code vectors, jt9 -8 WAV decode, isolated H8SX CPU sim, and dual-MCU RadioSim). Complete dummy-load + SDR decode and spectral verification before on-air use.",
+  "100% MAIN-only (0 B DSP or PANEL flash) using the radio's 28-bit AD9834 DDS2 and exact 160 ms TPU0 symbols, so it works on every FT-891 hardware revision including late-production V02-06/V02-08 DSP units.",
+  "Sustained >= 3.0:1 SWR (500 ms) protection and instant abort on any key or dial turn keep transmissions safe; after the final burst completes, your exact pre-spot QSO frequency, mode, 11-07 BFO, and Clarifier are restored with zero FRAM wear.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "MODS > SMAT"
+caption = "From your QSO frequency, open MODS → SMAT, pick/enter your 4-char suffix via [B] MSG, and tap [A] (:15 / GO!) on a 15-second UTC boundary."
+controls = [
+  { id = "f", action = "tap", label = "MODS / SET" },
+  { id = "a", action = "tap", label = ":15 / GO!" },
+  { id = "b", action = "tap", label = "MSG / FAV" },
+]
+
+[[guide.use]]
+keys = "Sit on your QSO frequency → [F] → MODS → SMAT"
+text = "Snapshots your active SSB/CW QSO VFO and tunes to the band's FT8 USB calling dial (turn MULTI on RX to switch 80 m–6 m FT8 bands; 60 m unlocks when stacked with US 60 m VFO). First launch guides you through on-radio Callsign and 4-char Suffix entry."
+
+[[guide.use]]
+keys = "Tap [B] (MSG) · [A] (FAV) · [C] (SAV)"
+text = "Dial the 4-character SOTAmāt suffix from the offline SOTAmāt mobile app (or cycle 4 saved favorite suffixes in FRAM with [A] FAV) and save. Automatically formats 13-char FT8 Free Text (STM/SM/S <CALL>/<SUFFIX>)."
+
+[[guide.use]]
+keys = "Tap [A] (:15 or GO!) on :00 / :15 / :30 / :45 UTC"
+text = "Syncs the 15-second UTC slot and fires 1–4 FT8 bursts (default 3×) with live TX progress, then shows SPOT SENT! and restores your exact QSO frequency, mode, BFO, and Clarifier. Tap any key or turn the dial to abort immediately."
+
+[[guide.setup]]
+keys = "Menus 19-27..19-30 (CAT EX1927..EX1930)"
+text = "Configure spot TX power ceiling (19-27: 5W [default] or 10W, clamped to 5 W if 16-03/16-06 < 10 W), burst count (19-28: 3 BURSTS [default], 2 BURSTS, 4 BURSTS, or 1 BURST), audio frequency offset (19-29: RANDOM [default, 1000–2200 Hz in 100 Hz steps], 1000Hz, 1500Hz, 2000Hz, or 2500Hz), and optional pre-spot FC-50 or inline ATU 5W–10W tune (19-30: OFF default)."
+
+[[guide.setup]]
+keys = "CAT SF command family"
+text = "Use SF; (status), SF1;/SF0; (start/abort), SFS; / SFTHHMMSS; (UTC sync/time), SFC <CALL>; (callsign), SFM <SUF>; (active suffix), SFP<0..3> <SUF>; (4 favorite slots), and SFX <1..13>; (custom RAM Free Text override)."
