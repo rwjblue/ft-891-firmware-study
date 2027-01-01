@@ -1,5 +1,5 @@
 {
-  "revision": "469183e3dcd4531fa6bc282d337d734c4fd8e27a",
+  "revision": "d742627d4191d0e409bf2caaa7c5f3445af63796",
   "items": [
     {
       "menu": "19-01",
@@ -320,7 +320,7 @@
       "catWidth": 1,
       "modId": "s-meter-hold",
       "path": "patches/s-meter-hold/patch.toml",
-      "title": "SMETER HOLD",
+      "title": "TX SMETER HOLD",
       "kind": "enum",
       "default": 2,
       "min": 0,
@@ -328,7 +328,7 @@
       "step": 1,
       "readOnly": false,
       "vfoRefresh": false,
-      "summary": "How long the pre-TX peak S-meter badge remains visible while transmitting (RX lookback stays 5 s).",
+      "summary": "How long the pre-TX peak S-meter reminder badge remains visible while transmitting (RX lookback stays 5 s; does not change stock RX 02-05 PEAK HOLD).",
       "options": [
         {
           "value": 0,
@@ -577,6 +577,35 @@
           "value": 1,
           "label": "ON",
           "description": "Enable progressive 1x/2x/4x physical main-dial acceleration in simplex plain-VFO SSB/CW RX."
+        }
+      ]
+    },
+    {
+      "menu": "19-16",
+      "slot": 15,
+      "cat": "EX1916",
+      "catWidth": 1,
+      "modId": "spectral-dnr",
+      "path": "patches/spectral-dnr/patch.toml",
+      "title": "DNR TYPE",
+      "kind": "enum",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Select Spectral (NR2-class MMSE-LSA) or stock Yaesu leaky-LMS Digital Noise Reduction in USB/LSB.",
+      "options": [
+        {
+          "value": 0,
+          "label": "YAESU",
+          "description": "Run stock FT-891 leaky-LMS DNR (pushes DSP opcode 0x48 = 0)."
+        },
+        {
+          "value": 1,
+          "label": "SPECTRAL",
+          "description": "Run clean-room MMSE-LSA Spectral NR in USB/LSB when DNR is ON (default)."
         }
       ]
     },

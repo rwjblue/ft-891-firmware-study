@@ -457,4 +457,130 @@ describe("DSP dat-l2 patcher and legacy dat lifting", () => {
       /regions\[0\]\.hex: expected hex string/,
     );
   });
+
+  it("supports audited trim_sections (prefix/interior) and rejects overlaps or entry_point trims", async () => {
+    const stockDsp = makeSyntheticStockDsp();
+    const stockTable = parseDspBootTable(stockDsp);
+    const sec1 = stockTable.sections.find(
+      (s) => !(s.address <= stockTable.entryPoint && stockTable.entryPoint < s.end) && s.size >= 16,
+    )!;
+    assert.ok(sec1);
+
+    // 1. Prefix trim shrinks .dat by exact trimmed size without adding section headers.
+    const prefixTrim = {
+      id: "prefix-trim",
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          trim_sections: [{ address: `0x${sec1.address.toString(16)}`, size: 8 }],
+          sections: [{ address: "0x11834d24", hex: "11223344" }],
+        },
+      },
+    };
+    const res = await applyDspPatchStack(stockDsp, [prefixTrim]);
+    assert.equal(res.dspBytes.length, stockDsp.length - 8 + 12);
+    const outTable = parseDspBootTable(res.dspBytes);
+    assert.ok(outTable.sections.some((s) => s.address === sec1.address + 8 && s.size === sec1.size - 8));
+
+    // 2. Rejects trim overlapping an in-place region edit from another patch.
+    const editInTrim = {
+      id: "edit-in-trim",
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          regions: [{ offset: `0x${sec1.address.toString(16)}`, hex: "aabbccdd" }],
+        },
+      },
+    };
+    await assert.rejects(
+      () => applyDspPatchStack(stockDsp, [prefixTrim, editInTrim]),
+      /overlaps edit/,
+    );
+
+    // 3. Rejects overlapping trim_sections across patches.
+    const overlapTrim = {
+      id: "overlap-trim",
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          trim_sections: [{ address: `0x${(sec1.address + 4).toString(16)}`, size: 8 }],
+        },
+      },
+    };
+    await assert.rejects(
+      () => applyDspPatchStack(stockDsp, [prefixTrim, overlapTrim]),
+      /trimmed span overlaps/,
+    );
+
+    // 4. Rejects trimming a span that covers entry_point.
+    const entryTrim = {
+      id: "entry-trim",
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          trim_sections: [{ address: `0x${stockTable.entryPoint.toString(16)}`, size: 4 }],
+        },
+      },
+    };
+    await assert.rejects(
+      () => applyDspPatchStack(stockDsp, [entryTrim]),
+      /covers entry_point/,
+    );
+  });
+
+  it("accounts for dat-l2 trim_sections in dspPatchDatOverhead and computeDspDatBudget", async () => {
+    const { dspPatchDatOverhead, computeDspDatBudget } = await import("../site/web/catalog.js");
+    // Prefix trim on stock DSP 02-05 section [0x1181d090, 0x1181eb58): -6,144 B + (8 + 3,264) = -2,872 B
+    const prefixTrimDoc = {
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          trim_sections: [{ address: "0x1181d090", size: 6144 }],
+          sections: [{ address: "0x11836e00", hex: "00".repeat(3264) }],
+        },
+      },
+    };
+    assert.equal(dspPatchDatOverhead(prefixTrimDoc), -2872);
+
+    // Interior trim splits the section into two (+8 B header cost): -1024 + 8 = -1016 B
+    const interiorTrimDoc = {
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          trim_sections: [{ address: "0x1181d100", size: 1024 }],
+          sections: [],
+        },
+      },
+    };
+    assert.equal(dspPatchDatOverhead(interiorTrimDoc), -1016);
+
+    // Full-section trim removes both the payload and its 8-byte header: -(0x1181ebe4 - 0x1181eb60 + 8) = -140 B
+    const fullSecTrimDoc = {
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          trim_sections: [{ address: "0x1181eb60", size: 0x84 }],
+          sections: [],
+        },
+      },
+    };
+    assert.equal(dspPatchDatOverhead(fullSecTrimDoc), -(0x84 + 8));
+
+    // Trimmed custom patch reduces computeDspDatBudget below the ceiling instead of falsely blocking
+    const customTrim = {
+      name: "trimmed-custom.patch.json",
+      doc: {
+        targets: {
+          dsp: {
+            format: "dat-l2",
+            trim_sections: [{ address: "0x1181d090", size: 6144 }],
+            sections: [{ address: "0x1183b000", hex: "aa".repeat(68000) }], // -6144 + 8 + 68000 = +61,864 B
+          },
+        },
+      },
+    };
+    const budget = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload", "cessb"], [customTrim]);
+    assert.equal(budget.usedBytes, 131020 + 61864);
+    assert.equal(budget.exceeded, false);
+  });
 });

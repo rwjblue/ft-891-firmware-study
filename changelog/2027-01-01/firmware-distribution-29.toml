@@ -1,0 +1,13 @@
+audience = "operator"
+section = "Added"
+summary = "Distribution 29 updates bundled mods from ft-891-patches@d742627d and upgrades browser DSP patch application to `891flash-json-stack-v2` with audited `dat-l2` `trim_sections` support: enrolls optional Spectral DNR / NR2 (`spectral-dnr` `0.1.0`, bit 49, strictly `DSP 02-05` / `CS4270` only, out of Recommended) providing clean-room Ephraim-Malah MMSE-LSA + Gerkmann-Hendriks MMSE-SPP noise reduction in USB/LSB with a live Menu `19-16 DNR TYPE` (`EX1916`) `SPECTRAL`/`YAESU` A/B toggle and 6,144 B boot-time FFT twiddle reconstruction so all five DSP mods stack under the 128 KiB NOR ceiling (simulator tested only, physical radio bench check pending), and updates `s-meter-hold` to `1.1.1` renaming Menu `19-09` (`EX1909`) to `TX SMETER HOLD` to distinguish the TX reminder badge from stock RX Menu `02-05 PEAK HOLD`."
+mods = [
+  "spectral-dnr",
+  "s-meter-hold",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/396",
+  "https://github.com/rwjblue/ft-891-patches/issues/333",
+  "https://github.com/rwjblue/ft-891-patches/pull/395",
+]
+distributionRevision = 29

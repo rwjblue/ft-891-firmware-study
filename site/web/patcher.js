@@ -800,6 +800,7 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
 
   const l2Touched = new Map(); // L2 VA -> owner patchId
   const newSections = [];
+  const trimmedSpans = [];
   let entryPoint = stockTable.entryPoint;
   let entryOwner = null;
   const applied = [];
@@ -868,14 +869,50 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
       }
       const hasSections = Array.isArray(target.sections);
       const hasRegions = Array.isArray(target.regions);
-      if (!hasSections && !hasRegions) {
-        throw new Error(`${patchId} (dsp): dat-l2 target requires "sections" and/or "regions" array`);
+      const hasTrims = Array.isArray(target.trim_sections);
+      if (!hasSections && !hasRegions && !hasTrims) {
+        throw new Error(`${patchId} (dsp): dat-l2 target requires "sections", "regions", or "trim_sections" array`);
       }
       if (target.sections !== undefined && !hasSections) {
         throw new Error(`${patchId} (dsp): "sections" must be an array`);
       }
       if (target.regions !== undefined && !hasRegions) {
         throw new Error(`${patchId} (dsp): "regions" must be an array`);
+      }
+      if (target.trim_sections !== undefined && !hasTrims) {
+        throw new Error(`${patchId} (dsp): "trim_sections" must be an array`);
+      }
+
+      for (let tIdx = 0; tIdx < (target.trim_sections ?? []).length; tIdx++) {
+        const trim = target.trim_sections[tIdx];
+        const where = `${patchId}:dsp.trim_sections[${tIdx}]`;
+        if (!trim || typeof trim !== "object" || Array.isArray(trim)) {
+          throw new Error(`${where}: expected object with "address" and "size"`);
+        }
+        const addr = parseOffset(trim.address, `${where}.address`);
+        const size = trim.size;
+        if (typeof size !== "number" || !Number.isInteger(size) || size <= 0 || (addr & 3) !== 0 || (size & 3) !== 0) {
+          throw new Error(`${where}: address and size must be positive 4-byte aligned integers`);
+        }
+        const end = addr + size;
+        if (addr < DSP_L2_WRITE_MIN || end > DSP_L2_END) {
+          throw new Error(`${where}: span [0x${addr.toString(16)}, 0x${end.toString(16)}) lies outside writable C674x L2 RAM`);
+        }
+        if (addr <= stockTable.entryPoint && stockTable.entryPoint < end) {
+          throw new Error(`${where}: trimmed span covers entry_point 0x${stockTable.entryPoint.toString(16)}`);
+        }
+        const owning = stockSections.find((sec) => sec.address <= addr && end <= sec.end);
+        if (!owning) {
+          throw new Error(`${where}: span [0x${addr.toString(16)}, 0x${end.toString(16)}) does not lie inside a single stock DSP section`);
+        }
+        for (const prev of trimmedSpans) {
+          if (addr < prev.end && prev.address < end) {
+            throw new Error(
+              `${where}: trimmed span overlaps [0x${prev.address.toString(16)}, 0x${prev.end.toString(16)}) (${prev.owner})`
+            );
+          }
+        }
+        trimmedSpans.push({ address: addr, size, end, owner: patchId });
       }
 
       for (let sIdx = 0; sIdx < (target.sections ?? []).length; sIdx++) {
@@ -1001,7 +1038,49 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
     });
   }
 
-  const out = serializeDspBootTable(entryPoint, [...stockSections, ...newSections]);
+  // Reject any overlap between trimmed stock spans and in-place edits from any patch.
+  for (const trim of trimmedSpans) {
+    for (let va = trim.address; va < trim.end; va++) {
+      const editOwner = l2Touched.get(va);
+      if (editOwner !== undefined) {
+        throw new Error(
+          `${trim.owner} (dsp): trim_sections [0x${trim.address.toString(16)}, 0x${trim.end.toString(16)}) overlaps edit at 0x${va.toString(16)} (${editOwner})`
+        );
+      }
+    }
+  }
+
+  // Subtract trimmed sub-spans from their owning stock sections before serializing.
+  const finalStockSections = [];
+  for (const sec of stockSections) {
+    const secTrims = trimmedSpans
+      .filter((t) => t.address >= sec.address && t.end <= sec.end)
+      .sort((a, b) => a.address - b.address);
+    if (secTrims.length === 0) {
+      finalStockSections.push(sec);
+      continue;
+    }
+    let cursor = sec.address;
+    for (const t of secTrims) {
+      if (t.address > cursor) {
+        finalStockSections.push({
+          address: cursor,
+          end: t.address,
+          data: sec.data.subarray(cursor - sec.address, t.address - sec.address),
+        });
+      }
+      cursor = t.end;
+    }
+    if (cursor < sec.end) {
+      finalStockSections.push({
+        address: cursor,
+        end: sec.end,
+        data: sec.data.subarray(cursor - sec.address),
+      });
+    }
+  }
+
+  const out = serializeDspBootTable(entryPoint, [...finalStockSections, ...newSections]);
   const resultSha256 = await sha256Hex(out);
   if (applied.length === 1 && applied[0].resultSha256Expected) {
     if (applied[0].resultSha256Expected !== resultSha256) {

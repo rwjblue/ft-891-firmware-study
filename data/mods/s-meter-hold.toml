@@ -1,5 +1,5 @@
 [preview]
-caption = "TX-only reminder badge: when you key up to reply, see the peak signal from your last five seconds of listening as a single plain non-inverted row (S0–S9 or +10–+60) in the right badge column (default 5 s during TX; configurable OFF / 3s–10s in Menu 19-09 SMETER HOLD / CAT EX1909). Separate from stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar."
+caption = "TX-only reminder badge: when you key up to reply, see the peak signal from your last five seconds of listening as a single plain non-inverted row (S0–S9 or +10–+60) in the right badge column (default 5 s during TX; configurable OFF / 3s–10s in Menu 19-09 TX SMETER HOLD / CAT EX1909). Separate from stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar."
 
 [preview.stock]
 topLeft = "USB  TX"
@@ -25,7 +25,7 @@ mode = "always-on"
 modeBadge = "Default 5 s · Menu 19-09 / CAT EX1909"
 group = "Display & Metering"
 tips = [
-  "TX-only badge (not the live meter bar tick): Menu 19-09 SMETER HOLD controls how long this pre-TX peak reminder stays visible while transmitting. Stock Menu 02-05 PEAK HOLD continues to control the peak-hold tick on the live RX/TX meter bar.",
+  "TX-only badge (not the live meter bar tick): Menu 19-09 TX SMETER HOLD controls how long this pre-TX peak reminder stays visible while transmitting. Stock Menu 02-05 PEAK HOLD continues to control the peak-hold tick on the live RX/TX meter bar.",
   "This is a memory aid, not an automatic signal report. Retuning, changing mode or VFO, or leaving the operating screen starts a new 5 s listening window.",
   "Renders a single plain non-inverted row (S0–S9 or +10–+60, no PK header row) preferring the right column (R2, or R3 below NAR and above FST) so it coexists cleanly with NAR and FST. Stock labels and warnings take priority.",
   "1.0.0 was radio tested on a physical FT-891; 1.1.0 (single-row plain text in the right column) is simulator tested.",
@@ -41,5 +41,5 @@ keys = "Start TX (shown during TX only)"
 text = "Appears only while transmitting (unkeying clears it): look for the peak signal from your last five seconds of listening as a single plain row (S0–S9 or +10–+60, no PK header row) in the right badge column (R2, or R3 below NAR; default 5 s display)."
 
 [[guide.setup]]
-keys = "Menu 19-09 SMETER HOLD (CAT EX1909)"
+keys = "Menu 19-09 TX SMETER HOLD (CAT EX1909)"
 text = "Choose OFF (0), 3s (1), 5s (2, default), or 10s (3) for how long the pre-TX peak S-meter badge stays visible while transmitting (RX lookback stays 5 s). Separate from stock Menu 02-05 PEAK HOLD, which controls the peak-hold tick on the live RX/TX meter bar."

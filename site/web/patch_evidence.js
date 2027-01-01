@@ -349,6 +349,12 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Prototype verified in host C99 (plus WSJT-X ft8code vectors & jt9 -8 WAV decode), isolated H8SX CPU sim, and dual-MCU RadioSim acceptance tests; physical dummy-load + SDR bench check pending.",
   },
+  {
+    id: "spectral-dnr",
+    version: "0.1",
+    status: "cpu",
+    note: "Verified offline (H8SX + C674x assembly, host C behavioral model, H8SX simulator tests, static C674x load/FP4/write-port/CFG/DVS/EMIFA audit, AH065_V0205.dat solo + 5-way ft891_scope + dsp-idle + cat-dvs-upload + cessb + spectral-dnr stacking under 128 KiB 2-sector NOR ceiling via 6,144 B boot-reconstructed FFT twiddle trim), in dual-MCU RadioSim acceptance (Menu 19-16 UI/CAT EX1916 toggle, FRAM persistence, opcode 0x48 signaling), and on the native C674x system emulator (bit-exact stock DNR parity in YAESU/non-SSB, pause NR & speech clarity gains, zero overruns). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
+  },
   { id: "swr-hold", version: "1.1", status: "cpu" },
   {
     id: "swr-meter",

@@ -406,18 +406,47 @@ test("syncCatalogMetadata matches and repairs dspDatOverhead for bundled DSP pat
       assert.ok(catalogText.includes(`    dspDatOverhead: ${overhead},\n`), patchId);
     }
   }
-  assert.ok(Object.keys(dspDocs).length >= 3);
+  assert.ok(Object.keys(dspDocs).length >= 4);
   assert.equal(computeDspDatOverhead(dspDocs["dsp-idle"]), 296);
   assert.equal(computeDspDatOverhead(dspDocs["cat-dvs-upload"]), 1096);
   assert.equal(computeDspDatOverhead(dspDocs["cessb"]), 1640);
+  assert.equal(computeDspDatOverhead(dspDocs["spectral-dnr"]), -2872);
+
+  // Prefix trim vs interior split trim accounting in computeDspDatOverhead
+  assert.equal(
+    computeDspDatOverhead({
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          trim_sections: [{ address: "0x1181d090", size: 6144 }],
+          sections: [{ address: "0x11836e00", hex: "00".repeat(3264) }],
+        },
+      },
+    }),
+    -2872,
+  );
+  assert.equal(
+    computeDspDatOverhead({
+      targets: {
+        dsp: {
+          format: "dat-l2",
+          trim_sections: [{ address: "0x1181d100", size: 1024 }],
+          sections: [],
+        },
+      },
+    }),
+    -1016,
+  );
 
   const tmp = mkdtempSync(join(tmpdir(), "ft891-sync-dsp-overhead-"));
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const catalogPath = join(tmp, "catalog.js");
   writeFileSync(catalogPath, catalogText, "utf8");
   assert.equal(syncCatalogMetadata(dspDocs, rendered, catalogPath, { checkOnly: true }), false);
-  // Stale dspDatOverhead must be detected and corrected automatically.
-  const stale = catalogText.replace("dspDatOverhead: 296,", "dspDatOverhead: 999,");
+  // Stale dspDatOverhead (both positive and negative) must be detected and corrected automatically.
+  const stale = catalogText
+    .replace("dspDatOverhead: 296,", "dspDatOverhead: 999,")
+    .replace("dspDatOverhead: -2872,", "dspDatOverhead: 3272,");
   writeFileSync(catalogPath, stale, "utf8");
   assert.equal(syncCatalogMetadata(dspDocs, rendered, catalogPath, { checkOnly: true }), true);
   assert.equal(syncCatalogMetadata(dspDocs, rendered, catalogPath, { checkOnly: false }), true);

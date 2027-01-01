@@ -447,7 +447,7 @@ export function buildOperatingChapters(
                   title: "Peak holds for fast readings",
                   detail: [
                     hasSMeterHold &&
-                      "S-Meter Hold is a TX-only reminder badge (separate from stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar): during the first 5 seconds of transmit (configurable OFF / 3s–10s in Menu 19-09 SMETER HOLD), it displays the peak S-meter reading from your last 5 seconds of receive as a single plain non-inverted row (S0–S9 or +10–+60, no PK header) in the right badge column (R2, or R3 below NAR), clearing as soon as you unkey—key up to reply and glance at the frozen reading before giving a signal report.",
+                      "S-Meter Hold is a TX-only reminder badge (separate from stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar): during the first 5 seconds of transmit (configurable OFF / 3s–10s in Menu 19-09 TX SMETER HOLD), it displays the peak S-meter reading from your last 5 seconds of receive as a single plain non-inverted row (S0–S9 or +10–+60, no PK header) in the right badge column (R2, or R3 below NAR), clearing as soon as you unkey—key up to reply and glance at the frozen reading before giving a signal report.",
                     hasSwrHold &&
                       "SWR Hold displays the highest valid SWR from the transmission you just finished in plain non-inverted text preferring the right badge column (R2/R3) for 10 seconds after you unkey (configurable in Menu 19-08; cleared on next TX, retune, or mode/VFO change).",
                   ]
