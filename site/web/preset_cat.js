@@ -196,14 +196,16 @@ export class PresetCat {
    * Reset one Menu Bus slot (`19-01`..`19-96`) back to accept-defaults (`1`) via
    * `EX1900R<NN>;` without changing its stored value, then verify via `EX1900;`.
    * @param {string} menu
+   * @param {(state: string) => void} [onState]
    * @returns {Promise<Uint8Array>}
    */
-  async resetMenuBusAcceptDefault(menu) {
+  async resetMenuBusAcceptDefault(menu, onState) {
     const command = encodeMenuBusResetDefault(menu);
     if (!command) throw new Error(`Invalid Menu Bus row for accept-defaults reset: ${menu}.`);
     if (!this.#ready) throw new Error("Connect to an FT-891 before updating Menu Bus defaults.");
     return this.run(async () => {
       await this.#requireMenuConditions();
+      onState?.("Uncertain");
       await this.#sendSilentRawCommand(command, `Menu ${menu} default-mask reset`);
       await this.#requireMenuConditions();
       const mask = await this.#readMenuBusDefaultMask();
@@ -327,8 +329,9 @@ export class PresetCat {
   async #requireMenuConditions() {
     await this.#requireFt891();
     await this.#requireAiOff();
-    if (await this.#request("TS;") !== "TS0;") throw new Error("Turn off TX Watch before applying Menu settings.");
-    if (await this.#request("BY;") !== "BY00;") throw new Error("Expected idle receive with no BUSY indication.");
+    if (await this.#request("TS;") !== "TS0;") {
+      throw new Error("TX Watch (TXW) is on. Turn off TX Watch on the radio to return to normal receive.");
+    }
     await this.#requireReceive();
   }
 
@@ -396,11 +399,17 @@ export class PresetCat {
 
   async #requireAiOff() {
     // Read Auto Information without toggling it, even temporarily.
-    if (await this.#request("AI;") !== "AI0;") throw new Error("Expected AI0. Turn off Auto Information and close other CAT clients first.");
+    if (await this.#request("AI;") !== "AI0;") {
+      throw new Error(
+        "CAT Auto Information (AI) is on. Close other CAT software (such as WSJT-X, flrig, or loggers) and power-cycle the radio to turn Auto Information off.",
+      );
+    }
   }
 
   async #requireReceive() {
-    if (await this.#request("TX;") !== "TX0;") throw new Error("Return to idle receive with TX Watch off.");
+    if (await this.#request("TX;") !== "TX0;") {
+      throw new Error("Radio is transmitting. Release PTT or turn off MOX to return to idle receive.");
+    }
   }
 
   async #open(baudRate) {

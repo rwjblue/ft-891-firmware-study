@@ -1,0 +1,22 @@
+date = "2027-01-01"
+title = "Install & Presets: Allow Open Squelch on CAT Menu Writes & Clarify Step 4 Preflight Errors"
+surface = "install"
+summary = "Fixes Step 4 Quick Setup Apply and Presets v2 menu writes failing on normal open-squelch HF receive (BUSY LED on), improves CAT guard instructions, and distinguishes preflight stops from mid-write interruptions."
+covers = [
+  "ft-891-firmware-study:2027-01-01/cat-open-squelch-preflight.toml",
+]
+links = ["./flash.html", "./presets.html", "https://github.com/rwjblue/ft-891-firmware-study/pull/837"]
+
+[[items]]
+section = "Fixed"
+text = "Step 4 Quick Setup Apply and Shortcuts & Settings (Presets) no longer block Menu writes when the radio's squelch is open on normal HF receive (BUSY indicator on), while still checking radio identity, idle receive, TX Watch off, and CAT Auto Information off."
+mods = []
+technical = "Removes the BY00; gate from PresetCat.#requireMenuConditions() in site/web/preset_cat.js while retaining ID;, AI;, TS;, and TX; checks."
+links = ["./flash.html", "./presets.html", "https://github.com/rwjblue/ft-891-firmware-study/pull/837"]
+
+[[items]]
+section = "Changed"
+text = "Step 4 Quick Setup Apply now separates preflight failures from mid-write failures: if a check stops before any setting is written, the error confirms that no settings were changed and points to Re-check instead of showing a no-rollback warning, and CAT guard errors explain how to clear TX Watch, PTT/MOX, or Auto Information."
+mods = []
+technical = "Tracks writeAttempted in runPostFlashUpgradeApply() across EX Set, EX1900R reset, and FK01W bundle writes in site/web/flash_ui.js, clears transient Applying… bundle status on preflight abort, and updates AI;/TS;/TX; messages in site/web/preset_cat.js."
+links = ["./flash.html", "https://github.com/rwjblue/ft-891-firmware-study/pull/837"]

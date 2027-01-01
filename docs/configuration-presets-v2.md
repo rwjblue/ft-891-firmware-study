@@ -24,8 +24,8 @@ CAT commands on the wire.
 1. Open or create the portable preset and include only the Menu values you
    want. Connect on the **Enhanced USB CAT** port at the radio's baud rate,
    with PGM in the normal operating position, Auto Information and TX Watch
-   off, and the radio in idle receive with no BUSY indication. Close other CAT
-   apps. Don't use the radio panel or transmit during review and apply.
+   off, and the radio in idle receive. Close other CAT apps. Don't use the
+   radio panel or transmit during review and apply.
 2. Choose **Review included settings**. The browser validates the whole
    preset and reads the selected rows fresh. Check the **Radio** and **Preset**
    values in the diff. Matching and omitted settings won't be sent. In a

@@ -1,0 +1,9 @@
+audience = "operator"
+section = "Fixed"
+summary = "Web Flasher Step 4 Quick Setup and Shortcuts & Settings (Presets) now allow normal open-squelch HF receive (BUSY LED on) when reviewing or applying Menu settings over Enhanced USB CAT, give actionable instructions when TX Watch, transmit, or CAT Auto Information is active, and reassure operators that no settings were changed when a Step 4 Apply preflight check stops before writing."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/flash.html",
+  "https://ft891.n1rwj.com/presets.html",
+  "https://github.com/rwjblue/ft-891-firmware-study/pull/837",
+]

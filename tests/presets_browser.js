@@ -330,7 +330,7 @@
     let closed = false, requests = 0, stock = false, invalid = false, uncertain = false, port;
     let verReply = "VER MV01-10 DSP02-05 LCD01-01;", vsReply = "?;";
     let menuReply = "EX1603050;", bfoReply = "EX11072;", editMenuReview = false;
-    const guards = ["ID;", "AI;", "TS;", "BY;", "TX;"];
+    const guards = ["ID;", "AI;", "TS;", "TX;"];
     const menuWrites = () => commands.filter(cmd => /^EX\d{4}[^;]+;$/.test(cmd));
     const requestPort = async () => {
       requests++;
@@ -344,7 +344,7 @@
           const [op, resource, slot, value] = cmd.slice(0, -1).split(",");
           const key = `${resource},${slot}`;
           let reply = { "AI;": "AI0;", "TX;": "TX0;", "ID;": invalid ? "ID0651;" : "ID0650;", "VERAH065H;": verReply, "VS;": vsReply, "EX1603;": menuReply,
-            "TS;": "TS0;", "BY;": "BY00;", "EX1107;": bfoReply, "EX0401;": "EX04013;",
+            "TS;": "TS0;", "EX1107;": bfoReply, "EX0401;": "EX04013;",
             "FK01C,00;": stock ? "?;" : "FK01C,00,FAV,007,01;", "FK01C,01;": "FK01C,01,END;" }[cmd];
           if (cmd === "EX1107;" && editMenuReview) set("preset-name", "Edited during Menu review");
           if (cmd === "EX11070;") { bfoReply = cmd; return; }
@@ -987,7 +987,7 @@
             writable: new WritableStream({ write(bytes) {
               const cmd = new TextDecoder().decode(bytes);
               let reply = {
-                "AI;": "AI0;", "TX;": "TX0;", "TS;": "TS0;", "BY;": "BY00;", "ID;": "ID0650;",
+                "AI;": "AI0;", "TX;": "TX0;", "TS;": "TS0;", "ID;": "ID0650;",
                 "VERAH065H;": "VER MV01-10 DSP02-05 LCD01-01;", "VS;": qsVsReply,
                 "FK01C,00;": "?;",
                 "EX1900;": "EX1900BFFFFFFFFFFFFFFFFFFFFFFF;",
