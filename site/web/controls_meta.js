@@ -65,7 +65,9 @@ const MODS_PAGE_PROVIDERS = Object.freeze([
   "dynamic-power",
   "profiles",
   "quick-tune",
+  "sotamat",
   "swr-sweep",
+  "wspr-beacon",
 ]);
 
 /**

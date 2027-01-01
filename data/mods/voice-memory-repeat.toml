@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for SSB Voice-Memory CQ Repeat (voice-memory-repeat).
 
 [preview]
-caption = "Assign CH1–CH5 to [A]/[B]/[C] with F-LIST PB on. Short-press plays once (stock); long-hold (~1 s) on USB/LSB simplex repeats using Menu 19-18 VMR DELAY (1s–5m, default 5s) and Menu 19-19 VMR REPEATS (INF default, or 1–10) with a live top-right PLAY banner countdown."
+caption = "Long-hold (~1 s) CH1–CH5 bound to [A]/[B]/[C] or FH-2 remote keypad buttons 1–5 (with F-LIST PB on, USB/LSB simplex) to repeat using Menu 19-18 VMR DELAY (1s–5m, default 5s) and Menu 19-19 VMR REPEATS (INF default, or 1–10) with a live top-right PLAY banner countdown."
 
 [preview.stock]
 topLeft = "USB  VFO-A"
@@ -24,37 +24,37 @@ softKeys = ["CH1", "SFT", "DNR"]
 
 [guide]
 mode = "setup-and-use"
-modeBadge = "Long-hold CH1–CH5 · Menu 19-18 / 19-19 · Transmits"
+modeBadge = "Long-hold CH1–CH5 or FH-2 1–5 · Menu 19-18 / 19-19 · Transmits"
 group = "Controls & Shortcuts"
 tips = [
-  "Check the frequency first and remain at the controls. 1.0.0 was radio tested on a physical FT-891; 1.4.0 (19-preset Menu 19-18 VMR DELAY with 6s/7s/9s, Menu 19-19, and top-right PLAY / PB OFF banner) is simulator tested.",
-  "Menu 19-19 VMR REPEATS defaults to INF (repeat indefinitely until cancelled) or 1–10 repeats after the initial play, with a 25 s per-play DSP watchdog; never arms on boot or restart. Stock CW Menu 04-04 BEACON INTERVAL is completely unaffected.",
-  "Status shows in the top-right PLAY banner (RPT TX, live per-second countdown RPT 1s–RPT59s / R 1:00–R 5:00, and a brief ~1.5 s PB OFF notice if long-held while F-LIST PB is off), automatically coexisting with Voltmeter (1.1+) and yielding to stock TOT/APO/REC overlays. F-LIST and Shift favorites ([F]+[A]/[B]/[C]) stay one-shot only.",
+  "Check the frequency first and remain at the controls. 1.0.0 was radio tested on a physical FT-891; 1.5.0 (FH-2 remote keypad 1–5 press-and-hold repeat, 19-preset Menu 19-18 VMR DELAY with 6s/7s/9s, Menu 19-19, and top-right PLAY / PB OFF banner) is simulator tested with real AN5 REM ADC ladder simulation (physical FH-2 bench verification pending).",
+  "Menu 19-19 VMR REPEATS defaults to INF (repeat indefinitely until cancelled) or 1–10 repeats after the initial play, with a 25 s per-play DSP watchdog; never arms on boot or restart. Stock CW Menu 04-04 BEACON INTERVAL, FH-2 MEM recording, direct frequency entry, and CW memory keyer playback stay 100% stock.",
+  "Status shows in the top-right PLAY banner (RPT TX, live per-second countdown RPT 1s–RPT59s / R 1:00–R 5:00, and a brief ~1.5 s PB OFF notice staying visible while held if F-LIST PB is off), automatically coexisting with Voltmeter (1.1+) and yielding to stock TOT/APO/REC overlays. F-LIST and Shift favorites ([F]+[A]/[B]/[C]) stay one-shot only.",
 ]
 
 [guide.panel]
 lcdZone = "top-right"
 lcdLabel = "RPT TX / 5s"
-caption = "Short-press CH1–CH5 on [A]/[B]/[C] for stock one-shot; long-hold (~1 s) to repeat on USB/LSB simplex (Menu 19-18 delay, 19-19 repeats)."
+caption = "Short-press [A]/[B]/[C] (CH1–CH5) or FH-2 1–5 for stock one-shot; long-hold (~1 s) to repeat on USB/LSB simplex (Menu 19-18 delay, 19-19 repeats)."
 controls = [
   { id = "a", action = "hold", label = "HOLD 1s" },
 ]
 
 [[guide.use]]
-keys = "Short-press [A]/[B]/[C] (CH1–CH5)"
+keys = "Short-press [A]/[B]/[C] (CH1–CH5) or FH-2 1–5"
 text = "Plays the recorded voice memory once using stock behavior (local speaker review with PB off; single transmit with PB on)."
 
 [[guide.use]]
-keys = "Long-hold [A]/[B]/[C] (~1 s)"
-text = "On idle USB/LSB simplex RX with F-LIST PB on, beeps and repeats using Menu 19-18 VMR DELAY (default 5s) and Menu 19-19 VMR REPEATS (default INF, or 1–10), showing RPT TX and the live per-second RX countdown (RPT 1s–RPT59s, R 1:00–R 5:00) in the top-right PLAY banner."
+keys = "Long-hold [A]/[B]/[C] or FH-2 1–5 (~1 s)"
+text = "On idle USB/LSB simplex RX with F-LIST PB on (no A/B/C binding needed for FH-2 1–5), beeps and repeats using Menu 19-18 VMR DELAY (default 5s) and Menu 19-19 VMR REPEATS (default INF, or 1–10), showing RPT TX and the live per-second RX countdown (RPT 1s–RPT59s, R 1:00–R 5:00) in the top-right PLAY banner."
 
 [[guide.use]]
-keys = "Cancel immediately"
-text = "Tap any key (including the arming key or MULTI), turn MULTI or the VFO dial, press PTT, or change frequency, mode, split, or PB. Stops immediately without re-triggering one-shot."
+keys = "Cancel immediately (cross-surface safe)"
+text = "Tap any key (front panel or FH-2 — including the arming key, MULTI, or the same channel on the other surface), turn MULTI or the VFO dial, press PTT, or change frequency, mode, split, or PB. Stops cleanly without re-triggering one-shot."
 
 [[guide.setup]]
-keys = "Assign CH1–CH5 to [A]/[B]/[C] & enable PB"
-text = "Enable Menu 05-11 (REC SETTING) if needed, open F-LIST → MESSAGE, and hold [A], [B], or [C] on CH1–CH5 (works on stock keys, Soft-key pages P1/P2, and modekeys). Turn F-LIST PB on for transmit playback (long-hold with PB off sounds an error tone and flashes PB OFF in the top-right banner for ~1.5 s with zero RF)."
+keys = "Enable PB (and optionally assign CH1–CH5 to [A]/[B]/[C])"
+text = "Enable Menu 05-11 (REC SETTING) if needed to record messages. FH-2 keypad buttons 1–5 trigger CH1–CH5 directly without using front-panel soft keys, or open F-LIST → MESSAGE and hold [A], [B], or [C] on CH1–CH5 (works on stock keys, Soft-key pages P1/P2, and modekeys). Turn F-LIST PB on for transmit playback (long-hold with PB off sounds an error tone and flashes PB OFF in the top-right banner for ~1.5 s with zero RF)."
 
 [[guide.setup]]
 keys = "Menu 19-18 VMR DELAY & 19-19 VMR REPEATS (CAT EX1918 / EX1919)"

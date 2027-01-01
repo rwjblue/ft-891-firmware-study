@@ -598,7 +598,7 @@ all owning manifests. This is **not** a bundle update. To reproduce the
 `PATCHES` to a public `ft-891-patches` clone with the named commit:
 
 ```sh
-rev=835450816baf744b2dc0fdcc0d0d9a111d6e64b9
+rev=469183e3dcd4531fa6bc282d337d734c4fd8e27a
 archive=$(mktemp -d)
 git -C "$PATCHES" archive "$rev" 'patches/*/patch.toml' | tar -C "$archive" -xf -
 mise exec -- node tools/preset-actions.ts "$archive" "$rev" > "$archive/actions.json"

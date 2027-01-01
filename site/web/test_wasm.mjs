@@ -869,6 +869,8 @@ const providerCases = [
   [["band-key"], ["menu-bus"]],
   [["band-badge"], ["lifecycle-bus", "display-bus"]],
   [["voice-memory-repeat"], ["lifecycle-bus", "display-bus", "menu-bus"]],
+  [["wspr-beacon"], [...gridProviders, "tx-bus", "display-bus", "menu-bus", "swr-meter"]],
+  [["sotamat"], [...gridProviders, "tx-bus", "display-bus", "menu-bus", "swr-meter"]],
 ];
 
 async function testCatalogAndBundledPatches() {
@@ -941,6 +943,11 @@ async function testCatalogAndBundledPatches() {
   for (const id of ["cat-queue-sync", "smart-cw-bkin", "meter-avg", "vfo-accel"]) {
     const r = togglePatchSelection(new Set(), id, true);
     assert.equal(r.nextIds.has("key-bus"), false);
+    assert.equal(r.nextIds.has(id), true);
+  }
+  for (const id of ["wspr-beacon", "sotamat"]) {
+    const r = togglePatchSelection(new Set(), id, true);
+    assert.equal(r.nextIds.has("key-bus"), true);
     assert.equal(r.nextIds.has(id), true);
   }
   // cessb and cat-dvs-upload now stack simultaneously under 128 KiB (4-way DSP compaction)
@@ -2153,6 +2160,8 @@ function testBuildVersionSpecAndDecoder() {
     "smart-cw-bkin": 44,
     "meter-avg": 45,
     "vfo-accel": 46,
+    "wspr-beacon": 47,
+    sotamat: 48,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -3165,6 +3174,13 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence("voice-memory-repeat", "1.2.0").status, "cpu");
   assert.equal(patchEvidence("voice-memory-repeat", "1.3.0").status, "cpu");
   assert.equal(patchEvidence("voice-memory-repeat", "1.4.0").status, "cpu");
+  assert.equal(patchEvidence("voice-memory-repeat", "1.5.0").status, "cpu");
+  assert.equal(patchEvidence("wspr-beacon", "0.1.0").status, "cpu");
+  assert.equal(patchEvidence("sotamat", "0.1.0").status, "cpu");
+  assert.equal(patchEvidence("display-bus", "0.6.0").status, "cpu");
+  assert.equal(patchEvidence("display-bus", "0.8.0").status, "cpu");
+  assert.equal(patchEvidence("tx-bus", "0.9.0").status, "cpu");
+  assert.equal(patchEvidence("tx-bus", "0.11.0").status, "cpu");
   assert.equal(patchEvidence("atas-tune", "0.4.0").status, "issue");
   assert.equal(patchEvidence("atas-tune", "0.5.0").status, "cpu");
   assert.equal(patchEvidence("swr-replay", "0.4.0").status, "cpu");
@@ -3182,8 +3198,9 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(patchEvidence("key-bus", "1.0.0").status, "bench");
   assert.equal(patchEvidence("key-bus", "1.0.3").status, "bench");
   assert.equal(patchEvidence("key-bus", "1.1.0").status, "cpu");
-  assert.ok(cpuGroup.items.some((m) => m.id === "key-bus" && m.version === "1.1.2"));
-  assert.equal(patchEvidence("key-bus", "1.2.0").status, "untested");
+  assert.equal(patchEvidence("key-bus", "1.2.0").status, "cpu");
+  assert.ok(cpuGroup.items.some((m) => m.id === "key-bus" && m.version === "1.2.0"));
+  assert.equal(patchEvidence("key-bus", "1.3.0").status, "untested");
   assert.equal(patchEvidence("key-bus", "2.0.0").status, "untested");
 
   const bandupdown = cpuGroup.items.find((m) => m.id === "bandupdown");

@@ -97,18 +97,18 @@ test("the picker resolves all stock IDs, rejects four Favorites and never offers
       eligible++;
     }
   }
-  assert.equal(seen.size, 159 + MENU_BUS_ITEMS.length + 43 + 9);
+  assert.equal(seen.size, 159 + MENU_BUS_ITEMS.length + 43 + 11);
   assert.equal(eligible, 159 + MENU_BUS_ITEMS.length + 39);
   assert.equal(describe({ type: "menu", id: "19-05" }).label, "BAND KEY");
   assert.match(panelStep(destination("FAV,A"), { type: "menu", id: "19-05" }), /19-05 \(BAND KEY\).*live control/);
-  for (const id of ["QTUNE", "SWEEP"]) assert.match(describe({ type: "tool", id }).label, /can transmit/);
+  for (const id of ["QTUNE", "SWEEP", "WSPR", "SMAT"]) assert.match(describe({ type: "tool", id }).label, /can transmit/);
   const plot = { ...cw, configuration: { pages: { P1B: { type: "tool", id: "PLOT" } } } };
   assert.deepEqual(roundTrip(plot), { $schema: schemaV1, ...plot });
 });
 
 test("the browser ships only the reviewed manifest projection, not the synthetic list", async () => {
   const snapshot = read("data/configuration/mods-actions.json");
-  assert.equal(hash("sha256", snapshot), "c2285456da99b14fa9ed87047bd7818c383508f422428eb183fdb85b30ec3217");
+  assert.equal(hash("sha256", snapshot), "dfb4c8c6071751f40ebccea41b24b88320c7a92f4358fe46d8ef151c89d91f5b");
   const { revision, actions } = JSON.parse(snapshot.toString());
   const { registry } = await import(new URL("../site/.check/preset_data.js", import.meta.url).href);
   assert.deepEqual(registry.actions, actions);

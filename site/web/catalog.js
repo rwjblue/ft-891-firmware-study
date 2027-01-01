@@ -19,7 +19,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "9498fd82f1a048c7fdee9bcf0e831f3f64fe4779";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/5a5fd2b3c875eced1f29922cabf0c41205dc04e4";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/469183e3dcd4531fa6bc282d337d734c4fd8e27a";
 
 export const STOCK_DSP_DAT_SIZE = 124260;
 export const FT891_SCOPE_DAT_SIZE = 127988;
@@ -237,7 +237,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "key-bus",
     bitIndex: 7,
-    version: "1.1.2",
+    version: "1.2.0",
     addedDate: "2026-12-10",
     name: "[F]-Shift shortcuts",
     shortName: "[F]-Shift Layer",
@@ -260,7 +260,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/key-bus.patch.json",
-      sha256: "9014a528f1674c64895a13f42ae48c4c405edf0da691ad847e56cc96cfd2eb74",
+      sha256: "f5e89dbe7dafe9e87a787c3a92dc2d6895c0baa1749825e9658d54a256c28685",
     },
   },
   {
@@ -288,7 +288,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "8c1fed7ee83f6538cbefae45f26fc19f5506f567a3e2261cc9d6cf06793ed941",
+      sha256: "cd236a718d873d85dd0a06c1ebb66168fae8905f5f1df0a7b37166dcb4a6eaae",
     },
   },
   {
@@ -401,7 +401,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "f2da5e553e8e500a54221aaf677b33e497d5c5125576accfe8747873295d06e2",
+      sha256: "139a6994dec7efe091948f038d5ea07d021844f2b1a5b90bde2c186de0a5e6e1",
     },
   },
   {
@@ -655,7 +655,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "voice-memory-repeat",
     bitIndex: 23,
-    version: "1.4.0",
+    version: "1.5.0",
     addedDate: "2026-12-18",
     name: "SSB Voice-Memory CQ Repeat",
     shortName: "Voice CQ Repeat",
@@ -668,15 +668,15 @@ export const PATCH_CATALOG = Object.freeze([
     inRecommended: true,
     requires: ["key-bus"],
     conflicts: [],
-    footprint: "MAIN · 26 B volatile RAM · 4 B FRAM · Menu 19-18 / 19-19 · Display Bus",
-    summary: "Long-hold a CH1–CH5 soft key on SSB simplex (PB on) to repeat voice CQ via Menu 19-18 / 19-19.",
-    stock: "Tapping a CH1–CH5 soft key plays the recorded voice memory once with no repeat timer.",
-    solution: "Short press stays one-shot; long hold (~1 s) repeats using Menu 19-18 VMR DELAY (19 presets: 1s–10s in 1 s steps plus 15s–5m, default 5s) and Menu 19-19 VMR REPEATS (INF default or 1–10), displaying RPT TX and live per-second countdown (RPT 1s–RPT59s, R 1:00–R 5:00) in the top-right PLAY banner (coexisting with Voltmeter, plus a brief PB OFF banner if long-held with F-LIST PB off) and canceling immediately on any key, knob, PTT, mode, or frequency change. Stock CW Menu 04-04 is unaffected.",
-    gesture: "Assign CH1–CH5 to [A]/[B]/[C], turn F-LIST PB on, optionally adjust Menu 19-18 / 19-19, then long-hold (~1 s) to repeat or tap any control to stop.",
+    footprint: "MAIN · 26 B volatile RAM · 4 B FRAM · Menu 19-18 / 19-19 · Display Bus · FH-2 1–5",
+    summary: "Long-hold CH1–CH5 soft keys or FH-2 1–5 on SSB simplex (PB on) to repeat voice CQ (Menu 19-18/19-19).",
+    stock: "Tapping a CH1–CH5 soft key or FH-2 button 1–5 plays the recorded voice memory once with no repeat timer.",
+    solution: "Short press stays one-shot; long hold (~1 s) on front-panel [A]/[B]/[C] (bound to CH1–CH5) or FH-2 remote keypad buttons 1–5 (no A/B/C binding required) repeats using Menu 19-18 VMR DELAY (19 presets: 1s–10s in 1 s steps plus 15s–5m, default 5s) and Menu 19-19 VMR REPEATS (INF default or 1–10), displaying RPT TX and live per-second countdown (RPT 1s–RPT59s, R 1:00–R 5:00) in the top-right PLAY banner (coexisting with Voltmeter, plus a brief PB OFF banner while held if F-LIST PB is off) and canceling cleanly across surfaces on any key, knob, PTT, mode, or frequency change. F-LIST, FH-2 MEM recording, direct frequency entry, and stock CW Menu 04-04 stay 100% stock.",
+    gesture: "Turn F-LIST PB on, optionally adjust Menu 19-18 / 19-19, then long-hold (~1 s) FH-2 1–5 or CH1–CH5 bound to [A]/[B]/[C] to repeat; tap any control to stop.",
     source: {
       type: "local",
       url: "./patches/voice-memory-repeat.patch.json",
-      sha256: "208e8d13a3a93e4c27511db060d2e5be151bc7c40f065377c325be9f5e3fd2ac",
+      sha256: "a898627d4f231923bdcfe3006ed373980fab4510f5184406957cbb9d7e830d1e",
     },
   },
   {
@@ -1291,6 +1291,64 @@ export const PATCH_CATALOG = Object.freeze([
       sha256: "bc039b388253c4d8a94aa857a096d056c28ca1607da746fb48f887c8053a707b",
     },
   },
+  {
+    id: "wspr-beacon",
+    bitIndex: 47,
+    version: "0.1.0",
+    addedDate: "2026-12-31",
+    name: "Standalone WSPR-2 Beacon & Band Hopper",
+    shortName: "WSPR Beacon",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/wspr-beacon/README.md`,
+    boards: ["Main"],
+    category: "Tuning & Filters",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional RF-transmitting beacon (MAIN-only — works on every FT-891 hardware revision, 0 B DSP/PANEL). Simulator tested only; dummy-load + SDR bench check required before on-air use.",
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "MAIN only (0 B DSP/PANEL) · Menus 19-20..19-26 · CAT BM/BMC/BMB/DT1 · 32 B FRAM",
+    summary: "Standalone MAIN-only WSPR-2 beacon with 11-band hopping, on-radio setup, and optional pre-TX ATU tune.",
+    stock: "Operating a WSPR beacon requires a computer or external controller plus audio/CAT cables and USB time sync.",
+    solution: "Generates 4-FSK WSPR-2 directly on MAIN via the 28-bit AD9834 DDS2 and 1 ms TPU0 timing (0 B DSP/PANEL flash — safe on all DSP revisions). Sits on standard WSPR USB dial frequencies during RX wait so live signals stay audible, shifting internally to the RF carrier during TX and restoring your exact VFO/mode/BFO/Clarifier on exit. Includes guided front-panel Callsign/Grid/11-Band/UTC/[SET] editors, quiet-gap (:52–:58) FC-50 or inline ATU auto-tuning (Menu 19-26), sustained >= 3.0:1 SWR + TOT + ATAS guards, Menus 19-20..19-26, and CAT BM/BMC/BMB/DT1.",
+    gesture: "Tap [F] → MODS → WSPR (or bind WSPR to a hotkey), complete first-time Callsign/Grid setup, tap [A] (:00) on an even UTC minute, optionally test [B] (TUN), and tap [C] (OFF) or any abort control to exit.",
+    hardwareWarning: "Transmits automatic RF beacon cycles — simulator tested only. Complete dummy-load + SDR decode, power, and spectral verification before on-air use.",
+    source: {
+      type: "local",
+      url: "./patches/wspr-beacon.patch.json",
+      sha256: "647741f230220c1e86ef7ee6b20f1aa3fb2ce9aef6d9ca9124dfce6c5035dd77",
+    },
+  },
+  {
+    id: "sotamat",
+    bitIndex: 48,
+    version: "0.1.0",
+    addedDate: "2026-12-31",
+    name: "Standalone SOTAmāt FT8 Self-Spotter",
+    shortName: "SOTAmāt FT8 Spotter",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/sotamat/README.md`,
+    boards: ["Main"],
+    category: "Tuning & Filters",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional RF-transmitting self-spotter (MAIN-only — works on every FT-891 hardware revision, 0 B DSP/PANEL). Simulator tested only; dummy-load + SDR bench check required before on-air use.",
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "MAIN only (0 B DSP/PANEL) · Menus 19-27..19-30 · CAT SF · 40 B FRAM",
+    summary: "Standalone MAIN-only SOTAmāt FT8 self-spotter for off-grid SOTA/POTA — zero phone audio cables.",
+    stock: "Off-grid SOTAmāt FT8 self-spotting requires coupling phone audio into the radio or carrying a separate digital interface.",
+    solution: "Generates 8-FSK FT8 Free Text spots (STM/SM/S <CALL>/<1..4-char suffix>) directly on MAIN via the 28-bit AD9834 DDS2 and exact 160 ms TPU0 symbols (0 B DSP/PANEL flash — safe on all DSP revisions). Transmits 1–4 bursts on 15-second UTC slots across 80 m–6 m FT8 calling frequencies with optional FC-50 or inline ATU pre-spot tuning, sustained >= 3.0:1 SWR protection, guided Callsign/Suffix editors, 4 FRAM favorite suffixes, Menus 19-27..19-30, and CAT SF, then automatically restores your exact QSO frequency, mode, BFO, and Clarifier.",
+    gesture: "From your QSO frequency, tap [F] → MODS → SMAT (or a bound SMAT hotkey), enter or pick your 4-character SOTAmāt code via [B] MSG / [A] FAV, and tap [A] (:15 / GO!) on a 15-second UTC boundary.",
+    hardwareWarning: "Transmits automatic FT8 RF bursts — simulator tested only. Complete dummy-load + SDR (WSJT-X/jt9) decode and spectral verification before on-air use.",
+    source: {
+      type: "local",
+      url: "./patches/sotamat.patch.json",
+      sha256: "95e2a37f578c1ace195f2bfc9c96ab0d9ab2033cd0d0c066f6153c1dd84ae761",
+    },
+  },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
 
 export const PATCH_BY_ID = Object.freeze(
@@ -1721,10 +1779,10 @@ export const FEATURE_CATALOG = Object.freeze([
     taskGroup: "Shortcuts & Profiles",
     tier: "recommended",
     modId: "voice-memory-repeat",
-    gesture: "Long-hold CH1–CH5 on [A]/[B]/[C] (~1 s) · Menu 19-18 / 19-19",
-    summary: "Repeat a recorded SSB voice CQ using F-LIST PB, Menu 19-18 VMR DELAY (1s–10s in 1 s steps plus 15s–5m, default 5s), and Menu 19-19 VMR REPEATS (INF default or 1–10), with a live top-right PLAY banner countdown (and brief PB OFF reminder if PB is off) and instant cancel on any control. 1.0.0 radio tested; 1.4.0 simulator tested; transmits.",
-    howTo: "Assign CH1–CH5 to [A], [B], or [C], turn F-LIST PB on, optionally adjust Menu 19-18 VMR DELAY (EX1918) and Menu 19-19 VMR REPEATS (EX1919), then long-hold (~1 s) on USB/LSB simplex. Short press stays one-shot; stock Menu 04-04 is unaffected.",
-    keywords: ["voice", "cq", "repeat", "dvs", "ch1", "ch2", "ch3", "ch4", "ch5", "vmr", "19-18", "19-19", "ex1918", "ex1919", "inf", "delay", "play", "ssb", "parrot", "keyer"],
+    gesture: "Long-hold CH1–CH5 on [A]/[B]/[C] or FH-2 1–5 (~1 s) · Menu 19-18 / 19-19",
+    summary: "Repeat a recorded SSB voice CQ from front-panel [A]/[B]/[C] or FH-2 keypad buttons 1–5 using F-LIST PB, Menu 19-18 VMR DELAY (1s–10s in 1 s steps plus 15s–5m, default 5s), and Menu 19-19 VMR REPEATS (INF default or 1–10), with a live top-right PLAY banner countdown (and PB OFF reminder while held if PB is off) and clean cross-surface cancel on any control. 1.0.0 radio tested; 1.5.0 simulator tested; transmits.",
+    howTo: "Turn F-LIST PB on, optionally adjust Menu 19-18 VMR DELAY (EX1918) and Menu 19-19 VMR REPEATS (EX1919), then long-hold (~1 s) FH-2 buttons 1–5 directly or CH1–CH5 assigned to [A]/[B]/[C] on USB/LSB simplex. Short press, F-LIST, FH-2 MEM recording, direct frequency entry, and stock CW Menu 04-04 stay stock.",
+    keywords: ["voice", "cq", "repeat", "dvs", "ch1", "ch2", "ch3", "ch4", "ch5", "fh-2", "fh2", "keypad", "remote", "vmr", "19-18", "19-19", "ex1918", "ex1919", "inf", "delay", "play", "ssb", "parrot", "keyer"],
   },
   {
     id: "operating-profiles",
@@ -2091,6 +2149,28 @@ export const FEATURE_CATALOG = Object.freeze([
     summary: "Optional receive-only 16-band graphic + 3-band parametric equalizer for confirmed DSP 02-05 (CS4270) radios with on-radio panels, 2×10 FRAM presets, [BAND]+ quick recall, and ZE;/ZE4–6; CAT. Requires Band Up/Down 3.0 (swaps out Band Key Mode) and conflicts with Panadapter.",
     howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (Tuning & Filters — auto-enables Band Up/Down 3.0 and swaps out Band Key Mode), then press [FAST]+[A/B] for graphic EQ or [FAST]+[V/M] for 3-band parametric EQ, or control over USB CAT via ZE;.",
     keywords: ["eq", "equalizer", "rx audio", "graphic eq", "parametric eq", "peq", "3-band", "16-band", "ze", "ze4", "ze5", "ze6", "fader", "dsp", "02-05", "cs4270", "presets", "audio"],
+  },
+  {
+    id: "wspr-beacon",
+    title: "Standalone WSPR-2 Beacon & Band Hopper",
+    taskGroup: "Tuning, Filters & Digital",
+    tier: "optional",
+    modId: "wspr-beacon",
+    gesture: "Tap [F] → MODS → WSPR · Menus 19-20..19-26 · CAT BM/BMC/BMB/DT1",
+    summary: "Optional MAIN-only standalone WSPR-2 beacon (works on every FT-891 hardware revision, 0 B DSP/PANEL) with automatic 11-band hopping, on-radio Callsign/Grid/Clock/[SET] editors, quiet-gap FC-50/ATU auto-tuning, and SWR/TOT guards. Transmits RF — simulator tested only.",
+    howTo: "Enable under Customize, open MODS → WSPR (or a bound WSPR hotkey), finish first-time Callsign/Grid setup, tap [A] (:00) on an even UTC minute, and verify into a rated 50 Ω dummy load + SDR before on-air use.",
+    keywords: ["wspr", "wspr-2", "beacon", "band hopping", "propagation", "qrp", "dds", "ad9834", "4-fsk", "19-20", "19-21", "19-22", "19-23", "19-24", "19-25", "19-26", "bm", "bmc", "bmb", "dt1"],
+  },
+  {
+    id: "sotamat",
+    title: "Standalone SOTAmāt FT8 Self-Spotter",
+    taskGroup: "Tuning, Filters & Digital",
+    tier: "optional",
+    modId: "sotamat",
+    gesture: "Tap [F] → MODS → SMAT · Menus 19-27..19-30 · CAT SF",
+    summary: "Optional MAIN-only standalone SOTAmāt FT8 self-spotter (works on every FT-891 hardware revision, 0 B DSP/PANEL) for off-grid SOTA and POTA activations without phone audio cables or a Digirig — sends 1–4 FT8 Free Text bursts on 15 s UTC slots and automatically restores your QSO VFO. Transmits RF — simulator tested only.",
+    howTo: "Enable under Customize, sit on your QSO frequency, open MODS → SMAT (or a bound SMAT hotkey), dial or pick a favorite 4-char SOTAmāt suffix, tap [A] (:15 / GO!) on a 15-second UTC boundary, and verify into a dummy load + SDR before on-air use.",
+    keywords: ["sotamat", "sota", "pota", "spot", "self-spot", "ft8", "free text", "off-grid", "summit", "dds", "ad9834", "8-fsk", "19-27", "19-28", "19-29", "19-30", "sf", "smat"],
   },
   {
     id: "dsp-panadapter",
@@ -2474,12 +2554,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "display-bus",
-    version: "0.6.0",
+    version: "0.8.0",
     shortName: "Display Bus",
     source: {
       type: "local",
       url: "./patches/display-bus.patch.json",
-      sha256: "cf0c49faf9805a3a466997c6d3f8c0efe9f450cd3d9f0d72418d636b99160b64",
+      sha256: "354e60dc0fbdc371eb8d082ca785ce004b13f2c89e201b5ed307db88c5e22884",
     },
   },
   {
@@ -2504,12 +2584,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "tx-bus",
-    version: "0.9.0",
+    version: "0.11.0",
     shortName: "TX Bus",
     source: {
       type: "local",
       url: "./patches/tx-bus.patch.json",
-      sha256: "0035d2cbe4c1283e423006bcbf7edb8d8f37c9a60d3b8dd1509e2a574496961b",
+      sha256: "fd166faacdf0663b3026c5fd464ce431223bb274601af1403d273394cd6af6ef",
     },
   },
   {

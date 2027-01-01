@@ -1,0 +1,66 @@
+# Operator manual & LCD preview specification for Standalone WSPR-2 Beacon (wspr-beacon).
+
+[preview]
+patchedLabel = "WSPR Beacon · armed cockpit"
+caption = "Sits on standard WSPR USB dial (for example 7.038.600 USB) during RX wait so live WSPR signals stay audible, shifting internally to the RF carrier during TX and restoring your exact VFO, mode, BFO, and Clarifier on exit."
+
+[preview.stock]
+topLeft = "USB  VFO-A"
+topRight = ""
+freq = "7.038.60"
+meterLabel = "S"
+meterPercent = 30
+subLine = "VFO-B  14.095.60"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  VFO-A"
+topRight = "WSP 01:12"
+topRightAccent = "cyan"
+freq = "7.038.60"
+meterLabel = "S"
+meterPercent = 30
+subLine = "RX 40m · 5W 25% · 4B"
+subAccent = "cyan"
+softKeys = [":00", "TUN", "OFF"]
+selectedSoftKey = 0
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Automatic RF TX · MAIN-only · Menus 19-20..19-26"
+group = "Tuning & Filters"
+tips = [
+  "Transmits automatic 110.6-second WSPR-2 RF beacon cycles — simulator tested only (verified with WSJT-X wsprd audio decode, isolated H8SX CPU sim, and dual-MCU RadioSim). Complete dummy-load + SDR decode, power, and spectral verification before on-air use.",
+  "100% MAIN-only (0 B DSP or PANEL flash) using the radio's 28-bit AD9834 DDS2 and 1 ms TPU0 Bresenham timing, so it works on every FT-891 hardware revision including late-production V02-06/V02-08 DSP units.",
+  "Sustained >= 3.0:1 SWR, Menu 05-10 TX TOT, and ATAS guards protect the finals; multi-band hopping can either abort or skip high-SWR bands via Menu 19-25 WSPR HOP.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "MODS > WSPR"
+caption = "Open MODS → WSPR (or a bound WSPR hotkey), tap [A] (:00) on an even UTC minute, or press [B] (TUN) / [C] (OFF)."
+controls = [
+  { id = "f", action = "tap", label = "MODS / SET" },
+  { id = "a", action = "tap", label = ":00 SYNC" },
+  { id = "multi", action = "push-turn", label = "EDIT / SYNC" },
+]
+
+[[guide.use]]
+keys = "Tap [F] → MODS → WSPR (or CAT BM1;)"
+text = "Launches the standalone WSPR-2 beacon cockpit on the standard USB dial (e.g. 7.038.600 USB) so you can listen to live WSPR signals while waiting. On first launch with no callsign saved, automatically guides you through on-radio Callsign and 4-char Maidenhead Grid entry."
+
+[[guide.use]]
+keys = "Tap [A] (:00) or short-tap MULTI"
+text = "Synchronizes the internal UTC clock to an even :00 minute boundary (turn MULTI on RX to fine-nudge ±1 s). The radio transmits 162-symbol 4-FSK frames according to your duty cycle and band-hop list."
+
+[[guide.use]]
+keys = "Tap [B] (TUN) · [F] (SET) · [C] (OFF)"
+text = "Tap [B] for a pre-flight FC-50 or inline ATU SWR check, open [SET] for on-radio Callsign/Grid/11-Band checkboxes/Clock/Power/Duty/Tune editing, or tap [C] (OFF) / PTT / VFO dial to stop and restore your exact prior VFO, mode, 11-07 BFO, and Clarifier."
+
+[[guide.setup]]
+keys = "Callsign, Grid & 11-Band list (front panel [SET] or CAT)"
+text = "Edit directly on the radio via [SET] (stored in 32 B WSPR FRAM), send CAT BMC <CALL> <GRID>; / BMB <mask>; / DT1<HHMMSS>;, or read CALL GRID from CW memory CH5 via Menu 19-23 WSPR ID (AUTO default)."
+
+[[guide.setup]]
+keys = "Menus 19-20..19-26 (CAT EX1920..EX1926)"
+text = "Configure power ceiling (19-20: 5W 37dBm default or 10W 40dBm), duty cycle (19-21: 10%–100%, 25% default), sub-band frequency offset (19-22: -80..+80 Hz, CENTER default, or RANDOM), ID source (19-23), band-hop preset or CUSTOM (19-24), hop order & HI-SWR stop/skip policy (19-25), and optional quiet-gap (:52–:58) FC-50 / ATU 5W–10W pre-TX tuning (19-26)."

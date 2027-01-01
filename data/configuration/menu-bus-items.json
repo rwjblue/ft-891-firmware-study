@@ -1,5 +1,5 @@
 {
-  "revision": "5a5fd2b3c875eced1f29922cabf0c41205dc04e4",
+  "revision": "469183e3dcd4531fa6bc282d337d734c4fd8e27a",
   "items": [
     {
       "menu": "19-01",
@@ -799,6 +799,485 @@
           "value": 10,
           "label": "10",
           "description": "Repeat 10 times after initial play (11 plays total)."
+        }
+      ]
+    },
+    {
+      "menu": "19-20",
+      "slot": 19,
+      "cat": "EX1920",
+      "catWidth": 1,
+      "modId": "wspr-beacon",
+      "path": "patches/wspr-beacon/patch.toml",
+      "title": "WSPR PWR",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "WSPR beacon transmit power ceiling and matching WSPR-2 reported dBm level.",
+      "options": [
+        {
+          "value": 0,
+          "label": "5W 37dBm",
+          "description": "Calibrated 5 W ceiling, reported as 37 dBm in the WSPR-2 message (default)."
+        },
+        {
+          "value": 1,
+          "label": "10W 40dBm",
+          "description": "Calibrated 10 W ceiling, reported as 40 dBm (honestly clamped to 5 W / 37 dBm if 16-03/16-06 < 10 W or duty is 100%)."
+        }
+      ]
+    },
+    {
+      "menu": "19-21",
+      "slot": 20,
+      "cat": "EX1921",
+      "catWidth": 1,
+      "modId": "wspr-beacon",
+      "path": "patches/wspr-beacon/patch.toml",
+      "title": "WSPR DUTY",
+      "kind": "enum",
+      "default": 1,
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "WSPR beacon transmit duty cycle (1 two-minute frame every N even-minute slots).",
+      "options": [
+        {
+          "value": 0,
+          "label": "20%",
+          "description": "Transmit 1 of every 5 even-minute windows (every 10 minutes)."
+        },
+        {
+          "value": 1,
+          "label": "25%",
+          "description": "Transmit 1 of every 4 even-minute windows (every 8 minutes, default)."
+        },
+        {
+          "value": 2,
+          "label": "33%",
+          "description": "Transmit 1 of every 3 even-minute windows (every 6 minutes)."
+        },
+        {
+          "value": 3,
+          "label": "50%",
+          "description": "Transmit 1 of every 2 even-minute windows (every 4 minutes)."
+        },
+        {
+          "value": 4,
+          "label": "100%",
+          "description": "Transmit every even-minute window (bench/testing only; capped at 5 W)."
+        },
+        {
+          "value": 5,
+          "label": "10%",
+          "description": "Transmit 1 of every 10 even-minute windows (every 20 minutes; portable battery saver)."
+        }
+      ]
+    },
+    {
+      "menu": "19-22",
+      "slot": 21,
+      "cat": "EX1922",
+      "catWidth": 1,
+      "modId": "wspr-beacon",
+      "path": "patches/wspr-beacon/patch.toml",
+      "title": "WSPR FREQ",
+      "kind": "enum",
+      "default": 4,
+      "min": 0,
+      "max": 9,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Frequency offset inside the 200 Hz WSPR sub-band relative to the +1500 Hz center.",
+      "options": [
+        {
+          "value": 0,
+          "label": "-80Hz",
+          "description": "80 Hz below WSPR sub-band center (+1420 Hz USB equivalent)."
+        },
+        {
+          "value": 1,
+          "label": "-60Hz",
+          "description": "60 Hz below WSPR sub-band center (+1440 Hz USB equivalent)."
+        },
+        {
+          "value": 2,
+          "label": "-40Hz",
+          "description": "40 Hz below WSPR sub-band center (+1460 Hz USB equivalent)."
+        },
+        {
+          "value": 3,
+          "label": "-20Hz",
+          "description": "20 Hz below WSPR sub-band center (+1480 Hz USB equivalent)."
+        },
+        {
+          "value": 4,
+          "label": "CENTER",
+          "description": "Exact WSPR sub-band center (+1500 Hz USB equivalent, default)."
+        },
+        {
+          "value": 5,
+          "label": "+20Hz",
+          "description": "20 Hz above WSPR sub-band center (+1520 Hz USB equivalent)."
+        },
+        {
+          "value": 6,
+          "label": "+40Hz",
+          "description": "40 Hz above WSPR sub-band center (+1540 Hz USB equivalent)."
+        },
+        {
+          "value": 7,
+          "label": "+60Hz",
+          "description": "60 Hz above WSPR sub-band center (+1560 Hz USB equivalent)."
+        },
+        {
+          "value": 8,
+          "label": "+80Hz",
+          "description": "80 Hz above WSPR sub-band center (+1580 Hz USB equivalent)."
+        },
+        {
+          "value": 9,
+          "label": "RANDOM",
+          "description": "Pick a fresh pseudo-random offset (-80..+80 Hz in 20 Hz steps) on each TX frame."
+        }
+      ]
+    },
+    {
+      "menu": "19-23",
+      "slot": 22,
+      "cat": "EX1923",
+      "catWidth": 1,
+      "modId": "wspr-beacon",
+      "path": "patches/wspr-beacon/patch.toml",
+      "title": "WSPR ID",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 2,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Source of callsign and 4-character Maidenhead grid locator.",
+      "options": [
+        {
+          "value": 0,
+          "label": "AUTO",
+          "description": "Use FRAM callsign+grid (front-panel [SET] or CAT BMC) if set, else parse CW CH5 (default)."
+        },
+        {
+          "value": 1,
+          "label": "FRAM ONLY",
+          "description": "Use only callsign and grid persisted in WSPR FRAM (front-panel [SET] or CAT BMC)."
+        },
+        {
+          "value": 2,
+          "label": "CW CH5",
+          "description": "Read and parse CALL GRID directly from stock CW text memory slot CH5."
+        }
+      ]
+    },
+    {
+      "menu": "19-24",
+      "slot": 23,
+      "cat": "EX1924",
+      "catWidth": 1,
+      "modId": "wspr-beacon",
+      "path": "patches/wspr-beacon/patch.toml",
+      "title": "WSPR BANDS",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 7,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Active WSPR band or automatic multi-band hopping preset.",
+      "options": [
+        {
+          "value": 0,
+          "label": "CURRENT",
+          "description": "Single-band beacon on the active VFO band (default)."
+        },
+        {
+          "value": 1,
+          "label": "40-10 EFHW",
+          "description": "Auto-hop across 40m, 20m, 15m, and 10m (resonant 4-band EFHW)."
+        },
+        {
+          "value": 2,
+          "label": "40-10 ALL",
+          "description": "Auto-hop across 40m, 30m, 20m, 17m, 15m, 12m, and 10m."
+        },
+        {
+          "value": 3,
+          "label": "80-10 EFHW",
+          "description": "Auto-hop across 80m, 40m, 20m, 15m, and 10m (resonant 5-band EFHW)."
+        },
+        {
+          "value": 4,
+          "label": "80-10 ALL",
+          "description": "Auto-hop across 80m, 40m, 30m, 20m, 17m, 15m, 12m, and 10m."
+        },
+        {
+          "value": 5,
+          "label": "DAY HF",
+          "description": "Auto-hop across daytime DX bands: 20m, 17m, 15m, 12m, and 10m."
+        },
+        {
+          "value": 6,
+          "label": "NIGHT HF",
+          "description": "Auto-hop across nighttime bands: 80m, 40m, 30m, and 20m."
+        },
+        {
+          "value": 7,
+          "label": "CUSTOM",
+          "description": "Auto-hop across custom 11-band checkboxes (front-panel [SET] or CAT BMB)."
+        }
+      ]
+    },
+    {
+      "menu": "19-25",
+      "slot": 24,
+      "cat": "EX1925",
+      "catWidth": 1,
+      "modId": "wspr-beacon",
+      "path": "patches/wspr-beacon/patch.toml",
+      "title": "WSPR HOP",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 3,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Band-hopping order and per-band HI-SWR / tune-failure fault policy.",
+      "options": [
+        {
+          "value": 0,
+          "label": "SEQ STOP",
+          "description": "Hop bands in ascending order; any HI-SWR or tune failure aborts (default)."
+        },
+        {
+          "value": 1,
+          "label": "RAND STOP",
+          "description": "Hop bands in pseudo-random order (no back-to-back repeat); any fault aborts."
+        },
+        {
+          "value": 2,
+          "label": "SEQ SKIP",
+          "description": "Hop bands in ascending order; skip any band that fails SWR/tune and continue."
+        },
+        {
+          "value": 3,
+          "label": "RAND SKIP",
+          "description": "Hop bands in pseudo-random order; skip any band that fails SWR/tune and continue."
+        }
+      ]
+    },
+    {
+      "menu": "19-26",
+      "slot": 25,
+      "cat": "EX1926",
+      "catWidth": 1,
+      "modId": "wspr-beacon",
+      "path": "patches/wspr-beacon/patch.toml",
+      "title": "WSPR TUNE",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Optional quiet-gap (:52-:58) pre-TX antenna tuning policy before WSPR frames.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "No automatic pre-TX tuning (manual [TUNE] pre-flight check still works; default)."
+        },
+        {
+          "value": 1,
+          "label": "FC-50",
+          "description": "Auto-run stock FC-50 tune once per band per session (subsequent hops recall FC-50 memory)."
+        },
+        {
+          "value": 2,
+          "label": "ATU 5W",
+          "description": "Fire a brief 5 W Hi-SWR-tolerant ATU tune carrier at :52-:58 on every band change (early-stops at <=1.5:1)."
+        },
+        {
+          "value": 3,
+          "label": "ATU 8W",
+          "description": "Fire a brief 8 W Hi-SWR-tolerant ATU tune carrier at :52-:58 on every band change (recommended for ATU-100/LDG)."
+        },
+        {
+          "value": 4,
+          "label": "ATU 10W",
+          "description": "Fire a brief 10 W Hi-SWR-tolerant ATU tune carrier at :52-:58 on every band change (for higher-threshold ATUs)."
+        }
+      ]
+    },
+    {
+      "menu": "19-27",
+      "slot": 26,
+      "cat": "EX1927",
+      "catWidth": 1,
+      "modId": "sotamat",
+      "path": "patches/sotamat/patch.toml",
+      "title": "SMAT PWR",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "SOTAmāt FT8 self-spot transmit power ceiling.",
+      "options": [
+        {
+          "value": 0,
+          "label": "5W",
+          "description": "Calibrated 5 W transmit ceiling (default)."
+        },
+        {
+          "value": 1,
+          "label": "10W",
+          "description": "Calibrated 10 W ceiling (clamped to 5 W if stock 16-03/16-06 < 10 W)."
+        }
+      ]
+    },
+    {
+      "menu": "19-28",
+      "slot": 27,
+      "cat": "EX1928",
+      "catWidth": 1,
+      "modId": "sotamat",
+      "path": "patches/sotamat/patch.toml",
+      "title": "SMAT RPTS",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 3,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Number of 12.64 s FT8 bursts sent per SOTAmāt self-spot before auto-restoring your QSO VFO.",
+      "options": [
+        {
+          "value": 0,
+          "label": "3 BURSTS",
+          "description": "Send 3 consecutive 15 s FT8 bursts (~45 s total, default)."
+        },
+        {
+          "value": 1,
+          "label": "2 BURSTS",
+          "description": "Send 2 consecutive 15 s FT8 bursts (~30 s total)."
+        },
+        {
+          "value": 2,
+          "label": "4 BURSTS",
+          "description": "Send 4 consecutive 15 s FT8 bursts (~60 s total)."
+        },
+        {
+          "value": 3,
+          "label": "1 BURST",
+          "description": "Send 1 single 15 s FT8 burst (quick/bench testing)."
+        }
+      ]
+    },
+    {
+      "menu": "19-29",
+      "slot": 28,
+      "cat": "EX1929",
+      "catWidth": 1,
+      "modId": "sotamat",
+      "path": "patches/sotamat/patch.toml",
+      "title": "SMAT FREQ",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Audio frequency offset inside the FT8 passband above the standard USB dial.",
+      "options": [
+        {
+          "value": 0,
+          "label": "RANDOM",
+          "description": "Pick a fresh pseudo-random offset (1000-2200 Hz in 100 Hz steps) per burst (default)."
+        },
+        {
+          "value": 1,
+          "label": "1000Hz",
+          "description": "Fixed +1000 Hz offset above FT8 USB dial."
+        },
+        {
+          "value": 2,
+          "label": "1500Hz",
+          "description": "Fixed +1500 Hz offset above FT8 USB dial."
+        },
+        {
+          "value": 3,
+          "label": "2000Hz",
+          "description": "Fixed +2000 Hz offset above FT8 USB dial."
+        },
+        {
+          "value": 4,
+          "label": "2500Hz",
+          "description": "Fixed +2500 Hz offset above FT8 USB dial."
+        }
+      ]
+    },
+    {
+      "menu": "19-30",
+      "slot": 29,
+      "cat": "EX1930",
+      "catWidth": 1,
+      "modId": "sotamat",
+      "path": "patches/sotamat/patch.toml",
+      "title": "SMAT TUNE",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 4,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Optional pre-spot antenna tuning policy before the first FT8 burst on a band.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "No automatic pre-spot tuning (default)."
+        },
+        {
+          "value": 1,
+          "label": "FC-50",
+          "description": "Auto-run stock FC-50 tune once before spotting on a new band."
+        },
+        {
+          "value": 2,
+          "label": "ATU 5W",
+          "description": "Brief 5 W Hi-SWR-tolerant inline ATU tune carrier before burst 1 (early-stops <=1.5:1)."
+        },
+        {
+          "value": 3,
+          "label": "ATU 8W",
+          "description": "Brief 8 W Hi-SWR-tolerant inline ATU tune carrier before burst 1."
+        },
+        {
+          "value": 4,
+          "label": "ATU 10W",
+          "description": "Brief 10 W Hi-SWR-tolerant inline ATU tune carrier before burst 1."
         }
       ]
     }

@@ -1285,7 +1285,7 @@ function initModsPage() {
     const hasBandUpDown = sheet.modIds.includes("bandupdown");
     const hasModsModeTool =
       sheet.modIds.includes("mode-select") &&
-      ["function-pages", "cw-decode", "dynamic-power", "profiles", "quick-tune", "swr-sweep"].some((id) =>
+      ["function-pages", "cw-decode", "dynamic-power", "profiles", "quick-tune", "sotamat", "swr-sweep", "wspr-beacon"].some((id) =>
         sheet.modIds.includes(id)
       );
     if (sheet.modIds.includes("mode-select")) {
@@ -1355,8 +1355,8 @@ function initModsPage() {
     }
     if (sheet.modIds.includes("voice-memory-repeat")) {
       quickSteps.push([
-        "Repeat SSB voice CQ with CH1–CH5",
-        "With CH1–CH5 bound to [A]/[B]/[C] and F-LIST PB on, tap for stock one-shot or long-hold (~1 s) on USB/LSB simplex to repeat using Menu 19-18 delay (default 5s) and Menu 19-19 repeats (default INF, or 1–10) with a live top-right PLAY countdown; any key or knob cancels immediately.",
+        "Repeat SSB voice CQ with CH1–CH5 or FH-2 1–5",
+        "With F-LIST PB on (USB/LSB simplex), tap CH1–CH5 on [A]/[B]/[C] or FH-2 keypad 1–5 for stock one-shot, or long-hold (~1 s) to repeat using Menu 19-18 delay (default 5s) and Menu 19-19 repeats (default INF, or 1–10) with a live top-right PLAY countdown; any front-panel/FH-2 key or knob cancels cleanly.",
       ]);
     }
     if (sheet.modIds.includes("scope-auto-level")) {

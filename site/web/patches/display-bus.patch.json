@@ -1,8 +1,8 @@
 {
   "id": "display-bus",
   "name": "FT-891 MAIN Display Bus",
-  "version": "0.6.0",
-  "note": "Included in MAIN firmware builds for dependent mods. Ordered callbacks on completed operating-screen frames; no standalone display changes. Tested only in simulation; not hardware validated.",
+  "version": "0.8.0",
+  "note": "Included in MAIN firmware builds for dependent mods. Ordered callbacks on completed operating-screen frames (base slots 0..7 at 0x44300..0x4431f plus extended slots 8..15 at 0x58e20..0x58e3f); no standalone display changes. Tested only in simulation; not hardware validated.",
   "testing": {
     "status": "cpu"
   },
@@ -13,7 +13,12 @@
       {
         "start": 279296,
         "end": 279328,
-        "note": "Display Bus ABI 1. Seven dispatched callback slots (0x44300..0x4431b); remaining address reserved."
+        "note": "Display Bus ABI 1. Base eight dispatched callback slots (0x44300..0x4431f)."
+      },
+      {
+        "start": 364064,
+        "end": 364096,
+        "note": "Display Bus ABI 1 (0.8.0+). Extended eight dispatched callback slots (0x58e20..0x58e3f, logical slots 8..15)."
       }
     ],
     "panel_slots": []
@@ -30,7 +35,7 @@
         },
         {
           "offset": "0x44320",
-          "hex": "01306df002086df001206df46818a820462c0f957a060004430001006d607a200004000045107a20000600004408730846040fd15d007a260004431c45dc01206d766d70030801306d735a02a806"
+          "hex": "01306df002086df001206df46818a820461e0f957a06000443007a0400044320551e7a0600058e207a0400058e40551001206d766d70030801306d735a02a80601006d607a200004000045107a20000600004408730846040fd15d001fc645e05470"
         }
       ]
     }
