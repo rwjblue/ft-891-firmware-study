@@ -108,7 +108,7 @@ export function setupPanel(container, onSelect, onPreview) {
     const button = element("button", `preset-panel-control${isMulti ? " preset-panel-multi" : ""}`);
     button.type = "button";
     button.value = name;
-    button.setAttribute("aria-label", name === "F" ? "F — Edit Shift row" : name);
+    button.setAttribute("aria-label", name === "F" ? "F — Preview Shift Favorites (Hold F + A/B/C)" : name);
     button.setAttribute("aria-disabled", "true");
     button.tabIndex = -1;
     button.append(element("span", "preset-panel-face", isMulti ? "" : name));
@@ -147,9 +147,19 @@ export function setupPanel(container, onSelect, onPreview) {
       // Keep focus on an activated control if its availability changes, but skip it on the next tab pass.
       button.setAttribute("aria-disabled", String(!enabled));
       button.tabIndex = enabled ? 0 : -1;
-      if (name === "F") button.toggleAttribute("data-held", shift);
-      else if (name === "CLAR") button.setAttribute("aria-label", nextPage ? `CLAR — Switch preview to ${nextPage}` : "CLAR");
-      else if (name === "MULTI") button.setAttribute("aria-label", dialLabel && dialLabel !== "—" ? `MULTI — ${dialLabel}` : "MULTI");
+      if (name === "F") {
+        button.toggleAttribute("data-held", shift);
+        button.setAttribute("aria-pressed", String(shift));
+        const fLabel = shift
+          ? "F — Return to plain A/B/C soft keys"
+          : "F — Preview Shift Favorites (Hold F + A/B/C)";
+        button.setAttribute("aria-label", fLabel);
+        button.title = enabled ? fLabel : "";
+      } else if (name === "CLAR") {
+        const clarLabel = nextPage ? `CLAR — Switch preview to ${nextPage}` : "CLAR";
+        button.setAttribute("aria-label", clarLabel);
+        button.title = nextPage ? `Switch preview to ${nextPage} (on radio: F + CLAR)` : "";
+      } else if (name === "MULTI") button.setAttribute("aria-label", dialLabel && dialLabel !== "—" ? `MULTI — ${dialLabel}` : "MULTI");
       else button.setAttribute("aria-pressed", String(name === key));
     }
     SOFT_KEYS.forEach((name, index) => {

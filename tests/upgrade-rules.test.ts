@@ -758,13 +758,14 @@ test("applyFkBundle reports FK01E,BUSY and other FK01E errors cleanly across FK0
 test("settings_setup_ui helpers summarize pre-flash peek and adaptive Step 4 headings", () => {
   const peek = summarizePresetSettingsPeek([
     "smart-quick-dial", "mode-select", "band-key", "eco-dim", "swr-tone",
-    "band-filters", "data-wide-default", "softkey-pages",
+    "band-filters", "data-wide-default", "softkey-pages", "menu-favorites",
   ]);
   assert.deepEqual(peek.recommended.map(r => r.menu), ["14-01", "11-07"]);
   assert.deepEqual(peek.optional.map(o => o.menu), ["19-04", "19-05", "19-02"]);
   assert(peek.firmwareDefaults.some(d => d.menu === "19-06" && d.value === "ALL"));
   assert(peek.firmwareDefaults.some(d => d.menu === "19-07" && d.value === "3000Hz"));
   assert(peek.firmwareDefaults.some(d => d.label === "Hybrid Soft Keys"));
+  assert(peek.firmwareDefaults.some(d => d.label === "Hold [F] Favorites" && /DNR \/ IPO \/ WDH/.test(d.value)));
 
   assert.match(describeQuickSetupHeading("fresh", "Recommended", "flash"), /Finish Setup: Recommended Quick Setup/);
   assert.match(describeQuickSetupHeading("upgrade", "Recommended", "flash"), /Verify Upgrade & Review What’s New/);

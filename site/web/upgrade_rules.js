@@ -152,7 +152,7 @@ export const BUTTON_BUNDLES = Object.freeze({
     handoffKey: "per-mode-p1",
     banks: Object.freeze(["modes"]),
     title: "Per-Mode Page 1 Soft Keys",
-    summary: "Applies mode-specific SSB / CW / DATA / FM Page 1 buttons; keeps Page 2 & Hold [F] untouched.",
+    summary: "Applies mode-specific SSB / CW / DATA / FM plain-tap Page 1 buttons; keeps Page 2 & Hold [F] favorites untouched.",
     href: "./presets.html?upgrade=per-mode-p1",
     slots: Object.freeze({
       "MODEKEYS,SSBA": "FUNC:10",
@@ -173,8 +173,8 @@ export const BUTTON_BUNDLES = Object.freeze({
     key: "favorites-d10",
     handoffKey: "favorites-d10",
     banks: Object.freeze(["favorites"]),
-    title: "Hold [F] Favorites (DNR / IPO / WDH)",
-    summary: "Updates Hold [F] + A/B/C from legacy menu defaults to DNR / IPO / WDH; keeps soft keys untouched.",
+    title: "Hold [F] Shift Favorites (DNR / IPO / WDH)",
+    summary: "Updates Hold [F] + A/B/C Shift Favorites from legacy menu defaults to DNR / IPO / WDH; keeps plain Page 1 / Page 2 soft keys untouched.",
     href: "./presets.html?upgrade=favorites-d10",
     slots: Object.freeze({
       "FAV,A": "FUNC:15",

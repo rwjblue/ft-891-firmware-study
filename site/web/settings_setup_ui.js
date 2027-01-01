@@ -66,7 +66,14 @@ export function summarizePresetSettingsPeek(selectedIds, settingsProfile = RECOM
     firmwareDefaults.push(Object.freeze({
       menu: "",
       label: "Hybrid Soft Keys",
-      value: "Per-mode Page 1 + Page 2",
+      value: "Tap A/B/C · Per-mode Page 1 + Page 2 (F+CLAR)",
+    }));
+  }
+  if (mods.has("menu-favorites")) {
+    firmwareDefaults.push(Object.freeze({
+      menu: "",
+      label: "Hold [F] Favorites",
+      value: "Hold F + A/B/C · DNR / IPO / WDH",
     }));
   }
 
@@ -523,7 +530,7 @@ export function renderSettingsSetupPlan(
 
   if (context === "flash") {
     const footer = makeEl("p", "small muted setup-presets-footer");
-    footer.append("Want custom [A]/[B]/[C] or Hold [F] buttons? ");
+    footer.append("Want custom plain tap [A]/[B]/[C] (Page 1 / Page 2) or Shift Hold [F]+A/B/C favorites? ");
     const link = makeEl("a", "", "Open Shortcuts & Settings (Presets) →");
     link.href = presetId && presetId !== "custom"
       ? `./presets.html?preset=${encodeURIComponent(presetId)}`
