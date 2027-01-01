@@ -25,7 +25,7 @@ menu(2, 1, "Display", [
   ["Sets the brightness of the panel key backlights.", "button lighting"],
   ["Sets the brightness of the LCD backlight.", "screen brightness", "dimmer"],
   ["Sets the brightness of the transmit and receive activity indicator.", "tx busy led"],
-  ["Keeps meter peaks visible briefly so they are easier to read.", "s meter peak"],
+  ["Keeps the peak-hold tick visible briefly on the live RX/TX meter bar (separate from Menu 19-09 TX badge).", "s meter peak", "meter peak hold"],
   ["Turns the CW tuning indicator on or off.", "zero beat led", "zin led"],
   ["Chooses whether status messages appear over the operating screen.", "popup"],
 ]);

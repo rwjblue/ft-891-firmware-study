@@ -1399,8 +1399,13 @@ function testControlsMetaAndKeyboard() {
     const picker = getControlInfo(control, new Set(["mode-select"]));
     assert.equal(picker.modEnhanced, true);
     assert.match(picker.patched, /click MULTI or press BAND/i);
+    assert.match(picker.patched, /BAND SELECT/i);
+    assert.match(picker.patched, /16 counts\/cell vs\. stock 64/);
     assert.doesNotMatch(getControlInfo(control, empty).patched, /LSB \/ AUTO/);
   }
+  const pttHold = getControlInfo("ptt", new Set(["s-meter-hold"]));
+  assert.equal(pttHold.modEnhanced, true);
+  assert.match(pttHold.patched, /Menu 19-09.*02-05 meter bar PEAK HOLD/);
 
   const bandStock = getControlInfo("band", empty);
   assert.equal(bandStock.modEnhanced, false);
@@ -5950,11 +5955,13 @@ function testModsPackBuilderAndPreviews() {
   assert.match(holdGuide, /19-08 SWR HOLD \(EX1908\)/);
   assert.match(holdGuide, /peak signal from your last five seconds of listening.*single plain row.*default 5 s display/);
   assert.match(holdGuide, /19-09 SMETER HOLD \(EX1909\)/);
+  assert.match(holdGuide, /02-05 PEAK HOLD.*live RX\/TX meter bar/);
   const holdPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(holds));
   assert.match(holdPdf, /Default 10 s - Menu 19-08 \/ CAT EX1908 - Simulator tested/);
   assert.match(holdPdf, /Default 5 s - Menu 19-09 \/ CAT EX1909 - Simulator tested/);
   const pickerGuide = formatCheatSheetText(["mode-select"]).replace(/\s+/g, " ");
   assert.match(pickerGuide, /MODE SELECT.*LSB.*AUTO.*USB.*per band.*11-07/);
+  assert.match(pickerGuide, /BAND SELECT.*16 counts\/cell vs\. stock 64.*0\.5 s/);
   assert.doesNotMatch(pickerGuide, /\[F\]\s*\+\s*\[C\]/);
   const favorite = MOD_PREVIEW_SPECS["menu-favorites"];
   assert.match(favorite.caption, /DNR.*IPO.*WDH/);

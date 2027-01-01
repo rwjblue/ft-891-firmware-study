@@ -591,10 +591,31 @@ test("Operating Manual documents Band Up/Down v3.0 silent-band mode selection ac
   assert.doesNotMatch(bandCtrlSolo.summary, /CAT MD0;/);
   assert.ok(!bandCtrlSolo.gestures.some((g: { trigger: string }) => /Hold \[BAND\]/i.test(g.trigger)));
 
-  // Stock and Band Key Mode still keep Hold [BAND] (~1 s) for MODE SELECT.
-  const withBandKey = buildManualBook(["band-key", "mode-select", "key-bus"]);
+  // Stock and Band Key Mode still keep Hold [BAND] (~1 s) for MODE SELECT, and document BAND SELECT changes.
+  const withBandKey = buildManualBook(["band-key", "mode-select", "s-meter-hold", "key-bus"]);
   const bandCtrlKey = withBandKey.controls.find((c: { id: string }) => c.id === "band");
   assert.ok(bandCtrlKey.gestures.some((g: { trigger: string }) => g.trigger === "Hold [BAND] (~1 s)"));
+  const tapBandGesture = bandCtrlKey.gestures.find((g: { trigger: string }) => g.trigger === "Tap [BAND]");
+  assert.ok(tapBandGesture);
+  assert.match(tapBandGesture.effect, /16 counts\/cell vs\. stock 64/);
+  assert.match(tapBandGesture.effect, /0\.5 s/);
+
+  const bandsSectionKey = withBandKey.chapters
+    .flatMap((ch: { sections?: Array<{ id: string; steps: Array<{ detail: string }> }> }) => ch.sections ?? [])
+    .find((s: { id: string }) => s.id === "basic-bands-modes");
+  assert.ok(bandsSectionKey);
+  assert.match(bandsSectionKey.steps[0].detail, /BAND SELECT.*4× faster.*16 counts\/cell.*0\.5 s/);
+
+  // S-Meter Hold distinguishes Menu 19-09 TX badge from stock Menu 02-05 live RX/TX meter bar PEAK HOLD.
+  const smeterNotes = buildMenuAnnotations(["s-meter-hold"]);
+  assert.ok(smeterNotes.get("02-05")?.some((n: { modId: string; text: string }) =>
+    n.modId === "s-meter-hold" && /19-09 SMETER HOLD/.test(n.text) && /while transmitting/.test(n.text)));
+  const metersSection = withBandKey.chapters
+    .flatMap((ch: { sections?: Array<{ id: string; steps: Array<{ detail: string }> }> }) => ch.sections ?? [])
+    .find((s: { id: string }) => s.id === "ant-meters");
+  assert.ok(metersSection);
+  assert.ok(metersSection.steps.some((s: { detail: string }) =>
+    /TX-only/.test(s.detail) && /02-05 PEAK HOLD/.test(s.detail) && /19-09 SMETER HOLD/.test(s.detail)));
 });
 
 test("renderSingleLcdSvg supports selectedSoftKey, eqBars, and overlap guards", () => {

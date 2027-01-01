@@ -30,6 +30,9 @@ test("preset menu registry covers the 159 stock and Group 19 MODS actions with s
   assert.ok(menuRegistry["16-03"].tags.includes("watts"));
   assert.equal(menuRegistry["19-05"].modId, "band-key");
   assert.equal(menuRegistry["19-05"].menuBus, true);
+  assert.match(menuRegistry["19-09"].label, /SMETER HOLD/);
+  assert.match(menuRegistry["19-09"].note, /TX-only.*02-05 PEAK HOLD/);
+  assert.match(menuRegistry["02-05"].note, /live RX\/TX meter bar.*19-09 SMETER HOLD/);
   assert.equal(menuEntryFor("19-05", []), undefined);
   assert.equal(menuEntryFor("19-05", ["band-key"])?.id, "19-05");
   assert.equal(menuEntriesForMods([]).length, 159);

@@ -10,10 +10,11 @@ Inside the FT-891, your menu settings (including deep menu tweaks such as N4HNH�
 
 A few intentional behavior notes in the Recommended build:
 
-- **SSB sideband selection:** Holding `BAND` → `SSB` and picking `LSB` or `USB` saves the sideband per band and VFO while keeping Menu `11-07 SSB BFO` on `AUTO` so other bands stay standard.
+- **BAND SELECT & MODE SELECT pickers:** With **Mode & Sideband Select** installed, both `BAND SELECT` (tap `BAND`) and `MODE SELECT` (hold `BAND`) scroll **4× faster** on the VFO dial (16 counts/cell vs. stock 64) and **no longer auto-select after 0.5 s** — turn VFO or `MULTI`, then click `MULTI` or press `BAND` to confirm (press `F` or PTT to cancel). Choosing `SSB` opens `LSB / AUTO / USB` and saves the sideband per band and VFO while keeping Menu `11-07 SSB BFO` on `AUTO` so other bands stay standard.
 - **DATA filter default:** `DATA-U` and `DATA-L` default to `3000 Hz` instead of stock `500 Hz` so digital waterfalls aren’t clipped (and can be tuned anywhere from `500 Hz` to `3000 Hz` in Menu `19-07 DATA WIDTH`); manual `WDH` adjustments and `NAR` (`300 Hz`) still work normally.
 - **Per-band filter memory:** IF width, shift, DNR, Contour, Notch, APF, and Clarifier stay remembered per band and VFO instead of resetting on band changes (configurable `ALL` / `SFT+WDH` / `OFF` in Menu `19-06 BAND FILTERS`).
 - **Menu Group 19 (`MODS`):** Installed Open Firmware mods expose their own native numbered settings (`19-01`–`19-09` plus Quick Tune’s `19-11` and `19-12`; CAT `EX1901`–`EX1909`, `EX1911` and `EX1912`) right after `18-03 LCD VERSION`, with rollback-safe cursor persistence if you restore stock firmware.
+- **S-Meter Hold (`19-09 SMETER HOLD`):** Displays a **TX-only** reminder badge in the right badge column showing your last 5 s RX peak S-meter reading while transmitting (clears on unkey; configurable `OFF / 3s–10s` in Menu `19-09`). It is separate from stock Menu `02-05 PEAK HOLD`, which still controls the peak-hold tick on the live RX/TX meter bar.
 - **Clarifier XIT toggle:** Holding `[CLAR]` (~1 s) on RX turns Clarifier on in temporary TX (XIT) mode or flips `RX ↔ TX` in RAM without modifying your saved Menu `05-18 CLAR SELECT`.
 - **Smart Quick Dial & VFO Dial Steps:** Extended step choices in Menu `14-01` (`AUTO` default / `1–500 kHz`) and `14-02`/`14-03`/`14-05` (`50Hz`, `100Hz`, `10Hz/1kHz`) stay inside the stock menu block and roll back cleanly to valid stock settings if you reinstall Yaesu firmware.
 

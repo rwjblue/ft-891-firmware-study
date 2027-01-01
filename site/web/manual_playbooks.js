@@ -187,20 +187,26 @@ export function buildOperatingChapters(
           {
             title: hasBandKey ? "Choose PICKER or UP-DN" : "Step bands up and down",
             detail: hasBandKey
-              ? "In PICKER (default), tap [BAND] and turn the main dial to choose a band. In UP-DN, tap [BAND] to step up or hold [FAST] and tap [BAND] to step down (blocked during TX). Set either mode in Menu 19-05 or send EX19050; for PICKER or EX19051; for UP-DN."
+              ? "In PICKER (default), tap [BAND] and turn VFO or MULTI to choose a band" +
+                (hasModeSelect
+                  ? " (with Mode & Sideband Select installed, BAND SELECT scrolls 4× faster on the VFO dial — 16 counts/cell vs. stock 64 — and no longer auto-selects after 0.5 s; click MULTI or press [BAND] to confirm, or [F]/PTT to cancel)"
+                  : "") +
+                ". In UP-DN, tap [BAND] to step up or hold [FAST] and tap [BAND] to step down (blocked during TX). Set either mode in Menu 19-05 or send EX19050; for PICKER or EX19051; for UP-DN."
               : hasBandUpDown
                 ? "Tap [BAND] to step up one band or hold [FAST] + tap [BAND] to step down on release (blocked while transmitting); [BAND]+[A/B] or [V/M] skips stepping for EQ quick-recall chords."
-                : "Tap [BAND], turn MAIN DIAL to pick your target band, and confirm.",
-            modIds: activeMods(set, ["band-key", "bandupdown"]),
+                : hasModeSelect
+                  ? "Tap [BAND], turn MAIN DIAL (4× faster: 16 counts/cell vs. stock 64) or MULTI, and click MULTI or press [BAND] to confirm (no 0.5 s auto-select; [F] or PTT cancels)."
+                  : "Tap [BAND], turn MAIN DIAL to pick your target band, and confirm.",
+            modIds: activeMods(set, hasBandUpDown ? ["band-key", "bandupdown"] : ["band-key", "mode-select"]),
           },
           {
             title: "Pick operating mode and USB / LSB",
             detail: hasBandUpDown
               ? hasModsModeTool
-                ? "Band Up/Down v3.0 suppresses long-press [BAND]; open MODE SELECT via [F] → MODS → MODE (or a bound MODE hotkey; nothing times out; press [F] or PTT to cancel). Turn either knob and click MULTI to choose. Picking SSB opens the LSB / AUTO / USB sub-choice—turn left for LSB or right for USB, then click MULTI to confirm. Your choice saves per band and VFO while keeping global Menu 11-07 on AUTO."
+                ? "Band Up/Down v3.0 suppresses long-press [BAND]; open MODE SELECT via [F] → MODS → MODE (or a bound MODE hotkey; no 0.5 s auto-select; press [F] or PTT to cancel). Turn MAIN DIAL (4× faster: 16 counts/cell vs. stock 64) or MULTI and click MULTI to choose. Picking SSB opens the LSB / AUTO / USB sub-choice—turn left for LSB or right for USB, then click MULTI to confirm. Your choice saves per band and VFO while keeping global Menu 11-07 on AUTO."
                 : "Band Up/Down v3.0 suppresses long-press [BAND] to keep chord holds silent. Switch operating modes over CAT with MD0<mode>; (for example MD01; LSB, MD02; USB, MD03; CW-U, MD0C; DATA-U) or add Mode & Sideband Select with a MODS tool (e.g. Profiles or Quick Tune) to open MODE SELECT from [F] → MODS → MODE. To override default sideband on stock firmware, adjust Menu 11-07 SSB BFO."
               : hasModeSelect
-              ? "Hold [BAND] (~1 s) for MODE SELECT (nothing times out; press [F] or PTT to cancel). Turn either knob and click MULTI or press [BAND] to choose. Picking SSB opens the LSB / AUTO / USB sub-choice—turn left for LSB or right for USB, then click MULTI or press [BAND] to confirm. Your choice saves per band and VFO while keeping global Menu 11-07 on AUTO."
+              ? "Hold [BAND] (~1 s) for MODE SELECT (no 0.5 s auto-select; press [F] or PTT to cancel). Turn MAIN DIAL (4× faster: 16 counts/cell vs. stock 64) or MULTI and click MULTI or press [BAND] to confirm. Picking SSB opens the LSB / AUTO / USB sub-choice—turn left for LSB or right for USB, then click MULTI or press [BAND] to confirm. Your choice saves per band and VFO while keeping global Menu 11-07 on AUTO."
               : "Hold [BAND] (~1 s) for MODE SELECT and choose SSB, CW, RTTY, DATA, AM, or FM. To override default sideband on stock firmware, adjust Menu 11-07 SSB BFO.",
             modIds: activeMods(set, hasBandUpDown ? ["bandupdown", "mode-select"] : ["mode-select"]),
           },
@@ -441,7 +447,7 @@ export function buildOperatingChapters(
                   title: "Peak holds for fast readings",
                   detail: [
                     hasSMeterHold &&
-                      "S-Meter Hold displays the peak S-meter reading from your last 5 seconds of receive as a single plain non-inverted row (S0–S9 or +10–+60, no PK header) in the right badge column (R2, or R3 below NAR) during the first 5 seconds of TX (configurable in Menu 19-09), clearing as soon as you unkey—key up to reply and glance at the frozen reading before giving a signal report.",
+                      "S-Meter Hold is a TX-only reminder badge (separate from stock Menu 02-05 PEAK HOLD on the live RX/TX meter bar): during the first 5 seconds of transmit (configurable OFF / 3s–10s in Menu 19-09 SMETER HOLD), it displays the peak S-meter reading from your last 5 seconds of receive as a single plain non-inverted row (S0–S9 or +10–+60, no PK header) in the right badge column (R2, or R3 below NAR), clearing as soon as you unkey—key up to reply and glance at the frozen reading before giving a signal report.",
                     hasSwrHold &&
                       "SWR Hold displays the highest valid SWR from the transmission you just finished in plain non-inverted text preferring the right badge column (R2/R3) for 10 seconds after you unkey (configurable in Menu 19-08; cleared on next TX, retune, or mode/VFO change).",
                   ]
