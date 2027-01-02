@@ -2,6 +2,22 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2027-01-01
+
+### Added
+
+- Distribution 29 updates bundled mods from ft-891-patches@d742627d and upgrades browser DSP patch application to `891flash-json-stack-v2` with audited `dat-l2` `trim_sections` support: enrolls optional Spectral DNR / NR2 (`spectral-dnr` `0.1.0`, bit 49, strictly `DSP 02-05` / `CS4270` only, out of Recommended) providing clean-room Ephraim-Malah MMSE-LSA + Gerkmann-Hendriks MMSE-SPP noise reduction in USB/LSB with a live Menu `19-16 DNR TYPE` (`EX1916`) `SPECTRAL`/`YAESU` A/B toggle and 6,144 B boot-time FFT twiddle reconstruction so all five DSP mods stack under the 128 KiB NOR ceiling (simulator tested only, physical radio bench check pending), and updates `s-meter-hold` to `1.1.1` renaming Menu `19-09` (`EX1909`) to `TX SMETER HOLD` to distinguish the TX reminder badge from stock RX Menu `02-05 PEAK HOLD`. [ft-891-patches#396](https://github.com/rwjblue/ft-891-patches/pull/396) [ft-891-patches#333](https://github.com/rwjblue/ft-891-patches/issues/333) [ft-891-patches#395](https://github.com/rwjblue/ft-891-patches/pull/395)
+
+### Changed
+
+- Shortcuts & Settings (Presets) and Web Flasher Quick Setup now separate plain-tap soft keys (Page 1 / Page 2 via F+CLAR) from Hold [F] Shift Favorites (F+A/B/C) with synchronized layer switcher pills, an amber Shift layer section, and per-slot radio gesture reminders. <https://ft891.n1rwj.com/presets.html> <https://ft891.n1rwj.com/flash.html>
+
+### Fixed
+
+- Web Flasher Step 4 Quick Setup and Shortcuts & Settings (Presets) now allow normal open-squelch HF receive (BUSY LED on) when reviewing or applying Menu settings over Enhanced USB CAT, give actionable instructions when TX Watch, transmit, or CAT Auto Information is active, and reassure operators that no settings were changed when a Step 4 Apply preflight check stops before writing. <https://ft891.n1rwj.com/flash.html> <https://ft891.n1rwj.com/presets.html> [#837](https://github.com/rwjblue/ft-891-firmware-study/pull/837)
+- Distribution 28 updates bundled mods from ft-891-patches@18caa1ee: fixes AD9834 DDS2 FSK tone polarity in optional Standalone SOTAmāt FT8 Self-Spotter (`sotamat` `0.1.1`) and Standalone WSPR-2 Beacon & Band Hopper (`wspr-beacon` `0.1.1`) so FT8 (+6.25 Hz) and WSPR-2 (+1.4648 Hz) tones step upward in RF across the FT-891's high-side 1st TX mixer instead of transmitting inverted FSK, and saves/forces/restores RAM Menu `07-07` (`CW BFO`) to `USB` alongside `11-07` (`SSB BFO`) so the LCD consistently displays `CWU` (never `CWL`) during standalone carrier TX regardless of `07-07` setting; both mods remain optional under Customize (0 B DSP/PANEL flash) and simulator tested only pending dummy-load + SDR hardware verification. [ft-891-patches#394](https://github.com/rwjblue/ft-891-patches/pull/394) [ft-891-patches#393](https://github.com/rwjblue/ft-891-patches/issues/393) [ft-891-patches#392](https://github.com/rwjblue/ft-891-patches/issues/392)
+- Distribution 30 updates bundled mods from ft-891-patches@cff7a303: updates optional Standalone SOTAmāt FT8 Self-Spotter (`sotamat` `0.1.3`) and Standalone WSPR-2 Beacon & Band Hopper (`wspr-beacon` `0.1.3`) with inverted `PH3`/`FSELECT` DDS2 ping-pong polarity and glitch-free base/`PH3` restore on exit, proper Clarifier (`RIT`/`XIT`/`TRX`) suppression and restore across both VFO-A and VFO-B without touching FC-50 tuner-in state, and verified attached/IN-circuit FC-50 detection (`16-15 = EXTERNAL`) before running `sotamat` FC-50 pre-spot tuning; both mods remain optional under Customize (0 B DSP/PANEL flash) and simulator tested only pending dummy-load + SDR hardware verification. [ft-891-patches#399](https://github.com/rwjblue/ft-891-patches/pull/399) [ft-891-patches#398](https://github.com/rwjblue/ft-891-patches/issues/398) [ft-891-patches#400](https://github.com/rwjblue/ft-891-patches/pull/400)
+
 ## 2026-12-31
 
 ### Changed
