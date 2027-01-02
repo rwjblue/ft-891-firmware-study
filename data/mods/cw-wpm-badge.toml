@@ -1,0 +1,46 @@
+# Operator manual & LCD preview specification for Live CW Keyer Speed Badge (cw-wpm-badge).
+
+[preview]
+caption = "Shows your active CW keyer speed (WPM stacked over 4–60) in plain non-inverted text in the right badge column whenever the radio is in CW or CW-R mode (Menu 19-33 CW WPM BADGE / CAT EX1933, default ON). Automatically hides on SSB, AM, FM, RTTY, and DATA."
+
+[preview.stock]
+topLeft = "CW-U RX"
+topRight = ""
+freq = "7.032.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "VFO-B  7.035.00"
+softKeys = ["WDH", "SFT", "NAR"]
+
+[preview.patched]
+topLeft = "CW-U RX"
+topRight = ""
+freq = "7.032.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "VFO-B  7.035.00"
+softKeys = ["WDH", "SFT", "NAR"]
+sideBadge = ["WPM", "20"]
+
+[guide]
+mode = "always-on"
+modeBadge = "Default ON · CW / CW-R only · Menu 19-33 / CAT EX1933"
+group = "Display & Metering"
+tips = [
+  "Simulator tested only (host C, H8SX CPU sim, and dual-MCU RadioSim across CW/CW-R display, non-CW hiding, live WPM/MULTI and CAT KS; updates across 4–60 WPM, Menu 19-33 persistence, and multi-badge stacking). Physical radio bench verification pending.",
+  "MAIN-only (0 B PANEL, 0 B DSP) and safe on every FT-891 hardware revision. Shown only in CW and CW-R operating modes; hidden automatically on SSB, AM, FM, RTTY, and DATA.",
+  "Renders a clear two-row plain non-inverted WPM / 4..60 readout in the right badge column (below Voltmeter and above FST when free) and never collapses to an ambiguous single-row shorthand. Stock indicators (NAR, FST), popups, scope, and menus always take priority.",
+]
+
+[guide.panel]
+lcdZone = "meters"
+lcdLabel = "WPM / 20 · 19-33"
+caption = "In CW or CW-R mode, glance at the right badge column for your live keyer speed without opening F-LIST (WPM). Toggle in Menu 19-33 CW WPM BADGE (CAT EX1933)."
+
+[[guide.use]]
+keys = "Operate in CW or CW-R"
+text = "Look at the right side-badge column for the stacked WPM / 4..60 readout. Adjusting speed via F-LIST → WPM / MULTI or CAT KS; updates the badge immediately on the next frame."
+
+[[guide.setup]]
+keys = "Menu 19-33 CW WPM BADGE (CAT EX1933)"
+text = "Choose ON (1, default — show the two-row WPM badge in CW and CW-R) or OFF (0 — hide the badge). Press [CLAR] while editing and click MULTI (or send EX19331;) to reset to ON."

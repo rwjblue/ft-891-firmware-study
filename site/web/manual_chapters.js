@@ -230,6 +230,8 @@ export function buildManualBook(
   const hasScopeAuto = set.has("scope-auto-level");
   const hasSwrHold = set.has("swr-hold");
   const hasSMeterHold = set.has("s-meter-hold");
+  const hasFmSmeter = set.has("fm-smeter");
+  const hasCwWpmBadge = set.has("cw-wpm-badge");
   const hasUs60m = set.has("us-60m-vfo");
   const hasBandBadge = set.has("band-badge");
   const hasVoiceRepeat = set.has("voice-memory-repeat");
@@ -265,6 +267,9 @@ export function buildManualBook(
         (hasBandBadge
           ? " (Momentary Band Badge briefly flashes the active meter band — for example 20M — in a centered top-center toast for ~2 s on every RX band change)"
           : "") +
+        (hasFmSmeter
+          ? " (with Menu 19-32 FM SMETER set to DSP, FM/FM-N LCD readings use the 11-point DSP calibration matching CAT SM0;)"
+          : "") +
         ". On transmit, " +
         (hasDualTx
           ? "two live TX meters render simultaneously (for example PO + SWR or ALC + PO), restoring VFO-B cleanly when you unkey"
@@ -276,8 +281,11 @@ export function buildManualBook(
           ? (hasSMeterHold
               ? ", and after unkeying, SWR Hold shows the highest valid TX SWR in plain text preferring the right badge column (default 10 s; configurable OFF / 3s–15s in Menu 19-08)."
               : "; after unkeying, SWR Hold shows the highest valid TX SWR in plain text preferring the right badge column (default 10 s; configurable OFF / 3s–15s in Menu 19-08).")
-          : "."),
-      modIds: [hasBandBadge && "band-badge", hasDualTx && "dual-tx-meter", hasSMeterHold && "s-meter-hold", hasSwrHold && "swr-hold"].filter(Boolean),
+          : ".") +
+        (hasCwWpmBadge
+          ? " In CW and CW-R modes, CW WPM Badge shows your live keyer speed (WPM / 4–60) in plain non-inverted text in the right badge column (Menu 19-33, default ON)."
+          : ""),
+      modIds: [hasBandBadge && "band-badge", hasFmSmeter && "fm-smeter", hasDualTx && "dual-tx-meter", hasSMeterHold && "s-meter-hold", hasSwrHold && "swr-hold", hasCwWpmBadge && "cw-wpm-badge"].filter(Boolean),
     },
     {
       zone: "Bottom soft-key strip",

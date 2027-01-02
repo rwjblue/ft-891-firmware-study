@@ -1,0 +1,52 @@
+{
+  "id": "fm-smeter",
+  "name": "FT-891 FM DSP S-Meter Path",
+  "version": "0.1.0",
+  "note": "Opt-in MAIN 01-10 mod adding Menu 19-32 FM SMETER (CAT EX1932: STOCK default, DSP). When set to DSP, FM and FM-N LCD S-meter readings skip analog AN2 (meter_calc_fm_smeter / 07-01..07-03 3-point curve) and fall through to the stock DSP S-meter path (dsp_rx_smeter_avg / 05-01..05-11 11-point curve) so the front-panel LCD S-meter matches CAT SM0; / RM1; and SSB calibration. Automatically bypasses whenever STOCK (0) or Service Alignment Mode (radio_mode_flags bit 7) is active. Zero PANEL or DSP changes, zero squelch/scan/TX side effects; composes automatically with stock 02-05 peak hold, s-meter-hold, and meter-avg.",
+  "requires": [
+    "menu-bus"
+  ],
+  "testing": {
+    "status": "cpu",
+    "note": "Verified offline (host C model, H8SX CPU sim) and in Dual-MCU RadioSim acceptance (STOCK vs DSP in FM and FM-N, LCD-to-CAT SM0;/RM1; parity, Service Alignment bypass, FRAM persistence across reboot, [CLAR] reset, CAT EX1932, unaffected FM squelch and TX PO, and composition with s-meter-hold and meter-avg). Physical radio bench verification pending."
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16750976,
+        "end": 16750980,
+        "note": "4 B FM S-Meter Menu 19-32 RAM cache (2 B cold-boot magic 0x4653 + 1 B mode 0|1 + 1 B pad)"
+      }
+    ],
+    "fram": [
+      {
+        "start": 24284,
+        "end": 24286,
+        "note": "2 B persisted Menu 19-32 FM SMETER choice (magic 0xA5 + mode 0=STOCK, 1=DSP)"
+      }
+    ],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x2b678",
+          "hex": "5e04e368"
+        },
+        {
+          "offset": "0x4e300",
+          "hex": "6b2000ff998079204653473801006df21acf79015edc0f220ff35e00379c6878a8a546086e780001a802450218886aa800ff99820acf01006d72790046536ba000ff9980547001006df21acff9a568f96ef8000179015edc0f220ff35e00387c0acf01006d72547001306df06a3000ff2023737046185c00ff866a2800ff9982470c01306d735e003ee206fb547001306d735a003ee201006df36df05c00ff606d70a800470ea8014716a802472401006d7354706a2800ff998201006d7354700c084702f8016aa800ff998201006d7354706a2800ff99825c00ff6a6a2800ff998201006d73547001010000010100000004e4080004e396464d20534d455445522020202020200053544f434b202020202044535020202020202020"
+        },
+        {
+          "offset": "0x5107c",
+          "hex": "0004e3e8"
+        }
+      ]
+    }
+  }
+}

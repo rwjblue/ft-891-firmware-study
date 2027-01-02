@@ -1,0 +1,51 @@
+# Operator manual & LCD preview specification for FM DSP S-Meter Path (fm-smeter).
+
+[preview]
+patchedLabel = "Menu 19-32 · DSP"
+caption = "Opt-in Menu 19-32 FM SMETER (CAT EX1932, default STOCK): choosing DSP routes FM and FM-N front-panel LCD S-meter readings through the 11-point 05-01..05-11 DSP calibration curve so the LCD S-meter agrees with CAT SM0; / RM1; and SSB calibration."
+
+[preview.stock]
+topLeft = "FM   RX"
+topRight = ""
+freq = "29.600.00"
+meterLabel = "S"
+meterPercent = 82
+subLine = "VFO-B  52.525.00"
+softKeys = ["SQL", "TON", "RPT"]
+
+[preview.patched]
+topLeft = "FM   RX"
+topRight = ""
+freq = "29.600.00"
+meterLabel = "S"
+meterPercent = 58
+subLine = "VFO-B  52.525.00"
+softKeys = ["SQL", "TON", "RPT"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Opt-in (default STOCK) · MAIN only · Menu 19-32 / CAT EX1932"
+group = "Display & Metering"
+tips = [
+  "Simulator tested only (host C, H8SX CPU sim, and dual-MCU RadioSim across FM/FM-N LCD-to-CAT parity, Service Alignment bypass, FRAM persistence, and stacking with S-Meter Hold and Rolling Average Meter). Physical radio bench verification pending.",
+  "MAIN-only (0 B PANEL, 0 B DSP) and safe on every FT-891 hardware revision. Defaults to STOCK so fresh installs keep stock analog AN2 behavior until you opt in.",
+  "Automatically bypasses whenever STOCK (0) or Service Alignment Mode is active so factory 07-01..07-03 FM alignment stays untouched. FM squelch, scan threshold, and TX PO are unaffected.",
+  "Composes automatically with stock Menu 02-05 PEAK HOLD, S-Meter Hold (19-09), and Rolling Average Meter (19-17) so every downstream display shares the same DSP FM S-meter reading.",
+]
+
+[guide.panel]
+lcdZone = "meters"
+lcdLabel = "19-32 FM SMETER"
+caption = "Select DSP in Menu 19-32 FM SMETER (or send CAT EX19321;) to align the FM/FM-N LCD S-meter with CAT SM0; and the 11-point SSB calibration curve."
+controls = [
+  { id = "f", action = "hold", label = "1. MENU" },
+  { id = "multi", action = "turn", label = "2. 19-32 DSP" },
+]
+
+[[guide.setup]]
+keys = "Menu 19-32 FM SMETER (CAT EX1932)"
+text = "Choose STOCK (0, default — stock analog AN2 via 07-01..07-03 alignment) or DSP (1 — routes FM and FM-N LCD S-meter through the 11-point 05-01..05-11 DSP calibration curve matching CAT SM0; / RM1;). Press [CLAR] while editing and click MULTI (or send EX19320;) to return to STOCK."
+
+[[guide.use]]
+keys = "Operate in FM or FM-N receive"
+text = "With Menu 19-32 set to DSP, the FM and FM-N front-panel S-meter bar tracks the same DSP signal strength reported on CAT SM0; / RM1; and SSB, feeding stock peak-hold, S-Meter Hold, and Rolling Average Meter automatically."

@@ -141,7 +141,7 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
     {
       gesture: "Quick tap [F]",
       result: hasModsPage
-        ? `Cycles through F-LIST quick-function pages and reaches the MODS tool page (${grammarModTools.join(", ")}). Tap [F] past the last page or hold [F] to exit back to RX.`
+        ? `Cycles forward through F-LIST quick-function pages and reaches the MODS tool page (${grammarModTools.join(", ")}). Inside F-LIST or MODS, hold [F] briefly (~0.5 s until the short cue click, then release before 1.0 s) to step backward to the previous enabled page; hold [F] (~1.0 s) to exit back to RX.`
         : "Opens and cycles through the F-LIST quick-function pages. Tap again or push MULTI to edit a highlighted function.",
       modIds: hasModsPage ? modsList(set, ["profiles", "quick-tune", "swr-sweep", "dynamic-power"]) : [],
     },
@@ -432,7 +432,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
         {
           trigger: "Quick tap [F]",
           effect: hasModsPage
-            ? `Cycles F-LIST pages and includes the MODS page (${modTools.join(", ")}). Tap [F] past the last page or hold [F] to exit back to RX.`
+            ? `Cycles forward through F-LIST pages and includes the MODS page (${modTools.join(", ")}). Hold [F] briefly (~0.5 s cue click, release before 1.0 s) while on a stock F-LIST or MODS page to step backward to the previous enabled page; hold [F] (~1.0 s) to exit back to RX.`
             : "Opens and cycles through F-LIST quick-function pages.",
           modIds: hasModsPage ? modsList(set, ["profiles", "quick-tune", "swr-sweep", "dynamic-power"]) : [],
         },
@@ -1047,6 +1047,7 @@ export function buildMenuAnnotations(modIds = RECOMMENDED_PATCH_IDS) {
   }
   add("02-05", "s-meter-hold", "Controls the peak-hold tick on the live RX/TX meter bar; separate from Menu 19-09 TX SMETER HOLD (CAT EX1909), which displays a pre-TX peak S-meter reminder badge while transmitting.");
   add("02-05", "meter-avg", "Kept intact alongside Menu 19-17 METER AVG (CAT EX1917); the 1-second rolling average marker automatically yields whenever it touches stock peak-hold.");
+  add("02-05", "fm-smeter", "Automatically tracks the DSP FM S-meter reading when Menu 19-32 FM SMETER (CAT EX1932) is set to DSP.");
   add("04-01", "menu-favorites", "Supports live MULTI overlay editing when assigned to a Menu Favorite ([F]+[A/B/C]).");
   add("05-04", "swr-tone", "Controls volume of the falling-pitch SWR Audio Tone (enabled via Menu 19-02; 0 mutes it even when MONI is off).");
   add("05-18", "clar-xit", "Preserved untouched by Clarifier long-press temporary XIT—your saved mode stays intact across power cycles.");

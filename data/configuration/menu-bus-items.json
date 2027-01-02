@@ -1,5 +1,5 @@
 {
-  "revision": "f0d32ccbb9c994397e93dbaca1b7a8a8d7f65bb8",
+  "revision": "853e8cea17dd258967bd16b86a698a5ff47fb51f",
   "items": [
     {
       "menu": "19-01",
@@ -1356,6 +1356,64 @@
           "value": 5,
           "label": "USR2",
           "description": "User-editable 3-band curve slot 2 (persisted in FRAM)."
+        }
+      ]
+    },
+    {
+      "menu": "19-32",
+      "slot": 31,
+      "cat": "EX1932",
+      "catWidth": 1,
+      "modId": "fm-smeter",
+      "path": "patches/fm-smeter/patch.toml",
+      "title": "FM SMETER",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Choose whether FM and FM-N LCD S-meter uses stock analog AN2 or the 11-point DSP S-meter path matching CAT SM0;.",
+      "options": [
+        {
+          "value": 0,
+          "label": "STOCK",
+          "description": "Stock FM LCD S-meter via analog AN2 and 07-01..07-03 alignment (default)."
+        },
+        {
+          "value": 1,
+          "label": "DSP",
+          "description": "Route FM and FM-N LCD S-meter through dsp_rx_smeter_avg and 05-01..05-11 calibration to match CAT SM0;."
+        }
+      ]
+    },
+    {
+      "menu": "19-33",
+      "slot": 32,
+      "cat": "EX1933",
+      "catWidth": 1,
+      "modId": "cw-wpm-badge",
+      "path": "patches/cw-wpm-badge/patch.toml",
+      "title": "CW WPM BADGE",
+      "kind": "bool",
+      "default": 1,
+      "min": 0,
+      "max": 1,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Show the live CW keyer speed (WPM) side badge in CW and CW-R operating modes.",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "Hide the CW WPM side badge."
+        },
+        {
+          "value": 1,
+          "label": "ON",
+          "description": "Show the two-row WPM side badge in CW and CW-R modes (default)."
         }
       ]
     }

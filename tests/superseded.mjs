@@ -14,7 +14,7 @@ const retired = "ifshift_preserve";
 const replacement = "band-filters";
 const superseded = "modekeys";
 const supersededTarget = "softkey-pages";
-const supersededIds = new Set(["bandupdown", "quickdial_fine", "modekeys"]);
+const supersededIds = new Set(["bandupdown", "quickdial_fine", "modekeys", "eq"]);
 const search = href => new URL(href, "https://example.org").search;
 
 // Active discovery hides superseded mods and completely excludes retired mods.
@@ -26,6 +26,7 @@ assert.equal(PATCH_BY_ID[retired], undefined);
 assert.equal(PATCH_BY_ID["bandupdown"].supersededBy, "band-key");
 assert.equal(PATCH_BY_ID["quickdial_fine"].supersededBy, "smart-quick-dial");
 assert.equal(PATCH_BY_ID[superseded].supersededBy, supersededTarget);
+assert.equal(PATCH_BY_ID["eq"].supersededBy, "rx-eq");
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[supersededTarget], new Set()), []);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[supersededTarget], new Set([superseded])), [superseded]);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[replacement], new Set()), []);

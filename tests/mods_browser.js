@@ -224,6 +224,14 @@
         const guide = $("#modal-mod-guide").textContent;
         check(guide.includes("18-02") && guide.includes("02-05") && guide.includes("19-31") && guide.includes("EX1931") && guide.includes("MODS → EQ"), "RX Parametric EQ DSP warning, Menu 19-31, and MODS -> EQ guide");
       }
+      if (id === "fm-smeter") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(guide.includes("19-32") && guide.includes("EX1932") && guide.includes("STOCK") && guide.includes("DSP"), "FM DSP S-Meter Menu 19-32 and STOCK/DSP controls");
+      }
+      if (id === "cw-wpm-badge") {
+        const guide = $("#modal-mod-guide").textContent;
+        check(guide.includes("19-33") && guide.includes("EX1933") && guide.includes("WPM"), "CW WPM Badge Menu 19-33 and WPM display guide");
+      }
       if (id === "true-ipo") {
         const guide = $("#modal-mod-guide").textContent;
         check(guide.includes("RL1001") && guide.includes("VFO-A") && guide.includes("VFO-B"), "True IPO RFAMP1 bypass and VFO A/B comparison");

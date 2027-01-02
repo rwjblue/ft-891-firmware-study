@@ -116,6 +116,9 @@
     "2027-01-01/s-meter-hold-tx-menu-label.toml": 29,
     "2027-01-01/sotamat-wspr-dds2-polarity-and-cw-bfo.toml": 30,
     "2027-01-01/spectral-dnr.toml": 29,
+    "2027-01-02/cw-wpm-badge.toml": 32,
+    "2027-01-02/flist-prev-page.toml": 32,
+    "2027-01-02/fm-smeter.toml": 32,
     "2027-01-02/mode-select-non-vfo-sideband.toml": 31,
     "2027-01-02/rx-eq.toml": 31,
     "2027-01-02/spectral-dnr-radio-tested.toml": 31

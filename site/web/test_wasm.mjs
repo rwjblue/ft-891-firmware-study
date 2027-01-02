@@ -2196,6 +2196,8 @@ function testBuildVersionSpecAndDecoder() {
     sotamat: 48,
     "spectral-dnr": 49,
     "rx-eq": 50,
+    "fm-smeter": 51,
+    "cw-wpm-badge": 52,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -5755,6 +5757,9 @@ function testModsRecommendation() {
   assert.deepEqual(powerTask.map((f) => f.id), ["eco-dim", "idle-sleep", "dsp-idle"]);
   assert.equal(resolveFeatureId("band-up-down"), "band-key");
   assert.equal(resolveFeatureId("cw-hang"), "smart-cw-bkin");
+  assert.equal(resolveFeatureId("rx-audio-eq"), "rx-eq");
+  assert.ok(searchFeatures("fm smeter").some((f) => f.id === "fm-smeter" && f.modId === "fm-smeter"));
+  assert.ok(searchFeatures("cw wpm badge").some((f) => f.id === "cw-wpm-badge" && f.modId === "cw-wpm-badge"));
   const extras = searchFeatures("", { taskGroup: "extras" });
   assert.ok(extras.length >= 4 && extras.every((f) => f.tier === "optional" || f.tier === "lab"));
   for (const feat of FEATURE_CATALOG) {
