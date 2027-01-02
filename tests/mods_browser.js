@@ -57,12 +57,16 @@
     shortcutTitleBtn.click();
     check(
       !$("#mod-detail-modal").classList.contains("hidden") &&
-        new URLSearchParams(frame.contentWindow.location.search).get("mod") === "menu-favorites" &&
+        frame.contentWindow.location.pathname === "/features/menu-favorites/" &&
         $("#modal-mod-title").textContent === PATCH_CATALOG.find((m) => m.id === "menu-favorites").name,
-      "clicking feature card title opens matching mod detail modal"
+      "clicking feature card title opens matching mod detail modal and updates URL to /features/<id>/"
     );
     $("#btn-modal-close").click();
-    check($("#mod-detail-modal").classList.contains("hidden"), "modal closed after title click");
+    check(
+      $("#mod-detail-modal").classList.contains("hidden") &&
+        frame.contentWindow.location.pathname === "/features.html",
+      "modal closed and URL returned to /features.html after title click"
+    );
     check(
       frame.contentDocument.activeElement === $("#feature-programmable-shortcuts .feature-card-title-btn"),
       "closing modal restores focus to feature card title button"
@@ -73,7 +77,7 @@
     dnrTitleBtn.click();
     check(
       !$("#mod-detail-modal").classList.contains("hidden") &&
-        new URLSearchParams(frame.contentWindow.location.search).get("mod") === "spectral-dnr" &&
+        frame.contentWindow.location.pathname === "/features/spectral-dnr/" &&
         !$("#modal-mod-demo").classList.contains("hidden") &&
         Boolean($("#modal-mod-demo .mod-audio-demo")),
       "clicking Spectral DNR feature card title opens modal with interactive audio demo"
@@ -89,6 +93,40 @@
     $("#feature-spectral-dnr .feature-card-title-btn").click();
     $("#btn-modal-toggle-pack").click();
     $("#btn-modal-close").click();
+
+    // Direct per-mod share route (/features/spectral-dnr/) opens modal + audio demo + copy link + close back to /features.html
+    await load("./features/spectral-dnr/", "#modal-mod-demo .mod-audio-demo");
+    check(
+      !$("#mod-detail-modal").classList.contains("hidden") &&
+        frame.contentWindow.location.pathname === "/features/spectral-dnr/" &&
+        $("#modal-mod-title").textContent === PATCH_CATALOG.find((m) => m.id === "spectral-dnr").name,
+      "direct /features/spectral-dnr/ route opens modal and interactive audio demo"
+    );
+    let copiedModLink = "";
+    Object.defineProperty(frame.contentWindow.navigator, "clipboard", {
+      value: { writeText: async (url) => { copiedModLink = url; } },
+      configurable: true,
+    });
+    $("#btn-modal-copy-link").click();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    check(copiedModLink === `${location.origin}/features/spectral-dnr/`, `copy link copies permalink: ${copiedModLink}`);
+    $("#btn-modal-close").click();
+    check(
+      $("#mod-detail-modal").classList.contains("hidden") &&
+        frame.contentWindow.location.pathname === "/features.html",
+      "closing direct /features/spectral-dnr/ modal returns URL to /features.html"
+    );
+
+    // Legacy ?mod=spectral-dnr still opens modal and normalizes URL to /features/spectral-dnr/
+    await load("./features.html?mod=spectral-dnr", "#modal-mod-demo .mod-audio-demo");
+    check(
+      !$("#mod-detail-modal").classList.contains("hidden") &&
+        frame.contentWindow.location.pathname === "/features/spectral-dnr/" &&
+        !frame.contentWindow.location.search,
+      "legacy ?mod=spectral-dnr opens modal and normalizes URL to /features/spectral-dnr/"
+    );
+    $("#btn-modal-close").click();
+    await load("./features.html", "#features-grid .feature-card");
 
     // Search discovers USB/LSB switching directly (Jacco's discoverability case)
     const search = $("#feature-search");
@@ -113,7 +151,7 @@
     manualTitleBtn.click();
     check(
       !$("#mod-detail-modal").classList.contains("hidden") &&
-        new URLSearchParams(frame.contentWindow.location.search).get("mod") === "mode-select",
+        frame.contentWindow.location.pathname === "/features/mode-select/",
       "clicking Per-Mod Reference title opens matching mod detail modal"
     );
     $("#btn-modal-close").click();
@@ -243,7 +281,7 @@
       if (id === "swr-sweep") {
         const plot = $("#modal-mod-preview img");
         await plot.decode();
-        check($("#modal-mod-preview svg") && plot.getAttribute("src") === "./swr-sweep.svg", "SWR comparison");
+        check($("#modal-mod-preview svg") && new URL(plot.src, frame.contentWindow.location.href).pathname === "/swr-sweep.svg", "SWR comparison");
         check($("#modal-mod-guide").textContent.includes("until SWEEP is highlighted") &&
           $("#modal-mod-guide").textContent.includes("transmits automatically") &&
           $("#modal-mod-guide").textContent.includes("repeat until stopped") &&

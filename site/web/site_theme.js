@@ -3,6 +3,27 @@
   const key = "ft891-site-theme";
   const labKey = "ft891-lab-mode";
   const root = document.documentElement;
+  const scriptBaseUrl = (() => {
+    try {
+      const src = document.currentScript?.src;
+      if (src) return new URL("./", src);
+    } catch {
+      // Fallback to relative paths in non-browser test harnesses.
+    }
+    return null;
+  })();
+
+  function siteRootUrl(relPath) {
+    const clean = String(relPath || "").replace(/^\.\//, "");
+    if (scriptBaseUrl) {
+      try {
+        return new URL(clean, scriptBaseUrl).href;
+      } catch {
+        // Fall through to relative path.
+      }
+    }
+    return `./${clean}`;
+  }
   function apply(value) {
     root.style.colorScheme = value === "light" || value === "dark" ? value : "";
   }
@@ -248,8 +269,8 @@
 
     function updateChangelogHref() {
       return (isFirmwareRollout() || isMaintenanceRollout())
-        ? `./changelog.html#dist-${detectedDist}`
-        : "./changelog.html";
+        ? siteRootUrl(`changelog/dist-${detectedDist}/`)
+        : siteRootUrl("changelog.html");
     }
 
     function syncBannerOffset() {
@@ -436,7 +457,7 @@
       inFlight = true;
       lastCheckAt = now;
       try {
-        const response = await fetch("./changelog_index.json", { cache: "no-cache", redirect: "error" });
+        const response = await fetch(siteRootUrl("changelog_index.json"), { cache: "no-cache", redirect: "error" });
         if (!response || !response.ok) return;
         evaluateChangelogIndex(await response.json());
       } catch {
@@ -635,6 +656,52 @@
   document.addEventListener("click", (event) => {
     const activeMenu = event?.target?.closest?.("details.nav-menu") || null;
     closeNavMenus(activeMenu);
+    const copyTrigger = event?.target?.closest?.("[data-copy-permalink]");
+    if (copyTrigger) {
+      const rel = copyTrigger.getAttribute("data-copy-permalink") || "";
+      const url = (() => {
+        if (rel && scriptBaseUrl) {
+          try {
+            return new URL(rel.replace(/^\.\//, ""), scriptBaseUrl).href;
+          } catch {
+            // Fall through.
+          }
+        }
+        if (typeof location !== "undefined" && location.origin) {
+          if (rel) {
+            try {
+              return new URL(rel.replace(/^\.\//, "/"), location.origin).href;
+            } catch {
+              // Fall through.
+            }
+          }
+          if (location.pathname) return `${location.origin}${location.pathname}`;
+        }
+        return rel;
+      })();
+      const statusEl = document.getElementById?.("changelog-copy-status");
+      const origLabel = copyTrigger.dataset?.copyOrigLabel || copyTrigger.textContent || "Copy link";
+      if (copyTrigger.dataset && !copyTrigger.dataset.copyOrigLabel) {
+        copyTrigger.dataset.copyOrigLabel = origLabel;
+      }
+      const finish = (copied) => {
+        copyTrigger.textContent = copied ? "Copied" : "Linked";
+        if (statusEl) {
+          statusEl.textContent = copied ? "Link copied to clipboard." : url;
+        }
+        if (typeof setTimeout === "function") {
+          setTimeout(() => {
+            copyTrigger.textContent = origLabel;
+          }, 1800);
+        }
+      };
+      if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(url).then(() => finish(true), () => finish(false));
+      } else {
+        finish(false);
+      }
+      return;
+    }
     const trigger = event?.target?.closest?.("[data-feedback-email]");
     if (!trigger) return;
     event.preventDefault?.();

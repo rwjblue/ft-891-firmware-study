@@ -2,9 +2,13 @@
 import guides from "../../.stage/guides.json";
 import type { Page } from "../lib/pages";
 
-interface Props { page: Page }
-const { page } = Astro.props;
-const isHome = !page.guide && page.slug === "index";
+interface Props {
+  page: Page;
+  base?: string;
+}
+const { page, base = "./" } = Astro.props;
+const isSubpage = Boolean(page.canonicalPath || base !== "./");
+const isHome = !page.guide && page.slug === "index" && !isSubpage;
 const isTools = !page.guide && (page.slug === "decoder" || page.slug === "presets" || page.slug === "sdk");
 const isGuides = Boolean(page.guide) || (!page.guide && page.slug === "changelog");
 const simulator = !page.guide && page.slug === "simulator";
@@ -23,7 +27,7 @@ const guideDescriptions: Readonly<Record<string, string>> = {
 <nav class="site-nav" aria-label="Primary">
   <div class="nav-inner">
     <div class="brand-group">
-      <a href="./index.html" class="brand" aria-current={isHome ? "page" : undefined}>
+      <a href={`${base}index.html`} class="brand" aria-current={isHome ? "page" : undefined}>
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="brand-title">FT-891 <strong>Open Firmware</strong></span>
       </a>
@@ -35,12 +39,12 @@ const guideDescriptions: Readonly<Record<string, string>> = {
       )}
     </div>
     <div class="nav-links">
-      <a href="./features.html" class={!page.guide && page.slug === "features" ? "active" : undefined}
-        aria-current={!page.guide && page.slug === "features" ? "page" : undefined}>Features</a>
-      <a href="./manual.html" class={!page.guide && page.slug === "manual" ? "active" : undefined}
-        aria-current={!page.guide && page.slug === "manual" ? "page" : undefined}>Manual</a>
-      <a href="./flash.html" class={!page.guide && page.slug === "flash" ? "active" : undefined}
-        aria-current={!page.guide && page.slug === "flash" ? "page" : undefined}>Install</a>
+      <a href={`${base}features.html`} class={!page.guide && page.slug === "features" ? "active" : undefined}
+        aria-current={!isSubpage && !page.guide && page.slug === "features" ? "page" : undefined}>Features</a>
+      <a href={`${base}manual.html`} class={!page.guide && page.slug === "manual" ? "active" : undefined}
+        aria-current={!isSubpage && !page.guide && page.slug === "manual" ? "page" : undefined}>Manual</a>
+      <a href={`${base}flash.html`} class={!page.guide && page.slug === "flash" ? "active" : undefined}
+        aria-current={!isSubpage && !page.guide && page.slug === "flash" ? "page" : undefined}>Install</a>
       <details class="nav-menu">
         <summary class={isTools ? "nav-menu-trigger active" : "nav-menu-trigger"}>
           <span>Tools</span>
@@ -48,8 +52,8 @@ const guideDescriptions: Readonly<Record<string, string>> = {
         </summary>
         <div class="nav-dropdown">
           {toolLinks.map(({ slug, label, desc }) => (
-            <a href={`./${slug}.html`} class={!page.guide && page.slug === slug ? "active" : undefined}
-              aria-current={!page.guide && page.slug === slug ? "page" : undefined}>
+            <a href={`${base}${slug}.html`} class={!page.guide && page.slug === slug ? "active" : undefined}
+              aria-current={!isSubpage && !page.guide && page.slug === slug ? "page" : undefined}>
               <span class="nav-dropdown-label">{label}</span>
               <span class="nav-dropdown-desc">{desc}</span>
             </a>
@@ -62,21 +66,21 @@ const guideDescriptions: Readonly<Record<string, string>> = {
           <svg class="nav-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" /></svg>
         </summary>
         <div class="nav-dropdown">
-          <a href="./changelog.html" class={!page.guide && page.slug === "changelog" ? "active" : undefined}
-            aria-current={!page.guide && page.slug === "changelog" ? "page" : undefined}>
+          <a href={`${base}changelog.html`} class={!page.guide && page.slug === "changelog" ? "active" : undefined}
+            aria-current={!isSubpage && !page.guide && page.slug === "changelog" ? "page" : undefined}>
             <span class="nav-dropdown-label">Changelog</span>
             <span class="nav-dropdown-desc">Firmware releases &amp; site updates</span>
           </a>
           {guides.map(({ slug, title }) => (
-            <a href={`./${slug}.html`} class={page.guide && page.slug === slug ? "active" : undefined}>
+            <a href={`${base}${slug}.html`} class={page.guide && page.slug === slug ? "active" : undefined}>
               <span class="nav-dropdown-label">{title}</span>
               {guideDescriptions[slug] && <span class="nav-dropdown-desc">{guideDescriptions[slug]}</span>}
             </a>
           ))}
         </div>
       </details>
-      <a href="./simulator.html" class={simulator ? "nav-pill active" : "nav-pill"}
-        aria-current={simulator ? "page" : undefined}>Live Simulator</a>
+      <a href={`${base}simulator.html`} class={simulator ? "nav-pill active" : "nav-pill"}
+        aria-current={!isSubpage && simulator ? "page" : undefined}>Live Simulator</a>
     </div>
   </div>
 </nav>

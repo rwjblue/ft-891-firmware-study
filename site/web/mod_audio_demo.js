@@ -147,12 +147,25 @@ export function createModAudioDemo(modId, hostEl, doc = globalThis.document) {
     return lastActiveEngine;
   }
 
+  function resolveRuntimeAudioUrl(url) {
+    if (!url || /^https?:\/\//i.test(url)) return url;
+    try {
+      const base = new URL("./", import.meta.url);
+      if (/^https?:$/i.test(base.protocol)) {
+        return new URL(url, base).href;
+      }
+    } catch {
+      // Fallback to raw relative URL in non-HTTP environments.
+    }
+    return url;
+  }
+
   function fetchRawBytes(url) {
     if (rawCache.has(url)) return Promise.resolve(rawCache.get(url));
     if (rawPending.has(url)) return rawPending.get(url);
     const ctrl = typeof AbortController === "function" ? new AbortController() : null;
     if (ctrl) controllers.add(ctrl);
-    const p = fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+    const p = fetch(resolveRuntimeAudioUrl(url), ctrl ? { signal: ctrl.signal } : undefined)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status} loading audio clip`);
         return res.arrayBuffer();

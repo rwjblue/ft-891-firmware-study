@@ -11,8 +11,15 @@ export const links = [
 
 export function ogImagePath(slug: string): string {
   if (slug === "index") return "/og-card.png";
-  if (slug === "features") return "/og-mods.png";
+  if (slug === "features") return "/og/features.png";
+  if (slug === "changelog") return "/og/changelog.png";
+  if (slug === "manual") return "/og/manual.png";
   return `/og-${slug}.png`;
+}
+
+export function rebaseHref(href: string, base = "./"): string {
+  if (base === "./" || !href.startsWith("./")) return href;
+  return `${base}${href.slice(2)}`;
 }
 
 export type Page = {
@@ -24,6 +31,7 @@ export type Page = {
   socialDescription: string;
   imageAlt: string;
   ogImage?: string;
+  canonicalPath?: string;
 } | {
   guide?: false;
   slug: typeof links[number]["slug"] | "sdk";
@@ -34,6 +42,7 @@ export type Page = {
   twitterDescription?: string;
   imageAlt?: string;
   ogImage?: string;
+  canonicalPath?: string;
   bodyClass?: string;
   stylesheet?: string;
 };

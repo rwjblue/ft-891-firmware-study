@@ -116,6 +116,38 @@ test("preview-site serves exact paths and bytes, GET/HEAD MIME and validators", 
   await stop("SIGINT");
 });
 
+test("preview-site resolves directory index.html routes and 301-redirects slashless directory routes", async t => {
+  const { cwd, dist } = fixture(t);
+  const modDir = join(dist, "features/spectral-dnr");
+  mkdirSync(modDir, { recursive: true });
+  const modHtml = Buffer.from("<title>Spectral DNR</title>\n");
+  writeFileSync(join(modDir, "index.html"), modHtml);
+  const { send, stop } = await start(t, cwd);
+
+  const dirResp = await send("/features/spectral-dnr/");
+  assert.equal(dirResp.status, 200);
+  assert.equal(dirResp.headers["content-type"], "text/html");
+  assert.deepEqual(dirResp.body, modHtml);
+
+  const headResp = await send("/features/spectral-dnr/", "HEAD");
+  assert.equal(headResp.status, 200);
+  assert.equal(headResp.headers["content-length"], String(modHtml.length));
+  assert.equal(headResp.body.length, 0);
+
+  const redirectResp = await send("/features/spectral-dnr");
+  assert.equal(redirectResp.status, 301);
+  assert.equal(redirectResp.headers.location, "/features/spectral-dnr/");
+
+  const redirectQueryResp = await send("/features/spectral-dnr?mods=spectral-dnr");
+  assert.equal(redirectQueryResp.status, 301);
+  assert.equal(redirectQueryResp.headers.location, "/features/spectral-dnr/?mods=spectral-dnr");
+
+  // Directories without index.html remain 404.
+  assert.equal((await send("/patches")).status, 404);
+  assert.equal((await send("/patches/")).status, 404);
+  await stop("SIGINT");
+});
+
 test("preview-site has no traversal, listings, source, SPA fallback or mutable paths", async t => {
   const { cwd, dist } = fixture(t);
   writeFileSync(join(dist, ".hidden"), "hidden");

@@ -132,14 +132,25 @@ export function setRecipeHref(link, href) {
   }
 }
 
-export function createNavRecipeUpdater(root, pages) {
+export function createNavRecipeUpdater(root, pages, prefixFn = null) {
   const allowed = new Set(pages);
+  const canonicalKey = (rawHref) => {
+    if (!rawHref) return "";
+    if (allowed.has(rawHref)) return rawHref;
+    const stripped = rawHref.replace(/^(?:\.\.\/)+/, "./");
+    return allowed.has(stripped) ? stripped : "";
+  };
   const entries = [...root.querySelectorAll(".site-nav a, .site-footer a")]
-    .map((link) => [link, link.getAttribute("href")])
-    .filter(([, page]) => allowed.has(page));
+    .map((link) => [link, canonicalKey(link.getAttribute("href"))])
+    .filter(([, page]) => Boolean(page));
   return (hrefs) => {
+    const prefix = typeof prefixFn === "function" ? prefixFn() : "./";
     for (const [link, page] of entries) {
-      setRecipeHref(link, hrefs?.[page] || "");
+      const raw = hrefs?.[page] || "";
+      const next = raw && prefix !== "./" && raw.startsWith("./")
+        ? `${prefix}${raw.slice(2)}`
+        : raw;
+      setRecipeHref(link, next);
     }
   };
 }

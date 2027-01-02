@@ -15,6 +15,7 @@ import "./build-web-guides.test.ts";
 import "./sync-web-modules.test.ts";
 import "./site-input-reference.test.ts";
 import "./preview-site.test.ts";
+import "./og-cards.test.ts";
 import "./site-contract.test.ts";
 import "./manual.test.ts";
 import "./menu-bus-items.test.ts";

@@ -5,14 +5,22 @@ import PrimaryNav from "../components/PrimaryNav.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import type { Page } from "../lib/pages";
 
-interface Props { page: Page }
-const { page } = Astro.props;
+interface Props {
+  page: Page;
+  base?: string;
+  canonicalPath?: string;
+  ogImage?: string;
+  bodyAttrs?: Record<string, string>;
+}
+const { page, base = "./", canonicalPath, ogImage, bodyAttrs = {} } = Astro.props;
 const cfAnalyticsToken = process.env.FT891_CF_WEB_ANALYTICS_TOKEN?.trim() || "";
 ---
 <!doctype html>
 <html lang="en">
 <head>
-  <slot name="head"><PageHead page={page} /></slot>
+  <slot name="head">
+    <PageHead page={page} base={base} canonicalPath={canonicalPath} ogImage={ogImage} />
+  </slot>
   {siteBuild.commit && <meta name="ft891-site-build" content={siteBuild.commit} />}
   {siteBuild.distributionRevision > 0 && (
     <meta name="ft891-firmware-distribution" content={String(siteBuild.distributionRevision)} />
@@ -26,11 +34,11 @@ const cfAnalyticsToken = process.env.FT891_CF_WEB_ANALYTICS_TOKEN?.trim() || "";
     ></script>
   )}
 </head>
-<body class={page.guide ? undefined : page.bodyClass}>
+<body class={page.guide ? undefined : page.bodyClass} {...bodyAttrs}>
   <slot name="before-nav" />
-  <PrimaryNav page={page} />
+  <PrimaryNav page={page} base={base} />
   <slot />
-  {!page.guide && <slot name="footer"><SiteFooter /></slot>}
+  {!page.guide && <slot name="footer"><SiteFooter base={base} /></slot>}
   <slot name="scripts" />
 </body>
 </html>

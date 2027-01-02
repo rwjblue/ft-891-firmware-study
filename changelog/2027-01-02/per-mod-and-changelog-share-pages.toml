@@ -1,0 +1,8 @@
+audience = "operator"
+section = "Added"
+summary = "Added dedicated shareable pages for every mod (`/features/<mod-id>/`) and every changelog release (`/changelog/<entry-id>/`) with custom `1200×630` OpenGraph preview cards showing live stock vs. patched FT-891 LCDs, verification badges, and release highlights."
+mods = []
+links = [
+  "https://ft891.n1rwj.com/features.html",
+  "https://ft891.n1rwj.com/changelog.html",
+]

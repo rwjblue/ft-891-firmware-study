@@ -859,7 +859,7 @@ test("site update banner distinguishes firmware, maintenance, and site-only roll
   const maint = runRollout([{ distributionRevision: 13, source: "ft-891-firmware-study" }]);
   assert.equal(maint.badge, "Update available");
   assert.ok(maint.text.includes("Distribution 13 (maintenance update)"));
-  assert.equal(maint.linkHref, "./changelog.html#dist-13");
+  assert.equal(maint.linkHref, "./changelog/dist-13/");
 
   // Full firmware distribution rollout (patch changes at Dist 13).
   const fw = runRollout([
@@ -868,7 +868,7 @@ test("site update banner distinguishes firmware, maintenance, and site-only roll
   ]);
   assert.equal(fw.badge, "Firmware update");
   assert.ok(fw.text.includes("Firmware Distribution 13 rolled out"));
-  assert.equal(fw.linkHref, "./changelog.html#dist-13");
+  assert.equal(fw.linkHref, "./changelog/dist-13/");
 
   // Multi-release jump where an intermediate release has firmware patches and the latest is maintenance-only.
   const multi = runRollout([
@@ -877,5 +877,43 @@ test("site update banner distinguishes firmware, maintenance, and site-only roll
   ], "6");
   assert.equal(multi.badge, "Firmware update");
   assert.ok(multi.text.includes("Firmware Distribution 8 rolled out"));
-  assert.equal(multi.linkHref, "./changelog.html#dist-8");
+  assert.equal(multi.linkHref, "./changelog/dist-8/");
+});
+
+test("site_theme.js resolves changelog_index.json from currentScript and handles delegated data-copy-permalink clicks", async () => {
+  const docListeners: Record<string, ((event?: unknown) => unknown)[]> = {};
+  const copied: string[] = [];
+  const statusEl = { textContent: "" };
+  const copyBtn = {
+    textContent: "Copy link",
+    dataset: {} as Record<string, string>,
+    getAttribute: (name: string) => name === "data-copy-permalink" ? "./changelog/dist-30/" : null,
+    closest: (sel: string) => sel === "[data-copy-permalink]" ? copyBtn : null,
+  };
+  const document = {
+    currentScript: { src: "https://ft891.n1rwj.com/site_theme.js" },
+    documentElement: { style: { colorScheme: "" } },
+    getElementById: (id: string) => id === "changelog-copy-status" ? statusEl : null,
+    querySelectorAll: () => [],
+    addEventListener: (name: string, fn: (event?: unknown) => unknown) => {
+      (docListeners[name] ??= []).push(fn);
+    },
+  };
+  const sandbox: Record<string, unknown> = {
+    document,
+    URL,
+    navigator: {
+      clipboard: {
+        writeText: async (text: string) => { copied.push(text); },
+      },
+    },
+    location: { origin: "https://ft891.n1rwj.com", pathname: "/changelog/dist-30/", search: "" },
+  };
+  sandbox.globalThis = sandbox;
+  runInNewContext(read("site/web/site_theme.js"), sandbox);
+  for (const fn of docListeners.click ?? []) fn({ target: copyBtn });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(copied, ["https://ft891.n1rwj.com/changelog/dist-30/"]);
+  assert.equal(copyBtn.textContent, "Copied");
+  assert.equal(statusEl.textContent, "Link copied to clipboard.");
 });

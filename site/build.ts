@@ -6,6 +6,7 @@ import { publishedRevision } from "../tools/build-changelog-index.ts";
 import { buildGuides } from "../tools/build-web-guides.ts";
 import { loadManifest } from "../tools/fetch-web-flasher.ts";
 import { verifyCurrentFirmwareDistribution, writeFirmwareDistributionModule } from "../tools/firmware-distribution.ts";
+import { generateOgCards } from "../tools/og-cards.ts";
 import { buildPublicChangelogDataset, renderAtomFeed } from "../tools/public-changelog.ts";
 import { assetPaths, assetRoot } from "../tools/site-contract.ts";
 import { moduleGraph, pages } from "../tools/sync-web-modules.ts";
@@ -56,7 +57,7 @@ function localNotes() {
   return notes;
 }
 
-function build(notes?: string) {
+async function build(notes?: string) {
   const source = notes ? ["--published-patches", resolve(notes)] : [];
   run("mise/tasks/build-wasm", ...force);
   if (notes) run("mise/tasks/fetch-web-flasher", ...force);
@@ -93,15 +94,22 @@ function build(notes?: string) {
     distributionId: publicChangelog.latestDistribution?.id ?? "",
     distributionMaintenance: publicChangelog.latestDistribution?.maintenance ?? false,
   }));
+  const { manifest: ogManifest } = await generateOgCards({
+    publicChangelog,
+    stageDir: stage,
+  });
+  const ogPaths = Object.keys(ogManifest).sort();
 
   const paths = assetPaths(notes ? loadManifest() : undefined);
-  checkAssetPaths(paths);
+  checkAssetPaths([...paths, ...ogPaths]);
   const groups = Map.groupBy(paths, assetRoot);
   for (const [root, files] of groups) copyFiles(root, `${stage}/public`, files);
+  copyFiles(stage, `${stage}/public`, ogPaths);
   run("npm", "--offline", "--workspace", "site", "run", "build");
   checkInputs(output);
   run(process.execPath, "tools/site-contract.ts", ...source, "--root", output);
   for (const [root, files] of groups) compareAssets(root, output, files);
+  compareAssets(stage, output, ogPaths);
   renameSync(output, target);
   console.log(`Verified ${target}`);
 }
@@ -124,7 +132,7 @@ await verifyCurrentFirmwareDistribution();
 clean(stage);
 clean(target);
 if (offline) {
-  build();
+  await build();
 } else {
-  build(notes ?? localNotes());
+  await build(notes ?? localNotes());
 }

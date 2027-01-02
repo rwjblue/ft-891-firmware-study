@@ -241,7 +241,7 @@ for (const btn of document.querySelectorAll("button[data-anchor]")) {
   btn.addEventListener("click", async () => {
     const id = btn.dataset.anchor;
     if (!id) return;
-    const url = `${location.origin}${location.pathname}#${id}`;
+    const url = new URL(`./changelog/${encodeURIComponent(id)}/`, location.href).href;
     const prevTimer = copyTimers.get(btn);
     if (prevTimer) clearTimeout(prevTimer);
 

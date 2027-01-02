@@ -40,6 +40,8 @@ on:
       - "tools/firmware-distribution.ts"
       - "tools/build-changelog-index.ts"
       - "tools/public-changelog.ts"
+      - "tools/og-cards.ts"
+      - "tools/og-fonts/**"
       - "tools/build-mod-guides.ts"
       - "tools/menu-bus-items.ts"
       - "mise.toml"

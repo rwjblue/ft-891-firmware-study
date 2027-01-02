@@ -1,0 +1,92 @@
+---
+import changelogData from "../../../../.stage/changelog.json";
+import ChangelogEntryCard, { type ChangelogEntry } from "../../../components/ChangelogEntryCard.astro";
+import SiteFooter from "../../../components/SiteFooter.astro";
+import SiteLayout from "../../../layouts/SiteLayout.astro";
+
+interface LatestDistribution {
+  revision: number;
+  date: string;
+  id: string;
+  title: string;
+}
+
+export function getStaticPaths() {
+  const entries = changelogData.entries as ChangelogEntry[];
+  const latestDistribution = changelogData.latestDistribution as LatestDistribution | null;
+  return entries.map((entry, idx) => ({
+    params: { entry: entry.id },
+    props: {
+      entry,
+      newerEntry: idx > 0 ? { id: entries[idx - 1]!.id, title: entries[idx - 1]!.title } : null,
+      olderEntry: idx + 1 < entries.length ? { id: entries[idx + 1]!.id, title: entries[idx + 1]!.title } : null,
+      latestDistribution,
+    },
+  }));
+}
+
+interface Props {
+  entry: ChangelogEntry;
+  newerEntry: { id: string; title: string } | null;
+  olderEntry: { id: string; title: string } | null;
+  latestDistribution: LatestDistribution | null;
+}
+
+const { entry, newerEntry, olderEntry, latestDistribution } = Astro.props;
+const base = "../../";
+const page = {
+  slug: "changelog",
+  title: entry.title,
+  description: entry.summary,
+  socialTitle: `${entry.title} — FT-891 Open Firmware`,
+  socialDescription: entry.summary,
+  imageAlt: `${entry.title} (${entry.date}) — FT-891 Open Firmware release notes`,
+  ogImage: `/og/changelog/${entry.id}.png`,
+  canonicalPath: `/changelog/${entry.id}/`,
+} as const;
+---
+<SiteLayout page={page} base={base}>
+  <main class="flash-main">
+    <div class="container">
+      <div class="changelog-shell changelog-permalink-shell">
+        <div class="changelog-permalink-bar">
+          <a href={`${base}changelog.html`} class="btn btn-ghost btn-sm">← All updates</a>
+          <div class="changelog-feed-actions">
+            <a href={`${base}changelog.xml`} class="btn btn-secondary btn-sm">Atom Feed (All)</a>
+            <a href={`${base}firmware.xml`} class="btn btn-ghost btn-sm">Firmware Only Feed</a>
+          </div>
+        </div>
+
+        <span id="changelog-copy-status" class="sr-only" role="status" aria-live="polite"></span>
+
+        <ChangelogEntryCard
+          entry={entry}
+          latestDistributionRevision={latestDistribution?.revision}
+          base={base}
+          permalinkMode={true}
+        />
+
+        {(newerEntry || olderEntry) && (
+          <nav class="changelog-permalink-nav" aria-label="Adjacent updates">
+            <div>
+              {newerEntry && (
+                <a href={`${base}changelog/${newerEntry.id}/`} class="btn btn-ghost btn-sm">
+                  ← Newer: {newerEntry.title}
+                </a>
+              )}
+            </div>
+            <div>
+              {olderEntry && (
+                <a href={`${base}changelog/${olderEntry.id}/`} class="btn btn-ghost btn-sm">
+                  Older: {olderEntry.title} →
+                </a>
+              )}
+            </div>
+          </nav>
+        )}
+      </div>
+    </div>
+  </main>
+
+  <SiteFooter slot="footer" base={base} />
+</SiteLayout>

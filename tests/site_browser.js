@@ -54,8 +54,9 @@
     svg: ["image/svg+xml"], png: ["image/png"],
   };
   const ogCards = [
-    "og-card.png", "og-mods.png", "og-manual.png", "og-simulator.png", "og-flash.png",
-    "og-decoder.png", "og-presets.png", "og-changelog.png", "og-sdk.png", "og-faq.png", "og-recovery.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png",
+    "og-card.png", "og/features.png", "og/manual.png", "og-simulator.png", "og-flash.png",
+    "og-decoder.png", "og-presets.png", "og/changelog.png", "og-sdk.png", "og-faq.png", "og-recovery.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png",
+    "og/mods/spectral-dnr.png", "og/changelog/dist-30.png",
   ];
   const probes = new Set(["", "favicon.svg", "changelog.xml", "firmware.xml", ...ogCards, ...media, ...Object.keys(routes), "mods.html"]);
   const checkType = async name => {
@@ -399,13 +400,14 @@
       check(win().location.search === query && win().location.hash === "#help", "preserve decoder help link");
     }
 
-    // Legacy mods.html redirects to features.html preserving query parameters and hash fragments.
-    for (const [legacy, expectedSearch, expectedHash, readyCheck] of [
-      ["mods.html?mod=voltmeter#controls-guide", "?mod=voltmeter", "#controls-guide",
+    // Legacy mods.html redirects to features.html preserving query parameters and hash fragments
+    // (and mod deep links normalize cleanly to /features/<id>/).
+    for (const [legacy, expectedPath, expectedSearch, expectedHash, readyCheck] of [
+      ["mods.html?mod=voltmeter#controls-guide", "/features/voltmeter/", "?view=manual", "",
         () => $("#mods-main")?.classList.contains("is-manual-view") && $("#mod-detail-modal")?.offsetHeight],
-      ["mods.html#mod-dual-tx-meter", "", "#mod-dual-tx-meter",
+      ["mods.html#mod-dual-tx-meter", "/features/dual-tx-meter/", "", "",
         () => $("#mod-detail-modal")?.offsetHeight && $("#modal-mod-title")?.textContent.includes("Dual TX")],
-      ["mods.html?code=0CC-000QW3&view=manual", "?code=0CC-000QW3&view=manual", "",
+      ["mods.html?code=0CC-000QW3&view=manual", "/features.html", "?code=0CC-000QW3&view=manual", "",
         () => Boolean($(".manual-print-cover"))],
     ]) {
       const prev = frame.contentDocument;
@@ -414,7 +416,7 @@
       if (!frame.isConnected) document.body.append(frame);
       await until(() => {
         try {
-          return frame.contentDocument !== prev && win().location.pathname === "/features.html" && readyCheck();
+          return frame.contentDocument !== prev && win().location.pathname === expectedPath && readyCheck();
         } catch {
           return false;
         }
@@ -423,8 +425,27 @@
         `redirect preserved query/hash: ${legacy} -> ${win().location.href}`);
     }
 
+    // Verify dedicated per-mod and per-changelog static routes load cleanly across viewports.
+    for (const [subpath, selector] of [
+      ["features/spectral-dnr/", "#modal-mod-demo .mod-audio-demo"],
+      ["changelog/dist-30/", ".changelog-permalink-bar"],
+    ]) {
+      await open(subpath);
+      await until(() => Boolean($(selector)), `subpage ready: ${subpath}`);
+      for (const width of [1280, 390, 320]) {
+        frame.width = String(width);
+        await until(() => win().innerWidth === width, `resize ${subpath}: ${width}`);
+        check(frame.contentDocument.documentElement.scrollWidth <= width, `${subpath}: overflow at ${width}`);
+      }
+    }
+
     for (const [link, id] of [["?mod=voltmeter", "voltmeter"], ["#mod-dual-tx-meter", "dual-tx-meter"]]) {
-      await open(`features.html${link}`);
+      await new Promise(resolve => {
+        frame.onload = resolve;
+        frame.src = `./features.html${link}`;
+        if (!frame.isConnected) document.body.append(frame);
+      });
+      await until(() => win().location.pathname === `/features/${id}/`, `normalized route: ${link}`);
       const doc = frame.contentDocument;
       check($(".site-nav").inert && $("#mod-detail-modal").offsetHeight, `open dialog: ${link}`);
       // Chromium can move focus back to body when following the legacy fragment.

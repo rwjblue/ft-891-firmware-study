@@ -44,15 +44,20 @@ test("HTML must be explicitly closed with one HTML5 declaration and unique attri
 test("each page has one icon and unique, unambiguous social metadata", () => {
   // A lookup by name alone would hide an earlier, conflicting card or icon.
   const site = "https://ft891.n1rwj.com/";
+  const checkRoot = join(import.meta.dirname, "../site/.check");
+  const dynamicImageUrl = (relPath: string) => {
+    const hash8 = createHash("sha256").update(readFileSync(join(checkRoot, relPath))).digest("hex").slice(0, 8);
+    return `${site}${relPath}?v=${hash8}`;
+  };
   const expectedImages: Record<string, string> = {
     index: `${site}og-card.png`,
-    features: `${site}og-mods.png`,
-    manual: `${site}og-manual.png`,
+    features: dynamicImageUrl("og/features.png"),
+    manual: dynamicImageUrl("og/manual.png"),
     simulator: `${site}og-simulator.png`,
     flash: `${site}og-flash.png`,
     decoder: `${site}og-decoder.png`,
     presets: `${site}og-presets.png`,
-    changelog: `${site}og-changelog.png`,
+    changelog: dynamicImageUrl("og/changelog.png"),
     sdk: `${site}og-sdk.png`,
     faq: `${site}og-faq.png`,
     recovery: `${site}og-recovery.png`,
@@ -61,7 +66,7 @@ test("each page has one icon and unique, unambiguous social metadata", () => {
   };
   const seenImages = new Set<string>();
   for (const [page, expectedImage] of Object.entries(expectedImages)) {
-    const html = readFileSync(join(import.meta.dirname, `../site/.check/${page}.html`), "utf8");
+    const html = readFileSync(join(checkRoot, `${page}.html`), "utf8");
     const head = parsePage(page, html).children.find(el => el.tag === "head");
     assert(head);
     for (const [tag, key, name, attr, value] of [
@@ -79,6 +84,34 @@ test("each page has one icon and unique, unambiguous social metadata", () => {
     seenImages.add(expectedImage);
   }
   assert.equal(seenImages.size, 13);
+
+  for (const [relHtml, canonical, ogRel] of [
+    ["features/spectral-dnr/index.html", `${site}features/spectral-dnr/`, "og/mods/spectral-dnr.png"],
+    ["changelog/dist-30/index.html", `${site}changelog/dist-30/`, "og/changelog/dist-30.png"],
+  ] as const) {
+    const html = readFileSync(join(checkRoot, relHtml), "utf8");
+    const doc = parsePage(relHtml, html);
+    const head = doc.children.find(el => el.tag === "head");
+    const body = doc.children.find(el => el.tag === "body");
+    assert(head && body);
+    const expectedImage = dynamicImageUrl(ogRel);
+    for (const [tag, key, name, attr, value] of [
+      ["link", "rel", "icon", "href", "../../favicon.svg"],
+      ["link", "rel", "canonical", "href", canonical],
+      ["meta", "property", "og:url", "content", canonical],
+      ["meta", "property", "og:image", "content", expectedImage],
+      ["meta", "name", "twitter:card", "content", "summary_large_image"],
+      ["meta", "name", "twitter:image", "content", expectedImage],
+    ] as const) {
+      assert.deepEqual(
+        head.children.filter(el => el.tag === tag && el.attrs[key] === name).map(el => el.attrs[attr]),
+        [value], `${relHtml}: ${name}`,
+      );
+    }
+    if (relHtml.startsWith("features/")) {
+      assert.equal(body.attrs["data-initial-mod"], "spectral-dnr");
+    }
+  }
 });
 
 test("mods.html emits a canonical, query- and hash-preserving redirect to features.html", () => {
@@ -182,26 +215,35 @@ test("check a prepared offline site without touching the served HTML, index or w
     ...Array.from({ length: 15 }, (_, i) => `audio/spectral-dnr/shannon-volmet-8957khz/stock-${String(i + 1).padStart(2, "0")}.mp3`),
     ...Array.from({ length: 15 }, (_, i) => `audio/spectral-dnr/shannon-volmet-8957khz/spectral-${String(i + 1).padStart(2, "0")}.mp3`),
   ];
+  const copiedStatic = copied.filter(name => !name.startsWith("og/")).sort();
+  const copiedDynamicOg = copied.filter(name => name.startsWith("og/")).sort();
   const expectedAssets = [
     "app.js", ...spectralDnrAudio, "build_code_v2.js", "build_id.js", "build_wasm.sh", "c674x_wasm_jit.js", "catalog.js", "changelog.js", "controls_meta.js", "cw_input.js", "decoder.js", "decoder_changes.js", "distribution_recipe.js", "dvs-ch1.mp3", "dvs-ch2.mp3", "dvs_audio.js",
     "demo-walkthrough-poster.jpg", "demo-walkthrough.mp4", "demo-walkthrough.webm", "favicon.svg", "firmware_distribution.js", "flash_ui.js",
     "fram_backup.js", "fram_restore.js", "ft891sim.wasm", "fw_cache.js", "home.js", "kiwisdr_client.js", "manual.css", "manual.js", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_pdf.js", "manual_playbooks.js", "menu_bus_data.js", "mod_audio_demo.js", "mod_guides_data.js", "mod_previews.js", "mods.js", "og-card.png",
-    "og-changelog.png", "og-decoder.png", "og-faq.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-manual.png", "og-mods.png",
+    "og-decoder.png", "og-faq.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png",
     "og-presets.png", "og-recovery.png", "og-sdk.png", "og-simulator.png",
     "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_profiles.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "presets.css", "presets.js",
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "schemas/ft-891-preset-v2.json", "selection_links.js", "settings_setup_ui.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "sim_runtime_helpers.js", "sim_worker.js",
     "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "tokens.css", "upgrade_rules.js", "version_report.js", "walkthrough.js",
   ].sort();
-  assert.deepEqual(copied.sort(), expectedAssets);
-  assert.equal(copied.length, expectedAssets.length);
-  const source = (name: string) => ["build_wasm.sh"].includes(name)
-    ? join(import.meta.dirname, "../sim/wasm", name) : join(web, name);
-  const lines = copied.map(name => {
+  assert.deepEqual(copiedStatic, expectedAssets);
+  assert.ok(copiedDynamicOg.includes("og/features.png"));
+  assert.ok(copiedDynamicOg.includes("og/changelog.png"));
+  assert.ok(copiedDynamicOg.includes("og/manual.png"));
+  assert.ok(copiedDynamicOg.includes("og/mods/spectral-dnr.png"));
+  assert.ok(copiedDynamicOg.includes("og/changelog/dist-30.png"));
+  const source = (name: string) => name.startsWith("og/")
+    ? join(root, name)
+    : ["build_wasm.sh"].includes(name)
+      ? join(import.meta.dirname, "../sim/wasm", name)
+      : join(web, name);
+  const lines = copied.sort().map(name => {
     const digest = createHash("sha256").update(readFileSync(source(name))).digest("hex");
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), `14 routes, ${expectedAssets.length} byte-matched assets and generated metadata passed\n`);
+  assert.equal(run(), `${copied.length} verified assets, dynamic routes, and generated metadata passed\n`);
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
@@ -292,8 +334,10 @@ test("check a prepared offline site without touching the served HTML, index or w
   await t.test("enforce Cloudflare Web Analytics beacon only when configured and reject raw mailto", t => {
     const token = "73c2d79fa2114ea3b06ee88ecd40a86f";
     const beacon = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${token}"}'></script>`;
-    const pages = ["index.html", "features.html", "manual.html", "simulator.html", "flash.html", "decoder.html", "presets.html", "changelog.html", "sdk.html",
-      "faq.html", "recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"];
+    const pages = readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter(file => file.isFile() && file.name.endsWith(".html"))
+      .map(file => relative(root, join(file.parentPath, file.name)))
+      .filter(name => name !== "mods.html");
     const originals = new Map(pages.map(name => [name, readFileSync(join(root, name), "utf8")]));
     t.after(() => {
       for (const [name, html] of originals) writeFileSync(join(root, name), html);
