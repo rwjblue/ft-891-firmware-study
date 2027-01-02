@@ -1,5 +1,5 @@
 {
-  "revision": "469183e3dcd4531fa6bc282d337d734c4fd8e27a",
+  "revision": "f0d32ccbb9c994397e93dbaca1b7a8a8d7f65bb8",
   "actions": [
     {
       "path": "patches/cw-decode/patch.toml",
@@ -48,6 +48,13 @@
       "type": "tool",
       "id": "QTUNE",
       "label": "QTUNE",
+      "assignable": true
+    },
+    {
+      "path": "patches/rx-eq/patch.toml",
+      "type": "tool",
+      "id": "EQ",
+      "label": "EQ",
       "assignable": true
     },
     {

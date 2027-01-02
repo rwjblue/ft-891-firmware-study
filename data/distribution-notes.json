@@ -115,6 +115,9 @@
     "2026-12-31/voice-memory-repeat-fh2.toml": 27,
     "2027-01-01/s-meter-hold-tx-menu-label.toml": 29,
     "2027-01-01/sotamat-wspr-dds2-polarity-and-cw-bfo.toml": 30,
-    "2027-01-01/spectral-dnr.toml": 29
+    "2027-01-01/spectral-dnr.toml": 29,
+    "2027-01-02/mode-select-non-vfo-sideband.toml": 31,
+    "2027-01-02/rx-eq.toml": 31,
+    "2027-01-02/spectral-dnr-radio-tested.toml": 31
   }
 }

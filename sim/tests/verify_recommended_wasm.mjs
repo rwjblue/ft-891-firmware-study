@@ -1,5 +1,5 @@
 // Real-firmware WebAssembly acceptance check for the current published
-// Distribution's Recommended and Recommended (Per-Mode Soft Keys) presets.
+// Distribution's Recommended preset.
 // Exercises the exact Web Flasher pipeline (prepareFlashingImages + build-version
 // + panel-relay + pinned rwjblue/891flash patches) and boots the prepared
 // MAIN + PANEL images in site/web/ft891sim.wasm.
@@ -11,7 +11,6 @@ import { encodeFirmwareBuildCode, parseVsReply } from "../../site/web/build_id.j
 import {
   GRID_PROVIDERS,
   PATCH_BY_ID,
-  RECOMMENDED_MODEKEYS_PATCH_IDS,
   RECOMMENDED_PATCH_IDS,
   catalogChoiceIds,
   sharedProvidersFor,
@@ -33,11 +32,6 @@ const PRESETS = [
     id: "recommended",
     modIds: RECOMMENDED_PATCH_IDS,
     hasPages: true,
-  },
-  {
-    id: "recommended-modekeys",
-    modIds: RECOMMENDED_MODEKEYS_PATCH_IDS,
-    hasPages: false,
   },
 ];
 
@@ -231,7 +225,7 @@ function verifyBootedPreset(w, mem, preset, info, main) {
   assert.equal(panelRam(0xff2962) & 1, 0, `${preset.id}: MULTI push did not dismiss live overlay`);
   checkCat("EX1601;", "EX1601047;");
 
-  // 6. Quick-dial (Smart Quick Dial on Recommended, legacy quickdial_fine on recommended-modekeys) + VFO Dial Steps + band selection.
+  // 6. Smart Quick Dial + VFO Dial Steps + band selection.
   assert.equal(catQuery(w, 0, "EX14015;"), "", `${preset.id}: EX14015; rejected (quick-dial mod inactive?)`);
   checkCat("EX1401;", "EX14015;");
   if (preset.id === "recommended") {

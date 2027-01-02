@@ -29,7 +29,7 @@ tips = [
   "HARDWARE WARNING: Strictly for confirmed DSP 02-05 (CS4270 codec) radios — check Menu 18-02 DSP VERSION reads 02-05 before flashing. NEVER flash onto late-production V02-06 or rev-5 V02-08 radios; downgrading DSP locks the radio.",
   "Radio tested on a physical FT-891 (DSP 02-05, Distribution 30) on SSB reception by Jens (DJ2GMS), with full formal bench-card checks remaining optional follow-up.",
   "DNR OFF and non-SSB modes (CW, AM, FM, RTTY, DATA-L, DATA-U) stay 100% stock, and Spectral DNR uses slightly less DSP CPU than stock DNR.",
-  "Safe to install alongside all four other DSP 02-05 mods (Panadapter, DSP Idle, DVS over USB CAT, and CESSB), and safe if MAIN and DSP are flashed separately.",
+  "Safe to install alongside all five other DSP 02-05 mods (Panadapter, DSP Idle, DVS over USB CAT, CESSB, and RX Parametric EQ), and safe if MAIN and DSP are flashed separately.",
 ]
 
 [guide.panel]

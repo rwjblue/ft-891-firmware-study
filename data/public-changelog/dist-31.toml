@@ -1,0 +1,40 @@
+date = "2027-01-02"
+title = "Distribution 31: Native 3-Band RX Parametric EQ, Non-VFO Sideband Picker & Spectral DNR 1.0"
+surface = "firmware"
+distributionRevision = 31
+summary = "Adds the optional native 3-band RX Parametric Equalizer for confirmed DSP 02-05 radios (Menu 19-31 interactive editor + MODS → EQ, stacking with Panadapter and Spectral DNR), extends the SSB sideband picker to Memory, QMB, and PMS channels, promotes Spectral DNR 1.0.0 to Radio tested, and retires the legacy Per-Mode Soft Keys preset from new builds while keeping historical build codes readable."
+covers = [
+  "ft-891-firmware-study:2027-01-02/firmware-distribution-31.toml",
+  "ft-891-patches:2027-01-02/rx-eq.toml",
+  "ft-891-patches:2027-01-02/mode-select-non-vfo-sideband.toml",
+  "ft-891-patches:2027-01-02/spectral-dnr-radio-tested.toml",
+]
+links = ["./features.html", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Added"
+text = "Native 3-band RX Parametric Equalizer (optional under Customize, DSP 02-05 / CS4270 radios only — verify Menu 18-02 shows 02-05 and never flash on V02-06/V02-08): shapes receive audio across all 10 RX modes with built-in VOICE, CW, and DX presets plus two saved user curves (USR1, USR2) edited live in Menu 19-31 or switched quickly from [F] → MODS → EQ. Requires zero PANEL changes, keeps normal long-press [BAND]/MODE, and stacks simultaneously with Panadapter, Spectral DNR, CESSB, DSP Idle, and USB DVS. Simulator tested only — physical radio verification pending."
+mods = ["rx-eq"]
+technical = "rx-eq 0.1.0 (bit 50, MAIN + DSP 02-05, requires menu-bus 1.2.0 and function-pages 1.2.0, zero PANEL edits, Menu 19-31 / CAT EX1931 interactive 4-row 0x40 sub-screen + TOOL:EQ 0xab picker, 32 B CRC-16 FRAM at 0x6050, mixed-flash safe DSP UART0 opcodes 0x26..0x2f, 2,048 B boot-reconstructed 512-pt twiddle trim for -1,040 B net .dat overhead and 6-way DSP stacking at 129,156 B <= 131,072 B)."
+links = ["./features.html?mod=rx-eq", "https://github.com/rwjblue/ft-891-patches/pull/405", "https://github.com/rwjblue/ft-891-patches/pull/403"]
+
+[[items]]
+section = "Changed"
+text = "Mode & Sideband Select (included in Recommended): the SSB LSB / AUTO / USB picker now also works live on QMB recall, Memory channels (001–099), Memory Tune (MT), and PMS without modifying your stored memory slots (read-only 5 MHz and EMG channels stay stock). Simulator tested; physical radio check pending."
+mods = ["mode-select"]
+technical = "mode-select 1.2.0: extends hold-BAND and TOOL:MODE SSB sideband selection across QMB, Memory, MT, and PMS/PMS-MT with zero 07-11 offset frequency jump or PMS edge wrap, untouched stored FRAM slots, and preserved fixed Menu 11-07 overrides outside VFO."
+links = ["./features.html?mod=mode-select", "https://github.com/rwjblue/ft-891-patches/pull/402"]
+
+[[items]]
+section = "Changed"
+text = "Spectral DNR / NR2 (optional, DSP 02-05 only): promoted to Radio tested at 1.0.0 after physical FT-891 SSB reception verification by Jens (DJ2GMS), and adjusted its internal DSP flash budget split so Spectral DNR and RX Parametric EQ stack cleanly together alongside all other DSP 02-05 mods."
+mods = ["spectral-dnr"]
+technical = "spectral-dnr 1.0.0 (bench-verified by DJ2GMS on DSP 02-05 Dist 30): trims the 4,096 B 1024-pt twiddle table (-824 B net .dat overhead), leaving the adjacent 2,048 B 512-pt table disjoint for rx-eq."
+links = ["./features.html?mod=spectral-dnr", "https://github.com/rwjblue/ft-891-patches/pull/404", "https://github.com/rwjblue/ft-891-patches/pull/405"]
+
+[[items]]
+section = "Changed"
+text = "Retired the legacy Recommended (Per-Mode Soft Keys) preset from Distribution 31: old ?preset=recommended-modekeys links now open standard Recommended (with Hybrid Soft Keys), and build codes from Distributions 1–30 continue to decode unchanged."
+mods = ["softkey-pages"]
+technical = "Removed RECOMMENDED_MODEKEYS_PATCH_IDS and recommended-modekeys from DISTRIBUTION_PRESETS while retaining BASE_PRESETS index 2 decoding for historical snapshots 1.json–30.json."
+links = ["./flash.html", "./decoder.html"]

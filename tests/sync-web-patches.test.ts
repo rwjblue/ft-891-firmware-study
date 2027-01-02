@@ -406,11 +406,12 @@ test("syncCatalogMetadata matches and repairs dspDatOverhead for bundled DSP pat
       assert.ok(catalogText.includes(`    dspDatOverhead: ${overhead},\n`), patchId);
     }
   }
-  assert.ok(Object.keys(dspDocs).length >= 4);
+  assert.ok(Object.keys(dspDocs).length >= 5);
   assert.equal(computeDspDatOverhead(dspDocs["dsp-idle"]), 296);
   assert.equal(computeDspDatOverhead(dspDocs["cat-dvs-upload"]), 1096);
   assert.equal(computeDspDatOverhead(dspDocs["cessb"]), 1640);
-  assert.equal(computeDspDatOverhead(dspDocs["spectral-dnr"]), -2872);
+  assert.equal(computeDspDatOverhead(dspDocs["spectral-dnr"]), -824);
+  assert.equal(computeDspDatOverhead(dspDocs["rx-eq"]), -1040);
 
   // Prefix trim vs interior split trim accounting in computeDspDatOverhead
   assert.equal(

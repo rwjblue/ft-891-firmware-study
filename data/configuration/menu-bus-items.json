@@ -1,5 +1,5 @@
 {
-  "revision": "d742627d4191d0e409bf2caaa7c5f3445af63796",
+  "revision": "f0d32ccbb9c994397e93dbaca1b7a8a8d7f65bb8",
   "items": [
     {
       "menu": "19-01",
@@ -1307,6 +1307,55 @@
           "value": 4,
           "label": "ATU 10W",
           "description": "Brief 10 W Hi-SWR-tolerant inline ATU tune carrier before burst 1."
+        }
+      ]
+    },
+    {
+      "menu": "19-31",
+      "slot": 30,
+      "cat": "EX1931",
+      "catWidth": 1,
+      "modId": "rx-eq",
+      "path": "patches/rx-eq/patch.toml",
+      "title": "RX EQ",
+      "kind": "enum",
+      "default": 0,
+      "min": 0,
+      "max": 5,
+      "step": 1,
+      "readOnly": false,
+      "vfoRefresh": false,
+      "summary": "Select or interactively edit the 3-band RX Parametric Equalizer curve (OFF, VOICE, CW, DX, USR1, USR2).",
+      "options": [
+        {
+          "value": 0,
+          "label": "OFF",
+          "description": "Bypass RX Parametric EQ (bit-exact stock RX audio, default)."
+        },
+        {
+          "value": 1,
+          "label": "VOICE",
+          "description": "Warm SSB voice preset (300 Hz -3 dB, 1400 Hz +3 dB, 2600 Hz -3 dB)."
+        },
+        {
+          "value": 2,
+          "label": "CW",
+          "description": "CW focus preset (300 Hz -6 dB, 700 Hz Q4 +4 dB, 1800 Hz -6 dB)."
+        },
+        {
+          "value": 3,
+          "label": "DX",
+          "description": "DX/POTA intelligibility preset (300 Hz -8 dB, 1200 Hz +2 dB, 2200 Hz +6 dB)."
+        },
+        {
+          "value": 4,
+          "label": "USR1",
+          "description": "User-editable 3-band curve slot 1 (persisted in FRAM)."
+        },
+        {
+          "value": 5,
+          "label": "USR2",
+          "description": "User-editable 3-band curve slot 2 (persisted in FRAM)."
         }
       ]
     }

@@ -82,6 +82,8 @@ test("typed overrides survive without a page bank; never uncover hidden function
   assert.deepEqual(backupDraft((await inspectBackup(bytes)).rows).configuration.pages.P2C, tool("WSPR"));
   override(bytes, 5, "M", 0xaa);
   assert.deepEqual(backupDraft((await inspectBackup(bytes)).rows).configuration.pages.P2C, tool("SMAT"));
+  override(bytes, 5, "M", 0xab);
+  assert.deepEqual(backupDraft((await inspectBackup(bytes)).rows).configuration.pages.P2C, tool("EQ"));
   override(bytes, 5, "M", 0xa5);
   assert.deepEqual(backupDraft((await inspectBackup(bytes)).rows).configuration.pages, {
     P1A: { type: "page", id: "MODS" }, P1B: tool("QTUNE"), P1C: tool("SWEEP"), P2A: tool("PROFL"), P2B: tool("PLOT"), P2C: tool("PWR"),
@@ -91,7 +93,7 @@ test("typed overrides survive without a page bank; never uncover hidden function
   bytes.set([0x50, 0, 0, 1, 2, 3, 4, 5], 0x5807);
   bytes[0x5b83] ^= 1;
   bytes[0x5b85] = 0;
-  override(bytes, 2, "M", 0xab);
+  override(bytes, 2, "M", 0xac);
   override(bytes, 3, "K", 159);
   override(bytes, 4, "X", 0x86);
   bytes[0x5b97] ^= 1;
@@ -125,9 +127,9 @@ test("Favorites and MULTI decode distinct complete tagged sets, rejecting prohib
   for (let code = 0; code < 256; code++) {
     bytes.set([0x46, 0x9e, 0xc0, code, 0x4d, code, 0x86], 0x5800);
     const { rows } = await inspectBackup(bytes);
-    const fav = code <= 158 || (code >= 0xa0 && code <= 0xaa) || (code >= 192 && code <= 234 && ![18, 19, 41, 42].includes(code - 192));
+    const fav = code <= 158 || (code >= 0xa0 && code <= 0xab) || (code >= 192 && code <= 234 && ![18, 19, 41, 42].includes(code - 192));
     assert.equal(from(rows, "favorites").length, fav ? 3 : 0, `Favorite ${code}`);
-    assert.equal(from(rows, "multi").length, code <= 154 || (code >= 0xa0 && code <= 0xaa) || adjustable.includes(code - 192) ? 2 : 0, `MULTI NORMAL ${code}`);
+    assert.equal(from(rows, "multi").length, code <= 154 || (code >= 0xa0 && code <= 0xab) || adjustable.includes(code - 192) ? 2 : 0, `MULTI NORMAL ${code}`);
     // Shift MULTI 0.8+ allows any non-excluded F-LIST item, any stock menu 01-01..18-03, and MODS pages/tools on SHIFT.
     bytes.set([0x53, 0xca, code], 0x5804);
     const shiftRows = from((await inspectBackup(bytes)).rows, "multi");

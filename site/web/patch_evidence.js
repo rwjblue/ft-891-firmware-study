@@ -71,6 +71,14 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  {
+    id: "spectral-dnr",
+    version: "0.1",
+    status: "bench",
+    note: "Verified on physical FT-891 (DSP 02-05, Dist 30, 2027-01-02, reported by Jens / DJ2GMS): flashed cleanly and confirmed working extremely well on SSB reception. Full formal bench-card checks remain optional follow-up. Strictly DSP 02-05 (CS4270) only.",
+  },
+  { id: "mode-select", version: "1.1", status: "cpu" },
+  { id: "menu-bus", version: "1.1", status: "bench" },
   { id: "voice-memory-repeat", version: "1.4", status: "cpu" },
   { id: "key-bus", version: "1.1", status: "cpu" },
   { id: "tx-bus", version: "0.9", status: "cpu" },
@@ -303,7 +311,7 @@ const LOCAL_TESTED = [
     status: "bench",
     note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): live init/tick/cancel dispatch exercised by eco-dim, band-badge, cw-decode, and voice-memory-repeat.",
   },
-  { id: "menu-bus", version: "1.1", status: "cpu" },
+  { id: "menu-bus", version: "1.2", status: "cpu" },
   { id: "menu-favorites", version: "1.15", status: "cpu" },
   {
     id: "meter-avg",
@@ -311,10 +319,16 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "Verified in host C, H8SX CPU sim, and dual-MCU RadioSim (constant/stepped/alternating 64+192->49 cols, genuine zero, 100 ms settling, 150 ms stale clear, missed-sample aging, zero extra frames when steady, notch/tick/endpoint/peak-collision/decay/peak-expiry pixels, rapid RX<->TX, split, ATAS bit 5 and ext-tuner bit 7 SWR override rejection, popups/scope/warnings, OFF stock parity, mixed MAIN/PANEL safety, and stacking with s-meter-hold, swr-hold, dual-tx-meter, eco-dim, and voltmeter). No physical radio testing.",
   },
-  { id: "mode-select", version: "1.1", status: "cpu" },
+  { id: "mode-select", version: "1.2", status: "cpu" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "1.2", status: "cpu" },
   { id: "quick-tune", version: "2.6", status: "cpu" },
+  {
+    id: "rx-eq",
+    version: "0.1",
+    status: "cpu",
+    note: "Verified offline (H8SX + C674x assembly, host C99 unit tests, H8SX CPU sim, static C674x load/FP4/write-port/CFG/EMIFA audit, solo + 6-way DSP stacking with ft891_scope + dsp-idle + cat-dvs-upload + cessb + spectral-dnr under 131,072 B), in Dual-MCU RadioSim acceptance (Menu 19-31 sub-screen open/edit/save/return, FRAM persistence across reboot, CAT EX1931, MODS -> EQ picker & hotkey bindings on A/B/C, F+A/B/C, and F+MULTI, DSP 0x26..0x2f sync), and on the native C674x emulator (bit-exact stock bypass when OFF, real boost/cut frequency response across target center frequencies, history flush and limiter stability). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only.",
+  },
   { id: "s-meter-hold", version: "1.1", status: "cpu" },
   {
     id: "scope-auto-level",
@@ -351,7 +365,7 @@ const LOCAL_TESTED = [
   },
   {
     id: "spectral-dnr",
-    version: "0.1",
+    version: "1.0",
     status: "bench",
     note: "Verified on physical FT-891 (DSP 02-05, Dist 30, 2027-01-02, reported by Jens / DJ2GMS): flashed cleanly and confirmed working extremely well on SSB reception. Full formal bench-card checks remain optional follow-up. Strictly DSP 02-05 (CS4270) only.",
   },

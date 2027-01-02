@@ -2103,7 +2103,7 @@ export function parseFlashPageQuery(search = "", options) {
 function matchFlashPresetId(selectedIds) {
   const ordered = canonicalOrderPatchIds(Array.from(selectedIds || []), { includeNonSimulatable: true });
   for (const preset of ACTIVE_PRESETS) {
-    if (preset.id !== "recommended" && preset.id !== "recommended-modekeys") continue;
+    if (preset.id !== "recommended") continue;
     const presetOrdered = canonicalOrderPatchIds(preset.patchIds, { includeNonSimulatable: true });
     if (
       ordered.length === presetOrdered.length &&
@@ -2888,9 +2888,7 @@ function initFlashUi() {
     presetRow.replaceChildren();
     const flashPresets = isStock
       ? []
-      : ACTIVE_PRESETS.filter(
-          (p) => p.id === "recommended" || p.id === "recommended-modekeys"
-        );
+      : ACTIVE_PRESETS.filter((p) => p.id === "recommended");
     presetBar.classList.toggle("hidden", isStock || flashPresets.length <= 1);
     for (const preset of flashPresets) {
       const btn = document.createElement("button");

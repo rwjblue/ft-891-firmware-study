@@ -78,6 +78,7 @@ export const BUNDLED_PATCH_IDS: readonly string[] = [
   "panel-relay",
   "profiles",
   "quick-tune",
+  "rx-eq",
   "s-meter-hold",
   "scope-auto-level",
   "scope-band-switch",

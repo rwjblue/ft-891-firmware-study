@@ -112,7 +112,8 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
   const hasDynamicPower = has(set, "dynamic-power");
   const hasWspr = has(set, "wspr-beacon");
   const hasSotamat = has(set, "sotamat");
-  const hasModsPage = hasProfiles || hasQuickTune || hasSweep || hasDynamicPower || hasWspr || hasSotamat;
+  const hasRxEq = has(set, "rx-eq");
+  const hasModsPage = hasProfiles || hasQuickTune || hasSweep || hasDynamicPower || hasWspr || hasSotamat || hasRxEq;
   const grammarModTools = [
     hasProfiles && "PROFL",
     hasQuickTune && "QTUNE",
@@ -120,6 +121,7 @@ export function buildControlGrammar(modIds = RECOMMENDED_PATCH_IDS) {
     hasDynamicPower && "PWR",
     hasWspr && "WSPR",
     hasSotamat && "SMAT",
+    hasRxEq && "EQ",
   ].filter(Boolean);
   const hasBandKey = has(set, "band-key");
   const hasBandUpDown = has(set, "bandupdown");
@@ -261,7 +263,8 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
   const hasDynamicPower = has(set, "dynamic-power");
   const hasWspr = has(set, "wspr-beacon");
   const hasSotamat = has(set, "sotamat");
-  const hasModsPage = hasProfiles || hasQuickTune || hasSweep || hasDynamicPower || hasWspr || hasSotamat;
+  const hasRxEq = has(set, "rx-eq");
+  const hasModsPage = hasProfiles || hasQuickTune || hasSweep || hasDynamicPower || hasWspr || hasSotamat || hasRxEq;
   const canBindMods = hasSoftPages && hasModsPage;
   const hasBandKey = has(set, "band-key");
   const hasBandUpDown = has(set, "bandupdown");
@@ -293,6 +296,7 @@ export function buildControlReference(modIds = RECOMMENDED_PATCH_IDS) {
     hasDynamicPower && "PWR",
     hasWspr && "WSPR",
     hasSotamat && "SMAT",
+    hasRxEq && "EQ",
   ].filter(Boolean);
 
   const softKeyCard = (letter, id, favDefault, favDesc, extraNote) => {
@@ -1297,6 +1301,17 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
       description: "MAIN-only standalone SOTAmāt FT8 self-spotter for off-grid SOTA/POTA activations (1–4 bursts on 15 s UTC slots, 80 m–6 m, Menus 19-27..19-30, CAT SF) with automatic QSO VFO restoration. Transmits RF automatically — simulator tested only.",
       modId: "sotamat",
       transmits: true,
+    });
+  }
+  if (set.has("rx-eq")) {
+    modsTools.push({
+      id: "EQ",
+      shortCode: "EQ",
+      name: "RX Parametric Equalizer (3-Band)",
+      category: "MODS Page",
+      description: "Fast 6-cell preset picker (OFF, VOICE, CW, DX, USR1, USR2) for the native 3-band DSP 02-05 receive parametric equalizer across all 10 RX modes (bindable to A/B/C, F+A/B/C, or F+MULTI; edit USR1/USR2 curves live in Menu 19-31 RX EQ / CAT EX1931). Receive-only; simulator tested only.",
+      modId: "rx-eq",
+      transmits: false,
     });
   }
 

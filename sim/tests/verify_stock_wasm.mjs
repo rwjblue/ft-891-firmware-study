@@ -367,6 +367,7 @@ function verifyMenuFavorites(w, layout) {
       "TOOL:MODE",
       "TOOL:WSPR",
       "TOOL:SMAT",
+      "TOOL:EQ",
     ];
     for (const [res, slot] of [["PAGES", "P2B"], ["MULTI", "SHIFT"], ["FAV", "B"]]) {
       modsActions.forEach((action, idx) => {

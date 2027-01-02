@@ -36,7 +36,7 @@
   const media = ["demo-walkthrough.mp4", "demo-walkthrough.webm", "demo-walkthrough-poster.jpg", "dvs-ch1.mp3", "dvs-ch2.mp3"];
   const routes = {
     "index.html": ["home.js", "walkthrough.js", "swr-sweep.svg", ...catalog],
-    "features.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build, ...recipe],
+    "features.html": ["mods.js", "mod_audio_demo.js", "decoder_changes.js", "swr-sweep.svg", ...build, ...recipe],
     "manual.html": ["manual.css", "manual.js", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_playbooks.js", "decoder_changes.js", "preset_data.js", "preset_file.js", "preset_json.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_search.js", "changelog_index.json", ...build.filter(n => n !== "supersession.js"), ...recipe],
     "simulator.html": ["app.js", "c674x_wasm_jit.js", "sim_helpers.js", "sim_runtime_helpers.js", "sim_worker.js", "controls_meta.js", "cw_input.js", "dvs_audio.js", "kiwisdr_client.js", "preset_menu_values.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "fram_restore.js", "preset_cat.js", "preset_menu_values.js", "settings_setup_ui.js", "upgrade_rules.js", "vendor/891flash/meta.json", ...files, ...report],
