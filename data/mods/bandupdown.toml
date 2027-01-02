@@ -24,7 +24,7 @@ group = "Controls & Shortcuts"
 tips = [
   "Both one-press band shortcuts are locked out while transmitting.",
   "Version 3.0 uses a silent-band hold on Key-Hook Chain 1.2 (included automatically) so RX Audio EQ v2.0's [BAND]+[A/B] and [BAND]+[V/M] quick-recall chords fire without stepping bands.",
-  "In v3.0, holding [BAND] no longer opens MODE SELECT — use MODS → MODE (with Mode & Sideband Select) or CAT MD0<mode>; (e.g. MD02; for USB) instead.",
+  "In v3.0, holding [BAND]/MODE no longer opens Mode Select (releasing [BAND] steps bands instead) — use [F] → MODS → MODE (with Mode & Sideband Select), bind MODE to a soft key, or use CAT MD0<mode>; (e.g. MD02; for USB) instead.",
 ]
 
 [guide.panel]

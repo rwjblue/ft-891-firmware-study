@@ -7,6 +7,7 @@
  */
 
 import {
+  MODS_PAGE_PROVIDERS,
   PATCH_BY_ID,
   PATCH_CATALOG,
   FEATURE_BY_ID,
@@ -1285,9 +1286,7 @@ function initModsPage() {
     const hasBandUpDown = sheet.modIds.includes("bandupdown");
     const hasModsModeTool =
       sheet.modIds.includes("mode-select") &&
-      ["function-pages", "cw-decode", "dynamic-power", "profiles", "quick-tune", "sotamat", "swr-sweep", "wspr-beacon"].some((id) =>
-        sheet.modIds.includes(id)
-      );
+      MODS_PAGE_PROVIDERS.some((id) => sheet.modIds.includes(id));
     if (sheet.modIds.includes("mode-select")) {
       quickSteps.push([
         hasBandUpDown ? "Choose USB or LSB in MODE SELECT" : "Faster BAND / MODE SELECT & per-band USB/LSB",

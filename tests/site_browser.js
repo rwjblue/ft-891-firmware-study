@@ -589,7 +589,21 @@
       check(Boolean($(".supersession a")) === ids.some(id => id === "quickdial_fine" || id === "modekeys"), `legacy notice: ${query}`);
       check($("#selection-summary").textContent.includes("transmits automatically") === ids.includes("swr-sweep"),
         `Sweep warning: ${query}`);
+      check($("#selection-behavior-warning").classList.contains("hidden") !== ids.includes("bandupdown"),
+        `Band Up/Down behavior warning: ${query}`);
     }
+    await open("flash.html?mods=voltmeter,mode-select,eq");
+    check(!$("#selection-behavior-warning").classList.contains("hidden") &&
+      $("#selection-behavior-warning").textContent.includes("holding [BAND]/MODE no longer opens Mode Select") &&
+      $("#selection-behavior-warning").textContent.includes("when a MODS page tool is also selected"),
+      "EQ + mode-select without a MODS page warns that a MODS tool is needed");
+    await open("flash.html?mods=voltmeter,mode-select,profiles,softkey-pages,eq");
+    check(!$("#selection-behavior-warning").classList.contains("hidden") &&
+      $("#selection-behavior-warning").textContent.includes("Switch modes via [F] → MODS → MODE, bind MODE to a soft key ([A]/[B]/[C])"),
+      "EQ + mode-select + MODS page surfaces [F] -> MODS -> MODE and soft-key guidance");
+    $("#flash-mode-stock").click();
+    check($("#selection-behavior-warning").classList.contains("hidden"),
+      "Stock mode hides pre-flash [BAND]/MODE warning");
     for (const [query, expectedName] of [
       ["?code=0CF-004040", "Manual SWR Plot (retired)"],
       ["?code=0CC-000010", "IF-SHIFT Preserve (retired)"],
