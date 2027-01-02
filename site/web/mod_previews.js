@@ -504,7 +504,22 @@ export function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
   if (scene.swrSweep) {
     const plot = doc.createElement("img");
     plot.className = "mod-preview-svg";
-    plot.src = "./swr-sweep.svg";
+    let src = "./swr-sweep.svg";
+    try {
+      const rootUrl = new URL("./", import.meta.url);
+      const locHref = globalThis.location?.href;
+      if (locHref && /^https?:$/i.test(rootUrl.protocol)) {
+        const locUrl = new URL(locHref);
+        if (locUrl.origin === rootUrl.origin && locUrl.pathname.startsWith(rootUrl.pathname)) {
+          const rel = locUrl.pathname.slice(rootUrl.pathname.length);
+          const slashes = (rel.match(/\//g) || []).length;
+          if (slashes > 0) src = `${"../".repeat(slashes)}swr-sweep.svg`;
+        }
+      }
+    } catch {
+      // Keep root-relative default outside HTTP browser contexts.
+    }
+    plot.src = src;
     plot.alt = `${titleLabel} — example 200 kHz trace with a fixed minimum and independent cursor`;
     plot.width = 320;
     plot.height = 112;

@@ -7,6 +7,7 @@
 /site/node_modules/
 /site/.astro/
 /site/.stage/
+/site/.og-cache/
 /site/.patch-notes/
 /site/.check/
 /site/dist/

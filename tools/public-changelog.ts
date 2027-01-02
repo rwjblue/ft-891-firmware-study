@@ -614,7 +614,7 @@ function enrichItem(
       enrichedMods.push({
         id: mod.id,
         label: mod.shortName || mod.name || mod.id,
-        ...(isSelectable ? { href: `./features.html?mod=${encodeURIComponent(mod.id)}` } : {}),
+        ...(isSelectable ? { href: `./features/${encodeURIComponent(mod.id)}/` } : {}),
         ...(mod.status ? { status: mod.status } : {}),
         ...(mod.statusLabel ? { statusLabel: mod.statusLabel } : {}),
         inRecommended: Boolean(mod.inRecommended),
@@ -1111,7 +1111,7 @@ function renderEntryContentHtml(entry: PublicChangelogEntry, latestRevision?: nu
   for (const link of entry.links) {
     addFooterLink(link.label, link.href);
   }
-  addFooterLink("View on changelog", `./changelog.html#${entry.id}`);
+  addFooterLink("View on changelog", `./changelog/${entry.id}/`);
   parts.push(`<p>${footerLinks.map(l => `<a href="${escapeXml(l.href)}">${escapeXml(l.label)}</a>`).join(" · ")}</p>`);
   return parts.join("\n");
 }
@@ -1147,7 +1147,8 @@ export function renderAtomFeed(dataset: PublicChangelogDataset, kind: "all" | "f
   ];
 
   for (const entry of items) {
-    const entryUrl = `${siteOrigin}/changelog.html#${entry.id}`;
+    const entryId = `${siteOrigin}/changelog.html#${entry.id}`;
+    const entryUrl = `${siteOrigin}/changelog/${entry.id}/`;
     const entryUpdated = timestamps.get(entry.id) ?? `${entry.date}T12:00:00Z`;
     const html = renderEntryContentHtml(entry, dataset.latestDistribution?.revision);
     const entryTitle = entry.hasCriticalFix && !entry.title.startsWith("[Critical fix]")
@@ -1155,7 +1156,7 @@ export function renderAtomFeed(dataset: PublicChangelogDataset, kind: "all" | "f
       : entry.title;
     linesOut.push(
       "  <entry>",
-      `    <id>${escapeXml(entryUrl)}</id>`,
+      `    <id>${escapeXml(entryId)}</id>`,
       `    <title>${escapeXml(entryTitle)}</title>`,
       `    <link href="${escapeXml(entryUrl)}" rel="alternate" type="text/html"/>`,
       `    <updated>${entryUpdated}</updated>`,

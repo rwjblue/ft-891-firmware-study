@@ -53,13 +53,23 @@ function preview(port: number) {
       return response.writeHead(405, { Allow: "GET, HEAD" }).end();
     }
     // Strip the query before decoding, without URL dot-segment normalization.
+    const rawUrl = request.url ?? "";
+    const queryIdx = rawUrl.indexOf("?");
+    const rawQuery = queryIdx >= 0 ? rawUrl.slice(queryIdx).split("#", 1)[0] : "";
     let path: string;
     try {
-      path = decodeURIComponent((request.url ?? "").split(/[?#]/, 1)[0]);
+      path = decodeURIComponent(rawUrl.split(/[?#]/, 1)[0]);
     } catch {
       return response.writeHead(400).end();
     }
-    if (path === "/") path = "/index.html";
+    if (path === "/") {
+      path = "/index.html";
+    } else if (path.endsWith("/") && files.has(`${path}index.html`)) {
+      path = `${path}index.html`;
+    } else if (!path.endsWith("/") && !files.has(path) && files.has(`${path}/index.html`)) {
+      response.writeHead(301, { Location: `${path}/${rawQuery}` });
+      return response.end();
+    }
     const file = files.get(path);
     if (!file) return response.writeHead(404).end();
     const since = request.headers["if-modified-since"];

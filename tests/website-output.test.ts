@@ -6,6 +6,8 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { parse } from "@ltd/j-toml";
 import { history, indexBytes } from "./changelog-reference.ts";
+import { PATCH_CATALOG } from "../site/web/catalog.js";
+import { buildPublicChangelogDataset } from "../tools/public-changelog.ts";
 import { checkSite } from "../tools/site-contract.ts";
 import { elements, parsePage, text, type SiteElement } from "../tools/site-html.ts";
 import { apps, referenceGuides, referenceScripts } from "./site-input-reference.ts";
@@ -42,6 +44,20 @@ function checkModules(root: string) {
     }
     assert.doesNotMatch(html, /enable-experimental-flashing/);
   }
+  // Verify rebased depth-2 importmap on per-mod pages and script-light changelog permalinks.
+  const modHtml = read(root, "features/spectral-dnr/index.html");
+  const modScripts = elements(parsePage("features/spectral-dnr/index.html", modHtml), "script");
+  const rebase = (p: string) => (p.startsWith("./") ? `../../${p.slice(2)}` : p);
+  const expectedModSrc = rebase(expected.features.src);
+  const expectedModImports = Object.entries(expected.features.imports).map(([k, v]) => [rebase(k), rebase(v)]);
+  assert.deepEqual(modScripts.map(s => s.attrs), [
+    { src: "../../site_theme.js" }, { type: "importmap" }, { type: "module", src: expectedModSrc },
+  ]);
+  assert.deepEqual(Object.entries(JSON.parse(modScripts[1]!.text).imports), expectedModImports);
+
+  const clHtml = read(root, "changelog/dist-30/index.html");
+  const clScripts = elements(parsePage("changelog/dist-30/index.html", clHtml), "script");
+  assert.deepEqual(clScripts.map(s => s.attrs), [{ src: "../../site_theme.js" }]);
 }
 
 const readingPrefix = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/";
@@ -172,6 +188,9 @@ function checkPages(root: string) {
       assert.doesNotMatch(html, /href="(?:\.\.?\/)?[^":]+\.md(?:#|")/);
     }
   }
+  for (const rel of ["features/spectral-dnr/index.html", "changelog/dist-30/index.html"]) {
+    checkPageLinks(rel, read(root, rel));
+  }
   const flash = read(root, "flash.html");
   assert.match(flash, /id="setup-cat"[\s\S]*id="board-setup"/);
   assert.match(flash, /id="btn-panel-map"/);
@@ -282,12 +301,18 @@ function checkIndex(root: string, notes?: string) {
   }));
 }
 
-const BASE_STATIC_ASSETS = 119; // non-patch static assets; published builds add 4 pinned vendor/891flash files
+const BASE_STATIC_ASSETS = 116; // non-patch static assets (3 dynamic OG cards moved to build-time og/); published builds add 4 pinned vendor/891flash files
 
 function testOutput(root: string, notes?: string) {
-  test(`${root}: fourteen routes, two feeds and exact asset inventory`, () => {
+  test(`${root}: routes, feeds, dynamic OG cards and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
-    assert.equal(manifest.size, BASE_STATIC_ASSETS + patches.length + (notes === undefined ? 0 : 4));
+    const sources: [string, string][] = [["ft-891-firmware-study", repo]];
+    if (notes !== undefined) sources.push(["ft-891-patches", notes]);
+    const changelogEntries = buildPublicChangelogDataset(sources, {
+      requirePublishedPatchNotes: notes !== undefined,
+    }).entries.length;
+    const dynamicOgCount = 3 + PATCH_CATALOG.length + changelogEntries;
+    assert.equal(manifest.size, BASE_STATIC_ASSETS + patches.length + dynamicOgCount + (notes === undefined ? 0 : 4));
     const wasm = readFileSync(join(root, "ft891sim.wasm"));
     assert(wasm.length > 4096);
     assert.deepEqual(wasm.subarray(0, 4), Buffer.from("\0asm"));

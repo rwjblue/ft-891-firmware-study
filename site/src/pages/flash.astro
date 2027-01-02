@@ -7,7 +7,7 @@ import Backup from "../components/flash/Backup.astro";
 import BoardPlan from "../components/flash/BoardPlan.astro";
 import VerifySetup from "../components/flash/VerifySetup.astro";
 
-const latestDistHref = siteBuild.distributionId ? `./changelog.html#${siteBuild.distributionId}` : "./changelog.html";
+const latestDistHref = siteBuild.distributionId ? `./changelog/${siteBuild.distributionId}/` : "./changelog.html";
 
 const title = "Install & Backup";
 const page = {

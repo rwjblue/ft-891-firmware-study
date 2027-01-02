@@ -87,8 +87,13 @@ export function moduleGraph(root: string, entry: string) {
   return { src, imports: Object.fromEntries([...imports.keys()].sort().map(path => [path, imports.get(path)!])) };
 }
 
-export function moduleScripts(root: string, entry: string): string {
+export function moduleScripts(root: string, entry: string, base = "./"): string {
   const { src, imports } = moduleGraph(root, entry);
-  const map = JSON.stringify({ imports }).replaceAll("<", "\\u003c");
-  return `<script type="importmap">${map}</script>\n<script type="module" src="${src.replaceAll("&", "&amp;")}"></script>`;
+  const rebase = (p: string) => (base !== "./" && p.startsWith("./") ? `${base}${p.slice(2)}` : p);
+  const rebasedSrc = rebase(src);
+  const rebasedImports = base === "./"
+    ? imports
+    : Object.fromEntries(Object.entries(imports).map(([k, v]) => [rebase(k), rebase(v)]));
+  const map = JSON.stringify({ imports: rebasedImports }).replaceAll("<", "\\u003c");
+  return `<script type="importmap">${map}</script>\n<script type="module" src="${rebasedSrc.replaceAll("&", "&amp;")}"></script>`;
 }

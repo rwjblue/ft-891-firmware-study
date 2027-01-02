@@ -1,54 +1,9 @@
 ---
 import changelogData from "../../.stage/changelog.json";
+import ChangelogEntryCard, { type ChangelogEntry } from "../components/ChangelogEntryCard.astro";
 import PageScripts from "../components/PageScripts.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
-
-interface ModRef {
-  id: string;
-  label: string;
-  href?: string;
-}
-
-interface ChangelogLink {
-  label: string;
-  href: string;
-  external: boolean;
-}
-
-interface ChangelogBadge {
-  kind: "critical" | "simulator" | "transmits" | "optional" | "issue";
-  label: string;
-  title?: string;
-  href?: string;
-}
-
-interface ChangelogItem {
-  section: string;
-  text: string;
-  mods: ModRef[];
-  modIds: string[];
-  technical?: string;
-  links: ChangelogLink[];
-  badges: ChangelogBadge[];
-  severity?: "critical";
-  affectsDistributions?: number[];
-}
-
-interface ChangelogEntry {
-  id: string;
-  date: string;
-  title: string;
-  surface: string;
-  summary: string;
-  distributionRevision?: number;
-  maintenance: boolean;
-  historical: boolean;
-  uncurated: boolean;
-  hasCriticalFix: boolean;
-  links: ChangelogLink[];
-  items: ChangelogItem[];
-}
 
 const entries = changelogData.entries as ChangelogEntry[];
 const currentEntries = entries.filter(e => !e.historical);
@@ -60,15 +15,6 @@ const latestDistribution = changelogData.latestDistribution as {
   title: string;
 } | null;
 
-const surfaceLabels: Readonly<Record<string, string>> = {
-  firmware: "Firmware",
-  site: "Site",
-  manual: "Manual",
-  presets: "Presets",
-  simulator: "Simulator",
-  install: "Install",
-};
-
 const description =
   "Release history for FT-891 Open Firmware distributions, web installer, Operating Manual, Presets, and browser simulator — browse without a build code or subscribe via Atom.";
 const page = {
@@ -79,71 +25,6 @@ const page = {
   socialDescription: description,
   imageAlt: "FT-891 Open Firmware — Release History, Firmware Distributions, and Atom Feeds",
 } as const;
-
-function entrySearchText(
-  entry: ChangelogEntry,
-  items: readonly ChangelogItem[] = entry.items,
-  includeSummary = true,
-): string {
-  return [
-    entry.id,
-    entry.date,
-    entry.title,
-    entry.surface,
-    includeSummary ? entry.summary : "",
-    entry.hasCriticalFix ? "critical" : "",
-    entry.distributionRevision !== undefined ? `distribution ${entry.distributionRevision} dist-${entry.distributionRevision}` : "",
-    ...items.flatMap(item => [
-      item.section,
-      item.severity ?? "",
-      item.text,
-      item.technical ?? "",
-      ...item.modIds,
-      ...item.mods.map(m => m.label),
-    ]),
-  ].join(" ").toLowerCase();
-}
-
-function entrySections(entry: ChangelogEntry): string {
-  return [...new Set(entry.items.map(i => i.section.toLowerCase()))].join(",");
-}
-
-function entryMods(entry: ChangelogEntry, items: readonly ChangelogItem[] = entry.items): string {
-  return [...new Set(items.flatMap(i => i.modIds))].join(",");
-}
-
-function fixedItems(entry: ChangelogEntry): ChangelogItem[] {
-  return entry.items.filter(i => i.section.toLowerCase() === "fixed");
-}
-
-function dedupeFooterLinks(entry: ChangelogEntry): ChangelogLink[] {
-  const result: ChangelogLink[] = [];
-  const seen = new Set<string>();
-  const add = (link: ChangelogLink) => {
-    const key = link.href.split("#", 1)[0];
-    if (seen.has(key)) return;
-    seen.add(key);
-    result.push(link);
-  };
-  if (entry.distributionRevision !== undefined && !entry.maintenance) {
-    add({
-      label: entry.distributionRevision === latestDistribution?.revision
-        ? "Install this release →"
-        : "Install latest release →",
-      href: "./flash.html",
-      external: false,
-    });
-    add({
-      label: "Compare with my firmware",
-      href: "./decoder.html",
-      external: false,
-    });
-  }
-  for (const link of entry.links) {
-    add(link);
-  }
-  return result;
-}
 ---
 <SiteLayout page={page}>
   <header class="page-header">
@@ -207,131 +88,11 @@ function dedupeFooterLinks(entry: ChangelogEntry): ChangelogLink[] {
 
       <section id="changelog-timeline" class="changelog-timeline" aria-label="Recent updates">
         {currentEntries.map(entry => (
-          <article
-            id={entry.id}
-            class={`panel changelog-entry${entry.surface === "firmware" ? " changelog-entry-firmware" : ""}${entry.maintenance ? " changelog-entry-maintenance" : ""}${entry.hasCriticalFix ? " changelog-entry-critical" : ""}`}
-            data-surface={entry.surface}
-            data-sections={entrySections(entry)}
-            data-mods={entryMods(entry)}
-            data-search={entrySearchText(entry)}
-            data-fixed-mods={entryMods(entry, fixedItems(entry))}
-            data-fixed-search={entrySearchText(entry, fixedItems(entry), false)}
-            data-critical={entry.hasCriticalFix ? "true" : undefined}
-          >
-            <header class="changelog-entry-head">
-              <div class="changelog-entry-meta">
-                <time class="mono changelog-date" datetime={entry.date}>{entry.date}</time>
-                <span class={`changelog-surface-pill changelog-surface-${entry.surface}`}>
-                  {entry.distributionRevision !== undefined
-                    ? (entry.maintenance ? `Maintenance · Dist ${entry.distributionRevision}` : `Firmware · Dist ${entry.distributionRevision}`)
-                    : (surfaceLabels[entry.surface] ?? entry.surface)}
-                </span>
-                {entry.hasCriticalFix && (
-                  <span class="changelog-surface-pill changelog-surface-critical">
-                    Critical fix
-                  </span>
-                )}
-                {entry.uncurated && (
-                  <span class="changelog-surface-pill changelog-surface-auto" title="Auto-generated from published operator notes pending curation">
-                    Latest notes
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm changelog-anchor-btn"
-                data-anchor={entry.id}
-                aria-label={`Copy link to ${entry.title}`}
-              >
-                Copy link
-              </button>
-            </header>
-
-            <h2 class="changelog-entry-title">
-              <a href={`#${entry.id}`}>{entry.title}</a>
-            </h2>
-            <p class="changelog-entry-summary">{entry.summary}</p>
-
-            <ul class="changelog-items">
-              {entry.items.map(item => (
-                <li
-                  class={`changelog-item${item.severity === "critical" ? " changelog-item-critical" : ""}`}
-                  data-section={item.section.toLowerCase()}
-                  data-severity={item.severity}
-                >
-                  <div class="changelog-item-main">
-                    <span class={`changelog-kind changelog-kind-${item.section.toLowerCase()}`}>{item.section}</span>
-                    <span class="changelog-item-text">{item.text}</span>
-                  </div>
-                  {(item.mods.length > 0 || item.badges.length > 0 || item.links.length > 0) && (
-                    <div class="changelog-item-tags">
-                      {item.mods.map(mod => (
-                        mod.href ? (
-                          <a href={mod.href} class="changelog-mod-chip">{mod.label}</a>
-                        ) : (
-                          <span class="changelog-mod-chip changelog-mod-chip-static">{mod.label}</span>
-                        )
-                      ))}
-                      {item.badges.map(badge => (
-                        badge.href ? (
-                          <a
-                            href={badge.href}
-                            class={`changelog-safety-badge changelog-safety-${badge.kind}`}
-                            title={badge.title}
-                          >
-                            {badge.label}
-                          </a>
-                        ) : (
-                          <span
-                            class={`changelog-safety-badge changelog-safety-${badge.kind}`}
-                            title={badge.title}
-                          >
-                            {badge.label}
-                          </span>
-                        )
-                      ))}
-                      {item.links.map(link => (
-                        <a
-                          href={link.href}
-                          class={link.external ? "changelog-ref-link" : "changelog-mod-chip changelog-page-chip"}
-                          target={link.external ? "_blank" : undefined}
-                          rel={link.external ? "noopener noreferrer" : undefined}
-                        >
-                          {link.label}{link.external ? " ↗" : ""}
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                  {item.technical && (
-                    <details class="changelog-tech">
-                      <summary class="small muted">Technical details</summary>
-                      <p class="small muted">{item.technical}</p>
-                    </details>
-                  )}
-                </li>
-              ))}
-            </ul>
-
-            {(() => {
-              const footerLinks = dedupeFooterLinks(entry);
-              return footerLinks.length > 0 && (
-                <footer class="changelog-entry-footer small">
-                  {footerLinks.map((link, idx) => (
-                    <>
-                      {idx > 0 && <span aria-hidden="true">·</span>}
-                      <a
-                        href={link.href}
-                        target={link.external ? "_blank" : undefined}
-                        rel={link.external ? "noopener noreferrer" : undefined}
-                      >
-                        {link.label}{link.external ? " ↗" : ""}
-                      </a>
-                    </>
-                  ))}
-                </footer>
-              );
-            })()}
-          </article>
+          <ChangelogEntryCard
+            entry={entry}
+            latestDistributionRevision={latestDistribution?.revision}
+            base="./"
+          />
         ))}
       </section>
 
@@ -347,94 +108,11 @@ function dedupeFooterLinks(entry: ChangelogEntry): ChangelogLink[] {
           </p>
           <div class="changelog-timeline changelog-timeline-archive">
             {historicalEntries.map(entry => (
-              <article
-                id={entry.id}
-                class={`panel changelog-entry changelog-entry-archived${entry.surface === "firmware" ? " changelog-entry-firmware" : ""}`}
-                data-surface={entry.surface}
-                data-sections={entrySections(entry)}
-                data-mods={entryMods(entry)}
-                data-search={entrySearchText(entry)}
-              >
-                <header class="changelog-entry-head">
-                  <div class="changelog-entry-meta">
-                    <time class="mono changelog-date" datetime={entry.date}>{entry.date}</time>
-                    <span class={`changelog-surface-pill changelog-surface-${entry.surface}`}>
-                      {surfaceLabels[entry.surface] ?? entry.surface}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm changelog-anchor-btn"
-                    data-anchor={entry.id}
-                    aria-label={`Copy link to ${entry.title}`}
-                  >
-                    Copy link
-                  </button>
-                </header>
-                <h2 class="changelog-entry-title">
-                  <a href={`#${entry.id}`}>{entry.title}</a>
-                </h2>
-                <p class="changelog-entry-summary">{entry.summary}</p>
-                <ul class="changelog-items">
-                  {entry.items.map(item => (
-                    <li class="changelog-item" data-section={item.section.toLowerCase()}>
-                      <div class="changelog-item-main">
-                        <span class={`changelog-kind changelog-kind-${item.section.toLowerCase()}`}>{item.section}</span>
-                        <span class="changelog-item-text">{item.text}</span>
-                      </div>
-                      {(item.mods.length > 0 || item.badges.length > 0 || item.links.length > 0) && (
-                        <div class="changelog-item-tags">
-                          {item.mods.map(mod => (
-                            mod.href ? (
-                              <a href={mod.href} class="changelog-mod-chip">{mod.label}</a>
-                            ) : (
-                              <span class="changelog-mod-chip changelog-mod-chip-static">{mod.label}</span>
-                            )
-                          ))}
-                          {item.badges.map(badge => (
-                            <span class={`changelog-safety-badge changelog-safety-${badge.kind}`}>{badge.label}</span>
-                          ))}
-                          {item.links.map(link => (
-                            <a
-                              href={link.href}
-                              class={link.external ? "changelog-ref-link" : "changelog-mod-chip changelog-page-chip"}
-                              target={link.external ? "_blank" : undefined}
-                              rel={link.external ? "noopener noreferrer" : undefined}
-                            >
-                              {link.label}{link.external ? " ↗" : ""}
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                      {item.technical && (
-                        <details class="changelog-tech">
-                          <summary class="small muted">Technical details</summary>
-                          <p class="small muted">{item.technical}</p>
-                        </details>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-                {(() => {
-                  const footerLinks = dedupeFooterLinks(entry);
-                  return footerLinks.length > 0 && (
-                    <footer class="changelog-entry-footer small">
-                      {footerLinks.map((link, idx) => (
-                        <>
-                          {idx > 0 && <span aria-hidden="true">·</span>}
-                          <a
-                            href={link.href}
-                            target={link.external ? "_blank" : undefined}
-                            rel={link.external ? "noopener noreferrer" : undefined}
-                          >
-                            {link.label}{link.external ? " ↗" : ""}
-                          </a>
-                        </>
-                      ))}
-                    </footer>
-                  );
-                })()}
-              </article>
+              <ChangelogEntryCard
+                entry={entry}
+                latestDistributionRevision={latestDistribution?.revision}
+                base="./"
+              />
             ))}
           </div>
         </details>

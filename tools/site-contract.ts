@@ -5,6 +5,7 @@ import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual as equal, parseArgs } from "node:util";
 import { renderPresetData } from "../site/preset-data.ts";
+import { PATCH_CATALOG } from "../site/web/catalog.js";
 import {
   buildChangelogIndex,
   publishedNotes,
@@ -17,6 +18,7 @@ import { guides, renderArticle } from "./build-web-guides.ts";
 import { loadManifest } from "./fetch-web-flasher.ts";
 import { renderFirmwareDistributionModule } from "./firmware-distribution.ts";
 import { renderMenuBusDataModule } from "./menu-bus-items.ts";
+import { OG_HEIGHT, OG_WIDTH, readPngDimensions } from "./og-cards.ts";
 import { buildPublicChangelogDataset, renderAtomFeed } from "./public-changelog.ts";
 import { elements, parsePage, semantics, text, words, type SiteElement } from "./site-html.ts";
 import { moduleScripts } from "./sync-web-modules.ts";
@@ -46,20 +48,22 @@ const bundledPatchIds = [
   "idle-sleep", "key-bus", "lifecycle-bus", "menu-bus", "menu-favorites", "meter-avg", "mode-select", "panel-relay", "profiles", "quick-tune", "rx-eq", "s-meter-hold", "scope-auto-level", "scope-band-switch", "scratch-bus", "shift-multi", "smart-cw-bkin", "smart-quick-dial", "softkey-pages", "sotamat", "spectral-dnr",
   "swr-hold", "swr-meter", "swr-replay", "swr-sweep", "swr-tone", "true-ipo", "tx-bus", "us-60m-vfo", "vfo-accel", "vfo-dial-steps", "voice-memory-repeat", "wspr-beacon",
 ];
-const ogImages: Readonly<Record<string, string>> = {
+const staticOgImages: Readonly<Record<string, string>> = {
   "index.html": "og-card.png",
-  "features.html": "og-mods.png",
-  "manual.html": "og-manual.png",
   "simulator.html": "og-simulator.png",
   "flash.html": "og-flash.png",
   "decoder.html": "og-decoder.png",
   "presets.html": "og-presets.png",
-  "changelog.html": "og-changelog.png",
   "sdk.html": "og-sdk.png",
   "faq.html": "og-faq.png",
   "recovery.html": "og-recovery.png",
   "how-the-radio-works.html": "og-how-the-radio-works.png",
   "how-we-studied-it.html": "og-how-we-studied-it.png",
+};
+const dynamicTopLevelOgImages: Readonly<Record<string, string>> = {
+  "features.html": "og/features.png",
+  "manual.html": "og/manual.png",
+  "changelog.html": "og/changelog.png",
 };
 const spectralDnrAudioFiles = [
   "audio/spectral-dnr/shannon-volmet-8957khz/off.mp3",
@@ -67,7 +71,7 @@ const spectralDnrAudioFiles = [
   ...Array.from({ length: 15 }, (_, i) => `audio/spectral-dnr/shannon-volmet-8957khz/spectral-${String(i + 1).padStart(2, "0")}.mp3`),
 ];
 export const assets = new Set([
-  "tokens.css", "style.css", "favicon.svg", "swr-sweep.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
+  "tokens.css", "style.css", "favicon.svg", "swr-sweep.svg", ...Object.values(staticOgImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
   "demo-walkthrough-poster.jpg", "dvs-ch1.mp3", "dvs-ch2.mp3", ...spectralDnrAudioFiles, "ft891sim.wasm", "build_code_v2.js", "build_id.js", "c674x_wasm_jit.js", "catalog.js", "controls_meta.js", "cw_input.js", "dvs_audio.js",
   "decoder_changes.js", "distribution_recipe.js", "firmware_distribution.js", "fram_backup.js", "fram_restore.js", "fw_cache.js", "kiwisdr_client.js", "manual.css", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_pdf.js", "manual_playbooks.js", "menu_bus_data.js", "mod_audio_demo.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "selection_links.js", "settings_setup_ui.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "sim_runtime_helpers.js", "sim_worker.js", "site_theme.js",
@@ -128,12 +132,18 @@ export function assetPaths(pin?: Pin) {
 }
 
 function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
+  const modIds = (PATCH_CATALOG as readonly { id: string }[]).map(m => m.id);
+  const modRoutes = new Map(modIds.map(id => [`features/${id}/index.html`, id]));
+  const baseDynamicOgPaths = [
+    ...Object.values(dynamicTopLevelOgImages),
+    ...modIds.map(id => `og/mods/${id}.png`),
+  ];
+
   const paths = assetPaths(publishedPatches !== undefined ? pin : undefined);
-  const expected = new Set([...paths, ...routes, ...feeds]);
+  const baseExpected = new Set([...paths, ...routes, ...modRoutes.keys(), ...feeds, ...baseDynamicOgPaths]);
   const actual = inventory(root);
-  const missing = [...expected].filter(name => !actual.has(name)).sort();
-  const extra = [...actual].filter(name => !expected.has(name)).sort();
-  assert(!missing.length && !extra.length, `missing [${missing}], extra [${extra}]`);
+  const missingBase = [...baseExpected].filter(name => !actual.has(name)).sort();
+  assert(!missingBase.length, `missing [${missingBase}], extra []`);
 
   const hashes = new Map<string, string>();
   for (const name of [...assets].sort()) {
@@ -196,7 +206,38 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
   });
   assert.equal(readText(join(root, "changelog.xml")), renderAtomFeed(publicDataset, "all"), "changelog.xml mismatch");
   assert.equal(readText(join(root, "firmware.xml")), renderAtomFeed(publicDataset, "firmware"), "firmware.xml mismatch");
-  return { hashes, studyCommit: expectedIndex.repoVersions["ft-891-firmware-study"]?.commit ?? "" };
+
+  const changelogIds = publicDataset.entries.map(e => e.id);
+  const changelogRoutes = new Map(changelogIds.map(id => [`changelog/${id}/index.html`, id]));
+  const dynamicOgPaths = [
+    ...baseDynamicOgPaths,
+    ...changelogIds.map(id => `og/changelog/${id}.png`),
+  ];
+  const allRoutes = new Set([...routes, ...modRoutes.keys(), ...changelogRoutes.keys()]);
+  const expected = new Set([...paths, ...allRoutes, ...feeds, ...dynamicOgPaths]);
+  const missing = [...expected].filter(name => !actual.has(name)).sort();
+  const extra = [...actual].filter(name => !expected.has(name)).sort();
+  assert(!missing.length && !extra.length, `missing [${missing}], extra [${extra}]`);
+
+  const ogHashes = new Map<string, string>();
+  for (const name of [...dynamicOgPaths].sort()) {
+    const bytes = readFileSync(join(root, name));
+    assert(bytes.length > 1024, `suspiciously small OG PNG: ${name}`);
+    const dims = readPngDimensions(bytes);
+    assert(dims.width === OG_WIDTH && dims.height === OG_HEIGHT,
+      `unexpected OG PNG dimensions for ${name}: ${dims.width}x${dims.height}`);
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    ogHashes.set(name, digest);
+    hashes.set(name, digest);
+  }
+  return {
+    hashes,
+    ogHashes,
+    allRoutes,
+    modRoutes,
+    changelogRoutes,
+    studyCommit: expectedIndex.repoVersions["ft-891-firmware-study"]?.commit ?? "",
+  };
 }
 
 function checkGuide(page: string, body: SiteElement) {
@@ -247,14 +288,27 @@ function checkAttribution(page: string, doc: SiteElement, nav: SiteElement, foot
   assert(alt && alt === meta.get("twitter:image:alt") && !alt.includes("K4VZ × N1RWJ"), "social alt text");
 }
 
-function checkShell(page: string, doc: SiteElement, studyCommit: string) {
-  const canonical = page === "index.html" ? site.href : site.href + page;
+function checkShell(
+  page: string,
+  doc: SiteElement,
+  studyCommit: string,
+  options: {
+    base: string;
+    canonical: string;
+    expectedImageUrl: string;
+    fullShell: boolean;
+    bodyClass?: string;
+    initialMod?: string;
+    isSubpage: boolean;
+  },
+) {
+  const { base, canonical, expectedImageUrl, fullShell, bodyClass, initialMod, isSubpage } = options;
   const head = doc.children.find(el => el.tag === "head");
   const body = doc.children.find(el => el.tag === "body");
   assert(doc.attrs.lang === "en" && head && head.children.find(el => el.tag === "title")?.text, "language or title");
   const links = head.children.filter(el => el.tag === "link");
-  assert(links.some(el => el.attrs.rel === "icon" && el.attrs.href === "./favicon.svg"), "favicon");
-  for (const feedHref of ["./changelog.xml", "./firmware.xml"]) {
+  assert(links.some(el => el.attrs.rel === "icon" && el.attrs.href === `${base}favicon.svg`), "favicon");
+  for (const feedHref of [`${base}changelog.xml`, `${base}firmware.xml`]) {
     assert(
       links.some(el => el.attrs.rel === "alternate" && el.attrs.type === "application/atom+xml" && el.attrs.href === feedHref),
       `Atom feed discovery link: ${feedHref}`,
@@ -264,28 +318,30 @@ function checkShell(page: string, doc: SiteElement, studyCommit: string) {
   assert(tags.some(el => el.attrs.name === "color-scheme" && el.attrs.content === "light dark"), "theme choices");
   assert(!elements(doc, "base").length, "relative URL base");
   assert(equal(links.filter(el => el.attrs.rel === "canonical").map(el => el.attrs.href), [canonical]), "canonical URL");
-  const classes: Record<string, string> = {
-    "features.html": "mods-page", "simulator.html": "sim-page", "flash.html": "flash-page",
-  };
-  assert(body && body.attrs.class === classes[page], "body class");
+  assert(body && body.attrs.class === bodyClass, "body class");
+  if (initialMod !== undefined) {
+    assert.equal(body.attrs["data-initial-mod"], initialMod, "data-initial-mod attribute");
+  }
   const nav = body.children.find(el => el.tag === "nav" && el.attrs["aria-label"] === "Primary");
   assert(nav && nav.children.some(el => el.tag === "div" && el.attrs.class === "nav-inner"), "theme mount");
   const active = elements(doc, "a").filter(a => a.attrs["aria-current"] === "page").map(a => a.attrs.href);
-  assert(equal(active, ["./" + page]), "active route");
+  assert(equal(active, isSubpage ? [] : [`${base}${page}`]), "active route");
   const footer = body.children.find(el => el.tag === "footer");
-  const fullShell = entries.has(page) || staticRoutes.has(page);
   for (const section of fullShell ? [nav, footer] : [nav]) {
     assert(section, "missing navigation or footer");
     const names = new Set(elements(section, "a").filter(text).map(a => a.attrs.href));
-    for (const name of entries.keys()) assert(names.has("./" + name), "navigation links or names");
+    for (const name of entries.keys()) assert(names.has(`${base}${name}`), "navigation links or names");
   }
   const meta = new Map(tags.map(({ attrs }) => [attrs.property || attrs.name, attrs.content]));
   if (studyCommit) assert.equal(meta.get("ft891-site-build"), studyCommit, "stale site build metadata");
   assert(/^[1-9]\d*$/.test(meta.get("ft891-firmware-distribution") ?? ""), "firmware distribution metadata");
-  const expectedImage = ogImages[page];
-  assert(expectedImage && meta.get("og:url") === canonical && meta.get("twitter:card") === "summary_large_image"
-    && meta.get("og:image") === site.href + expectedImage && meta.get("twitter:image") === meta.get("og:image"),
-    "social metadata");
+  assert(
+    meta.get("og:url") === canonical &&
+      meta.get("twitter:card") === "summary_large_image" &&
+      meta.get("og:image") === expectedImageUrl &&
+      meta.get("twitter:image") === expectedImageUrl,
+    "social metadata",
+  );
   if (fullShell) {
     assert(footer);
     checkAttribution(page, doc, nav, footer, meta);
@@ -293,7 +349,7 @@ function checkShell(page: string, doc: SiteElement, studyCommit: string) {
     const alt = meta.get("og:image:alt");
     assert(alt && alt === meta.get("twitter:image:alt") && !alt.includes("K4VZ × N1RWJ"), "social alt text");
   }
-  return { head, body };
+  return { head, body, ogImage: expectedImageUrl };
 }
 
 const anchors: Record<string, string[]> = {
@@ -309,7 +365,13 @@ const anchors: Record<string, string[]> = {
   "how-the-radio-works.html": ["three-processors-two-paths"],
 };
 
-function checkLinks(page: string, doc: SiteElement, pages: Map<string, SiteElement>) {
+function checkLinks(
+  page: string,
+  doc: SiteElement,
+  pages: Map<string, SiteElement>,
+  allRoutes: ReadonlySet<string>,
+  ogAssets: ReadonlyMap<string, string>,
+) {
   const nodes = elements(doc);
   const ids = new Set<string>();
   for (const { attrs: { id } } of nodes) {
@@ -328,8 +390,9 @@ function checkLinks(page: string, doc: SiteElement, pages: Map<string, SiteEleme
       assert(!/^mailto:/i.test(value.trim()), `raw mailto link in HTML: ${value}`);
       const url = new URL(value, site.href + page);
       if (url.host !== site.host) continue;
-      const path = url.pathname.slice(1) || "index.html";
-      assert(routes.has(path) || assets.has(path) || feeds.has(path), `bad local target: ${path}`);
+      let path = url.pathname.slice(1) || "index.html";
+      if (path.endsWith("/")) path += "index.html";
+      assert(allRoutes.has(path) || assets.has(path) || feeds.has(path) || ogAssets.has(path), `bad local target: ${path}`);
       if (!redirectRoutes.has(page)) {
         assert(!redirectRoutes.has(path), `link to redirect route: ${path}`);
       }
@@ -342,7 +405,7 @@ function checkLinks(page: string, doc: SiteElement, pages: Map<string, SiteEleme
   return ids;
 }
 
-function checkControls(page: string, body: SiteElement, ref: string) {
+function checkControls(page: string, body: SiteElement, ref: string, isModSubpage = false) {
   if (page === "presets.html") {
     const byId = new Map(elements(body).map(el => [el.attrs.id, el]));
     for (const id of ["radio-connect", "radio-apply", "backup-use", "menu-preview", "menu-apply"]) {
@@ -367,28 +430,38 @@ function checkControls(page: string, body: SiteElement, ref: string) {
         && box.attrs.autocomplete === "off" && "disabled" in box.attrs, name);
     }
   }
-  if (page === "features.html") {
+  if (page === "features.html" || isModSubpage) {
     assert(body.children.some(el => el.tag === "div" && el.attrs.id === "mod-detail-modal"),
       "dialog must be a body child");
   }
 }
 
 function checkScripts(
-  page: string, doc: SiteElement, head: SiteElement, root: string, ids: Set<string>, analyticsToken: string,
+  page: string,
+  doc: SiteElement,
+  head: SiteElement,
+  root: string,
+  ids: Set<string>,
+  analyticsToken: string,
+  options: {
+    base: string;
+    entry?: string;
+    styleQuery?: string;
+    scriptCache?: Map<string, SiteElement[]>;
+    lookupCache?: Map<string, Set<string>>;
+  },
 ) {
+  const { base, entry, styleQuery = "", scriptCache, lookupCache } = options;
   const allScripts = elements(doc, "script");
   const headScripts = head.children.filter(el => el.tag === "script");
   const theme = headScripts[0];
-  assert(theme && equal(theme.attrs, { src: "./site_theme.js" }), "blocking theme script");
+  assert(theme && equal(theme.attrs, { src: `${base}site_theme.js` }), "blocking theme script");
   const styles = head.children.filter(el => el.tag === "link" && el.attrs.rel === "stylesheet");
-  const pageCss: Record<string, string> = { "presets.html": "./presets.css", "manual.html": "./manual.css" };
+  const pageCss: Record<string, string> = { "presets.html": `${base}presets.css`, "manual.html": `${base}manual.css` };
   if (pageCss[page]) assert.equal(styles.at(-1)?.attrs.href, pageCss[page]);
   const tokensHref = styles.at(pageCss[page] ? -3 : -2)?.attrs.href;
   const href = styles.at(pageCss[page] ? -2 : -1)?.attrs.href;
-  const query: Record<string, string> = {
-    "features.html": "?ui=279", "flash.html": "?ui=279", "decoder.html": "?ui=279", "simulator.html": "?ui=279",
-  };
-  assert(tokensHref === "./tokens.css" && href === "./style.css" + (query[page] ?? "")
+  assert(tokensHref === `${base}tokens.css` && href === `${base}style.css${styleQuery}`
     && head.children.indexOf(theme) < head.children.indexOf(styles[0]), "expected theme before CSS and exact stylesheet URL");
   let beacon: SiteElement | undefined;
   if (analyticsToken) {
@@ -404,7 +477,6 @@ function checkScripts(
     );
   }
   const scripts = beacon ? allScripts.filter(el => el !== beacon) : allScripts;
-  const entry = entries.get(page);
   if (!entry) {
     assert(scripts.length === 1 && scripts[0] === theme, "guide script");
     return;
@@ -412,13 +484,22 @@ function checkScripts(
   assert(equal(scripts.map(el => el.attrs.type), [undefined, "importmap", "module"]), "script order");
   assert(!elements(doc, "link").some(el => el.attrs.rel === "modulepreload"), "unexpected module preload");
   // Scan the actual candidate bytes, without executing candidate scripts.
-  const generated = moduleScripts(root, entry);
-  const expected = parsePage(page, `<!doctype html><html>${generated}</html>`).children;
+  const cacheKey = `${base}\0${entry}`;
+  let expected = scriptCache?.get(cacheKey);
+  if (!expected) {
+    const generated = moduleScripts(root, entry, base);
+    expected = parsePage(page, `<!doctype html><html>${generated}</html>`).children;
+    scriptCache?.set(cacheKey, expected);
+  }
   assert(equal([...semantics(scripts[1])], [...semantics(expected[0])]), "stale import map");
   assert(equal([...semantics(scripts[2])], [...semantics(expected[1])]), "stale module entry");
-  const js = readText(join(root, `${entry}.js`));
-  const lookup = /(?:\$|document\.getElementById)\(\s*["']([\p{L}\p{N}_-]+)["']\s*\)/gu;
-  const lookups = new Set(Array.from(js.matchAll(lookup), match => match[1]));
+  let lookups = lookupCache?.get(entry);
+  if (!lookups) {
+    const js = readText(join(root, `${entry}.js`));
+    const lookup = /(?:\$|document\.getElementById)\(\s*["']([\p{L}\p{N}_-]+)["']\s*\)/gu;
+    lookups = new Set(Array.from(js.matchAll(lookup), match => match[1]));
+    lookupCache?.set(entry, lookups);
+  }
   const missing = [...lookups].filter(id => !ids.has(id)).sort();
   assert(lookups.size && !missing.length, `${entry}.js: missing DOM IDs [${missing}]`);
 }
@@ -463,25 +544,92 @@ export function checkSite(
   root = resolve(root);
   // Only the default manifest enforces the published repo, immutable ref and four-file set.
   const pin = loadManifest();
-  const { hashes, studyCommit } = checkAssets(root, pin, publishedPatches);
+  const { hashes, ogHashes, allRoutes, modRoutes, changelogRoutes, studyCommit } =
+    checkAssets(root, pin, publishedPatches);
   const pages = new Map<string, SiteElement>();
-  for (const name of [...routes].sort()) {
+  for (const name of [...allRoutes].sort()) {
     const html = readText(join(root, name));
     assert(!/ft891@n1rwj\.com/i.test(html), `${name}: plaintext feedback email in HTML`);
     pages.set(name, parsePage(name, html));
   }
+  const rootBodyClasses: Record<string, string> = {
+    "features.html": "mods-page", "simulator.html": "sim-page", "flash.html": "flash-page",
+  };
+  const rootStyleQueries: Record<string, string> = {
+    "features.html": "?ui=279", "flash.html": "?ui=279", "decoder.html": "?ui=279", "simulator.html": "?ui=279",
+  };
+  const seenOgImages = new Set<string>();
+  const scriptCache = new Map<string, SiteElement[]>();
+  const lookupCache = new Map<string, Set<string>>();
   for (const [name, doc] of pages) {
     try {
       const redirectTarget = redirectRoutes.get(name);
       if (redirectTarget) {
         checkRedirect(name, doc, redirectTarget);
-        checkLinks(name, doc, pages);
+        checkLinks(name, doc, pages, allRoutes, ogHashes);
         continue;
       }
-      const { head, body } = checkShell(name, doc, studyCommit);
-      const ids = checkLinks(name, doc, pages);
-      checkControls(name, body, pin.ref);
-      checkScripts(name, doc, head, root, ids, analyticsToken);
+      const modId = modRoutes.get(name);
+      const changelogId = changelogRoutes.get(name);
+      let base = "./";
+      let canonical = name === "index.html" ? site.href : site.href + name;
+      let expectedImageUrl = "";
+      let fullShell = entries.has(name) || staticRoutes.has(name);
+      let bodyClass: string | undefined = rootBodyClasses[name];
+      let entry: string | undefined = entries.get(name);
+      let styleQuery = rootStyleQueries[name] ?? "";
+      let isSubpage = false;
+      if (modId !== undefined) {
+        base = "../../";
+        canonical = `${site.href}features/${modId}/`;
+        const ogPath = `og/mods/${modId}.png`;
+        const digest = ogHashes.get(ogPath);
+        assert(digest, `missing OG digest for ${ogPath}`);
+        expectedImageUrl = `${site.href}${ogPath}?v=${digest.slice(0, 8)}`;
+        fullShell = true;
+        bodyClass = "mods-page";
+        entry = "mods";
+        styleQuery = "?ui=279";
+        isSubpage = true;
+      } else if (changelogId !== undefined) {
+        base = "../../";
+        canonical = `${site.href}changelog/${changelogId}/`;
+        const ogPath = `og/changelog/${changelogId}.png`;
+        const digest = ogHashes.get(ogPath);
+        assert(digest, `missing OG digest for ${ogPath}`);
+        expectedImageUrl = `${site.href}${ogPath}?v=${digest.slice(0, 8)}`;
+        fullShell = true;
+        isSubpage = true;
+      } else if (Object.hasOwn(dynamicTopLevelOgImages, name)) {
+        const ogPath = dynamicTopLevelOgImages[name]!;
+        const digest = ogHashes.get(ogPath);
+        assert(digest, `missing OG digest for ${ogPath}`);
+        expectedImageUrl = `${site.href}${ogPath}?v=${digest.slice(0, 8)}`;
+      } else {
+        const staticImg = staticOgImages[name];
+        assert(staticImg, `missing static OG image mapping for ${name}`);
+        expectedImageUrl = `${site.href}${staticImg}`;
+      }
+      const { head, body, ogImage } = checkShell(name, doc, studyCommit, {
+        base,
+        canonical,
+        expectedImageUrl,
+        fullShell,
+        bodyClass,
+        initialMod: modId,
+        isSubpage,
+      });
+      assert(!seenOgImages.has(ogImage), `duplicate og:image across routes: ${ogImage}`);
+      seenOgImages.add(ogImage);
+      const ids = checkLinks(name, doc, pages, allRoutes, ogHashes);
+      checkControls(name, body, pin.ref, modId !== undefined);
+      checkScripts(name, doc, head, root, ids, analyticsToken, {
+        base,
+        entry,
+        styleQuery,
+        scriptCache,
+        lookupCache,
+      });
       if (guideRoutes.has(name)) checkGuide(name, body);
     } catch (error) {
       throw new Error(`${name}: ${error instanceof Error ? error.message : error}`);
@@ -509,7 +657,7 @@ Check a prepared site without fetching assets or executing its scripts.
       if (values.manifest) {
         for (const name of [...hashes.keys()].sort()) console.log(`${hashes.get(name)}  ${name}`);
       } else {
-        console.log(`${routes.size} routes, ${hashes.size} byte-matched assets and generated metadata passed`);
+        console.log(`${hashes.size} verified assets, dynamic routes, and generated metadata passed`);
       }
     }
   } catch (error) {

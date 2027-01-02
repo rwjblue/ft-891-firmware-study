@@ -5,8 +5,9 @@ import { links } from "../lib/pages";
 interface Props {
   guide?: string;
   variant?: "default" | "flash" | "decoder";
+  base?: string;
 }
-const { guide, variant = "default" } = Astro.props;
+const { guide, variant = "default", base = "./" } = Astro.props;
 ---
 {guide ? (
   <footer class="guide-footer">
@@ -61,12 +62,12 @@ const { guide, variant = "default" } = Astro.props;
         <span class="muted">· MIT Licensed · Not affiliated with Yaesu Musen Co., Ltd.</span>
       </div>
       <div class="footer-links">
-        {links.map(({ slug, label }) => <a href={`./${slug}.html`}>{label}</a>)}
-        <a href="./changelog.xml">Atom Feed</a>
-        <a href="./firmware.xml">Firmware Feed</a>
-        <a href="./faq.html">FAQ</a>
-        <a href="./recovery.html">Recovery</a>
-        <a href="./sdk.html">Rust SDK</a>
+        {links.map(({ slug, label }) => <a href={`${base}${slug}.html`}>{label}</a>)}
+        <a href={`${base}changelog.xml`}>Atom Feed</a>
+        <a href={`${base}firmware.xml`}>Firmware Feed</a>
+        <a href={`${base}faq.html`}>FAQ</a>
+        <a href={`${base}recovery.html`}>Recovery</a>
+        <a href={`${base}sdk.html`}>Rust SDK</a>
         <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo ↗</a>
         <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo ↗</a>
         <a href="https://github.com/rwjblue/ft891-rs" target="_blank" rel="noopener">ft891-rs ↗</a>

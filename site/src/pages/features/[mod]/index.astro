@@ -1,0 +1,41 @@
+---
+import modsData from "../../../../.stage/mods.json";
+import FeaturesPage from "../../../components/FeaturesPage.astro";
+
+interface StagedMod {
+  id: string;
+  title: string;
+  description: string;
+  socialTitle: string;
+  socialDescription: string;
+  ogImage: string;
+  ogImageAlt: string;
+}
+
+export function getStaticPaths() {
+  return (modsData as StagedMod[]).map(mod => ({
+    params: { mod: mod.id },
+    props: { mod },
+  }));
+}
+
+interface Props {
+  mod: StagedMod;
+}
+
+const { mod } = Astro.props;
+const page = {
+  slug: "features",
+  title: mod.title,
+  description: mod.description,
+  socialTitle: mod.socialTitle,
+  socialDescription: mod.socialDescription,
+  twitterDescription: mod.socialDescription,
+  imageAlt: mod.ogImageAlt,
+  ogImage: mod.ogImage,
+  canonicalPath: `/features/${mod.id}/`,
+  bodyClass: "mods-page",
+  stylesheet: "./style.css?ui=279",
+} as const;
+---
+<FeaturesPage page={page} base="../../" initialMod={mod.id} />

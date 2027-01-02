@@ -20,7 +20,7 @@ test("Pages can be dispatched and rebuilds when its inputs change", () => {
     ".npmrc", "package.json", "package-lock.json", "tsconfig.json", "mise.toml", "mise.lock",
     "mise/require-node-tools.sh", "mise/prepare-rust-sim.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",
     "mise/tasks/build-mod-guides", "mise/tasks/build-menu-bus-items", "mise/tasks/build-changelog-index", "mise/tasks/fetch-web-flasher",
-    "tools/toml.ts", "tools/upstream-flash-pin.ts", "tools/changelog.ts", "tools/build-changelog-index.ts", "tools/public-changelog.ts", "tools/build-mod-guides.ts", "tools/menu-bus-items.ts",
+    "tools/toml.ts", "tools/upstream-flash-pin.ts", "tools/changelog.ts", "tools/build-changelog-index.ts", "tools/public-changelog.ts", "tools/og-cards.ts", "tools/og-fonts/**", "tools/build-mod-guides.ts", "tools/menu-bus-items.ts",
     "tools/fetch-web-flasher.ts", "tools/firmware-distribution.ts", "tools/build-web-guides.ts", "tools/sync-web-modules.ts",
     "tools/site-contract.ts", "tools/site-html.ts",
   ]) assert(paths[1].includes(`      - "${path}"\n`), path);

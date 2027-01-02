@@ -48,6 +48,44 @@ import { createModAudioDemo, hasModAudioDemo } from "./mod_audio_demo.js";
 
 const explorer = { includeNonSimulatable: true };
 
+const SITE_ROOT = (() => {
+  try {
+    return new URL("./", import.meta.url);
+  } catch {
+    return null;
+  }
+})();
+
+function currentDepthPrefix() {
+  try {
+    if (!globalThis.location?.pathname || !SITE_ROOT || !/^https?:$/i.test(SITE_ROOT.protocol)) {
+      return "./";
+    }
+    const rootPath = SITE_ROOT.pathname.endsWith("/") ? SITE_ROOT.pathname : `${SITE_ROOT.pathname}/`;
+    const pathname = globalThis.location.pathname;
+    if (!pathname.startsWith(rootPath)) return "./";
+    const rel = pathname.slice(rootPath.length);
+    const slashes = (rel.match(/\//g) || []).length;
+    return slashes > 0 ? "../".repeat(slashes) : "./";
+  } catch {
+    return "./";
+  }
+}
+
+function rebaseLocalHref(href, prefix = currentDepthPrefix()) {
+  if (!href) return "";
+  if (href.startsWith("./")) return `${prefix}${href.slice(2)}`;
+  if (/^(?:\.\.\/)+/.test(href)) return `${prefix}${href.replace(/^(?:\.\.\/)+/, "")}`;
+  return href;
+}
+
+export function modIdFromPathname(pathname = "") {
+  const match = String(pathname || "").match(/(?:^|\/)features\/([a-z0-9_-]+)\/?$/i);
+  if (!match) return "";
+  const id = canonicalModId(match[1]);
+  return Object.hasOwn(PATCH_BY_ID, id) ? id : "";
+}
+
 function needsEvidenceBadge(mod) {
   return Boolean(mod && mod.status !== "bench");
 }
@@ -280,6 +318,15 @@ export function buildModsUrl(
   const url = new URL(baseHref);
   url.search = "";
   url.hash = "";
+  const basePath = url.pathname.replace(/\/features\/[^/]+\/?$/, "/features.html");
+  if (modId && view !== "pdf") {
+    const dir = basePath.endsWith("/features.html")
+      ? basePath.slice(0, -"/features.html".length)
+      : basePath.replace(/\/[^/]*$/, "");
+    url.pathname = `${dir}/features/${encodeURIComponent(modId)}/`;
+  } else {
+    url.pathname = basePath.endsWith("/features.html") ? basePath : `${basePath.replace(/\/[^/]*$/, "")}/features.html`;
+  }
   if (code) {
     url.searchParams.set("code", code);
   } else if (selectedIds !== null) {
@@ -290,9 +337,6 @@ export function buildModsUrl(
   }
   if (featureId) {
     url.searchParams.set("feature", featureId);
-  }
-  if (modId) {
-    url.searchParams.set("mod", modId);
   }
   if (view === "manual" || view === "pdf") {
     url.searchParams.set("view", view);
@@ -337,6 +381,13 @@ function initModsPage() {
     globalThis.location?.search || "",
     globalThis.location?.hash || ""
   );
+  const attrModId = canonicalModId(document.body?.dataset?.initialMod || "");
+  const pathModId = modIdFromPathname(globalThis.location?.pathname || "");
+  const initialModalModId =
+    initial.modalModId ||
+    (Object.hasOwn(PATCH_BY_ID, attrModId) ? attrModId : "") ||
+    pathModId;
+  const cameFromLegacyModUrl = Boolean(initial.modalModId && !pathModId);
 
   const state = {
     selectedIds: initial.selectedIds,
@@ -359,14 +410,37 @@ function initModsPage() {
     lastFocusTarget: null,
   };
 
-  const updateNavRecipes = createNavRecipeUpdater(document, ["./flash.html", "./simulator.html", "./manual.html"]);
+  const updateNavRecipes = createNavRecipeUpdater(
+    document,
+    ["./flash.html", "./simulator.html", "./manual.html"],
+    currentDepthPrefix
+  );
+
+  function syncDocumentLinkDepth() {
+    const prefix = currentDepthPrefix();
+    for (const el of document.querySelectorAll(".site-nav a[href], .site-footer a[href], .page-header a[href]")) {
+      const raw = el.getAttribute("href");
+      if (!raw || (!raw.startsWith("./") && !/^(?:\.\.\/)+/.test(raw))) continue;
+      const next = rebaseLocalHref(raw, prefix);
+      if (next !== raw) el.setAttribute("href", next);
+    }
+    for (const img of document.querySelectorAll("img.feature-sweep-img[src]")) {
+      const raw = img.getAttribute("src");
+      if (!raw || (!raw.startsWith("./") && !/^(?:\.\.\/)+/.test(raw))) continue;
+      const next = rebaseLocalHref(raw, prefix);
+      if (next !== raw) img.setAttribute("src", next);
+    }
+  }
 
   let changelogPromise = null;
   let buildChangesSeq = 0;
 
   function loadChangelogIndexOnce() {
     if (changelogPromise) return changelogPromise;
-    changelogPromise = fetch("./changelog_index.json", { cache: "no-cache" })
+    const indexUrl = SITE_ROOT && /^https?:$/i.test(SITE_ROOT.protocol)
+      ? new URL("changelog_index.json", SITE_ROOT).href
+      : "./changelog_index.json";
+    changelogPromise = fetch(indexUrl, { cache: "no-cache" })
       .then((resp) => (resp.ok ? resp.json() : null))
       .then((index) => (isValidChangelogIndex(index) ? index : null))
       .catch(() => null);
@@ -402,17 +476,17 @@ function initModsPage() {
         scope: state.cheatScope,
       })
     );
-    return `./features.html${url.search}`;
+    return rebaseLocalHref(`./features.html${url.search}`);
   }
 
   function currentFullManualHref() {
     const code = currentCodeString();
-    if (code) return `./manual.html?code=${encodeURIComponent(code)}`;
+    if (code) return rebaseLocalHref(`./manual.html?code=${encodeURIComponent(code)}`);
     if (state.selectionError) return "";
     const ordered = canonicalOrderPatchIds([...state.selectedIds], explorer);
-    if (isRecommendedSelection(ordered)) return "./manual.html";
+    if (isRecommendedSelection(ordered)) return rebaseLocalHref("./manual.html");
     const query = catalogSelectionQuery(ordered);
-    return query ? `./manual.html?${query}` : "./manual.html";
+    return rebaseLocalHref(query ? `./manual.html?${query}` : "./manual.html");
   }
 
   function updatePdfLinks() {
@@ -467,11 +541,16 @@ function initModsPage() {
       })
     );
     if (nextUrl.href === globalThis.location.href) return;
+    const prevPrefix = currentDepthPrefix();
     const nextHref = `${nextUrl.pathname}${nextUrl.search}`;
     if (replace) {
       globalThis.history.replaceState(null, "", nextHref);
     } else {
       globalThis.history.pushState(null, "", nextHref);
+    }
+    if (currentDepthPrefix() !== prevPrefix) {
+      syncDocumentLinkDepth();
+      updateSelectionLinksAndDock();
     }
   }
 
@@ -487,8 +566,8 @@ function initModsPage() {
     });
     const ordered = links.complete;
     const isRec = links.isRecommended;
-    const flashHref = links.flash.href;
-    const simHref = links.simulator.href;
+    const flashHref = rebaseLocalHref(links.flash.href);
+    const simHref = rebaseLocalHref(links.simulator.href);
     const omitted = links.omitted.length > 0;
     const hasSimulatable = links.simulatable.length > 0;
     const notices = $("mods-supersessions");
@@ -633,7 +712,7 @@ function initModsPage() {
     if (feat.modId === "swr-sweep") {
       const img = document.createElement("img");
       img.className = "feature-sweep-img";
-      img.src = "./swr-sweep.svg";
+      img.src = rebaseLocalHref("./swr-sweep.svg");
       img.width = 320;
       img.height = 112;
       img.alt = "Example SWR trace: minimum 1.2 at 14.130 MHz, cursor 1.9 at 14.200 MHz";
@@ -665,7 +744,7 @@ function initModsPage() {
       const demoQ = mod.demoId ? `&demo=${encodeURIComponent(mod.demoId)}` : "";
       const simLink = document.createElement("a");
       simLink.className = "btn btn-ghost btn-sm";
-      simLink.href = `./simulator.html?${catalogSelectionQuery([feat.modId])}${demoQ}`;
+      simLink.href = rebaseLocalHref(`./simulator.html?${catalogSelectionQuery([feat.modId])}${demoQ}`);
       simLink.textContent = "Try in Simulator →";
       actions.appendChild(simLink);
     }
@@ -1265,7 +1344,7 @@ function initModsPage() {
         )
       );
       const decLink = document.createElement("a");
-      decLink.href = bc.decoderHref;
+      decLink.href = rebaseLocalHref(bc.decoderHref);
       decLink.textContent = "review changes in Version Decoder →";
       lead.append(decLink, document.createTextNode("."));
 
@@ -1601,7 +1680,7 @@ function initModsPage() {
         if (needsEvidenceBadge(mod)) {
           const evidence = document.createElement("a");
           evidence.className = "small";
-          evidence.href = EVIDENCE_FAQ_HREF;
+          evidence.href = rebaseLocalHref(EVIDENCE_FAQ_HREF);
           evidence.title = evidenceDefinition(mod.status).summary;
           evidence.textContent = mod.statusLabel;
           titleWrap.appendChild(evidence);
@@ -1642,7 +1721,7 @@ function initModsPage() {
     badges.replaceChildren();
     if (needsEvidenceBadge(p)) {
       const stBadge = document.createElement("a");
-      stBadge.href = EVIDENCE_FAQ_HREF;
+      stBadge.href = rebaseLocalHref(EVIDENCE_FAQ_HREF);
       stBadge.className = `status-badge ${
         ["cpu", "partial"].includes(p.status) ? "badge-cpu" : "badge-untested"
       }`;
@@ -1734,7 +1813,7 @@ function initModsPage() {
     const simLink = $("link-modal-sim");
     if (p.simulatable && !isPlumbingPatch(p)) {
       const demoQ = p.demoId ? `&demo=${encodeURIComponent(p.demoId)}` : "";
-      simLink.href = `./simulator.html?${catalogSelectionQuery([p.id])}${demoQ}`;
+      simLink.href = rebaseLocalHref(`./simulator.html?${catalogSelectionQuery([p.id])}${demoQ}`);
       simLink.classList.remove("hidden");
     } else {
       simLink.classList.add("hidden");
@@ -1795,12 +1874,13 @@ function initModsPage() {
       state.lastFocusEl = opener;
       state.lastFocusTarget = describeFocusTarget(opener);
     }
+    if (sync) syncUrl({ replace: false });
+    else syncDocumentLinkDepth();
     renderModalContent(modId);
     $("mod-detail-modal").classList.remove("hidden");
     $("mod-detail-modal").querySelector(".mod-modal-dialog").scrollTop = 0;
     document.body.classList.add("modal-open");
     setBackgroundInert(true);
-    if (sync) syncUrl({ replace: false });
     $("btn-modal-close").focus();
   }
 
@@ -1821,6 +1901,8 @@ function initModsPage() {
     document.body.classList.remove("modal-open");
     setBackgroundInert(false);
     if (sync) syncUrl({ replace: true });
+    syncDocumentLinkDepth();
+    updateSelectionLinksAndDock();
     const restoreEl =
       state.lastFocusEl && state.lastFocusEl.isConnected && state.lastFocusEl !== document.body
         ? state.lastFocusEl
@@ -2105,7 +2187,8 @@ function initModsPage() {
       globalThis.location?.search || "",
       globalThis.location?.hash || ""
     );
-    if (state.openModId && !parsed.modalModId) {
+    const poppedModId = parsed.modalModId || modIdFromPathname(globalThis.location?.pathname || "");
+    if (state.openModId && !poppedModId) {
       // Back closes the illustration without undoing edits made inside it.
       closeModModal();
       return;
@@ -2118,11 +2201,12 @@ function initModsPage() {
     state.cheatScope = parsed.scope;
     showSelectionNote(parsed.note);
     showFeatureShareNote(parsed.view === "features" ? parsed.note : "");
+    syncDocumentLinkDepth();
     renderAll();
     setModsView(parsed.view, { sync: false });
     refreshBuildChanges();
-    if (parsed.modalModId && parsed.modalModId !== state.openModId && parsed.view !== "pdf") {
-      openModModal(parsed.modalModId, null, { sync: false });
+    if (poppedModId && poppedModId !== state.openModId && parsed.view !== "pdf") {
+      openModModal(poppedModId, null, { sync: false });
     }
   });
 
@@ -2154,8 +2238,12 @@ function initModsPage() {
   if (initial.autoDownload) {
     downloadCurrentManualPdf();
   }
-  if (initial.modalModId) {
-    openModModal(initial.modalModId, null, { sync: false });
+  if (initialModalModId) {
+    openModModal(initialModalModId, null, { sync: false });
+    if (cameFromLegacyModUrl) {
+      syncUrl({ replace: true });
+      renderModalContent(initialModalModId);
+    }
   } else if (initial.featureId && state.activeView === "features") {
     const targetCard = $(`feature-${initial.featureId}`);
     targetCard?.scrollIntoView?.({ behavior: "smooth", block: "center" });

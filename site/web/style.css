@@ -9033,6 +9033,27 @@ a.status-badge:hover {
   margin-top: 8px;
 }
 
+.changelog-permalink-shell {
+  padding-top: 8px;
+}
+
+.changelog-permalink-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.changelog-permalink-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-top: 6px;
+}
+
 @media (max-width: 900px) {
   .changelog-entry {
     scroll-margin-top: calc(var(--site-banner-offset, 0px) + var(--site-nav-h, 136px) + 16px);
@@ -9048,6 +9069,8 @@ a.status-badge:hover {
 
 @media print {
   .changelog-feed-actions,
+  .changelog-permalink-bar,
+  .changelog-permalink-nav,
   .changelog-bridge,
   .changelog-controls,
   .changelog-anchor-btn,

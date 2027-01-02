@@ -1,0 +1,21 @@
+date = "2027-01-02"
+title = "Dedicated Mod & Release Share Pages with Custom Preview Cards"
+surface = "site"
+summary = "Adds dedicated static permalink pages for every FT-891 mod (/features/<id>/) and every changelog update (/changelog/<id>/) with build-time 1200×630 social preview cards."
+covers = [
+  "ft-891-firmware-study:2027-01-02/per-mod-and-changelog-share-pages.toml",
+]
+links = ["./features.html", "./changelog.html"]
+
+[[items]]
+section = "Added"
+text = "Every mod now has its own shareable URL (/features/<mod-id>/) with a custom 1200×630 preview card showing live Stock V01-10 vs. Patched FT-891 LCD previews, test status, target boards, and audio demo badges. Opening any feature card updates the URL bar cleanly and legacy ?mod= links continue to work."
+mods = []
+technical = "Build-time deterministic SVG-to-PNG card generator (tools/og-cards.ts) via @resvg/resvg-js with vendored SIL OFL fonts and content-addressed SHA-256 caching; rebased Astro routes and importmaps with zero <base> tag."
+links = ["./features.html"]
+
+[[items]]
+section = "Added"
+text = "Every changelog release now has its own focused permalink page (/changelog/<entry-id>/) with a tailored release preview card, adjacent release navigation, and updated Atom feed links while preserving legacy #anchor links on Changelog."
+mods = []
+links = ["./changelog.html"]

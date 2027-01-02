@@ -4,7 +4,7 @@ import PageScripts from "../components/PageScripts.astro";
 import WalkthroughMedia from "../components/WalkthroughMedia.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 
-const latestDistHref = siteBuild.distributionId ? `./changelog.html#${siteBuild.distributionId}` : "./changelog.html";
+const latestDistHref = siteBuild.distributionId ? `./changelog/${siteBuild.distributionId}/` : "./changelog.html";
 
 const page = {
   slug: "index",

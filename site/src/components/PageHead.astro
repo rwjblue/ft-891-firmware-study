@@ -1,21 +1,34 @@
 ---
-import { ogImagePath, type Page } from "../lib/pages";
+import ogManifest from "../../.stage/og-manifest.json";
+import { ogImagePath, rebaseHref, type Page } from "../lib/pages";
 
-interface Props { page: Page }
-const { page } = Astro.props;
-const canonical = new URL(page.slug === "index" ? "/" : `/${page.slug}.html`, Astro.site);
-const image = new URL(page.ogImage ?? ogImagePath(page.slug), Astro.site);
+interface Props {
+  page: Page;
+  base?: string;
+  canonicalPath?: string;
+  ogImage?: string;
+}
+const { page, base = "./", canonicalPath, ogImage } = Astro.props;
+const canonical = new URL(
+  canonicalPath ?? page.canonicalPath ?? (page.slug === "index" ? "/" : `/${page.slug}.html`),
+  Astro.site,
+);
+const rawOg = ogImage ?? page.ogImage ?? ogImagePath(page.slug);
+const manifestKey = rawOg.replace(/^\/+/, "").split("?", 1)[0];
+const manifestEntry = (ogManifest as Record<string, { urlPath: string }>)[manifestKey];
+const image = new URL(manifestEntry ? manifestEntry.urlPath : rawOg, Astro.site);
 const alt = page.imageAlt ??
   "FT-891 Open Firmware — open-source Yaesu FT-891 mods and live WebAssembly browser simulator";
+const mainStylesheet = rebaseHref(page.guide ? "./style.css" : page.stylesheet ?? "./style.css", base);
 ---
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>{page.title} — FT-891 Open Firmware</title>
 <meta name="description" content={page.description} />
 <link rel="canonical" href={canonical} />
-<link rel="icon" type={page.guide ? undefined : "image/svg+xml"} href="./favicon.svg" />
-<link rel="alternate" type="application/atom+xml" title="FT-891 Open Firmware — Changelog" href="./changelog.xml" />
-<link rel="alternate" type="application/atom+xml" title="FT-891 Open Firmware — Firmware Distributions" href="./firmware.xml" />
+<link rel="icon" type={page.guide ? undefined : "image/svg+xml"} href={`${base}favicon.svg`} />
+<link rel="alternate" type="application/atom+xml" title="FT-891 Open Firmware — Changelog" href={`${base}changelog.xml`} />
+<link rel="alternate" type="application/atom+xml" title="FT-891 Open Firmware — Firmware Distributions" href={`${base}firmware.xml`} />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="FT-891 Open Firmware" />
 <meta property="og:title" content={page.socialTitle} />
@@ -36,7 +49,7 @@ const alt = page.imageAlt ??
   </>
 )}
 <meta name="color-scheme" content="light dark" />
-<script is:inline src="./site_theme.js"></script>
+<script is:inline src={`${base}site_theme.js`}></script>
 {!page.guide && (
   <>
     <meta property="og:url" content={canonical} />
@@ -55,5 +68,5 @@ const alt = page.imageAlt ??
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </>
 )}
-<link rel="stylesheet" href="./tokens.css" />
-<link rel="stylesheet" href={page.guide ? "./style.css" : page.stylesheet ?? "./style.css"} />
+<link rel="stylesheet" href={`${base}tokens.css`} />
+<link rel="stylesheet" href={mainStylesheet} />
