@@ -1424,6 +1424,11 @@ a.collab-badge:hover {
 .mod-card h3 {
   margin: 0;
   font-size: 1.08rem;
+  transition: color 0.15s ease;
+}
+
+.mod-card:hover:not(:has(.mod-pack-toggle:hover)) h3 {
+  color: var(--accent);
 }
 
 .mod-author {
@@ -8487,6 +8492,34 @@ ul.mod-guide-list {
   margin: 0;
   font-size: 1.03rem;
   line-height: 1.3;
+}
+
+.feature-card-title-btn,
+.manual-entry-title-btn {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.feature-card-title-btn:hover,
+.feature-card-title-btn:focus-visible,
+.manual-entry-title-btn:hover,
+.manual-entry-title-btn:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.18em;
 }
 
 .feature-gesture {
