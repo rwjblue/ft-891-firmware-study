@@ -43,6 +43,53 @@
     check(Boolean($("#feature-programmable-shortcuts")), "Programmable quick shortcuts card visible");
     check(!$("#mod-key-bus"), "internal key-bus plumbing hidden from user cards");
 
+    // Clicking any feature card title opens the same mod detail modal as Details & LCD / Listen & Details
+    const allFeatureCards = [...frame.contentDocument.querySelectorAll("#features-grid .feature-card")];
+    check(
+      allFeatureCards.length > 0 &&
+        allFeatureCards.every((card) => {
+          const btn = card.querySelector(".feature-card-title > button.feature-card-title-btn");
+          return Boolean(btn) && btn.getAttribute("aria-haspopup") === "dialog" && btn.textContent.trim().length > 0;
+        }),
+      "every feature card title is a dialog-trigger button"
+    );
+    const shortcutTitleBtn = $("#feature-programmable-shortcuts .feature-card-title-btn");
+    shortcutTitleBtn.click();
+    check(
+      !$("#mod-detail-modal").classList.contains("hidden") &&
+        new URLSearchParams(frame.contentWindow.location.search).get("mod") === "menu-favorites" &&
+        $("#modal-mod-title").textContent === PATCH_CATALOG.find((m) => m.id === "menu-favorites").name,
+      "clicking feature card title opens matching mod detail modal"
+    );
+    $("#btn-modal-close").click();
+    check($("#mod-detail-modal").classList.contains("hidden"), "modal closed after title click");
+    check(
+      frame.contentDocument.activeElement === $("#feature-programmable-shortcuts .feature-card-title-btn"),
+      "closing modal restores focus to feature card title button"
+    );
+
+    const dnrTitleBtn = $("#feature-spectral-dnr .feature-card-title-btn");
+    check(Boolean(dnrTitleBtn), "Spectral DNR feature card title button present");
+    dnrTitleBtn.click();
+    check(
+      !$("#mod-detail-modal").classList.contains("hidden") &&
+        new URLSearchParams(frame.contentWindow.location.search).get("mod") === "spectral-dnr" &&
+        !$("#modal-mod-demo").classList.contains("hidden") &&
+        Boolean($("#modal-mod-demo .mod-audio-demo")),
+      "clicking Spectral DNR feature card title opens modal with interactive audio demo"
+    );
+    // Toggling an optional mod inside the modal re-renders #features-grid; closing still restores focus to its title button
+    $("#btn-modal-toggle-pack").click();
+    $("#btn-modal-close").click();
+    check(
+      frame.contentDocument.activeElement === $("#feature-spectral-dnr .feature-card-title-btn"),
+      "closing modal after re-render restores focus to feature card title button"
+    );
+    // Toggle Spectral DNR back off to restore Recommended baseline
+    $("#feature-spectral-dnr .feature-card-title-btn").click();
+    $("#btn-modal-toggle-pack").click();
+    $("#btn-modal-close").click();
+
     // Search discovers USB/LSB switching directly (Jacco's discoverability case)
     const search = $("#feature-search");
     search.value = "USB LSB";
@@ -61,6 +108,19 @@
     const picker = $("[data-cheat-mod-id=mode-select]").closest(".manual-entry");
     check(picker.textContent.includes("MODE SELECT") && picker.textContent.includes("11-07") &&
       picker.textContent.includes("per band"), "standalone picker instructions");
+    const manualTitleBtn = picker.querySelector(".manual-entry-title > button.manual-entry-title-btn");
+    check(Boolean(manualTitleBtn) && manualTitleBtn.getAttribute("aria-haspopup") === "dialog", "manual entry title is a dialog-trigger button");
+    manualTitleBtn.click();
+    check(
+      !$("#mod-detail-modal").classList.contains("hidden") &&
+        new URLSearchParams(frame.contentWindow.location.search).get("mod") === "mode-select",
+      "clicking Per-Mod Reference title opens matching mod detail modal"
+    );
+    $("#btn-modal-close").click();
+    check(
+      frame.contentDocument.activeElement === picker.querySelector(".manual-entry-title-btn"),
+      "closing modal restores focus to manual entry title button"
+    );
 
     // 2. Customize view with preferences & Reset to Recommended
     await load("./features.html?mods=modekeys", "#catalog-grid input");

@@ -606,7 +606,15 @@ function initModsPage() {
 
     const title = document.createElement("h3");
     title.className = "feature-card-title";
-    title.textContent = feat.title;
+    const titleBtn = document.createElement("button");
+    titleBtn.type = "button";
+    titleBtn.className = "feature-card-title-btn";
+    titleBtn.dataset.featureId = feat.id;
+    titleBtn.dataset.featureControl = "title-btn";
+    titleBtn.textContent = feat.title;
+    titleBtn.setAttribute("aria-haspopup", "dialog");
+    titleBtn.addEventListener("click", () => openModModal(feat.modId, titleBtn));
+    title.appendChild(titleBtn);
 
     const gesture = document.createElement("code");
     gesture.className = "feature-gesture";
@@ -638,6 +646,8 @@ function initModsPage() {
     const detailsBtn = document.createElement("button");
     detailsBtn.type = "button";
     detailsBtn.className = "btn btn-secondary btn-sm";
+    detailsBtn.dataset.featureId = feat.id;
+    detailsBtn.dataset.featureControl = "details-btn";
     detailsBtn.textContent = hasModAudioDemo(feat.modId) ? "Listen & Details →" : "Details & LCD →";
     detailsBtn.setAttribute("aria-haspopup", "dialog");
     detailsBtn.addEventListener("click", () => openModModal(feat.modId, detailsBtn));
@@ -858,8 +868,17 @@ function initModsPage() {
 
   function describeFocusTarget(el) {
     if (!el || !el.dataset) return null;
+    if (el.dataset.featureId && el.dataset.featureControl) {
+      return { scope: "features", featureId: el.dataset.featureId, control: el.dataset.featureControl };
+    }
     if (el.dataset.modId && el.dataset.modControl) {
       return { scope: "catalog", modId: el.dataset.modId, control: el.dataset.modControl };
+    }
+    if (el.dataset.cheatTitleModId) {
+      return {
+        scope: "cheat-title",
+        modId: el.dataset.cheatTitleModId,
+      };
     }
     if (el.dataset.cheatModId) {
       return {
@@ -873,6 +892,18 @@ function initModsPage() {
 
   function resolveFocusTarget(desc) {
     if (!desc) return null;
+    if (desc.scope === "features") {
+      const host = $("features-grid");
+      if (!host) return null;
+      const controls = Array.from(host.querySelectorAll("[data-feature-id][data-feature-control]"));
+      const exact = controls.find(
+        (el) => el.dataset.featureId === desc.featureId && el.dataset.featureControl === desc.control
+      );
+      if (exact) return exact;
+      const sameFeature = controls.find((el) => el.dataset.featureId === desc.featureId);
+      if (sameFeature) return sameFeature;
+      return controls[0] || document.querySelector("#feature-task-filters .filter-pill.active");
+    }
     if (desc.scope === "catalog") {
       const host = $("catalog-grid");
       if (!host) return null;
@@ -884,6 +915,15 @@ function initModsPage() {
       const sameMod = controls.find((el) => el.dataset.modId === desc.modId);
       if (sameMod) return sameMod;
       return controls[0] || document.querySelector("#catalog-filters .filter-pill.active");
+    }
+    if (desc.scope === "cheat-title") {
+      const host = $("cheat-sheet-host");
+      if (host) {
+        const titles = Array.from(host.querySelectorAll("[data-cheat-title-mod-id]"));
+        const match = titles.find((el) => el.dataset.cheatTitleModId === desc.modId);
+        if (match) return match;
+      }
+      return resolveFocusTarget({ scope: "cheat", modId: desc.modId, key: "" });
     }
     if (desc.scope === "cheat") {
       const host = $("cheat-sheet-host");
@@ -1535,7 +1575,14 @@ function initModsPage() {
         titleWrap.className = "manual-entry-titles";
         const h4 = document.createElement("h4");
         h4.className = "manual-entry-title";
-        h4.textContent = mod.name;
+        const titleBtn = document.createElement("button");
+        titleBtn.type = "button";
+        titleBtn.className = "manual-entry-title-btn";
+        titleBtn.dataset.cheatTitleModId = mod.id;
+        titleBtn.textContent = mod.name;
+        titleBtn.setAttribute("aria-haspopup", "dialog");
+        titleBtn.addEventListener("click", () => openModModal(mod.id, titleBtn));
+        h4.appendChild(titleBtn);
         const sub = document.createElement("p");
         sub.className = "small muted manual-entry-summary";
         sub.textContent = mod.supersededBy
