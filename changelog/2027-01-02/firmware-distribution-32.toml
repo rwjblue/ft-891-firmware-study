@@ -1,0 +1,16 @@
+audience = "operator"
+section = "Added"
+summary = "Distribution 32 updates bundled mods from ft-891-patches@853e8cea: enrolls optional MAIN-only FM DSP S-Meter Path (`fm-smeter` `0.1.0`, Menu `19-32 FM SMETER` / CAT `EX1932`, default `STOCK`, simulator tested) and Live CW Keyer Speed Badge (`cw-wpm-badge` `0.1.0`, Menu `19-33 CW WPM BADGE` / CAT `EX1933`, default `ON`, simulator tested), updates `function-pages` (`1.3.0`, simulator tested) with brief `[F]` hold (~0.5 s cue click, release before 1.0 s) backward F-LIST page stepping across stock pages and `MODS`, and marks upstream RX Audio EQ (`eq`) superseded by native RX Parametric EQ (`rx-eq`) so operators keep normal `[BAND]/MODE` hold and Band Scope stacking while preserving historical `eq` build codes and legacy links."
+mods = [
+  "fm-smeter",
+  "cw-wpm-badge",
+  "function-pages",
+  "rx-eq",
+  "eq",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/407",
+  "https://github.com/rwjblue/ft-891-patches/pull/408",
+  "https://github.com/rwjblue/ft-891-patches/pull/409",
+]
+distributionRevision = 32

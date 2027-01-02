@@ -1,0 +1,53 @@
+{
+  "id": "cw-wpm-badge",
+  "name": "FT-891 Live CW Keyer Speed (WPM) Badge",
+  "version": "0.1.0",
+  "note": "Displays the live CW keyer speed (WPM / 4..60) as a two-row non-inverted Badge Bus readout in CW and CW-R operating modes (hidden on SSB, AM, FM, RTTY, and DATA). Updates immediately on front-panel WPM/MULTI adjustments and CAT KS; commands, never collapses to an ambiguous single-row number, and stacks cleanly via Badge Bus slot 4 with voltmeter, NAR, FST, swr-hold, s-meter-hold, us-60m-vfo, and P1/P2. Controlled via Menu 19-33 CW WPM BADGE (CAT EX1933, default ON). MAIN 01-10 only (0 B PANEL, 0 B DSP).",
+  "requires": [
+    "badge-bus",
+    "menu-bus"
+  ],
+  "testing": {
+    "status": "cpu",
+    "note": "Verified offline (host C model, H8SX CPU sim) and in Dual-MCU RadioSim acceptance (CW and CW-R display, hidden on USB/LSB/AM/FM/RTTY/DATA, immediate updates via CAT KS; and front-panel WPM/MULTI across single-digit 4..9 and two-digit 10..60 WPM, Menu 19-33 / CAT EX1933 toggle and FRAM persistence, [CLAR] reset, and stacking with voltmeter, NAR, FST, swr-hold, s-meter-hold, and P1/P2). Physical radio bench verification pending."
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16750980,
+        "end": 16750984,
+        "note": "4 B CW WPM Badge Menu 19-33 RAM cache (2 B cold-boot magic 0x4357 + 1 B enabled 0|1 + 1 B pad)"
+      }
+    ],
+    "fram": [
+      {
+        "start": 24286,
+        "end": 24288,
+        "note": "2 B persisted Menu 19-33 CW WPM BADGE toggle (magic 0xA6 + enabled 0=OFF, 1=ON)"
+      }
+    ],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x4d010",
+          "hex": "0004e568"
+        },
+        {
+          "offset": "0x4e500",
+          "hex": "6b2000ff998479204357473801006df21acf79015ede0f220ff35e00379c6878a8a646086e780001a8024502f8016aa800ff99860acf01006d72790043576ba000ff9984547001006df21acff9a668f96ef8000179015ede0f220ff35e00387c0acf01006d7254705c00ff946a2800ff998647466a2800ff23aae80ea802463a6a2800ff8d18a8044530a83c422ca80a45161750f90a51907a01a030302008010d92088a0d2940087a018020302008817a008057504d1aa254701a80547001006df36df05c00ff386d70a800470ea8014716a802472401006d7354706a2800ff998601006d7354700c084702f8016aa800ff998601006d7354706a2800ff99865c00ff426a2800ff998601006d7354700100010001010000000000000004e5be43572057504d20424144474520202000"
+        },
+        {
+          "offset": "0x51080",
+          "hex": "0004e610"
+        }
+      ]
+    }
+  }
+}

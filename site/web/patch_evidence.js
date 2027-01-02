@@ -71,6 +71,7 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "function-pages", version: "1.2", status: "cpu" },
   {
     id: "spectral-dnr",
     version: "0.1",
@@ -277,6 +278,12 @@ const LOCAL_TESTED = [
   },
   { id: "cw-decode", version: "1.1", status: "cpu" },
   {
+    id: "cw-wpm-badge",
+    version: "0.1",
+    status: "cpu",
+    note: "Verified offline (host C model, H8SX CPU sim) and in Dual-MCU RadioSim acceptance (CW and CW-R display, hidden on USB/LSB/AM/FM/RTTY/DATA, immediate updates via CAT KS; and front-panel WPM/MULTI across single-digit 4..9 and two-digit 10..60 WPM, Menu 19-33 / CAT EX1933 toggle and FRAM persistence, [CLAR] reset, and stacking with voltmeter, NAR, FST, swr-hold, s-meter-hold, and P1/P2). Physical radio bench verification pending.",
+  },
+  {
     id: "data-wide-default",
     version: "1.0",
     status: "bench",
@@ -297,7 +304,13 @@ const LOCAL_TESTED = [
     status: "bench",
     note: "Verified on physical FT-891 (Dist 20 09KJQ1GK3M, 2026-12-26): 19-04 = 15 SEC confirmed both Stage 1 (15 s dim, 0.96 A -> 0.90 A) and Stage 2 (30 s true 0% backlight off, 0.87 A, -90 mA total with IPO ON); LCD remained readable in full sunlight and shade.",
   },
-  { id: "function-pages", version: "1.2", status: "cpu" },
+  {
+    id: "fm-smeter",
+    version: "0.1",
+    status: "cpu",
+    note: "Verified offline (host C model, H8SX CPU sim) and in Dual-MCU RadioSim acceptance (STOCK vs DSP in FM and FM-N, LCD-to-CAT SM0;/RM1; parity, Service Alignment bypass, FRAM persistence across reboot, [CLAR] reset, CAT EX1932, unaffected FM squelch and TX PO, and composition with s-meter-hold and meter-avg). Physical radio bench verification pending.",
+  },
+  { id: "function-pages", version: "1.3", status: "cpu" },
   {
     id: "idle-sleep",
     version: "0.2",

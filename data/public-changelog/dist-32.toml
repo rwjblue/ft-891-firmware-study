@@ -1,0 +1,40 @@
+date = "2027-01-02"
+title = "Distribution 32: FM DSP S-Meter, Live CW WPM Badge & Backward F-LIST Stepping"
+surface = "firmware"
+distributionRevision = 32
+summary = "Adds two optional MAIN-only display mods (FM DSP S-Meter Path and Live CW WPM Badge), adds brief [F]-hold backward page stepping across F-LIST and MODS, and marks upstream RX Audio EQ superseded by native RX Parametric EQ in the active catalog."
+covers = [
+  "ft-891-firmware-study:2027-01-02/firmware-distribution-32.toml",
+  "ft-891-patches:2027-01-02/fm-smeter.toml",
+  "ft-891-patches:2027-01-02/cw-wpm-badge.toml",
+  "ft-891-patches:2027-01-02/flist-prev-page.toml",
+]
+links = ["./features.html", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Added"
+text = "FM DSP S-Meter Path (optional under Customize, MAIN-only, default STOCK): select DSP in Menu 19-32 FM SMETER (CAT EX1932) to route FM and FM-N front-panel LCD S-meter readings through the 11-point DSP calibration curve so the LCD bar matches CAT SM0; / RM1; and SSB, while feeding stock peak-hold, S-Meter Hold, and Rolling Average Meter automatically. Simulator tested only — physical radio check pending."
+mods = ["fm-smeter"]
+technical = "fm-smeter 0.1.0 (bit 51, MAIN 01-10 only, 0 B PANEL/DSP, requires menu-bus, Menu 19-32 / CAT EX1932, 4 B RAM, 2 B FRAM). Bypasses automatically in STOCK and Service Alignment Mode; FM squelch, scan threshold, and TX PO are untouched."
+links = ["./features.html?mod=fm-smeter", "https://github.com/rwjblue/ft-891-patches/pull/407"]
+
+[[items]]
+section = "Added"
+text = "Live CW Keyer Speed (WPM) Badge (optional under Customize, MAIN-only, default ON): shows your active CW keyer speed (WPM stacked over 4–60) in plain non-inverted text in the right badge column whenever the radio is in CW or CW-R mode, updating live on F-LIST WPM / MULTI and CAT KS; changes and hiding automatically on non-CW modes. Simulator tested only — physical radio check pending."
+mods = ["cw-wpm-badge"]
+technical = "cw-wpm-badge 0.1.0 (bit 52, MAIN 01-10 only, 0 B PANEL/DSP, requires badge-bus slot 4 and menu-bus, Menu 19-33 / CAT EX1933, 4 B RAM, 2 B FRAM). Stacks cleanly with Voltmeter, NAR, FST, SWR Hold, S-Meter Hold, and P1/P2."
+links = ["./features.html?mod=cw-wpm-badge", "https://github.com/rwjblue/ft-891-patches/pull/408"]
+
+[[items]]
+section = "Added"
+text = "Backward F-LIST page stepping (included automatically in Recommended and any build with MODS tools): inside F-LIST or MODS, hold [F] briefly (~0.5 s until the short cue click, then release before 1.0 s) to step backward to the previous enabled page without cycling all the way around, while preserving short-tap forward stepping, stock 1.0 s [F] close, and [F]+A/B/C / [F]+MULTI bind chords. Simulator tested — physical radio check pending."
+mods = ["function-pages"]
+technical = "function-pages 1.3.0 (MAIN 01-10 only, +1 B RAM, 0 new key-bus/lifecycle-bus slots, 0 new FRAM). Skips disabled optional 05-10–05-12 pages and wraps cleanly across MODS 2/2 -> MODS 1/2 when 7+ tools are installed."
+links = ["./manual.html", "https://github.com/rwjblue/ft-891-patches/pull/409"]
+
+[[items]]
+section = "Changed"
+text = "Marked upstream RX Audio EQ (eq) superseded by native RX Parametric EQ (rx-eq) in the active catalog so operators discover the 3-band EQ that keeps normal [BAND]/MODE hold, requires zero PANEL changes, and stacks with Band Scope. Historical build codes and direct legacy links to eq continue to decode and work."
+mods = ["rx-eq", "eq"]
+technical = "Added supersededBy: 'rx-eq' on eq (bit 42 preserved) and mapped legacy feature alias rx-audio-eq -> rx-eq in site/web/catalog.js."
+links = ["./features.html?mod=rx-eq", "./decoder.html"]

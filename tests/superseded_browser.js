@@ -25,7 +25,7 @@
   const selection = () => [...doc().querySelectorAll("input[data-mod-id]:checked")].map(el => el.dataset.modId).sort().join();
   const input = id => $(`input[data-mod-id="${id}"]`);
   const fresh = host => check(
-    !input(retired) && !input(old) && !$(".supersession") &&
+    !input(retired) && !input(old) && !input("eq") && !$(".supersession") &&
     !/IF.SHIFT Preserve|IF.SHIFT \/ WIDTH|Radio-tested mods/i.test($(host).textContent),
     "superseded or retired offer",
   );

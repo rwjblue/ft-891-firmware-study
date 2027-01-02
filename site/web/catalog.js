@@ -19,7 +19,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "9498fd82f1a048c7fdee9bcf0e831f3f64fe4779";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/f0d32ccbb9c994397e93dbaca1b7a8a8d7f65bb8";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/853e8cea17dd258967bd16b86a698a5ff47fb51f";
 
 export const STOCK_DSP_DAT_SIZE = 124260;
 export const FT891_SCOPE_DAT_SIZE = 127988;
@@ -218,6 +218,8 @@ export const PATCH_CATALOG = Object.freeze([
     category: "Tuning & Filters",
     simulatable: false,
     inRecommended: false,
+    supersededBy: "rx-eq",
+    supersessionReason: "Native RX Parametric EQ (rx-eq) provides 3-band receive EQ via Menu 19-31 and [F] → MODS → EQ while keeping normal long-press [BAND]/MODE, zero PANEL changes, and full Band Scope stacking.",
     recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios). Currently requires Band Up/Down 3.0 (swaps out Band Key Mode, so holding [BAND]/MODE no longer opens Mode Select — use [F] → MODS → MODE or bind MODE to a soft key) and conflicts with Panadapter. If you want 3-band RX EQ without giving up MODE hold or Band Scope, native RX Parametric EQ (rx-eq) is also available.",
     requires: ["bandupdown"],
     conflicts: ["scope"],
@@ -1410,6 +1412,62 @@ export const PATCH_CATALOG = Object.freeze([
       sha256: "4204b75d436e8455781069fb0c74d5e9d1aac604cddbb008ec7b9af42a22fb2d",
     },
   },
+  {
+    id: "fm-smeter",
+    bitIndex: 51,
+    version: "0.1.0",
+    addedDate: "2027-01-02",
+    name: "FM DSP S-Meter Path",
+    shortName: "FM DSP S-Meter",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/fm-smeter/README.md`,
+    boards: ["Main"],
+    category: "Display & Metering",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional MAIN-only metering fix (Menu 19-32 FM SMETER, default STOCK). Simulator tested only.",
+    requires: [],
+    conflicts: [],
+    footprint: "MAIN only (0 B PANEL/DSP) · 4 B RAM · 2 B FRAM · Menu 19-32 / CAT EX1932 · default STOCK",
+    summary: "Opt-in DSP S-meter path for FM and FM-N LCD readings so LCD matches CAT SM0; and SSB calibration.",
+    stock: "On FM and FM-N, the front-panel LCD S-meter reads analog AN2 through the coarse 3-point 07-01..07-03 curve while CAT SM0; / RM1; and SSB use the 11-point 05-01..05-11 DSP calibration curve.",
+    solution: "Adds opt-in Menu 19-32 FM SMETER (CAT EX1932, default STOCK). Choosing DSP routes FM and FM-N LCD S-meter readings through the stock 11-point DSP S-meter path so the front-panel bar agrees with CAT SM0; / RM1; and SSB, feeding stock Menu 02-05 peak hold, S-Meter Hold, and Rolling Average Meter automatically. Bypasses cleanly in STOCK and Service Alignment Mode with zero PANEL/DSP changes and zero squelch, scan, or TX side effects.",
+    gesture: "Set Menu 19-32 FM SMETER to DSP (CAT EX19321;) for calibrated DSP FM S-meter readings; press [CLAR] + MULTI (or EX19320;) to return to STOCK.",
+    source: {
+      type: "local",
+      url: "./patches/fm-smeter.patch.json",
+      sha256: "f721c754789050913d51af95877e68bb72611d99247dc367f958b1ddd3f05d64",
+    },
+  },
+  {
+    id: "cw-wpm-badge",
+    bitIndex: 52,
+    version: "0.1.0",
+    addedDate: "2027-01-02",
+    name: "Live CW Keyer Speed (WPM) Badge",
+    shortName: "CW WPM Badge",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/cw-wpm-badge/README.md`,
+    boards: ["Main"],
+    category: "Display & Metering",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional MAIN-only CW display badge (Menu 19-33 CW WPM BADGE, default ON). Simulator tested only.",
+    requires: [],
+    conflicts: [],
+    footprint: "MAIN only (0 B PANEL/DSP) · 4 B RAM · 2 B FRAM · Menu 19-33 / CAT EX1933 · default ON",
+    summary: "Shows live CW keyer speed (WPM / 4–60) on the operating screen in CW and CW-R modes.",
+    stock: "Checking your active CW keyer speed requires opening F-LIST (WPM) or polling CAT KS;.",
+    solution: "Displays a crisp two-row plain non-inverted WPM / 4..60 badge in the right side-badge column whenever the radio is in CW or CW-R mode (hidden on SSB, AM, FM, RTTY, and DATA). Updates immediately on F-LIST WPM / MULTI turns and CAT KS; commands, stacks cleanly via Badge Bus with Voltmeter, NAR, FST, SWR Hold, S-Meter Hold, and P1/P2, and can be toggled in Menu 19-33 CW WPM BADGE (CAT EX1933, default ON).",
+    gesture: "Operate in CW or CW-R to see live WPM / 4..60 in the right badge column; toggle Menu 19-33 CW WPM BADGE (CAT EX1933) ON or OFF.",
+    source: {
+      type: "local",
+      url: "./patches/cw-wpm-badge.patch.json",
+      sha256: "c2a318fa991f71d4a735f39c92e07f1306c0d345fdd5cdf48f3919b826a80ce8",
+    },
+  },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
 
 export const PATCH_BY_ID = Object.freeze(
@@ -2263,15 +2321,26 @@ export const FEATURE_CATALOG = Object.freeze([
     keywords: ["rx eq", "rx-eq", "parametric eq", "equalizer", "peq", "3-band", "19-31", "ex1931", "voice", "cw", "dx", "usr1", "usr2", "audio", "dsp", "02-05", "cs4270"],
   },
   {
-    id: "rx-audio-eq",
-    title: "RX Audio Equalizer (16-Band Graphic + 3-Band Parametric, DSP 02-05 Only)",
-    taskGroup: "Tuning, Filters & Digital",
+    id: "fm-smeter",
+    title: "FM DSP S-Meter Path (LCD Matches CAT SM0;)",
+    taskGroup: "Display & Metering",
     tier: "optional",
-    modId: "eq",
-    gesture: "[FAST]+[A/B] graphic · [FAST]+[V/M] parametric · ZE; CAT · DSP 02-05 only",
-    summary: "Optional receive-only 16-band graphic + 3-band parametric equalizer for confirmed DSP 02-05 (CS4270) radios with on-radio panels, 2×10 FRAM presets, [BAND]+ quick recall, and ZE;/ZE4–6; CAT. Currently requires Band Up/Down 3.0 (swaps out Band Key Mode, so holding [BAND]/MODE no longer opens Mode Select — use [F] → MODS → MODE or bind MODE to a soft key) and conflicts with Panadapter. If you want 3-band RX EQ without giving up MODE hold or Band Scope, native RX Parametric EQ (rx-eq) is also available.",
-    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (Tuning & Filters — auto-enables Band Up/Down 3.0 and swaps out Band Key Mode; use [F] → MODS → MODE or a bound MODE soft key to change modes because holding [BAND]/MODE steps bands on release instead), then press [FAST]+[A/B] for graphic EQ or [FAST]+[V/M] for 3-band parametric EQ, or control over USB CAT via ZE;. For 3-band RX EQ that keeps normal [BAND]/MODE hold and stacks with Panadapter, choose RX Parametric EQ (rx-eq).",
-    keywords: ["eq", "equalizer", "rx audio", "graphic eq", "parametric eq", "peq", "3-band", "16-band", "ze", "ze4", "ze5", "ze6", "fader", "dsp", "02-05", "cs4270", "presets", "audio"],
+    modId: "fm-smeter",
+    gesture: "Menu 19-32 FM SMETER · CAT EX1932 (default STOCK)",
+    summary: "Optional MAIN-only metering fix: choosing DSP routes FM and FM-N front-panel LCD S-meter readings through the 11-point 05-01..05-11 DSP calibration curve so the LCD bar agrees with CAT SM0; / RM1; and SSB, feeding stock peak-hold, S-Meter Hold, and Rolling Average Meter automatically. Simulator tested only.",
+    howTo: "Enable under Customize, then set Menu 19-32 FM SMETER to DSP (CAT EX19321;). Bypasses automatically in STOCK and Service Alignment Mode with zero FM squelch, scan, or TX side effects.",
+    keywords: ["fm", "fm-n", "s-meter", "smeter", "dsp", "sm0", "rm1", "an2", "calibration", "meter", "19-32", "ex1932"],
+  },
+  {
+    id: "cw-wpm-badge",
+    title: "Live CW Keyer Speed (WPM) Badge",
+    taskGroup: "Display & Metering",
+    tier: "optional",
+    modId: "cw-wpm-badge",
+    gesture: "CW / CW-R operating screen · Menu 19-33 CW WPM BADGE (CAT EX1933)",
+    summary: "Optional MAIN-only CW display badge: shows your active CW keyer speed (WPM / 4–60) in plain non-inverted text in the right badge column whenever the radio is in CW or CW-R mode (hidden on non-CW modes). Updates live on WPM/MULTI turns and CAT KS; changes. Simulator tested only.",
+    howTo: "Enable under Customize (default ON in Menu 19-33 CW WPM BADGE / CAT EX1933). Switch to CW or CW-R to see the two-row WPM readout beside the main frequency without opening F-LIST.",
+    keywords: ["cw", "wpm", "speed", "keyer", "badge", "ks", "morse", "cw-r", "19-33", "ex1933"],
   },
   {
     id: "wspr-beacon",
@@ -2321,6 +2390,7 @@ export const FEATURE_ALIASES = Object.freeze({
   "per-mode-softkeys": "two-page-softkeys",
   "band-up-down": "band-key",
   "cw-hang": "smart-cw-bkin",
+  "rx-audio-eq": "rx-eq",
 });
 
 export function resolveFeatureId(raw) {
@@ -2759,12 +2829,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "function-pages",
-    version: "1.2.0",
+    version: "1.3.0",
     shortName: "function-pages",
     source: {
       type: "local",
       url: "./patches/function-pages.patch.json",
-      sha256: "6f9ea005f0983e9a85b06dc4af36ae42c96df489acb55e31fe10202763236e64",
+      sha256: "b6d4031162c4a38e8dfaddf7f735375e826c9c4915f7cb096d7ff8608285e77d",
     },
   },
   {
