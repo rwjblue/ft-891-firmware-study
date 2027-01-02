@@ -1,0 +1,13 @@
+audience = "operator"
+section = "Fixed"
+summary = "Distribution 30 updates bundled mods from ft-891-patches@cff7a303: updates optional Standalone SOTAmāt FT8 Self-Spotter (`sotamat` `0.1.3`) and Standalone WSPR-2 Beacon & Band Hopper (`wspr-beacon` `0.1.3`) with inverted `PH3`/`FSELECT` DDS2 ping-pong polarity and glitch-free base/`PH3` restore on exit, proper Clarifier (`RIT`/`XIT`/`TRX`) suppression and restore across both VFO-A and VFO-B without touching FC-50 tuner-in state, and verified attached/IN-circuit FC-50 detection (`16-15 = EXTERNAL`) before running `sotamat` FC-50 pre-spot tuning; both mods remain optional under Customize (0 B DSP/PANEL flash) and simulator tested only pending dummy-load + SDR hardware verification."
+mods = [
+  "sotamat",
+  "wspr-beacon",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/399",
+  "https://github.com/rwjblue/ft-891-patches/issues/398",
+  "https://github.com/rwjblue/ft-891-patches/pull/400",
+]
+distributionRevision = 30
