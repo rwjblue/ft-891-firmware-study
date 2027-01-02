@@ -405,3 +405,37 @@ test("build-code v2 round-trips all 589,824 legal distribution 1 sets with and w
   }
   assert.equal(legal, 589_824);
 });
+
+test("build-code v2 skips retired base 2 when absent from newer distributions while still decoding historical base 2", () => {
+  const { firmware } = distribution1;
+  const dist31Like = {
+    revision: 31,
+    firmware: {
+      ...firmware,
+      presets: {
+        stock: [],
+        recommended: firmware.presets.recommended,
+      },
+    },
+  };
+  const lookup = (rev: number) => (rev === 1 ? distribution1 : rev === 31 ? dist31Like : undefined);
+
+  // Historical Dist 1 base 2 (recommended-modekeys) still decodes cleanly
+  const historicalWord = checked("004GG0000");
+  const historical = decodeBuildCodeV2(historicalWord, lookup);
+  assert.equal(historical.revision, 1);
+  assert.equal(historical.base, 2);
+  assert.deepEqual(historical.choiceIds, firmware.choices.filter(id => firmware.presets["recommended-modekeys"].includes(id)));
+
+  // Dist 31+ without recommended-modekeys encodes cleanly against stock/recommended (never base 2)
+  const modekeysSelection = firmware.presets["recommended-modekeys"];
+  const dist31Word = encodeBuildCodeV2(dist31Like, modekeysSelection);
+  const decodedDist31 = decodeBuildCodeV2(dist31Word, lookup);
+  assert.equal(decodedDist31.revision, 31);
+  assert.notEqual(decodedDist31.base, 2);
+  assert.deepEqual(decodedDist31.choiceIds, firmware.choices.filter(id => modekeysSelection.includes(id)));
+
+  // Fabricated Dist 31 word claiming base 2 is rejected as unavailable
+  const badBase2For31 = checked("0F4GG0000"); // rev=31 ((31-1)=30=0x1E -> 0F...), custom=0, base=2, rank=0
+  assert.throws(() => decodeBuildCodeV2(badBase2For31, lookup), error("invalid-word", /unavailable v2 base/i));
+});

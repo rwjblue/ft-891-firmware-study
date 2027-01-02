@@ -219,6 +219,12 @@ test("buildMenuReference and buildManualBook append build-filtered Group 19 MODS
     ]
   );
 
+  const dist31Menus = buildMenuReference(["rx-eq"], { menuBusEnabled: true }).at(-1);
+  assert.deepEqual(
+    dist31Menus.items.map((row: { id: string; cat: string; modId: string; catSyntax: string }) => [row.id, row.cat, row.modId, row.catSyntax]),
+    [["19-31", "EX1931", "rx-eq", "EX1931; / EX19310;–EX19315;"]],
+  );
+
   // Book heading and CAT chapter dynamically reflect Group 19 items
   const book = buildManualBook(["atas-tune", "eco-dim"], { menuBusEnabled: true });
   const refCh = book.chapters.find((c: { id: string }) => c.id === "reference");

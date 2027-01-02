@@ -202,6 +202,7 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `47` | `wspr-beacon` | `2026-12-31` |
 | `48` | `sotamat` | `2026-12-31` |
 | `49` | `spectral-dnr` | `2027-01-01` |
+| `50` | `rx-eq` | `2027-01-02` |
 
 A rename keeps the same v1 bit. The catalog carries former IDs from the patch
 manifest as `aliases`. Named links, v1 receipts and historical changelog tags

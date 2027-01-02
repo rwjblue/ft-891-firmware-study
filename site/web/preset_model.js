@@ -58,6 +58,7 @@ const dynamic = {
   "tool:MODE": "Mode & sideband select",
   "tool:WSPR": "WSPR-2 beacon (can transmit when used)",
   "tool:SMAT": "SOTAmāt FT8 self-spotter (can transmit when used)",
+  "tool:EQ": "RX parametric equalizer presets",
 };
 
 export const keyOf = action => `${action.type}:${action.id}`;
@@ -175,7 +176,7 @@ export function panelStep({ bank, slot, group }, binding, hybrid = false) {
   const { type, id, label } = action;
   if (!offered(bank, action, hybrid, slot)) {
     const title = type === "menu" ? `${id} · ${label}` : label;
-    const modsBindable = type === "page" || (type === "tool" && (id === "QTUNE" || id === "SWEEP" || id === "PWR" || id === "ECO" || id === "PROFL" || id === "PLOT" || id === "CWDEC" || id === "MODE" || id === "WSPR" || id === "SMAT"));
+    const modsBindable = type === "page" || (type === "tool" && (id === "QTUNE" || id === "SWEEP" || id === "PWR" || id === "ECO" || id === "PROFL" || id === "PLOT" || id === "CWDEC" || id === "MODE" || id === "WSPR" || id === "SMAT" || id === "EQ"));
     if ((bank === "pages" || (hybrid && bank === "modes")) && modsBindable) {
       const letter = slot.at(-1);
       const select = bank === "pages" ? `Check for ${slot.slice(0, 2)} on receive (F + CLAR to switch).`

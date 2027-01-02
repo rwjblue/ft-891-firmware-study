@@ -1,5 +1,5 @@
 [preview]
-caption = "Updates both BAND SELECT and MODE SELECT: the VFO dial scrolls 4× faster (16 counts/cell vs. stock 64) and neither auto-selects after 0.5 s — click MULTI or press BAND to confirm (F or PTT cancels). Choosing SSB picks LSB, AUTO, or USB per band and VFO (with Menu 11-07 on AUTO); confirming clears a fixed 11-07 override."
+caption = "Updates both BAND SELECT and MODE SELECT: the VFO dial scrolls 4× faster (16 counts/cell vs. stock 64) and neither auto-selects after 0.5 s — click MULTI or press BAND to confirm (F or PTT cancels). Choosing SSB picks LSB, AUTO, or USB on VFO, QMB, Memory (001–099), Memory Tune (MT), and PMS without altering stored channel slots."
 
 [preview.stock]
 [[preview.stock.menuRows]]
@@ -36,7 +36,7 @@ text = "Release BAND (or open MODS → MODE / a bound MODE shortcut). Turn the V
 
 [[guide.use]]
 keys = "SSB → LSB / AUTO / USB"
-text = "Turn one step left for LSB, center for AUTO (standard sideband), or right for USB. Click MULTI or press BAND to confirm; press F or PTT to cancel. Remembers LSB/USB per band and VFO with Menu 11-07 on AUTO and clears any fixed 11-07 override."
+text = "Turn one step left for LSB, center for AUTO (standard sideband), or right for USB. Click MULTI or press BAND to confirm; press F or PTT to cancel. On VFO it remembers LSB/USB per band and VFO with Menu 11-07 on AUTO (and clears any fixed 11-07 override). Also works live on QMB recall, Memory (001–099), Memory Tune (MT), and PMS/PMS-MT without modifying stored channel slots (read-only 5 MHz 501–513 and EMG channels fall back to stock)."
 
 [[guide.use]]
 keys = "Already in SSB"

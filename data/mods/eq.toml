@@ -28,6 +28,7 @@ tips = [
   "Receive audio only (bypassed by default on power-on); the transmit audio path is completely untouched.",
   "Currently requires Band Up/Down 3.0 (swaps out Band Key Mode) and Key-Hook Chain 1.2 (included automatically), and conflicts with DSP-FFT Panadapter (scope); stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit.",
   "Side effect of Band Up/Down 3.0: holding [BAND]/MODE no longer opens Mode Select (releasing [BAND] steps bands instead). Switch modes via [F] → MODS → MODE (with Mode & Sideband Select), bind MODE to a soft key, or use CAT MD0<mode>; while RX Audio EQ is installed.",
+  "If you only need a 3-band parametric RX equalizer and want to keep normal long-press [BAND]/MODE and DSP-FFT Panadapter (scope) stacking, native RX Parametric EQ (rx-eq) is also available.",
 ]
 
 [guide.panel]

@@ -267,6 +267,7 @@ named("tool", "MODS", {
   MODE: ["Opens Mode & Sideband Select (including per-band USB/LSB picker for SSB).", "mode select", "sideband", "usb lsb", "ssb bfo"],
   WSPR: ["Launches the standalone WSPR-2 beacon and band hopper (Menus 19-20..19-26). Can transmit RF automatically.", "wspr", "beacon", "band hopping", "propagation", "qrp"],
   SMAT: ["Launches the standalone SOTAmāt FT8 self-spotter (Menus 19-27..19-30). Can transmit RF automatically.", "sotamat", "sota", "pota", "ft8", "self-spot", "spotter"],
+  EQ: ["Opens the 6-cell RX Parametric Equalizer preset picker (OFF, VOICE, CW, DX, USR1, USR2; edit curves in Menu 19-31).", "rx eq", "equalizer", "parametric eq", "peq", "audio"],
 });
 
 function metadataFor(action) {

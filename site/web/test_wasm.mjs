@@ -883,7 +883,7 @@ const providerCases = [
 
 async function testCatalogAndBundledPatches() {
   assert.ok(PATCH_CATALOG.length >= 16);
-  assert.ok(DISTRIBUTION_PRESETS.length >= 3);
+  assert.ok(DISTRIBUTION_PRESETS.length >= 2);
   assert.ok(HISTORICAL_PRESETS.some((p) => p.id === "franco-proven"));
 
   const groupedAll = groupCatalogByCategory(PATCH_CATALOG);
@@ -995,6 +995,23 @@ async function testCatalogAndBundledPatches() {
     assert.deepEqual(stack.map(p => p.id), [...providers, ...ids]);
     assert.doesNotMatch(catalogSelectionQuery(tools), /key-bus|function-pages|lifecycle-bus|tx-bus|display-bus|badge-bus|swr-meter|menu-bus/);
   }
+  assert.deepEqual(
+    (await loadSimulatorStack(["key-bus", "rx-eq"], readPatch)).map(p => p.id),
+    ["menu-bus", ...gridProviders, "key-bus", "rx-eq"],
+  );
+  assert.deepEqual(parseFlashPageQuery("?mods=rx-eq").selectedIds, new Set(["key-bus", "rx-eq"]));
+  {
+    let sel = new Set(RECOMMENDED_PATCH_IDS);
+    for (const id of ["scope", "spectral-dnr", "rx-eq"]) {
+      const res = togglePatchSelection(sel, id, true, { includeNonSimulatable: true });
+      assert.deepEqual(res.notes, [], `unexpected conflict/swap adding ${id}`);
+      sel = res.nextIds;
+    }
+    assert.equal(sel.has("band-key"), true);
+    assert.equal(sel.has("scope"), true);
+    assert.equal(sel.has("spectral-dnr"), true);
+    assert.equal(sel.has("rx-eq"), true);
+  }
   const seenOffsets = { main: new Set(), panel: new Set(), dsp: new Set() };
   const localPatchObjs = [];
   for (const p of localPatches) {
@@ -1080,7 +1097,7 @@ async function testCatalogAndBundledPatches() {
   assert.equal(qDefault.patchIds.has("swr-sweep"), true);
   for (const id of ["swr-hold", "s-meter-hold"]) {
     assert.equal(qDefault.patchIds.has(id), true);
-    assert.equal(resolveSelectionFromQuery("?preset=recommended-modekeys").patchIds.has(id), false);
+    assert.equal(resolveSelectionFromQuery("?preset=recommended-modekeys").patchIds.has(id), true);
     assert.deepEqual(resolveSelectionFromQuery("?mods=" + id).patchIds, new Set([id]));
     assert.deepEqual(parseFlashPageQuery("?mods=" + id).selectedIds, new Set([id]));
     assert.deepEqual((await loadSimulatorStack([id], readPatch)).map(p => p.id),
@@ -1089,11 +1106,13 @@ async function testCatalogAndBundledPatches() {
   assert.equal(qDefault.view, null);
   assert.equal(qDefault.theme, null);
 
+  // Retired ?preset=recommended-modekeys gracefully maps to Recommended (Hybrid Soft Keys)
   const qPreset = resolveSelectionFromQuery("?preset=recommended-modekeys&view=patched&theme=amber");
   assert.equal(qPreset.hasExplicitSelection, true);
-  assert.equal(qPreset.patchIds.has("modekeys"), true);
-  assert.equal(qPreset.patchIds.has("swr-sweep"), true);
-  assert.equal(qPreset.patchIds.has("softkey-pages"), false);
+  assert.deepEqual(qPreset.patchIds, new Set(RECOMMENDED_PATCH_IDS));
+  assert.equal(qPreset.patchIds.has("softkey-pages"), true);
+  assert.equal(qPreset.patchIds.has("modekeys"), false);
+  assert.match(qPreset.note, /retired/i);
   assert.equal(qPreset.view, "patched");
   assert.equal(qPreset.theme, "amber");
 
@@ -2176,6 +2195,7 @@ function testBuildVersionSpecAndDecoder() {
     "wspr-beacon": 47,
     sotamat: 48,
     "spectral-dnr": 49,
+    "rx-eq": 50,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -4046,7 +4066,8 @@ async function testFlashUiGateAndHelpers() {
       ["dsp-idle", 296],
       ["cat-dvs-upload", 1096],
       ["cessb", 1640],
-      ["spectral-dnr", -2872],
+      ["spectral-dnr", -824],
+      ["rx-eq", -1040],
     ]) {
       const doc = JSON.parse(fs.readFileSync(path.join(__dirname, "patches", `${id}.patch.json`), "utf8"));
       assert.equal(dspPatchDatOverhead(doc), expectedOverhead);
@@ -4088,7 +4109,8 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(computeDspDatBudget(["dsp-idle"]).usedBytes, 124556);
     assert.equal(computeDspDatBudget(["cat-dvs-upload"]).usedBytes, 125356);
     assert.equal(computeDspDatBudget(["cessb"]).usedBytes, 125900);
-    assert.equal(computeDspDatBudget(["spectral-dnr"]).usedBytes, 121388);
+    assert.equal(computeDspDatBudget(["spectral-dnr"]).usedBytes, 123436);
+    assert.equal(computeDspDatBudget(["rx-eq"]).usedBytes, 123220);
     const soloScope = computeDspDatBudget(["scope"]);
     assert.equal(soloScope.hasScope, true);
     assert.equal(soloScope.baseBytes, 127988);
@@ -4116,9 +4138,14 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(fourWay.exceeded, false);
 
     const fiveWay = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload", "cessb", "spectral-dnr"]);
-    assert.equal(fiveWay.usedBytes, 128148);
-    assert.equal(fiveWay.remainingBytes, 68460);
+    assert.equal(fiveWay.usedBytes, 130196);
+    assert.equal(fiveWay.remainingBytes, 66412);
     assert.equal(fiveWay.exceeded, false);
+
+    const sixWay = computeDspDatBudget(["scope", "dsp-idle", "cat-dvs-upload", "cessb", "spectral-dnr", "rx-eq"]);
+    assert.equal(sixWay.usedBytes, 129156);
+    assert.equal(sixWay.remainingBytes, 67452);
+    assert.equal(sixWay.exceeded, false);
 
     const soloEq = computeDspDatBudget(["eq"]);
     assert.equal(soloEq.usedBytes, 144920);
@@ -6644,10 +6671,11 @@ function testSpectralDnrAudioDemoAndCopy() {
 
   // Radio-tested badge sync (bench) with Jens (DJ2GMS) credit
   const mod = PATCH_BY_ID["spectral-dnr"];
-  assert.equal(mod.version, "0.1.0");
+  assert.equal(mod.version, "1.0.0");
   assert.equal(mod.status, "bench");
   assert.equal(mod.statusLabel, "Radio tested");
   assert.match(mod.radioNote, /DJ2GMS/);
+  assert.equal(patchEvidence("spectral-dnr", "1.0.0").status, "bench");
   assert.equal(patchEvidence("spectral-dnr", "0.1.0").status, "bench");
 
   // Plain-English operator copy: zero "Simulator tested only" or DSP math jargon drift

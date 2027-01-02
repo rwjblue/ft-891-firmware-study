@@ -1,14 +1,15 @@
 {
   "id": "spectral-dnr",
   "name": "FT-891 Spectral Digital Noise Reduction / NR2 (DSP 02-05 / CS4270 only)",
-  "version": "0.1.0",
-  "note": "Simulator-verified clean-room Ephraim-Malah MMSE-LSA + Gerkmann-Hendriks MMSE-SPP spectral noise reduction (NR2-class) for DSP 02-05 (CS4270 codec hardware only \u2014 incompatible with V02-06 and rev-5 V02-08 TLV320AIC3204 radios) with a live Menu 19-16 DNR TYPE / CAT EX1916 A/B toggle (SPECTRAL [default] vs. YAESU stock leaky-LMS). When DNR is ON (1..15) in USB or LSB and 19-16 DNR TYPE is SPECTRAL, runs a 128-point radix-2 STFT (64-sample hop, symmetric sqrt-Hann OLA at 12 kHz) reusing stock DSP FFT and math primitives with an analytic E1(v) gain evaluation (0 B gain LUT), 3-bin frequency smoothing, asymmetric temporal smoothing, and a [-0.98f, +0.98f] clip guard. Setting 19-16 DNR TYPE to YAESU (or CAT EX19160;) sends mixed-flash-safe unused DSP opcode 0x48 = 0 so patched DSP falls back bit-exact to stock leaky-LMS DNR; turning DNR OFF or selecting CW/AM/FM/RTTY/DATA always runs bit-exact stock behavior. Reconstructs the 6,144 B stock FFT twiddle prefix at boot via stock dsp_math_cosf/sinf and trims it from the .dat boot table so all five DSP mods (ft891_scope, dsp-idle, cat-dvs-upload, cessb, and spectral-dnr) stack simultaneously under the 128 KiB 2-sector NOR ceiling with ~2.9 KiB headroom.",
+  "version": "1.0.0",
+  "note": "Clean-room Ephraim-Malah MMSE-LSA + Gerkmann-Hendriks MMSE-SPP spectral noise reduction (NR2-class) for DSP 02-05 (CS4270 codec hardware only \u2014 incompatible with V02-06 and rev-5 V02-08 TLV320AIC3204 radios) with a live Menu 19-16 DNR TYPE / CAT EX1916 A/B toggle (SPECTRAL [default] vs. YAESU stock leaky-LMS). When DNR is ON (1..15) in USB or LSB and 19-16 DNR TYPE is SPECTRAL, runs a 128-point radix-2 STFT (64-sample hop, symmetric sqrt-Hann OLA at 12 kHz) reusing stock DSP FFT and math primitives with an analytic E1(v) gain evaluation (0 B gain LUT), 3-bin frequency smoothing, asymmetric temporal smoothing, and a [-0.98f, +0.98f] clip guard. Setting 19-16 DNR TYPE to YAESU (or CAT EX19160;) sends mixed-flash-safe unused DSP opcode 0x48 = 0 so patched DSP falls back bit-exact to stock leaky-LMS DNR; turning DNR OFF or selecting CW/AM/FM/RTTY/DATA always runs bit-exact stock behavior. Reconstructs the 4,096 B stock 1024-pt FFT twiddle table at boot via stock dsp_math_cosf/sinf and trims it from the .dat boot table (leaving the adjacent 2,048 B 512-pt table trim disjoint for rx-eq) so all DSP mods stack simultaneously under the 128 KiB 2-sector NOR ceiling.",
   "requires": [
     "menu-bus"
   ],
   "testing": {
-    "status": "cpu",
-    "note": "Verified offline (H8SX + C674x assembly, host C behavioral model, H8SX simulator tests, static C674x load/FP4/write-port/CFG/DVS/EMIFA audit, AH065_V0205.dat solo + 5-way ft891_scope + dsp-idle + cat-dvs-upload + cessb + spectral-dnr stacking under 128 KiB 2-sector NOR ceiling via 6,144 B boot-reconstructed FFT twiddle trim), in dual-MCU RadioSim acceptance (Menu 19-16 UI/CAT EX1916 toggle, FRAM persistence, opcode 0x48 signaling), and on the native C674x system emulator (bit-exact stock DNR parity in YAESU/non-SSB, pause NR & speech clarity gains, zero overruns). Physical radio bench verification pending. Strictly DSP 02-05 (CS4270) only."
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Verified on physical FT-891 (DSP 02-05, Dist 30, 2027-01-02, reported by Jens / DJ2GMS): flashed cleanly and confirmed working extremely well on SSB reception. Full formal bench-card checks remain optional follow-up. Strictly DSP 02-05 (CS4270) only."
   },
   "allocations": {
     "main_ram": [
@@ -101,7 +102,7 @@
       "trim_sections": [
         {
           "address": "0x1181d090",
-          "size": 6144
+          "size": 4096
         }
       ]
     }

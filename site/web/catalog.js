@@ -19,7 +19,7 @@ export const FLASH_891_PATCHES_TREE_BASE = `https://github.com/rwjblue/891flash/
 // WebSerial flasher engine pin — owned by this repo and locked to data/891flash-web.toml.
 export const FLASH_891_ENGINE_REF = "9498fd82f1a048c7fdee9bcf0e831f3f64fe4779";
 export const FLASH_891_ENGINE_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_ENGINE_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/cff7a3031d8c3e8cca79b4e43f726e189bd7b246";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/f0d32ccbb9c994397e93dbaca1b7a8a8d7f65bb8";
 
 export const STOCK_DSP_DAT_SIZE = 124260;
 export const FT891_SCOPE_DAT_SIZE = 127988;
@@ -218,13 +218,13 @@ export const PATCH_CATALOG = Object.freeze([
     category: "Tuning & Filters",
     simulatable: false,
     inRecommended: false,
-    recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios). Currently requires Band Up/Down 3.0 (swaps out Band Key Mode, so holding [BAND]/MODE no longer opens Mode Select — use [F] → MODS → MODE or bind MODE to a soft key) and conflicts with Panadapter.",
+    recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios). Currently requires Band Up/Down 3.0 (swaps out Band Key Mode, so holding [BAND]/MODE no longer opens Mode Select — use [F] → MODS → MODE or bind MODE to a soft key) and conflicts with Panadapter. If you want 3-band RX EQ without giving up MODE hold or Band Scope, native RX Parametric EQ (rx-eq) is also available.",
     requires: ["bandupdown"],
     conflicts: ["scope"],
     footprint: "Main + Panel + DSP 02-05 · 16-band graphic + 3-band parametric RX EQ · ZE; CAT + 2×10 FRAM presets",
     summary: "16-band graphic + 3-band parametric RX EQ with on-radio UI, 2×10 presets, and ZE; CAT (DSP 02-05 only).",
     stock: "Receive audio shaping is limited to IF contour, shift, width, and notch rather than a multi-band graphic or parametric equalizer.",
-    solution: "Adds two receive-only EQ engines in DSP 02-05 (bypassed by default; TX path untouched): a 16-band constant-Q graphic EQ ([FAST]+[A/B], 10 FRAM presets) and a 3-band RBJ parametric EQ with an in-kernel stability guard ([FAST]+[V/M], 10 unified FRAM presets), plus [BAND]+[A/B] and [BAND]+[V/M] quick-recall chords and ZE;/ZE4–6; CAT control. Currently requires Band Up/Down 3.0 (silent-band hold enables [BAND]+ chords; swaps out Band Key Mode) and Key-Hook Chain 1.2 (included automatically). As a side effect of Band Up/Down 3.0, holding [BAND]/MODE no longer opens Mode Select (releasing [BAND] steps bands instead) — switch modes via [F] → MODS → MODE, bind MODE to a soft key, or use CAT MD0<mode>; while RX Audio EQ is installed. Stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit; conflicts with DSP-FFT Panadapter.",
+    solution: "Adds two receive-only EQ engines in DSP 02-05 (bypassed by default; TX path untouched): a 16-band constant-Q graphic EQ ([FAST]+[A/B], 10 FRAM presets) and a 3-band RBJ parametric EQ with an in-kernel stability guard ([FAST]+[V/M], 10 unified FRAM presets), plus [BAND]+[A/B] and [BAND]+[V/M] quick-recall chords and ZE;/ZE4–6; CAT control. Currently requires Band Up/Down 3.0 (silent-band hold enables [BAND]+ chords; swaps out Band Key Mode) and Key-Hook Chain 1.2 (included automatically). As a side effect of Band Up/Down 3.0, holding [BAND]/MODE no longer opens Mode Select (releasing [BAND] steps bands instead) — switch modes via [F] → MODS → MODE, bind MODE to a soft key, or use CAT MD0<mode>; while RX Audio EQ is installed. Stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit; conflicts with DSP-FFT Panadapter. If you only need 3-band parametric RX EQ and want to keep normal long-press [BAND]/MODE and Panadapter stacking, see native RX Parametric EQ (rx-eq).",
     gesture: "Verify Menu 18-02 shows 02-05 first. Press [FAST]+[A/B] for 16-band graphic EQ (MULTI=band, AF=gain, [A]/[B]=SAV/RCL) or [FAST]+[V/M] for 3-band parametric EQ (AF=gain, DIAL=freq, MULTI=Q, push MULTI=band); [BAND]+[A/B] or [BAND]+[V/M] cycles presets, or control via ZE; CAT.",
     hardwareWarning: "DSP 02-05 (CS4270 codec) hardware only — incompatible with late-production V02-06 and rev-5 V02-08 radios (downgrading DSP locks the radio); verify Menu 18-02 shows 02-05 before flashing. Also requires Band Up/Down 3.0 (swaps out Band Key Mode; conflicts with DSP-FFT Panadapter): holding [BAND]/MODE no longer opens Mode Select (releasing [BAND] steps bands instead) — use [F] → MODS → MODE or bind MODE to a soft key to switch modes while RX Audio EQ is installed. Upstream tested eq 2.0 on hardware with upstream keyhook-chain 1.1 (retest stacked with relocated keyhook-chain 1.2 and ft-891-patches DSP mods pending).",
     source: {
@@ -289,7 +289,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "cd236a718d873d85dd0a06c1ebb66168fae8905f5f1df0a7b37166dcb4a6eaae",
+      sha256: "c27384ddee06b9394c207aac910747578b51829f4d763ff6a9debee64346ab05",
     },
   },
   {
@@ -402,7 +402,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "139a6994dec7efe091948f038d5ea07d021844f2b1a5b90bde2c186de0a5e6e1",
+      sha256: "69818471a5918e733526c6133570edbd56f8973ceb48cc9afda2332f314725d7",
     },
   },
   {
@@ -547,7 +547,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "mode-select",
     bitIndex: 19,
-    version: "1.1.0",
+    version: "1.2.0",
     addedDate: "2026-12-15",
     name: "Mode & Sideband Select",
     shortName: "Mode & Sideband Select",
@@ -561,14 +561,14 @@ export const PATCH_CATALOG = Object.freeze([
     requires: ["key-bus"],
     conflicts: [],
     footprint: "MAIN · One scratch byte · Saves per-band & VFO sideband in stock band memory",
-    summary: "Per-band LSB/USB in MODE SELECT; makes BAND & MODE SELECT 4× faster on VFO with no 0.5 s auto-select.",
+    summary: "Per-band LSB/USB in MODE SELECT (VFO, QMB, Memory, PMS); 4× faster VFO scroll with no 0.5 s auto-select.",
     stock: "BAND SELECT and MODE SELECT auto-accept after 0.5 s (64 VFO counts/cell); MODE SELECT offers only SSB, so picking a sideband requires Menu 11-07 (global across all bands).",
-    solution: "Updates both BAND SELECT and MODE SELECT: neither auto-selects after 0.5 s (lists stay open until you click MULTI or press BAND; F or PTT cancels), and the VFO dial scrolls 4× faster (16 counts/cell vs. stock 64) alongside MULTI. Selecting SSB opens a second picker centered on AUTO where LSB or USB saves directly to the current band and VFO while keeping Menu 11-07 on AUTO. Also registers MODS → MODE (TOOL:MODE) when Function Pages 1.2+ is installed so Mode Select can be bound to A/B/C, F+A/B/C, or F+MULTI while still working standalone via hold [BAND].",
+    solution: "Updates both BAND SELECT and MODE SELECT: neither auto-selects after 0.5 s (lists stay open until you click MULTI or press BAND; F or PTT cancels), and the VFO dial scrolls 4× faster (16 counts/cell vs. stock 64) alongside MULTI. Selecting SSB opens a second picker centered on AUTO: on VFO it saves LSB or USB per band and VFO while keeping Menu 11-07 on AUTO, and it also switches sideband live on QMB recall, Memory (001–099), Memory Tune (MT), and PMS/PMS-MT without modifying stored channel slots (5 MHz 501–513 and EMG channels fall back to stock). Also registers MODS → MODE (TOOL:MODE) when Function Pages 1.2+ is installed so Mode Select can be bound to A/B/C, F+A/B/C, or F+MULTI while still working standalone via hold [BAND].",
     gesture: "In BAND SELECT (tap BAND) or MODE SELECT (hold BAND or MODS → MODE), turn VFO (4× faster) or MULTI, then click MULTI or press BAND to confirm (no 0.5 s auto-select; F or PTT cancels). Choose SSB for LSB / AUTO / USB.",
     source: {
       type: "local",
       url: "./patches/mode-select.patch.json",
-      sha256: "ded62cb74694362c0af6204e9393c0ffa41260a620b66c36b7e4534d3d32b6ab",
+      sha256: "46e8d24843f8bb54b04b83243111919c7d1794059afb3e97d5bb14f013243082",
     },
   },
   {
@@ -1353,8 +1353,8 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "spectral-dnr",
     bitIndex: 49,
-    version: "0.1.0",
-    dspDatOverhead: -2872,
+    version: "1.0.0",
+    dspDatOverhead: -824,
     addedDate: "2027-01-01",
     name: "Spectral Digital Noise Reduction / NR2 (DSP 02-05)",
     shortName: "Spectral DNR (DSP 02-05)",
@@ -1368,16 +1368,46 @@ export const PATCH_CATALOG = Object.freeze([
     recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios).",
     requires: [],
     conflicts: [],
-    footprint: "MAIN 01-10 + DSP 02-05 only · Menu 19-16 DNR TYPE / CAT EX1916 · stacks with all 4 other DSP mods",
+    footprint: "MAIN 01-10 + DSP 02-05 only · Menu 19-16 DNR TYPE / CAT EX1916 · stacks with all 5 other DSP mods",
     summary: "Cleaner, natural-sounding SSB noise reduction without the watery warbling of stock DNR (DSP 02-05 only).",
     stock: "At medium and high levels on noisy HF SSB bands, stock FT-891 DNR adds a watery, metallic \"underwater\" warble to voices.",
-    solution: "Replaces stock DNR in USB and LSB with smooth, natural-sounding spectral noise reduction controlled by your normal DNR 1–15 knob (with lower DSP CPU load than stock DNR). Use Menu 19-16 DNR TYPE (or CAT EX1916) to switch live between SPECTRAL (default) and YAESU stock DNR while listening — no reflashing needed. Turning DNR OFF or operating CW, AM, FM, RTTY, or DATA stays 100% stock, and it stacks alongside all four other DSP 02-05 mods.",
+    solution: "Replaces stock DNR in USB and LSB with smooth, natural-sounding spectral noise reduction controlled by your normal DNR 1–15 knob (with lower DSP CPU load than stock DNR). Use Menu 19-16 DNR TYPE (or CAT EX1916) to switch live between SPECTRAL (default) and YAESU stock DNR while listening — no reflashing needed. Turning DNR OFF or operating CW, AM, FM, RTTY, or DATA stays 100% stock, and it stacks alongside all five other DSP 02-05 mods.",
     gesture: "Verify Menu 18-02 shows 02-05 first. Use DNR 1–15 in USB/LSB as usual; toggle Menu 19-16 DNR TYPE between SPECTRAL and YAESU live while listening.",
     hardwareWarning: "DSP 02-05 (CS4270 codec) hardware only — incompatible with late-production V02-06 and rev-5 V02-08 radios (downgrading DSP locks the radio). Verify Menu 18-02 shows 02-05 before flashing.",
     source: {
       type: "local",
       url: "./patches/spectral-dnr.patch.json",
-      sha256: "6d6dcd5eba4d61ef8b9b552f6d3bfe9cc9ec985948b775128036b1541b33543f",
+      sha256: "a5a27686b07552e152aefc5857a62187e1d2aeb683b2b7c79d6ef3cb60ac0bec",
+    },
+  },
+  {
+    id: "rx-eq",
+    bitIndex: 50,
+    version: "0.1.0",
+    dspDatOverhead: -1040,
+    addedDate: "2027-01-02",
+    name: "RX Parametric Equalizer (3-Band, DSP 02-05)",
+    shortName: "RX Parametric EQ (DSP 02-05)",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/rx-eq/README.md`,
+    boards: ["Main", "DSP"],
+    category: "Tuning & Filters",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios).",
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "MAIN 01-10 + DSP 02-05 only (0 B PANEL) · Menu 19-31 RX EQ + MODS → EQ · stacks with all 5 other DSP mods",
+    summary: "Native 3-band receive parametric EQ across all 10 RX modes via Menu 19-31 and MODS → EQ (DSP 02-05 only).",
+    stock: "The FT-891 includes a 3-band parametric equalizer for transmit audio (Menu 15-xx) but offers no parametric receive equalizer for shaping speaker or headphone audio.",
+    solution: "Adds a clean-room 3-band receive parametric equalizer in DSP 02-05 covering all 10 RX modes (USB, LSB, CW-U/L, RTTY-U/L, DATA-U/L, AM, FM; defaults to OFF for bit-exact stock audio; TX audio untouched). Includes built-in VOICE, CW, and DX presets plus two FRAM-saved user curves (USR1, USR2) edited live on a 4-row sub-screen inside Menu 19-31 RX EQ (CAT EX1931), plus a fast [F] → MODS → EQ preset picker bindable to A/B/C, F+A/B/C, or F+MULTI. Requires zero PANEL changes, keeps normal long-press [BAND]/MODE (Band Key Mode), and stacks simultaneously with Band Scope (scope), Spectral DNR, CESSB, DSP Idle, and USB DVS under the 128 KiB DSP budget.",
+    gesture: "Verify Menu 18-02 shows 02-05 first. Use [F] → MODS → EQ (or a bound EQ shortcut) to switch presets, or push MULTI on Menu 19-31 RX EQ to edit USR1/USR2 bands live ([CLAR] resets a band to 0 dB, [F] saves).",
+    hardwareWarning: "DSP 02-05 (CS4270 codec) hardware only — incompatible with late-production V02-06 and rev-5 V02-08 radios (downgrading DSP locks the radio). Verify Menu 18-02 shows 02-05 before flashing. Simulator tested only — physical radio bench verification pending.",
+    source: {
+      type: "local",
+      url: "./patches/rx-eq.patch.json",
+      sha256: "4204b75d436e8455781069fb0c74d5e9d1aac604cddbb008ec7b9af42a22fb2d",
     },
   },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
@@ -1695,23 +1725,6 @@ export const RECOMMENDED_PATCH_IDS = Object.freeze([...expandInternalDependencie
   "smart-cw-bkin",
 ])]);
 
-export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([...expandInternalDependencies([
-  "voltmeter",
-  "bandupdown",
-  "quickdial_fine",
-  "modekeys",
-  "menu-favorites",
-  "shift-multi",
-  "dual-tx-meter",
-  "band-filters",
-  "profiles",
-  "data-wide-default",
-  "quick-tune",
-  "mode-select",
-  "swr-sweep",
-  "dynamic-power",
-])]);
-
 // Internal shared plumbing patches (like key-bus) keep their build-code bitIndex
 // and automatic dependency resolution, but stay out of operator feature lists.
 export function isPlumbingPatch(mod) {
@@ -1732,15 +1745,6 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     badge: "Recommended",
     description: "The complete everyday upgrade: Menu Group 19 (MODS) settings, Eco Backlight Dimming, True IPO, Smart CW Break-In Delay (Menu 07-09), live voltage, momentary band badge, SWR & S-Meter Hold, dual TX meters, auto-level LCD band scope, opt-in SWR audio tone, automatic SWR Sweep (bench/dummy-load tool), runtime Band Key mode, per-band USB/LSB, dynamic TX power, per-mode + Page 2 soft keys, Smart Quick Dial, extended VFO dial steps, long-press XIT toggle, voice CQ repeat, per-band filters, profiles, configurable DATA width, adjustable Quick Tune, CAT ATAS-120A control, FC-50 WAIT Defer, and stock Scope/CTCSS/CAT reliability fixes.",
     patchIds: [...RECOMMENDED_PATCH_IDS],
-    settingsProfile: RECOMMENDED_SETTINGS_PROFILE,
-  },
-  {
-    id: "recommended-modekeys",
-    name: "Recommended (Per-Mode Soft Keys)",
-    shortLabel: "Recommended · Per-Mode",
-    badge: "Alternative",
-    description: "Same recommended firmware, using community Per-Mode Soft Keys (functions only, no Page 2) instead of Hybrid Soft Keys.",
-    patchIds: [...RECOMMENDED_MODEKEYS_PATCH_IDS],
     settingsProfile: RECOMMENDED_SETTINGS_PROFILE,
   },
   {
@@ -1804,8 +1808,8 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "recommended",
     modId: "mode-select",
     gesture: "Tap [BAND] (BAND SELECT) · Hold [BAND] or MODS → MODE → SSB → LSB / AUTO / USB",
-    summary: "Pick LSB or USB per band and VFO without assigning a favorite (or bind MODS → MODE to any hotkey). Also changes both BAND SELECT and MODE SELECT so the VFO dial scrolls 4× faster (16 counts/cell vs. stock 64) and stops auto-selecting after 0.5 s — click MULTI or press BAND to confirm (F or PTT cancels).",
-    howTo: "BAND SELECT (tap BAND) and MODE SELECT (hold BAND or MODS → MODE) no longer auto-select after 0.5 s and scroll 4× faster on the VFO dial (16 vs. stock 64 counts/cell) or MULTI: click MULTI or press BAND to confirm, or press F or PTT to cancel. In MODE SELECT, choose SSB for LSB / AUTO / USB (saves per band and VFO and restores Menu 11-07 to AUTO). Already in SSB? Hold BAND, release and click MULTI twice for AUTO.",
+    summary: "Pick LSB or USB on VFO, QMB, Memory, and PMS without assigning a favorite (or bind MODS → MODE to any hotkey). Also changes both BAND SELECT and MODE SELECT so the VFO dial scrolls 4× faster (16 counts/cell vs. stock 64) and stops auto-selecting after 0.5 s — click MULTI or press BAND to confirm (F or PTT cancels).",
+    howTo: "BAND SELECT (tap BAND) and MODE SELECT (hold BAND or MODS → MODE) no longer auto-select after 0.5 s and scroll 4× faster on the VFO dial (16 vs. stock 64 counts/cell) or MULTI: click MULTI or press BAND to confirm, or press F or PTT to cancel. In MODE SELECT, choose SSB for LSB / AUTO / USB — saves per band and VFO (with Menu 11-07 on AUTO) and also switches sideband live on QMB, Memory (001–099), Memory Tune (MT), and PMS without modifying stored channel slots. Already in SSB? Hold BAND, release and click MULTI twice for AUTO.",
     keywords: ["ssb", "usb", "lsb", "usb/lsb", "sideband", "switch", "bfo", "11-07", "mode", "dial", "band select", "multi", "auto", "timeout", "auto-select", "faster", "confirm", "16 counts"],
   },
   {
@@ -2248,14 +2252,25 @@ export const FEATURE_CATALOG = Object.freeze([
     keywords: ["vfo", "dial", "accel", "acceleration", "progressive", "tuning", "speed", "spin", "19-15", "ex1915"],
   },
   {
+    id: "rx-eq",
+    title: "RX Parametric Equalizer (3-Band, DSP 02-05 Only)",
+    taskGroup: "Tuning, Filters & Digital",
+    tier: "optional",
+    modId: "rx-eq",
+    gesture: "Menu 19-31 RX EQ · [F] → MODS → EQ (CAT EX1931) · DSP 02-05 only",
+    summary: "Native 3-band receive parametric EQ across all 10 RX modes with VOICE, CW, DX, and two FRAM-saved user curves (USR1, USR2). Keeps normal long-press [BAND]/MODE (Band Key Mode), requires zero PANEL changes, and stacks simultaneously with Band Scope (scope), Spectral DNR, CESSB, DSP Idle, and USB DVS. Strictly for confirmed DSP 02-05 radios — simulator tested only.",
+    howTo: "Check Menu 18-02 reads 02-05 first, then enable under Customize. Open [F] → MODS → EQ (or bind EQ to A/B/C, F+A/B/C, or F+MULTI) for quick preset switching, or push MULTI on Menu 19-31 RX EQ to edit Low/Mid/High frequency, gain, and Q live while listening ([CLAR] flattens a band to 0 dB, [F] saves).",
+    keywords: ["rx eq", "rx-eq", "parametric eq", "equalizer", "peq", "3-band", "19-31", "ex1931", "voice", "cw", "dx", "usr1", "usr2", "audio", "dsp", "02-05", "cs4270"],
+  },
+  {
     id: "rx-audio-eq",
     title: "RX Audio Equalizer (16-Band Graphic + 3-Band Parametric, DSP 02-05 Only)",
     taskGroup: "Tuning, Filters & Digital",
     tier: "optional",
     modId: "eq",
     gesture: "[FAST]+[A/B] graphic · [FAST]+[V/M] parametric · ZE; CAT · DSP 02-05 only",
-    summary: "Optional receive-only 16-band graphic + 3-band parametric equalizer for confirmed DSP 02-05 (CS4270) radios with on-radio panels, 2×10 FRAM presets, [BAND]+ quick recall, and ZE;/ZE4–6; CAT. Currently requires Band Up/Down 3.0 (swaps out Band Key Mode, so holding [BAND]/MODE no longer opens Mode Select — use [F] → MODS → MODE or bind MODE to a soft key) and conflicts with Panadapter.",
-    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (Tuning & Filters — auto-enables Band Up/Down 3.0 and swaps out Band Key Mode; use [F] → MODS → MODE or a bound MODE soft key to change modes because holding [BAND]/MODE steps bands on release instead), then press [FAST]+[A/B] for graphic EQ or [FAST]+[V/M] for 3-band parametric EQ, or control over USB CAT via ZE;.",
+    summary: "Optional receive-only 16-band graphic + 3-band parametric equalizer for confirmed DSP 02-05 (CS4270) radios with on-radio panels, 2×10 FRAM presets, [BAND]+ quick recall, and ZE;/ZE4–6; CAT. Currently requires Band Up/Down 3.0 (swaps out Band Key Mode, so holding [BAND]/MODE no longer opens Mode Select — use [F] → MODS → MODE or bind MODE to a soft key) and conflicts with Panadapter. If you want 3-band RX EQ without giving up MODE hold or Band Scope, native RX Parametric EQ (rx-eq) is also available.",
+    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (Tuning & Filters — auto-enables Band Up/Down 3.0 and swaps out Band Key Mode; use [F] → MODS → MODE or a bound MODE soft key to change modes because holding [BAND]/MODE steps bands on release instead), then press [FAST]+[A/B] for graphic EQ or [FAST]+[V/M] for 3-band parametric EQ, or control over USB CAT via ZE;. For 3-band RX EQ that keeps normal [BAND]/MODE hold and stacks with Panadapter, choose RX Parametric EQ (rx-eq).",
     keywords: ["eq", "equalizer", "rx audio", "graphic eq", "parametric eq", "peq", "3-band", "16-band", "ze", "ze4", "ze5", "ze6", "fader", "dsp", "02-05", "cs4270", "presets", "audio"],
   },
   {
@@ -2518,6 +2533,14 @@ export function parseCatalogSelection(search) {
     if (id === "stock" || id === "none") {
       return { patchIds: new Set(), note: "Selected Stock Only from link.", hasExplicitSelection: true };
     }
+    if (id === "recommended-modekeys") {
+      const recommended = DISTRIBUTION_PRESETS.find(p => p.id === "recommended");
+      return {
+        patchIds: new Set(recommended.patchIds),
+        note: `Recommended (Per-Mode Soft Keys) was retired; selected ${recommended.name} instead.`,
+        hasExplicitSelection: true,
+      };
+    }
     const preset = DISTRIBUTION_PRESETS.find(p => p.id === id) || HISTORICAL_PRESETS.find(p => p.id === id);
     if (!preset) return invalidSelection(ambiguous);
     const error = selectionRebuildError(preset.patchIds);
@@ -2624,6 +2647,7 @@ export const MODS_PAGE_PROVIDERS = Object.freeze([
   "dynamic-power",
   "profiles",
   "quick-tune",
+  "rx-eq",
   "sotamat",
   "swr-sweep",
   "wspr-beacon",
@@ -2745,12 +2769,12 @@ export const GRID_PROVIDERS = [
   },
   {
     id: "menu-bus",
-    version: "1.1.0",
+    version: "1.2.0",
     shortName: "Menu Bus",
     source: {
       type: "local",
       url: "./patches/menu-bus.patch.json",
-      sha256: "79cc47dc65262594b989d9b959f4f3a3e7bc31bda6729f1e39b40f4ea29331a0",
+      sha256: "6d6429c17cd029cb0a5ab341b1c0172eabb8de1a92f095ab5da45ff3f29cf1cb",
     },
   },
   {

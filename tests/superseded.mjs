@@ -33,12 +33,16 @@ assert.deepEqual([patchEvidence(retired, "3.1").status, PATCH_BY_ID[replacement]
 assert.match(formatCheatSheetText([superseded]).replace(/\s+/g, " "), /Superseded by Hybrid Soft Keys/);
 assert.match(formatCheatSheetText([replacement]).replace(/\s+/g, " "), /XIT.*19-06.*Service Alignment/);
 
-// Active presets stay clean; both Recommended variants and rwjblue-suite stay unchanged; franco-proven is historical.
+// Active presets stay clean; recommended and rwjblue-suite stay active; recommended-modekeys was retired in Dist 31; franco-proven is historical.
 assert.ok(ACTIVE_PRESETS.every(p => !p.patchIds.some(id => supersededIds.has(id) || id === retired)));
 assert.ok(ACTIVE_PRESETS.find(p => p.id === "recommended").patchIds.includes(replacement));
 assert.ok(ACTIVE_PRESETS.find(p => p.id === "rwjblue-suite").patchIds.includes(replacement));
 assert.equal(ACTIVE_PRESETS.find(p => p.id === "recommended-modekeys"), undefined);
-assert.ok(DISTRIBUTION_PRESETS.find(p => p.id === "recommended-modekeys").patchIds.includes(replacement));
+assert.equal(DISTRIBUTION_PRESETS.find(p => p.id === "recommended-modekeys"), undefined);
+assert.deepEqual(
+  resolveSelectionFromQuery("?preset=recommended-modekeys").patchIds,
+  new Set(ACTIVE_PRESETS.find(p => p.id === "recommended").patchIds),
+);
 assert.equal(DISTRIBUTION_PRESETS.find(p => p.id === "franco-proven"), undefined);
 assert.deepEqual(HISTORICAL_PRESETS.find(p => p.id === "franco-proven").patchIds, ["voltmeter", "modekeys", retired]);
 assert.ok(MODS_RECOMMENDED_IDS.includes(replacement));

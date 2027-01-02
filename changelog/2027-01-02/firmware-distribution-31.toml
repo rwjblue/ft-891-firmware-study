@@ -1,0 +1,16 @@
+audience = "operator"
+section = "Added"
+summary = "Distribution 31 updates bundled mods from ft-891-patches@f0d32ccb: enrolls optional native 3-band RX Parametric Equalizer (`rx-eq` `0.1.0`, MAIN + DSP `02-05` only, Menu `19-31` interactive sub-screen + `[F] → MODS → EQ` preset picker, zero PANEL changes, stacks alongside Panadapter and Spectral DNR; simulator tested only), extends `mode-select` (`1.2.0`) SSB sideband picker to QMB, Memory (`001`–`099`), Memory Tune, and PMS, updates `spectral-dnr` (`1.0.0`, Radio tested by Jens `DJ2GMS`) and `menu-bus` (`1.2.0`, interactive `0x40` sub-screen support), and retires the legacy `recommended-modekeys` preset from Distribution 31 while preserving historical build-code decoding for Distributions 1–30."
+mods = [
+  "rx-eq",
+  "mode-select",
+  "spectral-dnr",
+  "menu-bus",
+]
+links = [
+  "https://github.com/rwjblue/ft-891-patches/pull/402",
+  "https://github.com/rwjblue/ft-891-patches/pull/403",
+  "https://github.com/rwjblue/ft-891-patches/pull/404",
+  "https://github.com/rwjblue/ft-891-patches/pull/405",
+]
+distributionRevision = 31
