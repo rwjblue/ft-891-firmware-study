@@ -76,8 +76,9 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · One-press band stepping + silent-band chord window (via Key-Hook Chain 1.2)",
     summary: "Tap [BAND] to step up or [FAST]+[BAND] to step down, with silent-band hold for EQ quick-recall chords.",
     stock: "Tap [BAND] and turn the main dial to pick a band; hold [BAND] to pick a mode.",
-    solution: "One-press band stepping on release in both directions (locked out during TX). Version 3.0 uses a silent-band hold on Key-Hook Chain 1.2 (included automatically) so [BAND]+[A/B] and [BAND]+[V/M] chords work cleanly with RX Audio EQ v2.0 without stepping bands; holding [BAND] no longer opens MODE SELECT (use MODS → MODE with Mode & Sideband Select, or CAT MD0<mode>; such as MD02; for USB).",
+    solution: "One-press band stepping on release in both directions (locked out during TX). Version 3.0 uses a silent-band hold on Key-Hook Chain 1.2 (included automatically) so [BAND]+[A/B] and [BAND]+[V/M] chords work cleanly with RX Audio EQ v2.0 without stepping bands; holding [BAND]/MODE no longer opens Mode Select (use [F] → MODS → MODE with Mode & Sideband Select, bind MODE to a soft key, or use CAT MD0<mode>; such as MD02; for USB).",
     gesture: "Tap [BAND] for band up or hold [FAST] + tap [BAND] for band down (decided on release; [BAND]+[A/B] or [V/M] skips stepping for EQ chords).",
+    hardwareWarning: "Front-panel change: Band Up/Down 3.0 uses a silent-band hold for RX Audio EQ chords, so holding [BAND]/MODE no longer opens Mode Select (releasing [BAND] steps bands instead). Switch modes via [F] → MODS → MODE (with Mode & Sideband Select), bind MODE to a soft key, or use CAT MD0<mode>;.",
     demoId: "band-up",
     source: {
       type: "remote",
@@ -217,15 +218,15 @@ export const PATCH_CATALOG = Object.freeze([
     category: "Tuning & Filters",
     simulatable: false,
     inRecommended: false,
-    recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios). Requires Band Up/Down 3.0 (swaps out Band Key Mode) and conflicts with Panadapter.",
+    recommendedNote: "Optional (DSP 02-05 / CS4270 only — never flash on factory V02-06/V02-08 radios). Currently requires Band Up/Down 3.0 (swaps out Band Key Mode, so holding [BAND]/MODE no longer opens Mode Select — use [F] → MODS → MODE or bind MODE to a soft key) and conflicts with Panadapter.",
     requires: ["bandupdown"],
     conflicts: ["scope"],
     footprint: "Main + Panel + DSP 02-05 · 16-band graphic + 3-band parametric RX EQ · ZE; CAT + 2×10 FRAM presets",
     summary: "16-band graphic + 3-band parametric RX EQ with on-radio UI, 2×10 presets, and ZE; CAT (DSP 02-05 only).",
     stock: "Receive audio shaping is limited to IF contour, shift, width, and notch rather than a multi-band graphic or parametric equalizer.",
-    solution: "Adds two receive-only EQ engines in DSP 02-05 (bypassed by default; TX path untouched): a 16-band constant-Q graphic EQ ([FAST]+[A/B], 10 FRAM presets) and a 3-band RBJ parametric EQ with an in-kernel stability guard ([FAST]+[V/M], 10 unified FRAM presets), plus [BAND]+[A/B] and [BAND]+[V/M] quick-recall chords and ZE;/ZE4–6; CAT control. Requires Band Up/Down 3.0 (silent-band hold enables [BAND]+ chords; swaps out Band Key Mode) and Key-Hook Chain 1.2 (included automatically). Stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit; conflicts with DSP-FFT Panadapter.",
+    solution: "Adds two receive-only EQ engines in DSP 02-05 (bypassed by default; TX path untouched): a 16-band constant-Q graphic EQ ([FAST]+[A/B], 10 FRAM presets) and a 3-band RBJ parametric EQ with an in-kernel stability guard ([FAST]+[V/M], 10 unified FRAM presets), plus [BAND]+[A/B] and [BAND]+[V/M] quick-recall chords and ZE;/ZE4–6; CAT control. Currently requires Band Up/Down 3.0 (silent-band hold enables [BAND]+ chords; swaps out Band Key Mode) and Key-Hook Chain 1.2 (included automatically). As a side effect of Band Up/Down 3.0, holding [BAND]/MODE no longer opens Mode Select (releasing [BAND] steps bands instead) — switch modes via [F] → MODS → MODE, bind MODE to a soft key, or use CAT MD0<mode>; while RX Audio EQ is installed. Stacks with CESSB, DSP Idle Sleep, and DVS over USB CAT under the 192 KiB 3-sector DSP NOR limit; conflicts with DSP-FFT Panadapter.",
     gesture: "Verify Menu 18-02 shows 02-05 first. Press [FAST]+[A/B] for 16-band graphic EQ (MULTI=band, AF=gain, [A]/[B]=SAV/RCL) or [FAST]+[V/M] for 3-band parametric EQ (AF=gain, DIAL=freq, MULTI=Q, push MULTI=band); [BAND]+[A/B] or [BAND]+[V/M] cycles presets, or control via ZE; CAT.",
-    hardwareWarning: "DSP 02-05 (CS4270 codec) hardware only — incompatible with late-production V02-06 and rev-5 V02-08 radios (downgrading DSP locks the radio). Verify Menu 18-02 shows 02-05 before flashing; upstream tested eq 2.0 on hardware with upstream keyhook-chain 1.1 (retest stacked with relocated keyhook-chain 1.2 and ft-891-patches DSP mods pending).",
+    hardwareWarning: "DSP 02-05 (CS4270 codec) hardware only — incompatible with late-production V02-06 and rev-5 V02-08 radios (downgrading DSP locks the radio); verify Menu 18-02 shows 02-05 before flashing. Also requires Band Up/Down 3.0 (swaps out Band Key Mode; conflicts with DSP-FFT Panadapter): holding [BAND]/MODE no longer opens Mode Select (releasing [BAND] steps bands instead) — use [F] → MODS → MODE or bind MODE to a soft key to switch modes while RX Audio EQ is installed. Upstream tested eq 2.0 on hardware with upstream keyhook-chain 1.1 (retest stacked with relocated keyhook-chain 1.2 and ft-891-patches DSP mods pending).",
     source: {
       type: "remote",
       url: `${FLASH_891_RAW_BASE}/ft891_eq.patch.json`,
@@ -2253,8 +2254,8 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "optional",
     modId: "eq",
     gesture: "[FAST]+[A/B] graphic · [FAST]+[V/M] parametric · ZE; CAT · DSP 02-05 only",
-    summary: "Optional receive-only 16-band graphic + 3-band parametric equalizer for confirmed DSP 02-05 (CS4270) radios with on-radio panels, 2×10 FRAM presets, [BAND]+ quick recall, and ZE;/ZE4–6; CAT. Requires Band Up/Down 3.0 (swaps out Band Key Mode) and conflicts with Panadapter.",
-    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (Tuning & Filters — auto-enables Band Up/Down 3.0 and swaps out Band Key Mode), then press [FAST]+[A/B] for graphic EQ or [FAST]+[V/M] for 3-band parametric EQ, or control over USB CAT via ZE;.",
+    summary: "Optional receive-only 16-band graphic + 3-band parametric equalizer for confirmed DSP 02-05 (CS4270) radios with on-radio panels, 2×10 FRAM presets, [BAND]+ quick recall, and ZE;/ZE4–6; CAT. Currently requires Band Up/Down 3.0 (swaps out Band Key Mode, so holding [BAND]/MODE no longer opens Mode Select — use [F] → MODS → MODE or bind MODE to a soft key) and conflicts with Panadapter.",
+    howTo: "Verify Menu 18-02 shows 02-05 first. Enable under Customize (Tuning & Filters — auto-enables Band Up/Down 3.0 and swaps out Band Key Mode; use [F] → MODS → MODE or a bound MODE soft key to change modes because holding [BAND]/MODE steps bands on release instead), then press [FAST]+[A/B] for graphic EQ or [FAST]+[V/M] for 3-band parametric EQ, or control over USB CAT via ZE;.",
     keywords: ["eq", "equalizer", "rx audio", "graphic eq", "parametric eq", "peq", "3-band", "16-band", "ze", "ze4", "ze5", "ze6", "fader", "dsp", "02-05", "cs4270", "presets", "audio"],
   },
   {
@@ -2613,6 +2614,19 @@ export const MOD_CATEGORY_ORDER = Object.freeze([
   "Tuning & Filters",
   "Power & Battery",
   "Panadapter",
+]);
+
+// Mods that pull in Function Pages (or Function Pages itself), making the
+// [F] -> MODS grid available so Mode & Sideband Select can register TOOL:MODE.
+export const MODS_PAGE_PROVIDERS = Object.freeze([
+  "function-pages",
+  "cw-decode",
+  "dynamic-power",
+  "profiles",
+  "quick-tune",
+  "sotamat",
+  "swr-sweep",
+  "wspr-beacon",
 ]);
 
 /**

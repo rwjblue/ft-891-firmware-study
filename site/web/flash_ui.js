@@ -15,6 +15,7 @@ import {
   DSP_DAT_MAX_SIZE,
   FT891_SCOPE_DAT_SIZE,
   GRID_PROVIDERS,
+  MODS_PAGE_PROVIDERS,
   RECOMMENDED_PATCH_IDS,
   STOCK_DSP_DAT_SIZE,
   catalogChoices,
@@ -559,6 +560,51 @@ function formatDspBudgetContributors(budget) {
   return list
     .map((c) => `${c.name} (+${formatByteCount(c.overheadBytes)} B)`)
     .join(", ");
+}
+
+export function describeSelectionBehaviorNotice(selectedIds, { mode = "patched" } = {}) {
+  if (mode !== "patched") return null;
+  const ids = new Set(selectedIds || []);
+  const hasEq = ids.has("eq");
+  const hasBandUpDown = ids.has("bandupdown");
+  if (!hasEq && !hasBandUpDown) return null;
+  const hasModeSelect = ids.has("mode-select");
+  const hasModsPage = MODS_PAGE_PROVIDERS.some((id) => ids.has(id));
+  const bindTargets = [];
+  if (ids.has("softkey-pages")) bindTargets.push("[A]/[B]/[C]");
+  if (ids.has("menu-favorites")) bindTargets.push("[F]+[A/B/C]");
+  if (ids.has("shift-multi")) bindTargets.push("[F]+MULTI");
+  let modeGuidance;
+  if (hasModeSelect && hasModsPage) {
+    modeGuidance = bindTargets.length
+      ? `Switch modes via [F] → MODS → MODE, bind MODE to a soft key (${bindTargets.join(", ")}), or use CAT MD0<mode>;.`
+      : "Switch modes via [F] → MODS → MODE or CAT MD0<mode>; (add Hybrid Soft Keys, Menu Favorites, or Shift MULTI to bind MODE to a soft key).";
+  } else if (hasModeSelect) {
+    modeGuidance =
+      "Mode & Sideband Select only adds [F] → MODS → MODE when a MODS page tool is also selected (such as Profiles, Quick Tune, or Dynamic TX Power). " +
+      "Without one, switch modes over CAT (MD0<mode>;) or add a MODS tool to unlock [F] → MODS → MODE and MODE soft-key bindings.";
+  } else if (hasModsPage) {
+    modeGuidance =
+      "Include Mode & Sideband Select to switch modes via [F] → MODS → MODE (or bind MODE to a soft key), or switch modes over CAT (MD0<mode>;).";
+  } else {
+    modeGuidance =
+      "Include Mode & Sideband Select plus a MODS tool (such as Profiles, Quick Tune, or Dynamic TX Power) to switch modes via [F] → MODS → MODE (or bind MODE to a soft key), or switch modes over CAT (MD0<mode>;).";
+  }
+  if (hasEq) {
+    return {
+      title: "Before flashing RX Audio EQ (DSP 02-05): [BAND]/MODE hold changes.",
+      body:
+        "RX Audio EQ v2.0 currently requires Band Up/Down 3.0 (which swaps out Band Key Mode) and conflicts with DSP-FFT Panadapter. " +
+        "Because Band Up/Down 3.0 uses a silent-band hold for [BAND]+ EQ chords, holding [BAND]/MODE no longer opens Mode Select (releasing [BAND] steps bands instead). " +
+        `${modeGuidance} Verify Menu 18-02 shows DSP 02-05 (CS4270) before flashing.`,
+    };
+  }
+  return {
+    title: "Before flashing Band Up/Down 3.0: [BAND]/MODE hold changes.",
+    body:
+      "Band Up/Down 3.0 swaps out Band Key Mode and uses a silent-band hold for [BAND]+ EQ chords, so holding [BAND]/MODE no longer opens Mode Select (releasing [BAND] steps bands instead). " +
+      `${modeGuidance} Prefer Band Key Mode (Menu 19-05) if you want one-press band stepping while keeping long-press [BAND] Mode Select.`,
+  };
 }
 
 export function describeDspBudgetOverflow(budget) {
@@ -2943,6 +2989,7 @@ function initFlashUi() {
   function renderModList() {
     const container = $("flash-mod-list");
     const labBanner = $("lab-mod-warning");
+    const behaviorBanner = $("selection-behavior-warning");
     const countPill = $("flash-selected-count");
     const focusedModId =
       document.activeElement && container.contains(document.activeElement)
@@ -2955,6 +3002,20 @@ function initFlashUi() {
     $("quick-edit").classList.toggle("hidden", stock);
     changes.textContent = stock || state.queryError ? "" : state.selectionNote;
     changes.classList.toggle("hidden", !changes.textContent);
+    const behaviorNotice = state.queryError
+      ? null
+      : describeSelectionBehaviorNotice(state.selectedIds, { mode: state.mode });
+    if (behaviorBanner) {
+      behaviorBanner.replaceChildren();
+      if (behaviorNotice) {
+        const strong = document.createElement("strong");
+        strong.textContent = behaviorNotice.title;
+        behaviorBanner.append(strong, " ", behaviorNotice.body);
+        behaviorBanner.classList.remove("hidden");
+      } else {
+        behaviorBanner.classList.add("hidden");
+      }
+    }
     const { dspBudget, dspDowngradeBlocked } = renderDspBudgetUi();
     if (stock) {
       countPill.textContent = "Stock Only";

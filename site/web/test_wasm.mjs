@@ -58,6 +58,7 @@ import {
   FLASH_891_ENGINE_REF,
   FLASH_891_PATCHES_REF,
   MOD_CATEGORY_ORDER,
+  PATCH_BY_ID,
   PATCH_CATALOG,
   RETIRED_BUILD_MODS,
   RECOMMENDED_PATCH_IDS,
@@ -172,6 +173,7 @@ import {
   computeJourneyStages,
   describeDspBudgetOverflow,
   describeIncompatibleSelectionAction,
+  describeSelectionBehaviorNotice,
   removeIncompatibleMods,
   boardSetup,
   boardEntryPanelSpec,
@@ -4191,6 +4193,68 @@ async function testFlashUiGateAndHelpers() {
     assert.match(overMsg, /DSP-FFT Panadapter \(\+3,728 B\)/);
     assert.match(overMsg, /DVS over USB CAT \(\+1,096 B\)/);
     assert.match(overMsg, /DSP Idle Sleep \(02-05\) \(\+296 B\)/);
+
+    // Pre-flash behavior notice for RX Audio EQ and Band Up/Down 3.0
+    assert.equal(describeSelectionBehaviorNotice(RECOMMENDED_PATCH_IDS), null);
+    assert.equal(describeSelectionBehaviorNotice(["eq", "bandupdown"], { mode: "stock" }), null);
+
+    const eqWithModsAndBinders = describeSelectionBehaviorNotice([
+      "eq",
+      "bandupdown",
+      "mode-select",
+      "profiles",
+      "softkey-pages",
+      "menu-favorites",
+      "shift-multi",
+    ]);
+    assert.ok(eqWithModsAndBinders);
+    assert.match(eqWithModsAndBinders.title, /RX Audio EQ.*\[BAND\]\/MODE/);
+    assert.match(eqWithModsAndBinders.body, /Band Up\/Down 3\.0/);
+    assert.match(eqWithModsAndBinders.body, /Band Key Mode/);
+    assert.match(eqWithModsAndBinders.body, /DSP-FFT Panadapter/);
+    assert.match(eqWithModsAndBinders.body, /holding \[BAND\]\/MODE no longer opens Mode Select/);
+    assert.match(eqWithModsAndBinders.body, /Switch modes via \[F\] → MODS → MODE, bind MODE to a soft key \(\[A\]\/\[B\]\/\[C\], \[F\]\+\[A\/B\/C\], \[F\]\+MULTI\)/);
+
+    const eqWithModsNoBinders = describeSelectionBehaviorNotice(["eq", "bandupdown", "mode-select", "profiles"]);
+    assert.ok(eqWithModsNoBinders);
+    assert.match(eqWithModsNoBinders.body, /Switch modes via \[F\] → MODS → MODE or CAT MD0<mode>;/);
+    assert.match(eqWithModsNoBinders.body, /add Hybrid Soft Keys, Menu Favorites, or Shift MULTI to bind MODE/);
+
+    const eqModeSelectWithoutModsPage = describeSelectionBehaviorNotice(["eq", "bandupdown", "mode-select"]);
+    assert.ok(eqModeSelectWithoutModsPage);
+    assert.match(eqModeSelectWithoutModsPage.body, /only adds \[F\] → MODS → MODE when a MODS page tool is also selected/);
+    assert.match(eqModeSelectWithoutModsPage.body, /Without one, switch modes over CAT \(MD0<mode>;\)/);
+
+    const eqModsPageWithoutModeSelect = describeSelectionBehaviorNotice(["eq", "bandupdown", "profiles"]);
+    assert.ok(eqModsPageWithoutModeSelect);
+    assert.match(eqModsPageWithoutModeSelect.body, /Include Mode & Sideband Select to switch modes via \[F\] → MODS → MODE/);
+
+    const eqWithoutModeOrModsPage = describeSelectionBehaviorNotice(["eq", "bandupdown"]);
+    assert.ok(eqWithoutModeOrModsPage);
+    assert.match(eqWithoutModeOrModsPage.body, /Include Mode & Sideband Select plus a MODS tool/);
+    assert.match(eqWithoutModeOrModsPage.body, /MD0<mode>;/);
+
+    const bandUpDownWithMods = describeSelectionBehaviorNotice(["bandupdown", "mode-select", "quick-tune", "softkey-pages"]);
+    assert.ok(bandUpDownWithMods);
+    assert.match(bandUpDownWithMods.title, /Band Up\/Down 3\.0.*\[BAND\]\/MODE/);
+    assert.match(bandUpDownWithMods.body, /Band Key Mode \(Menu 19-05\)/);
+    assert.match(bandUpDownWithMods.body, /Switch modes via \[F\] → MODS → MODE, bind MODE to a soft key \(\[A\]\/\[B\]\/\[C\]\)/);
+
+    const bandUpDownWithoutMods = describeSelectionBehaviorNotice(["bandupdown", "mode-select"]);
+    assert.ok(bandUpDownWithoutMods);
+    assert.match(bandUpDownWithoutMods.body, /only adds \[F\] → MODS → MODE when a MODS page tool is also selected/);
+
+    // Catalog pre-flash warnings for eq and bandupdown stay aligned
+    assert.match(PATCH_BY_ID.eq.hardwareWarning, /Band Up\/Down 3\.0/);
+    assert.match(PATCH_BY_ID.eq.hardwareWarning, /Band Key Mode/);
+    assert.match(PATCH_BY_ID.eq.hardwareWarning, /DSP-FFT Panadapter/);
+    assert.match(PATCH_BY_ID.eq.hardwareWarning, /holding \[BAND\]\/MODE no longer opens Mode Select/);
+    assert.match(PATCH_BY_ID.eq.hardwareWarning, /\[F\] → MODS → MODE/);
+    assert.match(PATCH_BY_ID.eq.hardwareWarning, /bind MODE to a soft key/);
+    assert.match(PATCH_BY_ID.eq.recommendedNote, /holding \[BAND\]\/MODE no longer opens Mode Select/);
+    assert.match(PATCH_BY_ID.bandupdown.hardwareWarning, /holding \[BAND\]\/MODE no longer opens Mode Select/);
+    assert.match(PATCH_BY_ID.bandupdown.hardwareWarning, /\[F\] → MODS → MODE/);
+    assert.match(PATCH_BY_ID.bandupdown.hardwareWarning, /bind MODE to a soft key/);
 
     // Flashing plan: under-budget includes calm byte readout in DSP reason
     const underPlan = computeFlashingPlan({

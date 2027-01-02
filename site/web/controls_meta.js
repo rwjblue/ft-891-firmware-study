@@ -6,7 +6,7 @@
  * Clean-room MIT implementation.
  */
 
-import { PATCH_BY_ID } from "./catalog.js";
+import { MODS_PAGE_PROVIDERS, PATCH_BY_ID } from "./catalog.js";
 
 export const KEY_IDS = Object.freeze({
   MULTI_PUSH: 0,
@@ -59,16 +59,6 @@ export function shiftHint(ids) {
  * Compute dynamic operator labels and Stock vs. Patched inspector copy
  * for any front-panel key or rotary knob given the currently active mod pack.
  */
-const MODS_PAGE_PROVIDERS = Object.freeze([
-  "function-pages",
-  "cw-decode",
-  "dynamic-power",
-  "profiles",
-  "quick-tune",
-  "sotamat",
-  "swr-sweep",
-  "wspr-beacon",
-]);
 
 /**
  * Determine how the simulator's Mode helper shortcut should behave for a patch set.
