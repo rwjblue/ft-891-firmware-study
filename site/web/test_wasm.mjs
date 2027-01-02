@@ -263,6 +263,12 @@ import {
   summarizeSelectedBoards,
 } from "./mods.js";
 import {
+  MOD_AUDIO_DEMOS,
+  clampDemoLevel,
+  hasModAudioDemo,
+  resolveDemoClipUrl,
+} from "./mod_audio_demo.js";
+import {
   WALKTHROUGH_CHAPTERS,
   WALKTHROUGH_DURATION_SEC,
   WALKTHROUGH_PLAYBACK_RATE,
@@ -6603,6 +6609,96 @@ function testKiwiSdrClient() {
   client.close();
 }
 
+function testSpectralDnrAudioDemoAndCopy() {
+  assert.equal(hasModAudioDemo("spectral-dnr"), true);
+  assert.equal(hasModAudioDemo("eco-dim"), false);
+  assert.equal(hasModAudioDemo(""), false);
+
+  const demo = MOD_AUDIO_DEMOS["spectral-dnr"];
+  assert.ok(demo, "spectral-dnr registered in MOD_AUDIO_DEMOS");
+  assert.equal(demo.defaultEngine, "stock");
+  assert.equal(demo.defaultLevel, 8);
+  assert.equal(demo.minLevel, 1);
+  assert.equal(demo.maxLevel, 15);
+  assert.deepEqual(demo.engines.map((e) => e.id), ["off", "stock", "spectral"]);
+  assert.deepEqual(demo.presets.map((p) => p.level), [3, 8, 15]);
+
+  assert.equal(clampDemoLevel(demo, 0), 1);
+  assert.equal(clampDemoLevel(demo, 16), 15);
+  assert.equal(clampDemoLevel(demo, 8), 8);
+  assert.equal(clampDemoLevel(demo, Number.NaN), 8);
+
+  const offUrl = resolveDemoClipUrl(demo, "off", 8);
+  assert.equal(offUrl, `${demo.basePath}/off.mp3`);
+  assert.ok(fs.existsSync(path.join(__dirname, offUrl.replace(/^\.\//, ""))), `missing ${offUrl}`);
+  for (let lvl = 1; lvl <= 15; lvl++) {
+    const pad = String(lvl).padStart(2, "0");
+    for (const eng of ["stock", "spectral"]) {
+      const url = resolveDemoClipUrl(demo, eng, lvl);
+      assert.equal(url, `${demo.basePath}/${eng}-${pad}.mp3`);
+      const diskPath = path.join(__dirname, url.replace(/^\.\//, ""));
+      assert.ok(fs.existsSync(diskPath), `missing rendered demo clip: ${url}`);
+      assert.ok(fs.statSync(diskPath).size > 4096, `unexpectedly small demo clip: ${url}`);
+    }
+  }
+
+  // Radio-tested badge sync (bench) with Jens (DJ2GMS) credit
+  const mod = PATCH_BY_ID["spectral-dnr"];
+  assert.equal(mod.version, "0.1.0");
+  assert.equal(mod.status, "bench");
+  assert.equal(mod.statusLabel, "Radio tested");
+  assert.match(mod.radioNote, /DJ2GMS/);
+  assert.equal(patchEvidence("spectral-dnr", "0.1.0").status, "bench");
+
+  // Plain-English operator copy: zero "Simulator tested only" or DSP math jargon drift
+  const feat = FEATURE_BY_ID["spectral-dnr"];
+  const guide = MOD_GUIDES["spectral-dnr"];
+  const preview = MOD_PREVIEW_SPECS["spectral-dnr"];
+  const manualSrc = fs.readFileSync(path.join(__dirname, "manual_controls.js"), "utf8");
+  const dnrManualMatch = manualSrc.match(/if \(action\.id === "DNR" && set\.has\("spectral-dnr"\)\) \{([\s\S]*?)\}/);
+  assert.ok(dnrManualMatch, "manual_controls.js spectral-dnr DNR note exists");
+
+  const operatorCopyBlob = [
+    mod.recommendedNote,
+    mod.footprint,
+    mod.summary,
+    mod.stock,
+    mod.solution,
+    mod.gesture,
+    mod.hardwareWarning,
+    feat.summary,
+    feat.howTo,
+    preview.caption,
+    guide.panel?.caption || "",
+    ...(guide.tips || []),
+    ...(guide.setup || []).flatMap((s) => [s.keys, s.text]),
+    ...(guide.use || []).flatMap((s) => [s.keys, s.text]),
+    dnrManualMatch[1],
+  ].join("\n");
+
+  for (const banned of [
+    /simulator tested only/i,
+    /Ephraim-Malah/i,
+    /MMSE-LSA/i,
+    /Gerkmann-Hendriks/i,
+    /MMSE-SPP/i,
+    /128-point STFT/i,
+    /opcode 0x48/i,
+    /twiddle/i,
+  ]) {
+    assert.doesNotMatch(operatorCopyBlob, banned, `jargon or stale badge leaked into spectral-dnr operator copy: ${banned}`);
+  }
+  assert.match(operatorCopyBlob, /18-02/);
+  assert.match(operatorCopyBlob, /02-05/);
+  assert.match(operatorCopyBlob, /19-16/);
+  assert.match(operatorCopyBlob, /DJ2GMS/);
+
+  // Features & Customize cards show "Listen & Details →" for mods with audio demos
+  const modsSrc = fs.readFileSync(path.join(__dirname, "mods.js"), "utf8");
+  assert.match(modsSrc, /hasModAudioDemo\(feat\.modId\)\s*\?\s*"Listen & Details →"\s*:\s*"Details & LCD →"/);
+  assert.match(modsSrc, /hasModAudioDemo\(p\.id\)\s*\?\s*"Listen & Details →"\s*:\s*"Details →"/);
+}
+
 await testWasmDualSlot();
 await testWebSimTriMcuHelpers();
 testKiwiSdrClient();
@@ -6626,4 +6722,5 @@ await testZipWriterAndBundle();
 await testBuildVersionDynamicEmbedding();
 testModsRecommendation();
 testModsPackBuilderAndPreviews();
+testSpectralDnrAudioDemoAndCopy();
 console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, cw_input, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, build-version embedding, bundle ZIP, and mods pack/previews tests passed");

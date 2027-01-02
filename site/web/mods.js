@@ -44,6 +44,7 @@ import { encodeBuildCode } from "./build_id.js";
 import { codeFromQuery, compareRecipeChangelog, decodeVersionCode, recipeTransferError, versionCode } from "./version_report.js";
 import { groupUpdates, noteText } from "./decoder_changes.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
+import { createModAudioDemo, hasModAudioDemo } from "./mod_audio_demo.js";
 
 const explorer = { includeNonSimulatable: true };
 
@@ -637,7 +638,7 @@ function initModsPage() {
     const detailsBtn = document.createElement("button");
     detailsBtn.type = "button";
     detailsBtn.className = "btn btn-secondary btn-sm";
-    detailsBtn.textContent = "Details & LCD →";
+    detailsBtn.textContent = hasModAudioDemo(feat.modId) ? "Listen & Details →" : "Details & LCD →";
     detailsBtn.setAttribute("aria-haspopup", "dialog");
     detailsBtn.addEventListener("click", () => openModModal(feat.modId, detailsBtn));
     actions.appendChild(detailsBtn);
@@ -846,7 +847,7 @@ function initModsPage() {
     previewBtn.className = "mod-preview-btn";
     previewBtn.dataset.modId = p.id;
     previewBtn.dataset.modControl = "preview-btn";
-    previewBtn.textContent = "Details →";
+    previewBtn.textContent = hasModAudioDemo(p.id) ? "Listen & Details →" : "Details →";
     previewBtn.setAttribute("aria-label", `Details for ${p.name}`);
     previewBtn.setAttribute("aria-haspopup", "dialog");
     previewBtn.addEventListener("click", () => openModModal(p.id, previewBtn));
@@ -1627,6 +1628,23 @@ function initModsPage() {
       document.createTextNode(` ${p.author} · ${p.repo} · ${p.category}`)
     );
 
+    const demoHost = $("modal-mod-demo");
+    if (demoHost) {
+      if (activeAudioDemo && activeAudioDemo.modId !== p.id) {
+        activeAudioDemo.destroy();
+        activeAudioDemo = null;
+      }
+      if (hasModAudioDemo(p.id)) {
+        demoHost.classList.remove("hidden");
+        if (!activeAudioDemo) {
+          activeAudioDemo = createModAudioDemo(p.id, demoHost, document);
+        }
+      } else {
+        demoHost.classList.add("hidden");
+        demoHost.replaceChildren();
+      }
+    }
+
     const previewHost = $("modal-mod-preview");
     previewHost.replaceChildren();
     appendSupersession(previewHost, p, state.selectionError || state.fromCode?.custom ? null : state.selectedIds, openModModal);
@@ -1682,6 +1700,7 @@ function initModsPage() {
     'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   let savedBackgroundState = [];
+  let activeAudioDemo = null;
 
   function setBackgroundInert(isInert) {
     const modal = $("mod-detail-modal");
@@ -1740,6 +1759,15 @@ function initModsPage() {
 
   function closeModModal({ sync = true } = {}) {
     if (!state.openModId) return;
+    if (activeAudioDemo) {
+      activeAudioDemo.destroy();
+      activeAudioDemo = null;
+    }
+    const demoHost = $("modal-mod-demo");
+    if (demoHost) {
+      demoHost.classList.add("hidden");
+      demoHost.replaceChildren();
+    }
     const closedModId = state.openModId;
     state.openModId = "";
     $("mod-detail-modal").classList.add("hidden");
