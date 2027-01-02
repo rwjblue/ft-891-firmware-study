@@ -1203,7 +1203,7 @@ export function buildFunctionReference(modIds = RECOMMENDED_PATCH_IDS) {
       modNotes.push("SSB Shift and Width preserved per band.");
     }
     if (action.id === "DNR" && set.has("spectral-dnr")) {
-      modNotes.push("Uses clean-room 128-point STFT MMSE-SPP / MMSE-LSA Spectral DNR (NR2) in USB/LSB when Menu 19-16 DNR TYPE is SPECTRAL (default); set 19-16 to YAESU (CAT EX19160;) for instant bit-exact stock leaky-LMS A/B comparison (CW/AM/FM/RTTY/DATA always use stock DNR).");
+      modNotes.push("Uses smooth, non-watery Spectral DNR in USB and LSB when Menu 19-16 DNR TYPE is SPECTRAL (default); switch 19-16 to YAESU (CAT EX19160;) for an instant live A/B comparison with stock DNR. CW, AM, FM, RTTY, and DATA stay stock.");
     }
     if (action.id === "METER" && set.has("dual-tx-meter")) {
       modNotes.push("Displays two simultaneous TX meter bars while transmitting.");

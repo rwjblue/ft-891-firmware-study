@@ -120,6 +120,7 @@
       if (id === "spectral-dnr") {
         const guide = $("#modal-mod-guide").textContent;
         check(guide.includes("18-02") && guide.includes("02-05") && guide.includes("19-16") && guide.includes("EX1916"), "Spectral DNR DSP warning and live A/B toggle");
+        check(!$("#modal-mod-demo").classList.contains("hidden") && Boolean($("#modal-mod-demo .mod-audio-demo")), "Spectral DNR interactive audio demo mounted");
       }
       if (id === "true-ipo") {
         const guide = $("#modal-mod-guide").textContent;

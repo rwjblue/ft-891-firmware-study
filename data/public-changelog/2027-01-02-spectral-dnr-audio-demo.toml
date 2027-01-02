@@ -1,0 +1,22 @@
+date = "2027-01-02"
+title = "Spectral DNR Live Audio Demo & Radio-Tested Promotion"
+surface = "site"
+summary = "Promotes optional Spectral DNR (DSP 02-05 only) to Radio tested after physical FT-891 SSB reception feedback and adds an interactive on-air HF audio comparison player to Features."
+covers = [
+  "ft-891-firmware-study:2027-01-02/spectral-dnr-audio-demo.toml",
+]
+links = ["./features.html?mod=spectral-dnr", "https://github.com/rwjblue/ft-891-firmware-study/pull/845"]
+
+[[items]]
+section = "Added"
+text = "Hear Spectral DNR before flashing: open Spectral DNR on Features to A/B switch live mid-sentence between DNR Off, Stock Yaesu DNR, and Spectral DNR across all 15 DNR levels on a real on-air Shannon VOLMET (8957 kHz USB) broadcast processed through FT-891 DSP 02-05 firmware."
+mods = ["spectral-dnr"]
+technical = "Zero-innerHTML Web Audio API player (mod_audio_demo.js) with 15 ms equal-power crossfades, lazy Safari-safe AudioContext setup, and 31 sample-aligned (0-lag) 24 kbps mono MP3 clips rendered via c674x-call on dsp_dnr_update."
+links = ["./features.html?mod=spectral-dnr"]
+
+[[items]]
+section = "Changed"
+text = "Spectral DNR (optional, strictly DSP 02-05 / CS4270 radios — never flash on V02-06 or V02-08) is now Radio tested after Jens (DJ2GMS) reported clean flashing and strong SSB reception on a physical FT-891, with plain-English operator descriptions across Features and the Manual."
+mods = ["spectral-dnr"]
+technical = "Updated site/web/patch_evidence.js for spectral-dnr 0.1 without bumping Distribution 30, matching rwjblue/ft-891-patches#404; full formal bench-card checks remain optional follow-up."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/404"]

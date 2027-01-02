@@ -1,0 +1,9 @@
+audience = "operator"
+section = "Changed"
+summary = "Promoted `spectral-dnr` (`0.1.0`, `DSP 02-05` only) to `Radio tested` after physical FT-891 SSB reception verification by Jens (`DJ2GMS`), added an interactive on-air Shannon VOLMET `8957 kHz` USB Web Audio A/B demo across all 15 DNR levels (`DNR Off`, `Stock Yaesu`, `Spectral DNR`) inside the Spectral DNR modal on Features, and rewrote Spectral DNR operator copy in plain English."
+mods = ["spectral-dnr"]
+links = [
+  "https://ft891.n1rwj.com/features.html?mod=spectral-dnr",
+  "https://github.com/rwjblue/ft-891-patches/pull/404",
+  "https://github.com/rwjblue/ft-891-firmware-study/pull/845",
+]

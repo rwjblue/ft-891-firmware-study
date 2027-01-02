@@ -6071,6 +6071,220 @@ select {
   flex: 0 0 auto;
 }
 
+.mod-modal-demo.hidden {
+  display: none;
+}
+
+.mod-audio-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+}
+
+.mod-audio-demo-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mod-audio-demo-title {
+  margin: 0 0 2px;
+  font-size: 0.98rem;
+  color: var(--text);
+}
+
+.mod-audio-demo-sub {
+  margin: 0;
+}
+
+.mod-audio-engine-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+}
+
+.mod-audio-engine-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.mod-audio-engine-btn:hover {
+  color: var(--text);
+  background: var(--panel-3);
+}
+
+.mod-audio-engine-btn.active {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+
+.mod-audio-engine-btn:focus-visible,
+.mod-audio-preset-chip:focus-visible,
+.mod-audio-loop-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.mod-audio-transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mod-audio-play-btn {
+  min-width: 86px;
+  flex: 0 0 auto;
+}
+
+.mod-audio-scrub-wrap {
+  flex: 1 1 160px;
+  display: flex;
+  align-items: center;
+}
+
+.mod-audio-scrub,
+.mod-audio-level-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.mod-audio-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.mod-audio-loop-btn {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+}
+
+.mod-audio-loop-btn.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.mod-audio-level-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.mod-audio-level-row.is-bypassed {
+  opacity: 0.72;
+}
+
+.mod-audio-level-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.mod-audio-level-label {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mod-audio-level-val {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.mod-audio-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mod-audio-preset-chip {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.mod-audio-preset-chip:hover {
+  color: var(--text);
+  border-color: var(--border-hi);
+}
+
+.mod-audio-preset-chip.active {
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mod-audio-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+.mod-audio-status {
+  color: var(--accent);
+  min-height: 1.1em;
+}
+
+.mod-audio-status.is-error {
+  color: var(--danger);
+}
+
+@media (max-width: 640px) {
+  .mod-audio-demo {
+    padding: 12px;
+  }
+
+  .mod-audio-engine-group {
+    grid-template-columns: 1fr;
+  }
+
+  .mod-audio-transport {
+    gap: 8px;
+  }
+
+  .mod-audio-scrub-wrap {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+
 .mod-preview-wrap {
   display: flex;
   flex-direction: column;

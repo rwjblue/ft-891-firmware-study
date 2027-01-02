@@ -177,10 +177,15 @@ test("check a prepared offline site without touching the served HTML, index or w
   // The Python authoring test ties these source files to the evaluated bundle IDs.
   const patches = readdirSync(join(web, "patches")).filter(name => name.endsWith(".patch.json"))
     .map(name => `patches/${name}`);
+  const spectralDnrAudio = [
+    "audio/spectral-dnr/shannon-volmet-8957khz/off.mp3",
+    ...Array.from({ length: 15 }, (_, i) => `audio/spectral-dnr/shannon-volmet-8957khz/stock-${String(i + 1).padStart(2, "0")}.mp3`),
+    ...Array.from({ length: 15 }, (_, i) => `audio/spectral-dnr/shannon-volmet-8957khz/spectral-${String(i + 1).padStart(2, "0")}.mp3`),
+  ];
   const expectedAssets = [
-    "app.js", "build_code_v2.js", "build_id.js", "build_wasm.sh", "c674x_wasm_jit.js", "catalog.js", "changelog.js", "controls_meta.js", "cw_input.js", "decoder.js", "decoder_changes.js", "distribution_recipe.js", "dvs-ch1.mp3", "dvs-ch2.mp3", "dvs_audio.js",
+    "app.js", ...spectralDnrAudio, "build_code_v2.js", "build_id.js", "build_wasm.sh", "c674x_wasm_jit.js", "catalog.js", "changelog.js", "controls_meta.js", "cw_input.js", "decoder.js", "decoder_changes.js", "distribution_recipe.js", "dvs-ch1.mp3", "dvs-ch2.mp3", "dvs_audio.js",
     "demo-walkthrough-poster.jpg", "demo-walkthrough.mp4", "demo-walkthrough.webm", "favicon.svg", "firmware_distribution.js", "flash_ui.js",
-    "fram_backup.js", "fram_restore.js", "ft891sim.wasm", "fw_cache.js", "home.js", "kiwisdr_client.js", "manual.css", "manual.js", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_pdf.js", "manual_playbooks.js", "menu_bus_data.js", "mod_guides_data.js", "mod_previews.js", "mods.js", "og-card.png",
+    "fram_backup.js", "fram_restore.js", "ft891sim.wasm", "fw_cache.js", "home.js", "kiwisdr_client.js", "manual.css", "manual.js", "manual_chapters.js", "manual_cockpit.js", "manual_controls.js", "manual_pdf.js", "manual_playbooks.js", "menu_bus_data.js", "mod_audio_demo.js", "mod_guides_data.js", "mod_previews.js", "mods.js", "og-card.png",
     "og-changelog.png", "og-decoder.png", "og-faq.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-manual.png", "og-mods.png",
     "og-presets.png", "og-recovery.png", "og-sdk.png", "og-simulator.png",
     "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_file.js", "preset_profiles.js", "preset_radio.js", "preset_menu_registry.js", "preset_menu_values.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "presets.css", "presets.js",
