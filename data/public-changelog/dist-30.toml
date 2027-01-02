@@ -1,0 +1,33 @@
+date = "2027-01-01"
+title = "Distribution 30: SOTAmāt & WSPR Beacon FSK Polarity, Clarifier & FC-50 Fixes"
+surface = "firmware"
+distributionRevision = 30
+summary = "Fixes hardware FSK pin polarity and glitch-free DDS2 restore, VFO-A/VFO-B Clarifier suppression and restore, and SOTAmāt FC-50 attachment/IN-circuit gating in optional Standalone SOTAmāt FT8 Self-Spotter (0.1.3) and Standalone WSPR-2 Beacon & Band Hopper (0.1.3). Anyone testing v0.1.0–0.1.1 from Distributions 27–29 should re-flash before dummy-load SDR decode checks."
+covers = [
+  "ft-891-firmware-study:2027-01-01/firmware-distribution-30.toml",
+]
+links = ["./features.html", "./flash.html", "./manual.html"]
+
+[[items]]
+section = "Fixed"
+text = "Hardware FSK pin polarity & glitch-free DDS2 restore (Standalone SOTAmāt FT8 Self-Spotter & WSPR-2 Beacon — optional under Customize, out of Recommended; MAIN-only with 0 B DSP/PANEL flash; transmits RF automatically, simulator tested only, verify into a rated 50 Ω dummy load + SDR before on-air use): accounts for the hardware inverting stage on the FT-891 FSK line so every FT8 and WSPR-2 symbol stages into the inactive frequency register before switching instead of delaying symbols by one slot or sticking repeated WSPR tones, and restores the base frequency cleanly on completion or abort."
+mods = ["sotamat", "wspr-beacon"]
+affectsDistributions = [27, 28, 29]
+technical = "sotamat 0.1.3 and wspr-beacon 0.1.3 flip PH3/FSELECT ping-pong polarity (PH3 = 1 -> FREQ0, PH3 = 0 -> FREQ1), snapshot pre-TX PH3, and perform a two-step glitch-free DDS2 base + PH3 restore on normal completion and abort."
+links = ["./features.html?mod=sotamat", "./features.html?mod=wspr-beacon", "https://github.com/rwjblue/ft-891-patches/issues/398", "https://github.com/rwjblue/ft-891-patches/pull/399"]
+
+[[items]]
+section = "Fixed"
+text = "Clarifier (RIT/XIT/TRX) suppression & restore on VFO-A and VFO-B (Standalone SOTAmāt FT8 Self-Spotter & WSPR-2 Beacon): cleanly disables Clarifier offset while armed or transmitting regardless of whether VFO-A or VFO-B is active without disturbing FC-50 tuner-in status, and restores your exact Clarifier state on normal completion, abort, or external cancel."
+mods = ["sotamat", "wspr-beacon"]
+affectsDistributions = [27, 28, 29]
+technical = "sotamat 0.1.3 and wspr-beacon 0.1.3 snapshot vfo_a_record+2 at arm time (after FRAM flush in wspr-beacon), clear only bit 7 while active, and restore bit 7 across every exit path."
+links = ["./features.html?mod=sotamat", "./features.html?mod=wspr-beacon", "https://github.com/rwjblue/ft-891-patches/pull/400"]
+
+[[items]]
+section = "Fixed"
+text = "SOTAmāt FC-50 pre-spot tuning check: requires Menu 16-15 set to EXTERNAL with an attached, in-circuit FC-50 tuner before triggering automatic or manual FC-50 pre-spot tuning, avoiding false tune attempts when no FC-50 is connected or when the tuner is bypassed."
+mods = ["sotamat"]
+affectsDistributions = [27, 28, 29]
+technical = "sotamat 0.1.3 gates Menu 19-30 auto and manual FC-50 tuning via shared SWR_DEFINE_TUNER_PATH detection (16-15 = EXTERNAL, FC-50 detected, and IN)."
+links = ["./features.html?mod=sotamat", "https://github.com/rwjblue/ft-891-patches/pull/400"]
